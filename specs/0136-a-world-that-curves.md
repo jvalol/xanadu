@@ -376,17 +376,24 @@ nothing you can walk into and every number on the way through.
 That took the flip from twenty six failures to eighteen: valhalla's fire
 and eight of `main`'s own.
 
-**And it cost one, which says what is really marginal here.**
+**And it cost one, whose cause is not yet found.**
 `bridge::tests::the_parapet_stops_you_at_the_far_edge` walks off the
-landing now. The frames either side of that decision differ by half a
-degree, measured, so half a degree is enough to flip whether a kerb stops
-you. That is `rides`, which is `RIDES + RAMPS * away`: on a deck whose own
-gradient is `RAMPS`, a kerb a hand's breadth in front of your feet has to
-clear nearly thirty centimetres to be in the way at all, and the parapet is
-about that. The pond's lip is the same shape of fault and so was the fire's
-kerb. Three kerbs that hold flat by a margin a fraction of a degree wide is
-not three bugs, it is one, and it is in what `walk` counts as a ramp rather
-than in the frame.
+landing now. What is measured: the body climbs the rail rather than
+walking through it, going from 26.01 to 26.62 in one frame, which is
+`RAIL_UP` exactly, and then walks off the far side and falls. The frame is
+what does it, isolated by putting `stands_on_the_ball` back for one line
+and watching the test pass. The two frames either side of that decision
+differ by half a degree.
+
+**The ramp allowance was the first guess and it is wrong.** `rides` is
+`RIDES + RAMPS * away`, which hands out 0.37 of free height to a box you
+are touching, and the thought was that a parapet falls under that. It does
+not: `RAIL_UP` is 0.62 and the fire's kerb and the pond's lip are both over
+that line too. `in_the_way` keeps all three, which was checked by making
+the allowance stop at the foot of anything standing on your own floor and
+watching nothing change. So the three are not one fault in what `walk`
+counts as a ramp, and the paragraph that said so was written without
+checking it.
 
 **And the tests, which are fifty and not nine.** The flag was flipped on
 2026-11-29 to measure what it costs and put straight back. Fifty tests fail:
