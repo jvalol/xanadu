@@ -7931,14 +7931,26 @@ impl Arcade {
         // 0015. Neptune really does get one nine hundredth of the Earth's
         // sunlight, so an outer planet that is barely lit is right; the room
         // carries a little starlight so nothing is ever flat black.
-        let (sun, _) = self.the_sun();
-        shades.push((
-            eye.distance_squared(sun),
-            sun,
-            orrery::SUNLIGHT,
-            orrery::SUN_LIT,
-            orrery::sun_range(),
-        ));
+        //
+        // **And only while you are in that room.** Spec 0011 puts it 159
+        // metres square at the same x and z as the field outside, and
+        // nothing here asked which of the two you were standing in: the
+        // sun lit the open grass through the floor between them as a
+        // yellow pool twenty metres across. Jake saw it from the air on
+        // 2026-11-28 and called the lattice beside it concerning, which it
+        // was. A sun that is the only lamp in a room is a lamp of that
+        // room, and asked the same way the baths' own fill is.
+        if behind::inside(self.room.reaches, self.looking_from()) {
+            let (sun, _) = self.the_sun();
+
+            shades.push((
+                eye.distance_squared(sun),
+                sun,
+                orrery::SUNLIGHT,
+                orrery::SUN_LIT,
+                orrery::sun_range(),
+            ));
+        }
 
         let stove = spa::stove_lamp(self.room.reaches);
         shades.push((
@@ -7989,7 +8001,19 @@ impl Arcade {
         // and the space behind the wall, which is faint and cool where every
         // other light in here is warm. Most of it is not lit at all, which is
         // the room. Spec 0011.
-        for at_ in behind::lamps(self.room.reaches) {
+        //
+        // **Asked the same way the sun above is, and for the same fault.**
+        // These are a lattice at fifteen metres over a hundred and fifty
+        // nine square, standing at the same x and z as the field, and out
+        // on the grass they drew a grid of pools you could count. It is
+        // the one that is obvious once seen and was invisible for as long
+        // as the sun beside it washed the ground they fell on.
+        let behind_the_wall = behind::inside(self.room.reaches, self.looking_from());
+
+        for at_ in behind::lamps(self.room.reaches)
+            .into_iter()
+            .filter(|_| behind_the_wall)
+        {
             shades.push((
                 eye.distance_squared(at_),
                 at_,
@@ -21201,6 +21225,82 @@ mod tests {
         let at = top + Vec3::Y * EYE;
 
         looks_right_at_the_end("horizon", at, vec3(at.x, at.y - 6.0, at.z + 320.0));
+    }
+
+    /// Spec 0011: the room behind the wall keeps its light to itself.
+    ///
+    /// **What this is for.** That room is 159 metres square and stands at
+    /// the same x and z as the open field, which is spec 0134's whole
+    /// point. Its sun and its lattice of lamps were pushed into the scene
+    /// with no question asked about where you were, so out on the grass
+    /// they drew a yellow pool twenty metres across and a grid of fainter
+    /// ones at the lattice's own fifteen metre pitch. Jake saw it from the
+    /// air on 2026-11-28: *this grid of lights is concerning.*
+    ///
+    /// **Asked of the eye and not of the feet**, which is the part that
+    /// cost a round. `behind::inside` of where you stand is false in that
+    /// room's own published picture, because that pose deliberately stands
+    /// at the bottom of the room's boxes, a floor's thickness under its
+    /// floor, which `field::afoot` already writes down. Gated on the feet,
+    /// the room went dark in its own photograph.
+    #[test]
+    fn the_room_behind_the_wall_does_not_light_the_field() {
+        let mut arcade = Arcade::new();
+        let reaches = arcade.room.reaches;
+        let theirs = behind::lamps(reaches);
+
+        assert!(!theirs.is_empty(), "that room has no lamps to leak");
+
+        // over the open grass, at the same x and z the room covers, which
+        // is where Jake was: the field's ground is drawn across that
+        // footprint and the room is under it, so from up here you see
+        // grass and the room's lamps were landing on it
+        //
+        // **And `eye` with it.** `looking_from` trails the body through
+        // that field rather than reading `at` alone, per `EYE_TRAILS`, so
+        // a test that moves one and not the other asks the lamp list
+        // where the body used to be.
+        let middle = behind::at(reaches);
+        let stand = |arcade: &mut Arcade, at: Vec3| {
+            arcade.at = at;
+            arcade.eye = at.y;
+        };
+
+        stand(&mut arcade, vec3(middle.x, 150.0, middle.z));
+
+        let (shades, _) = arcade.lamps(arcade.looking_from());
+
+        // its sun as well, which is the bright pool rather than the grid
+        // and is the half a lattice check would miss
+        let sun = behind::sun_at(reaches);
+
+        for (_, at, _, _, _) in &shades {
+            assert!(
+                !theirs.iter().any(|lamp| lamp.distance(*at) < 1e-3),
+                "a lamp of the room behind the wall is lighting the field at {:?}",
+                at
+            );
+            assert!(
+                sun.distance(*at) > 1e-3,
+                "that room's sun is lighting the field from {:?}",
+                at
+            );
+        }
+
+        // and standing in the room, they are all there again
+        stand(&mut arcade, middle);
+
+        let (inside, _) = arcade.lamps(arcade.looking_from());
+
+        for lamp in &theirs {
+            assert!(
+                inside
+                    .iter()
+                    .any(|(_, at, _, _, _)| lamp.distance(*at) < 1e-3),
+                "standing in the room, its own lamp at {:?} is not lit",
+                lamp
+            );
+        }
     }
 
     /// Specs 0054 and 0135: the bridge, which is the thirteenth tile.

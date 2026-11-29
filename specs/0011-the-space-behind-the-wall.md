@@ -194,8 +194,34 @@ stood in the hall at its opening looking straight in. There is no way to
 see into this room from under the open sky, so anything of it visible from
 there is a fault.
 
+## It kept its light to itself, 2026-11-28
+
+It did not. This room is 159 metres square and stands at the same x and z as
+the open field, which is spec 0134's whole point, and its sun and its
+lattice of lamps were pushed into the scene with no question asked about
+where you were standing. Out on the grass above it they drew a yellow pool
+twenty metres across and a grid of fainter ones at the lattice's own fifteen
+metre pitch.
+
+Jake saw it from the air: *this grid of lights is concerning.* It was. It
+had been there as long as the room has.
+
+**Found by removing them rather than by reading.** The first two theories
+were both wrong and both were checked: the lattice alone, which changed
+nothing visible, and then the sun alone, which took the pool away and
+revealed the grid underneath it. The grid had been invisible for as long as
+the sun beside it washed the ground the lamps fell on, which is why one
+control looked like a clean result and was not.
+
+**Gated on the eye and not on the feet.** `behind::inside` of where you
+stand is false in this room's own published picture, because that pose
+deliberately stands at the bottom of the room's boxes, a floor's thickness
+under its floor, which `field::afoot` already writes down. Gated on the
+feet, the room went dark in its own photograph.
+
 ## Acceptance criteria
 
+- Neither its sun nor its lamps reach the field above it, and standing in it they are all lit. — `tests::the_room_behind_the_wall_does_not_light_the_field`
 - You can walk through the wall where the gap is. — `behind::tests::you_can_walk_through_where_the_gap_is`
 - And not where it is not, which is most of it. — `behind::tests::the_rest_of_the_wall_is_a_wall`
 - The gap is off centre of where you wake. — `behind::tests::the_way_in_is_not_in_front_of_you`
