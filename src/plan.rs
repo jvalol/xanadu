@@ -370,26 +370,22 @@ fn laid_out(room: &Room, reaches: f32) -> (f32, f32, Vec3) {
 /// length. Jake chose the prose form, asked.
 ///
 /// **`room_at` cannot tell the glass room from the nook**, having no
-/// variant for either of the two rooms upstairs, so the floor above is
-/// named by where the glass room stands and everything else up there is the
-/// imaginarium.
+/// variant for either, so the floor above is named by where the glass room
+/// stands.
+///
+/// **And the floor above is the glass room and nothing else, 2026-11-29.**
+/// It said the imaginarium for anything outside `glass::inside`, which was
+/// true until spec 0063 took that room out of the building on 2026-11-10.
+/// What was left of it is the quarter metre the open floor runs past the
+/// glass room's own rectangle: two square metres in fourteen crumbs, and a
+/// name as long as the room is wide drawn across the one storey it was no
+/// longer on. A plan cut from the building cannot name a room the building
+/// does not have.
 pub fn called(reaches: f32, storey: usize, at: Vec3) -> Option<&'static str> {
     use crate::noise::Room as Which;
 
     if storey == 2 {
-        let glass = crate::glass::inside(reaches);
-
-        return Some(
-            if at.x >= glass.min.x
-                && at.x <= glass.max.x
-                && at.z >= glass.min.z
-                && at.z <= glass.max.z
-            {
-                "the glass room"
-            } else {
-                "the imaginarium"
-            },
-        );
+        return Some("the glass room");
     }
 
     match crate::noise::room_at(reaches, vec3(at.x, floors()[storey] + WAIST, at.z)) {
@@ -402,47 +398,191 @@ pub fn called(reaches: f32, storey: usize, at: Vec3) -> Option<&'static str> {
     }
 }
 
-/// How tall a label is on the wall.
+/// The tallest a label is on the wall, and how wide a letter is for its
+/// height.
 ///
 /// **A drawing's lettering, which is read by leaning in.** The plans are two
 /// metres across for a building forty-six wide, so anything a room's own
 /// width could carry would be a word taller than the room it names.
+///
+/// Three fifths, which is the one number the width of a word is worked out
+/// from. It was in the game's own draw code and the label's size was worked
+/// out there too, so a plan that knew where a name went did not know how
+/// big it was, and the two could not be held against each other.
 pub const LETTERS: f32 = 0.042;
+pub const NARROW: f32 = 0.62;
 
-/// Where each room's name goes: the middle of the largest piece of it.
+/// A room's name, where it is drawn, and how big.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Label {
+    pub name: &'static str,
+    pub at: Vec3,
+    pub wide: f32,
+    pub tall: f32,
+}
+
+/// Where each room's name goes and how big it is drawn: on the room, and
+/// no wider than the room.
 ///
 /// **The largest piece and not the middle of the whole.** A weighted middle
 /// is outside its own room whenever that room is an L or has a hole in it,
 /// and the baths have both: the pool is a hole and the middle of the baths
 /// landed in the water, which on the wall is bare plaster.
-pub fn labels(room: &Room, reaches: f32) -> Vec<(&'static str, Vec3)> {
-    let mut held: Vec<(&'static str, usize, Aabb, f32)> = Vec::new();
+///
+/// **Sized to the room, 2026-11-29.** Every name but the baths' was drawn
+/// wider than the room it named, so it ran off its own room onto the sheet
+/// and the last letters of it were a dark word on a dark ground. A plan's
+/// lettering is sized to what it labels, so a name takes the room's own
+/// width when that is smaller than [`LETTERS`]: the glass room is fourteen
+/// letters across a room a fifth of the sheet wide and comes out at
+/// 24 millimetres, which is a word you lean in for rather than a word that
+/// crosses two rooms.
+///
+/// **And slid to lie inside the room rather than centred on a piece of
+/// it.** The anchor is still the largest piece, which is what keeps it off
+/// the wall and out of the pool. A word as wide as the room has one place
+/// to be and the slide puts it there.
+pub fn labels(room: &Room, reaches: f32) -> Vec<Label> {
+    let mut held: Vec<(&'static str, Vec<Aabb>)> = Vec::new();
 
     for (n, floor) in floors().iter().copied().enumerate() {
         for bar in filled(room, floor) {
             let Some(name) = called(reaches, n, bar.center()) else {
                 continue;
             };
-            let size = (bar.max.x - bar.min.x) * (bar.max.z - bar.min.z);
-            let found = held
-                .iter_mut()
-                .find(|(held, storey, _, _)| *held == name && *storey == n);
+            let drawn = Aabb::new(
+                onto(room, reaches, n, bar.min).min(onto(room, reaches, n, bar.max)),
+                onto(room, reaches, n, bar.min).max(onto(room, reaches, n, bar.max)),
+            );
 
-            match found {
-                Some((_, _, biggest, most)) => {
-                    if size > *most {
-                        *biggest = bar;
-                        *most = size;
-                    }
-                }
-                None => held.push((name, n, bar, size)),
+            match held.iter_mut().find(|(said, _)| *said == name) {
+                Some((_, pieces)) => pieces.push(drawn),
+                None => held.push((name, vec![drawn])),
             }
         }
     }
 
     held.into_iter()
-        .map(|(name, storey, bar, _)| (name, onto(room, reaches, storey, bar.center())))
+        .map(|(name, pieces)| fitted(name, &pieces))
         .collect()
+}
+
+/// The widest band of a room a name fits in, and the name written across
+/// it.
+///
+/// **A room is a stack of rows and not one rectangle.** `filled` joins a
+/// row to the one before it when the two are the same width, which a room
+/// with a straight edge is and a room with pillars down it is not: the
+/// glass room came back as fifty six single rows, so the biggest piece of
+/// it was one row deep and a name sized to that was half the height of
+/// every other name on the wall. What a word wants is not a piece but a
+/// band across the room deep enough to hold it.
+///
+/// **Unbroken, because the baths have a pool in them.** A line straight
+/// across the widest part of the baths runs over the water, which on the
+/// wall is bare plaster, so the runs are merged where they touch and the
+/// longest of them is the one the name goes on.
+///
+/// **And deep, because asked on one line the baths read along a band one
+/// row deep that reaches the edge of the sheet**, and a word drawn at its
+/// own height across a row a sixth as tall hangs off the drawing either
+/// side of it. The band is asked at [`LETTERS`] whatever the name comes
+/// out at, which is the tallest it could be and so is never a band the
+/// word would spill out of.
+///
+/// Where two bands are as wide, the one nearer the middle of the room,
+/// since a name on the last row of a room sits on the edge of the sheet.
+fn fitted(name: &'static str, pieces: &[Aabb]) -> Label {
+    let letters = name.chars().count() as f32;
+    let middle = pieces
+        .iter()
+        .fold(f32::MAX, |low, one| low.min(one.min.y))
+        .midpoint(
+            pieces
+                .iter()
+                .fold(f32::MIN, |high, one| high.max(one.max.y)),
+        );
+    let mut best: Option<(f32, f32, Label)> = None;
+
+    for row in pieces.iter().map(|one| one.center().y) {
+        let (from, to) = widest_over(pieces, row);
+        let tall = LETTERS.min((to - from) / (NARROW * letters));
+        let one = Label {
+            name,
+            at: vec3(from.midpoint(to), row, pieces[0].min.z),
+            wide: tall * NARROW * letters,
+            tall,
+        };
+        let near = (row - middle).abs();
+
+        if best.is_none_or(|(most, away, _)| tall > most || (tall == most && near < away)) {
+            best = Some((tall, near, one));
+        }
+    }
+
+    best.expect("a room with no pieces is not a room").2
+}
+
+/// The longest span of a room that is room all the way down a band
+/// [`LETTERS`] deep about a line.
+///
+/// Asked at the band's two edges and its middle. A notch that reaches in
+/// between two of those is missed, and a notch that shallow is a cell of
+/// the grid the rooms were sampled on.
+fn widest_over(pieces: &[Aabb], row: f32) -> (f32, f32) {
+    let half = LETTERS * 0.5;
+    let mut common = spans_at(pieces, row - half);
+
+    for line in [row, row + half] {
+        common = shared(&common, &spans_at(pieces, line));
+    }
+
+    common.into_iter().fold((0.0, 0.0), |best, one| {
+        if one.1 - one.0 > best.1 - best.0 {
+            one
+        } else {
+            best
+        }
+    })
+}
+
+/// Where a line across the room is room, as runs with the gaps left out.
+fn spans_at(pieces: &[Aabb], line: f32) -> Vec<(f32, f32)> {
+    let mut spans: Vec<(f32, f32)> = pieces
+        .iter()
+        .filter(|one| one.min.y <= line && one.max.y >= line)
+        .map(|one| (one.min.x, one.max.x))
+        .collect();
+
+    spans.sort_by(|one, other| one.0.total_cmp(&other.0));
+
+    let mut out: Vec<(f32, f32)> = Vec::new();
+
+    for (from, to) in spans {
+        match out.last_mut() {
+            Some((_, reached)) if from <= *reached + f32::EPSILON => *reached = reached.max(to),
+            _ => out.push((from, to)),
+        }
+    }
+
+    out
+}
+
+/// What two such readings have in common.
+fn shared(one: &[(f32, f32)], other: &[(f32, f32)]) -> Vec<(f32, f32)> {
+    let mut out = Vec::new();
+
+    for (from, to) in one {
+        for (theirs, their_to) in other {
+            let (from, to) = (from.max(*theirs), to.min(*their_to));
+
+            if to > from {
+                out.push((from, to));
+            }
+        }
+    }
+
+    out
 }
 
 /// Which of the three a height belongs to: the lowest floor at or under it.
@@ -1082,12 +1222,12 @@ mod tests {
     }
 
     /// Spec 0115: every room the building can name is named once, on
-    /// itself.
+    /// itself, and no room it does not have is named at all.
     #[test]
     fn every_room_is_named_once_and_on_itself() {
         let room = building();
         let labels = labels(&room, room.reaches);
-        let mut names: Vec<&str> = labels.iter().map(|(says, _)| *says).collect();
+        let mut names: Vec<&str> = labels.iter().map(|said| said.name).collect();
 
         names.sort_unstable();
 
@@ -1108,21 +1248,126 @@ mod tests {
             assert!(names.contains(&want), "{} is on no plan", want);
         }
 
+        // and nothing spec 0063 took out of the building, which this named
+        // for nineteen days after the room went: `called` had everything
+        // upstairs outside the glass room's own rectangle down as the
+        // imaginarium, and what that left was two square metres of crumb
+        assert!(
+            !names.contains(&"the imaginarium"),
+            "the plan names a room the building does not have: {:?}",
+            names
+        );
+
         // and each sits on what it names rather than out on the wall beside
-        // it, which is the fault a weighted middle has when a room is an L
+        // it, which is the fault a weighted middle has when a room is an L.
+        // Asked at both ends of the word as well as at its middle, since a
+        // name wider than its own room was anchored on the room and ran off
+        // it either side.
         let drawn = relief(&room, room.reaches);
 
-        for (says, at) in labels.iter() {
-            let on = drawn.iter().any(|(bar, _)| {
-                bar.min.x <= at.x && bar.max.x >= at.x && bar.min.y <= at.y && bar.max.y >= at.y
-            });
+        for said in labels.iter() {
+            // a hair inside each end, because a name sized to its own room
+            // ends exactly on that room's edge and asking on the line is
+            // asking two floats to agree
+            let ends = said.wide * 0.499;
+
+            for (which, x) in [
+                ("starts", said.at.x - ends),
+                ("sits", said.at.x),
+                ("ends", said.at.x + ends),
+            ] {
+                let on = drawn.iter().any(|(bar, _)| {
+                    bar.min.x <= x
+                        && bar.max.x >= x
+                        && bar.min.y <= said.at.y
+                        && bar.max.y >= said.at.y
+                });
+
+                assert!(
+                    on,
+                    "{} {} on bare wall at {:.3}, {:.3}",
+                    said.name, which, x, said.at.y
+                );
+            }
+        }
+    }
+
+    /// Spec 0115: no name is drawn over another.
+    ///
+    /// **Because two were.** The glass room and the imaginarium were both
+    /// written into the bottom corner of the upper storey, overlapping by
+    /// three quarters of a word, which is the thing Jake saw from across
+    /// the cellar on 2026-11-29. One of the two should not have been there
+    /// at all and the other was wider than its room, and this holds the
+    /// shape of the fault rather than either cause.
+    #[test]
+    fn no_name_is_written_over_another() {
+        let room = building();
+        let labels = labels(&room, room.reaches);
+
+        for (n, one) in labels.iter().enumerate() {
+            for other in labels.iter().skip(n + 1) {
+                let apart = (one.at.x - other.at.x).abs() >= (one.wide + other.wide) * 0.5
+                    || (one.at.y - other.at.y).abs() >= (one.tall + other.tall) * 0.5;
+
+                assert!(
+                    apart,
+                    "{} at {:.3},{:.3} is written over {} at {:.3},{:.3}",
+                    one.name, one.at.x, one.at.y, other.name, other.at.x, other.at.y
+                );
+            }
+        }
+    }
+
+    /// Spec 0115: a name is no wider than the room it names.
+    ///
+    /// **The letters are sized to the room and not the room to the
+    /// letters.** Before this every name but the baths' overhung its own
+    /// room, which puts half a dark word on a dark sheet.
+    #[test]
+    fn no_name_is_wider_than_its_own_room() {
+        let room = building();
+
+        for said in labels(&room, room.reaches) {
+            let whole = whole_of(&room, said.name);
 
             assert!(
-                on,
-                "{} is written on bare wall at {:.2}, {:.2}",
-                says, at.x, at.y
+                said.wide <= whole + 1e-4,
+                "{} is drawn {:.3} wide across a room {:.3} wide",
+                said.name,
+                said.wide,
+                whole
+            );
+            assert!(
+                said.tall <= LETTERS,
+                "{} is drawn {:.3} tall, over the {:.3} a label may be",
+                said.name,
+                said.tall,
+                LETTERS
             );
         }
+    }
+
+    /// How wide a room is drawn, over every piece of it.
+    fn whole_of(room: &Room, name: &str) -> f32 {
+        let (mut west, mut east) = (f32::MAX, f32::MIN);
+
+        for (n, floor) in floors().iter().copied().enumerate() {
+            for bar in filled(room, floor) {
+                if called(room.reaches, n, bar.center()) != Some(name) {
+                    continue;
+                }
+
+                for corner in [bar.min, bar.max] {
+                    let at = onto(room, room.reaches, n, corner).x;
+
+                    west = west.min(at);
+                    east = east.max(at);
+                }
+            }
+        }
+
+        east - west
     }
 
     /// Spec 0115: the mark lands on the room you are standing in.

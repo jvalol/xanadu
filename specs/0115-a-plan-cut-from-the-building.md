@@ -163,8 +163,41 @@ outside it whenever the room is an L or has a hole, and the baths are both:
 the pool is a hole and BATHS was written on bare plaster.
 
 **`room_at` cannot name the two rooms upstairs**, having no variant for
-either, so that floor is named by where the glass room stands and whatever
-else is up there is the imaginarium.
+either, so that floor is named by where the glass room stands.
+
+**And the floor above is the glass room and nothing else, 2026-11-29.**
+Whatever was not the glass room up there was called the imaginarium, which
+was true until spec 0063 took that room out of the building on 2026-11-10.
+What it named after that was the quarter metre the open floor runs past the
+glass room's own rectangle: two square metres in fourteen crumbs, with the
+longest name on the wall written across the storey it was no longer on, over
+the top of the name of the room that is. A plan cut from the building cannot
+name a room the building does not have, and the test says so by name rather
+than by counting.
+
+**A name is sized to the room it names, 2026-11-29.** Jake, from across the
+cellar: *the map is hard to read.* Every name but the baths' was drawn wider
+than its own room, so each ran off onto the sheet and finished as a dark word
+on a dark ground. The lettering takes the room's own width when that is less
+than `LETTERS`, which puts the gallery and the glass room at about three
+fifths of full height and leaves the nook and the baths where they were.
+
+**And the words are ink, 2026-11-29.** Jake, in the same breath: *the
+color of the words could be almost anything else.* They were `TRIM`, the
+panelling's own brown, about three to one against the pale stone of a room
+and mud in a cellar lit this low. A name only ever sits on that stone now,
+so there is one ground to read against and the darkest thing on the panel
+is the answer: `aim::PLAN_INK`, nine to one, and the colour a letter cut
+into stone is anyway.
+
+**Across a band and not on a piece.** `filled` joins a row to the one above
+when the two are the same width, so a room with pillars down it comes back as
+single rows: the glass room is fifty six of them. A name placed on the
+largest of those sat on a row a sixth of its own height, and placed on the
+longest line across the room it reached the edge of the sheet along a row one
+cell deep. So the run is asked over a band `LETTERS` deep, which is the
+tallest the name could come out at, and merged where it touches so the line
+does not cross the baths' pool.
 
 **One thing that moves: where you are standing, and which way you face.**
 A dot on the storey you are on, with a nose out in front of it, in brass
@@ -193,7 +226,12 @@ and someone who never finds the trail sees an ornament either way.
 - Moving a wall moves the plan, which is the claim this spec is built on. —
   `plan::tests::a_wall_that_moves_moves_the_plan`
 - The mark lands on the room you are standing in. — `plan::tests::the_mark_lands_on_the_room_you_are_in`
-- Every room the building can name is named once, and on itself. — `plan::tests::every_room_is_named_once_and_on_itself`
+- Every room the building can name is named once, on itself at both ends of
+  the word as well as at its middle, and no room the building does not have
+  is named at all. — `plan::tests::every_room_is_named_once_and_on_itself`
+- No name is drawn over another. — `plan::tests::no_name_is_written_over_another`
+- No name is drawn wider than the room it names, or taller than a label may
+  be. — `plan::tests::no_name_is_wider_than_its_own_room`
 - East is on the right as the wall is read, which is the only thing a
   mirrored plan breaks: the drawing and the mark go through one mapping, so
   turning it round turns both and everything else still agrees. —

@@ -919,7 +919,7 @@ struct Inside {
 struct Arcade {
     room: Room,
     /// Each room's name on that plan: the word drawn into a texture, where
-    /// it sits, and how wide it is.
+    /// it sits, and how wide and tall it is.
     ///
     /// **All three, so the draw asks `plan::labels` nothing.** They were two
     /// lists paired by position, the textures kept here and the places
@@ -928,7 +928,7 @@ struct Arcade {
     /// whole program and took the arcade to eighteen frames a second from
     /// anywhere in it, the nook in sight or not. The places never move, so
     /// they are cut once beside the words they belong to.
-    plan_says: Vec<(Option<TextureId>, Vec3, f32)>,
+    plan_says: Vec<(Option<TextureId>, Vec3, f32, f32)>,
     /// The bank the bridge comes out of, per spec 0117, rebuilt with the
     /// deck when a span lands.
     bank: Option<MeshId>,
@@ -11165,7 +11165,7 @@ impl Game for Arcade {
         // uses for that room in its own specs
         self.plan_says = plan::labels(&self.room, self.room.reaches)
             .into_iter()
-            .map(|(says, at)| {
+            .map(|said| {
                 (
                     // **Cut out and not plated.** `drawn` keeps the
                     // letter's black ground, which is a plate at no cost on
@@ -11175,12 +11175,15 @@ impl Game for Arcade {
                     // out brighter than the letters on it. A name belongs
                     // on the room, so the ground goes and the letters are
                     // cut into it.
-                    Some(renderer.add_texture(&blitzkit::text::stencilled(says, sign::TEXELS))),
-                    at,
-                    // **Sized by the word's own length**, a letter being
-                    // about three fifths as wide as it is tall, so a long
-                    // name is a long label and not a squeezed one.
-                    plan::LETTERS * 0.62 * says.chars().count() as f32,
+                    Some(
+                        renderer.add_texture(&blitzkit::text::stencilled(said.name, sign::TEXELS)),
+                    ),
+                    said.at,
+                    // sized by the plan rather than here: a long name is a
+                    // long label and not a squeezed one, and a name wider
+                    // than its own room is drawn smaller. See `plan::labels`.
+                    said.wide,
+                    said.tall,
                 )
             })
             .collect();
@@ -15003,14 +15006,14 @@ impl Game for Arcade {
         // on this wall and is in the cellar now. Spec 0115.
         // the room names, each on the middle of what is drawn of that room,
         // read off the list rather than worked out again: see `plan_says`.
-        for (texture, at, wide) in self.plan_says.iter() {
+        for (texture, at, wide, tall) in self.plan_says.iter() {
             let Some(texture) = texture else {
                 continue;
             };
             let letters = Transform::at(*at + Vec3::Z * (plan::OUT * plan::RELIEF * 3.0))
-                .with_scale(vec3(*wide, plan::LETTERS, 0.004));
+                .with_scale(vec3(*wide, *tall, 0.004));
 
-            scene.push_textured(cube, *texture, &letters, aim::TRIM, aim::DULL);
+            scene.push_textured(cube, *texture, &letters, aim::PLAN_INK, aim::DULL);
         }
 
         // and the mark that says where you are standing and which way you

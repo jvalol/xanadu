@@ -325,6 +325,20 @@ pub const GILT: Vec4 = vec4(0.52, 0.40, 0.19, 1.0);
 /// to be pale against.
 pub const PLAN_SHEET: Vec4 = vec4(0.16, 0.16, 0.19, 1.0);
 
+/// The room names cut into that plan. Spec 0115.
+///
+/// **Ink, and not the timber it hangs on.** They were `TRIM`, the
+/// panelling's own dark brown, which against the pale stone of a room is
+/// about three to one and in a cellar lit this low is mud. Jake, looking at
+/// it on 2026-11-29: *the color of the words could be almost anything
+/// else.*
+///
+/// A name only ever sits on `GLASS_TRIM` now, since it is sized to the room
+/// it names, so there is one ground to read against and the answer is the
+/// darkest thing on the panel. Nine to one against that stone, and the
+/// colour a letter cut into stone is anyway, which is its own shadow.
+pub const PLAN_INK: Vec4 = vec4(0.07, 0.06, 0.05, 1.0);
+
 /// And the floor it all stands on, which was one flat slab.
 ///
 /// A border and a panel, laid on the floor rather than in it: two faces in
