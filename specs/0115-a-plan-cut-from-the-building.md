@@ -187,8 +187,8 @@ color of the words could be almost anything else.* They were `TRIM`, the
 panelling's own brown, about three to one against the pale stone of a room
 and mud in a cellar lit this low. A name only ever sits on that stone now,
 so there is one ground to read against and the darkest thing on the panel
-is the answer: `aim::PLAN_INK`, nine to one, and the colour a letter cut
-into stone is anyway.
+is the answer: `aim::PLAN_INK`, eleven to one weighed as luminance where
+the brown was three, and the colour a letter cut into stone is anyway.
 
 **Across a band and not on a piece.** `filled` joins a row to the one above
 when the two are the same width, so a room with pillars down it comes back as

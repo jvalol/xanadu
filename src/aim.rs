@@ -335,8 +335,9 @@ pub const PLAN_SHEET: Vec4 = vec4(0.16, 0.16, 0.19, 1.0);
 ///
 /// A name only ever sits on `GLASS_TRIM` now, since it is sized to the room
 /// it names, so there is one ground to read against and the answer is the
-/// darkest thing on the panel. Nine to one against that stone, and the
-/// colour a letter cut into stone is anyway, which is its own shadow.
+/// darkest thing on the panel. Weighed as luminance that is eleven to one
+/// against the stone where the brown was three, and it is the colour a
+/// letter cut into stone is anyway, which is its own shadow.
 pub const PLAN_INK: Vec4 = vec4(0.07, 0.06, 0.05, 1.0);
 
 /// And the floor it all stands on, which was one flat slab.
