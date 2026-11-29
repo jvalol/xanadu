@@ -355,7 +355,9 @@ a ring that follows you. That is a piece of work, not a constant.
 fifteen pictures, which are looked at and blessed on the day, and
 thirty five that reason about a flat world. Twenty eight of those are in
 `main`'s own, seven in `bridge`, five in `field`, four in `pond`, three in
-`valhalla` and one each in `room`, `gate` and `elysium`. They are not a
+`valhalla` and one each in `room`, `gate` and `elysium`. By the end of that
+day the bridge's seven were one, the field's five were three, and `main`'s
+twenty eight were twenty. They are not a
 chore: each wants a judgement about what it was really asserting, since
 some are about the bridge's profile and should test the profile rather than
 the mapped mesh, and others walk and want round world positions.
@@ -363,13 +365,34 @@ the mapped mesh, and others walk and want round world positions.
 The way through is to rewrite each so it is correct in both worlds, which
 can be committed green while the flag is false, so the flip stays one line.
 
-**And the building has no base.** Starting on those tests found it at once.
-`field::tests::there_is_ground_under_everywhere` reports a hole twelve
-metres out from the garden, because the ground there has fallen a metre
-below the building's flat pad and nothing fills the gap. That is the rock
-base Jake's own decision called for on 2026-11-28 and it has not been
-built: the plinth idiom carries the village and the landing, and the
-building itself still stands on an edge.
+**And the building has no base.** That is the rock base Jake's own
+decision called for on 2026-11-28 and it has not been built: the plinth
+idiom carries the village and the landing, and the building itself still
+stands on an edge.
+
+What it holds up is three of the field's walks, 2026-11-29. The field's
+other two were test faults and are fixed; these three are not. A body out
+at the garden's west face stands up to two metres below the building's
+flat pad, which is below the cellar's own ceiling, so walking east it goes
+under the building rather than into it: `you_cannot_walk_out_of_the_field`
+walks a hundred metres through where the wall is, and
+`a_body_let_loose_outdoors` ends four metres under. No rewriting of those
+tests answers it, because what they assert is true and the building is
+what is wrong.
+
+**The hole that test reported was not the base, 2026-11-29.** It was two
+faults of frame in the test itself. It sampled every spot on the sphere,
+including the spots the building holds up, which stand on a floor at
+nought and do not follow the curve: a spot under the building's own
+footprint is up to two metres below its floor and a ray down from it finds
+nothing, which was five and a half thousand of the holes. And it asked
+`afoot` with a world position, whose flattening moves a spot by microns,
+which is enough to put it the other side of a box face: the glass room's
+east face is x -3.00 and the sweep runs on half metre lines, so one whole
+column of fifty two answered one way flat and the other way round. `afoot`
+and `in_view` have flat faces now, for callers that have the flat spot in
+hand, and the sweep asks in whichever frame the spot is in. It passes
+round.
 
 **`field::afoot` asks in the flat frame now**, which that hunt turned up
 first. Every question in it is about the building, which stands at the

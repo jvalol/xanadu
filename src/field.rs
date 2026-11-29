@@ -97,6 +97,21 @@ pub fn starts(reaches: f32) -> f32 {
 /// needs the height test: in the cellar and the baths it is their own
 /// floors that are under you and the field is not asked.
 pub fn afoot(solid: &[Aabb], at: Vec3) -> bool {
+    afoot_flat(solid, crate::world::flattened(at))
+}
+
+/// The same asked in the building's own flat frame, which is where
+/// anything that knows a flat spot should ask it. Spec 0136.
+///
+/// **Because the map's round trip moves a spot by microns and this is a
+/// question about box edges.** `field::tests::there_is_ground_under_
+/// everywhere` sweeps on half metre lines, and the building's boxes end on
+/// those same lines: the glass room's east face is x -3.00 exactly. Handed
+/// a world position, the flattening gives back -2.999995, which is on the
+/// other side of that face, so fifty two spots on one column answered one
+/// way flat and the other way round. A caller that has the flat spot in
+/// its hand should not go round the houses to ask about it.
+pub fn afoot_flat(solid: &[Aabb], at: Vec3) -> bool {
     // **Asked in the building's own flat frame.** Spec 0136. Every
     // question below is about the building: whether anything of it is
     // over your head, under your feet or round you, and the building
@@ -108,7 +123,6 @@ pub fn afoot(solid: &[Aabb], at: Vec3) -> bool {
     // `flattened` gives back the distance you have walked and the height
     // you stand at over the ground, which is what all of this was written
     // against. Flat, it gives back what it is handed.
-    let at = crate::world::flattened(at);
 
     // the rooms under this one have their own floors and their own
     // ceilings and want nothing from the field
@@ -304,7 +318,16 @@ pub const OVERHEAD: f32 = 3.0;
 /// you, the field is what you can see, and the garden says so for itself
 /// because its own floor is what is under you in there.
 pub fn in_view(reaches: f32, solid: &[Aabb], at: Vec3) -> bool {
-    afoot(solid, at) || crate::garden::under_the_sky(reaches, at)
+    in_view_flat(reaches, solid, crate::world::flattened(at))
+}
+
+/// The same asked flat. See [`afoot_flat`].
+///
+/// **Both halves of it are flat questions.** `under_the_sky` reads a `y`
+/// against nought and an `x` against the garden's wall, which is where the
+/// building is, so it wants the same frame `afoot` does.
+pub fn in_view_flat(reaches: f32, solid: &[Aabb], at: Vec3) -> bool {
+    afoot_flat(solid, at) || crate::garden::under_the_sky(reaches, at)
 }
 
 /// How far the camera sees out here.
@@ -1263,43 +1286,72 @@ pub fn flower(seed: u32, head: [u8; 3]) -> blitzkit::texture::TextureData {
 
 #[cfg(test)]
 mod tests {
-    /// Spec 0136: the patch you stand on is the ground you always stood
-    /// on, while the world is flat.
+    /// Spec 0136: the patch you stand on is the ground where you stand.
     ///
-    /// **The one half of this a test can reach.** `ROUND` is a constant,
-    /// so the round path cannot be exercised from here and is checked by
-    /// flipping the flag and walking. What can be held is the other side
-    /// of the claim: that nothing moved underfoot while it is false. A
-    /// patch sitting a hair above or below the old slab would be a step at
-    /// every edge of the field, or a body through the world on the first
-    /// frame.
+    /// **Asked of the ground and not of the old slab.** The first go held
+    /// only the flat half, that the patch sits exactly where the slab did,
+    /// and refused to run at all once `ROUND` turned true. What holds in
+    /// both worlds is the thing the patch is for: wherever you are, the
+    /// ground under your feet is [`DROP`] below the surface and lies the
+    /// way the surface lies there. Flat, that is still the old slab, and
+    /// the second half of this says so while it is.
     #[test]
-    // the constant is the point: this test reads the flat path, and the
-    // day `ROUND` turns true it has to be rewritten rather than quietly
-    // passing against a world it is not describing
-    #[allow(clippy::assertions_on_constants)]
     fn the_patch_you_stand_on_is_the_ground_you_stood_on() {
-        assert!(
-            !crate::world::ROUND,
-            "this test reads the flat path and the world is round"
-        );
+        let reaches = reaches();
 
-        for at in [Vec3::ZERO, vec3(40.0, 0.0, -60.0), vec3(-120.0, 1.55, 85.0)] {
-            let slab = super::ground(at);
-            let patch = super::patch_at(at);
+        for flat in [Vec3::ZERO, vec3(40.0, 0.0, -60.0), vec3(-120.0, 1.55, 85.0)] {
+            let at = crate::world::placed(flat);
+            let up = crate::world::up_at(at);
+            let from = at + up * 0.5;
+            // **Asked of what the field hands the walk and not of
+            // `patch_at`.** Flat, the ground is the slab and the patch is
+            // not built at all, so a test reading the patch is reading a
+            // thing nobody stands on.
+            let under = super::solid_turned(reaches, at);
+            let (fell, lying) = under
+                .iter()
+                .filter_map(|box_| {
+                    blitzkit::collision::ray_turned(from, -up, box_).map(|fell| (fell, box_))
+                })
+                .min_by(|one, other| one.0.total_cmp(&other.0))
+                .expect("there is ground under the field");
+            let top = from - up * fell;
+
+            // **Read flat, since that is the frame `DROP` is written
+            // in.** `over_the_ground` is the round world's own measure and
+            // says a flat spot sixty metres out stands eight metres over a
+            // sphere nothing is on; `flattened` gives the height in the
+            // terms the building uses, which is what it has always been.
+            let over = crate::world::flattened(top).y;
 
             assert!(
-                (patch.bounds().max.y - slab.max.y).abs() < 1e-4,
-                "at {:?} the patch's top is {:.4} and the slab's is {:.4}",
-                at,
-                patch.bounds().max.y,
-                slab.max.y
+                (over + DROP).abs() < 1e-3,
+                "at {:?} the ground under you is {:.4} over the world where it should be {:.4}",
+                flat,
+                over,
+                -DROP
             );
-            assert_eq!(
-                patch.turn,
-                glam::Quat::IDENTITY,
-                "a flat world turned the patch at {:?}",
-                at
+            assert!(
+                (lying.turn * Vec3::Y).dot(up) > 0.9999,
+                "at {:?} the ground lies {:?} where up is {:?}",
+                flat,
+                lying.turn * Vec3::Y,
+                up
+            );
+
+            if crate::world::ROUND {
+                continue;
+            }
+
+            // and while the world is flat it is the slab it always was,
+            // since a patch sitting a hair above or below the old one
+            // would be a step at every edge of the field
+            assert!(
+                (lying.bounds().max.y - super::ground(at).max.y).abs() < 1e-4,
+                "a flat world moved the ground at {:?}: {} against {}",
+                flat,
+                lying.bounds().max.y,
+                super::ground(at).max.y
             );
         }
     }
@@ -1448,25 +1500,18 @@ mod tests {
         let middle = crate::garden::at(reaches);
         let from = vec3(starts(reaches) + 2.5, 0.0, middle.z);
         let to = vec3(starts(reaches) - 20.0, 0.0, middle.z);
-        let step = 1.0 / 60.0;
         let building = the_building();
-        let mut at = from;
-        let mut falling = 0.0;
+        let at = *walked(reaches, &building, from, 14.0, |here, _| {
+            let way = vec3(to.x - here.x, 0.0, to.z - here.z);
 
-        for _ in 0..(14.0 / step) as u32 {
-            let solid = standing_on(reaches, &building, at);
-            let way = vec3(to.x - at.x, 0.0, to.z - at.z);
-            let wish = if way.length_squared() > 1e-4 {
+            if way.length_squared() > 1e-4 {
                 way.normalize() * crate::SPEED
             } else {
                 Vec3::ZERO
-            };
-            let (next, fell) =
-                crate::walk::walk(at, wish, falling, crate::RADIUS, step, &solid, true);
-
-            at = next;
-            falling = fell;
-        }
+            }
+        })
+        .last()
+        .expect("fourteen seconds of frames");
 
         assert!(
             open(reaches, at),
@@ -1703,23 +1748,69 @@ mod tests {
         }
     }
 
-    /// Everything a body can walk into from where it is, which is what
-    /// `Arcade::standing_on` hands the walk.
+    /// Everything that can hold a body up or stop it where it is standing,
+    /// as boxes that can lean with the ground. Spec 0136.
     ///
-    /// **The building is handed in rather than built here.** Spec 0083.
-    /// It does not move and the body does, so the only part of this that
-    /// depends on `at` is the field's own boxes. Built here, it was
-    /// `Room::of(games()).solid()` on every frame of every walk: 446
-    /// microseconds and 878 boxes a call, which over one test's fourteen
-    /// thousand frames is six and a half seconds.
-    fn standing_on(reaches: f32, building: &[Aabb], at: Vec3) -> Vec<Aabb> {
-        let mut solid = building.to_vec();
+    /// The building's own boxes stand square whatever the world does,
+    /// since it stands at the middle of it where the ground is flat and
+    /// always will be. What leans is the field. The flat reading this had
+    /// beside it went when the last walk here stopped asking for one.
+    fn standing_on_turned(
+        reaches: f32,
+        building: &[Aabb],
+        at: Vec3,
+    ) -> Vec<blitzkit::collision::Obb> {
+        let mut solid = crate::walk::upright(building);
 
-        if afoot(&solid, at) {
-            solid.extend(self::solid(reaches, at));
+        if afoot(building, at) {
+            solid.extend(solid_turned(reaches, at));
         }
 
         solid
+    }
+
+    /// A body walked outdoors from one flat place, and where it was after
+    /// every frame of it, also flat.
+    ///
+    /// **Said flat at both ends and walked on the ground.** Spec 0136: out
+    /// in the field a body stands where `world::placed` says and its `y` is
+    /// how far the ground has fallen away rather than a height. Every
+    /// caller here asks about the building and the field in the terms they
+    /// are written in, so the placing goes on at the door and comes off
+    /// again at every step.
+    ///
+    /// `wish` is asked each frame with where you are, flat, and which frame
+    /// it is, and answers a direction on the ground in those same terms.
+    fn walked(
+        reaches: f32,
+        building: &[Aabb],
+        from: Vec3,
+        seconds: f32,
+        mut wish: impl FnMut(Vec3, u32) -> Vec3,
+    ) -> Vec<Vec3> {
+        let step = 1.0 / 60.0;
+        let mut at = crate::world::placed(from);
+        let mut falling = 0.0;
+        let mut went = Vec::new();
+
+        for frame in 0..(seconds / step) as u32 {
+            let solid = standing_on_turned(reaches, building, at);
+            let going = wish(crate::world::flattened(at), frame);
+            let (next, fell) = crate::world::walked(
+                at,
+                crate::world::stands_at(at) * going,
+                falling,
+                step,
+                &solid,
+                true,
+            );
+
+            at = next;
+            falling = fell;
+            went.push(crate::world::flattened(at));
+        }
+
+        went
     }
 
     /// The building's own solid boxes, built once for a walk that takes
@@ -1841,8 +1932,36 @@ mod tests {
                 // of it, so a spot at a fixed height is a spot in the
                 // air. Flat, `placed` gives back what it is handed and
                 // this is the half metre it always was.
-                let on = crate::world::placed(vec3(x, 0.0, z));
-                let at = on + crate::world::up_at(on) * 0.5;
+                //
+                // **And asked in the frame the spot is in.** The building
+                // stands at the middle of the world on level ground and
+                // does not follow the curve, so a spot the building holds
+                // up is a flat spot half a metre over a floor at nought.
+                // Placed instead, a spot under the building's own
+                // footprint is up to two metres below the floor it is
+                // standing on, and a ray down from it finds nothing: that
+                // alone was five and a half thousand of the holes this
+                // counted. `afoot` is the one answer to which of the two
+                // holds you.
+                // **And asked of the flat spot, which this one has in
+                // its hand.** `afoot` takes a world position and flattens
+                // it, and that round trip moves a spot by microns, which
+                // is enough to put it the other side of a box face: the
+                // glass room's east face is x -3.00 and this sweeps on
+                // half metre lines, so one whole column answered one way
+                // flat and the other way round. See `afoot_flat`.
+                let flat = vec3(x, 0.5, z);
+                let outdoors = afoot_flat(&fixed, flat);
+                let at = if outdoors {
+                    crate::world::placed(flat)
+                } else {
+                    flat
+                };
+                let up = if outdoors {
+                    crate::world::up_at(at)
+                } else {
+                    Vec3::Y
+                };
                 // not inside a wall, where nobody can be and nothing has
                 // to hold anybody up
                 if fixed.iter().any(|box_| {
@@ -1862,7 +1981,7 @@ mod tests {
                     .map(blitzkit::collision::Obb::from_aabb)
                     .collect();
 
-                if afoot(&fixed, at) {
+                if outdoors {
                     solid.extend(solid_turned(reaches, at));
                 }
 
@@ -1875,12 +1994,8 @@ mod tests {
                 // `walk::standing_at` casts a ray rather than reading
                 // `max.y`.
                 let under = solid.iter().any(|box_| {
-                    blitzkit::collision::ray_turned(
-                        at + crate::world::up_at(at) * 0.2,
-                        -crate::world::up_at(at),
-                        box_,
-                    )
-                    .is_some_and(|fell| fell < 3.7)
+                    blitzkit::collision::ray_turned(at + up * 0.2, -up, box_)
+                        .is_some_and(|fell| fell < 3.7)
                 });
 
                 if !under {
@@ -1895,7 +2010,7 @@ mod tests {
                 // painted over nothing north of it. They are one question
                 // now and this is here so they stay one.
                 assert!(
-                    !afoot(&fixed, at) || in_view(reaches, &fixed, at),
+                    !outdoors || in_view_flat(reaches, &fixed, flat),
                     "the field holds you up at {:.1}, {:.1} and is not drawn there",
                     x,
                     z
@@ -1959,25 +2074,18 @@ mod tests {
             ("the field, south", vec3(face - 25.0, 0.0, middle.z - 30.0)),
             ("far out", vec3(face - 90.0, 0.0, middle.z)),
         ] {
-            let mut at = from;
-            let mut falling = 0.0;
             let mut round = rolls.next() * std::f32::consts::TAU;
-
-            for frame in 0..(30.0 / step) as u32 {
+            let went = walked(reaches, &building, from, 30.0, |_, frame| {
                 // a new heading every half second or so, which is a body
                 // wandering rather than a body walking a line
                 if frame % 30 == 0 {
                     round += (rolls.next() - 0.5) * 2.4;
                 }
 
-                let wish = vec3(round.cos(), 0.0, round.sin()) * crate::SPEED;
-                let solid = standing_on(reaches, &building, at);
-                let (next, fell) =
-                    crate::walk::walk(at, wish, falling, crate::RADIUS, step, &solid, true);
+                vec3(round.cos(), 0.0, round.sin()) * crate::SPEED
+            });
 
-                at = next;
-                falling = fell;
-
+            for (frame, at) in went.iter().enumerate() {
                 assert!(
                     at.y > UNDER,
                     "let loose at {} and {:.1} seconds later the body is at {:?}, \
@@ -2009,7 +2117,6 @@ mod tests {
         let face = starts(reaches);
         let middle = crate::garden::at(reaches).z;
         let half = crate::garden::half().y;
-        let step = 1.0 / 60.0;
         let building = the_building();
 
         for from in [
@@ -2018,18 +2125,11 @@ mod tests {
             vec3(face - 30.0, 0.0, middle + half + 40.0),
             vec3(face - 2.0, 0.0, middle + half + 1.0),
         ] {
-            let mut at = from;
-            let mut falling = 0.0;
-
-            for _ in 0..(20.0 / step) as u32 {
-                let solid = standing_on(reaches, &building, at);
-                let wish = vec3(1.0, 0.0, 0.0) * crate::SPEED;
-                let (next, fell) =
-                    crate::walk::walk(at, wish, falling, crate::RADIUS, step, &solid, true);
-
-                at = next;
-                falling = fell;
-            }
+            let at = *walked(reaches, &building, from, 20.0, |_, _| {
+                vec3(1.0, 0.0, 0.0) * crate::SPEED
+            })
+            .last()
+            .expect("twenty seconds of frames");
 
             assert!(
                 at.x < face,
