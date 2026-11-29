@@ -5976,6 +5976,11 @@ pub mod tests {
     /// The wish is a direction on the ground, so it is worked out flat,
     /// where north is north, and turned onto the ground the body is
     /// standing on before the walk sees it.
+    ///
+    /// Walked through `world::walked`, which is the game's own walk: the
+    /// scene turned into the frame the ground puts under your feet. Out at
+    /// the bridge's top that frame is eighteen degrees off the world's, and
+    /// a walk that does not ask for it arrives short.
     pub fn walked(from: Vec3, to: Vec3, seconds: f32, solid: &[blitzkit::collision::Obb]) -> Vec3 {
         let step = 1.0 / 60.0;
         let mut at = crate::world::placed(from);
@@ -5996,8 +6001,7 @@ pub mod tests {
                 Vec3::ZERO
             };
 
-            let (next, fell) =
-                crate::walk::walk_turned(at, wish, falling, crate::RADIUS, step, solid, true);
+            let (next, fell) = crate::world::walked(at, wish, falling, step, solid, true);
             at = next;
             falling = fell;
         }

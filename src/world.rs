@@ -276,7 +276,99 @@ pub fn stands_at(at: Vec3) -> glam::Quat {
         return glam::Quat::IDENTITY;
     }
 
-    glam::Quat::from_rotation_arc(Vec3::Y, up_at(at))
+    stands_on_the_ball(at)
+}
+
+/// The same with the flag not asked. See [`up_on_the_ball`].
+pub fn stands_on_the_ball(at: Vec3) -> glam::Quat {
+    glam::Quat::from_rotation_arc(Vec3::Y, up_on_the_ball(at))
+}
+
+/// Getting about on ground that curves: the scene turned into the frame you
+/// are standing in, walked, and the answer turned back. Spec 0136.
+///
+/// **Because `walk` has no idea where it is, and that is the point.** Spec
+/// 0136 went looking in `walk.rs` for the line that believes in a constant
+/// up, and found that every height in there is an offset or a comparison
+/// against a box it was handed. So it is not taught a local up. It is
+/// handed level ground under your feet with you at the origin of it, where
+/// it is already correct. `aloft::walked_in_frame` is the same move for
+/// spec 0047's room, which is why this reads as an idiom this building
+/// already has rather than as an invention.
+///
+/// **A box comes back a box, exactly.** An [`blitzkit::collision::Obb`]
+/// carries a turn of its own, so the frame composes with it and nothing
+/// has to be fitted. The frame walk in `aloft` could only do right angles
+/// for want of that, since an upright box fitted round a leaning wall
+/// grows by its own diagonal.
+///
+/// **Flat goes straight through, and not as an optimisation.** The frame
+/// re-centres on you, so it moves the origin even where the turn is
+/// nothing, and a walk is not exact under a move: spec 0136 measured the
+/// same walk ending a centimetre and a half along from where it ends at
+/// the origin, which is a step climbed in a different frame and not float
+/// error. While `ROUND` is false, every walk in this building is therefore
+/// the arithmetic it has always had.
+///
+/// It asks for no radius where `walk` does. Everything in this building
+/// that walks is one body wide and every caller was passing `RADIUS`,
+/// which is the same reason `aloft::walked_in_frame` asks for none.
+pub fn walked(
+    at: Vec3,
+    wish: Vec3,
+    falling: f32,
+    dt: f32,
+    solid: &[blitzkit::collision::Obb],
+    may_climb: bool,
+) -> (Vec3, f32) {
+    if !ROUND {
+        return crate::walk::walk_turned(at, wish, falling, crate::RADIUS, dt, solid, may_climb);
+    }
+
+    walked_in_the_frame(at, wish, falling, dt, solid, may_climb)
+}
+
+/// The same with the flag not asked. See [`up_on_the_ball`].
+///
+/// What carries over between frames is `falling`, and it carries because
+/// it is a speed and not a direction: how fast you are going down is the
+/// same number in anybody's frame, and which way down is gets asked again
+/// wherever the next frame starts.
+pub fn walked_in_the_frame(
+    at: Vec3,
+    wish: Vec3,
+    falling: f32,
+    dt: f32,
+    solid: &[blitzkit::collision::Obb],
+    may_climb: bool,
+) -> (Vec3, f32) {
+    let turn = stands_on_the_ball(at);
+    let back = turn.inverse();
+    let here: Vec<blitzkit::collision::Obb> = solid
+        .iter()
+        .map(|box_| in_the_frame(at, back, box_))
+        .collect();
+
+    let (went, fell) = crate::walk::walk_turned(
+        Vec3::ZERO,
+        back * wish,
+        falling,
+        crate::RADIUS,
+        dt,
+        &here,
+        may_climb,
+    );
+
+    (at + turn * went, fell)
+}
+
+/// One box of the scene, read by somebody standing at `at`.
+fn in_the_frame(
+    at: Vec3,
+    back: glam::Quat,
+    box_: &blitzkit::collision::Obb,
+) -> blitzkit::collision::Obb {
+    blitzkit::collision::Obb::new(back * (box_.at - at), back * box_.turn, box_.half)
 }
 
 /// `acos` of a ratio, kept here so `horizon_from` reads as the geometry it
@@ -613,6 +705,143 @@ mod tests {
                 "at a {:.0} m lap the horizon is {:.2} m, which is your own feet",
                 lap,
                 far
+            );
+        }
+    }
+
+    /// A patch of level ground at a flat spot, built the way the field
+    /// builds the one that follows you.
+    fn patch(flat: Vec3) -> blitzkit::collision::Obb {
+        let top = placed_on_the_ball(flat);
+        let turn = stands_on_the_ball(top);
+
+        blitzkit::collision::Obb::new(
+            top - turn * Vec3::Y * 0.5,
+            turn,
+            vec3(24.0, 1.0, 24.0) * 0.5,
+        )
+    }
+
+    /// Spec 0136: while the world is flat, the frame changes no walk.
+    ///
+    /// **And the frame is a real turn, which is why it has to be
+    /// skipped.** `up_on_the_ball` does not read the flag, so the frame
+    /// built at a spot fourteen metres out is two and a half degrees of
+    /// turn whatever the flag says, and it re-centres on you as well. A
+    /// walk is not exact under a move: `walk.rs` climbs a step whole in
+    /// one frame, so a hair of difference moves which frame that is. The
+    /// second half of this test is what makes the first half worth
+    /// holding.
+    #[test]
+    fn a_flat_world_walks_exactly_as_it_always_did() {
+        let ground = patch(Vec3::ZERO);
+        let from = vec3(12.0, 0.0, -7.0);
+        let wish = vec3(crate::SPEED, 0.0, 0.0);
+        let step = 1.0 / 60.0;
+        let plain = crate::walk::walk_turned(from, wish, 0.0, crate::RADIUS, step, &[ground], true);
+        let frame = walked_in_the_frame(from, wish, 0.0, step, &[ground], true);
+
+        assert!(
+            frame.0.distance(plain.0) > 1e-5,
+            "the frame at {:?} is no turn at all, so this test says nothing",
+            from
+        );
+
+        if ROUND {
+            assert_eq!(
+                walked(from, wish, 0.0, step, &[ground], true),
+                frame,
+                "a round world walked outside the frame"
+            );
+
+            return;
+        }
+
+        assert_eq!(
+            walked(from, wish, 0.0, step, &[ground], true),
+            plain,
+            "a flat world walked through the frame"
+        );
+    }
+
+    /// Spec 0136: ground that is level where you stand holds you up,
+    /// however far round the world that is.
+    ///
+    /// **The whole reason the frame exists.** `walk` offsets the body along
+    /// `Y`, probes the ground along `Y` and falls along `-Y`. Handed the
+    /// world's own `Y` out where up has turned, all three are wrong by the
+    /// turn: at a quarter of the way to the horizon it is one and a half
+    /// degrees and at two hundred metres it is thirty six, so gravity has a
+    /// component along the floor and the floor itself leans.
+    ///
+    /// Walked without the frame instead, the same two seconds that should
+    /// cover 8.4 metres covers 5.8 at the middle of the world, 8.0 at
+    /// twenty five metres out, 3.7 at a hundred and nothing at all at two
+    /// hundred, where level ground leans thirty six degrees in the world's
+    /// own terms and is a wall you walk into. It is not a slide and it is
+    /// not monotonic, which is why the control was run rather than
+    /// reasoned about.
+    ///
+    /// **The ground is rebuilt under the body each frame, because that is
+    /// what the field does.** `field::patch_at` is the patch you are
+    /// standing on carried with you, tangent where you are. Held still
+    /// instead, a flat patch departs from the sphere by its own half width
+    /// squared over twice the radius, so eight metres along a twenty four
+    /// metre patch it stands eleven centimetres proud of the ground and the
+    /// frame reads it as a rise. That is the patch's arithmetic and not the
+    /// frame's, and a test that held the patch still would be measuring it.
+    #[test]
+    fn you_stay_on_level_ground_however_far_out_you_are() {
+        let step = 1.0 / 60.0;
+
+        for out in [0.0, 25.0, 100.0, 200.0] {
+            let flat = vec3(out, 0.0, 0.0);
+            let mut at = placed_on_the_ball(flat) + up_on_the_ball(placed_on_the_ball(flat)) * 0.5;
+            let mut falling = 0.0;
+            let walk = |at: &mut Vec3, falling: &mut f32, pace: f32, frames: u32| {
+                for _ in 0..frames {
+                    // the patch under your feet, and the way out from the
+                    // middle of the world along it
+                    let here = flattened_off_the_ball(*at);
+                    let ground = patch(vec3(here.x, 0.0, here.z));
+                    let up = up_on_the_ball(*at);
+                    let going = (Vec3::X - up * up.dot(Vec3::X)).normalize();
+                    let (next, fell) =
+                        walked_in_the_frame(*at, going * pace, *falling, step, &[ground], true);
+
+                    *at = next;
+                    *falling = fell;
+                }
+            };
+
+            // dropped in rather than placed, because a body set down
+            // exactly on a floor is already touching it
+            walk(&mut at, &mut falling, 0.0, 60);
+
+            let from = flattened_off_the_ball(at);
+
+            walk(&mut at, &mut falling, crate::SPEED, 120);
+
+            let went = flattened_off_the_ball(at) - from;
+
+            assert!(
+                (went.x - crate::SPEED * 2.0).abs() < 0.05,
+                "{} out, two seconds at {} a second got {} along the ground",
+                out,
+                crate::SPEED,
+                went.x
+            );
+            assert!(
+                went.z.abs() < 0.01,
+                "{} out, it drifted {} aside",
+                out,
+                went.z
+            );
+            assert!(
+                over_the_ground(at).abs() < 0.01,
+                "{} out, it finished {} off the ground it walked on",
+                out,
+                over_the_ground(at)
             );
         }
     }

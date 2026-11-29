@@ -9449,45 +9449,23 @@ impl Arcade {
             Vec3::ZERO
         };
 
-        // **Spec 0047: in your own frame, whichever that is.** `walk` is
-        // written in `y` from end to end and this does not change it. The
-        // building is turned into your terms, walked, and the answer turned
-        // back, which costs one pass over the solid boxes and only while
-        // you are standing somewhere other than the world's own way up.
+        // Along the floor, over anything no taller than a step, and down.
+        // Spec 0007: the building has a height in it now, so getting about
+        // is no longer one call that pushes you sideways.
         //
-        // A box comes back a box because every frame here is a right angle.
-        // Anything else would need a bounding box and would grow every wall
-        // in the room by its own diagonal.
-        // along the floor, over anything no taller than a step, and down.
-        // Spec 0007: the building has a height in it now, so getting about is
-        // no longer one call that pushes you sideways.
-        //
-        // **In the world's own frame, which is the only one left.** Spec
-        // 0047 gave you a frame you carried, so that the imaginarium could
-        // turn you over, and `aloft::walked_in_frame` answered for both
-        // this and spec 0049's planner. Spec 0063 parked that room, and
-        // with nothing left to turn you over there is one way up and this
-        // is the arithmetic it always was under frame nought. The planner
-        // keeps the frame walk, because a route is still planned over
-        // whatever floors it is given.
-        // **Spec 0133's glass, which is a crossing and not a slide.** The
-        // tesseract above does the same: you walk at a thing, and instead
-        // of sliding along it the frame changes under you. Here the thing
-        // is the sphere, and what it does is put you in the copy of this
-        // room, which stands on the same three coordinates on spec 0134's
-        // other layer. Nothing turns: the copy is what stands end for end,
-        // so its stairwell is already at the end you are looking at.
-        //
-        // Asked here rather than in the key handler because walking into
-        // it *is* the gesture: you are still holding forward, the plinth is
-        // not letting you anywhere, and the ball is what you are looking
-        // at. Standing and looking is not walking, which is what leaves
-        // spec 0064's exhibit alone.
-        let went = walk::walk_turned(
+        // **And in the frame the ground puts under your feet.** Spec 0136:
+        // out where the world has curved away, the way up is not `Y` and
+        // the floor you are standing on is a turned box, so the scene is
+        // turned into your own frame, walked, and the answer turned back.
+        // Spec 0047 did this for a room that could turn you over and spec
+        // 0063 parked that room; this is the same move for the one frame
+        // nobody can park, which is the one the ground is in. While
+        // `world::ROUND` is false it is skipped rather than being a no-op,
+        // and `world::walked` says why.
+        let went = world::walked(
             self.at,
             going,
             self.falling,
-            RADIUS,
             dt,
             &self.standing_on(),
             // a step costs its own height out of a budget that fills at
@@ -9510,6 +9488,19 @@ impl Arcade {
         // once. A face you are pressed against takes your forward progress
         // and leaves the rest, so forward progress is the thing to ask
         // about.
+        // **Spec 0133's glass, which is a crossing and not a slide.** The
+        // tesseract above does the same: you walk at a thing, and instead
+        // of sliding along it the frame changes under you. Here the thing
+        // is the sphere, and what it does is put you in the copy of this
+        // room, which stands on the same three coordinates on spec 0134's
+        // other layer. Nothing turns: the copy is what stands end for end,
+        // so its stairwell is already at the end you are looking at.
+        //
+        // Asked here rather than in the key handler because walking into
+        // it *is* the gesture: you are still holding forward, the plinth is
+        // not letting you anywhere, and the ball is what you are looking
+        // at. Standing and looking is not walking, which is what leaves
+        // spec 0064's exhibit alone.
         let mut pushing = None;
 
         if going.length_squared() > 1e-6 {

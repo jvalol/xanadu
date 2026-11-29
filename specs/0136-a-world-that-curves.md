@@ -396,13 +396,35 @@ every box standing above that range answered no distance at all, which is
 what a ray inside a box honestly means, and read as ground at exactly the
 range's top. Five rooms' walk tests said so at once.
 
-**The static world still has to carry a turn, and it is the only blocker.** A
-levelled structure on a curved world is a turned box. The test can read one;
-`&[Aabb]` cannot store one, and `walk` takes `&[Aabb]`. That is also why the
-property above is held under a move and not under a turn: the turned half
-cannot be written until this is. It reaches every room, which is the part
-that makes this a session of its own, and with walk.rs out of the way it is
-the first thing rather than the second.
+**The frame is built, 2026-11-29.** `world::walked` is what the game calls
+now. The scene is turned into the frame the ground puts under your feet,
+walked at the origin of it by `walk_turned`, and the answer turned back. A
+box comes back a box exactly, because an `Obb` carries a turn of its own and
+the frame composes with it, so nothing is fitted and no wall grows by its own
+diagonal. `aloft::walked_in_frame` is the same move for spec 0047's room,
+which could only do right angles for want of that.
+
+Flat goes straight through rather than through a frame that happens to be the
+identity, and that is not an optimisation. The frame re-centres on you, so it
+moves the origin whatever the turn is, and the property above says a walk is
+not exact under a move. Skipping it is what lets this be committed with the
+building still flat.
+
+What it is worth, measured against the same walk without it: two seconds
+that should cover 8.4 metres covers 5.8 at the middle of the world, 8.0 at
+twenty five metres out, 3.7 at a hundred, and nothing at all at two hundred,
+where level ground leans thirty six degrees in the world's own terms and is a
+wall you walk into. Not a slide, and not monotonic, which is why the control
+was run rather than reasoned
+about. — `world::tests::you_stay_on_level_ground_however_far_out_you_are`
+
+**And the ground has to follow you for any of it to read.** Written with one
+patch held still, that test said the frame was losing eight per cent of a
+walk. It was not. A flat patch departs from the sphere by its half width
+squared over twice the radius, so eight metres along a twenty four metre
+patch it stands eleven centimetres proud of the ground, and in the frame
+that is a rise to be climbed. The field's patch is tangent where you are
+because it is rebuilt under you, which is what `PATCH` being twelve is for.
 
 **The sky and the horizon.** The field draws to 420 metres and calls that
 *past the sky's own corner, which is the furthest thing there is.* Every
@@ -437,6 +459,14 @@ The map exists and these hold now:
   run in a frame that follows you. — `walk::tests::walking_does_not_depend_on_where_the_scene_stands`
 - A body is moved and stopped by boxes that can be turned, and a square world gives exactly what it gave. — `collision::tests::turning_the_world_turns_the_answer_and_nothing_else`
 - While the world is flat, the map puts everything where it already was. — `world::tests::a_flat_world_puts_everything_where_it_already_was`
+- And it walks exactly as it always did, where the frame it skips is a real
+  turn. — `world::tests::a_flat_world_walks_exactly_as_it_always_did`
+- A shape placed on the ground and read back is where it was, within a
+  degree and two millimetres, which is what lets the tests that say what a
+  thing is shaped like go on asking in flat
+  terms. — `world::tests::placing_a_shape_and_reading_it_back_leaves_it_where_it_was`
+- Ground that is level where you stand holds you up, however far round the
+  world that is. — `world::tests::you_stay_on_level_ground_however_far_out_you_are`
 
 Nothing is mapped through it yet, so these name tests that do not exist:
 
