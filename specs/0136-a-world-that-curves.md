@@ -299,6 +299,30 @@ converted with it. What put it on the list was the same misreading that
 called Valhalla's floating hall the steading twice: a name applied to a
 shape in a picture rather than looked up.
 
+**The people ride, 2026-11-29.** Every part of a figure is worked out from
+where they stand: the torso up from the feet, the knee off the hip, the hand
+off the wrist. So the whole of one is carried together from `at`, or a
+villager out past the horizon has their head where their shoulders used to
+be. Nineteen sites inside one closure.
+
+## What is left before the flag flips
+
+**The field's ground is still a flat slab to walk on.** `field::ground`
+makes one level `Aabb` round the player, which is right for an endless
+plane and wrong under a ball: with the flag on, the drawn ground curves and
+your feet stay on a plane. It wants a tangent patch that follows you, small
+enough that the drop across it is nothing, which is what the turned-box work
+was for.
+
+**The sky and the horizon.** Every walkable radius puts the horizon well
+inside the 420 metres the field draws, so the blue hills and the dome's
+corner sit below the curve. What replaces them is open.
+
+**And the pictures.** Nine references moved the first time the ground
+curved and every one of them was right to. They are blessed on the day of
+the flip and not before, since until then the flag says nothing has
+changed.
+
 **What the flag does not excuse.** A site is moved onto `placed` when it is
 moved, and the day the flag flips is the day every site has to be right.
 Anything still placing itself flat will hang in the air exactly as the

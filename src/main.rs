@@ -6542,6 +6542,19 @@ impl Arcade {
             if only_in_glass {
                 scene.only_in_reflections();
             }
+
+            // **A body rides from where it stands.** Spec 0136. Every
+            // part of a figure below is worked out from `at`: the torso
+            // up from the feet, the knee off the hip, the hand off the
+            // wrist. On curved ground the whole lot is carried together,
+            // or a villager out past the horizon has their head where
+            // their shoulders used to be.
+            let (planted, upright) = world::riding(at);
+            let rides = |stood: Transform| Transform {
+                position: planted + upright * (stood.position - at),
+                rotation: upright * stood.rotation,
+                scale: stood.scale,
+            };
             // **What their hands and their weight are doing while they
             // stand**, which is nothing at all while they walk. Spec 0067.
             //
@@ -6701,9 +6714,11 @@ impl Arcade {
 
             scene.push_material(
                 body,
-                &Transform::at(up_to(people::TORSO_FROM))
-                    .with_rotation(held)
-                    .with_scale(broad),
+                &rides(
+                    Transform::at(up_to(people::TORSO_FROM))
+                        .with_rotation(held)
+                        .with_scale(broad),
+                ),
                 coat,
                 aim::NO_SHINE,
             );
@@ -6734,9 +6749,11 @@ impl Arcade {
             // divided by, so neither can drift from the lathe.
             scene.push_material(
                 neck.unwrap_or(body),
-                &Transform::at(up_to(people::NECK_FROM - people::NECK_SUNK))
-                    .with_rotation(held)
-                    .with_scale(thick),
+                &rides(
+                    Transform::at(up_to(people::NECK_FROM - people::NECK_SUNK))
+                        .with_rotation(held)
+                        .with_scale(thick),
+                ),
                 skin,
                 aim::NO_SHINE,
             );
@@ -6746,9 +6763,11 @@ impl Arcade {
                     (true, Some(cut)) => cut,
                     _ => head,
                 },
-                &Transform::at(up_to(people::HEAD_FROM))
-                    .with_rotation(held)
-                    .with_scale(round),
+                &rides(
+                    Transform::at(up_to(people::HEAD_FROM))
+                        .with_rotation(held)
+                        .with_scale(round),
+                ),
                 skin,
                 aim::NO_SHINE,
             );
@@ -6765,17 +6784,19 @@ impl Arcade {
                 for hand in [-1.0f32, 1.0] {
                     scene.push_material(
                         cube,
-                        &Transform::at(
-                            up_to(people::HEAD_FROM + people::HEAD_TALL * people::EYE_UP)
-                                + faces * (people::EYE_OUT * built.wide)
-                                + side * (hand * people::EYE_APART * built.wide),
-                        )
-                        .with_rotation(held)
-                        .with_scale(vec3(
-                            people::EYE_WIDE * built.wide,
-                            people::EYE_TALL * built.tall,
-                            people::EYE_DEEP * built.wide,
-                        )),
+                        &rides(
+                            Transform::at(
+                                up_to(people::HEAD_FROM + people::HEAD_TALL * people::EYE_UP)
+                                    + faces * (people::EYE_OUT * built.wide)
+                                    + side * (hand * people::EYE_APART * built.wide),
+                            )
+                            .with_rotation(held)
+                            .with_scale(vec3(
+                                people::EYE_WIDE * built.wide,
+                                people::EYE_TALL * built.tall,
+                                people::EYE_DEEP * built.wide,
+                            )),
+                        ),
                         aim::EYE,
                         aim::MATTE,
                     );
@@ -6790,9 +6811,11 @@ impl Arcade {
                 if let Some(cloak) = cloak {
                     scene.push_material(
                         cloak,
-                        &Transform::at(up_to(people::CLOAK_FROM))
-                            .with_rotation(held)
-                            .with_scale(broad),
+                        &rides(
+                            Transform::at(up_to(people::CLOAK_FROM))
+                                .with_rotation(held)
+                                .with_scale(broad),
+                        ),
                         aim::CLOAKS[which],
                         aim::NO_SHINE,
                     );
@@ -6801,31 +6824,35 @@ impl Arcade {
                 if let Some(helm) = helm {
                     scene.push_material(
                         helm,
-                        &Transform::at(up_to(
-                            people::HEAD_FROM + people::HEAD_TALL * people::HELM_FROM,
-                        ))
-                        .with_rotation(held)
-                        .with_scale(round),
+                        &rides(
+                            Transform::at(up_to(
+                                people::HEAD_FROM + people::HEAD_TALL * people::HELM_FROM,
+                            ))
+                            .with_rotation(held)
+                            .with_scale(round),
+                        ),
                         aim::HELM,
                         aim::NO_SHINE,
                     );
                     scene.push_material(
                         cube,
-                        &Transform::at(
-                            up_to(
-                                people::HEAD_FROM
-                                    + people::HEAD_TALL
-                                        * (people::HELM_FROM - people::NOSE_LONG * 0.5),
-                            ) + faces
-                                * (people::head_profile(people::BROW_UP).1 * 0.5 * built.wide
-                                    + people::NOSE_THICK * 0.3),
-                        )
-                        .with_rotation(held)
-                        .with_scale(vec3(
-                            people::NOSE_WIDE * built.wide,
-                            people::HEAD_TALL * people::NOSE_LONG,
-                            people::NOSE_THICK * built.wide,
-                        )),
+                        &rides(
+                            Transform::at(
+                                up_to(
+                                    people::HEAD_FROM
+                                        + people::HEAD_TALL
+                                            * (people::HELM_FROM - people::NOSE_LONG * 0.5),
+                                ) + faces
+                                    * (people::head_profile(people::BROW_UP).1 * 0.5 * built.wide
+                                        + people::NOSE_THICK * 0.3),
+                            )
+                            .with_rotation(held)
+                            .with_scale(vec3(
+                                people::NOSE_WIDE * built.wide,
+                                people::HEAD_TALL * people::NOSE_LONG,
+                                people::NOSE_THICK * built.wide,
+                            )),
+                        ),
                         aim::HELM,
                         aim::NO_SHINE,
                     );
@@ -6844,21 +6871,23 @@ impl Arcade {
                 for hand in [-1.0f32, 1.0] {
                     scene.push_material(
                         cube,
-                        &Transform::at(
-                            up_to(people::HEAD_FROM + people::HEAD_TALL * people::BROW_UP)
-                                + faces * (sunk * face)
-                                + side
-                                    * (hand
-                                        * (people::BROW_WIDE + people::BROW_APART)
-                                        * 0.25
-                                        * face),
-                        )
-                        .with_rotation(held)
-                        .with_scale(vec3(
-                            (people::BROW_WIDE - people::BROW_APART) * 0.5 * face,
-                            people::BROW_TALL * built.wide,
-                            people::BROW_OUT * built.wide,
-                        )),
+                        &rides(
+                            Transform::at(
+                                up_to(people::HEAD_FROM + people::HEAD_TALL * people::BROW_UP)
+                                    + faces * (sunk * face)
+                                    + side
+                                        * (hand
+                                            * (people::BROW_WIDE + people::BROW_APART)
+                                            * 0.25
+                                            * face),
+                            )
+                            .with_rotation(held)
+                            .with_scale(vec3(
+                                (people::BROW_WIDE - people::BROW_APART) * 0.5 * face,
+                                people::BROW_TALL * built.wide,
+                                people::BROW_OUT * built.wide,
+                            )),
+                        ),
                         aim::BROWS[which],
                         aim::NO_SHINE,
                     );
@@ -6902,15 +6931,17 @@ impl Arcade {
 
                 scene.push_material(
                     thigh,
-                    &Transform::at(hip_at).with_rotation(upper).with_scale(thick),
+                    &rides(Transform::at(hip_at).with_rotation(upper).with_scale(thick)),
                     trousers,
                     aim::NO_SHINE,
                 );
                 scene.push_material(
                     shin,
-                    &Transform::at(knee_at)
-                        .with_rotation(lower)
-                        .with_scale(thick),
+                    &rides(
+                        Transform::at(knee_at)
+                            .with_rotation(lower)
+                            .with_scale(thick),
+                    ),
                     trousers,
                     aim::NO_SHINE,
                 );
@@ -6925,10 +6956,10 @@ impl Arcade {
                 // already turned is cheaper than another one.
                 scene.push_material(
                     head,
-                    &Transform::at(knee_at).with_rotation(lower).with_scale(
+                    &rides(Transform::at(knee_at).with_rotation(lower).with_scale(
                         Vec3::splat(people::limb_wide(people::KNEE_AT) / people::HEAD_WIDE)
                             * vec3(built.wide, built.wide, built.wide),
-                    ),
+                    )),
                     trousers,
                     aim::NO_SHINE,
                 );
@@ -6948,17 +6979,19 @@ impl Arcade {
 
                 scene.push_material(
                     cube,
-                    &Transform::at(
-                        at + side * (people::LEGS_APART * out * built.wide)
-                            + ahead * (fore + people::FOOT_AHEAD)
-                            + over * (off_floor + people::FOOT_TALL * 0.5),
-                    )
-                    .with_rotation(turn)
-                    .with_scale(vec3(
-                        people::FOOT_WIDE * built.wide,
-                        people::FOOT_TALL,
-                        people::FOOT_LONG * built.tall,
-                    )),
+                    &rides(
+                        Transform::at(
+                            at + side * (people::LEGS_APART * out * built.wide)
+                                + ahead * (fore + people::FOOT_AHEAD)
+                                + over * (off_floor + people::FOOT_TALL * 0.5),
+                        )
+                        .with_rotation(turn)
+                        .with_scale(vec3(
+                            people::FOOT_WIDE * built.wide,
+                            people::FOOT_TALL,
+                            people::FOOT_LONG * built.tall,
+                        )),
+                    ),
                     trousers,
                     aim::NO_SHINE,
                 );
@@ -6981,30 +7014,34 @@ impl Arcade {
 
                 scene.push_material(
                     thigh,
-                    &Transform::at(shoulder_at)
-                        .with_rotation(arm_upper)
-                        .with_scale(thin),
+                    &rides(
+                        Transform::at(shoulder_at)
+                            .with_rotation(arm_upper)
+                            .with_scale(thin),
+                    ),
                     coat,
                     aim::NO_SHINE,
                 );
                 scene.push_material(
                     head,
-                    &Transform::at(elbow_at).with_rotation(arm_lower).with_scale(
+                    &rides(Transform::at(elbow_at).with_rotation(arm_lower).with_scale(
                         Vec3::splat(people::limb_wide(people::KNEE_AT) / people::HEAD_WIDE)
                             * vec3(
                                 people::ARM_THIN * built.wide,
                                 people::ARM_THIN * built.wide,
                                 people::ARM_THIN * built.wide,
                             ),
-                    ),
+                    )),
                     coat,
                     aim::NO_SHINE,
                 );
                 scene.push_material(
                     shin,
-                    &Transform::at(elbow_at)
-                        .with_rotation(arm_lower)
-                        .with_scale(thin),
+                    &rides(
+                        Transform::at(elbow_at)
+                            .with_rotation(arm_lower)
+                            .with_scale(thin),
+                    ),
                     coat,
                     aim::NO_SHINE,
                 );
@@ -7012,9 +7049,11 @@ impl Arcade {
                 // size and the same colour as the face
                 scene.push_material(
                     head,
-                    &Transform::at(wrist + hangs(arm_lower, people::HAND_WIDE))
-                        .with_rotation(arm_lower)
-                        .with_scale(Vec3::splat(people::HAND_WIDE / people::HEAD_WIDE)),
+                    &rides(
+                        Transform::at(wrist + hangs(arm_lower, people::HAND_WIDE))
+                            .with_rotation(arm_lower)
+                            .with_scale(Vec3::splat(people::HAND_WIDE / people::HEAD_WIDE)),
+                    ),
                     skin,
                     aim::NO_SHINE,
                 );
@@ -7069,7 +7108,7 @@ impl Arcade {
                             // held like a lance. Spec 0077.
                             scene.push_material(
                                 held,
-                                &Transform::at(fist).with_rotation(up),
+                                &rides(Transform::at(fist).with_rotation(up)),
                                 // **The pile's own colour for the log**,
                                 // because it came off that pile, and the
                                 // village's timber for the pail, because
@@ -7097,22 +7136,26 @@ impl Arcade {
 
                         scene.push_material(
                             horn,
-                            &Transform::at(fist)
-                                .with_rotation(
-                                    // the mesh runs along its own +x and
-                                    // curves down from there. A quarter
-                                    // turn about the body's up swings
-                                    // that from the hand's own right
-                                    // round to in front of him, and the
-                                    // tilt drops the bell the rest of
-                                    // the way. Turned about z instead it
-                                    // pointed straight at the floor and
-                                    // read as a stick.
-                                    arm_lower
-                                        * glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)
-                                        * glam::Quat::from_rotation_z(0.32),
-                                )
-                                .with_scale(Vec3::splat(built.tall * bridge::HORN_HELD)),
+                            &rides(
+                                Transform::at(fist)
+                                    .with_rotation(
+                                        // the mesh runs along its own +x and
+                                        // curves down from there. A quarter
+                                        // turn about the body's up swings
+                                        // that from the hand's own right
+                                        // round to in front of him, and the
+                                        // tilt drops the bell the rest of
+                                        // the way. Turned about z instead it
+                                        // pointed straight at the floor and
+                                        // read as a stick.
+                                        arm_lower
+                                            * glam::Quat::from_rotation_y(
+                                                std::f32::consts::FRAC_PI_2,
+                                            )
+                                            * glam::Quat::from_rotation_z(0.32),
+                                    )
+                                    .with_scale(Vec3::splat(built.tall * bridge::HORN_HELD)),
+                            ),
                             aim::HORN,
                             aim::NO_SHINE,
                         );
@@ -7149,7 +7192,7 @@ impl Arcade {
 
                     scene.push_material(
                         held,
-                        &Transform::at(where_ + off).with_rotation(turn),
+                        &rides(Transform::at(where_ + off).with_rotation(turn)),
                         match load {
                             people::Load::Pail => aim::VILLAGE_TIMBER,
                             people::Load::Log => aim::VALHALLA_ROOF,
