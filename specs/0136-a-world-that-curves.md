@@ -149,7 +149,21 @@ frame, so a hair of difference moves which frame that is. The bound held is
 one frame's walk, flat at any offset, since an absolute creeping in would
 grow with the shift instead.
 
-**The static world has to carry a turn, and it is the only blocker.** A
+**The walk takes turned boxes now, 2026-11-29.** `walk_turned` is the one
+implementation and `walk` is its square face, converting through
+`walk::upright`, which is the seam and is meant to be seen: everything below
+that line works in turned boxes and every room above it still names its
+own in `Aabb`. The day a room hands over a turned box it calls the other
+face and the conversion goes with it.
+
+What that cost, and it is worth writing down: the ground query cannot read
+`max.y` off a turned box, so it drops a ray per box from over that box's own
+upright bounds. Started instead from the top of the range it was searching,
+every box standing above that range answered no distance at all, which is
+what a ray inside a box honestly means, and read as ground at exactly the
+range's top. Five rooms' walk tests said so at once.
+
+**The static world still has to carry a turn, and it is the only blocker.** A
 levelled structure on a curved world is a turned box. The test can read one;
 `&[Aabb]` cannot store one, and `walk` takes `&[Aabb]`. That is also why the
 property above is held under a move and not under a turn: the turned half
@@ -188,6 +202,7 @@ The map exists and these hold now:
   change. — `world::tests::the_only_measurement_in_here_is_how_far_it_is_round`
 - Walking does not depend on where the scene stands, which is what lets it
   run in a frame that follows you. — `walk::tests::walking_does_not_depend_on_where_the_scene_stands`
+- A body is moved and stopped by boxes that can be turned, and a square world gives exactly what it gave. — `collision::tests::turning_the_world_turns_the_answer_and_nothing_else`
 
 Nothing is mapped through it yet, so these name tests that do not exist:
 

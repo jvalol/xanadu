@@ -8,7 +8,7 @@
 //!
 //! Nothing here draws or reads a key, so all of it is checked without a window.
 
-use blitzkit::collision::{move_and_slide, Aabb, Sphere};
+use blitzkit::collision::{move_and_slide_turned, ray_turned, Aabb, Obb, Sphere};
 use glam::{vec3, Vec3, Vec3Swizzles};
 
 /// How fast you gather speed falling, and the fastest you fall.
@@ -161,19 +161,41 @@ pub fn climbed(rose: f32, along: f32) -> f32 {
     (rose - along * RAMPS).max(0.0)
 }
 
+/// A world of square boxes, read as boxes that happen not to be turned.
+///
+/// **The seam, and it is meant to be seen.** Spec 0136 wants a building
+/// standing on curved ground, where a levelled structure is a turned box.
+/// Everything below this line now works in those terms; everything above it
+/// in the building still names its rooms with `Aabb`, because moving that
+/// reaches every room and is a change of its own.
+///
+/// So this is where the one becomes the other, named once rather than
+/// written at five call sites, and the day a room hands over a turned box
+/// it stops being called for that room rather than being edited.
+pub fn upright(solid: &[Aabb]) -> Vec<Obb> {
+    solid.iter().map(Obb::from_aabb).collect()
+}
+
 /// The boxes that can stop you, which is not all of them: one whose top is
 /// no higher than [`RIDES`] over your feet is ground to walk on.
-fn in_the_way(at: Vec3, solid: &[Aabb]) -> Vec<Aabb> {
+fn in_the_way(at: Vec3, solid: &[Obb]) -> Vec<Obb> {
     solid
         .iter()
         .copied()
         .filter(|box_| {
+            // **Asked of the upright bounds and not of the box.** This is
+            // a filter: what it decides is whether a box is worth
+            // sweeping, and a turned box's bounds are a little larger than
+            // the box, so it keeps a few that the sweep then finds are not
+            // in the way. The other way round would be a body walking
+            // through a wall. Engine spec 0035.
+            let held = box_.bounds();
             let near = glam::vec2(
-                at.x.clamp(box_.min.x, box_.max.x) - at.x,
-                at.z.clamp(box_.min.z, box_.max.z) - at.z,
+                at.x.clamp(held.min.x, held.max.x) - at.x,
+                at.z.clamp(held.min.z, held.max.z) - at.z,
             );
 
-            box_.max.y > at.y + rides(near.length())
+            held.max.y > at.y + rides(near.length())
         })
         .collect()
 }
@@ -198,6 +220,30 @@ pub fn walk(
     solid: &[Aabb],
     may_climb: bool,
 ) -> (Vec3, f32) {
+    walk_turned(at, wish, falling, radius, dt, &upright(solid), may_climb)
+}
+
+/// The same against boxes that can be turned, which is what a building
+/// standing on curved ground is made of. Spec 0136.
+///
+/// **Its own name rather than a parameter on the one above**, which is the
+/// shape the engine's `move_and_slide_turned` already takes next door and
+/// for the same reason: every room in this building names its boxes square
+/// today, and twenty call sites should not have to say so.
+///
+/// The square face costs one map over a list the caller has just built
+/// fresh anyway. The day a room hands over a turned box it calls this
+/// instead, and the map goes with it.
+#[allow(clippy::too_many_arguments)]
+pub fn walk_turned(
+    at: Vec3,
+    wish: Vec3,
+    falling: f32,
+    radius: f32,
+    dt: f32,
+    solid: &[Obb],
+    may_climb: bool,
+) -> (Vec3, f32) {
     let from = at;
     let mut at = at;
     let mut climbed = false;
@@ -205,7 +251,7 @@ pub fn walk(
     if wish.length_squared() > 1e-6 {
         // and only against what can actually stop you, per `RIDES`
         let walls = in_the_way(at, solid);
-        let flat = move_and_slide(body(at, radius), wish, dt, &walls) - Vec3::Y * radius;
+        let flat = move_and_slide_turned(body(at, radius), wish, dt, &walls) - Vec3::Y * radius;
         let got = (flat.xz() - at.xz()).length();
         let wanted = wish.length() * dt;
 
@@ -249,8 +295,8 @@ pub fn walk(
     // and reset the moment the ground stops you, or stepping off a kerb would
     // have you still falling at the bottom of the stair.
     let falling = (falling + FALL * dt).min(FASTEST);
-    let under =
-        move_and_slide(body(at, radius), Vec3::NEG_Y * falling, dt, solid) - Vec3::Y * radius;
+    let under = move_and_slide_turned(body(at, radius), Vec3::NEG_Y * falling, dt, solid)
+        - Vec3::Y * radius;
     let landed = under.y >= at.y - falling * dt * 0.5;
 
     (under, if landed { 0.0 } else { falling })
@@ -336,13 +382,27 @@ pub fn shoved(at: Vec3, radius: f32, leaves: &[(Vec3, glam::Quat, Vec3)]) -> Vec
 /// any height, given frames. And a sphere raised by one riser meets the next
 /// riser but one, so a tread had to be deeper than the body was wide: 0.7, for
 /// a stair that would look right at 0.3.
-fn standing_at(at: Vec3, from: f32, to: f32, solid: &[Aabb]) -> Option<f32> {
+fn standing_at(at: Vec3, from: f32, to: f32, solid: &[Obb]) -> Option<f32> {
+    // **Dropped onto rather than read off.** On a square box the top under
+    // you is `max.y` and the footprint test is four comparisons. On a
+    // turned one the world vertical meets the top face somewhere the turn
+    // decides, so this falls a ray from the highest height worth standing
+    // at and takes what it lands on. Engine spec 0035's `ray_turned`.
+    //
+    // **Each ray starts over its own box and not at `to`.** A ray that
+    // begins inside a box answers no distance at all, which is the honest
+    // answer to how far to the surface and the wrong one here: started at
+    // `to`, every box whose top stands above the range read as ground at
+    // exactly `to` and the filter below let it through. Five rooms' walk
+    // tests said so at once, which is the shape of a fault that is one
+    // line and everywhere.
     solid
         .iter()
-        .filter(|box_| {
-            at.x >= box_.min.x && at.x <= box_.max.x && at.z >= box_.min.z && at.z <= box_.max.z
+        .filter_map(|box_| {
+            let above = vec3(at.x, box_.bounds().max.y + 1e-3, at.z);
+
+            ray_turned(above, Vec3::NEG_Y, box_).map(|fell| above.y - fell)
         })
-        .map(|box_| box_.max.y)
         .filter(|top| *top > from && *top <= to)
         .fold(None, |best: Option<f32>, top| {
             Some(best.map_or(top, |best| best.max(top)))
@@ -355,7 +415,7 @@ fn standing_at(at: Vec3, from: f32, to: f32, solid: &[Aabb]) -> Option<f32> {
 /// What is in front of you is asked a body's length ahead, because that is how
 /// far your weight has to travel to be over it, and asked straight down,
 /// because what is there is a question about the floor and not about you.
-fn over_a_step(at: Vec3, flat: Vec3, wish: Vec3, radius: f32, dt: f32, solid: &[Aabb]) -> Vec3 {
+fn over_a_step(at: Vec3, flat: Vec3, wish: Vec3, radius: f32, dt: f32, solid: &[Obb]) -> Vec3 {
     // the way you were stopped, which is not the way you were going. Walk at a
     // step on the diagonal and `move_and_slide` takes you along it: what is
     // left is the part it refused, and that part points straight at whatever
@@ -395,8 +455,8 @@ fn over_a_step(at: Vec3, flat: Vec3, wish: Vec3, radius: f32, dt: f32, solid: &[
 
     // and there has to be room to stand there, which is not the same question.
     // A step you can put a foot on with a wall just above it is a wall.
-    let raised =
-        move_and_slide(body(at, radius), Vec3::Y * (top - at.y), 1.0, solid) - Vec3::Y * radius;
+    let raised = move_and_slide_turned(body(at, radius), Vec3::Y * (top - at.y), 1.0, solid)
+        - Vec3::Y * radius;
     if raised.y < top - 1e-3 {
         return flat;
     }
@@ -416,7 +476,7 @@ fn over_a_step(at: Vec3, flat: Vec3, wish: Vec3, radius: f32, dt: f32, solid: &[
     // walks it through whatever is between, and down the cellar stair it put it
     // outside the world: it fell to minus twenty eight and kept going.
     let up = vec3(at.x, top + 0.08, at.z);
-    let lifted = move_and_slide(
+    let lifted = move_and_slide_turned(
         body(up, radius),
         vec3(probe.x - at.x, 0.0, probe.z - at.z),
         1.0,
