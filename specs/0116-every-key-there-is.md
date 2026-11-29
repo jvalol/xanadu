@@ -64,15 +64,34 @@ happened to contain only named keys.
 - G is in the second group rather than the first. Its own comment already
   called it an inspection key, and flight is a way of looking at a building
   rather than a way of being in one.
-- The sixteen strings are signed copy. `src/keys.rs` is in `.copy-files`, so
-  changing any of them un-signs the file.
+- **A row is offered where it is worth something and nowhere else**, so the
+  list changes as you walk. L is there when the solar system is in the room
+  with you and N when the map in the corner has anything on it; the rest are
+  everywhere. Jake, out in the field pressing keys the list had offered him:
+  *them changing as i walk is what i would expect.*
+- **Where you stand, and not what the sight is on.** Return and R are
+  conditional too, on whatever the crosshair has crossed. A row that comes
+  and goes as you glance round a room is not a list changing as you walk, it
+  is a list flickering, and both of those say "what you are looking at" in
+  their own words, which is how to be conditional several times a second.
+- The two conditions are the drawing's own: `behind::inside`, which decides
+  whether the solar system is drawn at all, and `Arcade::the_map`, which
+  decides whether the panel is. A room that stops drawing stops being
+  offered in the same frame, because there is one answer and not two.
+- Every row's words and both headings are signed copy. `src/keys.rs` is in
+  `.copy-files`, so changing any of them un-signs the file.
 
 ## Acceptance criteria
 
 - Nothing `process_keyboard` answers to is missing from the list. — `keys::tests::every_key_the_arcade_binds_is_in_the_list`
+- And nothing is in the list that the arcade does not answer to. — `keys::tests::every_key_the_list_names_is_bound_to_something`
 - The dispatch is actually being read, so the check above cannot pass on an
   empty slice. — `keys::tests::the_dispatch_is_actually_being_read`
 - Every row names something, and no key is in two rows. — `keys::tests::each_key_is_named_once`
+- A row is offered where it is worth offering and nowhere else. — `keys::tests::a_row_is_offered_where_it_is_worth_offering`
+- A group that empties takes its heading with it. — `keys::tests::no_heading_stands_over_nothing`
+- The list is told where you are by the drawing and not by a second account
+  of the building. — `tests::the_key_list_is_told_where_you_are_standing`
 
 ### Verified by hand
 
@@ -91,6 +110,8 @@ weight as the rows, so the list reads as fourteen similar lines with two odd
 ones in it. The row labels are ragged too, so the second column never lines
 up. Both are layout rather than wording and neither is answered here.
 
-**Nothing is said about what a key does while it is unavailable.** Tab lists
-the solar bodies only out past the door and L swings only the system that is
-there, and the list names both without that condition.
+**A row that is offered says nothing about how well it will work.** The list
+asks where you are standing and not what is under the crosshair, so Return
+and R are offered in an empty field exactly as they are in front of a bench.
+That is the line this draws, and the cost of drawing it anywhere finer is a
+list that flickers.

@@ -8566,176 +8566,6 @@ impl Arcade {
     /// gives at length: on this machine a window is redrawn when the display
     /// says so, so the gap between frames is 8.33 in every room that fits
     /// inside a frame and tells you nothing about which room is dear.
-    /// The map in the corner: the storey you are on, centred on you, with a
-    /// dot and a nose for where you are and which way you look. Spec 0132.
-    ///
-    /// **The floor is drawn and the walls are the gaps**, which is spec
-    /// 0115's reading and is the one that works at this size: a wall at
-    /// this scale is a line a pixel wide and a room is a shape.
-    /// The black that seals the frame while spec 0133's crossing turns you.
-    ///
-    /// **Over the room and under the help.** The world going out is the
-    /// point of it; the plate and the map going out with it is a flicker
-    /// nobody asked for, so this is pushed before them and they sit on it.
-    ///
-    /// Nothing at all for most of the crossing, per `elysium::seals`: the
-    /// glass darkening is what you watch, and this only shuts the last of
-    /// the way so the half turn happens where there is nothing to see.
-    fn draw_the_fold(&self, geometry: &mut Geometry) {
-        use blitzkit::geometry::quad::Quad;
-
-        let seal = elysium::seals(self.going_through);
-
-        if seal <= 0.0 {
-            return;
-        }
-
-        let window = Vec2::new(self.window.0, self.window.1);
-
-        geometry.push_quad(&Quad::colored(
-            window * 0.5,
-            window,
-            aim::HORIZON.truncate().extend(seal.clamp(0.0, 1.0)),
-        ));
-    }
-
-    /// The map in the corner, which is the fifth list a layer governs.
-    ///
-    /// Spec 0134 named four and asked what the map did as an open
-    /// question. This is the answer: it never asked. `self.floors` is the
-    /// building's, picked by height alone, so spec 0133's shore drew the
-    /// hall's plan from the moment the two layers were put on the same x
-    /// and z.
-    ///
-    /// **Found by reading this after the voice was gated, and not by
-    /// looking.** It was looked for in `media/village.png`, whose map
-    /// panel is empty, and that picture turned out to be the field's own
-    /// village on layer nought, where the panel is empty because nobody
-    /// outdoors is on a storey. No published picture ever showed this.
-    /// What shows it is the test, which draws three runs of the building
-    /// in a place the building is not.
-    fn draw_the_map(&self, geometry: &mut Geometry) {
-        use blitzkit::geometry::quad::Quad;
-
-        if !self.showing_map {
-            return;
-        }
-
-        // **Nothing at all rather than an empty panel.** The same answer
-        // `voice_heard` gives: a layer with no map of its own borrows
-        // none, and does not show the frame of one either. A grey plate
-        // with a marker in it reads as a map that has broken, which is
-        // how this was found.
-        if self.layer != layers::ARCADE {
-            return;
-        }
-
-        // **And nothing inside the tesseract either**, which that line does
-        // not cover because the tesseract is not a layer. `layers` says so
-        // in as many words: spec 0021's room is a layer in all but name and
-        // `Arcade::inside` is its `w`. A cell stands at the building's own
-        // origin at the building's own height, so `floors` found a storey
-        // and drew the hall's plan in the corner of a room that is not in
-        // the building at all. Jake, 2026-11-27: *the arcade minimap
-        // shouldn't show while inside the tesseract.*
-        //
-        // That room has a map of its own, the shape in your hand and the key
-        // under it, so this is the same answer a third time: borrow no map,
-        // and do not show the frame of one.
-        if self.inside.is_some() {
-            return;
-        }
-
-        let at = self.looking_from();
-        let Some(floor) = self.floors.get(plan::storey_at(at.y)) else {
-            return;
-        };
-        let (middle, size) = minimap::panel(self.window);
-        let (least, most) = minimap::inside(self.window);
-        let facing = self.facing();
-        let turn = minimap::turn(facing);
-
-        // **Nothing to map is no map, which is the plate's question and not
-        // the room loop's.** `rooms` is already cut to what can reach the
-        // panel, so an empty list is the honest answer that this storey has
-        // nothing near you: outdoors in the field, in the village, anywhere
-        // off the building's own footprint. Drawn anyway it was a grey plate
-        // with a marker alone in it, which reads as a map that has broken
-        // rather than as open country. `media/village.png` had carried one
-        // for as long as the village has been photographed.
-        //
-        // Asked here rather than after the plate because the plate is the
-        // thing being decided. The same answer the layer gate above gives,
-        // for the same reason.
-        let rooms = minimap::rooms(self.window, at, facing, floor);
-
-        if rooms.is_empty() {
-            return;
-        }
-
-        geometry.push_quad(&Quad::colored(middle, size, aim::MAP_EDGE));
-        geometry.push_quad(&Quad::colored(
-            middle,
-            size - Vec2::splat(minimap::EDGE * 2.0),
-            aim::MAP_PLATE,
-        ));
-
-        // **Every room turned, and every room cut to the panel.** The turn
-        // is the map's one angle and the window is its one edge, so both are
-        // read here rather than worked out per rectangle. Engine specs 0112
-        // and 0113.
-        for (spot, size) in rooms {
-            geometry.push_quad(
-                &Quad::colored(spot, size, aim::MAP_ROOM)
-                    .turned(turn)
-                    .clipped_to(least, most),
-            );
-        }
-
-        // The mark does not turn, because everything under it does.
-        for (spot, size) in minimap::mark(self.window) {
-            geometry.push_quad(&Quad::colored(spot, size, aim::MAP_MARK));
-        }
-
-        // **And the trail's next station, once the trail has started.**
-        // Spec 0036 says somebody who never finds the trail should not be
-        // able to tell it is there, and this map is on by default, so
-        // nothing is drawn until the building has given something up.
-        // After that it marks one station, the same one spec 0118's stone
-        // names, which is `bridge::still_held`: one, never a list.
-        let Some(held) = minimap::marks(&self.trail) else {
-            return;
-        };
-        let Some(target) = trail::stands_at(held, &self.room) else {
-            return;
-        };
-
-        let (spot, _) = minimap::station(self.window, at, facing, target);
-
-        geometry.push_quad(
-            &Quad::colored(spot, Vec2::splat(minimap::STATION), aim::MAP_STATION)
-                .clipped_to(least, most),
-        );
-
-        // a tick over or under it when the station is on another storey,
-        // because a map of one floor says nothing about the stairs
-        let theirs = plan::storey_at(target.y);
-        let yours = plan::storey_at(at.y);
-
-        if theirs != yours {
-            let up = if theirs > yours { -1.0 } else { 1.0 };
-
-            geometry.push_quad(
-                &Quad::colored(
-                    spot + Vec2::new(0.0, up * minimap::STOREY_OUT),
-                    minimap::STOREY,
-                    aim::MAP_STATION,
-                )
-                .clipped_to(least, most),
-            );
-        }
-    }
-
     fn draw_the_cost(&self, geometry: &mut Geometry, text: &mut TextRenderer) {
         if !self.showing_cost {
             return;
@@ -8820,6 +8650,189 @@ impl Arcade {
                 size: aim::COST_SIZE,
                 ..Default::default()
             });
+        }
+    }
+
+    /// The black that seals the frame while spec 0133's crossing turns you.
+    ///
+    /// **Over the room and under the help.** The world going out is the
+    /// point of it; the plate and the map going out with it is a flicker
+    /// nobody asked for, so this is pushed before them and they sit on it.
+    ///
+    /// Nothing at all for most of the crossing, per `elysium::seals`: the
+    /// glass darkening is what you watch, and this only shuts the last of
+    /// the way so the half turn happens where there is nothing to see.
+    fn draw_the_fold(&self, geometry: &mut Geometry) {
+        use blitzkit::geometry::quad::Quad;
+
+        let seal = elysium::seals(self.going_through);
+
+        if seal <= 0.0 {
+            return;
+        }
+
+        let window = Vec2::new(self.window.0, self.window.1);
+
+        geometry.push_quad(&Quad::colored(
+            window * 0.5,
+            window,
+            aim::HORIZON.truncate().extend(seal.clamp(0.0, 1.0)),
+        ));
+    }
+
+    /// What the map in the corner has to show, or nothing at all when it
+    /// has nothing.
+    ///
+    /// **Nothing rather than an empty panel.** The same answer `voice_heard`
+    /// gives: a layer with no map of its own borrows none, and does not show
+    /// the frame of one either. A grey plate with a marker alone in it reads
+    /// as a map that has broken.
+    ///
+    /// Three ways to have nothing, and all three are here rather than spread
+    /// down the drawing, because spec 0116's list of keys asks this same
+    /// question to decide whether to offer N. Two accounts of it would come
+    /// apart the way that list and the dispatch did.
+    ///
+    /// **The layer is the first, and it is the fifth list a layer governs.**
+    /// Spec 0134 named four and asked what the map did as an open question.
+    /// This is the answer: it never asked. `self.floors` is the building's,
+    /// picked by height alone, so spec 0133's shore drew the hall's plan
+    /// from the moment the two layers were put on the same x and z. Found by
+    /// reading this after the voice was gated, and not by looking: it was
+    /// looked for in `media/village.png`, whose map panel is empty, and that
+    /// picture turned out to be the field's own village on layer nought,
+    /// where the panel is empty for the third reason below. No published
+    /// picture ever showed it. What shows it is the test, which draws three
+    /// runs of the building in a place the building is not.
+    ///
+    /// **The tesseract is the second**, which the layer does not cover
+    /// because the tesseract is not a layer. A cell stands at the building's
+    /// own origin at the building's own height, so `floors` found a storey
+    /// and drew the hall's plan in the corner of a room that is not in the
+    /// building at all. Jake, 2026-11-27: *the arcade minimap shouldn't show
+    /// while inside the tesseract.* That room has a map of its own, the
+    /// shape in your hand and the key under it.
+    ///
+    /// **And the third is having nothing near you on the storey you are
+    /// on.** `rooms` is already cut to what can reach the panel, so an empty
+    /// list is the honest answer for outdoors in the field, in the village,
+    /// and anywhere off the building's own footprint.
+    fn the_map(&self) -> Option<Vec<(Vec2, Vec2)>> {
+        if self.layer != layers::ARCADE || self.inside.is_some() {
+            return None;
+        }
+
+        let at = self.looking_from();
+        let floor = self.floors.get(plan::storey_at(at.y))?;
+        let rooms = minimap::rooms(self.window, at, self.facing(), floor);
+
+        if rooms.is_empty() {
+            return None;
+        }
+
+        Some(rooms)
+    }
+
+    /// Where you are standing, as the list of keys reads it. Spec 0116.
+    ///
+    /// **Both answers come off the drawing rather than off a second
+    /// reading.** The orrery asks `behind::inside` to decide whether to draw
+    /// itself at all, and the map asks [`Arcade::the_map`]; this asks the
+    /// same two and nothing else, so a room that stops drawing stops being
+    /// offered in the same frame.
+    fn stood_where(&self) -> keys::Here {
+        keys::Here {
+            orrery: behind::inside(self.room.reaches, self.looking_from()),
+            map: self.the_map().is_some(),
+        }
+    }
+
+    /// The map in the corner: the storey you are on, centred on you, with a
+    /// dot and a nose for where you are and which way you look. Spec 0132.
+    ///
+    /// **The floor is drawn and the walls are the gaps**, which is spec
+    /// 0115's reading and is the one that works at this size: a wall at this
+    /// scale is a line a pixel wide and a room is a shape.
+    ///
+    /// Whether there is a map at all is [`Arcade::the_map`]'s question, for
+    /// the reason given there.
+    fn draw_the_map(&self, geometry: &mut Geometry) {
+        use blitzkit::geometry::quad::Quad;
+
+        if !self.showing_map {
+            return;
+        }
+
+        let Some(rooms) = self.the_map() else {
+            return;
+        };
+
+        let at = self.looking_from();
+        let (middle, size) = minimap::panel(self.window);
+        let (least, most) = minimap::inside(self.window);
+        let facing = self.facing();
+        let turn = minimap::turn(facing);
+
+        geometry.push_quad(&Quad::colored(middle, size, aim::MAP_EDGE));
+        geometry.push_quad(&Quad::colored(
+            middle,
+            size - Vec2::splat(minimap::EDGE * 2.0),
+            aim::MAP_PLATE,
+        ));
+
+        // **Every room turned, and every room cut to the panel.** The turn
+        // is the map's one angle and the window is its one edge, so both are
+        // read here rather than worked out per rectangle. Engine specs 0112
+        // and 0113.
+        for (spot, size) in rooms {
+            geometry.push_quad(
+                &Quad::colored(spot, size, aim::MAP_ROOM)
+                    .turned(turn)
+                    .clipped_to(least, most),
+            );
+        }
+
+        // The mark does not turn, because everything under it does.
+        for (spot, size) in minimap::mark(self.window) {
+            geometry.push_quad(&Quad::colored(spot, size, aim::MAP_MARK));
+        }
+
+        // **And the trail's next station, once the trail has started.**
+        // Spec 0036 says somebody who never finds the trail should not be
+        // able to tell it is there, and this map is on by default, so
+        // nothing is drawn until the building has given something up.
+        // After that it marks one station, the same one spec 0118's stone
+        // names, which is `bridge::still_held`: one, never a list.
+        let Some(held) = minimap::marks(&self.trail) else {
+            return;
+        };
+        let Some(target) = trail::stands_at(held, &self.room) else {
+            return;
+        };
+
+        let (spot, _) = minimap::station(self.window, at, facing, target);
+
+        geometry.push_quad(
+            &Quad::colored(spot, Vec2::splat(minimap::STATION), aim::MAP_STATION)
+                .clipped_to(least, most),
+        );
+
+        // a tick over or under it when the station is on another storey,
+        // because a map of one floor says nothing about the stairs
+        let theirs = plan::storey_at(target.y);
+        let yours = plan::storey_at(at.y);
+
+        if theirs != yours {
+            let up = if theirs > yours { -1.0 } else { 1.0 };
+
+            geometry.push_quad(
+                &Quad::colored(
+                    spot + Vec2::new(0.0, up * minimap::STOREY_OUT),
+                    minimap::STOREY,
+                    aim::MAP_STATION,
+                )
+                .clipped_to(least, most),
+            );
         }
     }
 
@@ -12226,7 +12239,7 @@ impl Game for Arcade {
         // Wrapped the same way as the lines above for the same reason: the
         // plate is measured off what is in `lines`.
         if self.showing_keys {
-            for said in keys::lines() {
+            for said in keys::lines(self.stood_where()) {
                 // a row sits in under its heading, and wraps in what is
                 // left of the line rather than in the whole of it
                 let inset = if said.under { aim::SAYS_INSET } else { 0.0 };
@@ -15953,7 +15966,6 @@ impl Game for Arcade {
             return;
         }
 
-        // the list of spec 0018 takes W and S while it is open, so the keys
         match input.key {
             KeyboardKey::W => self.walking[0] = held,
             KeyboardKey::S => self.walking[1] = held,
@@ -20485,6 +20497,44 @@ mod tests {
             out.runs().is_empty(),
             "a map of the building is drawn out in the village, {} runs of it",
             out.runs().len()
+        );
+    }
+
+    /// Spec 0116: the key list is told where you are by the drawing, and
+    /// not by a second account of the building.
+    ///
+    /// **The wiring rather than the gate.** What the list does with an
+    /// answer is `keys::tests::a_row_is_offered_where_it_is_worth_offering`;
+    /// this is that the answer is the building's own. Each field is asked
+    /// where it is true and where it is not, because a field wired to a
+    /// constant passes any test that only looks at one place.
+    #[test]
+    fn the_key_list_is_told_where_you_are_standing() {
+        let mut game = Arcade::new();
+        let door = game.stood_where();
+
+        assert!(
+            door.map && !door.orrery,
+            "the arcade opens on {:?}, which is not a door into a building              with a map and a sealed room",
+            door
+        );
+
+        // the hidden room, by its own reading of what is inside it
+        game.at.z = game.room.reaches + 1.0;
+        assert!(
+            game.stood_where().orrery,
+            "past the hall's end wall the solar system is not offered"
+        );
+
+        let (stand, yaw, pitch) = village::posed(game.room.reaches);
+        game.at = stand;
+        game.yaw = yaw;
+        game.pitch = pitch;
+
+        assert_eq!(
+            game.stood_where(),
+            keys::Here::default(),
+            "out in the village the list still offers what is not there"
         );
     }
 

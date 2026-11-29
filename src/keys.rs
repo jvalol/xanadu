@@ -30,6 +30,56 @@ pub enum Group {
     Looking,
 }
 
+/// What has to be true where you are standing for a key to be worth
+/// offering.
+///
+/// **Not what the key needs in order to work.** Every key in here is bound
+/// everywhere and the dispatch never asks where you are: L swings the
+/// solar system from the middle of a field, it is only that nothing you can
+/// see moves. This is about the list. A row offering the solar system to
+/// somebody standing in grass is a row that lies, and Jake pressed two of
+/// those on 2026-11-29 before saying so.
+///
+/// **Where you stand, and not what the sight is on.** Return and R are
+/// conditional too, on whatever the crosshair has crossed, and a row that
+/// comes and goes as you glance round a room is not a list changing as you
+/// walk, it is a list flickering. Those two say "what you are looking at"
+/// in their own words, which is the honest way to be conditional several
+/// times a second.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Needs {
+    /// Nothing: walking, looking, quitting, and every inspection key.
+    Nothing,
+    /// The solar system to be in the room with you.
+    TheOrrery,
+    /// The map in the corner to have anything on it.
+    TheMap,
+}
+
+/// What is true where you are standing, which is all the list needs of the
+/// building to know which rows to offer. Spec 0116.
+///
+/// **Two bools and not a borrow of `Arcade`.** Both of these are questions
+/// the drawing already asks and answers, so this is the answers handed over
+/// rather than a second way of working them out: see `Arcade::stood_where`,
+/// which reads `behind::inside` and `Arcade::the_map` and nothing else.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Here {
+    pub orrery: bool,
+    pub map: bool,
+}
+
+impl Needs {
+    /// Whether this is worth offering where you are.
+    pub fn met(self, here: Here) -> bool {
+        match self {
+            Self::Nothing => true,
+            Self::TheOrrery => here.orrery,
+            Self::TheMap => here.map,
+        }
+    }
+}
+
 /// One binding: what the screen calls it, which keys it actually is, and
 /// what it does.
 ///
@@ -49,6 +99,8 @@ pub struct Bound {
     pub keys: &'static [KeyboardKey],
     pub does: &'static str,
     pub group: Group,
+    /// What has to be true where you stand for this to be shown.
+    pub needs: Needs,
 }
 
 /// The heading over each group.
@@ -68,84 +120,98 @@ pub const BOUND: &[Bound] = &[
         keys: &[K::W, K::S, K::A, K::D],
         does: "walk",
         group: About,
+        needs: Needs::Nothing,
     },
     Bound {
         shown: "Shift",
         keys: &[K::LShift, K::RShift],
         does: "run",
         group: About,
+        needs: Needs::Nothing,
     },
     Bound {
         shown: "arrow keys",
         keys: &[K::Up, K::Down, K::Left, K::Right],
         does: "look around, or work the toy you are looking at",
         group: About,
+        needs: Needs::Nothing,
     },
     Bound {
         shown: "Return",
         keys: &[K::Return],
         does: "use what you are looking at",
         group: About,
+        needs: Needs::Nothing,
     },
     Bound {
         shown: "R",
         keys: &[K::R],
         does: "put back what you are looking at, or go back to the door while flying",
         group: About,
+        needs: Needs::Nothing,
     },
     Bound {
         shown: "L",
         keys: &[K::L],
         does: "swing the solar system out, and line it up again",
         group: About,
+        needs: Needs::TheOrrery,
     },
     Bound {
         shown: "H",
         keys: &[K::H],
         does: "show this list",
         group: About,
+        needs: Needs::Nothing,
     },
     Bound {
         shown: "Escape",
         keys: &[K::Escape],
         does: "quit",
         group: About,
+        needs: Needs::Nothing,
     },
     Bound {
         shown: "O",
         keys: &[K::O],
         does: "outline everything solid over what is drawn",
         group: Looking,
+        needs: Needs::Nothing,
     },
     Bound {
         shown: "F",
         keys: &[K::F],
         does: "show what a frame costs, and which pass of it is the dear one",
         group: Looking,
+        needs: Needs::Nothing,
     },
     Bound {
         shown: "P",
         keys: &[K::P],
         does: "look for drawn faces sharing a plane, and outline what it finds",
         group: Looking,
+        needs: Needs::Nothing,
     },
     Bound {
         shown: "M",
         keys: &[K::M],
         does: "say where you are standing, on the screen and in the log",
         group: Looking,
+        needs: Needs::Nothing,
     },
     Bound {
         shown: "N",
         keys: &[K::N],
         does: "show or hide the map in the corner",
         group: Looking,
+        needs: Needs::TheMap,
     },
     Bound {
         shown: "G",
         keys: &[K::G],
         does: "fly, and walk again",
         group: Looking,
+        needs: Needs::Nothing,
     },
 ];
 
@@ -182,7 +248,17 @@ pub const GAP: usize = 3;
 /// The width is measured off the rows rather than written down, because a
 /// binding with a longer name would otherwise push its own description out
 /// of the column and nothing would say so.
-pub fn lines() -> Vec<Said> {
+///
+/// **Only the rows that are worth anything where you stand.** Jake, on
+/// 2026-11-29, out in the field pressing keys the list had offered him:
+/// *them changing as i walk is what i would expect.* See [`Needs`] for
+/// which rows that is and why it is not more of them.
+///
+/// The column is still measured off the whole list, so it does not move
+/// under a reader walking from one room to the next. The widest name is
+/// the arrow keys', which is offered everywhere, so there is nothing to
+/// gain by measuring the rows that are left.
+pub fn lines(here: Here) -> Vec<Said> {
     let widest = BOUND
         .iter()
         .map(|bound| bound.shown.chars().count())
@@ -191,6 +267,18 @@ pub fn lines() -> Vec<Said> {
     let mut out = Vec::new();
 
     for group in [About, Looking] {
+        let rows: Vec<&Bound> = BOUND
+            .iter()
+            .filter(|bound| bound.group == group && bound.needs.met(here))
+            .collect();
+
+        // a heading over nothing is worse than no heading. Neither group
+        // can empty as the list stands, and the next key to need somewhere
+        // should not have to find that out.
+        if rows.is_empty() {
+            continue;
+        }
+
         // and a blank line over each, which is what separates the second
         // group from the first and the first from the line it grows out of
         out.push(Said {
@@ -202,7 +290,7 @@ pub fn lines() -> Vec<Said> {
             under: false,
         });
 
-        for bound in BOUND.iter().filter(|bound| bound.group == group) {
+        for bound in rows {
             let pad = " ".repeat(widest + GAP - bound.shown.chars().count());
 
             out.push(Said {
@@ -218,6 +306,17 @@ pub fn lines() -> Vec<Said> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Standing where everything this list offers is worth offering, which
+    /// is nowhere: the orrery is in a sealed room and the map is of the
+    /// building, so no one spot has both. It is what the list reads as when
+    /// nothing is held back, which is what the layout tests want.
+    fn everywhere() -> Here {
+        Here {
+            orrery: true,
+            map: true,
+        }
+    }
 
     /// What `process_keyboard` is, as text, so a test can read which keys it
     /// actually answers to.
@@ -367,6 +466,99 @@ mod tests {
         );
     }
 
+    /// Spec 0116, and Jake out in the field on 2026-11-29: a row is offered
+    /// where it is worth something and nowhere else.
+    ///
+    /// **Both directions for each row**, because half of this is the easy
+    /// half. A gate that never opens hides a key for ever and a gate that
+    /// never shuts is the list he was reading.
+    ///
+    /// **The field's list is written out and not read off `needs`.** The
+    /// first build of this asked whether a row was offered and compared it
+    /// to its own `needs`, which is the thing being tested: taking L's gate
+    /// off moved the answer and the expectation together and the test went
+    /// green. Found by running that control on 2026-11-29. What a list of
+    /// rows costs is one edit when a key is added, and what it buys is a
+    /// test that can fail.
+    #[test]
+    fn a_row_is_offered_where_it_is_worth_offering() {
+        const OUT_THERE: &[&str] = &[
+            "WASD",
+            "Shift",
+            "arrow keys",
+            "Return",
+            "R",
+            "H",
+            "Escape",
+            "O",
+            "F",
+            "P",
+            "M",
+            "G",
+        ];
+
+        let said = |here: Here| -> Vec<String> {
+            lines(here)
+                .into_iter()
+                .filter(|line| line.under)
+                .map(|line| line.words)
+                .collect()
+        };
+
+        let out_there = said(Here::default());
+        let anywhere = said(everywhere());
+
+        assert_eq!(
+            out_there.len(),
+            OUT_THERE.len(),
+            "the field offers {} rows and this test names {}",
+            out_there.len(),
+            OUT_THERE.len()
+        );
+
+        for bound in BOUND {
+            let shown = |rows: &[String]| rows.iter().any(|row| row.starts_with(bound.shown));
+
+            assert!(
+                shown(&anywhere),
+                "{} is offered nowhere at all",
+                bound.shown
+            );
+
+            assert_eq!(
+                shown(&out_there),
+                OUT_THERE.contains(&bound.shown),
+                "out in the field {} is offered {} and should be offered {}",
+                bound.shown,
+                shown(&out_there),
+                OUT_THERE.contains(&bound.shown)
+            );
+        }
+    }
+
+    /// And that a group with nothing left in it takes its heading with it.
+    ///
+    /// Neither group can empty as the list stands, so this asks the one
+    /// question the list cannot: a heading is drawn only over rows.
+    #[test]
+    fn no_heading_stands_over_nothing() {
+        for here in [Here::default(), everywhere()] {
+            let said = lines(here);
+
+            for (n, line) in said.iter().enumerate() {
+                if line.under || line.words.is_empty() {
+                    continue;
+                }
+
+                assert!(
+                    said.get(n + 1).map(|next| next.under).unwrap_or(false),
+                    "{:?} is a heading with no rows under it",
+                    line.words
+                );
+            }
+        }
+    }
+
     /// Spec 0116: every description starts in the same column.
     ///
     /// **Because the column is the whole of why the list is readable**, and
@@ -376,7 +568,7 @@ mod tests {
     /// screenshot somebody happens to look at.
     #[test]
     fn what_each_key_does_starts_in_one_column() {
-        let said = lines();
+        let said = lines(everywhere());
         let rows: Vec<&Said> = said.iter().filter(|line| line.under).collect();
 
         assert_eq!(rows.len(), BOUND.len(), "a row went missing from the list");
