@@ -1,0 +1,177 @@
+# 0136 A world that curves
+
+**Status:** draft
+**Date:** 2026-11-28
+
+## Goal
+
+The ground is the surface of a sphere. Walk straight out of the garden for
+long enough and you arrive at the building again, from the other side, and
+it wants another way in round there. Fly high enough and it reads as a ball.
+
+Jake, 2026-11-28, flagging it mid-session on the bridge so it would not be
+lost rather than to start it: *maybe not now but something to think about
+and i don't want to forget, but i think it would be a lot of work and
+deserves its own dedicated attention.*
+
+## The fault it answers
+
+The same one spec 0134 was written for. The field is unbounded on purpose
+and says so: *a region cannot help being a region. This is not one: if
+nothing of the building is under your feet, the field is, and there is
+nowhere left for an edge to be.* Spec 0133's Elysium is a hundred and fifty
+metres of box, and a box has an edge, so every three dimensional remedy is
+the same compromise at a different size.
+
+0134 answered it with a fourth coordinate. This answers it by removing the
+edge instead: a closed surface has no outside to walk into. The two are not
+rivals. Layers let two worlds share three coordinates; this decides the
+shape of one of them.
+
+## Why not the other two shapes
+
+**Wrapping is not this.** A wrapped world keeps the ground flat and stitches
+the far edge to the near one, so walking out brings you back the way
+Asteroids does. On foot it is indistinguishable from a globe. It costs
+nothing: no change to gravity, to colliders, to the walk code or to any box
+in the building. And it can never read as a ball from the air, however high
+you go, because it is a flat plane repeating. That is half the goal, so it
+fails.
+
+**And not a wrapped ground with a globe drawn above it.** Walk on a stitched
+plane, and once you are high enough in fly mode draw the same field as a
+sphere. It delivers both asks cheaply and the handover is the whole design.
+Jake, offered it: *i don't like the third option.*
+
+## What Jake settled
+
+Two decisions, both on 2026-11-28, and everything below follows from them.
+
+**Things that need level ground get a base.** *The ground can curve and the
+building or anything else that needs level ground can have a rock base added
+like the base of the rainbow bridge.* The idiom is already in the building:
+spec 0117's ballast is earth and granite thrown up round the bridge's foot
+so the deck has something to spring from. A plinth is how a real building
+sits on ground that is not flat, and it is what absorbs the curve under a
+footprint.
+
+**And the bridge leans.** *The bridge can lean with the ground.* This is the
+decision that sets the radius free, and the section below says why.
+
+## The radius, which is the one number left
+
+Three pieces of arithmetic decide everything, with `R` the radius and `d` a
+distance along the surface:
+
+- the drop of the surface over `d` is about `d² / 2R`, which is what a base
+  has to hide;
+- the horizon from eye height `e` is about `√(2Re)`, and `EYE` is 1.55;
+- the turn in the direction of up over `d` is `d / R` radians, which is what
+  a structure longer than a footprint has to answer.
+
+You walk at 4.2 metres a second and run at twice that, per `SPEED` and
+`RUNS` in `main`, so a lap is the circumference over 8.4.
+
+| Lap | Radius | Horizon | Drop across the 16 m garden | Drop under the 100 m bridge | Up turns over the bridge | Lap at a run |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2 km | 318 m | 31 m | 0.40 m | 15.7 m | 18.0° | 4 min |
+| 5 km | 796 m | 50 m | 0.16 m | 6.3 m | 7.2° | 10 min |
+| 10 km | 1.6 km | 70 m | 0.08 m | 3.1 m | 3.6° | 20 min |
+| 20 km | 3.2 km | 99 m | 0.05 m | 1.6 m | 1.8° | 40 min |
+
+**The bridge was what put a floor under the radius, and leaning took it
+away.** A plinth levels a footprint. It cannot help a hundred metre
+structure whose two ends disagree about which way is up: at a two kilometre
+lap the bridge crosses eighteen degrees of the planet, and built as it
+stands you would arrive on a landing tilted eighteen degrees out of local
+vertical. A bridge that leans is built in the surface's own frame and the
+question does not arise.
+
+**The close horizon is the feature and not the cost.** At the small end you
+walk away from the arcade, watch it sink behind the curve, and see it rise
+again ahead of you. That proves the world is round from the ground, without
+flying at all, and it is a better demonstration than the view from altitude.
+
+Undecided, and Jake's: the circumference. Everything else here holds at any
+of the four.
+
+## What survives the change
+
+More than it looks, and this is worth saying before the next section.
+
+**The bridge's own profile.** `bridge::high(along)` and
+`bridge::pitch(along)` are a function of how far along you are, returning a
+height. That pair is already in surface coordinates rather than world ones,
+so it maps onto a sphere untouched. So do the kerb's spans, the rainbow and
+everything else spec 0118 put on the deck.
+
+**Every mesh built through `MeshData::surface`.** It takes a closure from
+two parameters to a position, so a mesh moves onto the sphere by composing
+one function rather than by editing each mesh.
+
+**The collision test.** `Obb` exists, per the engine's spec 0035, and the
+note on it says the static world is made of `Aabb`s *read as these with no
+rotation, so a block against a wall and a block against a block are the same
+test.* The test already handles turned boxes.
+
+**Gravity.** The engine's `physics::step` takes it as a `Vec3` and not a
+constant, so a radial field needs no signature changed.
+
+## What has to change
+
+**`xanadu/src/walk.rs` is where "up is constant" is written down.** It falls
+along `Vec3::NEG_Y` and takes the world as `solid: &[Aabb]`. This is the
+file that has to learn a local up, and it is the heart of the work rather
+than a detail of it.
+
+**The static world has to carry a turn.** A levelled structure on a curved
+world is a turned box. The test can read one; `&[Aabb]` cannot store one.
+That change reaches every room, which is the part that makes this a session
+of its own.
+
+**The sky and the horizon.** The field draws to 420 metres and calls that
+*past the sky's own corner, which is the furthest thing there is.* Every
+walkable radius in the table puts the horizon well inside that, so the blue
+hills and the dome's corner go below the curve. What replaces them is open:
+a world that curves away does not need a painted distance in the way a flat
+one does.
+
+**Another way in.** Jake asked for it in the same breath: coming back round
+the far side, you arrive at the building's other face, and there is no door
+there.
+
+## Acceptance criteria
+
+Nothing here is built, so these name tests that do not exist yet.
+
+- Walking one circumference in a straight line returns you to where you
+  started, within a body's width. — `globe::tests::a_straight_walk_comes_back`
+- Up at a point is the direction from the centre through it, and the walk
+  code falls along it rather than along world down. — `walk::tests::you_fall_toward_the_middle`
+- A structure's base levels its own footprint against the surface under it,
+  with no step at its edge you can trip on. — `globe::tests::a_base_meets_the_ground_it_stands_on`
+- The bridge's deck follows the surface, so its landing is level in local
+  terms at any radius. — `bridge::tests::the_landing_is_level_where_it_stands`
+- The static world carries a turn and a room's boxes still stop you. — `globe::tests::a_turned_room_still_holds_you`
+
+### Verified by hand
+
+- The building sinks behind the curve as you walk away and rises again ahead
+  of you on the way round. Run it and walk one lap.
+- From high in fly mode it reads as a ball and not as a plane. Run it with
+  `--fly` and go up.
+- No seam anywhere. There is no edge to find, which is the point, so this is
+  looking rather than measuring.
+
+## Out of scope
+
+**The other games.** This is the arcade's world. Nothing in `games/` has a
+field, and the engine gains nothing here beyond the static world carrying a
+turn, which is a change it wants on its own terms.
+
+**Elysium.** Spec 0133's place is a box on its own layer and stays one. A
+second world's shape is a second decision and bundling it here would be spec
+0134's mistake run backwards.
+
+**The circumference.** Named above as the one thing undecided, on purpose: it
+is a judgement about how long a walk should be, and it is Jake's.
