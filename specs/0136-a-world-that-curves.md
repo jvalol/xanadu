@@ -149,6 +149,39 @@ frame, so a hair of difference moves which frame that is. The bound held is
 one frame's walk, flat at any offset, since an absolute creeping in would
 grow with the shift instead.
 
+## A flag while it is built, 2026-11-29
+
+Jake, having flown up twice and found a flat field: *it still doesn't read
+as a sphere when flying high above.* It did not, because the ground was
+still a level slab and nothing called `world` at all.
+
+Drawn as a ball it reads at once, and that took three lines. What the same
+picture showed is the rest of the work: the village, the bridge and every
+tree are still at flat coordinates with `y` near nought, so once the ground
+fell away beneath them they hung in the air, and nine picture tests failed
+and were right to.
+
+**So the ground is round behind a flag.** `world::ROUND`. While it is false
+`placed` gives back what it is handed, `stands_at` is no turn at all, and
+the ground is the quad that follows you. This building has 801 mentions of
+`Aabb` and 73 callers of `Room::solid`: converted in one sitting that is a
+tree nobody can test, and converted one module at a time with the ground
+already curved it is a fortnight of things floating over it. Behind the flag
+each site moves onto the map as a no-op that can be committed green, and the
+flip is one line.
+
+**Which makes the module's own tests read the maths and not the flag.**
+`placed` short-circuiting would have turned every property in there into a
+claim about the identity function, so the arithmetic is `placed_on_the_ball`
+and its neighbours, which the tests call, and the dispatching pair decides
+whether the building uses it yet. The flag's own claim is held too: while it
+is false, nothing moves.
+
+**What the flag does not excuse.** A site is moved onto `placed` when it is
+moved, and the day the flag flips is the day every site has to be right.
+Anything still placing itself flat will hang in the air exactly as the
+village does in the picture that started this.
+
 **The walk takes turned boxes now, 2026-11-29.** `walk_turned` is the one
 implementation and `walk` is its square face, converting through
 `walk::upright`, which is the seam and is meant to be seen: everything below
@@ -203,6 +236,7 @@ The map exists and these hold now:
 - Walking does not depend on where the scene stands, which is what lets it
   run in a frame that follows you. — `walk::tests::walking_does_not_depend_on_where_the_scene_stands`
 - A body is moved and stopped by boxes that can be turned, and a square world gives exactly what it gave. — `collision::tests::turning_the_world_turns_the_answer_and_nothing_else`
+- While the world is flat, the map puts everything where it already was. — `world::tests::a_flat_world_puts_everything_where_it_already_was`
 
 Nothing is mapped through it yet, so these name tests that do not exist:
 

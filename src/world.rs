@@ -45,6 +45,25 @@ use glam::{vec3, Vec3};
 /// needing level ground gets a base under it.
 pub const AROUND: f32 = 2000.0;
 
+/// Whether the ground is round yet.
+///
+/// **A flag, because the alternative is a fortnight of red.** Putting the
+/// world on a sphere means every outdoor thing being placed through
+/// `placed` rather than at a flat position, and this building has 801
+/// mentions of `Aabb` and 73 callers of `Room::solid`. Converted in one
+/// sitting that is a tree nobody can test; converted one module at a time
+/// with the ground already curved, it is a fortnight of things floating
+/// over it.
+///
+/// So while this is false `placed` is the identity and `stands_at` is no
+/// turn at all, and a site that has been moved onto the map behaves
+/// exactly as it did. Each conversion is a no-op that can be committed
+/// green, the flip is this line, and what it costs in the meantime is one
+/// comparison per placement.
+///
+/// It comes out, with this constant, on the day the last site is moved.
+pub const ROUND: bool = false;
+
 /// And the radius, which is the only thing anything else here asks for.
 pub fn radius() -> f32 {
     AROUND / std::f32::consts::TAU
@@ -62,6 +81,20 @@ pub fn middle() -> Vec3 {
 /// the building already believes, and it bends away from that at one radian
 /// per radius walked.
 pub fn up_at(at: Vec3) -> Vec3 {
+    if !ROUND {
+        return Vec3::Y;
+    }
+
+    up_on_the_ball(at)
+}
+
+/// The same with the flag not asked, which is what the tests below read.
+///
+/// **Because a flag turns a test into nothing.** With `ROUND` false the
+/// dispatching versions are the identity, so every property this module
+/// claims would pass against a function that does nothing at all. These
+/// are the maths; the ones above decide whether the building uses it yet.
+pub fn up_on_the_ball(at: Vec3) -> Vec3 {
     (at - middle()).normalize_or(Vec3::Y)
 }
 
@@ -84,6 +117,15 @@ pub fn over_the_ground(at: Vec3) -> f32 {
 /// points that are both away from the middle, and what it keeps is distance
 /// from the middle, which is what the building's own coordinates mean.
 pub fn placed(flat: Vec3) -> Vec3 {
+    if !ROUND {
+        return flat;
+    }
+
+    placed_on_the_ball(flat)
+}
+
+/// The same with the flag not asked. See [`up_on_the_ball`].
+pub fn placed_on_the_ball(flat: Vec3) -> Vec3 {
     let out = glam::vec2(flat.x, flat.z);
     let along = out.length();
     let radius = radius();
@@ -101,6 +143,15 @@ pub fn placed(flat: Vec3) -> Vec3 {
 /// And back again, so a position on the sphere can be read in the terms the
 /// rooms are written in.
 pub fn flattened(at: Vec3) -> Vec3 {
+    if !ROUND {
+        return at;
+    }
+
+    flattened_off_the_ball(at)
+}
+
+/// The same with the flag not asked. See [`up_on_the_ball`].
+pub fn flattened_off_the_ball(at: Vec3) -> Vec3 {
     let from_middle = at - middle();
     let over = from_middle.length() - radius();
     let up = from_middle.normalize_or(Vec3::Y);
@@ -145,9 +196,46 @@ pub fn turns_over(along: f32) -> f32 {
     along / radius()
 }
 
+/// How finely the ground is drawn: segments round it and rings pole to
+/// pole.
+///
+/// **Enough that the horizon is a curve and not a polygon.** At two
+/// kilometres round the horizon on foot is thirty one metres, which is a
+/// fiftieth of the way round, so a hundred and sixty segments puts three
+/// of them across everything you can see. The cost is one mesh built once.
+pub const SEGMENTS: u32 = 160;
+pub const RINGS: u32 = 80;
+
+/// The ground itself, as a ball of the world's own radius.
+///
+/// **A ball and not a patch that follows you.** The flat field was a quad
+/// snapped to the grass under your feet, because an endless plane has to be
+/// drawn somewhere and following you is the only answer. A world that
+/// closes has no such problem: it is a finite thing, and the honest way to
+/// draw a finite thing is all of it.
+///
+/// `tile` is how many metres of ground one tile of the picture covers, so
+/// the grass is the size it always was rather than one texture stretched
+/// over a planet.
+pub fn ground_mesh(tile: f32) -> blitzkit::mesh::MeshData {
+    let mut mesh = blitzkit::mesh::MeshData::sphere(SEGMENTS, RINGS);
+    let around = AROUND / tile;
+    let over = AROUND * 0.5 / tile;
+
+    for vertex in &mut mesh.vertices {
+        vertex.uv = [vertex.uv[0] * around, vertex.uv[1] * over];
+    }
+
+    mesh
+}
+
 /// The turn that takes the building's own up to the up at a point, which is
 /// what a levelled thing standing there wears.
 pub fn stands_at(at: Vec3) -> glam::Quat {
+    if !ROUND {
+        return glam::Quat::IDENTITY;
+    }
+
     glam::Quat::from_rotation_arc(Vec3::Y, up_at(at))
 }
 
@@ -186,7 +274,7 @@ mod tests {
     /// globe is a rebuild of the building rather than a map.
     #[test]
     fn the_middle_of_the_world_is_where_the_building_stands() {
-        let there = placed(Vec3::ZERO);
+        let there = placed_on_the_ball(Vec3::ZERO);
 
         assert!(
             there.length() < 1e-3,
@@ -195,9 +283,9 @@ mod tests {
         );
 
         assert!(
-            up_at(Vec3::ZERO).dot(Vec3::Y) > 1.0 - 1e-6,
+            up_on_the_ball(Vec3::ZERO).dot(Vec3::Y) > 1.0 - 1e-6,
             "up at the origin is {:?} rather than Y",
-            up_at(Vec3::ZERO)
+            up_on_the_ball(Vec3::ZERO)
         );
 
         assert!(
@@ -218,7 +306,7 @@ mod tests {
             vec3(-100.0, 26.0, 15.15),
             vec3(300.0, -2.0, 240.0),
         ] {
-            let back = flattened(placed(flat));
+            let back = flattened_off_the_ball(placed_on_the_ball(flat));
 
             assert!(
                 back.distance(flat) < 1e-2,
@@ -314,6 +402,46 @@ mod tests {
         }
     }
 
+    /// Spec 0136: while the world is flat, the map changes nothing.
+    ///
+    /// **The claim the flag makes, held rather than assumed.** Every
+    /// outdoor thing in this building is being moved onto `placed` one
+    /// module at a time, and the only reason that can be done green is
+    /// that `placed` gives back what it is handed until `ROUND` says
+    /// otherwise. If that stops being true, every converted site moves at
+    /// once and nothing says which change did it.
+    #[test]
+    fn a_flat_world_puts_everything_where_it_already_was() {
+        for flat in [
+            Vec3::ZERO,
+            vec3(8.0, 0.0, -16.0),
+            vec3(-136.85, 26.0, 15.15),
+            vec3(420.0, -2.0, 300.0),
+        ] {
+            if ROUND {
+                // once it is round this says the opposite, and the far
+                // points are the ones that have to have moved
+                assert!(
+                    flat.length() < 1.0 || placed(flat).distance(flat) > 1e-4,
+                    "the world is round and {:?} did not move",
+                    flat
+                );
+
+                continue;
+            }
+
+            assert_eq!(placed(flat), flat, "a flat world moved {:?}", flat);
+            assert_eq!(flattened(flat), flat, "a flat world moved {:?} back", flat);
+            assert_eq!(up_at(flat), Vec3::Y, "a flat world leans at {:?}", flat);
+            assert_eq!(
+                stands_at(flat),
+                glam::Quat::IDENTITY,
+                "a flat world turns what stands at {:?}",
+                flat
+            );
+        }
+    }
+
     /// Spec 0136: nothing in this module is a second radius.
     ///
     /// **A constant is not cheap to change on its own.** What makes it
@@ -334,7 +462,12 @@ mod tests {
         for (n, line) in code_only.lines().enumerate() {
             let code = line.split("//").next().unwrap_or("");
 
-            if code.trim_start().starts_with("const ") || code.contains("pub const AROUND") {
+            // a named constant is a thing somebody can see, argue with
+            // and change in one place, which is the whole of what this
+            // test is asking for. What it is hunting is a number buried
+            // in a function, where nobody will find it when `AROUND`
+            // moves.
+            if code.trim_start().starts_with("const ") || code.contains("pub const ") {
                 continue;
             }
 

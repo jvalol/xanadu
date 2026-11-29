@@ -4247,11 +4247,18 @@ impl Arcade {
         if let (Some(sward), Some(turf)) = (self.sward, self.turf) {
             let lies = field::ground(self.at);
 
+            let stands = if world::ROUND {
+                Transform::at(world::middle())
+                    .with_scale(Vec3::splat(world::radius() - field::DROP))
+            } else {
+                Transform::at(vec3(lies.center().x, -field::DROP, lies.center().z))
+                    .with_scale(vec3(lies.size().x, 1.0, lies.size().z))
+            };
+
             scene.push_textured(
                 sward,
                 turf,
-                &Transform::at(vec3(lies.center().x, -field::DROP, lies.center().z))
-                    .with_scale(vec3(lies.size().x, 1.0, lies.size().z)),
+                &stands,
                 aim::FIELD_GROUND,
                 // no highlight at all. The default is a broad one, and a
                 // broad highlight on four hundred metres of ground with the
@@ -10515,9 +10522,14 @@ impl Game for Arcade {
         // tile wherever the slab has slid to, and a trunk for each kind of
         // tree it stands. Spec 0040.
         self.hill = Some(renderer.add_mesh(&field::hill_mesh()));
-        self.sward = Some(renderer.add_mesh(&room::tiled_plane(glam::Vec2::splat(
-            field::GROUND_REACH * 2.0 / field::TILE,
-        ))));
+        // the ground: a ball of the world's own radius once the world is
+        // round, and until then the quad that follows you. Spec 0136, and
+        // `world::ROUND` for why there are two of these at once.
+        self.sward = Some(renderer.add_mesh(&if world::ROUND {
+            world::ground_mesh(field::TILE)
+        } else {
+            room::tiled_plane(glam::Vec2::splat(field::GROUND_REACH * 2.0 / field::TILE))
+        }));
         self.turf = Some(renderer.add_texture(&field::turf(0x51E7)));
         // and spec 0133's shores, which were two untextured boxes
         self.elysium_sand = Some(renderer.add_texture(&elysium::sand(0x5A4D)));
