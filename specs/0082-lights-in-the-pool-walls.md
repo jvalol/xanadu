@@ -74,10 +74,55 @@ surface stands from where it is held.
 - **The lamps do not cast.** Two lamps in the building may, and these are
   not them.
 
+## A photograph of a night pool, 2026-11-28
+
+Jake sent one and asked for the baths to look like it, the tub as well,
+"including spectral rays". The photograph is a pool lit only from inside its
+own walls in a room that is otherwise black, with a white blue star standing
+over every lamp. Asked which of the two readings of "spectral" he meant, he
+said the one in the photograph: white blue, not a rainbow. Asked how dark
+the room should go when you still have to walk about in it, he said as dark
+as the photograph and let the water light the floor.
+
+**What was already here.** Most of the lighting. This spec put lamps in the
+basin walls in 2026-11-15 and gave the room its own dimmed fill so the pool
+would read as the light in it. What it did not have was the dark, the
+colour, or the rays.
+
+**The room goes to three per cent of the building's fill**, from eighteen.
+The sconces stay as fittings and stop being room lighting: a fifth of the
+brightness over half the reach, which is what the photograph's deck lamps
+do. What lights the floor is the water.
+
+**The water goes blue and gets its own name.** `aim::WATER` was the pool's
+and the fountain's both, which was two questions sharing one number because
+the answers happened to agree. A sheet falling off a shelf in a lit room and
+a body of water lit from inside its own walls are not the same question, so
+the pool took `aim::POOL_WATER` and left the pour where it was.
+
+**And calmer.** The engine's chop bends the normal hard enough that at its
+default of 0.45, lit only from below, the surface came back as dark marbled
+swirls with the floor lost under them. The floor read through the water is
+the strongest thing in the photograph.
+
+**The rays are built, because nothing could draw them.** The engine has no
+flare, no billboard, no sprite and no bloom. What draws is a cross of two
+quads, each two sided, wearing a picture whose alpha is the star: flat on
+from the long walls, edge on from the ends, where the other quad takes over.
+One quad alone vanishes when you stand at the deep end, which is half the
+room. They needed the engine's spec 0105 widened to let a textured surface
+glow, since every face of a ray points away from the lamp inside it.
+
+**The tub gets all of it.** It had no light of its own at all, and once the
+room went dark round it, the thing you climb into was a black box of black
+water six metres from a lit pool.
+
 ## Acceptance criteria
 
 - The baths are drawn with the pool lit from inside it. — `tests::the_baths_are_drawn`
 - And every lens is under the water by the margin the surface moves. — `spa::tests::every_pool_light_is_under_the_water`
+- The tub's lights are under its water and inside its shell. — `spa::tests::every_tub_light_is_under_the_water_and_inside_the_shell`
+- The tub and the pool hold the same water, and it is blue. — `spa::tests::the_tub_and_the_pool_hold_the_same_water`
 - Nothing in the room moved but the water and the basin. — the same reference, which is the only picture that changed.
 
 ### Verified by hand

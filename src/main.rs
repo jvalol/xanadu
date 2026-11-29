@@ -1120,6 +1120,8 @@ struct Arcade {
     sconce: Option<MeshId>,
     /// The lens of a light set into the pool's wall. Spec 0082.
     pool_lens: Option<MeshId>,
+    pool_ray: Option<MeshId>,
+    ray_picture: Option<TextureId>,
     basin: Option<MeshId>,
     stream: Option<MeshId>,
     dish: Option<MeshId>,
@@ -1742,6 +1744,7 @@ impl Arcade {
         // stands over the coping with a gap under it. Jake, 2026-11-15:
         // water should be bounded by its container.
         pool.rises_to = spa::FREEBOARD;
+        pool.chop = spa::RIPPLE;
 
         let mut tub = blitzkit::water::Water::new(
             tub_at,
@@ -1751,6 +1754,7 @@ impl Arcade {
         );
         // the tub's own lip is its rim, which is what the water sits below
         tub.rises_to = spa::TUB_RIM;
+        tub.chop = spa::TUB_RIPPLE;
 
         Self {
             pool,
@@ -1883,6 +1887,8 @@ impl Arcade {
             urn: None,
             sconce: None,
             pool_lens: None,
+            pool_ray: None,
+            ray_picture: None,
             basin: None,
             stream: None,
             dish: None,
@@ -7866,6 +7872,29 @@ impl Arcade {
             ));
         }
 
+        // and what the tub throws back, so that its own shell is lit by
+        // something. Its lamps are inside it facing in.
+        let over_tub = spa::tub_glow(self.room.reaches);
+        shades.push((
+            eye.distance_squared(over_tub),
+            over_tub,
+            aim::SPA_GLOW,
+            spa::TUB_GLOW_LIT,
+            spa::TUB_GLOW_RANGE,
+        ));
+
+        // and the tub's, which had none at all until 2026-11-28 and read as
+        // a crate of black water once the room went dark round it.
+        for (lamp, _) in spa::tub_lights(self.room.reaches) {
+            shades.push((
+                eye.distance_squared(lamp),
+                lamp,
+                aim::SPA_LAMP,
+                spa::TUB_LIT,
+                spa::TUB_RANGE,
+            ));
+        }
+
         // and what the water throws back into the room, which is the thing
         // that makes a pool a light rather than a bright patch of floor.
         for lamp in spa::glow(self.room.reaches) {
@@ -10350,6 +10379,8 @@ impl Game for Arcade {
         self.urn = Some(renderer.add_mesh(&spa::urn_mesh()));
         self.sconce = Some(renderer.add_mesh(&spa::sconce_mesh()));
         self.pool_lens = Some(renderer.add_mesh(&spa::pool_lens_mesh()));
+        self.pool_ray = Some(renderer.add_mesh(&spa::ray_mesh()));
+        self.ray_picture = Some(renderer.add_texture(&spa::ray_picture()));
         self.basin = Some(renderer.add_mesh(&spa::basin_mesh()));
         self.stream = Some(renderer.add_mesh(&spa::stream_mesh(0.0)));
         self.dish = Some(renderer.add_mesh(&spa::dish_mesh()));
@@ -13413,6 +13444,60 @@ impl Game for Arcade {
                 }
             }
 
+            // and the rays each of them throws up through the surface,
+            // which is what Jake's reference has and three bright discs
+            // do not. See `spa::ray_mesh` for why it is a cross of quads.
+            //
+            // **Centred on the lens rather than on the waterline.** The
+            // star's own core is the lamp, so standing it where the lamp
+            // is puts the brightest part of it over the brightest part of
+            // the water. Lifted by a fraction of its reach so that rather
+            // more of it is in the air than under it, which is where the
+            // photograph's are.
+            if let (Some(ray), Some(picture)) = (self.pool_ray, self.ray_picture) {
+                for (at, _) in spa::pool_lights(self.room.reaches) {
+                    scene.push_glowing_textured(
+                        ray,
+                        picture,
+                        &Transform::at(vec3(at.x, at.y + spa::RAY_UP * 0.25, at.z))
+                            .with_scale(vec3(spa::RAY_OUT, spa::RAY_UP, spa::RAY_OUT)),
+                        aim::POOL_RAY,
+                        aim::VOID,
+                        spa::RAY_GLOW,
+                    );
+                }
+            }
+
+            // the same two things for the tub, at its own size. It is one
+            // question asked twice rather than two, so what differs is the
+            // list of places and how big they are drawn.
+            if let (Some(lens), Some(ray), Some(picture)) =
+                (self.pool_lens, self.pool_ray, self.ray_picture)
+            {
+                for (at, side) in spa::tub_lights(self.room.reaches) {
+                    scene.push_material(
+                        lens,
+                        &Transform::at(at)
+                            .with_rotation(glam::Quat::from_rotation_z(
+                                side * std::f32::consts::FRAC_PI_2,
+                            ))
+                            .with_scale(vec3(spa::TUB_LENS, spa::POOL_BEZEL * 2.0, spa::TUB_LENS)),
+                        aim::POOL_LENS,
+                        aim::NO_SHINE,
+                    );
+
+                    scene.push_glowing_textured(
+                        ray,
+                        picture,
+                        &Transform::at(vec3(at.x, at.y + spa::TUB_RAY_UP * 0.25, at.z))
+                            .with_scale(vec3(spa::TUB_RAY_OUT, spa::TUB_RAY_UP, spa::TUB_RAY_OUT)),
+                        aim::POOL_RAY,
+                        aim::VOID,
+                        spa::RAY_GLOW,
+                    );
+                }
+            }
+
             // the stream, and the water standing in the basin it falls into.
             // A fountain that does not run is a stone shelf.
             if let Some(pour) = self.stream {
@@ -13654,7 +13739,7 @@ impl Game for Arcade {
         // shows. Its vertices are already in the world, so it is drawn where it
         // is rather than placed.
         for (mesh, colour) in [
-            (self.pool_mesh, aim::WATER),
+            (self.pool_mesh, aim::POOL_WATER),
             (self.tub_mesh, aim::WATER_HOT),
         ] {
             if let Some(mesh) = mesh {

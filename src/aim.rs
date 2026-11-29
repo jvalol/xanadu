@@ -813,7 +813,29 @@ pub const SAUNA_STOVE: Vec4 = vec4(0.15, 0.14, 0.14, 1.0);
 ///
 /// Alpha under one, so spec 0018 of the engine draws it see-through and the
 /// basin under it shows. A pool you cannot see into is a blue lid.
+///
+/// **This one is the fountain's pour and nothing else now.** It was the
+/// pool's as well until 2026-11-28, which was two questions sharing one
+/// number because the answers happened to agree: a sheet falling off a
+/// shelf in a lit room, and a body of water lit from inside its own walls.
+/// Jake asked for the second to read like a photograph of a night pool and
+/// the first should not have followed it there. See `POOL_WATER`.
 pub const WATER: Vec4 = vec4(0.20, 0.50, 0.60, 0.30);
+
+/// The pool's own water, which is a different question from the pour.
+///
+/// **Blue rather than the green it was.** The reference Jake gave on
+/// 2026-11-28 is a pool at night lit by lamps in its own walls, and the
+/// whole of its colour is that: a saturated blue that the lamps drive and
+/// everything else in the room fails to reach. At `WATER`'s 0.20 red and
+/// 0.50 green the same lamps came back a pale sea green.
+///
+/// **And clearer, not murkier.** The strongest thing in the photograph is
+/// the tiled floor read through the water, bright under each lamp and
+/// falling off between them. Alpha going up hides that; what makes the
+/// water read as a body is the tint and the light in it rather than how
+/// much of the floor it swallows.
+pub const POOL_WATER: Vec4 = vec4(0.05, 0.34, 0.86, 0.26);
 /// Spec 0133's place: the shore you land on and the water you cross. The
 /// room standing over it wears `glass`'s own colours, because it is that
 /// room drawn a second time rather than a model of it.
@@ -877,7 +899,12 @@ pub const RUIN_SHADE: Vec4 = vec4(0.71, 0.70, 0.67, 1.0);
 /// the sphere's own shading, so the rim of the dark is a rim and not an
 /// edge.
 pub const HORIZON: Vec4 = vec4(0.012, 0.010, 0.018, 1.0);
-pub const WATER_HOT: Vec4 = vec4(0.32, 0.56, 0.60, 0.45);
+/// **Blue like the pool since 2026-11-28, and still its own number.** The
+/// two waters are lit the same way now and sit six metres apart, so a tub
+/// holding green water beside a blue pool reads as two different liquids.
+/// Kept separate because they are not the same question: this one is hot,
+/// blown and half a metre deep, so it holds more of its own colour.
+pub const WATER_HOT: Vec4 = vec4(0.10, 0.40, 0.84, 0.40);
 /// The sauna's glass, and the steam over hot water.
 ///
 /// Both lean on spec 0018: alpha under one, drawn after everything solid. The
@@ -947,6 +974,22 @@ pub const SPA_GLOW: Vec3 = glam::vec3(0.42, 0.95, 0.82);
 /// light seen through a metre of water is bright and not blinding, and the
 /// water takes its own share on the way out.
 pub const POOL_LENS: Vec4 = vec4(4.60, 5.40, 6.00, 1.0);
+
+/// The rays standing over each pool light, per `spa::ray_mesh`.
+///
+/// **Past one, like the lens it stands on.** Colour is an unclamped
+/// multiplier here, which is how a thing reads as light rather than as
+/// paint, and a ray that only ever reached one would be a grey smear in a
+/// room this dark. Quieter than the lens itself, because the lens is the
+/// source and the ray is what the water and the air make of it.
+///
+/// **And its alpha is under one, which is not a detail.** The engine reads
+/// translucency off the material's alpha alone, per `Instance::is_translucent`,
+/// and never off the picture's. At a flat one the star went in the opaque
+/// bracket and drew as a solid white cut-out of itself: the whole shape of
+/// a flare is in the alpha of `spa::ray_picture`, and none of it reached
+/// the screen.
+pub const POOL_RAY: Vec4 = vec4(2.20, 2.90, 3.70, 0.95);
 pub const SAUNA_LAMP: Vec3 = glam::vec3(1.0, 0.68, 0.34);
 
 pub const SIGN_BOARD: Vec4 = vec4(0.20, 0.09, 0.07, 1.0);

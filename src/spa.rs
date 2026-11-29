@@ -799,9 +799,20 @@ fn timber(reaches: f32) -> Vec<(Aabb, Made)> {
 /// patch on a wall and no reason for it, which the cellar was told off for, and
 /// this room had it worse: the lamps hung along the ceiling and the sconces
 /// stood on a wall, so the ceiling glowed at nothing and the sconces were dark.
+///
+/// **The reach came down on 2026-11-28 and the brightness did not.** Making
+/// the room photo-dark wanted the sconces to stop being room lighting, and
+/// the first pass took `LAMP_LIT` to 0.20 to do it.
+/// `behind::tests::its_lamps_are_the_faintest_and_coolest_in_the_building`
+/// said no: spec 0011 makes the space behind the wall the faintest light in
+/// this building on purpose, at 0.42, and that is what the room is for.
+///
+/// Shortening the reach from 3.2 to 1.5 gets the same picture honestly. A
+/// sconce is a bright fitting with a small pool under it, which is what the
+/// photograph's deck lamps are, rather than a dim thing washing a wall.
 pub const SCONCES: usize = 4;
 pub const LAMP_LIT: f32 = 0.45;
-pub const LAMP_RANGE: f32 = 3.2;
+pub const LAMP_RANGE: f32 = 1.5;
 
 /// And the sauna's own, which is the opposite: close, low and orange, so that
 /// stepping into it is stepping into a different warmth.
@@ -896,25 +907,177 @@ pub const POOL_BEZEL: f32 = 0.11;
 /// each of them three metres, which over a pool eight by five is six lamps
 /// washing the whole basin evenly: the water came up a shade paler and
 /// nothing in the room read as a light.
-pub const POOL_LIT: f32 = 1.5;
+pub const POOL_LIT: f32 = 3.2;
 pub const POOL_RANGE: f32 = 2.1;
 pub const POOL_LIGHTS: usize = 3;
 
 /// The light the pool itself throws into the room: how bright, how far, and
 /// how many across the water each way.
-pub const GLOW_LIT: f32 = 0.55;
-pub const GLOW_RANGE: f32 = 6.5;
+pub const GLOW_LIT: f32 = 0.40;
+pub const GLOW_RANGE: f32 = 3.0;
 pub const GLOW_ALONG: usize = 3;
 pub const GLOW_ACROSS: usize = 2;
 /// How far over the water they sit.
 pub const GLOW_UP: f32 = 0.60;
+
+/// How rough the two waters shade, against the engine's 0.45.
+///
+/// **Calmer than the default, because the floor is the picture.** The
+/// reference Jake gave on 2026-11-28 is a pool whose strongest feature is
+/// the tiled floor read through the water, bright under each lamp. The
+/// engine's chop bends the normal hard enough that at 0.45, lit only from
+/// below, the surface came back as dark marbled swirls with the floor lost
+/// under them. It is still water rather than glass: nought is a sheet of
+/// cloth, which is what the engine says the default is there to stop.
+///
+/// The tub keeps more of it, since it is small, hot and blown.
+pub const RIPPLE: f32 = 0.14;
+pub const TUB_RIPPLE: f32 = 0.30;
 
 /// How much of the building's indoor fill this room keeps.
 ///
 /// **Its own, because the fill is one number for every windowless room.**
 /// A pool reads as the light in the room only when the room is darker than
 /// the pool, and the cellar and the gallery want the fill they have.
-pub const DIM: f32 = 0.18;
+pub const DIM: f32 = 0.03;
+
+/// The rays each pool light throws up through the surface.
+///
+/// **What they are for.** Jake's reference on 2026-11-28 is a photograph of
+/// a pool at night, and the thing it has that this room did not is a
+/// starburst standing over every lamp: a bright core at the waterline with
+/// spikes running up, out and diagonally, fading as they go. Without them
+/// the lamps are three discs and the room is a lit rectangle.
+///
+/// **Built rather than reached for.** The engine has no flare, no
+/// billboard, no sprite and no bloom, so this is geometry and a picture
+/// with alpha in it, the way the bridge's rainbow is. What draws is a
+/// cross of two quads, each two sided, so that a star is broadside to you
+/// from anywhere round the pool: flat on from the long walls, edge on from
+/// the ends, where the other one takes over. One quad alone vanishes when
+/// you stand at the deep end, which is half the room.
+///
+/// **How big.** The lamps sit 2.67 apart along a pool five across. At 0.78
+/// out, two neighbours' spikes stop a long way short of touching, and the
+/// star still reads as a sixth of the water's width, which is what the
+/// photograph has.
+pub const RAY_UP: f32 = 0.85;
+pub const RAY_OUT: f32 = 0.90;
+
+/// How the star is drawn: how wide its picture is, how wide the core
+/// burns, how thin a spike is, and how far the diagonal spikes reach
+/// against the straight ones.
+///
+/// **The diagonals are shorter on purpose.** A star with eight spikes of
+/// one length is a snowflake. The photograph has two long ones and the
+/// rest falling away, which is what a lens does.
+/// How much of its own colour a ray gives off before anything shines on
+/// it, per the engine's spec 0105.
+///
+/// **One and not less.** A ray is light and nothing in this room lights
+/// it: the lamp it stands on is inside it, so every face of it points away
+/// from its own source and the three nearest the camera drew black until
+/// this was a glow rather than a surface.
+pub const RAY_GLOW: f32 = 1.0;
+
+pub const RAY_TEXELS: u32 = 256;
+pub const RAY_CORE: f32 = 0.075;
+pub const RAY_STROKE: f32 = 0.042;
+/// How much of itself each spike carries, straight and diagonal.
+///
+/// **Well under one, so that a spike is a gradient.** At one the alpha
+/// saturates along the whole of every arm and the star draws as a solid
+/// white cross with an edge you can trace. A ray is something you see
+/// through.
+pub const RAY_STRAIGHT: f32 = 0.50;
+pub const RAY_DIAGONAL: f32 = 0.22;
+pub const RAY_CORNER: f32 = 0.46;
+
+/// The soft disc round the core, how bright and how wide.
+///
+/// **Because spikes alone are a snowflake.** The first build was the core
+/// and eight spikes and nothing between them, which read as an ornament
+/// sitting on the water rather than as a lamp burning under it. What makes
+/// the photograph's lamps look like lamps is that each one sits in a round
+/// bloom a good deal wider than the spikes are thick.
+pub const RAY_HALO: f32 = 0.12;
+pub const RAY_HALO_WIDE: f32 = 0.20;
+
+/// A cross of two quads, each two sided, with the star's picture on it.
+///
+/// It is built about its own middle and a unit across, so that pushing it
+/// is a position and a scale rather than arithmetic at every call.
+pub fn ray_mesh() -> blitzkit::mesh::MeshData {
+    let mut mesh = blitzkit::mesh::MeshData::new(Vec::new(), Vec::new());
+
+    for across in [false, true] {
+        let one = blitzkit::mesh::MeshData::surface(1, 1, |u, v| {
+            let (along, up) = ((u - 0.5) * 2.0, (v - 0.5) * 2.0);
+
+            if across {
+                vec3(0.0, up, along)
+            } else {
+                vec3(along, up, 0.0)
+            }
+        });
+
+        mesh.extend(&one.two_sided());
+    }
+
+    mesh
+}
+
+/// The star itself, drawn into a picture whose alpha is the shape of it.
+///
+/// **Alpha and not colour.** The ray is one colour throughout, which
+/// `aim::POOL_RAY` says; what varies over the picture is how much of it is
+/// there. Putting the shape in the colour instead leaves a black square
+/// round every star wherever the blend does not reach.
+pub fn ray_picture() -> blitzkit::texture::TextureData {
+    let wide = RAY_TEXELS;
+    let mut pixels = vec![0u8; (wide * wide * 4) as usize];
+    let half = std::f32::consts::FRAC_1_SQRT_2;
+
+    // one spike, as a line of light that thins to nothing by the time the
+    // fade it is given has run out
+    let spike = |off: f32, fades: f32| -> f32 {
+        if fades <= 0.0 {
+            0.0
+        } else {
+            (-(off / RAY_STROKE).powi(2)).exp() * fades * fades
+        }
+    };
+
+    for row in 0..wide {
+        for column in 0..wide {
+            let x = (column as f32 + 0.5) / wide as f32 * 2.0 - 1.0;
+            let y = (row as f32 + 0.5) / wide as f32 * 2.0 - 1.0;
+            let out = (x * x + y * y).sqrt();
+
+            let straight = (1.0 - out).max(0.0);
+            let corner = (1.0 - out / RAY_CORNER).max(0.0);
+
+            let lit = ((-(out / RAY_CORE).powi(2)).exp()
+                + RAY_HALO * (-(out / RAY_HALO_WIDE).powi(2)).exp()
+                + RAY_STRAIGHT * spike(x, straight)
+                + RAY_STRAIGHT * spike(y, straight)
+                + RAY_DIAGONAL * spike((x - y) * half, corner)
+                + RAY_DIAGONAL * spike((x + y) * half, corner))
+            .clamp(0.0, 1.0);
+
+            let at = ((row * wide + column) * 4) as usize;
+
+            // near white, with the blue left to the material, so that one
+            // picture would serve a lamp of another colour
+            pixels[at] = 222;
+            pixels[at + 1] = 238;
+            pixels[at + 2] = 255;
+            pixels[at + 3] = (lit * 255.0).round() as u8;
+        }
+    }
+
+    blitzkit::texture::TextureData::from_pixels(wide, wide, pixels)
+}
 
 /// Where they sit: spread over the surface, derived from the pool rather
 /// than listed, the way [`lamps`] comes off [`sconces`].
@@ -936,6 +1099,82 @@ pub fn glow(reaches: f32) -> Vec<Vec3> {
     }
 
     out
+}
+
+/// The tub's own lights, and the rays over them.
+///
+/// **Because a dark tub beside a lit pool reads as a crate.** Jake's
+/// reference on 2026-11-28 is a pool lit from inside its own walls, and he
+/// asked for the tub as well. Until this the tub had no light of its own at
+/// all: once the room went dark round it, the thing you climb into was a
+/// black box with black water in it.
+///
+/// **Two and not six.** The pool is eight metres long and takes three a
+/// side. This is 2.2 square, so one in each of the two walls you are not
+/// getting in over is a light every metre, which is the same spacing.
+///
+/// **Measured from the rim and not from the water.** `tub` gives the top of
+/// the shell, and the water stands `TUB_RIM` under that, which is what
+/// `rises_to` is set to. Read as a depth below the water, the first build
+/// of this stood every lens 0.12 proud of the surface and
+/// `tests::every_tub_light_is_under_the_water_and_inside_the_shell` said
+/// so. The pool's own number is measured the same way, which is why 0.20
+/// there puts a lens 0.13 under.
+///
+/// **And as deep as 0.30 of water allows.** The tub holds 0.42 to the rim
+/// and 0.30 to the water, against the pool's 1.08, so there is no room to
+/// keep the pool's share of the depth: a lens at twelve per cent of 0.30
+/// would stand out of it. This puts the lens 0.08 under a surface that is
+/// blown, with 0.16 still under it to the floor.
+pub const TUB_LIGHT_DOWN: f32 = 0.26;
+pub const TUB_LENS: f32 = 0.06;
+pub const TUB_LIT: f32 = 1.4;
+pub const TUB_RANGE: f32 = 1.3;
+
+/// How far the tub's rays reach, against the pool's.
+///
+/// **Smaller, in the same proportion the tubs are.** A star of the pool's
+/// size over a tub 2.2 across stands taller than the thing it is lit by,
+/// which reads as a flare dropped on it rather than a lamp under it.
+pub const TUB_RAY_UP: f32 = 0.46;
+pub const TUB_RAY_OUT: f32 = 0.50;
+
+/// Where they sit: in two facing walls, under the water, derived from the
+/// tub rather than listed.
+pub fn tub_lights(reaches: f32) -> Vec<(Vec3, f32)> {
+    let (at, wide, _) = tub(reaches);
+
+    [-1.0f32, 1.0]
+        .iter()
+        .copied()
+        .map(|side| {
+            (
+                vec3(
+                    at.x + side * (wide * 0.5 - TUB_RIM),
+                    at.y - TUB_LIGHT_DOWN,
+                    at.z,
+                ),
+                side,
+            )
+        })
+        .collect()
+}
+
+/// What the tub throws back into the room, as [`glow`] does for the pool.
+///
+/// **One, over the middle of it.** The pool takes six because it is eight
+/// metres long and one lamp over the middle of that lights the middle and
+/// leaves both ends. The tub is 2.2 square, which is one lamp's worth.
+///
+/// Without it the shell of the tub is the one thing in this room with no
+/// light on it at all: its own lamps are inside it, facing in.
+pub const TUB_GLOW_LIT: f32 = 0.34;
+pub const TUB_GLOW_RANGE: f32 = 2.4;
+
+pub fn tub_glow(reaches: f32) -> Vec3 {
+    let (at, _, _) = tub(reaches);
+
+    vec3(at.x, at.y + GLOW_UP, at.z)
 }
 
 /// Where the lights sit: in the two long walls of the basin, facing each
@@ -1938,6 +2177,95 @@ mod tests {
                 FREEBOARD
             );
         }
+    }
+
+    /// Spec 0082: the tub's lights are under its water and inside its
+    /// shell, which is the same question `every_pool_light_is_under_the_water`
+    /// asks of the pool.
+    ///
+    /// **Both halves, because they fail differently.** A lens standing out
+    /// of the water is a lamp on a shelf. A lens outside the shell is a
+    /// lamp in the air beside the tub, lighting the room through a wall.
+    #[test]
+    fn every_tub_light_is_under_the_water_and_inside_the_shell() {
+        let (at, wide, deep) = tub(REACHES);
+        let lights = tub_lights(REACHES);
+
+        assert_eq!(lights.len(), 2, "{} lights in a tub", lights.len());
+
+        for (light, side) in lights {
+            let top = light.y + TUB_LENS;
+            let water = at.y - TUB_RIM;
+
+            assert!(
+                top < water,
+                "a tub light's lens reaches {:.3} and the water stands at {:.3}, so the lens is out of it",
+                top,
+                water
+            );
+            assert!(
+                top < water - TUB_RIM * 0.5,
+                "a tub light's lens is only {:.3} under a surface that is blown, so a trough uncovers it",
+                water - top
+            );
+            assert!(
+                light.y > at.y - deep,
+                "a tub light sits at {:.3} and the floor of the tub is {:.3}",
+                light.y,
+                at.y - deep
+            );
+
+            let out = (light.x - at.x).abs();
+
+            assert!(
+                out < wide * 0.5,
+                "a tub light stands {:.3} from the middle of a tub {:.3} across,                  which is outside it",
+                out,
+                wide
+            );
+            assert!(
+                side.abs() == 1.0,
+                "a tub light says it is in the {} wall, which is neither",
+                side
+            );
+        }
+    }
+
+    /// Spec 0082: the two waters are lit alike, so they read as one
+    /// liquid.
+    ///
+    /// **What this is really holding.** The tub and the pool sit six
+    /// metres apart in one room and are now both lit from inside their own
+    /// walls. Their colours were one number until 2026-11-28 and are two
+    /// on purpose, which is exactly the arrangement that drifts: this
+    /// fails when one of them is moved and the other is not.
+    #[test]
+    fn the_tub_and_the_pool_hold_the_same_water() {
+        let (pool, tub) = (crate::aim::POOL_WATER, crate::aim::WATER_HOT);
+
+        for (n, (one, other)) in [(pool.x, tub.x), (pool.y, tub.y), (pool.z, tub.z)]
+            .iter()
+            .enumerate()
+        {
+            assert!(
+                (one - other).abs() < 0.20,
+                "channel {} of the pool is {:.2} and of the tub {:.2}, which is                  two different liquids in one room",
+                n,
+                one,
+                other
+            );
+        }
+
+        assert!(
+            pool.z > pool.y && pool.y > pool.x,
+            "the pool's water is {:?}, which is not blue",
+            pool
+        );
+        assert!(
+            tub.z > tub.y && tub.y > tub.x,
+            "the tub's water is {:?}, which is not blue",
+            tub
+        );
     }
 
     /// A reaches the room is laid out for, which is what the arcade runs with.
