@@ -1744,14 +1744,68 @@ mod tests {
         out
     }
 
-    /// And the upright reading of the same list, for the tests that ask
-    /// where things are on a floor plan rather than walking them. Taken off
-    /// the turned one so there is no second account of what is here.
+    /// And the flat reading of the same thing, for the tests that ask
+    /// where things are on a floor plan rather than walking them.
+    ///
+    /// **The flat account and not the bounds of the turned one.** Spec
+    /// 0136 carries this hall onto the ground rigidly, anchored at the
+    /// bridge's top, so out here a box's own coordinates are a hundred
+    /// metres and twenty six up from the middle of the world and nothing
+    /// like the numbers the hall is written in. Read as bounds it answers
+    /// about where the hall ended up; read flat it answers about what the
+    /// hall is, which is what a plan asks.
     fn everything() -> Vec<Aabb> {
-        everything_turned()
-            .iter()
-            .map(blitzkit::collision::Obb::bounds)
-            .collect()
+        let mut out = crate::bridge::solid_flat(REACHES, crate::bridge::reach(&done()));
+
+        out.extend(solid_flat(REACHES, &done()));
+        out
+    }
+
+    /// Where a flat spot in the hall stands once the hall is on the
+    /// ground, and back again. Spec 0136.
+    ///
+    /// **Carried and not placed.** `world::placed` maps each point on its
+    /// own, which bends what it is handed; this hall is level and stays
+    /// level, so it rides the ground from one anchor at the bridge's top.
+    /// A walk that placed its start would begin where the floor is not.
+    fn carried(flat: Vec3) -> Vec3 {
+        crate::world::about(crate::bridge::top(REACHES), flat)
+    }
+
+    fn set_down(at: Vec3) -> Vec3 {
+        let top = crate::bridge::top(REACHES);
+        let (anchor, turn) = crate::world::riding(top);
+
+        top + turn.inverse() * (at - anchor)
+    }
+
+    /// A body walked from one flat place in the hall toward another, and
+    /// where it finished, also flat.
+    ///
+    /// The wish is a direction on the hall's own floor, so it is worked
+    /// out flat and turned onto the ground the hall is carried onto before
+    /// the walk sees it.
+    fn walked(from: Vec3, to: Vec3, seconds: f32, solid: &[blitzkit::collision::Obb]) -> Vec3 {
+        let (_, turn) = crate::world::riding(crate::bridge::top(REACHES));
+        let step = 1.0 / 60.0;
+        let mut at = carried(from);
+        let mut falling = 0.0;
+
+        for _ in 0..(seconds / step) as u32 {
+            let here = set_down(at);
+            let way = vec3(to.x - here.x, 0.0, to.z - here.z);
+            let wish = if way.length_squared() > 1e-4 {
+                turn * (way.normalize() * crate::SPEED)
+            } else {
+                Vec3::ZERO
+            };
+            let (next, fell) = crate::world::walked(at, wish, falling, step, solid, true);
+
+            at = next;
+            falling = fell;
+        }
+
+        set_down(at)
     }
 
     fn done() -> Trail {
@@ -1924,7 +1978,7 @@ mod tests {
             // dropped in beside it at floor height, not over the kerb
             let start = vec3(x, trench.min.y + 0.4, trench.min.z - 1.6);
             let want = vec3(x, trench.min.y, trench.max.z + 1.6);
-            let ended = crate::bridge::tests::walked(start, want, 6.0, &solid);
+            let ended = walked(start, want, 6.0, &solid);
 
             assert!(
                 ended.z < trench.min.z,
@@ -1949,7 +2003,7 @@ mod tests {
         let start = vec3(landing.max.x - 1.5, landing.max.y + 0.4, middle.z);
         // in along the lane, which is east of the hall
         let want = vec3(middle.x + 9.0, middle.y, middle.z);
-        let ended = crate::bridge::tests::walked(start, want, 14.0, &solid);
+        let ended = walked(start, want, 14.0, &solid);
 
         assert!(
             ended.x < landing.min.x - 1.0,
@@ -2097,7 +2151,7 @@ mod tests {
 
         for side in [-1.0f32, 1.0] {
             let want = vec3(air.min.x + 2.0, door.y, door.z + side * 2.6);
-            let got = crate::bridge::tests::walked(start, want, 14.0, &solid);
+            let got = walked(start, want, 14.0, &solid);
 
             assert!(
                 got.x < air.max.x - 8.0,

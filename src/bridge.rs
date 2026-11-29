@@ -3606,7 +3606,7 @@ pub fn solid(reaches: f32, far: f32) -> Vec<Aabb> {
         .collect()
 }
 
-fn solid_flat(reaches: f32, far: f32) -> Vec<Aabb> {
+pub(crate) fn solid_flat(reaches: f32, far: f32) -> Vec<Aabb> {
     // **As far as it has got, and no further.** Spec 0117: the deck is
     // drawn to `reach` and this is what you stand on, so the two read the
     // same number or there is invisible deck past the cut end.

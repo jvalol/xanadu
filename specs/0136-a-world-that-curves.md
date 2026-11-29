@@ -350,6 +350,26 @@ mountains at fixed places on it, seen over the curve as you approach and
 sinking behind it as you leave, which is a different and better thing than
 a ring that follows you. That is a piece of work, not a constant.
 
+**A level floor carried onto the ground is a ramp to whoever stands on
+it, 2026-11-29.** Valhalla rides the ground rigidly from one anchor at the
+bridge's top, which is the plinth idiom and is right: the hall is level and
+stays level, and its boxes keep their places exactly. What that leaves is
+that the walker's frame is the ground's and the hall's is not. Eighteen
+metres from the anchor the two are three degrees apart, so in the frame the
+walk works in, the hall's floor is a slope, and `walk` lets you ride over
+anything low on a slope: `rides` is `RIDES + RAMPS * away` and a kerb a
+metre off has to clear more than half a metre to stop you. The fire's kerb
+stops you flat and not round at one of three places along it.
+
+A body standing still does not slide, which was the first guess and was
+measured at two millimetres over six seconds, so it is not gravity pulling
+along the floor. It is the step allowance reading a level floor as a ramp.
+
+What that asks is whether the frame a walk runs in should be the ground's
+or the thing's you are standing on. Spec 0136 says *level ground under your
+feet*, and on a plinth the level ground is the plinth. That is a decision
+and it is not made.
+
 **And the tests, which are fifty and not nine.** The flag was flipped on
 2026-11-29 to measure what it costs and put straight back. Fifty tests fail:
 fifteen pictures, which are looked at and blessed on the day, and
