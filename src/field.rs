@@ -192,6 +192,41 @@ pub fn ground(at: Vec3) -> Aabb {
     Aabb::from_center_size(middle, vec3(out * 2.0, crate::room::THICK, out * 2.0))
 }
 
+/// How wide the patch of ground you actually stand on is, once the world
+/// is round. Spec 0136.
+///
+/// **Because a tangent patch is only flat near where it touches.** The
+/// slab above is 320 metres across, which is right for a plane that goes
+/// on for ever and absurd under a ball 318 metres in radius: its corners
+/// would stand forty metres clear of the ground. The error on a patch is
+/// the distance squared over twice the radius, so what decides this is how
+/// far from the middle of it anything actually stands.
+///
+/// Twelve metres. The body is at the middle of it, the step probe reaches
+/// a body's length ahead and the sweep a frame's walk, so everything that
+/// reads this patch reads it within a couple of metres of its centre,
+/// where it is under a centimetre off. At its own corner it is twenty two,
+/// which nothing stands on.
+///
+/// **And it follows you rather than snapping.** The slab snapped to a tile
+/// so the drawn grass would not slide about underfoot; the drawn ground is
+/// the ball itself now, so there is nothing to keep still and a patch that
+/// jumped four metres would take its own height with it.
+pub const PATCH: f32 = 12.0;
+
+/// The ground under you, as the piece of it you are standing on.
+fn patch_at(at: Vec3) -> blitzkit::collision::Obb {
+    let up = crate::world::up_at(at);
+    let top = crate::world::radius() - DROP;
+    let middle = crate::world::middle() + up * (top - crate::room::THICK * 0.5);
+
+    blitzkit::collision::Obb::new(
+        middle,
+        crate::world::stands_at(middle),
+        vec3(PATCH, crate::room::THICK, PATCH) * 0.5,
+    )
+}
+
 /// How many times its own height the world reaches from the eye.
 ///
 /// **Because a flat ground has an edge and the only thing that hides an
@@ -842,17 +877,21 @@ pub fn solid(reaches: f32, at: Vec3) -> Vec<Aabb> {
 /// the bounds of such a box are the box, so `solid` is exactly the list it
 /// has always been.
 pub fn solid_turned(reaches: f32, at: Vec3) -> Vec<blitzkit::collision::Obb> {
-    // the ground and the wall, which stand square: the slab is the
-    // tangent patch under you and the wall is at the garden's edge, a few
+    // the wall, which stands square: it is at the garden's edge, a few
     // metres from the middle of the world
-    let mut square = vec![ground(at)];
-
-    square.extend(wall(reaches, at));
-
-    let mut out: Vec<blitzkit::collision::Obb> = square
+    let mut out: Vec<blitzkit::collision::Obb> = wall(reaches, at)
         .iter()
         .map(blitzkit::collision::Obb::from_aabb)
         .collect();
+
+    // and the ground. Flat, that is one slab reaching as far as you can
+    // see, which is what an endless plane wants. Round, it is the patch
+    // you are standing on, carried with you: see `PATCH`.
+    out.push(if crate::world::ROUND {
+        patch_at(at)
+    } else {
+        blitzkit::collision::Obb::from_aabb(&ground(at))
+    });
 
     for cell in cells_round(at, CELL * 2.0) {
         for stood in trees(reaches, cell) {
@@ -1178,6 +1217,47 @@ pub fn flower(seed: u32, head: [u8; 3]) -> blitzkit::texture::TextureData {
 
 #[cfg(test)]
 mod tests {
+    /// Spec 0136: the patch you stand on is the ground you always stood
+    /// on, while the world is flat.
+    ///
+    /// **The one half of this a test can reach.** `ROUND` is a constant,
+    /// so the round path cannot be exercised from here and is checked by
+    /// flipping the flag and walking. What can be held is the other side
+    /// of the claim: that nothing moved underfoot while it is false. A
+    /// patch sitting a hair above or below the old slab would be a step at
+    /// every edge of the field, or a body through the world on the first
+    /// frame.
+    #[test]
+    // the constant is the point: this test reads the flat path, and the
+    // day `ROUND` turns true it has to be rewritten rather than quietly
+    // passing against a world it is not describing
+    #[allow(clippy::assertions_on_constants)]
+    fn the_patch_you_stand_on_is_the_ground_you_stood_on() {
+        assert!(
+            !crate::world::ROUND,
+            "this test reads the flat path and the world is round"
+        );
+
+        for at in [Vec3::ZERO, vec3(40.0, 0.0, -60.0), vec3(-120.0, 1.55, 85.0)] {
+            let slab = super::ground(at);
+            let patch = super::patch_at(at);
+
+            assert!(
+                (patch.bounds().max.y - slab.max.y).abs() < 1e-4,
+                "at {:?} the patch's top is {:.4} and the slab's is {:.4}",
+                at,
+                patch.bounds().max.y,
+                slab.max.y
+            );
+            assert_eq!(
+                patch.turn,
+                glam::Quat::IDENTITY,
+                "a flat world turned the patch at {:?}",
+                at
+            );
+        }
+    }
+
     /// Spec 0040: the horizon stands inside the sky.
     ///
     /// **Measured off the dome's own vertices.** It is square at the rim, so

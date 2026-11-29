@@ -307,12 +307,28 @@ be. Nineteen sites inside one closure.
 
 ## What is left before the flag flips
 
-**The field's ground is still a flat slab to walk on.** `field::ground`
-makes one level `Aabb` round the player, which is right for an endless
-plane and wrong under a ball: with the flag on, the drawn ground curves and
-your feet stay on a plane. It wants a tangent patch that follows you, small
-enough that the drop across it is nothing, which is what the turned-box work
-was for.
+**The field's ground is a patch you stand on, 2026-11-29.** It was one
+level slab 320 metres across, which is right for a plane that goes on for
+ever and absurd under a ball 318 metres in radius: its corners would stand
+forty metres clear of the ground. Round, it is twelve metres of tangent
+patch carried with you and turned to local up, which is what the turned-box
+work was for.
+
+Twelve because the error on a patch is the distance squared over twice the
+radius, and everything that reads this one reads it within a couple of
+metres of its middle: the body is at the centre, the step probe reaches a
+body's length ahead and the sweep a frame's walk. There it is under a
+centimetre off. At its own corner it is twenty two, which nothing stands
+on. And it follows rather than snapping, since the drawn ground is the ball
+itself now and a patch that jumped four metres would take its own height
+with it.
+
+**Checked by walking with the flag on**, which is the only way the round
+path can be: a body dropped half a metre over the field falls to the
+surface inside a second and stays within two centimetres of it through four
+seconds of walking. What a test can hold while the flag is false is the
+other half of the claim, that the patch is the same ground the slab
+was. — `field::tests::the_patch_you_stand_on_is_the_ground_you_stood_on`
 
 **The sky and the horizon.** Every walkable radius puts the horizon well
 inside the 420 metres the field draws, so the blue hills and the dome's
