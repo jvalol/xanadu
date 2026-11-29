@@ -244,6 +244,17 @@ afterwards. The deck's ribbon builds its vertices directly, so that one
 turns its own normals: left in the world's frame the far half of the deck
 shades as though it lay flat and is lit from under.
 
+**The gate rides with the landing, 2026-11-29.** Not with an anchor of its
+own: its wall and its frame are built off `bridge::top`, so it is part of
+that cluster and standing it anywhere else would open a seam between the
+gate and the thing it is set in.
+
+Its leaves were the one site a textual sweep could not find. Every other
+draw in this building writes `&Transform::at(...)` at the push; the leaves
+build theirs in a closure and call it four times, so the wrap goes on the
+closure. Worth saying because the next cluster will have one of these too,
+and what finds it is reading the function rather than trusting the sweep.
+
 **What the flag does not excuse.** A site is moved onto `placed` when it is
 moved, and the day the flag flips is the day every site has to be right.
 Anything still placing itself flat will hang in the air exactly as the

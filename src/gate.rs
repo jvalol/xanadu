@@ -159,7 +159,36 @@ pub fn leaf_solid(reaches: f32, side: f32, swung: f32) -> Aabb {
 
 /// Everything up here you can walk into: the frame, and the leaves where
 /// they have got to.
+/// What stops you, carried with the landing this gate stands on. Spec
+/// 0136, and `bridge::rides_on_top` for why it is that cluster's and not
+/// its own.
+pub fn solid_turned(reaches: f32, trail: &Trail, swung: f32) -> Vec<blitzkit::collision::Obb> {
+    let top = crate::bridge::top(reaches);
+    let (anchor, turn) = crate::world::riding(top);
+
+    solid_flat(reaches, trail, swung)
+        .iter()
+        .map(|box_| {
+            blitzkit::collision::Obb::new(
+                anchor + turn * (box_.center() - top),
+                turn,
+                box_.size() * 0.5,
+            )
+        })
+        .collect()
+}
+
+/// **Read by tests and no longer by the game**, which takes
+/// `solid_turned` above.
+#[cfg(test)]
 pub fn solid(reaches: f32, trail: &Trail, swung: f32) -> Vec<Aabb> {
+    solid_turned(reaches, trail, swung)
+        .iter()
+        .map(|box_| box_.bounds())
+        .collect()
+}
+
+fn solid_flat(reaches: f32, trail: &Trail, swung: f32) -> Vec<Aabb> {
     let mut out = frame(reaches, trail);
 
     if out.is_empty() {

@@ -4797,6 +4797,9 @@ impl Arcade {
     /// can turn and the collider cannot, which is why `gate::leaf_solid`
     /// takes the box round the leaf rather than the leaf.
     fn draw_the_gate(&self, scene: &mut Scene, cube: MeshId) {
+        // **It rides with the landing it stands on.** Spec 0136. Its wall
+        // and its frame are built off `bridge::top`, so the gate is part
+        // of that cluster rather than a thing of its own standing nearby.
         let reaches = self.room.reaches;
 
         // the wall it is set in, which is the far parapet carried up to the
@@ -4805,7 +4808,10 @@ impl Arcade {
         for panel in gate::wall(reaches, &self.trail) {
             scene.push_plain(
                 cube,
-                &Transform::at(panel.center()).with_scale(panel.size()),
+                &bridge::rides_on_top(
+                    reaches,
+                    Transform::at(panel.center()).with_scale(panel.size()),
+                ),
                 aim::THRESHOLD_RAIL,
             );
         }
@@ -4813,7 +4819,7 @@ impl Arcade {
         for (middle, size) in gate::cope(reaches, &self.trail) {
             scene.push_plain(
                 cube,
-                &Transform::at(middle).with_scale(size),
+                &bridge::rides_on_top(reaches, Transform::at(middle).with_scale(size)),
                 aim::THRESHOLD,
             );
         }
@@ -4821,7 +4827,10 @@ impl Arcade {
         for post in gate::frame(reaches, &self.trail) {
             scene.push_material(
                 cube,
-                &Transform::at(post.center()).with_scale(post.size()),
+                &bridge::rides_on_top(
+                    reaches,
+                    Transform::at(post.center()).with_scale(post.size()),
+                ),
                 aim::GATE_OAK,
                 aim::MATTE,
             );
@@ -4836,7 +4845,15 @@ impl Arcade {
 
         for side in [-1.0f32, 1.0] {
             let (middle, turn, _) = gate::leaf(reaches, side, self.gate);
-            let placed = |off: Vec3| Transform::at(middle + turn * off).with_rotation(turn);
+            // and the leaves ride with the rest of it, which is why this
+            // is the one place the sweep could not see: it builds its
+            // transforms in a closure rather than at the push. Spec 0136.
+            let placed = |off: Vec3| {
+                bridge::rides_on_top(
+                    reaches,
+                    Transform::at(middle + turn * off).with_rotation(turn),
+                )
+            };
 
             scene.push_material(
                 cube,
@@ -6132,7 +6149,11 @@ impl Arcade {
         // all until every room has given up what it asks. Spec 0054, and
         // spec 0056's Valhalla at the top of it on the same condition.
         turned.extend(bridge::solid_turned(self.room.reaches, self.deck_reaches));
-        out.extend(gate::solid(self.room.reaches, &self.trail, self.gate));
+        turned.extend(gate::solid_turned(
+            self.room.reaches,
+            &self.trail,
+            self.gate,
+        ));
         out.extend(valhalla::solid(self.room.reaches, &self.trail));
         // and spec 0068's village, which is out in the field and so is there
         // whatever the trail says: nothing was answered to earn it
