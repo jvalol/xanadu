@@ -100,12 +100,6 @@ pub const BOUND: &[Bound] = &[
         group: About,
     },
     Bound {
-        shown: "Tab",
-        keys: &[K::Tab],
-        does: "list everything out past the door, and Return to go to one",
-        group: About,
-    },
-    Bound {
         shown: "H",
         keys: &[K::H],
         does: "show this list",
@@ -250,6 +244,46 @@ mod tests {
         &file[from..from + to]
     }
 
+    /// The whole of `main.rs` down to its tests, which is everything that
+    /// runs.
+    ///
+    /// **Wider than [`the_dispatch`] on purpose.** The arrows are read where
+    /// the looking is done rather than in the match, and the toys match on
+    /// them in their own code, so a reading cut to the dispatch would call
+    /// four live rows dead. This is the reading the other direction wants:
+    /// not where a key is answered, only whether it is answered at all.
+    fn what_runs() -> &'static str {
+        let file = include_str!("main.rs");
+        let to = file
+            .find("\n#[cfg(test)]\nmod tests {")
+            .expect("main.rs has no tests module any more");
+
+        &file[..to]
+    }
+
+    /// Every key named in a slice of source, once each, in the order found.
+    ///
+    /// Written out rather than matched on a pattern because
+    /// `KeyboardKey::R` is the front of `KeyboardKey::Return`, and a reading
+    /// that goes by the front of a name says R is bound wherever Return is.
+    fn keys_in(said: &str) -> Vec<String> {
+        let mut found: Vec<String> = Vec::new();
+
+        for (at, _) in said.match_indices("KeyboardKey::") {
+            let rest = &said[at + "KeyboardKey::".len()..];
+            let end = rest
+                .find(|one: char| !one.is_ascii_alphanumeric())
+                .unwrap_or(rest.len());
+            let key = String::from(&rest[..end]);
+
+            if !key.is_empty() && !found.contains(&key) {
+                found.push(key);
+            }
+        }
+
+        found
+    }
+
     /// Spec 0116: nothing is bound that the list does not name.
     ///
     /// This is the whole reason the list is allowed to be a second account
@@ -267,19 +301,10 @@ mod tests {
             }
         }
 
-        let mut missing: Vec<&str> = Vec::new();
+        let mut missing: Vec<String> = Vec::new();
 
-        for (at, _) in said.match_indices("KeyboardKey::") {
-            let rest = &said[at + "KeyboardKey::".len()..];
-            let end = rest
-                .find(|one: char| !one.is_ascii_alphanumeric())
-                .unwrap_or(rest.len());
-            let key = &rest[..end];
-
-            if key.is_empty() {
-                continue;
-            }
-            if !named.iter().any(|one| one == key) && !missing.contains(&key) {
+        for key in keys_in(said) {
+            if !named.contains(&key) && !missing.contains(&key) {
                 missing.push(key);
             }
         }
@@ -305,6 +330,40 @@ mod tests {
             "only {} keys were found in process_keyboard, which is too few to \
              be the real dispatch",
             said.matches("KeyboardKey::").count()
+        );
+    }
+
+    /// Spec 0116 the other way about: nothing is named that is not bound.
+    ///
+    /// **Because the list outlived a room.** Tab listed what was out past
+    /// the door. The deep was parked on 2026-11-21 in `ed2ab96` and this row
+    /// stayed behind it, so the help offered a key that nothing anywhere
+    /// answered to until Jake pressed it on 2026-11-29 and said so. The test
+    /// above could not see it: it reads dispatch to list, and a row with
+    /// nothing behind it is invisible from that side.
+    ///
+    /// A list that promises is worse than no list, which is the argument
+    /// `the_wall_and_the_map_read_the_sign_from_one_place` makes about the
+    /// tesseract's map. Both directions, or neither.
+    #[test]
+    fn every_key_the_list_names_is_bound_to_something() {
+        let bound = keys_in(what_runs());
+        let mut dead: Vec<&str> = Vec::new();
+
+        for row in BOUND {
+            for key in row.keys {
+                let named = format!("{:?}", key);
+
+                if !bound.contains(&named) && !dead.contains(&row.shown) {
+                    dead.push(row.shown);
+                }
+            }
+        }
+
+        assert!(
+            dead.is_empty(),
+            "the list offers {:?}, which nothing outside the tests answers to",
+            dead
         );
     }
 
