@@ -191,6 +191,18 @@ having: with the ground round, the trees follow the curve over the horizon
 and the village and the bridge hang above it, because those are not
 converted yet.
 
+**And its colliders, the same day.** A trunk out at this field's reach
+leans about twenty nine degrees once the ground is round, and the upright
+box that holds a leaning trunk is four times too wide to walk past, so what
+stops you has to be the turned box itself. `field::solid_turned` is the one
+account of the field's boxes and the walk is handed it; the flat reading is
+what tests asking about a floor plan want, and the game stopped wanting it
+that day.
+
+The tour's planner keeps square boxes on purpose. Planning a way is a
+question about a floor plan, it lays the building out flat and walks a grid
+over it, and a lean of a few degrees out in the field is nothing to it.
+
 **What the flag does not excuse.** A site is moved onto `placed` when it is
 moved, and the day the flag flips is the day every site has to be right.
 Anything still placing itself flat will hang in the air exactly as the

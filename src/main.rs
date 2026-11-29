@@ -3090,7 +3090,17 @@ impl Arcade {
                 }
                 tour::Step::At(place, frame) => {
                     if film.following.is_none() {
-                        let solid = self.standing_on();
+                        // **Square boxes, because planning a way is a
+                        // question about a floor plan.** `tour::ways`
+                        // lays the building out flat and walks a grid
+                        // over it; a lean of a few degrees out in the
+                        // field is nothing to it, and the bounds are
+                        // what it has always been given.
+                        let solid: Vec<Aabb> = self
+                            .standing_on()
+                            .iter()
+                            .map(|box_| box_.bounds())
+                            .collect();
                         let ways =
                             tour::ways(&self.room.grounds(), &solid, tour::region(self.at, place));
 
@@ -5957,7 +5967,7 @@ impl Arcade {
     /// became "if nothing of the building is under your feet, the field
     /// is", the drawn half moved to `in_the_deep` and this half stayed
     /// where it was. See the note on `outdoors` in `before_frame`.
-    fn standing_on(&self) -> Vec<Aabb> {
+    fn standing_on(&self) -> Vec<blitzkit::collision::Obb> {
         // **One world's boxes, per spec 0134.** What stops you is what is
         // on your layer and nothing else, which is how two places share
         // three coordinates and stay two places: spec 0133's had a
@@ -5972,13 +5982,25 @@ impl Arcade {
         // `tesseract::solid_in_a_cell` rather than this list, for the same
         // reason and by the same argument.
         if self.layer == layers::ELYSIUM {
-            return elysium::solid(self.room.reaches, self.at);
+            return walk::upright(&elysium::solid(self.room.reaches, self.at));
         }
 
         let mut out = self.room.solid();
 
+        // **The field's own boxes come over turned and the rest square.**
+        // Spec 0136. A trunk out at this field's reach leans about twenty
+        // nine degrees once the ground is round, and the upright box that
+        // holds a leaning trunk is four times too wide to walk past.
+        // Everything in the building stands on the tangent patch under it
+        // and is square, which is what `walk::upright` says of a list.
+        //
+        // `afoot` is asked of the square list because that is the
+        // question it answers: whether anything of this building is over
+        // your head or under your feet, which no turn changes.
+        let mut turned = Vec::new();
+
         if field::afoot(&out, self.at) {
-            out.extend(field::solid(self.room.reaches, self.at));
+            turned.extend(field::solid_turned(self.room.reaches, self.at));
         }
 
         // and the bridge, which is out in the field and is not there at
@@ -5994,7 +6016,10 @@ impl Arcade {
         // walking out onto the water
         out.extend(pond::solid(self.room.reaches));
 
-        out
+        let mut all = walk::upright(&out);
+
+        all.extend(turned);
+        all
     }
 
     /// Works the gallery's fine picture a slice further on. Spec 0039.
@@ -9188,7 +9213,7 @@ impl Arcade {
         // not letting you anywhere, and the ball is what you are looking
         // at. Standing and looking is not walking, which is what leaves
         // spec 0064's exhibit alone.
-        let went = walk::walk(
+        let went = walk::walk_turned(
             self.at,
             going,
             self.falling,
@@ -20445,11 +20470,19 @@ mod tests {
 
         game.at = elysium::at(reaches);
 
+        // **Compared as the walk's own boxes.** This test names things by
+        // the `Aabb` the modules give and the walk's list is turned now,
+        // per spec 0136, so each name is read through the same conversion
+        // the list went through. Going the other way, taking the bounds
+        // back off, is not the same arithmetic: a box's middle and size
+        // do not add back to its own corners in the last bits, and this
+        // test asks for equality.
         let here = game.standing_on();
+        let named = |box_: &Aabb| blitzkit::collision::Obb::from_aabb(box_);
 
         for (which, box_) in &ours {
             assert!(
-                here.contains(box_),
+                here.contains(&named(box_)),
                 "{} is not in the arcade's own list, so this proves nothing",
                 which
             );
@@ -20457,7 +20490,7 @@ mod tests {
 
         for (which, box_) in &theirs {
             assert!(
-                !here.contains(box_),
+                !here.contains(&named(box_)),
                 "{} stops you in the arcade, on a layer it is not on",
                 which
             );
@@ -20469,7 +20502,7 @@ mod tests {
 
         for (which, box_) in &theirs {
             assert!(
-                there.contains(box_),
+                there.contains(&named(box_)),
                 "{} is not in its own layer's list, so this proves nothing",
                 which
             );
@@ -20477,7 +20510,7 @@ mod tests {
 
         for (which, box_) in &ours {
             assert!(
-                !there.contains(box_),
+                !there.contains(&named(box_)),
                 "{} stops you in spec 0133's place, on a layer it is not on",
                 which
             );

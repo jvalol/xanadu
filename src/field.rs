@@ -815,10 +815,44 @@ pub fn wall_faces(reaches: f32, at: Vec3) -> Vec<Aabb> {
 ///
 /// A tuft of grass you walk through and a flower you walk over. A field where
 /// the grass stops you is a field made of wire.
+/// **Read by tests and no longer by the game.** The walk takes the turned
+/// list below, since a leaning trunk's upright box is four times too wide
+/// to walk past. What is left wanting a flat reading is the handful of
+/// tests that reason about this field as a floor plan, which is a fair
+/// question to ask of it and a wrong one to walk on.
+#[cfg(test)]
 pub fn solid(reaches: f32, at: Vec3) -> Vec<Aabb> {
-    let mut out = vec![ground(at)];
+    solid_turned(reaches, at)
+        .iter()
+        .map(|box_| box_.bounds())
+        .collect()
+}
 
-    out.extend(wall(reaches, at));
+/// The same, as boxes that can lean with the ground. Spec 0136.
+///
+/// **One account of the field's boxes, with two views of it.** A trunk out
+/// at the reach this field has leans about twenty nine degrees, and the
+/// upright box that holds a leaning trunk is four times too wide to walk
+/// past, so what stops you has to be the turned box itself. Everything
+/// else that reads this list wants an `Aabb` and is reading it to ask
+/// whether something is roughly there, which is what `solid` above gives
+/// by taking the bounds.
+///
+/// While `world::ROUND` is false every turn in here is the identity and
+/// the bounds of such a box are the box, so `solid` is exactly the list it
+/// has always been.
+pub fn solid_turned(reaches: f32, at: Vec3) -> Vec<blitzkit::collision::Obb> {
+    // the ground and the wall, which stand square: the slab is the
+    // tangent patch under you and the wall is at the garden's edge, a few
+    // metres from the middle of the world
+    let mut square = vec![ground(at)];
+
+    square.extend(wall(reaches, at));
+
+    let mut out: Vec<blitzkit::collision::Obb> = square
+        .iter()
+        .map(blitzkit::collision::Obb::from_aabb)
+        .collect();
 
     for cell in cells_round(at, CELL * 2.0) {
         for stood in trees(reaches, cell) {
@@ -831,10 +865,14 @@ pub fn solid(reaches: f32, at: Vec3) -> Vec<Aabb> {
             // tree stops you under a branch you could walk beneath
             let stops = tall.min(1.8);
             let wide = 0.26 * stood.size;
+            let (rooted, turn) = rooted(&stood);
 
-            out.push(Aabb::from_center_size(
-                stood.at + Vec3::Y * stops * 0.5,
-                vec3(wide, stops, wide),
+            out.push(blitzkit::collision::Obb::new(
+                // half its height up its own upright, which out there is
+                // not the world's
+                rooted + turn * Vec3::Y * stops * 0.5,
+                turn,
+                vec3(wide, stops, wide) * 0.5,
             ));
         }
     }
