@@ -632,3 +632,31 @@ rim rather than repeating that reasoning.
 
 - The horizon stands inside the sky, measured off the dome's own vertices rather than off a share of the far plane. — `field::tests::the_horizon_stands_inside_the_sky`
 - And it is drawn, from the one place in this building high enough over the field to see its far side. — `tests::the_horizon_is_drawn`
+
+## 2026-11-29: the ground is read from the air
+
+Jake flew in over the field and the whole of it was speckle. *Lots of
+stippling from here.*
+
+A texel of `field::turf` is three centimetres of ground and the window is
+sixty degrees over its height, so from a hundred metres up a screen pixel
+covers a texel or two and the ground is drawn off the top of its mip chain
+however long that chain is. Whatever grain the tile has is what is on the
+screen, and the grain was loud: strokes running from a third of the soil's
+brightness to half again over it, a sixth of the tile darker than the bare
+ground between the blades.
+
+That reads as grass underfoot and as dirt from the air. Grass is what this
+field is made of, so the tile is the one that changes: blades now run from
+the soil's own green to a third over it, lighter than what they stand in and
+never darker. The directions and the lengths are untouched, since those are
+what makes it grass rather than a carpet.
+
+Measured rather than looked at, both ways round: the frame he filmed has a
+coefficient of variation of 14.9% over its grass, the tile sampled at one
+texel a pixel 13.9%, which is how the mip level was established without
+asking the driver.
+
+### Acceptance criteria, 2026-11-29
+
+- No blade is darker than the soil it stands in, nor more than a third brighter. — `field::tests::no_blade_is_brighter_or_darker_than_a_blade_should_be`
