@@ -182,13 +182,23 @@ on a dark ground. The lettering takes the room's own width when that is less
 than `LETTERS`, which puts the gallery and the glass room at about three
 fifths of full height and leaves the nook and the baths where they were.
 
-**And the words are ink, 2026-11-29.** Jake, in the same breath: *the
-color of the words could be almost anything else.* They were `TRIM`, the
-panelling's own brown, about three to one against the pale stone of a room
-and mud in a cellar lit this low. A name only ever sits on that stone now,
-so there is one ground to read against and the darkest thing on the panel
-is the answer: `aim::PLAN_INK`, eleven to one weighed as luminance where
-the brown was three, and the colour a letter cut into stone is anyway.
+**And the words glow, 2026-11-29.** Jake: *the color of the words could be
+almost anything else.* They were `TRIM`, the panelling's own brown, about
+three to one against the pale stone of a room and mud in a cellar lit this
+low. Ink was the first answer, and with four of them side by side he said
+what he wanted instead: *something stark, like a glowing gold.* Colour is
+an unclamped multiplier, so `aim::PLAN_INK` past one is lit by nothing but
+itself, which is what carries it on a wall whose two lamps are at either
+end of it.
+
+**What that costs is the mark.** The one thing that moves on this plan is
+where you are standing, and it is drawn at `BRASS * 2.2` because a mark
+the room has to light is a mark you hunt for. Now it is not the only thing
+on the panel giving off light, and it is the same colour as the names. The
+names are brighter than it, so a name crossing the mark still reads; what
+is open is whether the mark still reads as the thing you are looking for.
+If it does not, it is the mark that moves rather than the names, and a
+cool one against the gold is the obvious answer.
 
 **The band is the word's own height, and asked at every line, 2026-11-29.**
 Jake, looking at the first go: *the names still run out the room.* They

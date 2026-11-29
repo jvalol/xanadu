@@ -325,20 +325,24 @@ pub const GILT: Vec4 = vec4(0.52, 0.40, 0.19, 1.0);
 /// to be pale against.
 pub const PLAN_SHEET: Vec4 = vec4(0.16, 0.16, 0.19, 1.0);
 
-/// The room names cut into that plan. Spec 0115.
+/// The room names on that plan. Spec 0115.
 ///
-/// **Ink, and not the timber it hangs on.** They were `TRIM`, the
-/// panelling's own dark brown, which against the pale stone of a room is
-/// about three to one and in a cellar lit this low is mud. Jake, looking at
-/// it on 2026-11-29: *the color of the words could be almost anything
-/// else.*
+/// **A gold that gives off its own light.** They were `TRIM`, the
+/// panelling's own brown, about three to one against the pale stone of a
+/// room and mud in a cellar lit this low. Ink was the first answer and
+/// Jake, with four of them side by side, said what he wanted instead:
+/// *something stark, like a glowing gold.* Colour here is an unclamped
+/// multiplier, so past one a thing is lit by nothing but itself, which is
+/// what makes this readable on a wall whose lamps are at either end of it.
 ///
-/// A name only ever sits on `GLASS_TRIM` now, since it is sized to the room
-/// it names, so there is one ground to read against and the answer is the
-/// darkest thing on the panel. Weighed as luminance that is eleven to one
-/// against the stone where the brown was three, and it is the colour a
-/// letter cut into stone is anyway, which is its own shadow.
-pub const PLAN_INK: Vec4 = vec4(0.07, 0.06, 0.05, 1.0);
+/// Brighter than `BRASS * 2.2`, which is what the mark that says where you
+/// are standing is drawn at, so a name crossing that mark is still read.
+/// What that costs is that the mark is no longer the only thing on the
+/// panel giving off light, and the mark is the one thing a reader is
+/// hunting for. If it stops standing out, it is the mark that moves, not
+/// these: a cool one against the gold is the obvious answer and
+/// `MAP_STATION` already exists.
+pub const PLAN_INK: Vec4 = vec4(2.40, 1.95, 0.85, 1.0);
 
 /// And the floor it all stands on, which was one flat slab.
 ///
