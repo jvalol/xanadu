@@ -287,6 +287,18 @@ bed is: the two compose.
 `standing_on`'s upright list the day the pond moved, which is the
 conversion saying it is done: nothing outdoors is added to it any more.
 
+**The runestone rides, 2026-11-29.** Its carving is built in the stone's
+own unit space and its mound is heaped against its foot, so placing any of
+them on the ground separately would take the words off the rock. One
+anchor, the stone, and the mound, the rubble, the carving and the slab all
+carried from it.
+
+**And the steading was never its own thing.** It was on the list of what
+was left and is spec 0056's longhouse group, drawn by `draw_valhalla` and
+converted with it. What put it on the list was the same misreading that
+called Valhalla's floating hall the steading twice: a name applied to a
+shape in a picture rather than looked up.
+
 **What the flag does not excuse.** A site is moved onto `placed` when it is
 moved, and the day the flag flips is the day every site has to be right.
 Anything still placing itself flat will hang in the air exactly as the

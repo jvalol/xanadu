@@ -4676,7 +4676,18 @@ impl Arcade {
         if let Some((at, size)) = bridge::runestone(self.room.reaches, &self.trail) {
             let leans = glam::Quat::from_rotation_z(bridge::RUNE_LEANS);
 
-            let stood = Transform::at(at).with_rotation(leans).with_scale(size);
+            // **The stone and everything round it ride together.** Spec
+            // 0136. Its carving is built in the stone's own unit space and
+            // its mound is heaped against its foot, so placing any of them
+            // on the ground separately would take the words off the rock.
+            let (planted, upright) = world::riding(at);
+            let rides = |stood: Transform| Transform {
+                position: planted + upright * (stood.position - at),
+                rotation: upright * stood.rotation,
+                scale: stood.scale,
+            };
+
+            let stood = rides(Transform::at(at).with_rotation(leans).with_scale(size));
 
             match (self.standing_stone, self.granite) {
                 (Some(stone), Some(granite)) => {
@@ -4688,7 +4699,7 @@ impl Arcade {
             // the bank it is set into, which is the ground itself raised
             // rather than anything standing on it
             if let Some((mound, granite)) = self.rubble_mound.zip(self.granite) {
-                let on = Transform::at(vec3(at.x, 0.0, at.z));
+                let on = rides(Transform::at(vec3(at.x, 0.0, at.z)));
 
                 scene.push_textured(mound, granite, &on, aim::RUBBLE, aim::MATTE);
             }
@@ -4711,9 +4722,11 @@ impl Arcade {
                     Some(cut) => *cut,
                     None => cube,
                 };
-                let sat = Transform::at(where_)
-                    .with_rotation(glam::Quat::from_rotation_y(round))
-                    .with_scale(size);
+                let sat = rides(
+                    Transform::at(where_)
+                        .with_rotation(glam::Quat::from_rotation_y(round))
+                        .with_scale(size),
+                );
 
                 match self.granite {
                     Some(granite) => {
@@ -4747,7 +4760,7 @@ impl Arcade {
                 scene.push_textured(
                     face,
                     carving,
-                    &Transform::at(at).with_rotation(leans).with_scale(size),
+                    &rides(Transform::at(at).with_rotation(leans).with_scale(size)),
                     alight,
                     aim::VOID,
                 );
@@ -4765,9 +4778,11 @@ impl Arcade {
             // lump above it.
             if let Some(granite) = self.granite {
                 let (middle, lean, size) = bridge::slab_box();
-                let laid = Transform::at(vec3(at.x, 0.0, at.z) + middle)
-                    .with_rotation(glam::Quat::from_rotation_z(lean))
-                    .with_scale(size);
+                let laid = rides(
+                    Transform::at(vec3(at.x, 0.0, at.z) + middle)
+                        .with_rotation(glam::Quat::from_rotation_z(lean))
+                        .with_scale(size),
+                );
 
                 // **Darker than the heap it lies in.** A flat face turned
                 // up at a bright sky takes far more light than the lump's
@@ -4783,7 +4798,7 @@ impl Arcade {
                 scene.push_textured(
                     slab,
                     cut,
-                    &Transform::at(vec3(at.x, 0.0, at.z)),
+                    &rides(Transform::at(vec3(at.x, 0.0, at.z))),
                     alight,
                     aim::VOID,
                 );
