@@ -886,7 +886,35 @@ pub fn people(reaches: f32) -> Vec<(Vec3, f32)> {
 /// hall is the one you are meant to arrive in, so its walls are six
 /// boxes with a way through them and the other three stay the solid
 /// lumps they have always been.
+/// What stops you, carried with the landing this hall stands on. Spec
+/// 0136, and `bridge::rides_on_top` for why it is that cluster's.
+pub fn solid_turned(reaches: f32, trail: &Trail) -> Vec<blitzkit::collision::Obb> {
+    let top = crate::bridge::top(reaches);
+    let (anchor, turn) = crate::world::riding(top);
+
+    solid_flat(reaches, trail)
+        .iter()
+        .map(|box_| {
+            blitzkit::collision::Obb::new(
+                anchor + turn * (box_.center() - top),
+                turn,
+                box_.size() * 0.5,
+            )
+        })
+        .collect()
+}
+
+/// **Read by tests and no longer by the game**, which takes
+/// `solid_turned` above.
+#[cfg(test)]
 pub fn solid(reaches: f32, trail: &Trail) -> Vec<Aabb> {
+    solid_turned(reaches, trail)
+        .iter()
+        .map(|box_| box_.bounds())
+        .collect()
+}
+
+fn solid_flat(reaches: f32, trail: &Trail) -> Vec<Aabb> {
     if !crate::bridge::whole(trail) {
         return Vec::new();
     }

@@ -255,6 +255,17 @@ build theirs in a closure and call it four times, so the wrap goes on the
 closure. Worth saying because the next cluster will have one of these too,
 and what finds it is reading the function rather than trusting the sweep.
 
+**And Valhalla with it, 2026-11-29.** Same cluster, same anchor: its own
+`at` is `bridge::top` with three offsets taken off it, so the hall, the
+landing and the gate are one thing standing at the end of a bridge that
+leans.
+
+Worth recording that the floating slab in every picture of this work so far
+was Valhalla's hall and was read as the steading twice. Unconverted, it sat
+at its flat position while the bridge moved out from under it, which is
+exactly what a thing left behind looks like and is why the flyover is the
+check: it told the truth, and the name put on it did not.
+
 **What the flag does not excuse.** A site is moved onto `placed` when it is
 moved, and the day the flag flips is the day every site has to be right.
 Anything still placing itself flat will hang in the air exactly as the

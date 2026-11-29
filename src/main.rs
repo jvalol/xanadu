@@ -5840,7 +5840,10 @@ impl Arcade {
         // on and nobody saw.
         scene.push_material(
             cube,
-            &Transform::at(ground.center()).with_scale(ground.size()),
+            &bridge::rides_on_top(
+                reaches,
+                Transform::at(ground.center()).with_scale(ground.size()),
+            ),
             aim::VALHALLA_GROUND,
             aim::VALHALLA_WET,
         );
@@ -5860,7 +5863,10 @@ impl Arcade {
             for wall in walls {
                 scene.push_material(
                     cube,
-                    &Transform::at(wall.center()).with_scale(wall.size()),
+                    &bridge::rides_on_top(
+                        reaches,
+                        Transform::at(wall.center()).with_scale(wall.size()),
+                    ),
                     aim::VALHALLA_WALL,
                     aim::MATTE,
                 );
@@ -5882,16 +5888,23 @@ impl Arcade {
 
                     scene.push_material(
                         cube,
-                        &Transform::at(vec3(middle.x, middle.y, one.at.z + (z_from + z_to) * 0.5))
-                            // down as it goes out, not up. The sign was the
-                            // other way and the two pitches flared away from
-                            // each other like wings with the sky between them.
-                            .with_rotation(glam::Quat::from_rotation_z(-side * slope))
-                            .with_scale(vec3(
-                                (to - from) * along * 1.04,
-                                valhalla::PITCH_DEEP,
-                                z_to - z_from,
+                        &bridge::rides_on_top(
+                            reaches,
+                            Transform::at(vec3(
+                                middle.x,
+                                middle.y,
+                                one.at.z + (z_from + z_to) * 0.5,
                             )),
+                        )
+                        // down as it goes out, not up. The sign was the
+                        // other way and the two pitches flared away from
+                        // each other like wings with the sky between them.
+                        .with_rotation(glam::Quat::from_rotation_z(-side * slope))
+                        .with_scale(vec3(
+                            (to - from) * along * 1.04,
+                            valhalla::PITCH_DEEP,
+                            z_to - z_from,
+                        )),
                         aim::VALHALLA_ROOF,
                         aim::MATTE,
                     );
@@ -5905,9 +5918,12 @@ impl Arcade {
             for (at, size, lean, tone) in valhalla::turfing(&one) {
                 scene.push_material(
                     cube,
-                    &Transform::at(at)
-                        .with_rotation(glam::Quat::from_rotation_z(lean))
-                        .with_scale(size),
+                    &bridge::rides_on_top(
+                        reaches,
+                        Transform::at(at)
+                            .with_rotation(glam::Quat::from_rotation_z(lean))
+                            .with_scale(size),
+                    ),
                     aim::VALHALLA_TURF * tone,
                     aim::MATTE,
                 );
@@ -5919,8 +5935,11 @@ impl Arcade {
             if one.hall {
                 scene.push_plain(
                     cube,
-                    &Transform::at(vec3(one.at.x, one.at.y + one.ridge + 0.06, one.at.z))
-                        .with_scale(vec3(0.1, 0.1, one.long * 0.92)),
+                    &bridge::rides_on_top(
+                        reaches,
+                        Transform::at(vec3(one.at.x, one.at.y + one.ridge + 0.06, one.at.z))
+                            .with_scale(vec3(0.1, 0.1, one.long * 0.92)),
+                    ),
                     aim::arcade_tube(),
                 );
             }
@@ -5932,7 +5951,7 @@ impl Arcade {
             scene.push_textured(
                 cube,
                 self.riven[pick],
-                &Transform::at(at).with_scale(size),
+                &bridge::rides_on_top(reaches, Transform::at(at).with_scale(size)),
                 aim::VALHALLA_WALL * tone,
                 aim::MATTE,
             );
@@ -5946,9 +5965,12 @@ impl Arcade {
         for (at, round) in valhalla::ring_stones(reaches) {
             scene.push_material(
                 cube,
-                &Transform::at(at)
-                    .with_rotation(glam::Quat::from_rotation_y(round))
-                    .with_scale(vec3(0.42, valhalla::RING_HIGH, 0.34)),
+                &bridge::rides_on_top(
+                    reaches,
+                    Transform::at(at)
+                        .with_rotation(glam::Quat::from_rotation_y(round))
+                        .with_scale(vec3(0.42, valhalla::RING_HIGH, 0.34)),
+                ),
                 aim::HEARTH_STONE,
                 aim::VOID,
             );
@@ -5959,11 +5981,14 @@ impl Arcade {
             // a bed of coals under it, as the hall's trench has
             scene.push_material(
                 cube,
-                &Transform::at(middle + Vec3::Y * 0.07).with_scale(vec3(
-                    valhalla::RING_WIDE * 0.46,
-                    0.14,
-                    valhalla::RING_WIDE * 0.46,
-                )),
+                &bridge::rides_on_top(
+                    reaches,
+                    Transform::at(middle + Vec3::Y * 0.07).with_scale(vec3(
+                        valhalla::RING_WIDE * 0.46,
+                        0.14,
+                        valhalla::RING_WIDE * 0.46,
+                    )),
+                ),
                 garden::gives_off(aim::HEARTH_COALS.truncate(), self.since).extend(1.0),
                 aim::VOID,
             );
@@ -5979,17 +6004,20 @@ impl Arcade {
 
                 scene.push_plain(
                     flame,
-                    &Transform::at(vec3(
-                        middle.x + round.cos() * out + aside * 0.1,
-                        middle.y + 0.12,
-                        middle.z + round.sin() * out,
-                    ))
-                    .with_rotation(glam::Quat::from_rotation_y(own * 2.1))
-                    .with_scale(vec3(
-                        valhalla::FLAME_WIDE * size,
-                        (0.26 + own * 0.2) * size,
-                        valhalla::FLAME_WIDE * size,
-                    )),
+                    &bridge::rides_on_top(
+                        reaches,
+                        Transform::at(vec3(
+                            middle.x + round.cos() * out + aside * 0.1,
+                            middle.y + 0.12,
+                            middle.z + round.sin() * out,
+                        ))
+                        .with_rotation(glam::Quat::from_rotation_y(own * 2.1))
+                        .with_scale(vec3(
+                            valhalla::FLAME_WIDE * size,
+                            (0.26 + own * 0.2) * size,
+                            valhalla::FLAME_WIDE * size,
+                        )),
+                    ),
                     garden::gives_off(
                         aim::HEARTH_FIRE * own * garden::firelight(self.since),
                         self.since,
@@ -6012,13 +6040,16 @@ impl Arcade {
         for (at, turn) in valhalla::logs(reaches) {
             scene.push_material(
                 cube,
-                &Transform::at(at)
-                    .with_rotation(glam::Quat::from_rotation_z(turn))
-                    .with_scale(vec3(
-                        (valhalla::PILE_LONG / 6.0) * 0.92,
-                        (valhalla::PILE_HIGH / 5.0) * 0.86,
-                        valhalla::PILE_DEEP * 0.9,
-                    )),
+                &bridge::rides_on_top(
+                    reaches,
+                    Transform::at(at)
+                        .with_rotation(glam::Quat::from_rotation_z(turn))
+                        .with_scale(vec3(
+                            (valhalla::PILE_LONG / 6.0) * 0.92,
+                            (valhalla::PILE_HIGH / 5.0) * 0.86,
+                            valhalla::PILE_DEEP * 0.9,
+                        )),
+                ),
                 aim::VALHALLA_ROOF,
                 aim::VOID,
             );
@@ -6046,7 +6077,7 @@ impl Arcade {
 
             scene.push_plain(
                 cube,
-                &Transform::at(one.at).with_scale(across),
+                &bridge::rides_on_top(reaches, Transform::at(one.at).with_scale(across)),
                 aim::VALHALLA_LIT,
             );
 
@@ -6074,8 +6105,11 @@ impl Arcade {
             ] {
                 scene.push_material(
                     cube,
-                    &Transform::at(vec3(out_to, one.at.y + off_y, one.at.z + off_z))
-                        .with_scale(vec3(deep, tall, long)),
+                    &bridge::rides_on_top(
+                        reaches,
+                        Transform::at(vec3(out_to, one.at.y + off_y, one.at.z + off_z))
+                            .with_scale(vec3(deep, tall, long)),
+                    ),
                     aim::VALHALLA_JAMB,
                     aim::MATTE,
                 );
@@ -6154,7 +6188,7 @@ impl Arcade {
             &self.trail,
             self.gate,
         ));
-        out.extend(valhalla::solid(self.room.reaches, &self.trail));
+        turned.extend(valhalla::solid_turned(self.room.reaches, &self.trail));
         // and spec 0068's village, which is out in the field and so is there
         // whatever the trail says: nothing was answered to earn it
         turned.extend(village::solid_turned(self.room.reaches));
