@@ -212,6 +212,30 @@ pub fn stood(flat: Vec3, spin: f32) -> (Vec3, glam::Quat) {
     (at, stands_at(at) * glam::Quat::from_rotation_y(spin))
 }
 
+/// Where a thing anchored at one spot carries its own parts, and how it
+/// is turned.
+///
+/// **This is the plinth, in code.** Jake, 2026-11-28: *the building or
+/// anything else that needs level ground can have a rock base added like
+/// the base of the rainbow bridge.* A village is a cluster and not a
+/// scatter: its street, its cabins and its well are level with each other
+/// and have to stay so, and what carries them onto a curved world is one
+/// place and one turn for the lot. What the base is for is the gap that
+/// leaves between the cluster's edge and the ground falling away under it.
+///
+/// So a part is given where the cluster stands and where the part stands
+/// beside it, both flat, and comes back carried rigidly onto the ground.
+pub fn riding(anchor: Vec3) -> (Vec3, glam::Quat) {
+    stood(anchor, 0.0)
+}
+
+/// One part of such a thing, carried.
+pub fn about(anchor: Vec3, flat: Vec3) -> Vec3 {
+    let (at, turn) = riding(anchor);
+
+    at + turn * (flat - anchor)
+}
+
 /// How finely the ground is drawn: segments round it and rings pole to
 /// pole.
 ///

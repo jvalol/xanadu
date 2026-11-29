@@ -151,6 +151,34 @@ pub fn around(reaches: f32) -> Aabb {
     )
 }
 
+/// Everything here carried onto the ground, as one rigid thing.
+///
+/// **A cluster and not a scatter.** Spec 0136. The field's trees each lean
+/// with the ground under them, because each is its own thing standing on
+/// its own spot. A street is not: its cabins are level with each other,
+/// its well is level with its trough, and a village whose far end leaned
+/// away from its near one would not be a village. So the whole of it is
+/// carried by where it stands, and what answers for the ground falling
+/// away under its edges is a base, which is the idiom the bridge's foot
+/// already uses.
+///
+/// A `Transform` in and a `Transform` out, so a draw site wraps what it
+/// already had rather than being rewritten.
+pub fn rides(reaches: f32, stood: blitzkit::mesh::Transform) -> blitzkit::mesh::Transform {
+    let (anchor, turn) = crate::world::riding(at(reaches));
+
+    blitzkit::mesh::Transform {
+        position: anchor + turn * (stood.position - at(reaches)),
+        rotation: turn * stood.rotation,
+        scale: stood.scale,
+    }
+}
+
+/// And one point of it, for the things that are placed rather than drawn.
+pub fn carries(reaches: f32, flat: Vec3) -> Vec3 {
+    crate::world::about(at(reaches), flat)
+}
+
 /// Whether this is inside the village, for the field to keep its trees and
 /// its flowers out.
 ///
@@ -1985,7 +2013,33 @@ pub fn rounds(reaches: f32) -> Vec<Vec<crate::people::Stop>> {
 }
 
 /// What you cannot walk through out here.
+/// **Read by tests and no longer by the game.** The walk takes
+/// `solid_turned` below, since a village carried onto curved ground is a
+/// cluster of leaning boxes. What is left wanting a flat reading is the
+/// handful of tests that ask where this village roughly is, which is a
+/// fair question about a floor plan and a wrong thing to walk on.
+#[cfg(test)]
 pub fn solid(reaches: f32) -> Vec<Aabb> {
+    solid_turned(reaches)
+        .iter()
+        .map(|box_| box_.bounds())
+        .collect()
+}
+
+/// The same, carried onto the ground as one rigid thing. Spec 0136, and
+/// `rides` above for why a cluster moves together.
+pub fn solid_turned(reaches: f32) -> Vec<blitzkit::collision::Obb> {
+    let flat = solid_flat(reaches);
+    let (_, turn) = crate::world::riding(at(reaches));
+
+    flat.iter()
+        .map(|box_| {
+            blitzkit::collision::Obb::new(carries(reaches, box_.center()), turn, box_.size() * 0.5)
+        })
+        .collect()
+}
+
+fn solid_flat(reaches: f32) -> Vec<Aabb> {
     let mut out: Vec<Aabb> = built(reaches).iter().map(Built::walls).collect();
 
     out.push(Aabb::from_center_size(

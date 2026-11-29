@@ -203,6 +203,25 @@ The tour's planner keeps square boxes on purpose. Planning a way is a
 question about a floor plan, it lays the building out flat and walks a grid
 over it, and a lean of a few degrees out in the field is nothing to it.
 
+**The village rides, 2026-11-29.** The first cluster, and it moves the
+other way from the field. A tree is its own thing on its own spot and leans
+with the ground under it; a street is not. Its cabins are level with each
+other, its well is level with its trough, and a village whose far end leaned
+away from its near one would not be a village. So the whole of it is carried
+by where it stands, through `village::rides`, which takes the transform a
+draw site already had and gives back the same thing carried. What answers
+for the ground falling away under its edges is a base, which is the idiom
+Jake named and the bridge's foot already uses.
+
+That is the plinth, in code, and `world::riding` is where it lives so the
+bridge, Valhalla and the steading can each ride the same way.
+
+Thirty six draw sites and the colliders, checked by flipping the flag and
+flying over it rather than by the tests, since every one of them is a no-op
+while flat. A site left behind would hang in the air beside the ones that
+moved, which is a thing you can see at a glance and a thing no test here
+could have told me.
+
 **What the flag does not excuse.** A site is moved onto `placed` when it is
 moved, and the day the flag flips is the day every site has to be right.
 Anything still placing itself flat will hang in the air exactly as the

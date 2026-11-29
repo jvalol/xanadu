@@ -4910,7 +4910,10 @@ impl Arcade {
         ] {
             scene.push_material(
                 cube,
-                &Transform::at(ground.center()).with_scale(ground.size()),
+                &village::rides(
+                    reaches,
+                    Transform::at(ground.center()).with_scale(ground.size()),
+                ),
                 under,
                 aim::MATTE,
             );
@@ -4921,7 +4924,10 @@ impl Arcade {
         for kerb in village::kerbs(reaches) {
             scene.push_material(
                 cube,
-                &Transform::at(kerb.center()).with_scale(kerb.size()),
+                &village::rides(
+                    reaches,
+                    Transform::at(kerb.center()).with_scale(kerb.size()),
+                ),
                 aim::VILLAGE_STONE,
                 aim::MATTE,
             );
@@ -4944,12 +4950,15 @@ impl Arcade {
                 quad,
                 face,
                 bump,
-                &Transform::at(vec3(
-                    ground.center().x,
-                    ground.max.y + behind::TRACK_HIGH,
-                    ground.center().z,
-                ))
-                .with_scale(vec3(size.x, 1.0, size.z)),
+                &village::rides(
+                    reaches,
+                    Transform::at(vec3(
+                        ground.center().x,
+                        ground.max.y + behind::TRACK_HIGH,
+                        ground.center().z,
+                    ))
+                    .with_scale(vec3(size.x, 1.0, size.z)),
+                ),
                 glam::Vec4::ONE,
                 aim::MATTE,
             );
@@ -4982,7 +4991,10 @@ impl Arcade {
 
             scene.push_material(
                 cube,
-                &Transform::at(walls.center()).with_scale(walls.size()),
+                &village::rides(
+                    reaches,
+                    Transform::at(walls.center()).with_scale(walls.size()),
+                ),
                 render,
                 aim::MATTE,
             );
@@ -4999,7 +5011,7 @@ impl Arcade {
                     scene.push_textured(
                         cube,
                         self.siding[pick],
-                        &Transform::at(at).with_scale(size),
+                        &village::rides(reaches, Transform::at(at).with_scale(size)),
                         render * tone,
                         aim::MATTE,
                     );
@@ -5009,7 +5021,10 @@ impl Arcade {
 
                 scene.push_material(
                     cube,
-                    &Transform::at(foot.center()).with_scale(foot.size()),
+                    &village::rides(
+                        reaches,
+                        Transform::at(foot.center()).with_scale(foot.size()),
+                    ),
                     aim::VILLAGE_STONE,
                     aim::MATTE,
                 );
@@ -5029,9 +5044,12 @@ impl Arcade {
 
                 scene.push_material(
                     cube,
-                    &Transform::at(vec3(middle.x, middle.y, one.at.z))
-                        .with_rotation(glam::Quat::from_rotation_z(-side * slope))
-                        .with_scale(vec3(along * 1.04, village::PITCH_DEEP, over * 2.0)),
+                    &village::rides(
+                        reaches,
+                        Transform::at(vec3(middle.x, middle.y, one.at.z))
+                            .with_rotation(glam::Quat::from_rotation_z(-side * slope))
+                            .with_scale(vec3(along * 1.04, village::PITCH_DEEP, over * 2.0)),
+                    ),
                     aim::VILLAGE_ROOF,
                     aim::MATTE,
                 );
@@ -5040,9 +5058,12 @@ impl Arcade {
             for (at, size, lean, tone) in village::shingling(&one) {
                 scene.push_material(
                     cube,
-                    &Transform::at(at)
-                        .with_rotation(glam::Quat::from_rotation_z(lean))
-                        .with_scale(size),
+                    &village::rides(
+                        reaches,
+                        Transform::at(at)
+                            .with_rotation(glam::Quat::from_rotation_z(lean))
+                            .with_scale(size),
+                    ),
                     aim::VILLAGE_ROOF * tone,
                     aim::MATTE,
                 );
@@ -5053,8 +5074,11 @@ impl Arcade {
             // fold in one sheet
             scene.push_material(
                 cube,
-                &Transform::at(vec3(one.at.x, one.at.y + one.ridge + 0.05, one.at.z))
-                    .with_scale(vec3(0.26, 0.16, over * 2.0)),
+                &village::rides(
+                    reaches,
+                    Transform::at(vec3(one.at.x, one.at.y + one.ridge + 0.05, one.at.z))
+                        .with_scale(vec3(0.26, 0.16, over * 2.0)),
+                ),
                 aim::VILLAGE_TIMBER,
                 aim::MATTE,
             );
@@ -5099,7 +5123,10 @@ impl Arcade {
 
             scene.push_material(
                 cube,
-                &Transform::at(at + looks * village::PROUD).with_scale(frame),
+                &village::rides(
+                    reaches,
+                    Transform::at(at + looks * village::PROUD).with_scale(frame),
+                ),
                 aim::VILLAGE_SURROUND,
                 aim::MATTE,
             );
@@ -5115,7 +5142,10 @@ impl Arcade {
 
             scene.push_plain(
                 cube,
-                &Transform::at(at + looks * (village::PROUD * 2.0)).with_scale(across),
+                &village::rides(
+                    reaches,
+                    Transform::at(at + looks * (village::PROUD * 2.0)).with_scale(across),
+                ),
                 pane.extend(1.0),
             );
 
@@ -5133,7 +5163,10 @@ impl Arcade {
 
                 scene.push_material(
                     cube,
-                    &Transform::at(at + out + looks * (village::PROUD * 1.5)).with_scale(leaf),
+                    &village::rides(
+                        reaches,
+                        Transform::at(at + out + looks * (village::PROUD * 1.5)).with_scale(leaf),
+                    ),
                     aim::VILLAGE_SHUTTER,
                     aim::MATTE,
                 );
@@ -5150,7 +5183,7 @@ impl Arcade {
 
             scene.push_material(
                 cube,
-                &Transform::at(at + looks * 0.04).with_scale(across),
+                &village::rides(reaches, Transform::at(at + looks * 0.04).with_scale(across)),
                 aim::VILLAGE_DOOR,
                 aim::MATTE,
             );
@@ -5173,9 +5206,12 @@ impl Arcade {
         for (at, round) in village::ring_stones(reaches) {
             scene.push_material(
                 cube,
-                &Transform::at(at)
-                    .with_rotation(glam::Quat::from_rotation_y(round))
-                    .with_scale(vec3(0.4, village::RING_HIGH, 0.32)),
+                &village::rides(
+                    reaches,
+                    Transform::at(at)
+                        .with_rotation(glam::Quat::from_rotation_y(round))
+                        .with_scale(vec3(0.4, village::RING_HIGH, 0.32)),
+                ),
                 aim::HEARTH_STONE,
                 aim::VOID,
             );
@@ -5184,11 +5220,14 @@ impl Arcade {
         let middle = village::ring(reaches);
         scene.push_material(
             cube,
-            &Transform::at(middle + Vec3::Y * 0.06).with_scale(vec3(
-                village::RING_WIDE * 0.46,
-                0.12,
-                village::RING_WIDE * 0.46,
-            )),
+            &village::rides(
+                reaches,
+                Transform::at(middle + Vec3::Y * 0.06).with_scale(vec3(
+                    village::RING_WIDE * 0.46,
+                    0.12,
+                    village::RING_WIDE * 0.46,
+                )),
+            ),
             garden::gives_off(aim::HEARTH_COALS.truncate(), self.since).extend(1.0),
             aim::VOID,
         );
@@ -5206,17 +5245,20 @@ impl Arcade {
 
                 scene.push_plain(
                     flame,
-                    &Transform::at(vec3(
-                        middle.x + round.cos() * out,
-                        middle.y + 0.1,
-                        middle.z + round.sin() * out,
-                    ))
-                    .with_rotation(glam::Quat::from_rotation_y(own * 2.1))
-                    .with_scale(vec3(
-                        valhalla::FLAME_WIDE * 0.8,
-                        (0.22 + own * 0.18) * 0.9,
-                        valhalla::FLAME_WIDE * 0.8,
-                    )),
+                    &village::rides(
+                        reaches,
+                        Transform::at(vec3(
+                            middle.x + round.cos() * out,
+                            middle.y + 0.1,
+                            middle.z + round.sin() * out,
+                        ))
+                        .with_rotation(glam::Quat::from_rotation_y(own * 2.1))
+                        .with_scale(vec3(
+                            valhalla::FLAME_WIDE * 0.8,
+                            (0.22 + own * 0.18) * 0.9,
+                            valhalla::FLAME_WIDE * 0.8,
+                        )),
+                    ),
                     garden::gives_off(
                         aim::HEARTH_FIRE * own * garden::firelight(self.since),
                         self.since,
@@ -5242,11 +5284,14 @@ impl Arcade {
 
             scene.push_material(
                 cube,
-                &Transform::at((foot + head) * 0.5)
-                    .with_rotation(
-                        glam::Quat::from_rotation_y(round) * glam::Quat::from_rotation_x(lean),
-                    )
-                    .with_scale(vec3(0.07, along.length(), 0.07)),
+                &village::rides(
+                    reaches,
+                    Transform::at((foot + head) * 0.5)
+                        .with_rotation(
+                            glam::Quat::from_rotation_y(round) * glam::Quat::from_rotation_x(lean),
+                        )
+                        .with_scale(vec3(0.07, along.length(), 0.07)),
+                ),
                 aim::VILLAGE_TIMBER,
                 aim::MATTE,
             );
@@ -5255,15 +5300,21 @@ impl Arcade {
         if let Some(pot) = self.cook_pot {
             scene.push_material(
                 cube,
-                &Transform::at(middle + Vec3::Y * (village::POT_UP + 0.42))
-                    .with_scale(vec3(0.03, 0.5, 0.03)),
+                &village::rides(
+                    reaches,
+                    Transform::at(middle + Vec3::Y * (village::POT_UP + 0.42))
+                        .with_scale(vec3(0.03, 0.5, 0.03)),
+                ),
                 aim::VILLAGE_IRON,
                 aim::MATTE,
             );
             scene.push_material(
                 pot,
-                &Transform::at(middle + Vec3::Y * village::POT_UP)
-                    .with_scale(Vec3::splat(village::POT_WIDE)),
+                &village::rides(
+                    reaches,
+                    Transform::at(middle + Vec3::Y * village::POT_UP)
+                        .with_scale(Vec3::splat(village::POT_WIDE)),
+                ),
                 aim::VILLAGE_IRON,
                 aim::MATTE,
             );
@@ -5273,21 +5324,27 @@ impl Arcade {
         let one = village::well(reaches);
         scene.push_material(
             cube,
-            &Transform::at(one + Vec3::Y * village::WELL_HIGH * 0.5).with_scale(vec3(
-                village::WELL_WIDE,
-                village::WELL_HIGH,
-                village::WELL_WIDE,
-            )),
+            &village::rides(
+                reaches,
+                Transform::at(one + Vec3::Y * village::WELL_HIGH * 0.5).with_scale(vec3(
+                    village::WELL_WIDE,
+                    village::WELL_HIGH,
+                    village::WELL_WIDE,
+                )),
+            ),
             aim::HEARTH_STONE,
             aim::MATTE,
         );
         scene.push_material(
             cube,
-            &Transform::at(one + Vec3::Y * (village::WELL_HIGH + 0.01)).with_scale(vec3(
-                village::WELL_WIDE * 0.72,
-                0.04,
-                village::WELL_WIDE * 0.72,
-            )),
+            &village::rides(
+                reaches,
+                Transform::at(one + Vec3::Y * (village::WELL_HIGH + 0.01)).with_scale(vec3(
+                    village::WELL_WIDE * 0.72,
+                    0.04,
+                    village::WELL_WIDE * 0.72,
+                )),
+            ),
             aim::VILLAGE_WATER,
             aim::DULL,
         );
@@ -5295,14 +5352,17 @@ impl Arcade {
         for side in [-1.0f32, 1.0] {
             scene.push_material(
                 cube,
-                &Transform::at(
-                    one + vec3(
-                        side * village::WELL_WIDE * 0.42,
-                        village::WELL_HIGH + 0.75,
-                        0.0,
-                    ),
-                )
-                .with_scale(vec3(0.1, 1.5, 0.1)),
+                &village::rides(
+                    reaches,
+                    Transform::at(
+                        one + vec3(
+                            side * village::WELL_WIDE * 0.42,
+                            village::WELL_HIGH + 0.75,
+                            0.0,
+                        ),
+                    )
+                    .with_scale(vec3(0.1, 1.5, 0.1)),
+                ),
                 aim::VILLAGE_TIMBER,
                 aim::MATTE,
             );
@@ -5310,11 +5370,14 @@ impl Arcade {
 
         scene.push_material(
             cube,
-            &Transform::at(one + Vec3::Y * (village::WELL_HIGH + 1.52)).with_scale(vec3(
-                village::WELL_WIDE * 1.15,
-                0.12,
-                0.3,
-            )),
+            &village::rides(
+                reaches,
+                Transform::at(one + Vec3::Y * (village::WELL_HIGH + 1.52)).with_scale(vec3(
+                    village::WELL_WIDE * 1.15,
+                    0.12,
+                    0.3,
+                )),
+            ),
             aim::VILLAGE_TIMBER,
             aim::MATTE,
         );
@@ -5323,22 +5386,28 @@ impl Arcade {
         let trough = village::trough(reaches);
         scene.push_material(
             cube,
-            &Transform::at(trough.center()).with_scale(trough.size()),
+            &village::rides(
+                reaches,
+                Transform::at(trough.center()).with_scale(trough.size()),
+            ),
             aim::VILLAGE_TIMBER,
             aim::MATTE,
         );
         scene.push_material(
             cube,
-            &Transform::at(vec3(
-                trough.center().x,
-                trough.max.y - 0.06,
-                trough.center().z,
-            ))
-            .with_scale(vec3(
-                village::TROUGH_LONG * 0.86,
-                0.04,
-                village::TROUGH_WIDE * 0.7,
-            )),
+            &village::rides(
+                reaches,
+                Transform::at(vec3(
+                    trough.center().x,
+                    trough.max.y - 0.06,
+                    trough.center().z,
+                ))
+                .with_scale(vec3(
+                    village::TROUGH_LONG * 0.86,
+                    0.04,
+                    village::TROUGH_WIDE * 0.7,
+                )),
+            ),
             aim::VILLAGE_WATER,
             aim::DULL,
         );
@@ -5361,9 +5430,12 @@ impl Arcade {
 
             scene.push_material(
                 cube,
-                &Transform::at(put(Vec3::Y * village::WAGON_BED))
-                    .with_rotation(turn)
-                    .with_scale(vec3(village::WAGON_LONG, 0.16, village::WAGON_WIDE)),
+                &village::rides(
+                    reaches,
+                    Transform::at(put(Vec3::Y * village::WAGON_BED))
+                        .with_rotation(turn)
+                        .with_scale(vec3(village::WAGON_LONG, 0.16, village::WAGON_WIDE)),
+                ),
                 aim::VILLAGE_TIMBER,
                 aim::MATTE,
             );
@@ -5390,11 +5462,14 @@ impl Arcade {
             ] {
                 scene.push_material(
                     cube,
-                    &Transform::at(put(
-                        off + Vec3::Y * (village::WAGON_BED + village::WAGON_SIDE * 0.5)
-                    ))
-                    .with_rotation(turn)
-                    .with_scale(size),
+                    &village::rides(
+                        reaches,
+                        Transform::at(put(
+                            off + Vec3::Y * (village::WAGON_BED + village::WAGON_SIDE * 0.5)
+                        ))
+                        .with_rotation(turn)
+                        .with_scale(size),
+                    ),
                     aim::VILLAGE_TIMBER,
                     aim::MATTE,
                 );
@@ -5404,13 +5479,16 @@ impl Arcade {
             for side in [-1.0f32, 1.0] {
                 scene.push_material(
                     cube,
-                    &Transform::at(put(vec3(
-                        village::WAGON_LONG * 0.5 + 1.0,
-                        village::WAGON_BED * 0.72,
-                        side * village::WAGON_WIDE * 0.3,
-                    )))
-                    .with_rotation(turn * glam::Quat::from_rotation_z(0.12))
-                    .with_scale(vec3(2.1, 0.09, 0.09)),
+                    &village::rides(
+                        reaches,
+                        Transform::at(put(vec3(
+                            village::WAGON_LONG * 0.5 + 1.0,
+                            village::WAGON_BED * 0.72,
+                            side * village::WAGON_WIDE * 0.3,
+                        )))
+                        .with_rotation(turn * glam::Quat::from_rotation_z(0.12))
+                        .with_scale(vec3(2.1, 0.09, 0.09)),
+                    ),
                     aim::VILLAGE_TIMBER,
                     aim::MATTE,
                 );
@@ -5430,13 +5508,16 @@ impl Arcade {
 
                         scene.push_material(
                             cube,
-                            &Transform::at(hub)
-                                .with_rotation(turn * glam::Quat::from_rotation_x(round))
-                                .with_scale(vec3(
-                                    0.05,
-                                    village::WHEEL_WIDE * 0.92,
-                                    village::WHEEL_THICK * 0.5,
-                                )),
+                            &village::rides(
+                                reaches,
+                                Transform::at(hub)
+                                    .with_rotation(turn * glam::Quat::from_rotation_x(round))
+                                    .with_scale(vec3(
+                                        0.05,
+                                        village::WHEEL_WIDE * 0.92,
+                                        village::WHEEL_THICK * 0.5,
+                                    )),
+                            ),
                             aim::VILLAGE_TIMBER,
                             aim::MATTE,
                         );
@@ -5448,15 +5529,18 @@ impl Arcade {
 
                         scene.push_material(
                             cube,
-                            &Transform::at(
-                                hub + turn * vec3(round.cos() * out, round.sin() * out, 0.0),
-                            )
-                            .with_rotation(turn * glam::Quat::from_rotation_z(round))
-                            .with_scale(vec3(
-                                0.1,
-                                village::WHEEL_WIDE * 0.34,
-                                village::WHEEL_THICK,
-                            )),
+                            &village::rides(
+                                reaches,
+                                Transform::at(
+                                    hub + turn * vec3(round.cos() * out, round.sin() * out, 0.0),
+                                )
+                                .with_rotation(turn * glam::Quat::from_rotation_z(round))
+                                .with_scale(vec3(
+                                    0.1,
+                                    village::WHEEL_WIDE * 0.34,
+                                    village::WHEEL_THICK,
+                                )),
+                            ),
                             aim::VILLAGE_IRON,
                             aim::MATTE,
                         );
@@ -5470,14 +5554,17 @@ impl Arcade {
         for side in [-1.0f32, 1.0] {
             scene.push_material(
                 cube,
-                &Transform::at(
-                    one + vec3(
-                        side * village::RAIL_LONG * 0.5,
-                        village::RAIL_HIGH * 0.5,
-                        0.0,
-                    ),
-                )
-                .with_scale(vec3(0.14, village::RAIL_HIGH, 0.14)),
+                &village::rides(
+                    reaches,
+                    Transform::at(
+                        one + vec3(
+                            side * village::RAIL_LONG * 0.5,
+                            village::RAIL_HIGH * 0.5,
+                            0.0,
+                        ),
+                    )
+                    .with_scale(vec3(0.14, village::RAIL_HIGH, 0.14)),
+                ),
                 aim::VILLAGE_TIMBER,
                 aim::MATTE,
             );
@@ -5485,11 +5572,14 @@ impl Arcade {
 
         scene.push_material(
             cube,
-            &Transform::at(one + Vec3::Y * (village::RAIL_HIGH - 0.12)).with_scale(vec3(
-                village::RAIL_LONG,
-                village::RAIL_THICK,
-                village::RAIL_THICK,
-            )),
+            &village::rides(
+                reaches,
+                Transform::at(one + Vec3::Y * (village::RAIL_HIGH - 0.12)).with_scale(vec3(
+                    village::RAIL_LONG,
+                    village::RAIL_THICK,
+                    village::RAIL_THICK,
+                )),
+            ),
             aim::VILLAGE_TIMBER,
             aim::MATTE,
         );
@@ -5502,8 +5592,11 @@ impl Arcade {
             for rail in [0.35f32, 0.72] {
                 scene.push_material(
                     cube,
-                    &Transform::at((from + to) * 0.5 + Vec3::Y * village::FENCE_HIGH * rail)
-                        .with_scale(vec3(run.length(), 0.08, 0.06)),
+                    &village::rides(
+                        reaches,
+                        Transform::at((from + to) * 0.5 + Vec3::Y * village::FENCE_HIGH * rail)
+                            .with_scale(vec3(run.length(), 0.08, 0.06)),
+                    ),
                     aim::VILLAGE_TIMBER,
                     aim::MATTE,
                 );
@@ -5514,11 +5607,14 @@ impl Arcade {
 
                 scene.push_material(
                     cube,
-                    &Transform::at(at + Vec3::Y * village::FENCE_HIGH * 0.5).with_scale(vec3(
-                        0.1,
-                        village::FENCE_HIGH,
-                        0.1,
-                    )),
+                    &village::rides(
+                        reaches,
+                        Transform::at(at + Vec3::Y * village::FENCE_HIGH * 0.5).with_scale(vec3(
+                            0.1,
+                            village::FENCE_HIGH,
+                            0.1,
+                        )),
+                    ),
                     aim::VILLAGE_TIMBER,
                     aim::MATTE,
                 );
@@ -5561,9 +5657,12 @@ impl Arcade {
             let piece = |scene: &mut Scene, off: Vec3, size: Vec3, lean: f32, colour| {
                 scene.push_material(
                     cube,
-                    &Transform::at(put(off))
-                        .with_rotation(turn * glam::Quat::from_rotation_z(lean))
-                        .with_scale(size),
+                    &village::rides(
+                        reaches,
+                        Transform::at(put(off))
+                            .with_rotation(turn * glam::Quat::from_rotation_z(lean))
+                            .with_scale(size),
+                    ),
                     colour,
                     aim::MATTE,
                 );
@@ -5679,9 +5778,12 @@ impl Arcade {
 
             scene.push_material(
                 cube,
-                &Transform::at(put(root - swishes * half))
-                    .with_rotation(turn * swishes)
-                    .with_scale(vec3(0.11, 0.66, 0.14)),
+                &village::rides(
+                    reaches,
+                    Transform::at(put(root - swishes * half))
+                        .with_rotation(turn * swishes)
+                        .with_scale(vec3(0.11, 0.66, 0.14)),
+                ),
                 aim::HORSE_MANE,
                 aim::MATTE,
             );
@@ -6011,7 +6113,7 @@ impl Arcade {
         out.extend(valhalla::solid(self.room.reaches, &self.trail));
         // and spec 0068's village, which is out in the field and so is there
         // whatever the trail says: nothing was answered to earn it
-        out.extend(village::solid(self.room.reaches));
+        turned.extend(village::solid_turned(self.room.reaches));
         // and spec 0129's pond, whose kerb is the whole of what stops you
         // walking out onto the water
         out.extend(pond::solid(self.room.reaches));
