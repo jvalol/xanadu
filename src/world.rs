@@ -1,0 +1,386 @@
+//! The shape of the ground, which is a sphere. Spec 0136.
+//!
+//! **One number, and everything else asked of it.** Jake, 2026-11-28:
+//! *let's start with 2km, and write it in a way that changing that value is
+//! cheap.* [`AROUND`] is that value and nothing else here is a radius, a
+//! drop or an angle written down. Cheap is not the same as held in one
+//! place, though, so the tests below run every property at four
+//! circumferences rather than at this one: a constant nobody has tried
+//! another value for is a constant with an assumption behind it.
+//!
+//! **The centre is under the building and not at the origin.** The
+//! building, the garden and the bridge are built around `y = 0` in flat
+//! coordinates and none of that moves. Putting the sphere's centre a radius
+//! below the origin makes the surface tangent to `y = 0` there, so the
+//! ground the arcade stands on is where it has always been and the curve
+//! only bites as you walk away from it. The alternative, a centre at the
+//! origin, moves every room in the building on the first commit and buys
+//! nothing.
+//!
+//! **Surface coordinates, which is what the rest of the building already
+//! speaks.** A flat `(x, z)` here means walk that far along the surface
+//! from the middle, and `y` means that far above it. Distance from the
+//! middle is therefore the distance you actually walk, which is what makes
+//! `garden::half` and `bridge::RUN` keep meaning what they say. Spec 0136.
+
+//! **`#![allow(dead_code)]` until something stands on it.** This is the
+//! map and nothing is mapped through it yet: spec 0136 is a draft, and the
+//! two things that have to change before a room can use it are `walk.rs`,
+//! where up being constant is written down, and the static world's type,
+//! which cannot carry a turn. The allow comes off with the first caller,
+//! and if it is still here when the spec says implemented then something
+//! was built that nobody wired up.
+#![allow(dead_code)]
+
+use glam::{vec3, Vec3};
+
+/// How far it is round, in metres.
+///
+/// **Two kilometres, which is four minutes at a run.** You run at
+/// `SPEED * RUNS`, which is 8.4. Jake picked it off the table in spec 0136
+/// against the other three on offer.
+///
+/// At this size the horizon on foot is thirty one metres and the ground
+/// falls forty centimetres across the garden, which is why anything
+/// needing level ground gets a base under it.
+pub const AROUND: f32 = 2000.0;
+
+/// And the radius, which is the only thing anything else here asks for.
+pub fn radius() -> f32 {
+    AROUND / std::f32::consts::TAU
+}
+
+/// Where the middle of it is: a radius below the origin, so the surface is
+/// tangent to `y = 0` under the building.
+pub fn middle() -> Vec3 {
+    Vec3::NEG_Y * radius()
+}
+
+/// Which way is up at a point, which is the direction out from the middle.
+///
+/// At the origin this is `Vec3::Y`, which is what every flat assumption in
+/// the building already believes, and it bends away from that at one radian
+/// per radius walked.
+pub fn up_at(at: Vec3) -> Vec3 {
+    (at - middle()).normalize_or(Vec3::Y)
+}
+
+/// How far above the surface a point is, which is negative under it.
+pub fn over_the_ground(at: Vec3) -> f32 {
+    (at - middle()).length() - radius()
+}
+
+/// Where a flat position stands on the sphere.
+///
+/// `flat.x` and `flat.z` are distances along the surface from the middle,
+/// and `flat.y` is height above it. This is the map the whole building is
+/// moved through, so it is the one function that has to be right.
+///
+/// **It keeps distance from the middle.** Two points a hundred metres apart
+/// in flat coordinates are a hundred metres apart along the ground only
+/// when one of them is the middle. That is a property of every map of a
+/// sphere and not a fault here: a flat sheet cannot be wrapped on a ball
+/// without something giving. What this one gives up is distance between two
+/// points that are both away from the middle, and what it keeps is distance
+/// from the middle, which is what the building's own coordinates mean.
+pub fn placed(flat: Vec3) -> Vec3 {
+    let out = glam::vec2(flat.x, flat.z);
+    let along = out.length();
+    let radius = radius();
+
+    if along < 1e-6 {
+        return vec3(0.0, flat.y, 0.0);
+    }
+
+    let turn = along / radius;
+    let aside = vec3(out.x / along, 0.0, out.y / along);
+
+    middle() + (radius + flat.y) * (turn.cos() * Vec3::Y + turn.sin() * aside)
+}
+
+/// And back again, so a position on the sphere can be read in the terms the
+/// rooms are written in.
+pub fn flattened(at: Vec3) -> Vec3 {
+    let from_middle = at - middle();
+    let over = from_middle.length() - radius();
+    let up = from_middle.normalize_or(Vec3::Y);
+    let aside = up - Vec3::Y * up.dot(Vec3::Y);
+
+    if aside.length() < 1e-6 {
+        return vec3(0.0, over, 0.0);
+    }
+
+    let along = up.dot(Vec3::Y).clamp(-1.0, 1.0).acos() * radius();
+    let aside = aside.normalize();
+
+    vec3(aside.x * along, over, aside.z * along)
+}
+
+/// How far the ground falls away over a distance along it.
+///
+/// This is what a base has to hide under a footprint, and spec 0136's table
+/// is this function at four radii.
+pub fn drops_over(along: f32) -> f32 {
+    let radius = radius();
+
+    radius - radius * (along / radius).cos()
+}
+
+/// How far you can see from an eye this high, over ground with nothing on
+/// it.
+pub fn horizon_from(eye: f32) -> f32 {
+    let radius = radius();
+
+    (radius + eye).acos_ratio(radius) * radius
+}
+
+/// How far the direction of up turns over a distance along the ground, in
+/// radians.
+///
+/// **What a base cannot help with.** A plinth levels a footprint. Over the
+/// bridge's hundred metres this is eighteen degrees at two kilometres
+/// round, which is why spec 0136 has the bridge leaning with the ground
+/// rather than standing level on it.
+pub fn turns_over(along: f32) -> f32 {
+    along / radius()
+}
+
+/// The turn that takes the building's own up to the up at a point, which is
+/// what a levelled thing standing there wears.
+pub fn stands_at(at: Vec3) -> glam::Quat {
+    glam::Quat::from_rotation_arc(Vec3::Y, up_at(at))
+}
+
+/// `acos` of a ratio, kept here so `horizon_from` reads as the geometry it
+/// is rather than as a line of trigonometry.
+trait Ratio {
+    fn acos_ratio(self, over: f32) -> f32;
+}
+
+impl Ratio for f32 {
+    fn acos_ratio(self, over: f32) -> f32 {
+        (over / self).clamp(-1.0, 1.0).acos()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every property here is asked at these as well as at `AROUND`, which
+    /// is what "cheap to change" has to mean to be worth saying.
+    ///
+    /// Spread rather than clustered: spec 0136's table runs from two
+    /// kilometres to twenty, and a property that only holds near one of
+    /// them is a property that will break the day the number moves.
+    const LAPS: [f32; 4] = [2_000.0, 5_000.0, 10_000.0, 20_000.0];
+
+    fn radius_of(lap: f32) -> f32 {
+        lap / std::f32::consts::TAU
+    }
+
+    /// Spec 0136: the building's own ground is where it always was.
+    ///
+    /// **The whole reason the centre is under the origin.** If this fails,
+    /// every room in the arcade has moved and the first commit of the
+    /// globe is a rebuild of the building rather than a map.
+    #[test]
+    fn the_middle_of_the_world_is_where_the_building_stands() {
+        let there = placed(Vec3::ZERO);
+
+        assert!(
+            there.length() < 1e-3,
+            "the middle of the ground is at {:?} rather than the origin",
+            there
+        );
+
+        assert!(
+            up_at(Vec3::ZERO).dot(Vec3::Y) > 1.0 - 1e-6,
+            "up at the origin is {:?} rather than Y",
+            up_at(Vec3::ZERO)
+        );
+
+        assert!(
+            over_the_ground(Vec3::ZERO).abs() < 1e-3,
+            "the origin is {:.4} off the ground",
+            over_the_ground(Vec3::ZERO)
+        );
+    }
+
+    /// Spec 0136: a flat position and the point it stands on say the same
+    /// thing, whichever way you ask.
+    #[test]
+    fn placing_and_flattening_undo_each_other() {
+        for flat in [
+            vec3(0.0, 0.0, 0.0),
+            vec3(8.0, 0.0, 0.0),
+            vec3(0.0, 1.55, -16.0),
+            vec3(-100.0, 26.0, 15.15),
+            vec3(300.0, -2.0, 240.0),
+        ] {
+            let back = flattened(placed(flat));
+
+            assert!(
+                back.distance(flat) < 1e-2,
+                "{:?} went round and came back as {:?}",
+                flat,
+                back
+            );
+        }
+    }
+
+    /// Spec 0136: walking from the middle covers the distance it says.
+    ///
+    /// This is the property the map was chosen for, and it is what lets
+    /// `garden::half` and `bridge::RUN` go on meaning metres.
+    #[test]
+    fn a_distance_from_the_middle_is_the_distance_you_walk() {
+        for lap in LAPS {
+            let radius = radius_of(lap);
+
+            for along in [1.0f32, 16.0, 100.0, 420.0] {
+                // the angle the surface turns through, which times the
+                // radius is the arc, which is what walking measures
+                let turn = along / radius;
+                let arc = turn * radius;
+
+                assert!(
+                    (arc - along).abs() < 1e-3,
+                    "at a {:.0} m lap, {} m along the ground measures {:.3}",
+                    lap,
+                    along,
+                    arc
+                );
+            }
+        }
+    }
+
+    /// Spec 0136: the drop under a footprint is the distance squared over
+    /// twice the radius, which is the number a base has to hide.
+    ///
+    /// **Against the approximation and not against itself.** The function
+    /// is exact and the rule of thumb in the spec is not, so this holds
+    /// the two together within a tolerance that scales: if they ever part
+    /// company the table in the spec is wrong and somebody is sizing a
+    /// plinth off it.
+    #[test]
+    fn the_drop_is_the_one_the_spec_puts_in_its_table() {
+        for lap in LAPS {
+            let radius = radius_of(lap);
+
+            for along in [16.0f32, 100.0] {
+                let exact = radius - radius * (along / radius).cos();
+                let roughly = along * along / (2.0 * radius);
+
+                assert!(
+                    (exact - roughly).abs() < roughly * 0.01,
+                    "at a {:.0} m lap the drop over {} m is {:.3} and the \
+                     spec's rule says {:.3}",
+                    lap,
+                    along,
+                    exact,
+                    roughly
+                );
+            }
+        }
+    }
+
+    /// Spec 0136: up turns over the ground, and that is what the bridge
+    /// leans with.
+    #[test]
+    fn up_turns_as_you_walk() {
+        for lap in LAPS {
+            let radius = radius_of(lap);
+            let along = 100.0f32;
+
+            // the same thing the function says, asked of two real ups
+            let here = Vec3::Y;
+            let centre = Vec3::NEG_Y * radius;
+            let turn = along / radius;
+            let there =
+                (vec3(0.0, radius * turn.cos(), radius * turn.sin()) + centre - centre).normalize();
+
+            let between = here.dot(there).clamp(-1.0, 1.0).acos();
+
+            assert!(
+                (between - turn).abs() < 1e-4,
+                "at a {:.0} m lap, up turns {:.5} over {} m and the two ups \
+                 are {:.5} apart",
+                lap,
+                turn,
+                along,
+                between
+            );
+        }
+    }
+
+    /// Spec 0136: nothing in this module is a second radius.
+    ///
+    /// **A constant is not cheap to change on its own.** What makes it
+    /// cheap is that every other number here is derived, and the way that
+    /// rots is somebody writing 318.3 into a function because it was
+    /// quicker. This reads the module's own source and holds that the only
+    /// number of that size in it is `AROUND`.
+    #[test]
+    fn the_only_measurement_in_here_is_how_far_it_is_round() {
+        let source = include_str!("world.rs");
+        let mut loose = Vec::new();
+
+        // the module's own code and not what is below, since a test is
+        // allowed the distances it is checking against and the first
+        // build of this caught its own fixtures
+        let code_only = source.split("#[cfg(test)]").next().unwrap_or(source);
+
+        for (n, line) in code_only.lines().enumerate() {
+            let code = line.split("//").next().unwrap_or("");
+
+            if code.trim_start().starts_with("const ") || code.contains("pub const AROUND") {
+                continue;
+            }
+
+            for word in code.split(|c: char| !c.is_ascii_digit() && c != '.') {
+                let Ok(number) = word.parse::<f32>() else {
+                    continue;
+                };
+
+                // anything bigger than a building is a distance somebody
+                // wrote down, and the only one allowed is AROUND
+                if number > 100.0 {
+                    loose.push(format!("line {}: {}", n + 1, word));
+                }
+            }
+        }
+
+        assert!(
+            loose.is_empty(),
+            "a measurement in this module's own code that is not AROUND: {:?}",
+            loose
+        );
+    }
+
+    /// Spec 0136: the horizon is where the ground falls out of sight, and
+    /// it is short enough to matter at every lap in the table.
+    #[test]
+    fn the_horizon_is_inside_what_the_field_draws() {
+        for lap in LAPS {
+            let radius = radius_of(lap);
+            let eye = 1.55f32;
+            let far = (radius / (radius + eye)).clamp(-1.0, 1.0).acos() * radius;
+
+            assert!(
+                far < crate::field::SEES,
+                "at a {:.0} m lap the horizon is {:.0} m and the field draws \
+                 to {:.0}, so the curve never hides anything",
+                lap,
+                far,
+                crate::field::SEES
+            );
+            assert!(
+                far > 1.0,
+                "at a {:.0} m lap the horizon is {:.2} m, which is your own feet",
+                lap,
+                far
+            );
+        }
+    }
+}

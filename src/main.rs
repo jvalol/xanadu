@@ -56,6 +56,7 @@ mod trail;
 mod valhalla;
 mod village;
 mod walk;
+mod world;
 mod wrecker;
 
 use aim::Plain;

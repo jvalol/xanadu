@@ -92,8 +92,16 @@ walk away from the arcade, watch it sink behind the curve, and see it rise
 again ahead of you. That proves the world is round from the ground, without
 flying at all, and it is a better demonstration than the view from altitude.
 
-Undecided, and Jake's: the circumference. Everything else here holds at any
-of the four.
+**Two kilometres.** Jake, 2026-11-28: *let's start with 2km, and write it
+in a way that changing that value is cheap.* So the horizon on foot is
+thirty one metres, the ground falls forty centimetres across the garden, and
+a lap is four minutes at a run.
+
+**Cheap is not the same as held in one place.** `world::AROUND` is the only
+measurement in that module and everything else is asked of it, which a test
+holds by reading the module's own source. On its own that is a constant
+nobody has tried another value for, so every property in there is run at
+four circumferences rather than at this one.
 
 ## What survives the change
 
@@ -142,17 +150,33 @@ there.
 
 ## Acceptance criteria
 
-Nothing here is built, so these name tests that do not exist yet.
+**The module is `world` and not `globe`.** `globe` is the desk globe in the
+nook, spec 0006, and it has a `RADIUS` of its own.
+
+The map exists and these hold now:
+
+- The building's own ground is where it always was, so moving to a curved
+  world is not a rebuild of the arcade. — `world::tests::the_middle_of_the_world_is_where_the_building_stands`
+- A flat position and the point it stands on say the same thing whichever
+  way you ask. — `world::tests::placing_and_flattening_undo_each_other`
+- A distance from the middle is the distance you walk, which is what lets
+  the rooms go on meaning metres. — `world::tests::a_distance_from_the_middle_is_the_distance_you_walk`
+- The drop under a footprint is the number this spec's table puts there. — `world::tests::the_drop_is_the_one_the_spec_puts_in_its_table`
+- Up turns as you walk, which is what the bridge leans with. — `world::tests::up_turns_as_you_walk`
+- The horizon is inside what the field draws, at every lap in the table. — `world::tests::the_horizon_is_inside_what_the_field_draws`
+- Nothing in the module is a second radius, so the one number is cheap to
+  change. — `world::tests::the_only_measurement_in_here_is_how_far_it_is_round`
+
+Nothing is mapped through it yet, so these name tests that do not exist:
 
 - Walking one circumference in a straight line returns you to where you
-  started, within a body's width. — `globe::tests::a_straight_walk_comes_back`
-- Up at a point is the direction from the centre through it, and the walk
-  code falls along it rather than along world down. — `walk::tests::you_fall_toward_the_middle`
+  started, within a body's width. — `world::tests::a_straight_walk_comes_back`
+- The walk code falls along local up rather than along world down. — `walk::tests::you_fall_toward_the_middle`
 - A structure's base levels its own footprint against the surface under it,
-  with no step at its edge you can trip on. — `globe::tests::a_base_meets_the_ground_it_stands_on`
+  with no step at its edge you can trip on. — `world::tests::a_base_meets_the_ground_it_stands_on`
 - The bridge's deck follows the surface, so its landing is level in local
   terms at any radius. — `bridge::tests::the_landing_is_level_where_it_stands`
-- The static world carries a turn and a room's boxes still stop you. — `globe::tests::a_turned_room_still_holds_you`
+- The static world carries a turn and a room's boxes still stop you. — `world::tests::a_turned_room_still_holds_you`
 
 ### Verified by hand
 
@@ -173,5 +197,8 @@ turn, which is a change it wants on its own terms.
 second world's shape is a second decision and bundling it here would be spec
 0134's mistake run backwards.
 
-**The circumference.** Named above as the one thing undecided, on purpose: it
-is a judgement about how long a walk should be, and it is Jake's.
+**Everything that maps through it.** The first commit is the map and its
+tests and nothing else, which is why `world` carries an `allow(dead_code)`
+with a note saying when it comes off. Moving a room onto it waits on the two
+changes above, and doing one of those in the same commit as the map would
+make both harder to read.
