@@ -102,6 +102,36 @@ pictures of a wet morning. Spec 0071 pinned an hour, a sky and a long day
 for the village's shot and this is that again, reading the same numbers
 rather than a second pair that happens to match.
 
+## A thirteenth, 2026-11-28
+
+Jake, after a day's work on the bridge and a media refresh that moved the
+clip and nothing else: take a still of the bridge for the page.
+
+**Why the rule above did not already cover it.** This spec ruled the bridge
+out for being out of doors, in the same breath as the village. That reading
+does not survive its own list: the garden and the pond are out of doors and
+are both in, because what the rule actually says is places you stand in.
+The village is out because it is scenery at a distance with a published
+picture of its own. The bridge is the opposite of that. It is built, you
+walk on it, and it is what the whole trail is for.
+
+**And because the clip is the only picture that had it.** The refresh on
+2026-11-28 remade every still and all thirteen came back the picture they
+already were, since not one of them points at the bridge. A day of work on
+the deck's colours and the kerbs' spans reached the site as sixty seconds
+of film and nothing a reader can look at.
+
+**From the way below it rather than from on it.** The reasoning is in
+`rooms::shots` beside the pose, since that is where a later hand will want
+it. The short of it: the deck is translucent on purpose, so from on the
+bridge the road is a wash and the near kerb is one flat slab filling a
+corner; and off the way, the field's scatter is a wood at eye level, which
+is the fault `tests::the_horizon_is_drawn` already records. The way is the
+only clear ground pointed at the bridge.
+
+This makes it thirteen in the grid, which `./contact-sheet` lays out as four
+across and a row of one. The title of this spec is left as it was written.
+
 ## Acceptance criteria
 
 - Every shot names a slug and a file of its own, and no two of them
@@ -112,6 +142,8 @@ rather than a second pair that happens to match.
   published from a place nobody tested. — `rooms::tests::the_tests_and_the_photographer_share_a_pose`
 - The tesseract room draws what it drew, which is the one picture test the
   twelve were missing. — `tests::the_tesseract_is_drawn`
+- The bridge draws what it drew, from the pose this list names for
+  it. — `tests::the_bridge_is_drawn`
 
 ### Verified by hand
 
@@ -135,5 +167,6 @@ tile is a line in `rooms::shot`.
 picture is a question about parking rather than about this, and deleting
 them is a line of its own.
 
-**The village and Valhalla's bridge.** Out of doors, and the one grid this
-adds is of rooms.
+**The village.** Out of doors, and the one grid this adds is of rooms.
+Valhalla's bridge was ruled out here with it and is now in; see the section
+above.

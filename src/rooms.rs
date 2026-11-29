@@ -19,7 +19,9 @@
 
 use glam::{vec3, Vec3};
 
-use crate::{back, cellar, garden, glass, mandel, mirrors, pond, room, spa, tesseract, valhalla};
+use crate::{
+    back, bridge, cellar, garden, glass, mandel, mirrors, pond, room, spa, tesseract, valhalla,
+};
 
 /// A room, the argument that stages it, and the file its picture lands in.
 pub struct Shot {
@@ -234,6 +236,56 @@ pub fn shots(reaches: f32) -> Vec<Shot> {
         vec3(ball.x, glass::UP, upstairs.min.z + 1.2),
         vec3(ball.x, ball.y, glass::well(reaches).min.z),
     ));
+
+    // **The bridge, from the way below it**, which is the one standing
+    // place that has the whole arc in it.
+    //
+    // **Not from on the deck**, which is where this started and where the
+    // subject disappears. The deck is drawn translucent on purpose, since
+    // a rainbow is light rather than paint, so from on it the road is a
+    // wash over whatever is behind it and the only solid thing in frame is
+    // the near kerb, three metres off and filling a corner as one flat
+    // slab of one span's colour. Four takes from the deck, up the climb
+    // and back down it, and none of them reads as a bridge.
+    //
+    // **And not off the way.** `the_horizon_is_drawn` already records why:
+    // the field's scatter is full at the reach it has on foot, so every
+    // ground level view out there is into a wood. Four takes from beside
+    // the foot came back as trees. The way is 3.2 metres of clear ground
+    // and it points at the bridge, which is what makes this shot possible
+    // at all.
+    //
+    // **Sixteen metres back along it**, because the way is only eighteen
+    // metres long: past that is the garden's wall framing the bridge
+    // through a gap, and past that the building. Sixteen leaves the
+    // ballast, the climb, the landing and the hall's braziers all in
+    // frame, with the runestone beside it.
+    //
+    // **Aimed a third of the way up rather than at the top.** From the
+    // ground the whole bridge subtends about twelve degrees, so where the
+    // camera points decides whether it sits in the frame or under it.
+    // Aimed at the landing it sat on the bottom edge under an empty sky.
+    //
+    // **And at the end**, since the deck is laid a span at a time as the
+    // trail is answered: anything less photographs a bridge that stops in
+    // the air.
+    let foot = bridge::foot(reaches);
+    let back = 16.0;
+    let looking = 0.30;
+    out.push(Shot {
+        slug: "bridge",
+        file: "media/rooms/bridge.png",
+        pose: Some((
+            foot + vec3(back, 0.0, 0.0),
+            vec3(
+                foot.x - looking * bridge::RUN,
+                bridge::high(looking),
+                foot.z,
+            ),
+        )),
+        when: Some((OUTSIDE_AT, OUTSIDE_SKY)),
+        at_the_end: true,
+    });
 
     // **Valhalla's hall, from inside its door.** Only standing at all once
     // the trail is answered, which is what `at_the_end` is for.

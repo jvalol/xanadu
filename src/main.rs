@@ -21084,6 +21084,24 @@ mod tests {
         looks_right_at_the_end("horizon", at, vec3(at.x, at.y - 6.0, at.z + 320.0));
     }
 
+    /// Specs 0054 and 0135: the bridge, which is the thirteenth tile.
+    ///
+    /// **A picture that is meant to move.** `the_horizon_is_drawn` was
+    /// taken off this bridge on 2026-11-18 because a span changing colour
+    /// moved eleven per cent of a picture of the field. Here that is the
+    /// point: the deck's rainbow and the kerbs' spans are the subject, so
+    /// a diff means the bridge changed and not that the camera happened
+    /// to be near it.
+    ///
+    /// Where the camera stands and why is in `rooms::shots`, with the
+    /// takes it cost written beside it.
+    #[test]
+    fn the_bridge_is_drawn() {
+        let (at, looking_at) = rooms::pose(reaches(), "bridge");
+
+        looks_right_at_the_end("bridge", at, looking_at);
+    }
+
     /// Spec 0060: inside the hall at the end of the trail.
     ///
     /// **The one room in this building nobody could photograph.** It did

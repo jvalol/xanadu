@@ -640,6 +640,18 @@ end is one quad, wound from the order the section is already listed in.
 They are added after the span slots are written, because a cap's `u` runs
 across the bar and the slot loop would read it as the first two spans.
 
+## A picture of it, 2026-11-28
+
+It has one now, `media/rooms/bridge.png`, the thirteenth tile in spec 0135's
+grid. Jake asked for it after a refresh of the media moved the clip and
+nothing else: no still in this building pointed at the bridge, so a day of
+work on the deck's colours and the kerbs' spans reached the site as sixty
+seconds of film and nothing a reader can look at.
+
+The pose, the argument for it and the takes it cost are in `rooms::shots`.
+0135 holds the rule it had to get past, which ruled the bridge out for being
+out of doors.
+
 ## Acceptance criteria
 
 - It is finished only once every `Asked` has been given. — `bridge::tests::it_is_there_once_every_room_has_answered`
