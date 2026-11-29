@@ -236,6 +236,22 @@ the mark is what it is matched against.
 
 Drawn rather than cut, because it moves. The rest is cut once at startup.
 
+**A dot a fifth of a room, with a point on it, 2026-11-29.** Jake, looking
+at the plan: *what is the mark, what does it mean.* A mark you have to ask
+about is a mark that is not answering, and three things were wrong with it.
+`MARK` is a half extent, so the dot was 0.11 across against a cellar drawn
+0.217 wide and it covered half the room: it was sized against the first
+build, where the storeys floated at their own sizes and the question was
+whether you could find it at all, and the sheets above made the rooms
+smaller than it. The nose floated a third of a dot's width clear, so the
+two read as two blocks rather than one arrow. And both were squares, which
+say nothing about direction.
+
+So the dot is a sixth of the area it had, the nose is set to touch it, and
+the nose is turned a quarter, which puts a corner leading and turns that
+corner to the way you are facing. The plan had the heading in hand
+already. — `plan::tests::the_nose_points_the_way_you_are_facing`
+
 **And no other state.** Spec 0036's trail records what each room has given
 up and nothing in the building draws any of it. A room picked out in a
 different stone is still a plan, so this leaves the door open for that
@@ -254,6 +270,9 @@ and someone who never finds the trail sees an ornament either way.
 - Moving a wall moves the plan, which is the claim this spec is built on. —
   `plan::tests::a_wall_that_moves_moves_the_plan`
 - The mark lands on the room you are standing in. — `plan::tests::the_mark_lands_on_the_room_you_are_in`
+- The nose is one shape with the dot rather than a second block beside it,
+  and its point lies the way you are
+  facing. — `plan::tests::the_nose_points_the_way_you_are_facing`
 - Every room the building can name is named once, on itself at both ends of
   the word as well as at its middle, and no room the building does not have
   is named at all. — `plan::tests::every_room_is_named_once_and_on_itself`

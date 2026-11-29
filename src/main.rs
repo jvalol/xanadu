@@ -15019,7 +15019,7 @@ impl Game for Arcade {
         // and the mark that says where you are standing and which way you
         // are looking, which is the thing that makes a plan a map. Drawn
         // rather than cut, because it moves.
-        for bar in plan::here(
+        for mark in plan::here(
             &self.room,
             self.room.reaches,
             self.looking_from(),
@@ -15027,7 +15027,9 @@ impl Game for Arcade {
         ) {
             scene.push_plain(
                 cube,
-                &Transform::at(bar.center()).with_scale(bar.size().max(Vec3::splat(0.004))),
+                &Transform::at(mark.at)
+                    .with_rotation(mark.turn)
+                    .with_scale(mark.size.max(Vec3::splat(0.004))),
                 // **Brighter than it could be lit**, since colour is an
                 // unclamped multiplier and past one a thing gives off its
                 // own: this wall is a dim one and a mark the room has to

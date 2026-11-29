@@ -671,12 +671,29 @@ pub fn onto(room: &Room, reaches: f32, storey: usize, at: Vec3) -> Vec3 {
     )
 }
 
-/// How big the mark that says where you are standing is, on the wall.
+/// How big the mark that says where you are standing is, on the wall, how
+/// big its nose is beside it, and how far round the nose is turned.
 ///
-/// **Big enough to find without hunting.** The first go was half this and
-/// read as a speck of grit on a drawing, which is worse than nothing: a
-/// you-are-here you have to look for does not answer where you are.
-pub const MARK: f32 = 0.055;
+/// **A fifth of a room and not half of one.** This was 0.055, which is a
+/// half extent, so the dot was 0.11 across against a cellar drawn 0.217
+/// wide: standing in a room, the mark covered half of it. It was sized
+/// against the first build, where the storeys floated at their own sizes
+/// and the question was whether you could find it at all, and spec 0115's
+/// sheets made the rooms smaller than it. Jake, 2026-11-29, asking what
+/// the thing on the plan was: a mark you have to ask about is a mark that
+/// is not answering.
+///
+/// A sixth of the area it had, and the nose set so that it touches rather
+/// than floating a third of a dot's width off it, which is what made the
+/// two read as two things and not as one arrow.
+///
+/// **And the nose is turned a quarter, which is the whole of why it
+/// points.** Two squares say nothing about direction. A square turned
+/// forty five degrees has a corner leading, so turned to the way you are
+/// facing it is an arrowhead, and the plan already had the heading in
+/// hand.
+pub const MARK: f32 = 0.022;
+pub const NOSE: f32 = 0.62;
 
 /// That mark: where you are, and which way you are facing.
 ///
@@ -684,7 +701,13 @@ pub const MARK: f32 = 0.055;
 /// where I am or what I am looking at. A dot answers the first and a nose
 /// out in front of it answers the second, and a plan with neither is a
 /// drawing of a building you have no way into.
-pub fn here(room: &Room, reaches: f32, at: Vec3, facing: Vec3) -> Vec<Aabb> {
+pub struct Mark {
+    pub at: Vec3,
+    pub turn: glam::Quat,
+    pub size: Vec3,
+}
+
+pub fn here(room: &Room, reaches: f32, at: Vec3, facing: Vec3) -> Vec<Mark> {
     let storey = storey_at(at.y);
     let on = onto(room, reaches, storey, at);
     let way = glam::vec2(facing.x, facing.z);
@@ -693,24 +716,28 @@ pub fn here(room: &Room, reaches: f32, at: Vec3, facing: Vec3) -> Vec<Aabb> {
     } else {
         glam::vec2(0.0, 1.0)
     };
-    // the mapping turns x round and leaves z alone, so the nose does too
-    let nose = vec3(on.x - way.x * MARK * 2.2, on.y + way.y * MARK * 2.2, on.z);
-    let square = |middle: Vec3, half: f32| {
-        Aabb::new(
-            vec3(
-                middle.x - half,
-                middle.y - half,
-                middle.z.min(middle.z + OUT * RELIEF * 2.0),
-            ),
-            vec3(
-                middle.x + half,
-                middle.y + half,
-                middle.z.max(middle.z + OUT * RELIEF * 2.0),
-            ),
-        )
+    // the mapping turns x round and leaves z alone, so the heading does too
+    let way = glam::vec2(-way.x, way.y);
+    // far enough out that the two touch at their nearest corners, the nose
+    // standing on one of its own
+    let out = MARK + MARK * NOSE * std::f32::consts::SQRT_2;
+    let deep = vec3(0.0, 0.0, OUT * RELIEF * 2.0);
+    let square = |middle: Vec3, half: f32, turn: glam::Quat| Mark {
+        at: middle + deep * 0.5,
+        turn,
+        size: vec3(half * 2.0, half * 2.0, deep.z.abs()),
     };
 
-    vec![square(on, MARK), square(nose, MARK * 0.55)]
+    vec![
+        square(on, MARK, glam::Quat::IDENTITY),
+        square(
+            vec3(on.x + way.x * out, on.y + way.y * out, on.z),
+            MARK * NOSE,
+            // a corner leading rather than a face, which is the quarter
+            // turn, and that corner put on the way you are facing
+            glam::Quat::from_rotation_z(way.y.atan2(way.x) - std::f32::consts::FRAC_PI_4),
+        ),
+    ]
 }
 
 /// How deep the sheet a storey is drawn on stands off the wall, as a share
@@ -1461,7 +1488,7 @@ mod tests {
             );
 
             let mark = here(&room, room.reaches, *at, glam::Vec3::Z);
-            let dot = mark[0].center();
+            let dot = mark[0].at;
             let under = relief(&room, room.reaches).into_iter().any(|(bar, which)| {
                 which == storey
                     && bar.min.x <= dot.x
@@ -1474,6 +1501,74 @@ mod tests {
                 under,
                 "standing in {} the mark lands at {:.2}, {:.2}, which is on no room of that storey",
                 name, dot.x, dot.y
+            );
+        }
+    }
+
+    /// Spec 0115: the nose is one shape with the dot and points where you
+    /// are looking.
+    ///
+    /// **Because Jake had to ask what the mark was.** It was two squares
+    /// with a third of a dot's width of air between them, and a square
+    /// says nothing about direction, so what it read as was two blocks.
+    /// Asked of the nose's own corners: the one nearest the dot is inside
+    /// it, so the two are one shape, and the one furthest from it lies the
+    /// way you are facing, which is what makes it a nose rather than a
+    /// second dot.
+    #[test]
+    fn the_nose_points_the_way_you_are_facing() {
+        let room = building();
+        let at = vec3(-7.7, 1.0, 1.0);
+
+        for facing in [
+            glam::Vec3::Z,
+            glam::Vec3::NEG_Z,
+            glam::Vec3::X,
+            glam::Vec3::NEG_X,
+            vec3(1.0, 0.0, 1.0).normalize(),
+        ] {
+            let mark = here(&room, room.reaches, at, facing);
+            let (dot, nose) = (&mark[0], &mark[1]);
+            // the plan turns x round, so the heading on the wall does too
+            let way = glam::vec2(-facing.x, facing.z).normalize();
+            let corners: Vec<glam::Vec2> = [
+                vec3(1.0, 1.0, 0.0),
+                vec3(1.0, -1.0, 0.0),
+                vec3(-1.0, 1.0, 0.0),
+                vec3(-1.0, -1.0, 0.0),
+            ]
+            .iter()
+            .map(|corner| {
+                let out = nose.turn * (*corner * nose.size * 0.5);
+
+                glam::vec2(nose.at.x + out.x, nose.at.y + out.y)
+            })
+            .collect();
+            let middle = glam::vec2(dot.at.x, dot.at.y);
+            let near = corners
+                .iter()
+                .min_by(|one, other| one.distance(middle).total_cmp(&other.distance(middle)))
+                .expect("four corners");
+            let far = corners
+                .iter()
+                .max_by(|one, other| one.distance(middle).total_cmp(&other.distance(middle)))
+                .expect("four corners");
+
+            assert!(
+                (near.x - middle.x).abs() <= dot.size.x * 0.5 + 1e-5
+                    && (near.y - middle.y).abs() <= dot.size.y * 0.5 + 1e-5,
+                "facing {:?} the nose's nearest corner is {:?} away from a dot {} across, \
+                 so the two are not one shape",
+                facing,
+                *near - middle,
+                dot.size.x
+            );
+            assert!(
+                (*far - middle).normalize().dot(way) > 0.999,
+                "facing {:?} the nose's point is {:?} where the heading is {:?}",
+                facing,
+                (*far - middle).normalize(),
+                way
             );
         }
     }
