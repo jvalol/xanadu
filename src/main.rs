@@ -3701,7 +3701,7 @@ impl Arcade {
     /// Shared with the pond's islands for the same reason `draw_a_tree` is:
     /// what is on an island in November came off the trees standing on it.
     fn draw_litter(&self, scene: &mut Scene, stood: &field::Stood) {
-        let turned = glam::Quat::from_rotation_y(stood.turn);
+        let (rooted, turned) = field::rooted(stood);
 
         let (Some(mesh), Some(leaves)) = (
             self.ground,
@@ -3724,7 +3724,9 @@ impl Arcade {
             // standing, so the field grew little brown
             // tokens on their edges. This wants the one
             // flat quad the garden's beds are laid with.
-            &Transform::at(stood.at + Vec3::Y * field::LITTER_LAID)
+            // lifted along the ground's own up rather than along the
+            // world's, so a leaf out past the horizon lies on the grass
+            &Transform::at(rooted + turned * Vec3::Y * field::LITTER_LAID)
                 .with_rotation(turned)
                 .with_scale(vec3(wide, 1.0, wide)),
             aim::litter_of(field::which(stood)),
@@ -4174,13 +4176,16 @@ impl Arcade {
         let (Some(trunk), Some(tree)) = (self.saplings.get(kind), kinds.get(kind)) else {
             return;
         };
-        let turned = glam::Quat::from_rotation_y(stood.turn);
+        // where it is rooted and which way it leans, which out on curved
+        // ground are not the flat spot and the spin it was given. Spec
+        // 0136, and `field::rooted`.
+        let (at, turned) = field::rooted(stood);
 
         let bark = Self::bark_of(tree);
 
         scene.push_material(
             *trunk,
-            &Transform::at(stood.at)
+            &Transform::at(at)
                 .with_rotation(turned)
                 .with_scale(Vec3::splat(stood.size)),
             bark,
@@ -4307,7 +4312,7 @@ impl Arcade {
         // moving at all
         for cell in field::cells_round(self.at, field::COVER_REACH) {
             for stood in field::cover(reaches, cell) {
-                let turned = glam::Quat::from_rotation_y(stood.turn);
+                let (rooted, turned) = field::rooted(&stood);
 
                 match stood.what {
                     // the grass, which is a silhouette on crossed planes
@@ -4327,7 +4332,7 @@ impl Arcade {
                         scene.push_textured(
                             mesh,
                             blades,
-                            &Transform::at(stood.at)
+                            &Transform::at(rooted)
                                 .with_rotation(turned)
                                 .with_scale(vec3(wide, tall, wide)),
                             aim::FIELD_TUFT,
@@ -4356,7 +4361,7 @@ impl Arcade {
                         scene.push_textured(
                             mesh,
                             head,
-                            &Transform::at(stood.at)
+                            &Transform::at(rooted)
                                 .with_rotation(turned)
                                 .with_scale(vec3(wide, tall, wide)),
                             glam::Vec4::ONE,

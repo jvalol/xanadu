@@ -177,6 +177,20 @@ and its neighbours, which the tests call, and the dispatching pair decides
 whether the building uses it yet. The flag's own claim is held too: while it
 is false, nothing moves.
 
+**The field's scatter is on it, 2026-11-29.** The first module moved.
+Everything out there is given a flat spot and a spin about its own upright,
+and `field::rooted` is the one place that turns those two into a place on
+the ground and a lean to match. The trees' limbs and sprigs come off
+`field::stands`, which now reads `rooted`, so a tree is placed once and all
+of it follows. The litter is lifted along the ground's own up rather than
+the world's, which is the sort of thing that reads as right until you are
+standing on the far side.
+
+Checked by flipping the flag and looking, which is what makes it worth
+having: with the ground round, the trees follow the curve over the horizon
+and the village and the bridge hang above it, because those are not
+converted yet.
+
 **What the flag does not excuse.** A site is moved onto `placed` when it is
 moved, and the day the flag flips is the day every site has to be right.
 Anything still placing itself flat will hang in the air exactly as the

@@ -560,9 +560,23 @@ pub fn kinds() -> Vec<crate::garden::Tree> {
 /// be moved the same way and three accounts of that is three trees coming
 /// apart.
 pub fn stands(stood: &Stood, part: Vec3) -> Vec3 {
-    let turned = glam::Quat::from_rotation_y(stood.turn) * (part * stood.size);
+    let (at, turn) = rooted(stood);
 
-    stood.at + turned
+    at + turn * (part * stood.size)
+}
+
+/// Where a scattered thing is rooted and which way it leans.
+///
+/// **The one place the field meets the shape of the world.** Spec 0136.
+/// Everything out here is given a flat spot and a spin about its own
+/// upright; this is what turns that into a place on the ground and a lean
+/// to match it, so a tree out past the horizon stands on the ground rather
+/// than through it.
+///
+/// While `world::ROUND` is false it gives back the flat spot and the spin,
+/// which is what it always gave.
+pub fn rooted(stood: &Stood) -> (Vec3, glam::Quat) {
+    crate::world::stood(stood.at, stood.turn)
 }
 
 /// How far a tree's crown reaches from its own trunk, as a radius on the

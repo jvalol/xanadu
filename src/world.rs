@@ -196,6 +196,22 @@ pub fn turns_over(along: f32) -> f32 {
     along / radius()
 }
 
+/// Where a thing standing on the ground stands, and how it is turned.
+///
+/// `flat` is where it stands in the building's own coordinates and `spin`
+/// is how far round its own upright it is turned, which is what every
+/// scattered thing out in the field already carries. What comes back is
+/// the two a `Transform` wants.
+///
+/// **One call and not two**, because `placed` and `stands_at` are the same
+/// arithmetic asked twice and every scattered thing in the field wants
+/// both. A tree, a tuft and a flower are each a few hundred a frame.
+pub fn stood(flat: Vec3, spin: f32) -> (Vec3, glam::Quat) {
+    let at = placed(flat);
+
+    (at, stands_at(at) * glam::Quat::from_rotation_y(spin))
+}
+
 /// How finely the ground is drawn: segments round it and rings pole to
 /// pole.
 ///
