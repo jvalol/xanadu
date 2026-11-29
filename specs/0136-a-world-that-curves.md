@@ -127,15 +127,35 @@ constant, so a radial field needs no signature changed.
 
 ## What has to change
 
-**`xanadu/src/walk.rs` is where "up is constant" is written down.** It falls
-along `Vec3::NEG_Y` and takes the world as `solid: &[Aabb]`. This is the
-file that has to learn a local up, and it is the heart of the work rather
-than a detail of it.
+**`xanadu/src/walk.rs` needs nothing, which is not what this spec said
+first.** It looked like the heart of the work, on the grounds that it falls
+along `Vec3::NEG_Y`. Read properly on 2026-11-28, every height in it is an
+offset or a comparison against a box it was handed and every x and z is a
+difference or a clamp, so it has no idea where it is. Hand it a scene in a
+frame whose up is `+Y` and it is correct in that frame, which is exactly
+what walking in a tangent frame that follows you asks of it.
 
-**The static world has to carry a turn.** A levelled structure on a curved
-world is a turned box. The test can read one; `&[Aabb]` cannot store one.
-That change reaches every room, which is the part that makes this a session
-of its own.
+So the plan is not to teach it a local up. It is to put it in a local
+frame: level ground under your feet, the frame re-centred on you, the scene
+expressed in it. `walk::tests::walking_does_not_depend_on_where_the_scene_stands`
+holds the property that makes this possible, so a later hand cannot take it
+away by reaching for an absolute.
+
+**It is not exact under a move, and the reason is worth knowing.** The same
+walk with the scene shifted ends about a centimetre and a half along from
+where it ends at the origin. That is not float error: at a ten metre shift
+it is 0.0158 and at a thousand it is 0.0146. A step is climbed whole in one
+frame, so a hair of difference moves which frame that is. The bound held is
+one frame's walk, flat at any offset, since an absolute creeping in would
+grow with the shift instead.
+
+**The static world has to carry a turn, and it is the only blocker.** A
+levelled structure on a curved world is a turned box. The test can read one;
+`&[Aabb]` cannot store one, and `walk` takes `&[Aabb]`. That is also why the
+property above is held under a move and not under a turn: the turned half
+cannot be written until this is. It reaches every room, which is the part
+that makes this a session of its own, and with walk.rs out of the way it is
+the first thing rather than the second.
 
 **The sky and the horizon.** The field draws to 420 metres and calls that
 *past the sky's own corner, which is the furthest thing there is.* Every
@@ -166,12 +186,13 @@ The map exists and these hold now:
 - The horizon is inside what the field draws, at every lap in the table. — `world::tests::the_horizon_is_inside_what_the_field_draws`
 - Nothing in the module is a second radius, so the one number is cheap to
   change. — `world::tests::the_only_measurement_in_here_is_how_far_it_is_round`
+- Walking does not depend on where the scene stands, which is what lets it
+  run in a frame that follows you. — `walk::tests::walking_does_not_depend_on_where_the_scene_stands`
 
 Nothing is mapped through it yet, so these name tests that do not exist:
 
 - Walking one circumference in a straight line returns you to where you
   started, within a body's width. — `world::tests::a_straight_walk_comes_back`
-- The walk code falls along local up rather than along world down. — `walk::tests::you_fall_toward_the_middle`
 - A structure's base levels its own footprint against the surface under it,
   with no step at its edge you can trip on. — `world::tests::a_base_meets_the_ground_it_stands_on`
 - The bridge's deck follows the surface, so its landing is level in local

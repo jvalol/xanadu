@@ -475,6 +475,82 @@ mod tests {
         at
     }
 
+    /// Spec 0136: nothing in here knows where it is.
+    ///
+    /// **Why a curved world wants this said out loud.** A sphere cannot be
+    /// walked with one up, so the plan is to walk in a frame that follows
+    /// you: the ground under your feet is level, the frame is re-centred on
+    /// you, and what this file is handed is the scene expressed in it. That
+    /// only works if the answer depends on where things are relative to
+    /// you and never on where they are relative to the origin.
+    ///
+    /// It already does. Every height in here is an offset or a comparison
+    /// against a box it was given, and every x and z is a difference or a
+    /// clamp. This holds that, so the next hand to edit the file cannot
+    /// quietly take it away by reaching for an absolute.
+    ///
+    /// **Not to the last bit, and the reason is not precision.** The same
+    /// walk with the scene moved ends up to a centimetre and a half along
+    /// from where it ends here. That is not float error growing with
+    /// distance: at a ten metre shift it is 0.0158 and at a thousand it is
+    /// 0.0146. It is a threshold. A step is climbed whole in one frame, per
+    /// `STEP` and `BLOCKED` above, so a hair of difference moves which
+    /// frame that happens on and the body is a fraction of one frame's
+    /// walk ahead or behind for the rest of the flight.
+    ///
+    /// So what is held is a flat bound rather than an exact answer: under
+    /// one frame's walk at any offset, which is what catches an absolute
+    /// creeping in, since that would grow with the shift instead.
+    ///
+    /// **Translation and not rotation.** Turning the scene is the other
+    /// half and cannot be tested here: rotating an `Aabb` gives a box that
+    /// is no longer axis aligned, and this file takes `Aabb`s. That is the
+    /// static world's type, which spec 0136 names as the change that has to
+    /// come first.
+    #[test]
+    fn walking_does_not_depend_on_where_the_scene_stands() {
+        let riser = 0.3;
+        let here = a_step(riser);
+        let from = vec3(-6.0, 0.0, 0.0);
+        let went = walked(&here, from, 3.0);
+        let a_frame = SPEED * DT;
+
+        for shift in [
+            vec3(10.0, 0.0, 0.0),
+            vec3(100.0, 0.0, 0.0),
+            vec3(1000.0, 0.0, 0.0),
+            vec3(0.0, 500.0, 0.0),
+            vec3(-317.0, -42.0, 918.0),
+        ] {
+            let there: Vec<Aabb> = here
+                .iter()
+                .map(|box_| Aabb::new(box_.min + shift, box_.max + shift))
+                .collect();
+
+            let also = walked(&there, from + shift, 3.0) - shift;
+
+            assert!(
+                (also.y - went.y).abs() < 1e-4,
+                "the same walk ends {:.4} up here and {:.4} up with the scene \
+                 moved by {:?}, so a height in here is an absolute",
+                went.y,
+                also.y,
+                shift
+            );
+            assert!(
+                also.distance(went) < a_frame,
+                "the same walk ends at {:?} here and {:?} with the scene moved \
+                 by {:?}, which is {:.4} apart against one frame's walk of \
+                 {:.4}",
+                went,
+                also,
+                shift,
+                also.distance(went),
+                a_frame
+            );
+        }
+    }
+
     /// Spec 0007: a stair is climbed at a stair's pace.
     ///
     /// The fault this is here for, stated as what it looked like rather than as
