@@ -13454,13 +13454,29 @@ impl Game for Arcade {
             // the water. Lifted by a fraction of its reach so that rather
             // more of it is in the air than under it, which is where the
             // photograph's are.
+            //
+            // **And each one is sized by how head on it is.** A lamp set
+            // in a wall points across the water, so the star over it is
+            // biggest from where it is pointing and shrinks as you walk
+            // round to its side. The three in Jake's reference are one
+            // fitting three times and differ only in that.
             if let (Some(ray), Some(picture)) = (self.pool_ray, self.ray_picture) {
-                for (at, _) in spa::pool_lights(self.room.reaches) {
+                let eye = self.looking_from();
+
+                for (at, side) in spa::pool_lights(self.room.reaches) {
+                    // the wall it is in faces across the pool, which is
+                    // the way `side` already names
+                    let share = spa::ray_faces(vec3(0.0, 0.0, -side), at, eye, spa::RAY_EDGE_ON);
+
                     scene.push_glowing_textured(
                         ray,
                         picture,
-                        &Transform::at(vec3(at.x, at.y + spa::RAY_UP * 0.25, at.z))
-                            .with_scale(vec3(spa::RAY_OUT, spa::RAY_UP, spa::RAY_OUT)),
+                        &Transform::at(vec3(at.x, at.y + spa::RAY_UP * share * 0.25, at.z))
+                            .with_scale(vec3(
+                                spa::RAY_OUT * share,
+                                spa::RAY_UP * share,
+                                spa::RAY_OUT * share,
+                            )),
                         aim::POOL_RAY,
                         aim::VOID,
                         spa::RAY_GLOW,
@@ -13486,11 +13502,28 @@ impl Game for Arcade {
                         aim::NO_SHINE,
                     );
 
+                    // the tub's lamps are in its x walls, so they face
+                    // the other way about, and they face up as well as
+                    // across: this is 0.30 of water in a tub 2.2 wide, so
+                    // the angle anybody sees one from is from above it.
+                    // Facing them flat across left both rays gone from
+                    // every view of the room that has the tub in it.
+                    let share = spa::ray_faces(
+                        vec3(-side, spa::TUB_LAMPS_TILT, 0.0).normalize(),
+                        at,
+                        self.looking_from(),
+                        spa::TUB_EDGE_ON,
+                    );
+
                     scene.push_glowing_textured(
                         ray,
                         picture,
-                        &Transform::at(vec3(at.x, at.y + spa::TUB_RAY_UP * 0.25, at.z))
-                            .with_scale(vec3(spa::TUB_RAY_OUT, spa::TUB_RAY_UP, spa::TUB_RAY_OUT)),
+                        &Transform::at(vec3(at.x, at.y + spa::TUB_RAY_UP * share * 0.25, at.z))
+                            .with_scale(vec3(
+                                spa::TUB_RAY_OUT * share,
+                                spa::TUB_RAY_UP * share,
+                                spa::TUB_RAY_OUT * share,
+                            )),
                         aim::POOL_RAY,
                         aim::VOID,
                         spa::RAY_GLOW,

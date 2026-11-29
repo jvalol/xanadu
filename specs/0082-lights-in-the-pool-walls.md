@@ -89,10 +89,22 @@ basin walls in 2026-11-15 and gave the room its own dimmed fill so the pool
 would read as the light in it. What it did not have was the dark, the
 colour, or the rays.
 
-**The room goes to three per cent of the building's fill**, from eighteen.
-The sconces stay as fittings and stop being room lighting: a fifth of the
-brightness over half the reach, which is what the photograph's deck lamps
-do. What lights the floor is the water.
+**The room goes to eleven per cent of the building's fill**, from eighteen,
+and the sconces reach 2.9 rather than 3.2. What lights the floor is the
+water.
+
+The first pass went to three, which is the photograph, and Jake looked at
+it: the darkness is pretty cool, i love it, but i'd also like to see more of
+a room and less of a cave. Shown four fills he picked the one where the
+ceiling fins, the dado and the sauna door all read and the pool is still the
+brightest thing by a long way. The reference is a photograph of a pool; this
+is a room somebody walks through.
+
+The sconces keep their brightness and lose reach. Taking `LAMP_LIT` down to
+0.20 broke
+`behind::tests::its_lamps_are_the_faintest_and_coolest_in_the_building`,
+since spec 0011 makes the space behind the wall the faintest light in this
+building on purpose, at 0.42, and that is what the room is for.
 
 **The water goes blue and gets its own name.** `aim::WATER` was the pool's
 and the fountain's both, which was two questions sharing one number because
@@ -113,6 +125,22 @@ One quad alone vanishes when you stand at the deep end, which is half the
 room. They needed the engine's spec 0105 widened to let a textured surface
 glow, since every face of a ray points away from the lamp inside it.
 
+**And a ray is sized by how head on it is.** Jake, reading the reference
+again: the rays decrease from right to left based on angle. They do, and it
+is the one thing in that photograph that is not a property of the fitting.
+Three lamps in one wall, one camera, and the stars shrink the further round
+from square each one is, because a lamp set in a wall throws across the
+water. Squared, since straight `dot` leaves a lamp forty five degrees off at
+seven tenths, which beside its neighbour at nine tenths is a difference
+nobody sees.
+
+Not to nought, though. There is still a lamp burning down there and the
+water over it is still lit, so a third of the flare survives being seen edge
+on. The tub keeps a good deal more than that: its water is 0.30 deep in a
+tub 2.2 across, so from standing height the eye is under twenty degrees
+above either of its lamps and the pool's floor would have both of its rays
+at their minimum from every view of the room there is.
+
 **The tub gets all of it.** It had no light of its own at all, and once the
 room went dark round it, the thing you climb into was a black box of black
 water six metres from a lit pool.
@@ -123,6 +151,7 @@ water six metres from a lit pool.
 - And every lens is under the water by the margin the surface moves. — `spa::tests::every_pool_light_is_under_the_water`
 - The tub's lights are under its water and inside its shell. — `spa::tests::every_tub_light_is_under_the_water_and_inside_the_shell`
 - The tub and the pool hold the same water, and it is blue. — `spa::tests::the_tub_and_the_pool_hold_the_same_water`
+- A ray is biggest from where its lamp points and shrinks as you walk round it. — `spa::tests::a_ray_shrinks_as_you_walk_round_its_lamp`
 - Nothing in the room moved but the water and the basin. — the same reference, which is the only picture that changed.
 
 ### Verified by hand

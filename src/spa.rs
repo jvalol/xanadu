@@ -812,7 +812,7 @@ fn timber(reaches: f32) -> Vec<(Aabb, Made)> {
 /// photograph's deck lamps are, rather than a dim thing washing a wall.
 pub const SCONCES: usize = 4;
 pub const LAMP_LIT: f32 = 0.45;
-pub const LAMP_RANGE: f32 = 1.5;
+pub const LAMP_RANGE: f32 = 2.9;
 
 /// And the sauna's own, which is the opposite: close, low and orange, so that
 /// stepping into it is stepping into a different warmth.
@@ -939,7 +939,7 @@ pub const TUB_RIPPLE: f32 = 0.30;
 /// **Its own, because the fill is one number for every windowless room.**
 /// A pool reads as the light in the room only when the room is darker than
 /// the pool, and the cellar and the gallery want the fill they have.
-pub const DIM: f32 = 0.03;
+pub const DIM: f32 = 0.11;
 
 /// The rays each pool light throws up through the surface.
 ///
@@ -1002,6 +1002,35 @@ pub const RAY_CORNER: f32 = 0.46;
 /// bloom a good deal wider than the spikes are thick.
 pub const RAY_HALO: f32 = 0.12;
 pub const RAY_HALO_WIDE: f32 = 0.20;
+
+/// How much of a ray survives being seen from the side.
+///
+/// **Jake, 2026-11-28, off the reference again: the rays decrease from
+/// right to left based on angle.** They do, and it is the one thing in
+/// that photograph that is not a property of the lamp. A lamp in a wall
+/// throws its light across the pool, so the star is at its biggest when
+/// you are standing where it is pointing and shrinks as you move round to
+/// its side. The three in the photograph are one fitting repeated: what
+/// differs between them is where the camera is.
+///
+/// Nought would be a flare that disappears entirely edge on, which is
+/// wrong: there is still a lamp burning down there and the water over it
+/// is still lit. This is what is left at ninety degrees.
+pub const RAY_EDGE_ON: f32 = 0.30;
+
+/// What a ray is scaled by, given which way its lamp faces and where the
+/// eye is.
+///
+/// **Squared, because a gentle falloff reads as no falloff.** Straight
+/// `dot` leaves a lamp forty five degrees off at seven tenths, which
+/// against the one beside it at nine tenths is a difference nobody sees.
+/// The photograph's leftmost star is a third of its rightmost.
+pub fn ray_faces(facing: Vec3, at: Vec3, eye: Vec3, edge_on: f32) -> f32 {
+    let toward = (eye - at).normalize_or_zero();
+    let head_on = facing.dot(toward).max(0.0);
+
+    edge_on + (1.0 - edge_on) * head_on * head_on
+}
 
 /// A cross of two quads, each two sided, with the star's picture on it.
 ///
@@ -1136,6 +1165,24 @@ pub const TUB_RANGE: f32 = 1.3;
 /// **Smaller, in the same proportion the tubs are.** A star of the pool's
 /// size over a tub 2.2 across stands taller than the thing it is lit by,
 /// which reads as a flare dropped on it rather than a lamp under it.
+/// How far the tub's lamps are tilted up out of their own wall.
+///
+/// **Because a tub is looked down into.** The pool is 1.08 deep over eight
+/// metres and you meet its lamps across the water. This holds 0.30 over
+/// 2.2, so every view of it is from above, and lamps facing flat across
+/// put both rays at `RAY_EDGE_ON` from anywhere in the room.
+pub const TUB_LAMPS_TILT: f32 = 2.5;
+
+/// And how much of a tub ray survives, which is a good deal more.
+///
+/// **Because you never meet a tub lamp head on.** The water is 0.30 deep
+/// in a tub 2.2 across, so from standing height anywhere in this room the
+/// eye is under twenty degrees above it. At the pool's 0.30 floor both of
+/// the tub's rays sat at their minimum from every view of the room there
+/// is, which is a falloff that only ever subtracts. The pool's lamps face
+/// across two and a half metres of water and are met properly.
+pub const TUB_EDGE_ON: f32 = 0.72;
+
 pub const TUB_RAY_UP: f32 = 0.46;
 pub const TUB_RAY_OUT: f32 = 0.50;
 
@@ -2265,6 +2312,80 @@ mod tests {
             tub.z > tub.y && tub.y > tub.x,
             "the tub's water is {:?}, which is not blue",
             tub
+        );
+    }
+
+    /// Spec 0082: a ray is biggest from where its lamp is pointing.
+    ///
+    /// **Jake read this off the reference: they decrease right to left
+    /// based on angle.** Three lamps in one wall, one camera, and the
+    /// stars get smaller the further round from head on each one is. That
+    /// is the whole of what this holds, measured the way the picture is
+    /// taken rather than by asserting the formula back at itself.
+    #[test]
+    fn a_ray_shrinks_as_you_walk_round_its_lamp() {
+        let (middle, _, _) = pool(REACHES);
+        let lights: Vec<(Vec3, f32)> = pool_lights(REACHES)
+            .into_iter()
+            .filter(|(_, side)| *side < 0.0)
+            .collect();
+
+        assert_eq!(
+            lights.len(),
+            POOL_LIGHTS,
+            "a wall of {} lamps",
+            lights.len()
+        );
+
+        // standing off the far corner, the way the photograph is taken
+        let eye = vec3(middle.x + 3.6, middle.y + 1.5, middle.z + 4.2);
+        let facing = vec3(0.0, 0.0, 1.0);
+
+        let shares: Vec<f32> = lights
+            .iter()
+            .map(|(at, _)| ray_faces(facing, *at, eye, RAY_EDGE_ON))
+            .collect();
+
+        // the lamps come out in order along the wall, so the shares
+        // should climb toward the one the eye is nearest to square with
+        assert!(
+            shares.windows(2).all(|two| two[0] < two[1]),
+            "from one corner the three lamps give {:?}, which is not a slope",
+            shares
+        );
+        assert!(
+            shares[POOL_LIGHTS - 1] - shares[0] > 0.12,
+            "the slope across the wall is only {:.3}, which nobody sees",
+            shares[POOL_LIGHTS - 1] - shares[0]
+        );
+
+        // and the floor holds: a lamp facing straight away is not gone
+        let behind = ray_faces(
+            facing,
+            vec3(0.0, 0.0, 0.0),
+            vec3(0.0, 0.0, -5.0),
+            RAY_EDGE_ON,
+        );
+
+        assert!(
+            (behind - RAY_EDGE_ON).abs() < 1e-5,
+            "a lamp facing away gives {:.3} rather than the floor {:.3}",
+            behind,
+            RAY_EDGE_ON
+        );
+
+        // head on is the whole of it
+        let square = ray_faces(
+            facing,
+            vec3(0.0, 0.0, 0.0),
+            vec3(0.0, 0.0, 5.0),
+            RAY_EDGE_ON,
+        );
+
+        assert!(
+            (square - 1.0).abs() < 1e-5,
+            "a lamp pointing at the eye gives {:.3} rather than all of it",
+            square
         );
     }
 
