@@ -266,6 +266,27 @@ at its flat position while the bridge moved out from under it, which is
 exactly what a thing left behind looks like and is why the flyover is the
 check: it told the truth, and the name put on it did not.
 
+**The pond lies in the ground, 2026-11-29.** The one that is neither a
+scatter nor a plinth. Water follows the ground it is in, so thirty metres of
+pond genuinely dips about a metre and a half across once the world is round,
+and its bank, its bed and its surface all follow. Making it ride rigidly
+would have been a saucer of water held level above a hollow.
+
+Its islands and its rim stones are a scatter, each on its own ground. Its
+ducks ride, each from where it floats: a duck's neck has to stay on its
+body and its bill on its head, so its four parts are carried together
+rather than each being put on the ground it is over.
+
+The engine's heightfield is a flat grid by construction and knows nothing of
+a round world, so `pond::water_mesh` is where what it hands back stops being
+flat. The water stands where the physics put it, which is a height above
+the pond's own bed, and carrying that is a separate question about where the
+bed is: the two compose.
+
+**And the square list is just the building now.** The `mut` came off
+`standing_on`'s upright list the day the pond moved, which is the
+conversion saying it is done: nothing outdoors is added to it any more.
+
 **What the flag does not excuse.** A site is moved onto `placed` when it is
 moved, and the day the flag flips is the day every site has to be right.
 Anything still placing itself flat will hang in the air exactly as the

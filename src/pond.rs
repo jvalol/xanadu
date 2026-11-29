@@ -295,7 +295,26 @@ pub fn water_mesh(reaches: f32, water: &blitzkit::water::Water) -> blitzkit::mes
         }
     }
 
-    blitzkit::mesh::MeshData::new(whole.vertices, indices)
+    // and carried onto the ground, per spec 0136. The engine's heightfield
+    // is a flat grid by construction and knows nothing of a round world,
+    // so what it hands back is the surface in the building's own
+    // coordinates and this is where it stops being flat.
+    //
+    // **Asked of the surface and not of the field under it.** The water
+    // stands where the physics put it, which is a height above the pond's
+    // own bed; carrying it is a question about where that bed is on the
+    // ground, and the two compose.
+    let mut out = blitzkit::mesh::MeshData::new(whole.vertices, indices);
+
+    for vertex in &mut out.vertices {
+        let put = crate::world::placed(Vec3::from(vertex.position));
+        let normal = crate::world::stands_at(put) * Vec3::from(vertex.normal);
+
+        vertex.position = put.to_array();
+        vertex.normal = normal.to_array();
+    }
+
+    out
 }
 
 /// The bank: a ring of ground running from the silt at the bottom, up
@@ -350,8 +369,15 @@ fn ringed(
                 [on * 24.0, step as f32]
             };
 
+            // carried onto the ground, per spec 0136. A pond is not a
+            // plinth: water lies along the ground it is in, so thirty
+            // metres of it genuinely dips a metre and a half across once
+            // the world is round, and its bank follows.
+            let put = crate::world::placed(at);
+            let normal = crate::world::stands_at(put) * normal;
+
             vertices.push(Vertex::new(
-                [at.x, at.y, at.z],
+                [put.x, put.y, put.z],
                 [normal.x, normal.y, normal.z],
                 uv,
             ));
@@ -381,9 +407,10 @@ pub fn bed_mesh(reaches: f32) -> blitzkit::mesh::MeshData {
     use blitzkit::mesh::Vertex;
 
     let middle = at(reaches);
+    let sunk = crate::world::placed(vec3(middle.x, BED, middle.z));
     let mut vertices = vec![Vertex::new(
-        [middle.x, BED, middle.z],
-        [0.0, 1.0, 0.0],
+        [sunk.x, sunk.y, sunk.z],
+        crate::world::up_at(sunk).to_array(),
         [0.5, 0.5],
     )];
     let mut indices = Vec::with_capacity(ROUND * 3);
@@ -395,13 +422,15 @@ pub fn bed_mesh(reaches: f32) -> blitzkit::mesh::MeshData {
         // than meet at a line
         let out = rim_out(on) - BANK_IN + 0.2;
 
+        let put = crate::world::placed(vec3(
+            middle.x + turn.cos() * out,
+            BED,
+            middle.z + turn.sin() * out,
+        ));
+
         vertices.push(Vertex::new(
-            [
-                middle.x + turn.cos() * out,
-                BED,
-                middle.z + turn.sin() * out,
-            ],
-            [0.0, 1.0, 0.0],
+            [put.x, put.y, put.z],
+            crate::world::up_at(put).to_array(),
             [turn.cos() * 0.5 + 0.5, turn.sin() * 0.5 + 0.5],
         ));
         indices.extend_from_slice(&[0, 1 + n as u32, 1 + ((n + 1) % ROUND) as u32]);
@@ -428,7 +457,33 @@ pub const TREADS: usize = 6;
 /// than a step and so has to be built as a run of them: each band's top is
 /// where the section says the ground is, and no two in a row are further
 /// apart than `walk::STEP`.
+/// What stops you, laid on the ground. Spec 0136.
+///
+/// **Box by box and not rigidly.** A pond is a dip in the ground rather
+/// than a thing standing level on it, so its kerb follows the ground round
+/// it the way the field's own trunks do.
+pub fn solid_turned(reaches: f32) -> Vec<blitzkit::collision::Obb> {
+    solid_flat(reaches)
+        .iter()
+        .map(|box_| {
+            let at = crate::world::placed(box_.center());
+
+            blitzkit::collision::Obb::new(at, crate::world::stands_at(at), box_.size() * 0.5)
+        })
+        .collect()
+}
+
+/// **Read by tests and no longer by the game**, which takes
+/// `solid_turned` above.
+#[cfg(test)]
 pub fn solid(reaches: f32) -> Vec<Aabb> {
+    solid_turned(reaches)
+        .iter()
+        .map(|box_| box_.bounds())
+        .collect()
+}
+
+fn solid_flat(reaches: f32) -> Vec<Aabb> {
     let points = rim(reaches);
     let mut out = Vec::with_capacity(ROUND * (TREADS + 1));
 

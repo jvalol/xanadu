@@ -4034,11 +4034,18 @@ impl Arcade {
         for ((middle, size), mesh) in pond::islands(reaches).into_iter().zip(&self.isles) {
             scene.push_material(
                 *mesh,
-                &Transform::at(vec3(middle.x, 0.0, middle.z)).with_scale(vec3(
-                    size.x,
-                    pond::isle_up(),
-                    size.y,
-                )),
+                // each on its own bit of ground, per spec 0136: an
+                // island is a lump in the water, not a thing that has to
+                // stay level with the island beside it
+                &{
+                    let (laid, leans) = world::stood(vec3(middle.x, 0.0, middle.z), 0.0);
+
+                    Transform::at(laid).with_rotation(leans).with_scale(vec3(
+                        size.x,
+                        pond::isle_up(),
+                        size.y,
+                    ))
+                },
                 aim::FIELD_ISLE,
                 aim::VOID,
             );
@@ -4061,9 +4068,13 @@ impl Arcade {
             // is made of is the little that is not
             scene.push_material(
                 *cut,
-                &Transform::at(set.at)
-                    .with_rotation(glam::Quat::from_rotation_y(set.turn))
-                    .with_scale(set.size),
+                &{
+                    let (laid, leans) = world::stood(set.at, set.turn);
+
+                    Transform::at(laid)
+                        .with_rotation(leans)
+                        .with_scale(set.size)
+                },
                 aim::FIELD_SET,
                 aim::DULL,
             );
@@ -4083,7 +4094,13 @@ impl Arcade {
         // front of what it is over. The garden's koi are the same note.
         if let (Some(body), Some(head), Some(cube)) = (self.duck, self.ball_mesh, self.cube) {
             for duck in pond::ducks(reaches, self.since, &self.pond_in_the_field) {
-                let turned = glam::Quat::from_rotation_y(duck.heading);
+                // **A duck rides as one thing.** Spec 0136. Its neck
+                // has to stay on its body and its bill on its head, so
+                // the four parts are carried from where it floats rather
+                // than each being put on the ground it is over.
+                let (afloat, leans) = world::stood(duck.at, 0.0);
+                let rides = |at: Vec3| afloat + leans * (at - duck.at);
+                let turned = leans * glam::Quat::from_rotation_y(duck.heading);
                 let ahead = vec3(duck.heading.sin(), 0.0, duck.heading.cos());
                 let size = duck.size;
                 let (coat, bill_of) = if duck.drake {
@@ -4094,7 +4111,7 @@ impl Arcade {
 
                 scene.push_material(
                     body,
-                    &Transform::at(duck.at)
+                    &Transform::at(rides(duck.at))
                         .with_rotation(turned)
                         .with_scale(Vec3::splat(size)),
                     coat,
@@ -4108,7 +4125,7 @@ impl Arcade {
 
                 scene.push_material(
                     cube,
-                    &Transform::at(neck + Vec3::Y * pond::NECK_UP * 0.5 * size)
+                    &Transform::at(rides(neck + Vec3::Y * pond::NECK_UP * 0.5 * size))
                         .with_rotation(turned)
                         .with_scale(vec3(pond::NECK_THICK, pond::NECK_UP, pond::NECK_THICK) * size),
                     dark,
@@ -4119,7 +4136,7 @@ impl Arcade {
 
                 scene.push_material(
                     head,
-                    &Transform::at(on).with_scale(Vec3::splat(pond::HEAD_WIDE * size)),
+                    &Transform::at(rides(on)).with_scale(Vec3::splat(pond::HEAD_WIDE * size)),
                     dark,
                     aim::DULL,
                 );
@@ -4128,10 +4145,10 @@ impl Arcade {
                 // says duck at the far side of a pond
                 scene.push_material(
                     cube,
-                    &Transform::at(
+                    &Transform::at(rides(
                         on + ahead * (pond::HEAD_WIDE * 0.5 + pond::BILL_LONG * 0.42) * size
                             - Vec3::Y * pond::HEAD_WIDE * 0.16 * size,
-                    )
+                    ))
                     .with_rotation(turned)
                     .with_scale(vec3(0.046, 0.021, pond::BILL_LONG) * size),
                     bill_of,
@@ -6161,18 +6178,20 @@ impl Arcade {
             return walk::upright(&elysium::solid(self.room.reaches, self.at));
         }
 
-        let mut out = self.room.solid();
-
-        // **The field's own boxes come over turned and the rest square.**
-        // Spec 0136. A trunk out at this field's reach leans about twenty
-        // nine degrees once the ground is round, and the upright box that
-        // holds a leaning trunk is four times too wide to walk past.
-        // Everything in the building stands on the tangent patch under it
-        // and is square, which is what `walk::upright` says of a list.
+        // **The building is square and everything outdoors is turned.**
+        // Spec 0136. The building stands on the tangent patch under it, so
+        // its boxes are upright and always will be; everything out in the
+        // field either leans with the ground under it or rides as a
+        // cluster carried onto it.
+        //
+        // The `mut` came off this list the day the pond moved, which is
+        // the whole conversion saying it is done: nothing outdoors is
+        // added to it any more.
         //
         // `afoot` is asked of the square list because that is the
         // question it answers: whether anything of this building is over
         // your head or under your feet, which no turn changes.
+        let out = self.room.solid();
         let mut turned = Vec::new();
 
         if field::afoot(&out, self.at) {
@@ -6194,7 +6213,7 @@ impl Arcade {
         turned.extend(village::solid_turned(self.room.reaches));
         // and spec 0129's pond, whose kerb is the whole of what stops you
         // walking out onto the water
-        out.extend(pond::solid(self.room.reaches));
+        turned.extend(pond::solid_turned(self.room.reaches));
 
         let mut all = walk::upright(&out);
 
