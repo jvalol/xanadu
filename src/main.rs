@@ -20764,13 +20764,27 @@ mod tests {
         let mut game = Arcade::new();
         let reaches = game.room.reaches;
         let (near, far) = elysium::shores(reaches);
-        let theirs = vec![("the near shore", near), ("the garden's shore", far)];
-        let ours: Vec<(&str, Aabb)> = village::solid(reaches)
+        // and spec 0133's place is a box on its own layer, which stands
+        // square whatever this world does
+        let theirs = vec![
+            ("the near shore", blitzkit::collision::Obb::from_aabb(&near)),
+            (
+                "the garden's shore",
+                blitzkit::collision::Obb::from_aabb(&far),
+            ),
+        ];
+        // **Taken from the turned accounts, which is what the walk's own
+        // list is made of.** Spec 0136: the village rides the ground and
+        // the pond's bank follows it, so each of those modules keeps one
+        // account of its boxes and `solid` is a flat reading of it. Naming
+        // a box by the flat reading and looking for it in the turned list
+        // is looking for a box that is not there.
+        let ours: Vec<(&str, blitzkit::collision::Obb)> = village::solid_turned(reaches)
             .into_iter()
             .take(3)
             .map(|box_| ("the village", box_))
             .chain(
-                pond::solid(reaches)
+                pond::solid_turned(reaches)
                     .into_iter()
                     .take(2)
                     .map(|box_| ("the pond", box_)),
@@ -20787,11 +20801,9 @@ mod tests {
         // do not add back to its own corners in the last bits, and this
         // test asks for equality.
         let here = game.standing_on();
-        let named = |box_: &Aabb| blitzkit::collision::Obb::from_aabb(box_);
-
         for (which, box_) in &ours {
             assert!(
-                here.contains(&named(box_)),
+                here.contains(box_),
                 "{} is not in the arcade's own list, so this proves nothing",
                 which
             );
@@ -20799,7 +20811,7 @@ mod tests {
 
         for (which, box_) in &theirs {
             assert!(
-                !here.contains(&named(box_)),
+                !here.contains(box_),
                 "{} stops you in the arcade, on a layer it is not on",
                 which
             );
@@ -20811,7 +20823,7 @@ mod tests {
 
         for (which, box_) in &theirs {
             assert!(
-                there.contains(&named(box_)),
+                there.contains(box_),
                 "{} is not in its own layer's list, so this proves nothing",
                 which
             );
@@ -20819,7 +20831,7 @@ mod tests {
 
         for (which, box_) in &ours {
             assert!(
-                !there.contains(&named(box_)),
+                !there.contains(box_),
                 "{} stops you in spec 0133's place, on a layer it is not on",
                 which
             );

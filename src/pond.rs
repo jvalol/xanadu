@@ -473,16 +473,6 @@ pub fn solid_turned(reaches: f32) -> Vec<blitzkit::collision::Obb> {
         .collect()
 }
 
-/// **Read by tests and no longer by the game**, which takes
-/// `solid_turned` above.
-#[cfg(test)]
-pub fn solid(reaches: f32) -> Vec<Aabb> {
-    solid_turned(reaches)
-        .iter()
-        .map(|box_| box_.bounds())
-        .collect()
-}
-
 fn solid_flat(reaches: f32) -> Vec<Aabb> {
     let points = rim(reaches);
     let mut out = Vec::with_capacity(ROUND * (TREADS + 1));
@@ -1270,29 +1260,45 @@ mod tests {
     /// The field's own ground as well as the pond's, because a walk that
     /// only knows the bank falls through the grass it starts on.
     fn walked(from: Vec3, to: Vec3, seconds: f32) -> Vec3 {
-        let solid: Vec<Aabb> = solid(REACHES)
-            .into_iter()
-            .chain(crate::field::solid(REACHES, from))
-            .collect();
+        let bank = solid_turned(REACHES);
         let step = 1.0 / 60.0;
-        let mut at = from;
+        let mut at = crate::world::placed(from);
         let mut falling = 0.0;
 
         for _ in 0..(seconds / step) as u32 {
-            let way = vec3(to.x - at.x, 0.0, to.z - at.z);
+            // **Said flat at both ends and walked on the ground.** Spec
+            // 0136: the pond is a dip in the field rather than a thing
+            // standing level on it, so out where it lies a body stands
+            // where `world::placed` says and the bank leans with the
+            // ground. Every caller here asks about the pond in the terms
+            // its section is written in.
+            let here = crate::world::flattened(at);
+            let solid: Vec<blitzkit::collision::Obb> = bank
+                .iter()
+                .copied()
+                .chain(crate::field::solid_turned(REACHES, at))
+                .collect();
+            let way = vec3(to.x - here.x, 0.0, to.z - here.z);
             let wish = if way.length_squared() > 1e-4 {
                 way.normalize() * crate::SPEED
             } else {
                 Vec3::ZERO
             };
 
-            let (next, fell) =
-                crate::walk::walk(at, wish, falling, crate::RADIUS, step, &solid, true);
+            let (next, fell) = crate::world::walked(
+                at,
+                crate::world::stands_at(at) * wish,
+                falling,
+                step,
+                &solid,
+                true,
+            );
+
             at = next;
             falling = fell;
         }
 
-        at
+        crate::world::flattened(at)
     }
 
     /// How far out the pond ever reaches, which is what a sweep round it is
@@ -1394,7 +1400,10 @@ mod tests {
     #[test]
     fn nothing_gets_over_the_lip() {
         let middle = at(REACHES);
-        let ring = solid(REACHES);
+        // **The flat account, since this is the pond's own section.**
+        // Spec 0136 lays the bank on the ground, so `solid_turned` is
+        // where each box ends up and `solid_flat` is what it is.
+        let ring = solid_flat(REACHES);
         let stops: Vec<&Aabb> = ring
             .iter()
             .filter(|box_| box_.max.y > RIM_UP + crate::walk::STEP)
@@ -1444,7 +1453,9 @@ mod tests {
     /// third of a metre over it, and that is what this measures.
     #[test]
     fn the_verge_is_what_you_walk_on() {
-        let solid = solid(REACHES);
+        // the flat account: this measures the verge's section against the
+        // ground the section draws. See `nothing_gets_over_the_lip`.
+        let solid = solid_flat(REACHES);
         let mut worst = 0.0f32;
 
         for n in 0..ROUND {
@@ -1542,13 +1553,17 @@ mod tests {
         );
 
         for n in &mesh.indices {
-            let spot = mesh.vertices[*n as usize].position;
+            // **Read back flat, since the shore is written flat.** Spec
+            // 0136 draws the water through `world::placed`, so a corner of
+            // it out at the pond's own distance stands where the ground
+            // does rather than where the outline says.
+            let spot = crate::world::flattened(Vec3::from(mesh.vertices[*n as usize].position));
 
             assert!(
-                inside(REACHES, vec3(spot[0], 0.0, spot[2]), shore()),
+                inside(REACHES, vec3(spot.x, 0.0, spot.z), shore()),
                 "a corner of the water stands at {} {}, outside the shore",
-                spot[0],
-                spot[2]
+                spot.x,
+                spot.z
             );
         }
     }
