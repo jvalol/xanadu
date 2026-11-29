@@ -523,7 +523,7 @@ fn starting_hour() -> Option<f32> {
 
 /// Where to stand this run, and when, instead of at the door in the
 /// afternoon. `--pose x,y,z,eye,yaw,pitch,since`, which is the line the plate
-/// prints under M with commas for the gaps, or with the gaps left as they
+/// prints under N with commas for the gaps, or with the gaps left as they
 /// are.
 ///
 /// It sets the clock as well, so it outranks `--at`. That one stays for when
@@ -12254,7 +12254,7 @@ impl Game for Arcade {
         }
 
         // and where you are standing, under the help and on the same plate,
-        // for the seconds after M. Spec 0045.
+        // for the seconds after N. Spec 0045.
         if self.showing_place {
             lines.push((self.where_you_are(), 0.0));
         }
@@ -16003,16 +16003,22 @@ impl Game for Arcade {
             KeyboardKey::P if held && !input.repeat => {
                 self.wants_planes = true;
             }
-            // and the map in the corner, per spec 0132. Next to M, which
-            // is the same question answered as six numbers.
-            KeyboardKey::N if held && !input.repeat => {
+            // and the map in the corner, per spec 0132.
+            //
+            // **M, because M is what a hand reaches for.** This was N for
+            // the week the map existed, picked for sitting next to the key
+            // that answers the same question as six numbers. Jake, standing
+            // in the field on 2026-11-29: *i'm pressing m but the minimap
+            // doesn't show up.* The mnemonic beats the adjacency, and the
+            // six numbers took N.
+            KeyboardKey::M if held && !input.repeat => {
                 self.showing_map = !self.showing_map;
             }
             // and where you are standing, for a picture somebody else has to
             // find. Spec 0045. On the screen, because the point of it is that
             // a screenshot carries its own pose, and in the log as well
             // because a log can be grepped.
-            KeyboardKey::M if held && !input.repeat => {
+            KeyboardKey::N if held && !input.repeat => {
                 self.showing_place = !self.showing_place;
 
                 // and said every time it is asked for, not only when it comes
@@ -16048,7 +16054,7 @@ impl Game for Arcade {
             // **G, because F is the frame cost.** The letter nearest the
             // word was taken by spec 0056's counter, and the rest of this
             // family is already arbitrary: O outlines the colliders, L
-            // swings the solar system out, M says where you are. One more
+            // swings the solar system out, M shows the map. One more
             // undocumented inspection key is the convention here rather
             // than an exception to it.
             //
@@ -22984,14 +22990,14 @@ mod tests {
         assert!(one.wants_planes, "P did not ask for a check");
     }
 
-    /// Spec 0045: M says where you are standing, and says it again when you
+    /// Spec 0045: N says where you are standing, and says it again when you
     /// have moved.
     ///
     /// The control is the second half. A line with the right shape in it
     /// and the wrong numbers would pass the first half for ever, and the
     /// whole point of this key is the numbers.
     #[test]
-    fn m_says_where_you_are() {
+    fn n_says_where_you_are() {
         let mut one = Arcade::new();
 
         one.at = vec3(-7.70, 1.31, -1.25);
@@ -23017,7 +23023,7 @@ mod tests {
         assert_ne!(said, moved, "it says the same thing wherever you stand");
     }
 
-    /// Spec 0045: M puts the line on the screen and leaves it there, and M
+    /// Spec 0045: N puts the line on the screen and leaves it there, and N
     /// again takes it off.
     ///
     /// **It ran out on its own until 2026-11-12**, on the argument that a
@@ -23029,15 +23035,15 @@ mod tests {
     /// The control is the last pair. A toggle that only turns on is a key
     /// that writes a line and then lies about it.
     #[test]
-    fn m_shows_where_you_are_until_it_is_asked_again() {
+    fn n_shows_where_you_are_until_it_is_asked_again() {
         let mut one = Arcade::new();
         let (mut geometry, mut text) = (Geometry::new(), TextRenderer::new());
         let sound = SoundSystem::new();
 
         assert!(!one.showing_place, "it opened with the readout up");
 
-        press(&mut one, KeyboardKey::M);
-        assert!(one.showing_place, "M showed nothing");
+        press(&mut one, KeyboardKey::N);
+        assert!(one.showing_place, "N showed nothing");
 
         // and it is still there a long time later, which is the whole of
         // what changed
@@ -23047,10 +23053,10 @@ mod tests {
 
         assert!(one.showing_place, "it went out on its own");
 
-        press(&mut one, KeyboardKey::M);
+        press(&mut one, KeyboardKey::N);
         assert!(!one.showing_place, "asking again left it up");
 
-        press(&mut one, KeyboardKey::M);
+        press(&mut one, KeyboardKey::N);
         assert!(one.showing_place, "it only ever goes off");
     }
 
@@ -23141,7 +23147,7 @@ mod tests {
     /// A key that teleports you is not a thing this building does, per spec
     /// 0041, and this one only reads.
     #[test]
-    fn m_moves_nothing() {
+    fn n_moves_nothing() {
         let mut one = Arcade::new();
 
         one.at = vec3(1.0, 0.0, 2.0);
@@ -23150,7 +23156,7 @@ mod tests {
 
         let was = (one.at, one.yaw, one.pitch, one.walking, one.wants_planes);
 
-        press(&mut one, KeyboardKey::M);
+        press(&mut one, KeyboardKey::N);
 
         assert_eq!(
             (one.at, one.yaw, one.pitch, one.walking, one.wants_planes),
@@ -23754,8 +23760,8 @@ mod tests {
             KeyboardKey::Return,
             KeyboardKey::Up,
             KeyboardKey::O,
-            // and the list of spec 0018, which is the newest key in here
-            KeyboardKey::Tab,
+            // and the map, which is the newest key in here
+            KeyboardKey::M,
         ] {
             let mut one = Arcade::new();
             press(&mut one, key);

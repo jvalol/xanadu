@@ -9,7 +9,7 @@ hour, on the third.
 
 A map in the corner of the screen, showing the storey you are on, centred on
 where you stand, with a mark that says which way you are looking. On by
-default, because a HUD that is not there is not one, and on N when you want
+default, because a HUD that is not there is not one, and on M when you want
 it gone.
 
 ## Why, and what it is not
@@ -175,3 +175,16 @@ spec 0134 gives for a layer with no map of its own.
   should not be leaned on. The station marker is drawn over the panel rather
   than cut from the floor, so pointing at the sun in there gives away no more
   than the stone in the field already does.
+
+## 2026-11-29: it moved to M
+
+N was picked for sitting beside spec 0045's key, which answers the same
+question as six numbers. Jake, out in the field: *i'm pressing m but the
+minimap doesn't show up.* M is the letter a hand reaches for, so the two
+swapped and the readout took N.
+
+Worth saying with it: nothing would have shown there either way. The map is
+the building's storey plan and nobody outdoors is on a storey, so out in the
+field there is no map to show, which is this spec's own answer and not a
+fault. What that did expose is that the list of keys was offering a key with
+nothing behind it, which spec 0116 now holds.

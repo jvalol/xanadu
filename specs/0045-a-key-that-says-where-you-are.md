@@ -5,7 +5,7 @@
 
 ## Goal
 
-M prints where you are standing, which way you are looking and what the sight
+N prints where you are standing, which way you are looking and what the sight
 is on, so a screenshot of something wrong arrives with the camera that took
 it.
 
@@ -37,8 +37,8 @@ standing in the imaginarium.
 
 ## Behavior
 
-M, pressed, puts one line on the screen under the help, on the same plate,
-and leaves it there. M again takes it off. Either way it writes the line to
+N, pressed, puts one line on the screen under the help, on the same plate,
+and leaves it there. N again takes it off. Either way it writes the line to
 the error stream, because a press that turned the readout off is still a
 press that was made somewhere and a log is what gets grepped afterwards.
 Held, it does nothing more: the repeats of a held key ask for nothing, as
@@ -114,18 +114,18 @@ again.
 
 - The line carries where you are standing, how high your eye is, which way
   you are looking and what the clock says, and says something different when
-  you have moved. — `tests::m_says_where_you_are`
+  you have moved. — `tests::n_says_where_you_are`
 - The line the plate prints is the line `POSE` takes, all the way round. — `tests::the_plate_says_what_pose_takes`
 - And a line that is not a pose is not read as one. — `tests::a_line_that_is_not_a_pose_is_not_read_as_one`
 - It goes on the screen on the press, stays there, and comes off when it is
-  asked again. — `tests::m_shows_where_you_are_until_it_is_asked_again`
-- And asking moves nothing. — `tests::m_moves_nothing`
+  asked again. — `tests::n_shows_where_you_are_until_it_is_asked_again`
+- And asking moves nothing. — `tests::n_moves_nothing`
 - The repeats of a held key ask for nothing. — `tests::the_repeats_of_a_held_p_ask_for_nothing`
 
 ### Verified by hand
 
-- Run the arcade, stand somewhere, press M, and read the line under the
-  help. Walk, and watch it keep up. Press M again and watch it go.
+- Run the arcade, stand somewhere, press N, and read the line under the
+  help. Walk, and watch it keep up. Press N again and watch it go.
 
 ## Out of scope
 
@@ -139,3 +139,11 @@ way".
 **Every other readout.** This one is a place and a clock. What is solid,
 what the sight is on and what a frame costs are spec 0013's business and
 have their own keys.
+
+## 2026-11-29: it moved to N
+
+It was M until the map in the corner existed, and the map took N for sitting
+next to the key that answers the same question as six numbers. Jake, standing
+out in the field: *i'm pressing m but the minimap doesn't show up.* M is what
+a hand reaches for when it wants a map, and adjacency is not an argument
+against a mnemonic, so the two swapped. Spec 0132 carries the same note.

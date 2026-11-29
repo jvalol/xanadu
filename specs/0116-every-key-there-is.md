@@ -58,7 +58,8 @@ happened to contain only named keys.
   plate is measured off what is in `lines`.
 - Two groups. **Getting about** is what the building is played with.
   **Looking at the building itself** is the five keys each added for one
-  afternoon's hunt and then kept: O, F, P, M and G.
+  afternoon's hunt and then kept: O, F, P, N and G, with M, the map, beside
+  them since spec 0132.
 - A row is a label, the keys it actually is, and what it does. The label is
   the reading form, so WASD is one row and not four.
 - G is in the second group rather than the first. Its own comment already
@@ -66,7 +67,7 @@ happened to contain only named keys.
   rather than a way of being in one.
 - **A row is offered where it is worth something and nowhere else**, so the
   list changes as you walk. L is there when the solar system is in the room
-  with you and N when the map in the corner has anything on it; the rest are
+  with you and M when the map in the corner has anything on it; the rest are
   everywhere. Jake, out in the field pressing keys the list had offered him:
   *them changing as i walk is what i would expect.*
 - **Where you stand, and not what the sight is on.** Return and R are

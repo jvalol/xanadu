@@ -195,16 +195,16 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "M",
         keys: &[K::M],
-        does: "say where you are standing, on the screen and in the log",
+        does: "show or hide the map in the corner",
         group: Looking,
-        needs: Needs::Nothing,
+        needs: Needs::TheMap,
     },
     Bound {
         shown: "N",
         keys: &[K::N],
-        does: "show or hide the map in the corner",
+        does: "say where you are standing, on the screen and in the log",
         group: Looking,
-        needs: Needs::TheMap,
+        needs: Needs::Nothing,
     },
     Bound {
         shown: "G",
@@ -493,7 +493,7 @@ mod tests {
             "O",
             "F",
             "P",
-            "M",
+            "N",
             "G",
         ];
 
