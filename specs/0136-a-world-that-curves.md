@@ -330,9 +330,25 @@ seconds of walking. What a test can hold while the flag is false is the
 other half of the claim, that the patch is the same ground the slab
 was. — `field::tests::the_patch_you_stand_on_is_the_ground_you_stood_on`
 
-**The sky and the horizon.** Every walkable radius puts the horizon well
-inside the 420 metres the field draws, so the blue hills and the dome's
-corner sit below the curve. What replaces them is open.
+**The far range goes, 2026-11-29.** `field::horizon` is a ring of hills and
+towers stood round the eye at about a hundred and forty seven metres. It is
+a device for a plane that goes on for ever: the plane has to end somewhere
+and a ring of hills is what hides the edge. A world two kilometres round
+has no such edge and no such distance. The horizon on foot is thirty one
+metres and that ring stands at twenty six degrees of the planet, so those
+hills would loom over the curve from a quarter of the way round it.
+
+So when the world is round the field draws no far range, and the curve is
+the horizon, which is what a small planet looks like.
+
+**The sky dome is left alone.** It is drawn round the eye, which is where a
+sky is wherever you stand, and a sphere does not change that.
+
+**Undecided, and Jake's: what the distance holds instead.** Dropping the
+ring is right rather than finished. A world this size could have real
+mountains at fixed places on it, seen over the curve as you approach and
+sinking behind it as you leave, which is a different and better thing than
+a ring that follows you. That is a piece of work, not a constant.
 
 **And the pictures.** Nine references moved the first time the ground
 curved and every one of them was right to. They are blessed on the day of

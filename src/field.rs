@@ -359,6 +359,21 @@ pub struct Far {
 /// bearing and no position. The hash is of the bearing's index, so the same
 /// hill is in the same quarter of the sky for the whole walk.
 pub fn horizon(at: Vec3) -> Vec<Far> {
+    // **A round world has no distance for a far range to stand in.** Spec
+    // 0136. These are a device for a plane that goes on for ever: it has
+    // to end somewhere and a ring of hills is what hides the edge. On a
+    // world two kilometres round the horizon on foot is thirty one metres
+    // and this ring stands at a hundred and forty seven, which is twenty
+    // six degrees of the planet: hills that size would loom over the curve
+    // from a quarter of the way round it.
+    //
+    // So the curve is the horizon, which is what a small planet looks
+    // like. What a world this size might want in the distance instead is
+    // its own question and Jake's.
+    if crate::world::ROUND {
+        return Vec::new();
+    }
+
     let out = sees(at) * HORIZON_OUT;
     let mut rolls = Rolls::of((0, 0), 0x40F1);
     let mut out_of = Vec::with_capacity(HORIZON_MANY);
