@@ -190,6 +190,24 @@ so there is one ground to read against and the darkest thing on the panel
 is the answer: `aim::PLAN_INK`, eleven to one weighed as luminance where
 the brown was three, and the colour a letter cut into stone is anyway.
 
+**The band is the word's own height, and asked at every line, 2026-11-29.**
+Jake, looking at the first go: *the names still run out the room.* They
+did, by a letter. The band was sampled at three lines, which is wrong
+wherever a room's edge is a row of pillars: the glass room has one every
+few rows down each side, and a band whose three lines all land on pillars
+reads wider than the room is. A union of rectangles only changes where one
+of them starts or stops, so those are the lines to ask on.
+
+And the band was `LETTERS` deep whatever the name came out at. A deeper
+band is a narrower run, since more of the room's rows have to agree, so a
+name asked over the tallest band it could want came out smaller than it had
+room for and then sat in a band several times its own height. What is
+wanted is the largest height whose own band still carries the word, which
+is one crossing and a dozen halvings. The gallery went from 18 millimetres
+to 30 and the glass room from 15 to 24, and every corner of every name is
+now on the room it names, which is what the test asks rather than the line
+through its middle.
+
 **Across a band and not on a piece.** `filled` joins a row to the one above
 when the two are the same width, so a room with pillars down it comes back as
 single rows: the glass room is fifty six of them. A name placed on the

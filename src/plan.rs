@@ -505,8 +505,8 @@ fn fitted(name: &'static str, pieces: &[Aabb]) -> Label {
     let mut best: Option<(f32, f32, Label)> = None;
 
     for row in pieces.iter().map(|one| one.center().y) {
-        let (from, to) = widest_over(pieces, row);
-        let tall = LETTERS.min((to - from) / (NARROW * letters));
+        let tall = biggest_at(pieces, row, letters);
+        let (from, to) = widest_over(pieces, row, tall);
         let one = Label {
             name,
             at: vec3(from.midpoint(to), row, pieces[0].min.z),
@@ -523,27 +523,88 @@ fn fitted(name: &'static str, pieces: &[Aabb]) -> Label {
     best.expect("a room with no pieces is not a room").2
 }
 
-/// The longest span of a room that is room all the way down a band
-/// [`LETTERS`] deep about a line.
+/// The biggest a name goes on one line across a room.
 ///
-/// Asked at the band's two edges and its middle. A notch that reaches in
-/// between two of those is missed, and a notch that shallow is a cell of
-/// the grid the rooms were sampled on.
-fn widest_over(pieces: &[Aabb], row: f32) -> (f32, f32) {
-    let half = LETTERS * 0.5;
-    let mut common = spans_at(pieces, row - half);
+/// **A word's band is its own height and not [`LETTERS`].** A deeper band
+/// is a narrower run, since more of the room's rows have to agree, so a
+/// name asked over the tallest band it could want comes out smaller than
+/// it needs to be and then sits in a band far deeper than itself. The
+/// glass room came out at fifteen millimetres that way against the
+/// twenty three it has room for.
+///
+/// So what is wanted is the largest height whose own band still carries
+/// the word, and the run narrows as the band deepens, which makes that one
+/// crossing and a dozen halvings enough to find it.
+fn biggest_at(pieces: &[Aabb], row: f32, letters: f32) -> f32 {
+    let carries = |tall: f32| {
+        let (from, to) = widest_over(pieces, row, tall);
 
-    for line in [row, row + half] {
-        common = shared(&common, &spans_at(pieces, line));
+        (to - from) / (NARROW * letters) >= tall
+    };
+
+    if carries(LETTERS) {
+        return LETTERS;
     }
 
-    common.into_iter().fold((0.0, 0.0), |best, one| {
-        if one.1 - one.0 > best.1 - best.0 {
-            one
+    let (mut low, mut high) = (0.0f32, LETTERS);
+
+    for _ in 0..12 {
+        let middle = low.midpoint(high);
+
+        if carries(middle) {
+            low = middle;
         } else {
-            best
+            high = middle;
         }
-    })
+    }
+
+    low
+}
+
+/// The longest span of a room that is room all the way down a band this
+/// deep about a line.
+///
+/// **Asked at every line where the answer can change, and not at three of
+/// them.** The first go sampled the band's two edges and its middle, which
+/// is wrong wherever the room's edge is ragged: the glass room has a pillar
+/// every few rows down each side, and a band whose three lines all happen
+/// to fall on pillars reads as wider than the room is, so the last letter
+/// of its name sat out on the sheet. A union of rectangles only changes
+/// where one of them starts or stops, so the lines to ask on are those, and
+/// between two of them the answer holds.
+fn widest_over(pieces: &[Aabb], row: f32, deep: f32) -> (f32, f32) {
+    let half = deep * 0.5;
+    let (low, high) = (row - half, row + half);
+    let mut cuts: Vec<f32> = pieces
+        .iter()
+        .flat_map(|one| [one.min.y, one.max.y])
+        .filter(|edge| *edge > low && *edge < high)
+        .chain([low, high])
+        .collect();
+
+    cuts.sort_by(f32::total_cmp);
+
+    let mut common: Option<Vec<(f32, f32)>> = None;
+
+    for pair in cuts.windows(2) {
+        let here = spans_at(pieces, pair[0].midpoint(pair[1]));
+
+        common = Some(match common {
+            Some(was) => shared(&was, &here),
+            None => here,
+        });
+    }
+
+    common
+        .unwrap_or_default()
+        .into_iter()
+        .fold((0.0, 0.0), |best, one| {
+            if one.1 - one.0 > best.1 - best.0 {
+                one
+            } else {
+                best
+            }
+        })
 }
 
 /// Where a line across the room is room, as runs with the gaps left out.
@@ -1260,33 +1321,34 @@ mod tests {
 
         // and each sits on what it names rather than out on the wall beside
         // it, which is the fault a weighted middle has when a room is an L.
-        // Asked at both ends of the word as well as at its middle, since a
-        // name wider than its own room was anchored on the room and ran off
-        // it either side.
+        // Asked at all four corners of the word and not along its middle
+        // line: Jake, on 2026-11-29, that the names still run out of the
+        // room. They did, by a letter, where the room's edge is a row of
+        // pillars and the line through the middle of the word happened to
+        // cross one.
         let drawn = relief(&room, room.reaches);
 
         for said in labels.iter() {
-            // a hair inside each end, because a name sized to its own room
-            // ends exactly on that room's edge and asking on the line is
-            // asking two floats to agree
-            let ends = said.wide * 0.499;
+            // a hair inside each corner, because a name sized to its own
+            // room ends exactly on that room's edge and asking on the line
+            // is asking two floats to agree
+            let (wide, tall) = (said.wide * 0.499, said.tall * 0.499);
 
-            for (which, x) in [
-                ("starts", said.at.x - ends),
-                ("sits", said.at.x),
-                ("ends", said.at.x + ends),
+            for (which, x, y) in [
+                ("starts over", said.at.x - wide, said.at.y + tall),
+                ("starts under", said.at.x - wide, said.at.y - tall),
+                ("sits", said.at.x, said.at.y),
+                ("ends over", said.at.x + wide, said.at.y + tall),
+                ("ends under", said.at.x + wide, said.at.y - tall),
             ] {
                 let on = drawn.iter().any(|(bar, _)| {
-                    bar.min.x <= x
-                        && bar.max.x >= x
-                        && bar.min.y <= said.at.y
-                        && bar.max.y >= said.at.y
+                    bar.min.x <= x && bar.max.x >= x && bar.min.y <= y && bar.max.y >= y
                 });
 
                 assert!(
                     on,
                     "{} {} on bare wall at {:.3}, {:.3}",
-                    said.name, which, x, said.at.y
+                    said.name, which, x, y
                 );
             }
         }
