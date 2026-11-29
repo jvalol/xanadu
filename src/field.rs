@@ -97,6 +97,19 @@ pub fn starts(reaches: f32) -> f32 {
 /// needs the height test: in the cellar and the baths it is their own
 /// floors that are under you and the field is not asked.
 pub fn afoot(solid: &[Aabb], at: Vec3) -> bool {
+    // **Asked in the building's own flat frame.** Spec 0136. Every
+    // question below is about the building: whether anything of it is
+    // over your head, under your feet or round you, and the building
+    // stands at the middle of the world where the ground is flat and
+    // always will be. Out on a round world your `y` is how far the ground
+    // has fallen away, which is eleven metres at sixty out, and read as a
+    // height it says you are in the cellar.
+    //
+    // `flattened` gives back the distance you have walked and the height
+    // you stand at over the ground, which is what all of this was written
+    // against. Flat, it gives back what it is handed.
+    let at = crate::world::flattened(at);
+
     // the rooms under this one have their own floors and their own
     // ceilings and want nothing from the field
     if at.y < -2.0 {
@@ -1804,7 +1817,14 @@ mod tests {
             let mut x = -60.0f32;
 
             while x < 30.0 {
-                let at = vec3(x, 0.5, z);
+                // **Half a metre over the ground at this spot, and not
+                // over nought.** Spec 0136: once the world is round the
+                // ground at sixty metres out is eleven below the middle
+                // of it, so a spot at a fixed height is a spot in the
+                // air. Flat, `placed` gives back what it is handed and
+                // this is the half metre it always was.
+                let on = crate::world::placed(vec3(x, 0.0, z));
+                let at = on + crate::world::up_at(on) * 0.5;
                 // not inside a wall, where nobody can be and nothing has
                 // to hold anybody up
                 if fixed.iter().any(|box_| {
@@ -1819,19 +1839,30 @@ mod tests {
                     continue;
                 }
 
-                let mut solid = fixed.clone();
+                let mut solid: Vec<blitzkit::collision::Obb> = fixed
+                    .iter()
+                    .map(blitzkit::collision::Obb::from_aabb)
+                    .collect();
 
-                if afoot(&solid, at) {
-                    solid.extend(self::solid(reaches, at));
+                if afoot(&fixed, at) {
+                    solid.extend(solid_turned(reaches, at));
                 }
 
+                // **Dropped onto, not read off the bounds.** The window
+                // is measured from the spot rather than from nought, and
+                // what it is measured against is where a ray straight
+                // down from the spot meets each box. A turned box's
+                // upright bounds stand a metre over its own top face at
+                // this distance out, which is the same reason
+                // `walk::standing_at` casts a ray rather than reading
+                // `max.y`.
                 let under = solid.iter().any(|box_| {
-                    box_.min.x <= x
-                        && box_.max.x >= x
-                        && box_.min.z <= z
-                        && box_.max.z >= z
-                        && box_.max.y <= 0.7
-                        && box_.max.y > -3.0
+                    blitzkit::collision::ray_turned(
+                        at + crate::world::up_at(at) * 0.2,
+                        -crate::world::up_at(at),
+                        box_,
+                    )
+                    .is_some_and(|fell| fell < 3.7)
                 });
 
                 if !under {

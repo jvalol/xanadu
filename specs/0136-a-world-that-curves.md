@@ -350,10 +350,32 @@ mountains at fixed places on it, seen over the curve as you approach and
 sinking behind it as you leave, which is a different and better thing than
 a ring that follows you. That is a piece of work, not a constant.
 
-**And the pictures.** Nine references moved the first time the ground
-curved and every one of them was right to. They are blessed on the day of
-the flip and not before, since until then the flag says nothing has
-changed.
+**And the tests, which are fifty and not nine.** The flag was flipped on
+2026-11-29 to measure what it costs and put straight back. Fifty tests fail:
+fifteen pictures, which are looked at and blessed on the day, and
+thirty five that reason about a flat world. Twenty eight of those are in
+`main`'s own, seven in `bridge`, five in `field`, four in `pond`, three in
+`valhalla` and one each in `room`, `gate` and `elysium`. They are not a
+chore: each wants a judgement about what it was really asserting, since
+some are about the bridge's profile and should test the profile rather than
+the mapped mesh, and others walk and want round world positions.
+
+The way through is to rewrite each so it is correct in both worlds, which
+can be committed green while the flag is false, so the flip stays one line.
+
+**And the building has no base.** Starting on those tests found it at once.
+`field::tests::there_is_ground_under_everywhere` reports a hole twelve
+metres out from the garden, because the ground there has fallen a metre
+below the building's flat pad and nothing fills the gap. That is the rock
+base Jake's own decision called for on 2026-11-28 and it has not been
+built: the plinth idiom carries the village and the landing, and the
+building itself still stands on an edge.
+
+**`field::afoot` asks in the flat frame now**, which that hunt turned up
+first. Every question in it is about the building, which stands at the
+middle of the world where the ground is flat and always will be, and read
+as absolute heights its guard said anyone sixty metres out was in the
+cellar.
 
 **What the flag does not excuse.** A site is moved onto `placed` when it is
 moved, and the day the flag flips is the day every site has to be right.
