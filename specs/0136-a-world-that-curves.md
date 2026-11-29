@@ -365,10 +365,28 @@ A body standing still does not slide, which was the first guess and was
 measured at two millimetres over six seconds, so it is not gravity pulling
 along the floor. It is the step allowance reading a level floor as a ramp.
 
-What that asks is whether the frame a walk runs in should be the ground's
-or the thing's you are standing on. Spec 0136 says *level ground under your
-feet*, and on a plinth the level ground is the plinth. That is a decision
-and it is not made.
+**So the frame is whatever you are standing on.** Jake, 2026-11-29, asked:
+*the frame should be whatever you're standing on.* `world::walked` drops a
+ray from a step over your feet to a step under them, and the frame is the
+up of the nearest thing it finds; where that is nothing, which is anybody
+falling, it is the ground's. Its own up and not its own turn, since a box
+carries a yaw as well and spinning the scene about your own up changes
+nothing you can walk into and every number on the way through.
+
+That took the flip from twenty six failures to eighteen: valhalla's fire
+and eight of `main`'s own.
+
+**And it cost one, which says what is really marginal here.**
+`bridge::tests::the_parapet_stops_you_at_the_far_edge` walks off the
+landing now. The frames either side of that decision differ by half a
+degree, measured, so half a degree is enough to flip whether a kerb stops
+you. That is `rides`, which is `RIDES + RAMPS * away`: on a deck whose own
+gradient is `RAMPS`, a kerb a hand's breadth in front of your feet has to
+clear nearly thirty centimetres to be in the way at all, and the parapet is
+about that. The pond's lip is the same shape of fault and so was the fire's
+kerb. Three kerbs that hold flat by a margin a fraction of a degree wide is
+not three bugs, it is one, and it is in what `walk` counts as a ramp rather
+than in the frame.
 
 **And the tests, which are fifty and not nine.** The flag was flipped on
 2026-11-29 to measure what it costs and put straight back. Fifty tests fail:

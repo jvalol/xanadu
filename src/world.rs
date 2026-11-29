@@ -342,7 +342,7 @@ pub fn walked_in_the_frame(
     solid: &[blitzkit::collision::Obb],
     may_climb: bool,
 ) -> (Vec3, f32) {
-    let turn = stands_on_the_ball(at);
+    let turn = standing_in(at, solid);
     let back = turn.inverse();
     let here: Vec<blitzkit::collision::Obb> = solid
         .iter()
@@ -360,6 +360,49 @@ pub fn walked_in_the_frame(
     );
 
     (at + turn * went, fell)
+}
+
+/// Whose frame you walk in: whatever is under your feet, and the ground's
+/// where that is nothing.
+///
+/// **Jake, 2026-11-29: *the frame should be whatever you're standing on.***
+/// The ground's own up was the first answer and it is wrong wherever you
+/// are not on the ground. Valhalla is level and rides the world rigidly
+/// from one anchor, which is the plinth spec 0136 is built on, so eighteen
+/// metres along its floor the hall's up and the ground's are three degrees
+/// apart. Walked in the ground's frame, a floor that is level is a slope,
+/// and `walk` is lenient about low things on a slope on purpose, because
+/// Bifröst is a slope: `rides` is `RIDES + RAMPS * away`, so a kerb a metre
+/// off has to clear more than half a metre to stop you. The fire's kerb
+/// stopped you flat and not round.
+///
+/// **Its own up and not its own turn.** A box's turn carries a yaw as well,
+/// and spinning the scene about your own up changes nothing you can walk
+/// into but changes every number on the way through. What is wanted is the
+/// one thing the frame is for, which is which way is up.
+///
+/// A step above the feet to a step below, since further than that is a drop
+/// and whoever is falling down one is in the world's own frame until they
+/// land.
+fn standing_in(at: Vec3, solid: &[blitzkit::collision::Obb]) -> glam::Quat {
+    let ground = up_on_the_ball(at);
+    let over = crate::walk::STEP;
+    let from = at + ground * over;
+    let under = solid
+        .iter()
+        .filter_map(|box_| {
+            blitzkit::collision::ray_turned(from, -ground, box_)
+                .filter(|fell| *fell <= over * 2.0)
+                .map(|fell| (fell, box_.turn * Vec3::Y))
+        })
+        .min_by(|one, other| one.0.total_cmp(&other.0));
+
+    match under {
+        // and nothing stood on its head: a box whose own up points away
+        // from the ground's is one you are standing under rather than on
+        Some((_, up)) if up.dot(ground) > 0.0 => glam::Quat::from_rotation_arc(Vec3::Y, up),
+        _ => stands_on_the_ball(at),
+    }
 }
 
 /// One box of the scene, read by somebody standing at `at`.
@@ -725,17 +768,20 @@ mod tests {
     /// Spec 0136: while the world is flat, the frame changes no walk.
     ///
     /// **And the frame is a real turn, which is why it has to be
-    /// skipped.** `up_on_the_ball` does not read the flag, so the frame
-    /// built at a spot fourteen metres out is two and a half degrees of
-    /// turn whatever the flag says, and it re-centres on you as well. A
-    /// walk is not exact under a move: `walk.rs` climbs a step whole in
-    /// one frame, so a hair of difference moves which frame that is. The
-    /// second half of this test is what makes the first half worth
-    /// holding.
+    /// skipped.** The ground under a spot fourteen metres out is two and a
+    /// half degrees of turn whatever the flag says, since neither
+    /// `up_on_the_ball` nor the patch built on it reads the flag, and the
+    /// frame re-centres on you as well. A walk is not exact under a move:
+    /// `walk.rs` climbs a step whole in one frame, so a hair of difference
+    /// moves which frame that is. The second half of this test is what
+    /// makes the first half worth holding.
     #[test]
     fn a_flat_world_walks_exactly_as_it_always_did() {
-        let ground = patch(Vec3::ZERO);
         let from = vec3(12.0, 0.0, -7.0);
+        // the ground under the body rather than under the middle of the
+        // world, since the frame is whatever you are standing on and a
+        // patch tangent at the middle is no turn at all
+        let ground = patch(from);
         let wish = vec3(crate::SPEED, 0.0, 0.0);
         let step = 1.0 / 60.0;
         let plain = crate::walk::walk_turned(from, wish, 0.0, crate::RADIUS, step, &[ground], true);
