@@ -3656,6 +3656,17 @@ pub mod tests {
 
     const REACHES: f32 = 20.0;
 
+    /// How far a vertex read back through [`as_cut`] is allowed to be from
+    /// the profile it was cut to.
+    ///
+    /// Five millimetres, which is an eighth of `KERB_PROUD`, the smallest
+    /// thing any of these tests looks for. The map's own round trip costs
+    /// 0.76 of a millimetre at this radius and grows with it, and
+    /// `world::tests::placing_a_shape_and_reading_it_back_leaves_it_where_it_was`
+    /// holds it under two. The gap between those is the room a bigger world
+    /// has before anything here has to move.
+    const CUT_SLACK: f32 = 0.005;
+
     /// A drawn vertex read back into the flat frame, where the profile is
     /// written down.
     ///
@@ -3673,17 +3684,6 @@ pub mod tests {
     /// `stands_at` is the turn alone. What is left after undoing the turn is
     /// measured by `the_flat_frame_gives_the_section_back`, and is far
     /// inside what anything here asks of a normal.
-    /// How far a vertex read back through [`as_cut`] is allowed to be from
-    /// the profile it was cut to.
-    ///
-    /// Five millimetres, which is an eighth of `KERB_PROUD`, the smallest
-    /// thing any of these tests looks for. The map's own round trip costs
-    /// 0.76 of a millimetre at this radius and grows with it, and
-    /// `world::tests::placing_a_shape_and_reading_it_back_leaves_it_where_it_was`
-    /// holds it under two. The gap between those is the room a bigger world
-    /// has before anything here has to move.
-    const CUT_SLACK: f32 = 0.005;
-
     fn as_cut(one: &blitzkit::mesh::Vertex) -> (Vec3, Vec3) {
         let at = Vec3::from(one.position);
 
@@ -5121,10 +5121,17 @@ pub mod tests {
         {
             let far = reach(&trail);
             // the far end is the smallest x, the bridge running west
+            // read back flat, since what this asks is where along the
+            // bridge the deck stops. Placed, a vertex high over the
+            // ground stands on a sphere of `radius` plus its own height
+            // and so spans further for the same distance walked: with
+            // every span answered the drawn deck reached to -71.55 where
+            // the last tread ended at -70.18, which is the ground falling
+            // away under it rather than an overhang.
             let drawn = deck_mesh(REACHES, far)
                 .vertices
                 .iter()
-                .map(|v| v.position[0])
+                .map(|v| as_cut(v).0.x)
                 .fold(f32::MAX, f32::min);
             let stood = treads(REACHES, far)
                 .iter()
