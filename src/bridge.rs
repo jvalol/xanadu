@@ -3656,6 +3656,43 @@ pub mod tests {
 
     const REACHES: f32 = 20.0;
 
+    /// A drawn vertex read back into the flat frame, where the profile is
+    /// written down.
+    ///
+    /// **The section is the claim and the placing is not.** Spec 0136 hands
+    /// every position in this file through `world::placed`, so once the
+    /// world curves a kerb comes back bent round the ball with its faces
+    /// turned to match, and a test comparing `position[2]` to `foot.z` is
+    /// asking where the bridge stands rather than what its section is. Undo
+    /// the placing and the same assertions hold at any radius, which is what
+    /// lets them be written once and committed while the flag is false.
+    ///
+    /// The position is exact to a rounding, per
+    /// `world::tests::placing_and_flattening_undo_each_other`. The normal is
+    /// not: the map carries a tangential squeeze as well as a turn, and
+    /// `stands_at` is the turn alone. What is left after undoing the turn is
+    /// measured by `the_flat_frame_gives_the_section_back`, and is far
+    /// inside what anything here asks of a normal.
+    /// How far a vertex read back through [`as_cut`] is allowed to be from
+    /// the profile it was cut to.
+    ///
+    /// Five millimetres, which is an eighth of `KERB_PROUD`, the smallest
+    /// thing any of these tests looks for. The map's own round trip costs
+    /// 0.76 of a millimetre at this radius and grows with it, and
+    /// `world::tests::placing_a_shape_and_reading_it_back_leaves_it_where_it_was`
+    /// holds it under two. The gap between those is the room a bigger world
+    /// has before anything here has to move.
+    const CUT_SLACK: f32 = 0.005;
+
+    fn as_cut(one: &blitzkit::mesh::Vertex) -> (Vec3, Vec3) {
+        let at = Vec3::from(one.position);
+
+        (
+            crate::world::flattened(at),
+            crate::world::stands_at(at).inverse() * Vec3::from(one.normal),
+        )
+    }
+
     fn done() -> Trail {
         let mut trail = Trail::new();
 
@@ -4019,11 +4056,13 @@ pub mod tests {
             let inner = middle - side * KERB_THICK * 0.5;
             let on = high(0.0);
             let under = on - KERB_SKIRT;
-            let near = |a: f32, b: f32| (a - b).abs() <= 1e-3;
+            let near = |a: f32, b: f32| (a - b).abs() <= CUT_SLACK;
             let has = |y: f32, z: f32| {
-                mesh.vertices
-                    .iter()
-                    .any(|one| near(one.position[1], y) && near(one.position[2], z))
+                mesh.vertices.iter().any(|one| {
+                    let (cut, _) = as_cut(one);
+
+                    near(cut.y, y) && near(cut.z, z)
+                })
             };
 
             for (name, y, z) in [
@@ -4056,7 +4095,7 @@ pub mod tests {
             let mut ends = 0;
 
             for one in &mesh.vertices {
-                let normal = Vec3::from(one.normal);
+                let (cut, normal) = as_cut(one);
                 let across = normal.z.abs() > 0.9;
                 let along = normal.x.abs() > 0.9;
 
@@ -4070,19 +4109,19 @@ pub mod tests {
                 // **And what faces down is the skirt's own foot**, the
                 // face that closes the bar where it hangs under the deck.
                 if normal.y < -0.5 {
-                    let along = (foot.x - one.position[0]) / RUN;
+                    let along = (foot.x - cut.x) / RUN;
 
                     assert!(
-                        (one.position[1] - (high(along) + -KERB_SKIRT)).abs() < 1e-3,
+                        (cut.y - (high(along) + -KERB_SKIRT)).abs() < CUT_SLACK,
                         "a kerb face at side {} looks down from {:?}, which is not its foot at {}",
                         side,
-                        one.position,
+                        cut,
                         high(along) - KERB_SKIRT
                     );
                 }
 
                 if across {
-                    let out = near(one.position[2], outer);
+                    let out = near(cut.z, outer);
                     let want = if out { side } else { -side };
 
                     assert!(
@@ -4098,7 +4137,7 @@ pub mod tests {
                     ends += 1;
 
                     assert!(
-                        normal.x * (one.position[0] - middle_of_the_run) > 0.0,
+                        normal.x * (cut.x - middle_of_the_run) > 0.0,
                         "a kerb end at side {} faces {:?}, which is back into the bar",
                         side,
                         normal
@@ -4170,7 +4209,7 @@ pub mod tests {
                 .vertices
                 .iter()
                 .filter(|one| (one.uv[0] - slot_at(0)).abs() < 1e-6)
-                .map(|one| (foot.x - one.position[0]) / RUN)
+                .map(|one| (foot.x - as_cut(one).0.x) / RUN)
                 .filter(|along| (along - at).abs() <= JOINT / RUN)
                 .collect();
             let (from, to) = joint.iter().fold((f32::MAX, f32::MIN), |(from, to), one| {
@@ -5044,18 +5083,20 @@ pub mod tests {
         let (mut south, mut north) = (f32::MAX, f32::MIN);
 
         for one in made.vertices.iter() {
-            south = south.min(one.position[2]);
-            north = north.max(one.position[2]);
+            let (cut, _) = as_cut(one);
+
+            south = south.min(cut.z);
+            north = north.max(cut.z);
         }
 
         assert!(
-            (north - south - WIDE).abs() < 0.001,
+            (north - south - WIDE).abs() < CUT_SLACK,
             "the deck is {:.3} across and should be {:.3}",
             north - south,
             WIDE
         );
         assert!(
-            ((north + south) * 0.5 - foot.z).abs() < 0.001,
+            ((north + south) * 0.5 - foot.z).abs() < CUT_SLACK,
             "and it is centred on {:.3} rather than {:.3}",
             (north + south) * 0.5,
             foot.z

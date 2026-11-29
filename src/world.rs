@@ -293,6 +293,66 @@ impl Ratio for f32 {
 
 #[cfg(test)]
 mod tests {
+
+    /// What the map leaves behind when a shape is placed and read back.
+    ///
+    /// **Because every section test in the building now trusts it.** Spec
+    /// 0136 draws the bridge, the pond and the village through `placed`,
+    /// and the tests that say what those things are shaped like read them
+    /// back through `flattened` and `stands_at` rather than being rewritten
+    /// round the ball. That only works while the round trip gives back what
+    /// went in, and "gives back" is a number, not a word.
+    ///
+    /// Measured over a strip the bridge's length and width, sloped the way
+    /// its deck is, which is the largest single thing this world carries:
+    /// the normal comes back within 0.87 degrees and the position within
+    /// 0.76 of a millimetre. The position is f32 arithmetic at a radius of
+    /// 318 metres rather than anything about the map, so it grows with
+    /// [`AROUND`]: ten times the lap is ten times this.
+    ///
+    /// The bounds below are a degree and two millimetres, and the section
+    /// tests leave five. A bigger world that pushes past them fails here,
+    /// naming the reason, rather than leaving a dozen section tests to fail
+    /// one at a time with nothing to say.
+    ///
+    /// **The turn is undone and the squeeze is not.** `stands_at` is the
+    /// rotation alone, and the map also compresses across the radius by
+    /// `sin(d/R)` over `d/R`, which is a part in forty at this bridge's far
+    /// end. The 0.87 degrees is that squeeze.
+    #[test]
+    fn placing_a_shape_and_reading_it_back_leaves_it_where_it_was() {
+        // the bridge's own run and width, on its own slope
+        let shape = |u: f32, v: f32| {
+            let along = u * 100.0;
+
+            vec3(along, 2.0 + along * 0.22, -3.0 + v * 6.0)
+        };
+        let round =
+            blitzkit::mesh::MeshData::surface(48, 1, |u, v| placed_on_the_ball(shape(u, v)));
+        let flat = blitzkit::mesh::MeshData::surface(48, 1, shape);
+
+        let (mut turned, mut moved) = (0.0f32, 0.0f32);
+
+        for (round, flat) in round.vertices.iter().zip(flat.vertices.iter()) {
+            let at = Vec3::from(round.position);
+            let undone = glam::Quat::from_rotation_arc(Vec3::Y, up_on_the_ball(at)).inverse()
+                * Vec3::from(round.normal);
+
+            turned = turned.max(undone.angle_between(Vec3::from(flat.normal)).to_degrees());
+            moved = moved.max(flattened_off_the_ball(at).distance(Vec3::from(flat.position)));
+        }
+
+        assert!(
+            turned < 1.0,
+            "a normal comes back {:.3} degrees off, and the sections allow a tenth of a right angle",
+            turned
+        );
+        assert!(
+            moved < 0.002,
+            "a point comes back {:.4} m off, and the sections allow 0.005",
+            moved
+        );
+    }
     use super::*;
 
     /// Every property here is asked at these as well as at `AROUND`, which
