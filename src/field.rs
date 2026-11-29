@@ -1002,6 +1002,19 @@ pub const TURF: u32 = 128;
 /// directions: short strokes, each one a few texels long, lying every way at
 /// once, with the ground showing between them.
 ///
+/// **And quiet blades, because this is read from the air.** A texel is three
+/// centimetres of ground and the window is sixty degrees over its height, so
+/// from the hundred metres Jake flies at a screen pixel covers a texel or
+/// two and the ground is drawn off the top of its mip chain however long
+/// that chain is. Whatever grain the tile has is what is on the screen.
+///
+/// The first strokes ran from a third of the soil's brightness to half again
+/// over it, which is grass underfoot and stipple from above: Jake flew in on
+/// 2026-11-29 and the whole field was speckle, a sixth of its texels darker
+/// than the bare ground between them. They now run from the soil's own green
+/// to a third over it, so a blade is lighter than what it stands in and
+/// never darker, and the grain that is left is a field rather than dirt.
+///
 /// It tiles, so a stroke that runs off one edge comes back on the other.
 pub fn turf(seed: u32) -> blitzkit::texture::TextureData {
     let mut rng = seed | 1;
@@ -1026,7 +1039,9 @@ pub fn turf(seed: u32) -> blitzkit::texture::TextureData {
         let from = (roll(next()) * TURF as f32, roll(next()) * TURF as f32);
         let round = roll(next()) * std::f32::consts::TAU;
         let long = 3.0 + roll(next()) * 4.0;
-        let lit = 0.55 + roll(next()) * 0.75;
+        // how much light this whole stroke stands in, which is the little
+        // one blade differs from the next and not the much it used to be
+        let lit = 0.92 + roll(next()) * 0.14;
 
         for step in 0..(long * 2.0) as u32 {
             let on = step as f32 * 0.5;
@@ -1034,8 +1049,11 @@ pub fn turf(seed: u32) -> blitzkit::texture::TextureData {
             let z = (from.1 + round.sin() * on).rem_euclid(TURF as f32) as u32;
             let at = ((z.min(TURF - 1) * TURF + x.min(TURF - 1)) * 4) as usize;
             // darker at the foot of the stroke and lighter at its tip, which
-            // is what a blade leaning away from you does to the light
-            let along = 0.6 + 0.4 * (on / long);
+            // is what a blade leaning away from you does to the light. The
+            // foot sits at the soil's own green rather than under it: see
+            // this function's note on what a dark foot looks like from a
+            // hundred metres up.
+            let along = 0.86 + 0.14 * (on / long);
 
             for (n, under) in [112.0f32, 140.0, 74.0].iter().enumerate() {
                 pixels[at + n] = (under * lit * along).min(255.0) as u8;
@@ -2202,6 +2220,48 @@ mod tests {
                 BLADES * BLADES
             );
         }
+    }
+
+    /// Spec 0040, and Jake flying in on 2026-11-29: *lots of stippling from
+    /// here.* The whole field was speckle.
+    ///
+    /// **A blade darker than the soil is a speck of dirt from the air.** The
+    /// ground is one tile of [`turf`] laid every [`TILE`] metres, so a texel
+    /// is three centimetres; a hundred metres up, a screen pixel on this
+    /// machine covers about one of them, and the mip chain never gets a say.
+    /// Whatever grain the tile has is what is on the screen. The tile Jake
+    /// filmed had a sixth of its texels below the bare ground's own green,
+    /// down to 46 against 110, because the foot of every stroke was drawn at
+    /// a third of full light.
+    ///
+    /// So the band, at both ends: no blade under the soil it stands in, and
+    /// none more than a third over it. The low end is the stipple and the
+    /// high end is the same fault in white.
+    #[test]
+    fn no_blade_is_brighter_or_darker_than_a_blade_should_be() {
+        let soil = 110u32;
+        let tile = turf(0x51E7);
+        let most = soil * 4 / 3;
+
+        let (mut under, mut over) = (0, 0);
+
+        for texel in tile.levels[0].pixels.chunks(4) {
+            let green = texel[1] as u32;
+
+            under += u32::from(green < soil);
+            over += u32::from(green > most);
+        }
+
+        assert_eq!(
+            (under, over),
+            (0, 0),
+            "of {} texels, {} are darker than the soil's {} and {} are over {}",
+            TURF * TURF,
+            under,
+            soil,
+            over,
+            most
+        );
     }
 }
 
