@@ -4432,6 +4432,7 @@ impl Arcade {
     /// stand on it. Spec 0117 split this out of [`Self::draw_bridge`] so the
     /// deck could be drawn without it.
     fn draw_the_landing(&self, scene: &mut Scene, cube: blitzkit::renderer::scene::MeshId) {
+        let reaches = self.room.reaches;
         // the landing first, which is stone and not light: it is what the
         // bridge arrives at. Spec 0055.
         for (n, box_) in bridge::landing(self.room.reaches, self.deck_reaches)
@@ -4440,7 +4441,10 @@ impl Arcade {
         {
             scene.push_plain(
                 cube,
-                &Transform::at(box_.center()).with_scale(box_.size()),
+                &bridge::rides_on_top(
+                    reaches,
+                    Transform::at(box_.center()).with_scale(box_.size()),
+                ),
                 if n == 0 {
                     aim::THRESHOLD
                 } else {
@@ -4457,23 +4461,29 @@ impl Arcade {
         for at in bridge::piers(self.room.reaches, self.deck_reaches) {
             scene.push_plain(
                 cube,
-                &Transform::at(at + Vec3::Y * bridge::PIER_UP * 0.5).with_scale(vec3(
-                    bridge::PIER_WIDE,
-                    bridge::PIER_UP,
-                    bridge::PIER_WIDE,
-                )),
+                &bridge::rides_on_top(
+                    reaches,
+                    Transform::at(at + Vec3::Y * bridge::PIER_UP * 0.5).with_scale(vec3(
+                        bridge::PIER_WIDE,
+                        bridge::PIER_UP,
+                        bridge::PIER_WIDE,
+                    )),
+                ),
                 aim::PIER,
             );
             // a cap, chamfered out over the shaft, which is the one line
             // of shadow a pier has
             scene.push_plain(
                 cube,
-                &Transform::at(at + Vec3::Y * (bridge::PIER_UP + bridge::PIER_CAP * 0.5))
-                    .with_scale(vec3(
-                        bridge::PIER_WIDE * 1.14,
-                        bridge::PIER_CAP,
-                        bridge::PIER_WIDE * 1.14,
-                    )),
+                &bridge::rides_on_top(
+                    reaches,
+                    Transform::at(at + Vec3::Y * (bridge::PIER_UP + bridge::PIER_CAP * 0.5))
+                        .with_scale(vec3(
+                            bridge::PIER_WIDE * 1.14,
+                            bridge::PIER_CAP,
+                            bridge::PIER_WIDE * 1.14,
+                        )),
+                ),
                 aim::PIER_CAP,
             );
         }
@@ -4481,11 +4491,14 @@ impl Arcade {
         for at in bridge::balusters(self.room.reaches, self.deck_reaches) {
             scene.push_plain(
                 cube,
-                &Transform::at(at + Vec3::Y * bridge::RAIL_HIGH * 0.5).with_scale(vec3(
-                    bridge::BALUSTER,
-                    bridge::RAIL_HIGH,
-                    bridge::BALUSTER,
-                )),
+                &bridge::rides_on_top(
+                    reaches,
+                    Transform::at(at + Vec3::Y * bridge::RAIL_HIGH * 0.5).with_scale(vec3(
+                        bridge::BALUSTER,
+                        bridge::RAIL_HIGH,
+                        bridge::BALUSTER,
+                    )),
+                ),
                 aim::BALUSTER,
             );
         }
@@ -4497,11 +4510,14 @@ impl Arcade {
 
             scene.push_plain(
                 cube,
-                &Transform::at((from + to) * 0.5 + up).with_scale(vec3(
-                    along.x.abs().max(bridge::BALUSTER * 1.6),
-                    bridge::BALUSTER,
-                    along.z.abs().max(bridge::BALUSTER * 1.6),
-                )),
+                &bridge::rides_on_top(
+                    reaches,
+                    Transform::at((from + to) * 0.5 + up).with_scale(vec3(
+                        along.x.abs().max(bridge::BALUSTER * 1.6),
+                        bridge::BALUSTER,
+                        along.z.abs().max(bridge::BALUSTER * 1.6),
+                    )),
+                ),
                 aim::BALUSTER,
             );
         }
@@ -4577,7 +4593,14 @@ impl Arcade {
                     Some(cut) => *cut,
                     None => cube,
                 };
-                let sat = Transform::at(where_).with_rotation(round).with_scale(size);
+                // each on its own bit of ground, the way the field's
+                // own scatter is: these are loose stones lying where they
+                // fell and not a thing that has to stay level with
+                // itself. Spec 0136.
+                let (laid, leans) = world::stood(where_, 0.0);
+                let sat = Transform::at(laid)
+                    .with_rotation(leans * round)
+                    .with_scale(size);
 
                 scene.push_textured(cut, granite, &sat, aim::RUBBLE, aim::MATTE);
             }
@@ -6108,7 +6131,7 @@ impl Arcade {
         // and the bridge, which is out in the field and is not there at
         // all until every room has given up what it asks. Spec 0054, and
         // spec 0056's Valhalla at the top of it on the same condition.
-        out.extend(bridge::solid(self.room.reaches, self.deck_reaches));
+        turned.extend(bridge::solid_turned(self.room.reaches, self.deck_reaches));
         out.extend(gate::solid(self.room.reaches, &self.trail, self.gate));
         out.extend(valhalla::solid(self.room.reaches, &self.trail));
         // and spec 0068's village, which is out in the field and so is there

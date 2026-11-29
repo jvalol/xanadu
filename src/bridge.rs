@@ -2213,11 +2213,15 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
             run.extend(&blitzkit::mesh::MeshData::surface(steps, 1, |u, v| {
                 let along = from + (to - from) * u;
 
-                vec3(
+                // carried onto the ground, per spec 0136. `surface` works
+                // its normals out of this closure by sampling round each
+                // point, so a kerb mapped here shades as the kerb it is
+                // rather than needing its normals turned after the fact.
+                crate::world::placed(vec3(
                     foot.x - along * RUN,
                     high(along) + from_up + (to_up - from_up) * v,
                     from_z + (to_z - from_z) * v,
-                )
+                ))
             }));
         }
 
@@ -2251,11 +2255,11 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
         let x = foot.x - at * RUN;
         let under = -KERB_SKIRT;
         let mut cap = blitzkit::mesh::MeshData::surface(1, 1, |u, v| {
-            vec3(
+            crate::world::placed(vec3(
                 x,
                 on + under + (KERB_UP - under) * v,
                 from_z + (to_z - from_z) * u,
-            )
+            ))
         });
         for vertex in &mut cap.vertices {
             vertex.uv = [slot_at(slot), 0.5];
@@ -2972,7 +2976,10 @@ pub fn bank_mesh(reaches: f32, reach: f32) -> blitzkit::mesh::MeshData {
             };
             let rough = ((along * 90.0).sin() * (v * 17.0).sin()) * 0.05 * down;
 
-            vec3(foot.x - along * RUN, foot.y + y + rough, foot.z + z)
+            // carried onto the ground, per spec 0136. The bank is earth
+            // banked against the foot, so it follows the ground it is
+            // heaped on.
+            crate::world::placed(vec3(foot.x - along * RUN, foot.y + y + rough, foot.z + z))
         },
     ));
 
@@ -3397,7 +3404,19 @@ fn ribbon(reaches: f32, soffit: bool, to: f32) -> blitzkit::mesh::MeshData {
             let down = along_run;
 
             for which in [near, far] {
-                let put = corner(which);
+                // **Carried onto the ground, which under a hundred
+                // metres of bridge is not flat.** Spec 0136, and Jake's
+                // own decision that the bridge leans with the ground
+                // rather than standing level on a curve. The deck runs
+                // very nearly along a radius of the map's own chart, and
+                // that chart keeps distance along a radius exactly, so a
+                // station `along` metres out is `along` metres of ground.
+                //
+                // The normal is turned with it. Left in the world's
+                // frame, the deck would shade as though it lay flat and
+                // the far half of it would be lit from under.
+                let put = crate::world::placed(corner(which));
+                let normal = crate::world::stands_at(put) * normal;
 
                 vertices.push(Vertex::new(
                     [put.x, put.y, put.z],
@@ -3538,8 +3557,56 @@ pub fn watchman(reaches: f32) -> (Vec3, f32) {
     )
 }
 
-/// What you can stand on, which is the treads and nothing else.
+/// The landing and what stands on it, carried as one thing from the top.
+///
+/// **A cluster at the end of a thing that leans.** Spec 0136. The deck
+/// leans with the ground along its whole run, station by station, because
+/// it is a hundred metres long. The landing is ten by seven and its slab,
+/// its parapet and its piers are level with each other, so it rides from
+/// `top` the way the village rides from its own middle.
+pub fn rides_on_top(reaches: f32, stood: blitzkit::mesh::Transform) -> blitzkit::mesh::Transform {
+    let top = top(reaches);
+    let (anchor, turn) = crate::world::riding(top);
+
+    blitzkit::mesh::Transform {
+        position: anchor + turn * (stood.position - top),
+        rotation: turn * stood.rotation,
+        scale: stood.scale,
+    }
+}
+
+/// What you can stand on, carried onto the ground. Spec 0136.
+///
+/// **Each box on its own bit of ground, and not the whole bridge
+/// rigidly.** The village rides as one thing because its parts are level
+/// with each other and have to stay so. A bridge is the opposite: Jake
+/// decided on 2026-11-28 that it leans with the ground rather than
+/// standing level on a curve, which is what took the floor off the
+/// radius. So a tread a hundred metres out is turned by the ground under
+/// *it*, and the deck's own climb and the ground's curve compose.
+pub fn solid_turned(reaches: f32, far: f32) -> Vec<blitzkit::collision::Obb> {
+    solid_flat(reaches, far)
+        .iter()
+        .map(|box_| {
+            let at = crate::world::placed(box_.center());
+
+            blitzkit::collision::Obb::new(at, crate::world::stands_at(at), box_.size() * 0.5)
+        })
+        .collect()
+}
+
+/// **Read by tests and no longer by the game**, which takes
+/// `solid_turned` above. What is left asks where the bridge roughly is,
+/// which is a floor plan question and a wrong thing to walk on.
+#[cfg(test)]
 pub fn solid(reaches: f32, far: f32) -> Vec<Aabb> {
+    solid_turned(reaches, far)
+        .iter()
+        .map(|box_| box_.bounds())
+        .collect()
+}
+
+fn solid_flat(reaches: f32, far: f32) -> Vec<Aabb> {
     // **As far as it has got, and no further.** Spec 0117: the deck is
     // drawn to `reach` and this is what you stand on, so the two read the
     // same number or there is invisible deck past the cut end.

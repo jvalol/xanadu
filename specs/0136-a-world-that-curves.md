@@ -222,6 +222,28 @@ while flat. A site left behind would hang in the air beside the ones that
 moved, which is a thing you can see at a glance and a thing no test here
 could have told me.
 
+**The bridge leans, 2026-11-29.** The piece this spec was reshaped around,
+and it moves a third way again. The field's trees each lean on their own
+spot; the village rides as one rigid thing; the bridge does both at once.
+Its deck is a hundred metres long and leans station by station, because a
+cluster that size would have its far end pointing eighteen degrees away
+from local up. Its landing is ten by seven, is level with itself, and rides
+from `top`.
+
+**And the chart happens to be exact along it.** The deck runs very nearly
+along a radius of the map's own chart, and an azimuthal equidistant chart
+keeps distance along a radius exactly, so a station a hundred metres out is
+a hundred metres of ground. What it gives up is tangential: the deck's six
+metre width compresses about three per cent at the far end, which is
+eighteen centimetres and is not visible.
+
+`MeshData::surface` earned its place here. The kerbs and the bank are built
+from closures, so each bends by composing one function and `surface` works
+their normals out of the bent shape rather than needing them turned
+afterwards. The deck's ribbon builds its vertices directly, so that one
+turns its own normals: left in the world's frame the far half of the deck
+shades as though it lay flat and is lit from under.
+
 **What the flag does not excuse.** A site is moved onto `placed` when it is
 moved, and the day the flag flips is the day every site has to be right.
 Anything still placing itself flat will hang in the air exactly as the
