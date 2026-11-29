@@ -1736,10 +1736,22 @@ mod tests {
 
     /// Everything you can walk into up here, which is this place and the
     /// bridge it stands on the end of.
-    fn everything() -> Vec<Aabb> {
-        let mut out = crate::bridge::solid(REACHES, crate::bridge::reach(&done()));
-        out.extend(solid(REACHES, &done()));
+    /// The bridge and the hall, as boxes that can be turned, which is what
+    /// a walk wants: spec 0136 stands both of them on the ground.
+    fn everything_turned() -> Vec<blitzkit::collision::Obb> {
+        let mut out = crate::bridge::solid_turned(REACHES, crate::bridge::reach(&done()));
+        out.extend(solid_turned(REACHES, &done()));
         out
+    }
+
+    /// And the upright reading of the same list, for the tests that ask
+    /// where things are on a floor plan rather than walking them. Taken off
+    /// the turned one so there is no second account of what is here.
+    fn everything() -> Vec<Aabb> {
+        everything_turned()
+            .iter()
+            .map(blitzkit::collision::Obb::bounds)
+            .collect()
     }
 
     fn done() -> Trail {
@@ -1895,7 +1907,7 @@ mod tests {
 
     #[test]
     fn you_cannot_walk_up_onto_the_fire() {
-        let solid = everything();
+        let solid = everything_turned();
         let trench = fire(REACHES);
         assert!(
             FIRE_KERB > crate::walk::rides(crate::RADIUS),
@@ -1929,8 +1941,8 @@ mod tests {
 
     #[test]
     fn walked_from_the_landing_into_valhalla() {
-        let mut solid = crate::bridge::solid(REACHES, crate::bridge::reach(&done()));
-        solid.extend(super::solid(REACHES, &done()));
+        let mut solid = crate::bridge::solid_turned(REACHES, crate::bridge::reach(&done()));
+        solid.extend(super::solid_turned(REACHES, &done()));
 
         let landing = crate::bridge::landing(REACHES, crate::bridge::reach(&done()))[0];
         let middle = at(REACHES);
@@ -2045,7 +2057,7 @@ mod tests {
     /// Spec 0060: you can get in through the door, and out again.
     #[test]
     fn the_hall_is_a_way_in_and_a_way_out() {
-        let solid = everything();
+        let solid = everything_turned();
         let one = hall(REACHES);
         let (door, _, _) = doorway(REACHES);
         let outside = vec3(door.x + 3.0, door.y + 0.4, door.z);
@@ -2078,7 +2090,7 @@ mod tests {
     /// the front of it.
     #[test]
     fn the_hall_is_hollow() {
-        let solid = everything();
+        let solid = everything_turned();
         let air = inside(REACHES);
         let (door, _, _) = doorway(REACHES);
         let start = vec3(door.x - 1.2, door.y + 0.4, door.z);

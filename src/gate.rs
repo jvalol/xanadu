@@ -178,16 +178,6 @@ pub fn solid_turned(reaches: f32, trail: &Trail, swung: f32) -> Vec<blitzkit::co
         .collect()
 }
 
-/// **Read by tests and no longer by the game**, which takes
-/// `solid_turned` above.
-#[cfg(test)]
-pub fn solid(reaches: f32, trail: &Trail, swung: f32) -> Vec<Aabb> {
-    solid_turned(reaches, trail, swung)
-        .iter()
-        .map(|box_| box_.bounds())
-        .collect()
-}
-
 fn solid_flat(reaches: f32, trail: &Trail, swung: f32) -> Vec<Aabb> {
     let mut out = frame(reaches, trail);
 
@@ -472,12 +462,12 @@ mod tests {
 
     /// What you can walk into up here, with the gate `swung` of the way
     /// open: the bridge, the gate and the place through it.
-    fn up_here(swung: f32) -> Vec<Aabb> {
+    fn up_here(swung: f32) -> Vec<blitzkit::collision::Obb> {
         let trail = done();
-        let mut out = bridge::solid(REACHES, bridge::reach(&trail));
+        let mut out = bridge::solid_turned(REACHES, bridge::reach(&trail));
 
-        out.extend(solid(REACHES, &trail, swung));
-        out.extend(crate::valhalla::solid(REACHES, &trail));
+        out.extend(solid_turned(REACHES, &trail, swung));
+        out.extend(crate::valhalla::solid_turned(REACHES, &trail));
 
         out
     }

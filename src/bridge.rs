@@ -5828,7 +5828,7 @@ pub mod tests {
     /// Spec 0055: you can walk off the end of the deck onto it.
     #[test]
     fn walked_from_the_top_of_the_deck_onto_the_landing() {
-        let solid = solid(REACHES, reach(&done()));
+        let solid = solid_turned(REACHES, reach(&done()));
         let top = top(REACHES);
         // standing on the last of the level stretch, walking on west
         let start = vec3(top.x + 6.0, top.y + 0.6, top.z);
@@ -5859,7 +5859,7 @@ pub mod tests {
     /// Twenty-six metres up, which is the whole reason for a kerb.
     #[test]
     fn the_parapet_stops_you_at_the_far_edge() {
-        let solid = solid(REACHES, reach(&done()));
+        let solid = solid_turned(REACHES, reach(&done()));
         let top = top(REACHES);
         let slab = landing(REACHES, reach(&done()))[0];
         // off the middle line, because the middle of the far side is the
@@ -5962,31 +5962,47 @@ pub mod tests {
         );
     }
 
-    pub fn walked(from: Vec3, to: Vec3, seconds: f32, solid: &[Aabb]) -> Vec3 {
+    /// A body walked from one flat place toward another, and where it
+    /// finished, also flat.
+    ///
+    /// **Said in the flat frame at both ends, and walked in the placed
+    /// one.** Spec 0136 puts the bridge on the ground, so a body on it
+    /// stands where `world::placed` says and its `y` out at the top is
+    /// nothing like the twenty six metres the deck is written as. Every
+    /// caller here asks about the bridge rather than about the world, so
+    /// the placing goes on at the door and comes off at the end, and the
+    /// assertions are the assertions they always were.
+    ///
+    /// The wish is a direction on the ground, so it is worked out flat,
+    /// where north is north, and turned onto the ground the body is
+    /// standing on before the walk sees it.
+    pub fn walked(from: Vec3, to: Vec3, seconds: f32, solid: &[blitzkit::collision::Obb]) -> Vec3 {
         let step = 1.0 / 60.0;
-        let mut at = from;
+        let mut at = crate::world::placed(from);
         let mut falling = 0.0;
 
         for _ in 0..(seconds / step) as u32 {
-            let way = vec3(to.x - at.x, 0.0, to.z - at.z);
+            let here = crate::world::flattened(at);
+            let way = vec3(to.x - here.x, 0.0, to.z - here.z);
             let wish = if way.length_squared() > 1e-4 {
                 let going = way.normalize();
 
                 // **Carried where the game carries you**, or this walks
                 // the bridge at a pace nobody playing ever walks it at
                 // and the time it reports is a time nobody waits.
-                going * crate::SPEED * super::carries(REACHES, at, going, reach(&done()))
+                crate::world::stands_at(at)
+                    * (going * crate::SPEED * super::carries(REACHES, here, going, reach(&done())))
             } else {
                 Vec3::ZERO
             };
 
             let (next, fell) =
-                crate::walk::walk(at, wish, falling, crate::RADIUS, step, solid, true);
+                crate::walk::walk_turned(at, wish, falling, crate::RADIUS, step, solid, true);
             at = next;
             falling = fell;
         }
 
-        at
+        crate::world::flattened(at)
     }
 
     /// The deck carries you up itself, and only up, and only on itself.
@@ -6043,7 +6059,7 @@ pub mod tests {
 
     #[test]
     fn walked_from_the_foot_to_the_top() {
-        let solid = solid(REACHES, reach(&done()));
+        let solid = solid_turned(REACHES, reach(&done()));
         let foot = foot(REACHES);
         let top = vec3(foot.x - RUN + 2.0, RISE, foot.z);
 
@@ -6084,7 +6100,7 @@ pub mod tests {
     /// one flat slab at the height of the foot.
     #[test]
     fn a_walk_off_the_side_does_not_climb() {
-        let solid = solid(REACHES, reach(&done()));
+        let solid = solid_turned(REACHES, reach(&done()));
         let foot = foot(REACHES);
         let beside = vec3(foot.x - 1.0, 1.4, foot.z + WIDE);
         let ended = walked(beside, vec3(foot.x - RUN, 0.0, foot.z + WIDE), 60.0, &solid);
