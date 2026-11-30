@@ -541,6 +541,30 @@ rock stops. What the building's outdoor edge really is has not been
 written down anywhere, and until it is, this is one more place that
 answers it.
 
+**And the footprint is where the last two field walks are stuck,
+2026-11-29.** They fall at the north edge of the garden's own ground slab,
+which runs to z 23.1 where the plan's footprint stops at 11.3: the plan is
+cut at waist height, so a floor with no wall standing on it is not in it,
+and a body walking off that edge finds the field a metre and a quarter
+below with nothing in between.
+
+Widening it to take in every ground level floor under the three thousand
+square metre line `room::tests::no_room_lets_you_in_and_not_out` already
+draws was tried and traded one test for two: it fixed
+`you_cannot_walk_behind_the_building` and broke
+`you_can_walk_out_of_the_garden` and the clip's own route. Seven became
+eight. Every footprint tried so far trades, which is what a decision
+nobody has made looks like from underneath.
+
+**The thing behind it is bigger than the base.** `room.solid()` holds a
+flat slab a hundred and fifty nine metres by a hundred and sixty two at
+ground level, which is the space beyond the door. Its far corner is two
+hundred and thirty metres from the middle of the world, where the ground
+has fallen eighty three metres. A skirt round that would be an eighty
+three metre cliff. What that ground wants is not a base: it is the same
+question the field answered by following the curve, asked of a region that
+was built level.
+
 **The field's wall was left square and should not have been, 2026-11-29.**
 Its comment said it stands at the garden's edge a few metres from the
 middle of the world. It does not: it is built round wherever you are and
