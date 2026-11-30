@@ -514,6 +514,17 @@ a metre and so under `walk::STEP`, at a gradient `walk` carries you up. It
 is square, like the building it carries, and hollow, because under the
 footprint is the building and a slab there is rock where the wine is.
 
+**Drawn in the stone the bridge is founded on**, since Jake asked for a
+base like the rainbow bridge's and a second gravel is a second account of
+what gravel is. Only two faces of each course are cut: the tread and the
+face it drops over. The other four are buried, the inner one inside the
+course above it, the ends in their neighbours round the corner and the
+bottom three metres down, and two faces of two boxes in one plane is the
+fault this building has made more times than any other. The picture is
+laid in the world's own metres rather than nought to one over each face,
+since a face here is forty metres long. — `base::tests::the_rock_is_walked_down_and_back_up`,
+`base::tests::the_rock_reaches_the_ground`
+
 **And nothing at all while the flag is false**, since flat there is no gap:
 the field's ground is two centimetres under the pad everywhere and the
 rock would be a flush face in the plane of it, which is the one thing this

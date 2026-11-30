@@ -1217,6 +1217,10 @@ struct Arcade {
     pillar: Option<MeshId>,
     hands: Vec<MeshId>,
     bob: Option<MeshId>,
+    /// The rock the building stands on, per spec 0136 and `base`. Cut
+    /// once: it is a frame of courses round the whole footprint and
+    /// nothing about it moves.
+    rock: Option<MeshId>,
     pond_bank: Option<MeshId>,
     pond_verge: Option<MeshId>,
     pond_bed: Option<MeshId>,
@@ -1950,6 +1954,7 @@ impl Arcade {
             pillar: None,
             hands: Vec::new(),
             bob: None,
+            rock: None,
             pond_bank: None,
             pond_verge: None,
             pond_bed: None,
@@ -4021,6 +4026,22 @@ impl Arcade {
                 &Transform::at(Vec3::ZERO),
                 aim::FIELD_GROUND,
                 aim::VOID,
+            );
+        }
+
+        // the rock the building stands on, in the same stone the bridge is
+        // founded on: Jake asked for a base like the rainbow bridge's, and
+        // a second gravel would be a second account of what gravel is.
+        // Spec 0136.
+        if let (Some(rock), Some(stone), Some(bump)) = (self.rock, self.ballast, self.ballast_bump)
+        {
+            scene.push_bumped(
+                rock,
+                stone,
+                bump,
+                &Transform::at(Vec3::ZERO),
+                aim::BALLAST,
+                aim::MATTE,
             );
         }
 
@@ -10982,6 +11003,12 @@ impl Game for Arcade {
             .map(|hand| renderer.add_mesh(&clock::hand_mesh(hand.cut)))
             .collect();
         self.bob = Some(renderer.add_mesh(&clock::lens_mesh(clock::BOB, clock::BOB_THICK)));
+        // **Only where there is any.** `base::mesh` is empty while the
+        // world is flat, since there is no gap to fill then, and a mesh
+        // with no vertices in it is a thing the renderer has no use for.
+        let rock = base::mesh(&self.room);
+
+        self.rock = (!rock.vertices.is_empty()).then(|| renderer.add_mesh(&rock));
         self.pond_bank = Some(renderer.add_mesh(&pond::bank_mesh(self.room.reaches)));
         self.pond_verge = Some(renderer.add_mesh(&pond::verge_mesh(self.room.reaches)));
         self.pond_bed = Some(renderer.add_mesh(&pond::bed_mesh(self.room.reaches)));

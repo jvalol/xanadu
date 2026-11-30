@@ -25,7 +25,7 @@
 //! you going further is the wall, which is where it has always been.
 
 use blitzkit::collision::Aabb;
-use glam::vec3;
+use glam::{vec3, Vec3};
 
 /// How far past the building the rock reaches.
 ///
@@ -75,12 +75,25 @@ pub fn around(room: &crate::room::Room) -> Aabb {
 /// buried rather than flush.
 pub fn falls(room: &crate::room::Room) -> f32 {
     let whole = around(room);
-    let half = glam::vec2(
-        (whole.max.x - whole.min.x) * 0.5,
-        (whole.max.z - whole.min.z) * 0.5,
+    let (near, far) = (
+        glam::vec2(whole.min.x - OUT, whole.min.z - OUT),
+        glam::vec2(whole.max.x + OUT, whole.max.z + OUT),
     );
+    // **From the middle of the world and not from the middle of the
+    // building.** The ground falls by its distance from the world's own
+    // centre, and this footprint is nowhere near that: measured off its
+    // own half diagonal the rock came out nine tenths of a metre short of
+    // the ground it is there to meet.
+    let out = [
+        glam::vec2(near.x, near.y),
+        glam::vec2(near.x, far.y),
+        glam::vec2(far.x, near.y),
+        glam::vec2(far.x, far.y),
+    ]
+    .iter()
+    .fold(0.0f32, |most, corner| most.max(corner.length()));
 
-    crate::world::drops_over(half.length() + OUT) + 0.5
+    crate::world::drops_over(out) + 0.5
 }
 
 /// The rock itself: a frame of courses round the building, each a step
@@ -94,11 +107,126 @@ pub fn falls(room: &crate::room::Room) -> f32 {
 /// footprint is the building, whose cellar floor is three metres down, and
 /// a slab there would be rock where the wine is.
 pub fn solid(room: &crate::room::Room) -> Vec<Aabb> {
-    // **And nothing at all while the world is flat.** There is no gap to
-    // fill then: the field's ground is two centimetres under the
-    // building's pad everywhere and the rock would be a flush face in the
-    // plane of it, which is the one thing this building has learned not to
-    // build. `tests::the_clip_walks_the_whole_route` said so at once.
+    let mut out = Vec::with_capacity(COURSES * 4);
+
+    for (top, _, inner, outer) in courses(room) {
+        let foot = top - falls(room) - DEEP;
+
+        // south and north, the full width so the corners are covered
+        out.push(Aabb::new(
+            vec3(outer.min.x, foot, outer.min.z),
+            vec3(outer.max.x, top, inner.min.z),
+        ));
+        out.push(Aabb::new(
+            vec3(outer.min.x, foot, inner.max.z),
+            vec3(outer.max.x, top, outer.max.z),
+        ));
+        // and west and east, between them
+        out.push(Aabb::new(
+            vec3(outer.min.x, foot, inner.min.z),
+            vec3(inner.min.x, top, inner.max.z),
+        ));
+        out.push(Aabb::new(
+            vec3(inner.max.x, foot, inner.min.z),
+            vec3(outer.max.x, top, inner.max.z),
+        ));
+    }
+
+    out
+}
+
+/// How many metres of rock one tile of the picture covers.
+///
+/// Two, which is the stone the bridge is founded on at the size it is cut:
+/// `bridge::ballast` is a bed of gravel and loose stone, and a bed of
+/// gravel the size of a room is a grey wall.
+pub const TILE: f32 = 2.0;
+
+/// The faces of it anybody can see: the top of each course and the face it
+/// drops over.
+///
+/// **Only those two.** A course is a box and a box has six faces, four of
+/// which are buried: the inner one is inside the course above it, the two
+/// ends meet their neighbours round the corner, and the bottom is three
+/// metres down. Drawing all six is drawing the four nobody can reach, and
+/// two faces of two boxes in one plane is the fault this building has made
+/// more times than any other.
+///
+/// Laid in the world's own metres rather than nought to one over each
+/// face, since a face here is forty metres long and one tile stretched
+/// over that is a grey wall. Spec 0012.
+pub fn mesh(room: &crate::room::Room) -> blitzkit::mesh::MeshData {
+    let mut out = blitzkit::mesh::MeshData::default();
+
+    for (top, foot, inner, outer) in courses(room) {
+        let (near, far) = (
+            vec3(inner.min.x, top, inner.min.z),
+            vec3(inner.max.x, top, inner.max.z),
+        );
+        let (out_near, out_far) = (
+            vec3(outer.min.x, top, outer.min.z),
+            vec3(outer.max.x, top, outer.max.z),
+        );
+
+        // the tread, as four strips round the course
+        for (one, two) in [
+            (
+                vec3(out_near.x, top, out_near.z),
+                vec3(out_far.x, top, near.z),
+            ),
+            (
+                vec3(out_near.x, top, far.z),
+                vec3(out_far.x, top, out_far.z),
+            ),
+            (vec3(out_near.x, top, near.z), vec3(near.x, top, far.z)),
+            (vec3(far.x, top, near.z), vec3(out_far.x, top, far.z)),
+        ] {
+            lay(&mut out, one, two);
+        }
+
+        // and the riser it drops over, which is the outer face only
+        for (one, two, way) in [
+            (
+                vec3(out_near.x, top, out_near.z),
+                vec3(out_far.x, foot, out_near.z),
+                Vec3::NEG_Z,
+            ),
+            (
+                vec3(out_near.x, top, out_far.z),
+                vec3(out_far.x, foot, out_far.z),
+                Vec3::Z,
+            ),
+            (
+                vec3(out_near.x, top, out_near.z),
+                vec3(out_near.x, foot, out_far.z),
+                Vec3::NEG_X,
+            ),
+            (
+                vec3(out_far.x, top, out_near.z),
+                vec3(out_far.x, foot, out_far.z),
+                Vec3::X,
+            ),
+        ] {
+            stand(&mut out, one, two, way);
+        }
+    }
+
+    out
+}
+
+/// Each course: how high its top is, how far its face drops, and the two
+/// rectangles it lies between.
+///
+/// **One account, read by the rock and by the picture.** `solid` builds
+/// the boxes and `mesh` draws the faces of them, and two walks of the same
+/// arithmetic come apart.
+fn courses(room: &crate::room::Room) -> Vec<(f32, f32, Aabb, Aabb)> {
+    // **And there is no rock at all while the world is flat.** There is
+    // no gap to fill then: the field's ground is two centimetres under
+    // the building's pad everywhere and the rock would be a flush face in
+    // the plane of it, which is the one thing this building has learned
+    // not to build. `tests::the_clip_walks_the_whole_route` said so of
+    // what it stops, and `tests::the_baths_are_drawn` of what it draws.
     if !crate::world::ROUND {
         return Vec::new();
     }
@@ -106,41 +234,200 @@ pub fn solid(room: &crate::room::Room) -> Vec<Aabb> {
     let whole = around(room);
     let falls = falls(room);
     let step = OUT / COURSES as f32;
-    let mut out = Vec::with_capacity(COURSES * 4);
 
-    for course in 0..COURSES {
-        let inner = course as f32 * step;
-        let outer = inner + step;
-        let top = -falls * course as f32 / COURSES as f32;
-        let foot = top - falls - DEEP;
-        let (near, far) = (
-            vec3(whole.min.x - inner, 0.0, whole.min.z - inner),
-            vec3(whole.max.x + inner, 0.0, whole.max.z + inner),
-        );
-        let (out_near, out_far) = (
-            vec3(whole.min.x - outer, 0.0, whole.min.z - outer),
-            vec3(whole.max.x + outer, 0.0, whole.max.z + outer),
-        );
+    (0..COURSES)
+        .map(|course| {
+            let inner = course as f32 * step;
+            let outer = inner + step;
+            let top = -falls * course as f32 / COURSES as f32;
+            // the face drops to the next course's top, and the last one
+            // drops to where the ground has got to out there
+            let under = -falls * (course + 1) as f32 / COURSES as f32;
 
-        // south and north, the full width so the corners are covered
-        out.push(Aabb::new(
-            vec3(out_near.x, foot, out_near.z),
-            vec3(out_far.x, top, near.z),
-        ));
-        out.push(Aabb::new(
-            vec3(out_near.x, foot, far.z),
-            vec3(out_far.x, top, out_far.z),
-        ));
-        // and west and east, between them
-        out.push(Aabb::new(
-            vec3(out_near.x, foot, near.z),
-            vec3(near.x, top, far.z),
-        ));
-        out.push(Aabb::new(
-            vec3(far.x, foot, near.z),
-            vec3(out_far.x, top, far.z),
-        ));
+            (
+                top,
+                under,
+                Aabb::new(
+                    vec3(whole.min.x - inner, 0.0, whole.min.z - inner),
+                    vec3(whole.max.x + inner, 0.0, whole.max.z + inner),
+                ),
+                Aabb::new(
+                    vec3(whole.min.x - outer, 0.0, whole.min.z - outer),
+                    vec3(whole.max.x + outer, 0.0, whole.max.z + outer),
+                ),
+            )
+        })
+        .collect()
+}
+
+/// A level strip of it, face up.
+fn lay(out: &mut blitzkit::mesh::MeshData, one: glam::Vec3, two: glam::Vec3) {
+    let (lo, hi) = (one.min(two), one.max(two));
+
+    quad(
+        out,
+        [
+            vec3(lo.x, one.y, hi.z),
+            vec3(hi.x, one.y, hi.z),
+            vec3(hi.x, one.y, lo.z),
+            vec3(lo.x, one.y, lo.z),
+        ],
+        Vec3::Y,
+    );
+}
+
+/// And an upright one, facing `way`.
+fn stand(out: &mut blitzkit::mesh::MeshData, one: glam::Vec3, two: glam::Vec3, way: glam::Vec3) {
+    let (lo, hi) = (one.min(two), one.max(two));
+    let across = if way.x.abs() > 0.5 {
+        [
+            vec3(one.x, hi.y, lo.z),
+            vec3(one.x, hi.y, hi.z),
+            vec3(one.x, lo.y, hi.z),
+            vec3(one.x, lo.y, lo.z),
+        ]
+    } else {
+        [
+            vec3(hi.x, hi.y, one.z),
+            vec3(lo.x, hi.y, one.z),
+            vec3(lo.x, lo.y, one.z),
+            vec3(hi.x, lo.y, one.z),
+        ]
+    };
+
+    quad(out, across, way);
+}
+
+/// One face, with its picture laid in the world's own metres.
+fn quad(out: &mut blitzkit::mesh::MeshData, corners: [glam::Vec3; 4], normal: glam::Vec3) {
+    let first = out.vertices.len() as u32;
+    // the two ways across the face, whichever two of the three axes they
+    // happen to be
+    let (along, down) = (corners[1] - corners[0], corners[3] - corners[0]);
+
+    for (n, at) in corners.iter().enumerate() {
+        let from = *at - corners[0];
+
+        out.vertices.push(blitzkit::mesh::Vertex {
+            position: [at.x, at.y, at.z],
+            normal: [normal.x, normal.y, normal.z],
+            uv: [
+                from.dot(along.normalize_or_zero()) / TILE,
+                from.dot(down.normalize_or_zero()) / TILE,
+            ],
+        });
+
+        let _ = n;
     }
 
-    out
+    out.indices
+        .extend([first, first + 1, first + 2, first, first + 2, first + 3]);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn building() -> crate::room::Room {
+        crate::room::Room::of(crate::games())
+    }
+
+    /// Spec 0136: no course is a step, so the rock is walked rather than
+    /// climbed.
+    ///
+    /// **Which is the whole of why it is courses.** A wall would stop a
+    /// body coming in from the field and would also shut the field off
+    /// from the garden's own way out, and that door is what spec 0040 is
+    /// built on.
+    #[test]
+    fn the_rock_is_walked_down_and_back_up() {
+        let room = building();
+        let courses = courses(&room);
+
+        if !crate::world::ROUND {
+            assert!(
+                courses.is_empty(),
+                "a flat world built rock it has no gap for"
+            );
+
+            return;
+        }
+
+        assert_eq!(
+            courses.len(),
+            COURSES,
+            "the rock is not the courses it says"
+        );
+
+        for (n, (top, foot, _, _)) in courses.iter().enumerate() {
+            assert!(
+                top - foot <= crate::walk::STEP,
+                "course {} drops {:.3}, against a step of {}",
+                n,
+                top - foot,
+                crate::walk::STEP
+            );
+        }
+
+        // and the whole fall, over the whole width, is a gradient the walk
+        // carries you up rather than one it charges you to climb
+        let whole = courses[0].0 - courses[COURSES - 1].1;
+
+        assert!(
+            whole / OUT < crate::walk::RAMPS,
+            "the rock falls {:.2} over {:.2}, which is {:.2} against a ramp of {}",
+            whole,
+            OUT,
+            whole / OUT,
+            crate::walk::RAMPS
+        );
+    }
+
+    /// Spec 0136: the rock meets the ground it is there to meet.
+    ///
+    /// **Its outermost course is under the world, not on it.** What the
+    /// rock is for is the gap between a building that does not follow the
+    /// curve and a field that does, and a rock that stops short of the
+    /// field leaves the gap where it was.
+    #[test]
+    fn the_rock_reaches_the_ground() {
+        let room = building();
+
+        if !crate::world::ROUND {
+            return;
+        }
+
+        let whole = around(&room);
+        let courses = courses(&room);
+        let (last, foot, _, outer) = courses[COURSES - 1];
+
+        assert!(
+            last <= 0.0,
+            "the rock's top course stands {:.3} over the pad",
+            last
+        );
+
+        // the ground at the far corner of the apron, which is the lowest
+        // the rock has to meet
+        let corner = vec3(outer.min.x, 0.0, outer.min.z);
+        let under = crate::world::flattened(crate::world::placed(corner)).y
+            - crate::world::drops_over(glam::vec2(corner.x, corner.z).length());
+
+        assert!(
+            foot <= under,
+            "the rock's foot is at {:.3} and the ground at its outer corner is {:.3}",
+            foot,
+            under
+        );
+        // and it is a frame round the building rather than a lid over it
+        for box_ in solid(&room) {
+            assert!(
+                box_.min.x <= whole.min.x
+                    || box_.max.x >= whole.max.x
+                    || box_.min.z <= whole.min.z
+                    || box_.max.z >= whole.max.z,
+                "a course lies inside the footprint, where the cellar is"
+            );
+        }
+    }
 }
