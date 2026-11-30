@@ -1786,7 +1786,32 @@ pub const PLATE_PAD: f32 = 14.0;
 
 pub const SAYS_AT: Vec2 = vec2(20.0, 20.0);
 pub const SAYS_SIZE: f32 = 18.0;
-pub const SAYS_LINE: f32 = 24.0;
+
+/// What `+` and `-` may take it to, and by how much a press.
+///
+/// **Because eighteen is right for one pair of eyes and one screen.** Jake
+/// asked for the keys. Nine is the smallest that is still a sentence rather
+/// than a texture at this face's hinting, and thirty six is where two lines
+/// of the corner's own help start eating the window it is drawn over.
+///
+/// Two points a press, so the span is a dozen presses end to end: fine
+/// enough that nobody overshoots the size they wanted and coarse enough to
+/// get across it.
+pub const SAYS_SMALLEST: f32 = 9.0;
+pub const SAYS_LARGEST: f32 = 36.0;
+pub const SAYS_STEP: f32 = 2.0;
+
+/// How far apart the lines sit, as a share of the size they are set in.
+///
+/// Four thirds, which is what the twenty four and the eighteen it replaced
+/// came to. A fixed leading cannot follow a size that moves: at nine the
+/// lines stood a line and a half apart and at thirty six they overlapped.
+pub const SAYS_LEADING: f32 = 4.0 / 3.0;
+
+/// The line spacing at a given size.
+pub fn says_line(size: f32) -> f32 {
+    size * SAYS_LEADING
+}
 
 /// Where the nth line of help goes.
 /// How far in a line under a heading sits, in the corner's own units.
@@ -1796,8 +1821,8 @@ pub const SAYS_LINE: f32 = 24.0;
 /// an inset row is inside its own plate without anything being told twice.
 pub const SAYS_INSET: f32 = 14.0;
 
-pub fn says_at(n: usize) -> Vec2 {
-    SAYS_AT + Vec2::Y * SAYS_LINE * n as f32
+pub fn says_at(n: usize, size: f32) -> Vec2 {
+    SAYS_AT + Vec2::Y * says_line(size) * n as f32
 }
 
 /// How thick the line round a plate is, and what colour it is.
@@ -2784,7 +2809,7 @@ mod tests {
                 .iter()
                 .copied()
                 .enumerate()
-                .map(|(n, words)| (says_at(n), words, SAYS_SIZE, SAYS_FACE))
+                .map(|(n, words)| (says_at(n, SAYS_SIZE), words, SAYS_SIZE, SAYS_FACE))
                 .collect();
 
             inside(&laid, false, "the corner");

@@ -1640,6 +1640,16 @@ struct Arcade {
     showing_keys: bool,
     /// Whether the readout of where you are standing is up, per spec 0045.
     showing_place: bool,
+    /// How big the corner's text is set, which `+` and `-` move.
+    ///
+    /// Jake asked for the keys. State and not a constant because it is the
+    /// one thing on the overlay nobody but the person reading it can judge:
+    /// it depends on the screen it is on and the eyes in front of it.
+    ///
+    /// Not remembered between runs. Spec 0120's file is the trail, which is
+    /// what you have found; how big the help is set is not something to
+    /// find.
+    says_size: f32,
     /// The patches the last check found, kept so they can be outlined. A press
     /// asks, the frame after draws them, and they stay up until the next ask.
     fighting: Vec<Aabb>,
@@ -2104,6 +2114,7 @@ impl Arcade {
             showing_solid: false,
             showing_cost: showing_cost(),
             showing_keys: false,
+            says_size: aim::SAYS_SIZE,
             deck_reaches,
             deck_built: deck_reaches,
             spans_sounded,
@@ -12295,13 +12306,13 @@ impl Game for Arcade {
         // see the same thing. The arcade's line in the hall ran off the
         // right of the window until this went in; the one in the room behind
         // the wall happened to be short enough and did not.
-        let room = (self.window.0 - aim::SAYS_AT.x * 2.0).max(aim::SAYS_SIZE * 8.0);
+        let room = (self.window.0 - aim::SAYS_AT.x * 2.0).max(self.says_size * 8.0);
         // each line with how far in it sits, because spec 0116's list sets
         // its rows under their headings and the rest of the corner does not
         let mut lines: Vec<(String, f32)> = said
             .iter()
             .flat_map(|words| {
-                blitzkit::text::wrapped_in(words, aim::SAYS_SIZE, room, aim::SAYS_FACE)
+                blitzkit::text::wrapped_in(words, self.says_size, room, aim::SAYS_FACE)
                     .split('\n')
                     .map(|line| (String::from(line), 0.0))
                     .collect::<Vec<_>>()
@@ -12321,10 +12332,10 @@ impl Game for Arcade {
                 // a row sits in under its heading, and wraps in what is
                 // left of the line rather than in the whole of it
                 let inset = if said.under { aim::SAYS_INSET } else { 0.0 };
-                let room = (room - inset).max(aim::SAYS_SIZE * 8.0);
+                let room = (room - inset).max(self.says_size * 8.0);
 
                 lines.extend(
-                    blitzkit::text::wrapped_in(&said.words, aim::SAYS_SIZE, room, aim::SAYS_FACE)
+                    blitzkit::text::wrapped_in(&said.words, self.says_size, room, aim::SAYS_FACE)
                         .split('\n')
                         .map(|line| (String::from(line), inset)),
                 );
@@ -12345,9 +12356,9 @@ impl Game for Arcade {
             .enumerate()
             .map(|(n, (words, inset))| {
                 (
-                    aim::says_at(n) + Vec2::X * *inset,
+                    aim::says_at(n, self.says_size) + Vec2::X * *inset,
                     words.as_str(),
-                    aim::SAYS_SIZE,
+                    self.says_size,
                     aim::SAYS_FACE,
                 )
             })
@@ -16054,6 +16065,16 @@ impl Game for Arcade {
             KeyboardKey::Return if held => {
                 self.use_what_i_see();
             }
+            // and how big the corner is set, which only the person reading
+            // it can judge. `Equals` rather than a plus, because a plus is
+            // shift and this key has the plus printed on it; the numpad's
+            // own pair are taken too, for a keyboard that has them.
+            KeyboardKey::Equals | KeyboardKey::Add if held => {
+                self.says_size = (self.says_size + aim::SAYS_STEP).min(aim::SAYS_LARGEST);
+            }
+            KeyboardKey::Minus | KeyboardKey::Subtract if held => {
+                self.says_size = (self.says_size - aim::SAYS_STEP).max(aim::SAYS_SMALLEST);
+            }
             // what is solid, outlined over what is drawn. A toggle and not a
             // hold: you walk to the thing you are suspicious of and look at
             // it from two or three places, and a key held down for that is a
@@ -17552,6 +17573,82 @@ mod tests {
     /// record's own tests already prove the list; what these prove is that
     /// the building fills it, which is the half that silently does nothing
     /// if a line is dropped.
+    /// Jake asked for the keys: the corner's writing grows and shrinks.
+    ///
+    /// **Both ends clamped.** A size that can run away is a help line a
+    /// pixel tall or one that fills the window it is drawn over, and the
+    /// person who did it has no way back but to press the other key the
+    /// same number of times.
+    #[test]
+    fn the_corner_grows_and_shrinks_and_stops() {
+        let press = |one: &mut Arcade, key| {
+            one.process_keyboard(KeyboardInput::new(key, KeyboardKeyState::Pressed, false));
+        };
+
+        let mut one = Arcade::new();
+        assert_eq!(
+            one.says_size,
+            aim::SAYS_SIZE,
+            "it did not start at the size"
+        );
+
+        press(&mut one, KeyboardKey::Equals);
+        assert_eq!(
+            one.says_size,
+            aim::SAYS_SIZE + aim::SAYS_STEP,
+            "+ did not make it bigger"
+        );
+
+        press(&mut one, KeyboardKey::Minus);
+        assert_eq!(one.says_size, aim::SAYS_SIZE, "- did not undo the +");
+
+        // and the numpad's pair do the same, for a keyboard that has them
+        press(&mut one, KeyboardKey::Add);
+        press(&mut one, KeyboardKey::Subtract);
+        assert_eq!(
+            one.says_size,
+            aim::SAYS_SIZE,
+            "the numpad keys are not bound"
+        );
+
+        for _ in 0..40 {
+            press(&mut one, KeyboardKey::Equals);
+        }
+        assert_eq!(one.says_size, aim::SAYS_LARGEST, "it grew past the largest");
+
+        for _ in 0..40 {
+            press(&mut one, KeyboardKey::Minus);
+        }
+        assert_eq!(
+            one.says_size,
+            aim::SAYS_SMALLEST,
+            "it shrank past the smallest"
+        );
+    }
+
+    /// And the lines move apart with it, which is the half a fixed leading
+    /// could not do: at the smallest they stood a line and a half apart and
+    /// at the largest they overlapped.
+    #[test]
+    fn the_lines_of_the_corner_follow_the_size() {
+        for size in [aim::SAYS_SMALLEST, aim::SAYS_SIZE, aim::SAYS_LARGEST] {
+            let apart = aim::says_at(1, size).y - aim::says_at(0, size).y;
+
+            assert!(
+                apart > size,
+                "at {} the lines sit {} apart, which is inside the letters",
+                size,
+                apart
+            );
+            assert!(
+                apart < size * 2.0,
+                "at {} the lines sit {} apart, which is a blank line between them",
+                size,
+                apart
+            );
+        }
+    }
+
     #[test]
     fn a_press_gives_its_room_up() {
         // the cellar's bookcase, by the one leaf in it that is a handle

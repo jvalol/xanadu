@@ -165,6 +165,13 @@ pub const BOUND: &[Bound] = &[
         needs: Needs::Nothing,
     },
     Bound {
+        shown: "+ and -",
+        keys: &[K::Equals, K::Add, K::Minus, K::Subtract],
+        does: "make this writing bigger or smaller",
+        group: About,
+        needs: Needs::Nothing,
+    },
+    Bound {
         shown: "Escape",
         keys: &[K::Escape],
         does: "quit",
@@ -489,6 +496,7 @@ mod tests {
             "Return",
             "R",
             "H",
+            "+ and -",
             "Escape",
             "O",
             "F",

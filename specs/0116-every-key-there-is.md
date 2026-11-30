@@ -93,11 +93,20 @@ happened to contain only named keys.
 - A group that empties takes its heading with it. — `keys::tests::no_heading_stands_over_nothing`
 - The list is told where you are by the drawing and not by a second account
   of the building. — `tests::the_key_list_is_told_where_you_are_standing`
+- `+` and `-` set how big it is drawn, between a smallest and a largest, and
+  stop at both. — `tests::the_corner_grows_and_shrinks_and_stops`
+- And the lines move apart with the size, which a fixed leading could not
+  do. — `tests::the_lines_of_the_corner_follow_the_size`
 
 ### Verified by hand
 
 - H opens and closes it, and it lands under the corner line rather than in a
   panel of its own. — run the arcade and press H.
+- **The size, which is the one thing here only the reader can judge.** Jake
+  asked for the keys: it depends on the screen it is on and the eyes in
+  front of it, so what a test can hold is that the keys work and that the
+  plate follows the text. Whether 18 is the right place to start is not
+  something to measure. Run the arcade, press H, and hold `+` and `-`.
 
 ## Out of scope
 
