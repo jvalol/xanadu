@@ -1934,28 +1934,38 @@ mod tests {
     #[test]
     fn the_horizon_stands_no_further_out_than_the_fields() {
         let eye = at(reaches()) + Vec3::Y * 1.55;
-        let furthest = |ds: Vec<f32>| ds.into_iter().fold(0.0f32, f32::max);
+        // **Measured against the sky itself, not against the field's own
+        // ring.** Spec 0136: once the arcade's world curves there is no
+        // ring out there to measure against, because the curve is the
+        // horizon and `field::horizon` draws nothing. This place is a box
+        // on its own layer and keeps both its ring and its sky, so the
+        // question it was always asking is asked of the thing it was
+        // standing in: the dome's nearest point, which is the middle of an
+        // edge and not a corner.
+        let scale = crate::garden::sky_scale(eye);
+        let dome = crate::garden::dome_mesh(0.0);
+        let nearest = dome
+            .vertices
+            .iter()
+            .filter(|one| one.position[1].abs() < 0.08)
+            .map(|one| {
+                let [x, _, z] = one.position;
 
-        let mine = furthest(
-            horizon(eye)
-                .into_iter()
-                .map(|(stood, _, _)| stood.distance(vec3(eye.x, 0.0, eye.z)))
-                .collect(),
-        );
-        let theirs = furthest(
-            crate::field::horizon(eye)
-                .into_iter()
-                .map(|far| far.at.distance(vec3(eye.x, 0.0, eye.z)))
-                .collect(),
-        );
+                x.hypot(z) * scale
+            })
+            .fold(f32::MAX, f32::min);
 
-        assert!(
-            mine <= theirs + 1e-3,
-            "this place's furthest hill is {:.1} out and the field's is \
-             {:.1}, so this one may be behind the sky",
-            mine,
-            theirs
-        );
+        for (stood, _, _) in horizon(eye) {
+            let out = stood.distance(vec3(eye.x, 0.0, eye.z));
+
+            assert!(
+                out < nearest,
+                "this place's hill is {:.1} out and the sky is nearest at {:.1}, \
+                 so the hill may be behind it",
+                out,
+                nearest
+            );
+        }
     }
 
     /// The two rows are not down in the same places.

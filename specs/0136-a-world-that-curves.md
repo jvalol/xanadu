@@ -436,6 +436,32 @@ metre through. Crossing the upright line with the plane the top face lies
 in, and keeping the answer only where the crossing is on the face, answers
 both. A face seen edge-on has no answer and is not a floor.
 
+**A body that gets under a ramp cannot climb back onto it, 2026-11-29.**
+`a_long_frame_does_not_drop_you_through_the_deck` runs at an eighteenth of
+a second, which at the carried pace is a metre and a quarter a frame
+against treads an eighth of a metre long. Round, the body ends up half a
+metre under the deck at 0.511 along and stays there for the rest of the
+run: it is blocked, so it covers eight millimetres in a frame, and the
+ride allowance is `RIDES + RAMPS * away` measured on what you *covered*,
+so covering nothing leaves a doorstep's worth and the deck 0.49 over your
+head is out of reach. `over_a_step` will not take it either, being over
+`STEP`. Measured rather than argued: `got 0.0087 wanted 1.2748 walls 31`,
+every frame, unchanging.
+
+Reading the allowance off what you asked for instead would free it, and
+would also let a blocked body step onto anything within 0.86 at this frame
+rate, which is a wall. How it gets under the deck in the first place is
+not found. Flat it never does, because flat the carry is not applied where
+this one is stuck and the frame's travel is a third as far.
+
+**Elysium's ring is measured against its own sky now, 2026-11-29.** It was
+measured against the field's, which is the cheap way to be safe while
+there is a ring out there to measure against. Round there is none, because
+the curve is the horizon. This place is a box on its own layer and keeps
+both its ring and its sky, so the question is asked of the dome it stands
+in: the nearest point of the rim, which is the middle of an edge and not a
+corner.
+
 **And the tests, which are fifty and not nine.** The flag was flipped on
 2026-11-29 to measure what it costs and put straight back. Fifty tests fail:
 fifteen pictures, which are looked at and blessed on the day, and
