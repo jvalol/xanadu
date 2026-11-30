@@ -2021,11 +2021,17 @@ pub const FOOTING: f32 = 2.0;
 
 /// How far past its walls a building's own footing shows.
 ///
-/// A third of a metre, which is a plinth course and not a terrace. It was a
-/// plinth round the whole village first and that is in the history: 98
-/// metres by 49 of pale stone with the street sitting in the middle of it
-/// like a model on a table. Jake: can't each building have its own plinth.
-pub const FOOTING_OUT: f32 = 0.34;
+/// **Nothing at all, because a footing is not a plinth.** It was a third of
+/// a metre, meant to read as a course of stone, and Jake flew over the
+/// village at night and said it all looks terrible: what a proud footing
+/// actually reads as is a bright kerb round a trough, with the street
+/// sitting in it like a bath. The job here is to fill the hole the curve
+/// leaves under a thing, and a hole that is filled is a hole nobody sees.
+///
+/// Kept as a number rather than deleted, since the width of what shows is
+/// exactly the thing that was wrong and the next hand should be able to see
+/// it was chosen.
+pub const FOOTING_OUT: f32 = 0.0;
 
 /// The ground this village stands on, once the world curves under it.
 ///
