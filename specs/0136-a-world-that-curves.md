@@ -507,7 +507,17 @@ radius, which at the far corner of the footprint is two metres. That left
 a two metre lip round the whole building with nothing under it, which a
 body walked under from the field and came up inside.
 
-**An apron and not a cliff.** A wall would stop the body and would also
+**It is the rock, and its parts are courses, 2026-11-29.** Jake: *it's
+important to be specific because to me the rainbow bridge has a similar
+concept at its base.* I had been calling this the apron, and the word
+was already taken: `bridge::BANK_APRON` is the gravel skirt that spreads
+past Bifröst's deck, and spec 0117's ballast is the heap it springs
+from. Two things at two feet with one word between them is the fault
+this building keeps making with numbers, made with a name instead.
+Nothing here is an apron now. This is the rock, what it is cut into are
+courses, and the bridge's own are its ballast and its bank.
+
+**Steps and not a cliff.** A wall would stop the body and would also
 shut the field off from the garden's own way out, which spec 0040 is built
 on. So the rock falls in ten courses over eight metres, each a quarter of
 a metre and so under `walk::STEP`, at a gradient `walk` carries you up. It
@@ -547,13 +557,13 @@ cut at waist height, so a floor with no wall standing on it is not in it:
 the garden's ground runs to z 23.1 where the plan stops at 11.3.
 
 **Which made the rock fall further than the ground does.** It fell the
-same depth all the way round, measured at the apron's furthest corner,
+same depth all the way round, measured at the rock's furthest corner,
 and that is only tolerable while the footprint is small. Taken out to the
 garden's own ground it overshot by nearly two metres at the way out, so a
-body walking down the apron went below the field and into a trench with
+body walking down the courses went below the field and into a trench with
 the grass over its head. The ground falls by distance squared over twice
 the radius and the distance round a rectangle is not one number, so the
-apron is cut into pieces along its own length now, each falling from the
+course is cut into pieces along its own length now, each falling from the
 pad at its inner edge to the ground at its
 outer. — `base::tests::the_rock_reaches_the_ground`
 
@@ -687,7 +697,7 @@ meets so that it has something to stand in, and its outward face was
 drawn to the foot of the box. What shows of a course is the step down to
 the one outside it, which is its own share of the fall and is about a
 tenth of a metre, so each of the ten hung a two metre wall below a step
-of a tenth, and the apron read from the field as ten concentric walls
+of a tenth, and the rock read from the field as ten concentric walls
 lying across the grass. The face stops at the course outside it
 now. — `base::tests::nothing_drawn_of_the_rock_hangs_below_the_ground`
 
@@ -770,7 +780,7 @@ metres back along it, which is where the garden's north corner is, the
 foot of that chord stands at 6.79 while a body on the rock there stands
 at -1.24: eight metres of clear air under a wall meant to be a wall. The
 body walked under it, east across the whole width of the building on the
-rock's north apron, and stopped at the glass room's east face at x -3.00.
+rock's north courses, and stopped at the glass room's east face at x -3.00.
 
 So the wall is cut the way the ground is, to `PATCH` about where you
 stand, and placed at the middle of that cut. `field::walling` is the one
@@ -781,9 +791,9 @@ fits through. — `field::tests::you_cannot_walk_out_of_the_field`
 **And one of the two that were called game faults was a test fault after
 all, 2026-11-29.** The note above says no rewriting of those tests
 answers it. That was wrong about the start, not about the wall. The
-apron falls from the building's pad to the ground over eight metres, so
+rock falls from the building's pad to the ground over eight metres, so
 for those eight metres it stands proud of the ground it is standing in
-for: a metre west of the way out the ground is 0.98 down and the apron's
+for: a metre west of the way out the ground is 0.98 down and the rock's
 top is 0.10. Three of that walk's eight starts were in that band, and
 `tests::walked` put each of them on the ground, which is inside the rock,
 where nothing holds a body up. It stands them on the rock now where the

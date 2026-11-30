@@ -17,7 +17,17 @@
 //! foot: earth and granite thrown up so the deck has something to spring
 //! from.
 //!
-//! **An apron and not a cliff.** A wall round the building would stop the
+//! **It is the rock, and its parts are courses.** Jake, 2026-11-29:
+//! *it's important to be specific because to me the rainbow bridge has a
+//! similar concept at its base.* He is right, and the word was already
+//! taken: `bridge::BANK_APRON` is the gravel skirt that spreads past
+//! Bifröst's deck, and spec 0117's ballast is the heap it springs from.
+//! Two things at two feet with one word between them is the fault this
+//! building keeps making with numbers, made with a name instead. So
+//! nothing here is an apron: this is the rock, what it is cut into are
+//! courses, and the bridge's own are its ballast and its bank.
+//!
+//! **Steps and not a cliff.** A wall round the building would stop the
 //! body and would also shut the field off from the garden's own way out,
 //! which is a door spec 0040 is built on. So the rock falls away in
 //! courses, each under a step, at a gradient `walk` carries you up: you
@@ -31,7 +41,7 @@ use glam::{vec3, Vec3};
 ///
 /// Eight metres, which is what makes the fall walkable: the ground at the
 /// far corner of this footprint is two metres down and a little more
-/// eight metres further out, so the apron's own gradient is about a third
+/// eight metres further out, so the rock's own gradient is about a third
 /// and `walk::RAMPS` is 0.6.
 pub const OUT: f32 = 8.0;
 
@@ -85,15 +95,15 @@ pub fn around(room: &crate::room::Room) -> Aabb {
 /// Each piece of the rock: the box it fills and which way it faces out.
 ///
 /// **Every piece meets the ground at its own distance.** The first build
-/// fell the same depth all the way round, measured at the apron's furthest
+/// fell the same depth all the way round, measured at the rock's furthest
 /// corner, and that is only tolerable while the footprint is small: taken
 /// out to the garden's own ground it overshot by nearly two metres at the
-/// way out, so a body walking down the apron went below the field and into
+/// way out, so a body walking down the courses went below the field and into
 /// a trench with the grass over its head. The ground falls by distance
 /// squared over twice the radius and the distance round a rectangle is not
 /// one number.
 ///
-/// So the apron is cut into pieces along its own length, each one falling
+/// So each course is cut into pieces along its own length, each one falling
 /// from the pad at its inner edge to the ground at its outer, and `pieces`
 /// is the one account of them that the rock and its picture both read.
 fn pieces(room: &crate::room::Room) -> Vec<(Aabb, Vec3)> {
@@ -177,10 +187,10 @@ fn along(side: &Aabb, way: Vec3, course: usize) -> Vec<(Aabb, Vec3)> {
         .collect()
 }
 
-/// How long a piece of the apron is cut.
+/// How long a piece of a course is cut.
 ///
 /// Six metres, which puts the ground's own fall along one piece under a
-/// tenth of what a step is out where the apron stands.
+/// tenth of what a step is out where the rock stands.
 pub const SEGMENT: f32 = 6.0;
 
 /// How many metres of rock one tile of the picture covers.
@@ -226,7 +236,7 @@ pub fn mesh(room: &crate::room::Room) -> blitzkit::mesh::MeshData {
         // step down to its neighbour, which is this piece's own share of
         // the fall. Drawn to the foot of the box, each of the ten
         // courses hung a two metre wall below a step of a tenth of a
-        // metre, and the apron read from the field as ten concentric
+        // metre, and the rock read from the field as ten concentric
         // walls lying across the grass. Spec 0136, and Jake saw it in
         // the first daylight picture of the west side.
         let drops = piece.min.y + DEEP;
@@ -384,7 +394,7 @@ mod tests {
     /// its face was drawn to the foot of it.** What shows of a course is
     /// the step down to the one outside it, which is its own share of
     /// the fall and is about a tenth of a metre. Drawn two metres tall,
-    /// each of the ten courses hung a wall below a step, and the apron
+    /// each of the ten courses hung a wall below a step, and the rock
     /// read from the field as ten concentric walls lying across the
     /// grass. Jake saw it in the first daylight picture of the west
     /// side.
@@ -420,7 +430,7 @@ mod tests {
     /// Spec 0136: every piece of the rock meets the ground under it.
     ///
     /// **Which is what the first build got wrong.** It fell the same depth
-    /// all the way round, measured at the apron's furthest corner, so at
+    /// all the way round, measured at the rock's furthest corner, so at
     /// the garden's own way out it overshot by nearly two metres and a
     /// body walking down it went into a trench with the grass overhead.
     #[test]

@@ -1873,10 +1873,10 @@ mod tests {
     /// Where a body let loose at a flat spot out of doors stands.
     ///
     /// **On the rock, wherever the rock is what is there.** Spec 0136:
-    /// the apron falls from the building's pad to the ground over eight
+    /// the rock falls from the building's pad to the ground over eight
     /// metres, so over those eight metres it stands proud of the ground
     /// it is standing in for. A metre west of the way out the ground is
-    /// ninety eight centimetres down and the apron's top is ten, so a
+    /// ninety eight centimetres down and the rock's top is ten, so a
     /// body put on the ground there starts eighty eight centimetres
     /// inside solid rock, which nothing holds up. Three of this file's
     /// eight starts were in that band and the two walks that read them
