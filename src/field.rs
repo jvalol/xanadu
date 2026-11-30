@@ -1839,6 +1839,7 @@ mod tests {
     fn standing_on_turned(
         reaches: f32,
         building: &[Aabb],
+        rock: &[Aabb],
         at: Vec3,
     ) -> Vec<blitzkit::collision::Obb> {
         let mut solid = crate::walk::upright(building);
@@ -1847,8 +1848,45 @@ mod tests {
             solid.extend(solid_turned(reaches, at));
         }
 
-        solid.extend(crate::walk::upright(&the_rock()));
+        solid.extend(crate::walk::upright(rock));
         solid
+    }
+
+    /// Where a body let loose at a flat spot out of doors stands.
+    ///
+    /// **On the rock, wherever the rock is what is there.** Spec 0136:
+    /// the apron falls from the building's pad to the ground over eight
+    /// metres, so over those eight metres it stands proud of the ground
+    /// it is standing in for. A metre west of the way out the ground is
+    /// ninety eight centimetres down and the apron's top is ten, so a
+    /// body put on the ground there starts eighty eight centimetres
+    /// inside solid rock, which nothing holds up. Three of this file's
+    /// eight starts were in that band and the two walks that read them
+    /// both ended underground.
+    fn stood(reaches: f32, rock: &[Aabb], from: Vec3) -> Vec3 {
+        // **And a flat spot in the garden is already a world spot.**
+        // Spec 0136: the field follows the curve and the building does
+        // not, so placing one again puts the body under the garden's own
+        // floor, which at the way out is eighty three centimetres down.
+        if !open(reaches, from) {
+            return from;
+        }
+
+        let at = crate::world::placed(from);
+        // the rock is written in the world's `y` at the flat frame's
+        // `x` and `z`, which is what `from` is in
+        let top = rock
+            .iter()
+            .filter(|box_| {
+                box_.min.x <= from.x
+                    && from.x <= box_.max.x
+                    && box_.min.z <= from.z
+                    && from.z <= box_.max.z
+            })
+            .map(|box_| box_.max.y)
+            .fold(at.y, f32::max);
+
+        vec3(at.x, top, at.z)
     }
 
     /// A body walked outdoors from one flat place, and where it was after
@@ -1871,22 +1909,15 @@ mod tests {
         mut wish: impl FnMut(Vec3, u32) -> Vec3,
     ) -> Vec<Vec3> {
         let step = 1.0 / 60.0;
-        // **Placed only if it starts out of doors.** Spec 0136: the field
-        // follows the curve and the building does not, so a flat spot in
-        // the garden is already a world spot and placing it again puts the
-        // body under the garden's own floor: at the way out that is eighty
-        // three centimetres down, and what caught it was the rock, until
-        // the rock's footprint grew to take the garden in.
-        let mut at = if open(reaches, from) {
-            crate::world::placed(from)
-        } else {
-            from
-        };
+        // built once for a walk of thousands of frames, the way the
+        // building is and for the same reason. Spec 0083.
+        let rock = the_rock();
+        let mut at = stood(reaches, &rock, from);
         let mut falling = 0.0;
         let mut went = Vec::new();
 
         for frame in 0..(seconds / step) as u32 {
-            let solid = standing_on_turned(reaches, building, at);
+            let solid = standing_on_turned(reaches, building, &rock, at);
             let going = wish(crate::world::flattened(at), frame);
             let (next, fell) = crate::world::walked(
                 at,

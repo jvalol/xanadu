@@ -672,6 +672,20 @@ account of it, flat and round. At six metres from the middle a tangent is
 six centimetres off, which under four metres of wall is a slot nothing
 fits through. — `field::tests::you_cannot_walk_out_of_the_field`
 
+**And one of the two that were called game faults was a test fault after
+all, 2026-11-29.** The note above says no rewriting of those tests
+answers it. That was wrong about the start, not about the wall. The
+apron falls from the building's pad to the ground over eight metres, so
+for those eight metres it stands proud of the ground it is standing in
+for: a metre west of the way out the ground is 0.98 down and the apron's
+top is 0.10. Three of that walk's eight starts were in that band, and
+`tests::walked` put each of them on the ground, which is inside the rock,
+where nothing holds a body up. It stands them on the rock now where the
+rock is what is there. `tests::stood` is that, and the rock is built once
+for a walk rather than once a frame, which took the file from a hundred
+and forty seconds to
+one. — `field::tests::a_body_let_loose_outdoors_stays_in_the_world`
+
 **The hole that test reported was not the base, 2026-11-29.** It was two
 faults of frame in the test itself. It sampled every spot on the sphere,
 including the spots the building holds up, which stand on a floor at
