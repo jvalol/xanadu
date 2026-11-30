@@ -3587,11 +3587,7 @@ pub fn rides_on_top(reaches: f32, stood: blitzkit::mesh::Transform) -> blitzkit:
 pub fn solid_turned(reaches: f32, far: f32) -> Vec<blitzkit::collision::Obb> {
     solid_flat(reaches, far)
         .iter()
-        .map(|box_| {
-            let at = crate::world::placed(box_.center());
-
-            blitzkit::collision::Obb::new(at, crate::world::stands_at(at), box_.size() * 0.5)
-        })
+        .map(crate::world::laid)
         .collect()
 }
 
@@ -3701,6 +3697,51 @@ pub mod tests {
         }
 
         trail
+    }
+
+    /// Spec 0136: the deck is a run of treads end to end and stays one
+    /// once it is laid on the ground.
+    ///
+    /// **Because flat `x` is a distance along the ground and the deck is
+    /// not on the ground.** Two boxes that touch on the plan are pushed
+    /// apart by their own height over the radius when they are stood up,
+    /// which twenty two metres up is seven per cent: a tread 0.12 long
+    /// came out 0.128 from its neighbour, with eight millimetres of air
+    /// between each pair all the way up. The drawn deck never had the gap
+    /// because it is placed by its own corners. `world::laid` is the same
+    /// answer for a box.
+    ///
+    /// What it cost, found at an eighteenth of a second: a body landed in
+    /// one of those gaps two thirds of the way up, where the ground query
+    /// looked straight down and found nothing, and stopped there with the
+    /// deck half a metre over its head.
+    #[test]
+    fn the_deck_has_no_gaps_between_its_treads() {
+        let laid: Vec<blitzkit::collision::Obb> = treads(REACHES, 1.0)
+            .iter()
+            .map(crate::world::laid)
+            .collect();
+
+        assert!(laid.len() > 100, "{} treads is not a deck", laid.len());
+
+        for pair in laid.windows(2) {
+            let (one, two) = (pair[0], pair[1]);
+            // along the run, which is the one way they have to meet: a
+            // tread is a step up as well as a step along, and the plain
+            // distance between two middles carries the riser with it
+            let apart = (one.turn.inverse() * (two.at - one.at)).x.abs();
+            let fills = one.half.x + two.half.x;
+
+            assert!(
+                apart <= fills + 1e-4,
+                "two treads stand {:.4} apart along the run and fill \
+                 {:.4} of it, leaving {:.4} of air {:.1} up",
+                apart,
+                fills,
+                apart - fills,
+                crate::world::flattened(one.at).y
+            );
+        }
     }
 
     /// Spec 0054: the deck's underside is its own strip, dimmer than the

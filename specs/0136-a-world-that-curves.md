@@ -655,6 +655,27 @@ walks a hundred metres through where the wall is, and
 tests answers it, because what they assert is true and the building is
 what is wrong.
 
+**A box laid on the ground is sized at its own height, 2026-11-29.**
+Flat `x` and `z` are distances walked *along the ground*, so two boxes
+that touch on the plan do not touch once they are stood up above it:
+`placed` pushes their middles apart by their own height over the radius,
+which twenty two metres up is seven per cent. Bifröst's deck is a row of
+treads 0.12 long laid end to end, and placed at their own middles they
+came out 0.128 apart with eight millimetres of air between each pair.
+
+The drawn deck never had the gap, because it is placed by its own
+corners and so is genuinely longer at the top than at the bottom.
+`world::laid` is the same answer for a box: the horizontal half widths
+grow by that ratio and the upright one does not, since height over the
+ground is height over the ground wherever you stand.
+
+What the gaps cost, at an eighteenth of a second: walking a metre and a
+half a frame, a body landed in one two thirds of the way up, where the
+ground query looked straight down and found nothing between a step below
+its feet and a metre above them. It stopped there with the deck half a
+metre over its head and stayed for ten
+frames. — `bridge::tests::the_deck_has_no_gaps_between_its_treads`
+
 **Placing the wall was half the answer; a chord is not an arc,
 2026-11-29.** Laid on the ground at its own middle and turned there, the
 wall is right at its middle and nowhere else. The north stretch is a

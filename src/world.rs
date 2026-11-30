@@ -212,6 +212,41 @@ pub fn stood(flat: Vec3, spin: f32) -> (Vec3, glam::Quat) {
     (at, stands_at(at) * glam::Quat::from_rotation_y(spin))
 }
 
+/// A flat box laid on the ground, as what stops you.
+///
+/// **Sized at its own height and not at the ground's.** Flat `x` and `z`
+/// are distances walked *along the ground*, so two boxes that touch on
+/// the plan do not touch once they are stood up above it: they are
+/// pushed apart by their own height over the radius, which is seven per
+/// cent twenty two metres up. Bifröst's deck is a row of treads 0.12
+/// long laid end to end, and placed at their own middles they came out
+/// 0.128 apart with eight millimetres of air between each pair. A ray
+/// straight down one of those gaps finds nothing, so a body walking at
+/// an eighteenth of a second landed in one two thirds of the way up and
+/// stopped there with the deck half a metre over its head.
+///
+/// The drawn deck never had the gap, because it is placed by its own
+/// corners and so is genuinely longer at the top than at the bottom.
+/// This is the same answer for a box: the horizontal half widths grow by
+/// the same ratio, and the upright one does not, since height over the
+/// ground is height over the ground wherever you
+/// stand. — `bridge::tests::the_deck_has_no_gaps_between_its_treads`
+pub fn laid(box_: &blitzkit::collision::Aabb) -> blitzkit::collision::Obb {
+    let at = placed(box_.center());
+    let half = box_.size() * 0.5;
+    let spread = if ROUND {
+        (radius() + box_.center().y) / radius()
+    } else {
+        1.0
+    };
+
+    blitzkit::collision::Obb::new(
+        at,
+        stands_at(at),
+        vec3(half.x * spread, half.y, half.z * spread),
+    )
+}
+
 /// Where a thing anchored at one spot carries its own parts, and how it
 /// is turned.
 ///
