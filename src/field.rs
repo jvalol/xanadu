@@ -277,13 +277,11 @@ fn patch_at(at: Vec3) -> blitzkit::collision::Obb {
 /// a couple of metres of the middle a tangent is under a centimetre off,
 /// and at six metres out it is six, which is a slot no body fits through
 /// under four metres of wall.
-fn walling(box_: &Aabb, at: Vec3) -> Option<blitzkit::collision::Obb> {
+fn walling(box_: &Aabb, flat: Vec3) -> Option<blitzkit::collision::Obb> {
     let (near, far) = if crate::world::ROUND {
-        let mid = crate::world::flattened(at).z;
-
         (
-            box_.min.z.max(mid - PATCH * 0.5),
-            box_.max.z.min(mid + PATCH * 0.5),
+            box_.min.z.max(flat.z - PATCH * 0.5),
+            box_.max.z.min(flat.z + PATCH * 0.5),
         )
     } else {
         // flat, the ground is one slab reaching as far as you can see and
@@ -878,8 +876,12 @@ pub fn cover(reaches: f32, cell: (i32, i32)) -> Vec<Stood> {
 /// building has fought six times.
 ///
 /// It follows you, like the ground, and ends where the ground does.
-pub fn wall(reaches: f32, at: Vec3) -> Vec<Aabb> {
-    let lies = ground(at);
+///
+/// **Asked at a flat position**, since what it gives back is written in
+/// the building's own coordinates and so is the ground slab it is
+/// counted off. Spec 0136.
+pub fn wall(reaches: f32, flat: Vec3) -> Vec<Aabb> {
+    let lies = ground(flat);
     let face = starts(reaches);
     let (from, to) = way(reaches);
     let (south_end, north_end) = crate::garden::west_ends(reaches);
@@ -923,8 +925,11 @@ pub fn wall(reaches: f32, at: Vec3) -> Vec<Aabb> {
 /// metre is a run whose tiles breathe as you walk. The near end is the way
 /// out, which does not move, and the far end is snapped out to the next
 /// tile past where the ground stops.
-pub fn wall_faces(reaches: f32, at: Vec3) -> Vec<Aabb> {
-    let lies = ground(at);
+///
+/// **Asked at a flat position**, like [`wall`] whose face this is, and
+/// for the same reason. Spec 0136.
+pub fn wall_faces(reaches: f32, flat: Vec3) -> Vec<Aabb> {
+    let lies = ground(flat);
     let face = starts(reaches) - crate::room::THICK;
     let (from, to) = way(reaches);
     let tall = crate::garden::HIGH;
@@ -1014,11 +1019,24 @@ fn trunk(kind: usize, stood: &Stood) -> (f32, f32) {
 }
 
 pub fn solid_turned(reaches: f32, at: Vec3) -> Vec<blitzkit::collision::Obb> {
+    // **Asked flat for everything but the patch.** Spec 0136: the wall
+    // and the scatter are both written in the building's own
+    // coordinates, where `x` and `z` are distances walked, and what is
+    // handed in here is the world position the game walks in. The two
+    // part company as you go out. Four hundred metres north of the door
+    // the world's `z` is 310 where the flat one is 568, and the wall,
+    // whose span is counted off a ground slab asked at the world's,
+    // stopped a hundred metres short of a body standing at the flat
+    // one: it walked east through where the wall is and out of the
+    // field. The patch is the one thing here that is a world question,
+    // since it is the ground under your feet and not a place on the
+    // plan.
+    let flat = crate::world::flattened(at);
     // the wall, cut to the ground you stand on and laid on it: see
     // `walling`.
-    let mut out: Vec<blitzkit::collision::Obb> = wall(reaches, at)
+    let mut out: Vec<blitzkit::collision::Obb> = wall(reaches, flat)
         .iter()
-        .filter_map(|box_| walling(box_, at))
+        .filter_map(|box_| walling(box_, flat))
         .collect();
 
     // and the ground. Flat, that is one slab reaching as far as you can
@@ -1030,7 +1048,7 @@ pub fn solid_turned(reaches: f32, at: Vec3) -> Vec<blitzkit::collision::Obb> {
         blitzkit::collision::Obb::from_aabb(&ground(at))
     });
 
-    for cell in cells_round(at, CELL * 2.0) {
+    for cell in cells_round(flat, CELL * 2.0) {
         for stood in trees(reaches, cell) {
             let What::Tree(kind) = stood.what else {
                 continue;

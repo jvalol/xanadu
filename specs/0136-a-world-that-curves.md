@@ -655,6 +655,34 @@ walks a hundred metres through where the wall is, and
 tests answers it, because what they assert is true and the building is
 what is wrong.
 
+**The field's own questions are asked flat, 2026-11-29.**
+`field::solid_turned` takes the world position the game walks in and
+handed it straight to `wall` and to `cells_round`, both of which are
+written in the building's own coordinates. The two part company as you
+go out: four hundred metres north of the door the world's `z` is 310
+where the flat one is 568, and the wall's span is counted off a ground
+slab 160 metres each way, so the wall stopped a hundred metres short of
+a body standing at the flat one. It walked east through where the wall
+is and out of the field. Flattened once at the top and the patch left as
+the one world question in
+there. — `tests::you_cannot_walk_behind_the_building`
+
+**And the map is a map near the middle.** Found by the same walk, and
+worth writing down because it is a property of the map rather than a
+fault in anything. `placed` keeps distance from the middle, so across
+itself it squeezes by `sin(turn) / turn`: six per cent at two hundred
+metres out, twenty four at four hundred, and nine tenths at nine
+hundred. A box written flat and placed carries its flat size into the
+world, so out there it is wider than its own plan says, and a flat
+distance is not a distance. That walk asks whether a body arrived at
+the wall in world metres now, because read in flat ones a body resting
+against the wall nine hundred metres out is seven and a half metres
+short of it. Nothing in the building stands out that far: the field
+reaches 160 and the horizon is 31.
+
+A box's *height* over the ground is the other half of the same sum and
+is fixed, in `world::laid` above.
+
 **A step is measured from what you are standing on, 2026-11-29.** The
 lift in `walk::over_a_step` sets you down a finger's width over the step
 rather than flush on it, on purpose: resting flush counts as touching,

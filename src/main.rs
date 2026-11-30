@@ -3691,7 +3691,7 @@ impl Arcade {
         // because a picture per three hundred metres is not a picture, and
         // the quad is rebuilt when its length changes so that a run of
         // tiles is a run of tiles rather than a stretch of them.
-        for (face, mesh) in field::wall_faces(reaches, self.at)
+        for (face, mesh) in field::wall_faces(reaches, world::flattened(self.at))
             .into_iter()
             .zip(self.rendered.iter().copied())
         {
@@ -10411,7 +10411,7 @@ impl Game for Arcade {
         // changes length. The quad carries its own tile count in its
         // corners, so a run that is a metre longer than it was drawn for
         // is a run whose tiles are a little wider than they were.
-        for (n, face) in field::wall_faces(self.room.reaches, self.at)
+        for (n, face) in field::wall_faces(self.room.reaches, world::flattened(self.at))
             .into_iter()
             .enumerate()
         {
@@ -23919,10 +23919,20 @@ mod tests {
         let door = behind::at(reaches) + Vec3::Z * behind::half().y;
 
         // east out of the field, from thirty metres back, at three
-        // distances north of the door
-        for out in [20.0f32, 200.0, 1000.0] {
-            let z = door.z + out;
+        // distances north of the door.
+        //
+        // **The third is as far as the flat map goes and not a round
+        // number.** Spec 0136: flat `x` and `z` are distances walked
+        // from the middle of the world, so every point out to half a lap
+        // has a flat name and nothing past it does. Beyond the fold the
+        // shorter way round is the other way and a spot comes back named
+        // from the far side. A thousand metres north, which this used to
+        // walk, is a hundred and sixty eight past the fold on a world two
+        // kilometres round: the start did not come back as itself and
+        // what the walk measured was somewhere else.
+        let far = world::AROUND * 0.45;
 
+        for z in [door.z + 20.0, door.z + 200.0, far] {
             // placed, and read back flat, since `face` is the garden's
             // own west wall and this walk is written in its terms
             one.at = world::placed(vec3(face - 30.0, 0.0, z));
@@ -23930,25 +23940,57 @@ mod tests {
             one.yaw = std::f32::consts::FRAC_PI_2;
             one.walking = [true, false, false, false];
 
-            for _ in 0..(60 * 30) {
+            // **Walked until it stops rather than for half a minute.**
+            // The map squeezes as it goes out, so a metre walked is less
+            // than a flat metre and how long thirty of them take is not
+            // one number: four hundred out it is 0.82 of a metre and
+            // seven hundred out 0.73. What ends the walk is the wall.
+            let mut was = one.at;
+            let mut still = 0;
+
+            for _ in 0..(60 * 60) {
                 one.aimed_and_moved(1.0 / 60.0);
+
+                if one.at.distance(was) < 1e-4 {
+                    still += 1;
+
+                    if still > 30 {
+                        break;
+                    }
+                } else {
+                    still = 0;
+                }
+
+                was = one.at;
             }
 
             let here = world::flattened(one.at);
 
             // it reached the wall, which is what keeps the other half of
             // this from passing on a body that never set off
+            // **How far short in the world and not on the map.** Spec
+            // 0136: the map squeezes across itself as it goes out, so
+            // two flat metres four hundred out is one metre of ground
+            // and nine hundred out is twenty two centimetres. What this
+            // asks is whether the body arrived, which is a question
+            // about where it is standing rather than about what the map
+            // calls the spot. Read in flat metres, a body resting
+            // against the wall nine hundred out reads as seven and a
+            // half metres short of it.
+            let short = one.at.distance(world::placed(vec3(face, here.y, here.z)));
+
             assert!(
-                here.x > face - 2.0,
-                "half a minute east from z {:.1} only got to x {:.2}, short \
-                 of the wall at {:.2}",
+                short < 2.0,
+                "walked east from z {:.1} and stopped {:.2} short of the \
+                 wall, at x {:.2} against a wall at {:.2}",
                 z,
+                short,
                 here.x,
                 face
             );
             assert!(
                 here.x < face,
-                "half a minute east from z {:.1} ended at x {:.2}, past the \
+                "walked east from z {:.1} and ended at x {:.2}, past the \
                  field's wall at {:.2}",
                 z,
                 here.x,
