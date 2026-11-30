@@ -477,12 +477,20 @@ fn over_a_step(at: Vec3, flat: Vec3, wish: Vec3, radius: f32, dt: f32, solid: &[
     // by sqrt(2rh - h²), which at a full step is a whole radius and at a
     // shallow one is much less. One reach either lands in front of the tread or
     // sails over it onto the next one up, which is a step and a half.
+    // **A step is measured from what you are standing on.** The lift
+    // below sets you down a finger's width over the step rather than
+    // flush on it, so a body part way up a stair is carrying that
+    // clearance with it, and read off its own feet the next riser is
+    // that much shorter than it is. Climbing Bifröst the clearance is
+    // there every frame: the kerb stands 0.52 over the deck against a
+    // step of 0.42, and 0.08 of float was most of what is between them.
+    let feet = standing_at(at, at.y - STEP, at.y + 1e-3, solid).unwrap_or(at.y);
     let found = [0.7f32, 1.0, 1.4]
         .iter()
         .filter_map(|reach| {
             let probe = flat + way * (radius * reach);
 
-            standing_at(probe, at.y + 1e-3, at.y + STEP, solid).map(|top| (top, *reach, probe))
+            standing_at(probe, at.y + 1e-3, feet + STEP, solid).map(|top| (top, *reach, probe))
         })
         .min_by(|one, other| one.0.total_cmp(&other.0).then(one.1.total_cmp(&other.1)));
     let Some((top, _, probe)) = found else {

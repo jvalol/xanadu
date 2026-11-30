@@ -655,6 +655,27 @@ walks a hundred metres through where the wall is, and
 tests answers it, because what they assert is true and the building is
 what is wrong.
 
+**A step is measured from what you are standing on, 2026-11-29.** The
+lift in `walk::over_a_step` sets you down a finger's width over the step
+rather than flush on it, on purpose: resting flush counts as touching,
+and the sweep after it then refuses the sideways movement and judges the
+step to have gained nothing. What nobody had noticed is that a body part
+way up a stair carries that clearance with it, and read off its own feet
+the next riser is 0.08 shorter than it is.
+
+Climbing Bifröst the clearance is there nearly every frame, because
+every tread is a step. The kerb stands 0.52 over the deck against a step
+of 0.42, so what is between them is ten centimetres and eight of those
+were float. Flat, steering hard at the kerb the body floats 0.084 and
+the kerb holds by sixteen millimetres; round it floats 0.108 and the
+body climbs onto the kerb, walks along the top of it and off the side,
+which is Jake's own recording from
+2026-11-02. — `tests::the_kerb_keeps_you_on_the_bridge`
+
+The probe now reaches a step above the surface under the body rather
+than above the body. Standing on the ground the two are the same number
+and nothing changes, which is why the whole flat suite is untouched.
+
 **A box laid on the ground is sized at its own height, 2026-11-29.**
 Flat `x` and `z` are distances walked *along the ground*, so two boxes
 that touch on the plan do not touch once they are stood up above it:
