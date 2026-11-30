@@ -3,6 +3,7 @@
 mod aim;
 mod art;
 mod back;
+mod base;
 mod behind;
 mod bridge;
 mod cabinet;
@@ -6210,8 +6211,12 @@ impl Arcade {
         // `afoot` is asked of the square list because that is the
         // question it answers: whether anything of this building is over
         // your head or under your feet, which no turn changes.
-        let out = self.room.solid();
+        let mut out = self.room.solid();
         let mut turned = Vec::new();
+
+        // and the rock it stands on, which is square because the building
+        // is. Spec 0136.
+        out.extend(base::solid(&self.room));
 
         if field::afoot(&out, self.at) {
             turned.extend(field::solid_turned(self.room.reaches, self.at));
@@ -23840,7 +23845,9 @@ mod tests {
         for out in [20.0f32, 200.0, 1000.0] {
             let z = door.z + out;
 
-            one.at = vec3(face - 30.0, 0.0, z);
+            // placed, and read back flat, since `face` is the garden's
+            // own west wall and this walk is written in its terms
+            one.at = world::placed(vec3(face - 30.0, 0.0, z));
             one.falling = 0.0;
             one.yaw = std::f32::consts::FRAC_PI_2;
             one.walking = [true, false, false, false];
@@ -23849,22 +23856,24 @@ mod tests {
                 one.aimed_and_moved(1.0 / 60.0);
             }
 
+            let here = world::flattened(one.at);
+
             // it reached the wall, which is what keeps the other half of
             // this from passing on a body that never set off
             assert!(
-                one.at.x > face - 2.0,
+                here.x > face - 2.0,
                 "half a minute east from z {:.1} only got to x {:.2}, short \
                  of the wall at {:.2}",
                 z,
-                one.at.x,
+                here.x,
                 face
             );
             assert!(
-                one.at.x < face,
+                here.x < face,
                 "half a minute east from z {:.1} ended at x {:.2}, past the \
                  field's wall at {:.2}",
                 z,
-                one.at.x,
+                here.x,
                 face
             );
         }
@@ -23900,12 +23909,16 @@ mod tests {
             out
         );
 
-        one.at = vec3(field::starts(reaches) - 20.0, 0.0, out);
+        // placed, and asked a hair under your own feet, which out there is
+        // not under the world's. Spec 0136.
+        one.at = world::placed(vec3(field::starts(reaches) - 20.0, 0.0, out));
+
+        let under = one.at - world::up_at(one.at) * 0.1;
 
         assert!(
             one.standing_on()
                 .iter()
-                .any(|box_| box_.contains_point(one.at - Vec3::Y * 0.1)),
+                .any(|box_| box_.contains_point(under)),
             "there is nothing under you in the field at z {:.1}",
             out
         );

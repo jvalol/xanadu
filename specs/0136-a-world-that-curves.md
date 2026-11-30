@@ -499,10 +499,43 @@ the mapped mesh, and others walk and want round world positions.
 The way through is to rewrite each so it is correct in both worlds, which
 can be committed green while the flag is false, so the flip stays one line.
 
-**And the building has no base.** That is the rock base Jake's own
-decision called for on 2026-11-28 and it has not been built: the plinth
-idiom carries the village and the landing, and the building itself still
-stands on an edge.
+**The building's base, 2026-11-29.** Jake's own decision from the day
+before, built: `base`. The building does not follow the curve and never
+will, its floors being at nought and its cellar at minus three, so at its
+own edge the ground has fallen away by its distance squared over twice the
+radius, which at the far corner of the footprint is two metres. That left
+a two metre lip round the whole building with nothing under it, which a
+body walked under from the field and came up inside.
+
+**An apron and not a cliff.** A wall would stop the body and would also
+shut the field off from the garden's own way out, which spec 0040 is built
+on. So the rock falls in ten courses over eight metres, each a quarter of
+a metre and so under `walk::STEP`, at a gradient `walk` carries you up. It
+is square, like the building it carries, and hollow, because under the
+footprint is the building and a slab there is rock where the wine is.
+
+**And nothing at all while the flag is false**, since flat there is no gap:
+the field's ground is two centimetres under the pad everywhere and the
+rock would be a flush face in the plane of it, which is the one thing this
+building has learned not to build. `the_clip_walks_the_whole_route` said
+so at once.
+
+**The footprint it skirts is `plan::footprint` cut off at the garden's
+west wall**, and that cut is a judgement. The plan's own footprint is the
+union of the lids and two storeys' cuts, which is right for a drawing and
+reaches sixteen metres past the garden's wall: skirted eight metres
+further out it buries Bifröst's foot at -36.85 and the climb starts inside
+rock. The field begins at the garden's west wall, so that is where the
+rock stops. What the building's outdoor edge really is has not been
+written down anywhere, and until it is, this is one more place that
+answers it.
+
+**The field's wall was left square and should not have been, 2026-11-29.**
+Its comment said it stands at the garden's edge a few metres from the
+middle of the world. It does not: it is built round wherever you are and
+runs the length of the field, so two hundred metres along it the ground
+has fallen fifty five metres and a square wall is fifty five metres over
+your head. A body walked east under it and out of the field.
 
 What it holds up is three of the field's walks, 2026-11-29. The field's
 other two were test faults and are fixed; these three are not. A body out

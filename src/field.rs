@@ -966,11 +966,21 @@ fn trunk(kind: usize, stood: &Stood) -> (f32, f32) {
 }
 
 pub fn solid_turned(reaches: f32, at: Vec3) -> Vec<blitzkit::collision::Obb> {
-    // the wall, which stands square: it is at the garden's edge, a few
-    // metres from the middle of the world
+    // the wall, laid on the ground like everything else out here.
+    //
+    // **It was left square, on the grounds that it stands at the garden's
+    // edge a few metres from the middle of the world.** It does not: it
+    // runs the length of the field and is built round wherever you are,
+    // so two hundred metres along it the ground has fallen fifty five
+    // metres and a square wall is fifty five metres over your head. A body
+    // walked east under it and out of the field.
     let mut out: Vec<blitzkit::collision::Obb> = wall(reaches, at)
         .iter()
-        .map(blitzkit::collision::Obb::from_aabb)
+        .map(|box_| {
+            let on = crate::world::placed(box_.center());
+
+            blitzkit::collision::Obb::new(on, crate::world::stands_at(on), box_.size() * 0.5)
+        })
         .collect();
 
     // and the ground. Flat, that is one slab reaching as far as you can
@@ -1849,7 +1859,14 @@ mod tests {
     /// The building's own solid boxes, built once for a walk that takes
     /// thousands of steps through it. Spec 0083.
     fn the_building() -> Vec<Aabb> {
-        crate::room::Room::of(crate::games()).solid()
+        let room = crate::room::Room::of(crate::games());
+        let mut out = room.solid();
+
+        // and the rock it stands on, which is what keeps a body out of
+        // the gap between a level building and a world that has fallen
+        // away from it. Spec 0136.
+        out.extend(crate::base::solid(&room));
+        out
     }
 
     /// Spec 0083: the building is the same every time it is built, which is
