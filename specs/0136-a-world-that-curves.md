@@ -590,11 +590,26 @@ and the laid reading instead, which is also what keeps this off the frame:
 the first go filtered the flat boxes out of the walk's list by comparing
 every box against four hundred and fifty, every frame.
 
-**And its drawing is the other half, which is not built.** `standing.rs`
-gathers that room into runs of upright boxes by what each one is made of,
-and a run that follows the ground carries a turn per box. Nothing else in
-the building has needed that yet. Until it is done, the flag's flip would
-leave you walking on ground that is not where it is drawn.
+**And its drawing, the same day.** A kept run's boxes carry a turn now,
+which is one field on `standing::Run` and one rotation on the instance it
+becomes. Everything else in the building is square and says so by carrying
+no turn at all.
+
+**The floor and the lid left the runs for a sheet.** A kept run is built
+once and kept, so the drawn floor cannot be the patch that follows you;
+and a hundred and fifty nine metres of floor laid on a curve is a surface
+rather than a box. `behind::floor_mesh` cuts it at thirty two cells
+across, which puts a cell at five metres and its middle under a centimetre
+off the ground it follows. Flat it is the same sheet, so there is one
+account of that floor either way rather than a box and a mesh that have to
+agree, and `standing::Made::Ground` has nothing made of it any more.
+
+**What the cut costs the drawing's own tests.** A drawn piece of that room
+is no longer a whole collider box, so `the_shells_are_the_colliders` asks
+it of `behind::solid_turned` instead, which is the same list the walk is
+handed. And `a_run_is_one_room` asks which room a piece is in flat, since
+a piece of the west wall fifty metres back stands five metres under the
+world's nought.
 
 **The field's wall was left square and should not have been, 2026-11-29.**
 Its comment said it stands at the garden's edge a few metres from the

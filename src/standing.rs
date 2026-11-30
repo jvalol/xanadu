@@ -43,7 +43,6 @@ pub enum Where {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Made {
     Wall,
-    Ground,
     Column,
     Frame,
     BackWall,
@@ -52,11 +51,16 @@ pub enum Made {
 }
 
 /// One run: where it is, what it is made of, and the boxes in it.
+///
+/// **Boxes that can be turned, since spec 0136.** The space beyond the
+/// door lies on the ground rather than standing level on it, so its walls
+/// and its columns each lean with the ground under them. Everything else
+/// in here is square and says so by carrying no turn at all.
 #[derive(Debug)]
 pub struct Run {
     pub at: Where,
     pub made: Made,
-    pub boxes: Vec<Aabb>,
+    pub boxes: Vec<blitzkit::collision::Obb>,
 }
 
 // **Which run is worth a draw call of its own is no longer asked here.**
@@ -75,15 +79,21 @@ pub struct Run {
 /// draws of the same range or one colour drawn over the other.
 pub fn runs(reaches: f32) -> Vec<Run> {
     let mut out: Vec<Run> = Vec::new();
-    let mut put = |at: Where, made: Made, boxes: Vec<Aabb>| {
+
+    fn put(out: &mut Vec<Run>, at: Where, made: Made, boxes: Vec<Aabb>) {
         if !boxes.is_empty() {
-            out.push(Run { at, made, boxes });
+            out.push(Run {
+                at,
+                made,
+                boxes: crate::walk::upright(&boxes),
+            });
         }
-    };
+    }
 
     // the hall's walls, which are the room's own list and the same one the
     // colliders come from
     put(
+        &mut out,
         Where::Hall,
         Made::Wall,
         crate::room::Room::of(crate::games()).walls.clone(),
@@ -91,21 +101,33 @@ pub fn runs(reaches: f32) -> Vec<Run> {
 
     // the space behind the near wall: its floor and lid, its walls, and the
     // columns. The frame round the far door glows, so it is its own run.
+    //
+    // **Its floor and its lid are not in here.** Spec 0136 lays that room
+    // on the ground, and a sheet a hundred and fifty nine metres across
+    // that follows a curve is a surface rather than a box: see
+    // `behind::floor_mesh`. Flat it is the same sheet, so there is one
+    // account of that floor either way rather than a box and a mesh that
+    // have to agree.
     for (made, want) in [
-        (Made::Ground, behind::Made::Ground),
         (Made::Wall, behind::Made::Wall),
         (Made::Column, behind::Made::Column),
         (Made::Frame, behind::Made::Frame),
     ] {
-        put(
-            Where::Behind,
+        let boxes: Vec<Aabb> = behind::built(reaches)
+            .into_iter()
+            .filter(|(_, of)| *of == want)
+            .map(|(box_, _)| box_)
+            .collect();
+
+        if boxes.is_empty() {
+            continue;
+        }
+
+        out.push(Run {
+            at: Where::Behind,
             made,
-            behind::built(reaches)
-                .into_iter()
-                .filter(|(_, of)| *of == want)
-                .map(|(box_, _)| box_)
-                .collect(),
-        );
+            boxes: behind::laid_pieces(&boxes),
+        });
     }
 
     // and the back room: its shell, its lining, and nothing of what stands
@@ -118,9 +140,9 @@ pub fn runs(reaches: f32) -> Vec<Run> {
         .filter(|box_| !crate::back::clutter_solid(reaches).contains(box_))
         .partition(|box_| box_.min.y < crate::back::TALL);
 
-    put(Where::Back, Made::BackWall, walls);
-    put(Where::Back, Made::BackCeiling, ceiling);
-    put(Where::Back, Made::Lining, crate::back::lining(reaches));
+    put(&mut out, Where::Back, Made::BackWall, walls);
+    put(&mut out, Where::Back, Made::BackCeiling, ceiling);
+    put(&mut out, Where::Back, Made::Lining, crate::back::lining(reaches));
 
     out
 }
@@ -159,13 +181,29 @@ mod tests {
         );
 
         for run in runs(reaches) {
-            for box_ in run.boxes.iter() {
+            for one in run.boxes.iter() {
+                // read as the upright box it holds: a run's boxes carry a
+                // turn since spec 0136, and this asks which room a piece
+                // is in, which no turn changes
+                let box_ = one.bounds();
                 let inside = match run.at {
                     Where::Hall => hall
                         .walls
                         .iter()
                         .any(|wall| (wall.min - box_.min).length() < 1e-4),
-                    Where::Behind => behind.iter().any(|room| room.intersects(box_)),
+                    // **Asked flat, since that room lies on the ground
+                    // now.** Spec 0136: a piece of its west wall fifty
+                    // metres back stands five metres under the world's
+                    // nought, and the room it belongs to is written where
+                    // it is drawn.
+                    Where::Behind => {
+                        let flat = blitzkit::collision::Aabb::from_center_size(
+                            crate::world::flattened(one.at),
+                            one.half * 2.0,
+                        );
+
+                        behind.iter().any(|room| room.intersects(&flat))
+                    }
                     Where::Back => back.contains_point(box_.center()),
                 };
 
@@ -197,8 +235,9 @@ mod tests {
             assert_eq!(one.boxes.len(), two.boxes.len());
 
             for (a, b) in one.boxes.iter().zip(two.boxes.iter()) {
-                assert_eq!(a.min, b.min);
-                assert_eq!(a.max, b.max);
+                assert_eq!(a.at, b.at);
+                assert_eq!(a.half, b.half);
+                assert_eq!(a.turn, b.turn);
             }
         }
     }
@@ -215,11 +254,11 @@ mod tests {
         // all the same, which is the weaker claim this makes about them
         for run in runs(reaches())
             .iter()
-            .filter(|run| matches!(run.made, Made::Lining | Made::Ground))
+            .filter(|run| matches!(run.made, Made::Lining))
         {
             for box_ in run.boxes.iter() {
                 assert!(
-                    box_.size().max_element() > 0.0,
+                    box_.half.max_element() > 0.0,
                     "a {:?} piece of the {:?} is nothing at all",
                     run.made,
                     run.at
@@ -231,12 +270,15 @@ mod tests {
         let solid = crate::room::Room::of(crate::games()).building();
 
         for run in runs(reaches) {
-            // two kinds are drawn to a different extent than they are
-            // walked, and say so where they are built: the lining is paint
-            // on a wall rather than a wall, and the hidden room's floor is
-            // drawn only as far as the hall's floor reaches and walked a
-            // good deal further, per `behind::built`
-            if matches!(run.made, Made::Lining | Made::Ground) {
+            // the lining is drawn to a different extent than it is
+            // walked and says so where it is built: it is paint on a wall
+            // rather than a wall.
+            //
+            // **The hidden room's floor was the other one and is no longer
+            // a run at all.** Spec 0136 lays that room on the ground, so
+            // its floor and its lid are sheets rather than boxes and
+            // `Made::Ground` has nothing made of it.
+            if matches!(run.made, Made::Lining) {
                 continue;
             }
 
@@ -249,10 +291,22 @@ mod tests {
             // what stops you is a picture of a stair, drawn past it is a
             // stair you fall through.
 
+            // **And the hidden room is asked of its own laid list.**
+            // Spec 0136 cuts that room's walls and columns into pieces
+            // and lays each on the ground, so a drawn piece is not a
+            // whole collider box any more. It is one of the pieces the
+            // walk is handed, which is the same claim: `behind` cuts
+            // once and both readings take it.
+            let stops: Vec<blitzkit::collision::Obb> = if run.at == Where::Behind {
+                behind::solid_turned(reaches, behind::at(reaches))
+            } else {
+                crate::walk::upright(&solid)
+            };
+
             for box_ in run.boxes.iter() {
                 assert!(
-                    solid.iter().any(|one| (one.min - box_.min).length() < 1e-3
-                        && (one.max - box_.max).length() < 1e-3),
+                    stops.iter().any(|one| (one.at - box_.at).length() < 1e-3
+                        && (one.half - box_.half).length() < 1e-3),
                     "a {:?} piece of the {:?} is drawn where nothing stops you",
                     run.made,
                     run.at

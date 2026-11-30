@@ -655,6 +655,44 @@ fn cut(box_: &Aabb) -> Vec<Aabb> {
         .collect()
 }
 
+/// How finely the floor and the lid are drawn.
+///
+/// **Thirty two across, which puts a cell at five metres.** A drawn
+/// surface's departure from the ground it follows is its own half width
+/// squared over twice the radius, so a five metre cell is under a
+/// centimetre out at its middle. The cost is a thousand quads cut once.
+pub const CELLS: u32 = 32;
+
+/// The floor as it is drawn: one sheet over the whole room, laid on the
+/// ground. Spec 0136.
+///
+/// **Drawn as a sheet where it is walked as a patch.** The patch follows
+/// you because the walk asks about a couple of metres round your feet and
+/// a thousand boxes a frame is not worth it; the picture is cut once and
+/// kept, so it may as well be the whole floor. They are one surface: both
+/// are `world::placed` of the same flat slab, at the same height.
+pub fn floor_mesh(reaches: f32) -> blitzkit::mesh::MeshData {
+    sheet(floor(reaches), 0.0)
+}
+
+/// And its lid, which has to follow the floor or the room closes up: it is
+/// 3.2 high over a hundred and fifty nine metres, and the ground falls
+/// eighty two over the same run.
+pub fn lid_mesh(reaches: f32) -> blitzkit::mesh::MeshData {
+    sheet(floor(reaches), HIGH)
+}
+
+/// One of those: a flat rectangle laid on the ground at a height.
+fn sheet(over: Aabb, up: f32) -> blitzkit::mesh::MeshData {
+    blitzkit::mesh::MeshData::surface(CELLS, CELLS, move |u, v| {
+        crate::world::placed(vec3(
+            over.min.x + (over.max.x - over.min.x) * u,
+            up,
+            over.min.z + (over.max.z - over.min.z) * v,
+        ))
+    })
+}
+
 /// The piece of floor or lid you are standing under, tangent where you
 /// are. See [`PATCH`] and `field::patch_at`, which is the same idea for
 /// the field's own ground.
@@ -667,6 +705,15 @@ fn patch_at(at: Vec3, mid: f32) -> blitzkit::collision::Obb {
         crate::world::stands_at(middle),
         vec3(PATCH, THICK, PATCH) * 0.5,
     )
+}
+
+/// A run of this room's boxes, cut and laid the way the walk meets them.
+///
+/// **One account, read by the walk and by the picture.** `solid_turned`
+/// stops you with these and `standing::runs` draws them, and two walks of
+/// the same arithmetic come apart.
+pub fn laid_pieces(boxes: &[Aabb]) -> Vec<blitzkit::collision::Obb> {
+    boxes.iter().flat_map(cut).map(|one| laid(&one)).collect()
 }
 
 /// Everything here that can stop you, laid on the ground. Spec 0136.
@@ -701,7 +748,7 @@ pub fn solid_turned(reaches: f32, at: Vec3) -> Vec<blitzkit::collision::Obb> {
             continue;
         }
 
-        out.extend(cut(&box_).iter().map(laid));
+        out.extend(laid_pieces(&[box_]));
     }
 
     out

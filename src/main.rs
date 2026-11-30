@@ -1221,6 +1221,12 @@ struct Arcade {
     /// once: it is a frame of courses round the whole footprint and
     /// nothing about it moves.
     rock: Option<MeshId>,
+    /// The floor and the lid of the space beyond the door, as sheets laid
+    /// on the ground. Spec 0136: that room is a hundred and fifty nine
+    /// metres across and follows the curve, so its floor is a surface
+    /// rather than a box.
+    far_floor: Option<MeshId>,
+    far_lid: Option<MeshId>,
     pond_bank: Option<MeshId>,
     pond_verge: Option<MeshId>,
     pond_bed: Option<MeshId>,
@@ -1955,6 +1961,8 @@ impl Arcade {
             hands: Vec::new(),
             bob: None,
             rock: None,
+            far_floor: None,
+            far_lid: None,
             pond_bank: None,
             pond_verge: None,
             pond_bed: None,
@@ -7688,6 +7696,17 @@ impl Arcade {
         /// the number to bump.
         const STILL_THE_SAME_BUILDING: u64 = 0;
 
+        // the floor and the lid of the space beyond the door, which are
+        // sheets rather than boxes because that room follows the curve and
+        // a hundred and fifty nine metres of it is a surface. Spec 0136,
+        // and the same secret as the runs below: it is not drawn from out
+        // of doors at all.
+        if !self.room.out_of_doors(self.looking_from()) {
+            for sheet in [self.far_floor, self.far_lid].iter().flatten() {
+                scene.push_plain(*sheet, &Transform::at(Vec3::ZERO), aim::BEHIND_FLOOR);
+            }
+        }
+
         for (n, run) in standing::runs(self.room.reaches).into_iter().enumerate() {
             // and spec 0015's room is not drawn from out of doors at all.
             //
@@ -7711,6 +7730,7 @@ impl Arcade {
             if run.at == standing::Where::Behind && self.room.out_of_doors(self.looking_from()) {
                 continue;
             }
+
             // which room as well as what it is made of: a wall in the hall
             // is boards under a light and a wall of the space behind it is
             // as near black as this building draws, and they were the same
@@ -7718,7 +7738,6 @@ impl Arcade {
             let (colour, shine) = match (run.at, run.made) {
                 (standing::Where::Hall, _) => (aim::WALL, aim::MATTE),
                 (standing::Where::Behind, standing::Made::Wall) => (aim::BEHIND_WALL, aim::VOID),
-                (_, standing::Made::Ground) => (aim::BEHIND_FLOOR, aim::VOID),
                 (_, standing::Made::Column) => (aim::BEHIND_COLUMN, aim::VOID),
                 (_, standing::Made::Frame) => (aim::BEHIND_FRAME, aim::VOID),
                 (_, standing::Made::BackWall) => (aim::BACK_WALL, aim::VOID),
@@ -7746,7 +7765,12 @@ impl Arcade {
                 |into| {
                     into.extend(run.boxes.iter().map(|box_| {
                         blitzkit::renderer::scene::Instance::new(
-                            &Transform::at(box_.center()).with_scale(box_.size()),
+                            // turned, since spec 0136 lays the space
+                            // beyond the door on the ground and every
+                            // other run carries no turn at all
+                            &Transform::at(box_.at)
+                                .with_rotation(box_.turn)
+                                .with_scale(box_.half * 2.0),
                             colour,
                             shine,
                         )
@@ -11024,6 +11048,8 @@ impl Game for Arcade {
         let rock = base::mesh(&self.room);
 
         self.rock = (!rock.vertices.is_empty()).then(|| renderer.add_mesh(&rock));
+        self.far_floor = Some(renderer.add_mesh(&behind::floor_mesh(self.room.reaches)));
+        self.far_lid = Some(renderer.add_mesh(&behind::lid_mesh(self.room.reaches)));
         self.pond_bank = Some(renderer.add_mesh(&pond::bank_mesh(self.room.reaches)));
         self.pond_verge = Some(renderer.add_mesh(&pond::verge_mesh(self.room.reaches)));
         self.pond_bed = Some(renderer.add_mesh(&pond::bed_mesh(self.room.reaches)));
