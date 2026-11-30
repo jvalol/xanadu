@@ -1809,6 +1809,7 @@ mod tests {
             solid.extend(solid_turned(reaches, at));
         }
 
+        solid.extend(crate::walk::upright(&the_rock()));
         solid
     }
 
@@ -1869,14 +1870,21 @@ mod tests {
     /// The building's own solid boxes, built once for a walk that takes
     /// thousands of steps through it. Spec 0083.
     fn the_building() -> Vec<Aabb> {
-        let room = crate::room::Room::of(crate::games());
-        let mut out = room.solid();
+        crate::room::Room::of(crate::games()).solid()
+    }
 
-        // and the rock it stands on, which is what keeps a body out of
-        // the gap between a level building and a world that has fallen
-        // away from it. Spec 0136.
-        out.extend(crate::base::solid(&room));
-        out
+    /// The rock it stands on, which is not the building. Spec 0136.
+    ///
+    /// **Kept apart from it because `afoot` reads one and not the other.**
+    /// That asks whether anything of the building is over your head or
+    /// under your feet, in the flat frame the building is written in, and
+    /// the rock's own boxes are in the world's: its innermost course tops
+    /// out at nought where the ground twenty six metres away is a metre
+    /// below that. Handed both in one list, a body standing on the rock
+    /// read as a body inside the building and the field's own ground was
+    /// never offered to it.
+    fn the_rock() -> Vec<Aabb> {
+        crate::base::solid(&crate::room::Room::of(crate::games()))
     }
 
     /// Spec 0083: the building is the same every time it is built, which is

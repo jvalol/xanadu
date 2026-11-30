@@ -557,6 +557,23 @@ apron is cut into pieces along its own length now, each falling from the
 pad at its inner edge to the ground at its
 outer. — `base::tests::the_rock_reaches_the_ground`
 
+**The rock is not the building, as far as `afoot` is concerned.** That
+asks whether anything of the building is over your head or under your
+feet, in the flat frame the building is written in, and the rock's own
+boxes are in the world's: its innermost course tops out at nought where
+the ground twenty six metres away is a metre below that. Handed both in
+one list, a body standing on the rock read as a body inside the building,
+so the field's ground was never offered to it and it fell through the
+moment it left the rock's edge. The rock goes into the walk's list after
+the question is asked rather than before.
+
+**And where the last field walk is now.** A body wandering out of the
+garden comes to rest at flat -0.49 at x -19.40, z 17.28, which is world
+-1.545 and is *inside* the rock's innermost course: that piece runs from
+-2.09 up to nought. It sits there for a second and then falls. So it is
+getting into the rock rather than past it, which is a different fault from
+the one it had this morning and the next thing to measure.
+
 **And it turned up a test placing a start inside the building.**
 `field::tests::walked` placed every start on the sphere, including the
 ones in the garden, which puts the body eighty three centimetres under the

@@ -6243,10 +6243,6 @@ impl Arcade {
         let mut out = self.room.solid();
         let mut turned = Vec::new();
 
-        // and the rock it stands on, which is square because the building
-        // is. Spec 0136.
-        out.extend(base::solid(&self.room));
-
         // **And the space beyond the door, which follows the curve.** Jake,
         // 2026-11-29. It is a hundred and fifty nine metres across, which
         // is a region rather than a room, so it lies on the ground the way
@@ -6265,6 +6261,16 @@ impl Arcade {
         if field::afoot(&out, self.at) {
             turned.extend(field::solid_turned(self.room.reaches, self.at));
         }
+
+        // and the rock the building stands on, which is square because the
+        // building is. Spec 0136.
+        //
+        // **Added after `afoot` and not before.** That asks whether
+        // anything of the building is over your head or under your feet,
+        // in the flat frame the building is written in, and the rock's own
+        // boxes are in the world's. Asked of both, a body standing on the
+        // rock read as a body inside the building.
+        out.extend(base::solid(&self.room));
 
         // and the bridge, which is out in the field and is not there at
         // all until every room has given up what it asks. Spec 0054, and
