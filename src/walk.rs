@@ -244,7 +244,6 @@ pub fn walk_turned(
     solid: &[Obb],
     may_climb: bool,
 ) -> (Vec3, f32) {
-    let from = at;
     let mut at = at;
     let mut climbed = false;
 
@@ -282,11 +281,27 @@ pub fn walk_turned(
     // back on it. One of the two always wins and it has to be the step.
     if falling == 0.0 && !climbed {
         // and up onto a rise as well as down off one, by as much as the
-        // ground you covered says a slope would have risen: walking a
-        // ramp is being set down a little higher than you set off.
-        let went = (at.xz() - from.xz()).length();
+        // ground you asked to cover says a slope would have risen:
+        // walking a ramp is being set down a little higher than you set
+        // off.
+        //
+        // **What you asked for and not what you got.** Read off the
+        // distance actually covered, a body that is blocked covers
+        // nothing, so the allowance falls to a doorstep and the ramp over
+        // its head is out of reach: at an eighteenth of a second, which is
+        // a metre and a quarter a frame at the bridge's carried pace, a
+        // body that ended half a metre under Bifröst's deck stayed there
+        // for the rest of the run, blocked at eight millimetres a frame
+        // with the deck 0.49 over it and `over_a_step` refusing anything
+        // past `STEP`. Spec 0136, and Jake's call: use what you asked for.
+        //
+        // What it costs is that being stopped no longer shortens the
+        // reach, so a blocked body is set down on a rise it would have
+        // walked onto had it got there. That is the same rise either way;
+        // what changes is only whether arriving is required first.
+        let asked = wish.length() * dt;
 
-        if let Some(ground) = standing_at(at, at.y - STEP, at.y + rides(went), solid) {
+        if let Some(ground) = standing_at(at, at.y - STEP, at.y + rides(asked), solid) {
             at.y = ground;
         }
     }
