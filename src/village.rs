@@ -2012,6 +2012,83 @@ pub fn rounds(reaches: f32) -> Vec<Vec<crate::people::Stop>> {
     ]
 }
 
+/// How far below the ground a footing reaches.
+///
+/// Two metres, the same as `base::DEEP` and for the same reason: enough
+/// that it is standing in the ground rather than resting on it, wherever
+/// the ground happens to be.
+pub const FOOTING: f32 = 2.0;
+
+/// How far past its walls a building's own footing shows.
+///
+/// A third of a metre, which is a plinth course and not a terrace. It was a
+/// plinth round the whole village first and that is in the history: 98
+/// metres by 49 of pale stone with the street sitting in the middle of it
+/// like a model on a table. Jake: can't each building have its own plinth.
+pub const FOOTING_OUT: f32 = 0.34;
+
+/// The ground this village stands on, once the world curves under it.
+///
+/// **Because a cluster is carried rigidly and the ground is not.**
+/// `world::riding` says so and says what a base is for. This place is 81
+/// metres from the middle of the world and 58 long, so laid tangent it
+/// leaves its far corners in the air: measured on 2026-11-30, every one of
+/// the seven buildings floated and the barn stood 2.98 metres clear at one
+/// corner and 1.59 at the other. None was buried, which is the better of
+/// the two ways to be wrong and is why nobody had seen it.
+///
+/// **A top and a skirt, the same pair the building has.** The top is this
+/// village's own level ground across its whole footprint, which is what the
+/// cabins and the street actually stand on. The skirt is `base::courses`,
+/// written there once because the building is not the only cluster, falling
+/// from the footprint's edge to the ground over `base::OUT`.
+///
+/// Measured out from this village's own middle and not from the world's,
+/// since that is the spot it is carried from and so the plane the ground
+/// falls away from.
+///
+/// All of it in the flat frame the village is built in. `rides` and
+/// `carries` put it on the world, like everything else here.
+pub fn footings(reaches: f32) -> Vec<Aabb> {
+    if !crate::world::ROUND {
+        return Vec::new();
+    }
+
+    let anchor = at(reaches);
+    // Everything here is walked on or stood on: the buildings, the street
+    // and the common round the fire. What is between them is grass, and
+    // grass is the curved ground doing what it does.
+    let stood: Vec<Aabb> = built(reaches)
+        .iter()
+        .map(|one| one.footprint())
+        .chain([track(reaches), common(reaches)])
+        .collect();
+
+    stood
+        .into_iter()
+        .map(|on| {
+            // how far the ground has fallen away under the middle of this
+            // one, measured out from the spot the village is carried from
+            let middle = on.center();
+            let away = glam::vec2(middle.x - anchor.x, middle.z - anchor.z).length();
+            let falls = crate::world::drops_over(away);
+
+            Aabb::new(
+                vec3(
+                    on.min.x - FOOTING_OUT,
+                    on.min.y.min(0.0) - falls - FOOTING,
+                    on.min.z - FOOTING_OUT,
+                ),
+                vec3(
+                    on.max.x + FOOTING_OUT,
+                    on.min.y.min(0.0),
+                    on.max.z + FOOTING_OUT,
+                ),
+            )
+        })
+        .collect()
+}
+
 /// What you cannot walk through out here.
 /// **Read by tests and no longer by the game.** The walk takes
 /// `solid_turned` below, since a village carried onto curved ground is a
@@ -2041,6 +2118,9 @@ pub fn solid_turned(reaches: f32) -> Vec<blitzkit::collision::Obb> {
 
 pub(crate) fn solid_flat(reaches: f32) -> Vec<Aabb> {
     let mut out: Vec<Aabb> = built(reaches).iter().map(Built::walls).collect();
+
+    // and what each of them stands on. See `footings`.
+    out.extend(footings(reaches));
 
     out.push(Aabb::from_center_size(
         ring(reaches) + Vec3::Y * crate::walk::RIDES * 1.5,

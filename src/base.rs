@@ -192,11 +192,37 @@ fn pieces(room: &crate::room::Room) -> Vec<(Aabb, Vec3)> {
         return Vec::new();
     }
 
-    let whole = around(room);
+    courses(
+        around(room),
+        Vec3::ZERO,
+        // and the line the west face stops at, which is the bridge's. See
+        // `CLEAR_OF_THE_BRIDGE`.
+        Some(crate::bridge::foot(room.reaches).x + CLEAR_OF_THE_BRIDGE),
+    )
+}
+
+/// The courses that carry any flat pad down to the ground it stands on.
+///
+/// **One account of it, because the building is not the only cluster.**
+/// `world::riding` says why a cluster is carried rigidly and what a base is
+/// for: the village is 81 metres out, 58 long, and laid tangent it leaves
+/// its barn standing 2.98 metres clear of the ground at one corner. The
+/// same courses close that gap as close the building's, so they are written
+/// here once and the village asks for them rather than growing a second
+/// copy.
+///
+/// `anchor` is the flat spot the cluster is carried from, which is what the
+/// fall is measured out from: the world's middle for the building, the
+/// village's own middle for the village. `stops` is a line the west face
+/// may not pass, or nothing.
+pub fn courses(pad: Aabb, anchor: Vec3, stops: Option<f32>) -> Vec<(Aabb, Vec3)> {
+    if !crate::world::ROUND {
+        return Vec::new();
+    }
+
+    let whole = pad;
     let step = OUT / COURSES as f32;
-    // and the line the west face stops at, which is the bridge's. See
-    // `CLEAR_OF_THE_BRIDGE`.
-    let stops = crate::bridge::foot(room.reaches).x + CLEAR_OF_THE_BRIDGE;
+    let stops = stops.unwrap_or(f32::MIN);
     let mut out = Vec::new();
 
     for course in 0..COURSES {
@@ -237,7 +263,7 @@ fn pieces(room: &crate::room::Room) -> Vec<(Aabb, Vec3)> {
                 continue;
             }
 
-            out.extend(along(&side, way, course));
+            out.extend(along(&side, way, course, anchor));
         }
     }
 
@@ -246,7 +272,7 @@ fn pieces(room: &crate::room::Room) -> Vec<(Aabb, Vec3)> {
 
 /// One side of one course, cut into pieces short enough that the ground
 /// under each is the same depth all along it.
-fn along(side: &Aabb, way: Vec3, course: usize) -> Vec<(Aabb, Vec3)> {
+fn along(side: &Aabb, way: Vec3, course: usize, anchor: Vec3) -> Vec<(Aabb, Vec3)> {
     let size = side.size();
     let long = size.x.max(size.z);
     let many = (long / SEGMENT).ceil().max(1.0) as usize;
@@ -258,9 +284,10 @@ fn along(side: &Aabb, way: Vec3, course: usize) -> Vec<(Aabb, Vec3)> {
             let from = side.min + step * (n as f32 * each);
             let to = from + step * each + (size - step * long);
             let middle = (from + to) * 0.5;
-            // how far this piece is from the middle of the world, which is
-            // what says how far the ground under it has fallen
-            let away = glam::vec2(middle.x, middle.z).length();
+            // how far this piece is from the spot its cluster is carried
+            // from, which is what says how far the ground under it has
+            // fallen away from the pad's own plane
+            let away = glam::vec2(middle.x - anchor.x, middle.z - anchor.z).length();
             let falls = crate::world::drops_over(away);
             let top = -falls * course as f32 / COURSES as f32;
             // down to `DEEP` under the ground under this piece, whichever

@@ -3026,9 +3026,26 @@ impl Arcade {
         // stepping off the floor's west edge near the door and holding a
         // key that carries you south took you out of the question in under
         // a second: Jake did it on his first walk and was 117 metres down
-        // **Up is up, so there is nothing for the view to roll after.**
-        // Spec 0047 lagged it behind a frame that could change under you,
-        // which only the imaginarium ever did; spec 0063 parked that room.
+        // **Up stays the world's, and on a round world that is a choice.**
+        // It used to be a statement of fact: spec 0047 lagged this behind a
+        // frame that could change under you, only the imaginarium ever did,
+        // and spec 0063 parked that room. Spec 0136 brought such a frame
+        // back and made it the ground itself, so leaving this at `Y` is now
+        // a decision rather than the absence of one.
+        //
+        // **Jake's, 2026-11-30, shown both ways before he chose.** Down the
+        // village street the two differ in 36 per cent of the frame: with
+        // the ground's own up the street is level wherever you stand, and
+        // with the world's you tip as you walk away from the middle, the
+        // horizon rolls, and everything far off leans. He had already said
+        // what the curve was for, and it was not levelness:
+        //
+        // > the curved world not only looks right, it starts adding a kind
+        // > of wistful playful artistic and free flowing kind of feeling
+        // > i'd like to continue to explore
+        //
+        // So the lean is the point. `world::stands_at(self.at) * Vec3::Y`
+        // is the other reading and is one line, if it is ever wanted.
         self.rolling = Vec3::Y;
 
         // **The eye catching up with the feet, here rather than in `update`.**
@@ -5022,6 +5039,23 @@ impl Arcade {
         // beaten earth in any town. The slab under the paving takes the
         // joint's own colour, so what shows at the edges of the quad laid
         // on it is the dark between two stones rather than a lighter line.
+        // what each thing out here stands on, before the things
+        // themselves. Spec 0136: a cluster is carried rigidly and the world
+        // curves away under it, so each building, the street and the common
+        // get a footing of their own down to the ground. See
+        // `village::footings`.
+        for piece in village::footings(reaches) {
+            scene.push_material(
+                cube,
+                &village::rides(
+                    reaches,
+                    Transform::at(piece.center()).with_scale(piece.size()),
+                ),
+                aim::BALLAST,
+                aim::MATTE,
+            );
+        }
+
         for (ground, under) in [
             (village::track(reaches), aim::VILLAGE_JOINT),
             (village::common(reaches), aim::VILLAGE_EARTH),
