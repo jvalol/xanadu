@@ -60,80 +60,128 @@ pub const DEEP: f32 = 2.0;
 pub fn around(room: &crate::room::Room) -> Aabb {
     let whole = crate::plan::footprint(room);
     let west = crate::field::starts(room.reaches);
+    // **And the garden's own ground, which the plan's footprint does not
+    // reach.** Jake, 2026-11-29: *the footprint should be the garden's
+    // ground too.* The plan is cut at waist height, so a floor with no
+    // wall standing on it is not in it: the garden's ground runs to z 23.1
+    // where the plan stops at 11.3, and a body walking off its north edge
+    // found the field a metre and a quarter below with nothing in between.
+    let garden = crate::garden::ground(room.reaches);
 
     Aabb::new(
-        vec3(whole.min.x.max(west), whole.min.y, whole.min.z),
-        vec3(whole.max.x.max(west), whole.max.y, whole.max.z),
+        vec3(
+            whole.min.x.min(garden.min.x).max(west),
+            whole.min.y,
+            whole.min.z.min(garden.min.z),
+        ),
+        vec3(
+            whole.max.x.max(garden.max.x).max(west),
+            whole.max.y,
+            whole.max.z.max(garden.max.z),
+        ),
     )
 }
 
-/// How far the rock falls from the building's pad to its outer edge.
+/// Each piece of the rock: the box it fills and which way it faces out.
 ///
-/// **Measured off the world and not written down.** It is the drop at the
-/// outer corner of the apron, which is where the ground is lowest that the
-/// rock has to meet, with half a metre over it so the outermost course is
-/// buried rather than flush.
-pub fn falls(room: &crate::room::Room) -> f32 {
+/// **Every piece meets the ground at its own distance.** The first build
+/// fell the same depth all the way round, measured at the apron's furthest
+/// corner, and that is only tolerable while the footprint is small: taken
+/// out to the garden's own ground it overshot by nearly two metres at the
+/// way out, so a body walking down the apron went below the field and into
+/// a trench with the grass over its head. The ground falls by distance
+/// squared over twice the radius and the distance round a rectangle is not
+/// one number.
+///
+/// So the apron is cut into pieces along its own length, each one falling
+/// from the pad at its inner edge to the ground at its outer, and `pieces`
+/// is the one account of them that the rock and its picture both read.
+fn pieces(room: &crate::room::Room) -> Vec<(Aabb, Vec3)> {
+    // **And no rock at all while the world is flat.** There is no gap to
+    // fill then: the field's ground is two centimetres under the
+    // building's pad everywhere and the rock would be a flush face in the
+    // plane of it, which is the one thing this building has learned not to
+    // build. `tests::the_clip_walks_the_whole_route` said so of what it
+    // stops, and `tests::the_baths_are_drawn` of what it draws.
+    if !crate::world::ROUND {
+        return Vec::new();
+    }
+
     let whole = around(room);
-    let (near, far) = (
-        glam::vec2(whole.min.x - OUT, whole.min.z - OUT),
-        glam::vec2(whole.max.x + OUT, whole.max.z + OUT),
-    );
-    // **From the middle of the world and not from the middle of the
-    // building.** The ground falls by its distance from the world's own
-    // centre, and this footprint is nowhere near that: measured off its
-    // own half diagonal the rock came out nine tenths of a metre short of
-    // the ground it is there to meet.
-    let out = [
-        glam::vec2(near.x, near.y),
-        glam::vec2(near.x, far.y),
-        glam::vec2(far.x, near.y),
-        glam::vec2(far.x, far.y),
-    ]
-    .iter()
-    .fold(0.0f32, |most, corner| most.max(corner.length()));
+    let step = OUT / COURSES as f32;
+    let mut out = Vec::new();
 
-    crate::world::drops_over(out) + 0.5
-}
+    for course in 0..COURSES {
+        let inner = course as f32 * step;
+        let outer = inner + step;
+        let near = vec3(whole.min.x - outer, 0.0, whole.min.z - outer);
+        let far = vec3(whole.max.x + outer, 0.0, whole.max.z + outer);
+        let held = Aabb::new(
+            vec3(whole.min.x - inner, 0.0, whole.min.z - inner),
+            vec3(whole.max.x + inner, 0.0, whole.max.z + inner),
+        );
 
-/// The rock itself: a frame of courses round the building, each a step
-/// lower than the one inside it.
-///
-/// **Square, like the building it carries.** Everything outdoors leans
-/// with the ground under it and this does not, because what it is for is
-/// to be the building's own level ground where the world's has gone.
-///
-/// **And hollow.** The courses are frames and not slabs: under the
-/// footprint is the building, whose cellar floor is three metres down, and
-/// a slab there would be rock where the wine is.
-pub fn solid(room: &crate::room::Room) -> Vec<Aabb> {
-    let mut out = Vec::with_capacity(COURSES * 4);
-
-    for (top, _, inner, outer) in courses(room) {
-        let foot = top - falls(room) - DEEP;
-
-        // south and north, the full width so the corners are covered
-        out.push(Aabb::new(
-            vec3(outer.min.x, foot, outer.min.z),
-            vec3(outer.max.x, top, inner.min.z),
-        ));
-        out.push(Aabb::new(
-            vec3(outer.min.x, foot, inner.max.z),
-            vec3(outer.max.x, top, outer.max.z),
-        ));
-        // and west and east, between them
-        out.push(Aabb::new(
-            vec3(outer.min.x, foot, inner.min.z),
-            vec3(inner.min.x, top, inner.max.z),
-        ));
-        out.push(Aabb::new(
-            vec3(inner.max.x, foot, inner.min.z),
-            vec3(outer.max.x, top, inner.max.z),
-        ));
+        // the four sides of this course, each the full width so the
+        // corners are covered twice rather than not at all
+        for (side, way) in [
+            (Aabb::new(near, vec3(far.x, 0.0, held.min.z)), Vec3::NEG_Z),
+            (Aabb::new(vec3(near.x, 0.0, held.max.z), far), Vec3::Z),
+            (
+                Aabb::new(
+                    vec3(near.x, 0.0, held.min.z),
+                    vec3(held.min.x, 0.0, held.max.z),
+                ),
+                Vec3::NEG_X,
+            ),
+            (
+                Aabb::new(
+                    vec3(held.max.x, 0.0, held.min.z),
+                    vec3(far.x, 0.0, held.max.z),
+                ),
+                Vec3::X,
+            ),
+        ] {
+            out.extend(along(&side, way, course));
+        }
     }
 
     out
 }
+
+/// One side of one course, cut into pieces short enough that the ground
+/// under each is the same depth all along it.
+fn along(side: &Aabb, way: Vec3, course: usize) -> Vec<(Aabb, Vec3)> {
+    let size = side.size();
+    let long = size.x.max(size.z);
+    let many = (long / SEGMENT).ceil().max(1.0) as usize;
+    let step = if size.x > size.z { Vec3::X } else { Vec3::Z };
+    let each = long / many as f32;
+
+    (0..many)
+        .map(|n| {
+            let from = side.min + step * (n as f32 * each);
+            let to = from + step * each + (size - step * long);
+            let middle = (from + to) * 0.5;
+            // how far this piece is from the middle of the world, which is
+            // what says how far the ground under it has fallen
+            let away = glam::vec2(middle.x, middle.z).length();
+            let falls = crate::world::drops_over(away);
+            let top = -falls * course as f32 / COURSES as f32;
+            let foot = top - falls / COURSES as f32 - DEEP;
+
+            (
+                Aabb::new(vec3(from.x, foot, from.z), vec3(to.x, top, to.z)),
+                way,
+            )
+        })
+        .collect()
+}
+
+/// How long a piece of the apron is cut.
+///
+/// Six metres, which puts the ground's own fall along one piece under a
+/// tenth of what a step is out where the apron stands.
+pub const SEGMENT: f32 = 6.0;
 
 /// How many metres of rock one tile of the picture covers.
 ///
@@ -142,122 +190,65 @@ pub fn solid(room: &crate::room::Room) -> Vec<Aabb> {
 /// gravel the size of a room is a grey wall.
 pub const TILE: f32 = 2.0;
 
-/// The faces of it anybody can see: the top of each course and the face it
+/// The rock itself, as what stops you.
+pub fn solid(room: &crate::room::Room) -> Vec<Aabb> {
+    pieces(room).into_iter().map(|(box_, _)| box_).collect()
+}
+
+/// The faces of it anybody can see: the top of each piece and the face it
 /// drops over.
 ///
-/// **Only those two.** A course is a box and a box has six faces, four of
+/// **Only those two.** A piece is a box and a box has six faces, four of
 /// which are buried: the inner one is inside the course above it, the two
-/// ends meet their neighbours round the corner, and the bottom is three
-/// metres down. Drawing all six is drawing the four nobody can reach, and
-/// two faces of two boxes in one plane is the fault this building has made
+/// ends meet their neighbours along the side, and the bottom is metres
+/// down. Drawing all six is drawing the four nobody can reach, and two
+/// faces of two boxes in one plane is the fault this building has made
 /// more times than any other.
 ///
 /// Laid in the world's own metres rather than nought to one over each
-/// face, since a face here is forty metres long and one tile stretched
-/// over that is a grey wall. Spec 0012.
+/// face, since a face here is six metres long and one tile stretched over
+/// that is a grey wall.
 pub fn mesh(room: &crate::room::Room) -> blitzkit::mesh::MeshData {
     let mut out = blitzkit::mesh::MeshData::default();
 
-    for (top, foot, inner, outer) in courses(room) {
-        let (near, far) = (
-            vec3(inner.min.x, top, inner.min.z),
-            vec3(inner.max.x, top, inner.max.z),
-        );
-        let (out_near, out_far) = (
-            vec3(outer.min.x, top, outer.min.z),
-            vec3(outer.max.x, top, outer.max.z),
+    for (piece, way) in pieces(room) {
+        lay(
+            &mut out,
+            vec3(piece.min.x, piece.max.y, piece.min.z),
+            vec3(piece.max.x, piece.max.y, piece.max.z),
         );
 
-        // the tread, as four strips round the course
-        for (one, two) in [
-            (
-                vec3(out_near.x, top, out_near.z),
-                vec3(out_far.x, top, near.z),
-            ),
-            (
-                vec3(out_near.x, top, far.z),
-                vec3(out_far.x, top, out_far.z),
-            ),
-            (vec3(out_near.x, top, near.z), vec3(near.x, top, far.z)),
-            (vec3(far.x, top, near.z), vec3(out_far.x, top, far.z)),
-        ] {
-            lay(&mut out, one, two);
-        }
+        // and the face it drops over, which is the outward one. How far it
+        // drops is this piece's own fall, since the one below it starts
+        // where this one's top leaves off.
+        let (one, two) = if way.x.abs() > 0.5 {
+            let x = if way.x > 0.0 {
+                piece.max.x
+            } else {
+                piece.min.x
+            };
 
-        // and the riser it drops over, which is the outer face only
-        for (one, two, way) in [
             (
-                vec3(out_near.x, top, out_near.z),
-                vec3(out_far.x, foot, out_near.z),
-                Vec3::NEG_Z,
-            ),
+                vec3(x, piece.max.y, piece.min.z),
+                vec3(x, piece.max.y - DEEP, piece.max.z),
+            )
+        } else {
+            let z = if way.z > 0.0 {
+                piece.max.z
+            } else {
+                piece.min.z
+            };
+
             (
-                vec3(out_near.x, top, out_far.z),
-                vec3(out_far.x, foot, out_far.z),
-                Vec3::Z,
-            ),
-            (
-                vec3(out_near.x, top, out_near.z),
-                vec3(out_near.x, foot, out_far.z),
-                Vec3::NEG_X,
-            ),
-            (
-                vec3(out_far.x, top, out_near.z),
-                vec3(out_far.x, foot, out_far.z),
-                Vec3::X,
-            ),
-        ] {
-            stand(&mut out, one, two, way);
-        }
+                vec3(piece.min.x, piece.max.y, z),
+                vec3(piece.max.x, piece.max.y - DEEP, z),
+            )
+        };
+
+        stand(&mut out, one, two, way);
     }
 
     out
-}
-
-/// Each course: how high its top is, how far its face drops, and the two
-/// rectangles it lies between.
-///
-/// **One account, read by the rock and by the picture.** `solid` builds
-/// the boxes and `mesh` draws the faces of them, and two walks of the same
-/// arithmetic come apart.
-fn courses(room: &crate::room::Room) -> Vec<(f32, f32, Aabb, Aabb)> {
-    // **And there is no rock at all while the world is flat.** There is
-    // no gap to fill then: the field's ground is two centimetres under
-    // the building's pad everywhere and the rock would be a flush face in
-    // the plane of it, which is the one thing this building has learned
-    // not to build. `tests::the_clip_walks_the_whole_route` said so of
-    // what it stops, and `tests::the_baths_are_drawn` of what it draws.
-    if !crate::world::ROUND {
-        return Vec::new();
-    }
-
-    let whole = around(room);
-    let falls = falls(room);
-    let step = OUT / COURSES as f32;
-
-    (0..COURSES)
-        .map(|course| {
-            let inner = course as f32 * step;
-            let outer = inner + step;
-            let top = -falls * course as f32 / COURSES as f32;
-            // the face drops to the next course's top, and the last one
-            // drops to where the ground has got to out there
-            let under = -falls * (course + 1) as f32 / COURSES as f32;
-
-            (
-                top,
-                under,
-                Aabb::new(
-                    vec3(whole.min.x - inner, 0.0, whole.min.z - inner),
-                    vec3(whole.max.x + inner, 0.0, whole.max.z + inner),
-                ),
-                Aabb::new(
-                    vec3(whole.min.x - outer, 0.0, whole.min.z - outer),
-                    vec3(whole.max.x + outer, 0.0, whole.max.z + outer),
-                ),
-            )
-        })
-        .collect()
 }
 
 /// A level strip of it, face up.
@@ -332,8 +323,8 @@ mod tests {
         crate::room::Room::of(crate::games())
     }
 
-    /// Spec 0136: no course is a step, so the rock is walked rather than
-    /// climbed.
+    /// Spec 0136: no piece of the rock is a step, so it is walked rather
+    /// than climbed.
     ///
     /// **Which is the whole of why it is courses.** A wall would stop a
     /// body coming in from the field and would also shut the field off
@@ -342,91 +333,93 @@ mod tests {
     #[test]
     fn the_rock_is_walked_down_and_back_up() {
         let room = building();
-        let courses = courses(&room);
+        let pieces = pieces(&room);
 
         if !crate::world::ROUND {
             assert!(
-                courses.is_empty(),
+                pieces.is_empty(),
                 "a flat world built rock it has no gap for"
             );
 
             return;
         }
 
-        assert_eq!(
-            courses.len(),
-            COURSES,
-            "the rock is not the courses it says"
-        );
+        assert!(!pieces.is_empty(), "the rock is not there at all");
 
-        for (n, (top, foot, _, _)) in courses.iter().enumerate() {
+        // every piece's own fall, which is its course's share of the
+        // ground's fall where it stands
+        for (piece, _) in pieces.iter() {
+            let away = glam::vec2(piece.center().x, piece.center().z).length();
+            let fell = crate::world::drops_over(away) / COURSES as f32;
+
             assert!(
-                top - foot <= crate::walk::STEP,
-                "course {} drops {:.3}, against a step of {}",
-                n,
-                top - foot,
+                fell <= crate::walk::STEP,
+                "a piece {:.1} out drops {:.3}, against a step of {}",
+                away,
+                fell,
                 crate::walk::STEP
             );
+            assert!(
+                fell / (OUT / COURSES as f32) < crate::walk::RAMPS,
+                "a piece {:.1} out falls at {:.2}, against a ramp of {}",
+                away,
+                fell / (OUT / COURSES as f32),
+                crate::walk::RAMPS
+            );
         }
-
-        // and the whole fall, over the whole width, is a gradient the walk
-        // carries you up rather than one it charges you to climb
-        let whole = courses[0].0 - courses[COURSES - 1].1;
-
-        assert!(
-            whole / OUT < crate::walk::RAMPS,
-            "the rock falls {:.2} over {:.2}, which is {:.2} against a ramp of {}",
-            whole,
-            OUT,
-            whole / OUT,
-            crate::walk::RAMPS
-        );
     }
 
-    /// Spec 0136: the rock meets the ground it is there to meet.
+    /// Spec 0136: every piece of the rock meets the ground under it.
     ///
-    /// **Its outermost course is under the world, not on it.** What the
-    /// rock is for is the gap between a building that does not follow the
-    /// curve and a field that does, and a rock that stops short of the
-    /// field leaves the gap where it was.
+    /// **Which is what the first build got wrong.** It fell the same depth
+    /// all the way round, measured at the apron's furthest corner, so at
+    /// the garden's own way out it overshot by nearly two metres and a
+    /// body walking down it went into a trench with the grass overhead.
     #[test]
     fn the_rock_reaches_the_ground() {
         let room = building();
+        let pieces = pieces(&room);
 
         if !crate::world::ROUND {
             return;
         }
 
-        let whole = around(&room);
-        let courses = courses(&room);
-        let (last, foot, _, outer) = courses[COURSES - 1];
+        for (piece, _) in pieces.iter() {
+            let middle = piece.center();
+            let away = glam::vec2(middle.x, middle.z).length();
+            let ground = -crate::world::drops_over(away);
 
-        assert!(
-            last <= 0.0,
-            "the rock's top course stands {:.3} over the pad",
-            last
-        );
-
-        // the ground at the far corner of the apron, which is the lowest
-        // the rock has to meet
-        let corner = vec3(outer.min.x, 0.0, outer.min.z);
-        let under = crate::world::flattened(crate::world::placed(corner)).y
-            - crate::world::drops_over(glam::vec2(corner.x, corner.z).length());
-
-        assert!(
-            foot <= under,
-            "the rock's foot is at {:.3} and the ground at its outer corner is {:.3}",
-            foot,
-            under
-        );
-        // and it is a frame round the building rather than a lid over it
-        for box_ in solid(&room) {
             assert!(
-                box_.min.x <= whole.min.x
-                    || box_.max.x >= whole.max.x
-                    || box_.min.z <= whole.min.z
-                    || box_.max.z >= whole.max.z,
-                "a course lies inside the footprint, where the cellar is"
+                piece.max.y <= 0.0,
+                "a piece stands {:.3} over the building's pad",
+                piece.max.y
+            );
+            assert!(
+                piece.max.y >= ground - crate::walk::STEP,
+                "a piece {:.1} out tops at {:.3} where the ground is {:.3}",
+                away,
+                piece.max.y,
+                ground
+            );
+            assert!(
+                piece.min.y <= ground,
+                "a piece {:.1} out has its foot at {:.3}, over a ground at {:.3}",
+                away,
+                piece.min.y,
+                ground
+            );
+        }
+
+        // and it is a frame round the building rather than a lid over it
+        let whole = around(&room);
+
+        for (piece, _) in pieces.iter() {
+            assert!(
+                piece.min.x <= whole.min.x
+                    || piece.max.x >= whole.max.x
+                    || piece.min.z <= whole.min.z
+                    || piece.max.z >= whole.max.z,
+                "a piece lies inside the footprint, where the cellar is"
             );
         }
     }

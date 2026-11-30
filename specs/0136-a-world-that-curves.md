@@ -541,20 +541,30 @@ rock stops. What the building's outdoor edge really is has not been
 written down anywhere, and until it is, this is one more place that
 answers it.
 
-**And the footprint is where the last two field walks are stuck,
-2026-11-29.** They fall at the north edge of the garden's own ground slab,
-which runs to z 23.1 where the plan's footprint stops at 11.3: the plan is
-cut at waist height, so a floor with no wall standing on it is not in it,
-and a body walking off that edge finds the field a metre and a quarter
-below with nothing in between.
+**The footprint takes in the garden's ground, 2026-11-29.** Jake: *the
+footprint should be the garden's ground too.* The plan's own footprint is
+cut at waist height, so a floor with no wall standing on it is not in it:
+the garden's ground runs to z 23.1 where the plan stops at 11.3.
 
-Widening it to take in every ground level floor under the three thousand
-square metre line `room::tests::no_room_lets_you_in_and_not_out` already
-draws was tried and traded one test for two: it fixed
-`you_cannot_walk_behind_the_building` and broke
-`you_can_walk_out_of_the_garden` and the clip's own route. Seven became
-eight. Every footprint tried so far trades, which is what a decision
-nobody has made looks like from underneath.
+**Which made the rock fall further than the ground does.** It fell the
+same depth all the way round, measured at the apron's furthest corner,
+and that is only tolerable while the footprint is small. Taken out to the
+garden's own ground it overshot by nearly two metres at the way out, so a
+body walking down the apron went below the field and into a trench with
+the grass over its head. The ground falls by distance squared over twice
+the radius and the distance round a rectangle is not one number, so the
+apron is cut into pieces along its own length now, each falling from the
+pad at its inner edge to the ground at its
+outer. — `base::tests::the_rock_reaches_the_ground`
+
+**And it turned up a test placing a start inside the building.**
+`field::tests::walked` placed every start on the sphere, including the
+ones in the garden, which puts the body eighty three centimetres under the
+garden's own floor at the way out. What had been catching it was the rock,
+until the rock's footprint grew to take the garden in and the strip it had
+been standing on became the inside of the frame. A flat spot in the
+building is already a world spot, so only an outdoor start is placed, and
+`field::open` is the one number that says which.
 
 **The thing behind it is bigger than the base.** `room.solid()` holds a
 flat slab a hundred and fifty nine metres by a hundred and sixty two at

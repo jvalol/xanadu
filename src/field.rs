@@ -1832,7 +1832,17 @@ mod tests {
         mut wish: impl FnMut(Vec3, u32) -> Vec3,
     ) -> Vec<Vec3> {
         let step = 1.0 / 60.0;
-        let mut at = crate::world::placed(from);
+        // **Placed only if it starts out of doors.** Spec 0136: the field
+        // follows the curve and the building does not, so a flat spot in
+        // the garden is already a world spot and placing it again puts the
+        // body under the garden's own floor: at the way out that is eighty
+        // three centimetres down, and what caught it was the rock, until
+        // the rock's footprint grew to take the garden in.
+        let mut at = if open(reaches, from) {
+            crate::world::placed(from)
+        } else {
+            from
+        };
         let mut falling = 0.0;
         let mut went = Vec::new();
 
