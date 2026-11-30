@@ -670,6 +670,17 @@ trees and the litter hanging in the gaps.
 nothing left to scale and no second place the radius is
 written. — `world::tests::the_drawn_ground_is_the_ground_you_walk_on`
 
+**And the grass was cut at the waist's size everywhere, 2026-11-29.**
+Found while looking for the stripes and worth fixing on its own. A
+ball's `u` runs nought to one round every ring, and a ring near a pole
+is shorter than one at the waist, so one count of tiles for all of them
+lays the grass right at the waist and squeezes it everywhere else. The
+building stands at a pole: fifty metres out the ring is 314 metres round
+and was carrying a thousand tiles, one every 31 centimetres where the
+grass is cut for two metres. Each ring carries its own count now,
+rounded so the seam still
+meets. — `world::tests::the_grass_is_cut_to_the_same_size_everywhere`
+
 **The field's own questions are asked flat, 2026-11-29.**
 `field::solid_turned` takes the world position the game walks in and
 handed it straight to `wall` and to `cells_round`, both of which are

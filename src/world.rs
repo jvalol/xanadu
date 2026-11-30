@@ -309,15 +309,35 @@ pub const RINGS: u32 = 80;
 pub fn ground_mesh(tile: f32, below: f32) -> blitzkit::mesh::MeshData {
     let mut mesh = blitzkit::mesh::MeshData::sphere(SEGMENTS, RINGS);
     let out = radius() - below;
-    let around = AROUND / tile;
     // pole to pole, which is half the way round and is the same length
     // on every meridian
     let over = std::f32::consts::PI * out / tile;
 
     for vertex in &mut mesh.vertices {
         let at = Vec3::from(vertex.position).normalize_or_zero() * out;
+        // **How many tiles fit round this ring and not round the
+        // widest one.** The ball's `u` runs nought to one round every
+        // ring, and a ring near a pole is shorter than one at the
+        // waist, so one count for all of them lays the grass right at
+        // the waist and squeezes it everywhere else. The building
+        // stands at a pole: fifty metres out the ring is 314 metres
+        // round and was carrying a thousand tiles, which is one every
+        // 31 centimetres where the grass is cut for two metres. What
+        // that draws is a fine radial stripe, and a fine stripe seen
+        // along the ground is bands of light and dark drifting as you
+        // walk.
+        //
+        // Rounded, because the seam is where `u` comes back to nought
+        // and a count with a fraction in it does not meet itself there.
+        // A ring's own count is within half a tile of right, and
+        // neighbouring rings differ by a tile or two over three hundred
+        // metres, which is a shear nobody can
+        // see. — [`tests::the_grass_is_cut_to_the_same_size_everywhere`]
+        let round = glam::vec2(at.x, at.z).length() * std::f32::consts::TAU;
+        let tiles = (round / tile).round().max(1.0);
+
         vertex.position = at.to_array();
-        vertex.uv = [vertex.uv[0] * around, vertex.uv[1] * over];
+        vertex.uv = [vertex.uv[0] * tiles, vertex.uv[1] * over];
     }
 
     mesh
@@ -752,6 +772,50 @@ mod tests {
                  where the grass lies {:.3} under it",
                 over,
                 below
+            );
+        }
+    }
+
+    /// Spec 0136: the grass is cut to the same size wherever you stand.
+    ///
+    /// **Because a ring near a pole is shorter than one at the waist.**
+    /// The ball's `u` runs nought to one round every ring, so one count
+    /// of tiles for all of them lays the grass right at the waist and
+    /// squeezes it everywhere else. The building stands at a pole: fifty
+    /// metres out the ring is 314 metres round and carried a thousand
+    /// tiles, one every 31 centimetres where the grass is cut for two
+    /// metres.
+    ///
+    /// Asked of neighbours on a ring, since what the fault does is put
+    /// too much texture into too little ground.
+    #[test]
+    fn the_grass_is_cut_to_the_same_size_everywhere() {
+        let tile = 2.0;
+        let mesh = ground_mesh(tile, 0.02);
+        let stride = (SEGMENTS + 1) as usize;
+
+        for ring in 1..RINGS as usize {
+            // a pair of neighbours a good way round from the seam, where
+            // the rounding that makes the seam meet is not what is being
+            // measured
+            let n = ring * stride + stride / 3;
+            let (one, two) = (&mesh.vertices[n], &mesh.vertices[n + 1]);
+            let along = (Vec3::from(two.position) - Vec3::from(one.position)).length();
+            let over = (two.uv[0] - one.uv[0]).abs();
+
+            if along < 1e-3 {
+                continue;
+            }
+
+            let cut = along / over;
+
+            assert!(
+                (cut - tile).abs() < tile * 0.02,
+                "on ring {} the grass is cut {:.2} metres to the tile, \
+                 against {}",
+                ring,
+                cut,
+                tile
             );
         }
     }
