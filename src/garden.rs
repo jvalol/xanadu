@@ -1522,11 +1522,22 @@ pub fn sky_scale(at: Vec3) -> f32 {
 /// How far below the rim the sky carries on, as a share of the quarter
 /// turn from rim to apex.
 ///
-/// A fifth, which at the scale the engine draws it puts the skirt's lip
-/// well under anything you can see over. Nothing stands on it and nothing
-/// is lit by it; it is there so that looking down at the horizon from
-/// inside finds sky rather than the clear colour.
-pub const SKIRT: f32 = 0.2;
+/// **All of it, so the sky is a sphere and not a dome.** It was a fifth,
+/// which puts the lip 18 degrees under level: plenty while the ground is
+/// flat, because ground fills every direction below you and the lip is
+/// never reached.
+///
+/// A round world has a limb, and you see past it. The angle down to it is
+/// `acos(R / (R + h))`, so at 120 metres up it is already 43 degrees and at
+/// 400 it is 64, and every direction past it had nothing drawn in it at
+/// all: Jake flew over the village and found a black wedge the size of the
+/// sky, which was the clear colour showing through the gap between the
+/// dome's rim and the world's edge. Spec 0136.
+///
+/// One is the whole quarter turn, so `v` runs from straight down to the
+/// apex and there is no direction left over. A number that merely grew
+/// would be wrong again at the next height.
+pub const SKIRT: f32 = 1.0;
 
 /// How far up the dome the rim's square has become a circle.
 ///
@@ -1535,7 +1546,10 @@ pub const SKIRT: f32 = 0.2;
 pub const ROUNDS_BY: f32 = 0.34;
 
 pub fn dome_mesh(by: f32) -> blitzkit::mesh::MeshData {
-    let mut mesh = blitzkit::mesh::MeshData::surface(48, 24, |u, v| {
+    // Forty rings rather than twenty four, because `SKIRT` took the span
+    // from 1.2 quarter turns to 2.0 and the same count over a longer run is
+    // a coarser sky overhead, which is the half anybody looks at.
+    let mut mesh = blitzkit::mesh::MeshData::surface(48, 40, |u, v| {
         let round = u * std::f32::consts::TAU;
         // **It carries on under the horizon.** v nought used to be the rim,
         // which is a sky that stops at your eye level: from a doorway with
@@ -1627,7 +1641,24 @@ pub fn dome_mesh(by: f32) -> blitzkit::mesh::MeshData {
         // the four corners are not, which is a fifth of it spent on having no
         // pole.
         let round = z.atan2(x);
+        // **Folded at the rim, not held there.** The disc runs from nought
+        // at the apex to one at the rim, and a sphere carries on to two,
+        // which is twice round the picture and a second horizon drawn under
+        // the first.
+        //
+        // Held at one instead, every direction below the rim takes the same
+        // ring of texels and the whole underside is a radial smear: Jake,
+        // from four hundred metres up, the sky looks stretched, and it was
+        // streaked from the limb outward. Folded, the lower half is the
+        // picture again mirrored about the rim, which is cloud rather than
+        // streaks and is continuous across the join because both sides
+        // reach one there.
         let from_top = (y / DOME_UP).clamp(-1.0, 1.0).acos() / std::f32::consts::FRAC_PI_2;
+        let from_top = if from_top > 1.0 {
+            2.0 - from_top
+        } else {
+            from_top
+        };
 
         vertex.uv = [
             0.5 + from_top * 0.5 * round.cos(),
