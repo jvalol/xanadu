@@ -341,8 +341,33 @@ hills would loom over the curve from a quarter of the way round it.
 So when the world is round the field draws no far range, and the curve is
 the horizon, which is what a small planet looks like.
 
-**The sky dome is left alone.** It is drawn round the eye, which is where a
-sky is wherever you stand, and a sphere does not change that.
+**The sky dome was not left alone after all, 2026-11-30.** This said it
+would be: it is drawn round the eye, which is where a sky is wherever you
+stand, and a sphere does not change that. What a sphere does change is how
+much of it you can see. The dome stopped a fifth of a quarter turn below
+level, which is plenty while ground fills every direction under you, and on
+a round world you see past the limb: 43 degrees under level at 120 metres
+up and 64 at 400. Jake flew over the village and found a black wedge the
+size of the sky, which was the clear colour showing through the gap between
+the dome's rim and the world's edge.
+
+So it is a sphere. `garden::SKIRT` is the whole way round and
+`garden::QUARTERS` is two, which gives every direction from the apex to the
+nadir a radius of its own on the picture. Both of the cheaper answers are
+visible from the air and Jake named each of them in turn: held at the rim,
+every direction below it shares one ring of texels and the underside is a
+radial smear, *the sky looks stretched*; folded about the rim, the lower
+half is the picture mirrored, *the clouds are symmetrical from top to
+bottom*.
+
+What it costs is that the sky you can see from the ground went from the
+picture's whole inscribed circle to the inner quarter of it. Paid back by
+doubling `SKY` to 2048 and every octave side in `clouds` with it, so a
+cloud overhead is the size and the sharpness it was. That is 285 MB of
+resident memory, 2.70 GB to 2.99 GB, and 0.19 seconds on a 2.4 second
+picture run. The straight-down pole is the apex's old wedge at the other
+end and is exempted rather than fixed, since the sky hangs off the eye and
+the direction under it is the ground under your feet from any height.
 
 **Undecided, and Jake's: what the distance holds instead.** Dropping the
 ring is right rather than finished. A world this size could have real
@@ -912,6 +937,9 @@ The map exists and these hold now:
   terms. — `world::tests::placing_a_shape_and_reading_it_back_leaves_it_where_it_was`
 - Ground that is level where you stand holds you up, however far round the
   world that is. — `world::tests::you_stay_on_level_ground_however_far_out_you_are`
+- The sky covers every direction and not only the ones above level, and the
+  dome and the picture laid on it read the same sky from either end. —
+  `garden::tests::the_picture_and_the_dome_read_the_same_sky`
 
 Nothing is mapped through it yet, so these name tests that do not exist:
 

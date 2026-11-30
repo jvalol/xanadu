@@ -354,7 +354,7 @@ pub fn solid(reaches: f32) -> Vec<Aabb> {
 ///
 /// Four of them at this size is fifty milliseconds at load, against the
 /// moon's five hundred and forty.
-pub const SKY: u32 = 1024;
+pub const SKY: u32 = 2048;
 pub const DOME: f32 = 19.0;
 /// How high the vault goes at its middle.
 ///
@@ -1318,6 +1318,47 @@ pub fn sky_wash() -> blitzkit::texture::TextureData {
 /// itself, one layer back, with the sun and the moon in between. That also
 /// puts the cloud's colour on the instance rather than in the texture, so it
 /// lerps from one weather to the next instead of popping.
+/// How much of the way from the apex to the nadir the picture's edge is,
+/// in quarter turns.
+///
+/// **Two, so the picture is the whole sphere.** It was one: apex in the
+/// middle, rim at the edge, and no texels at all for anything below
+/// level. That is enough on a flat earth, where ground fills every
+/// direction under you. On a round one you see past the limb, and the two
+/// ways of giving those directions a texel are both visible from the air.
+/// Held at the rim they share one ring of it and the underside is a
+/// radial smear, which is Jake from four hundred metres up: the sky looks
+/// stretched. Folded about the rim they take the picture again mirrored,
+/// which is Jake again: the clouds are symmetrical from top to bottom.
+///
+/// What it costs is the scale. The sky you can see from the ground used
+/// to have the picture's whole inscribed circle and now has the inner
+/// quarter of it, so a cloud overhead is half the width it was and drawn
+/// from a quarter of the texels. The knobs for that are `SKY` and the
+/// octave sides in `clouds`, both of which have to move together.
+pub const QUARTERS: f32 = 2.0;
+
+/// Where a direction this far from the apex lands on the picture, as a
+/// radius out from the middle of it.
+///
+/// Quarter turns in, disc radius out. Straight up is nought, the rim is
+/// one and the nadir is `QUARTERS`.
+pub fn disc_at(from_top: f32) -> f32 {
+    from_top / QUARTERS * 0.5
+}
+
+/// And backwards, for the picture, which has to know how far up the sky
+/// each of its pixels will land to know what weather to paint there.
+///
+/// **The inverse and not a second opinion.** The two are one question
+/// asked from either end: a disc that reached the rim at its edge and a
+/// picture whose heaviest cloud sat at its edge agreed only because both
+/// said a fifth, and moving one of them is what this file is for. —
+/// `tests::the_picture_and_the_dome_read_the_same_sky`
+pub fn from_top_at(out: f32) -> f32 {
+    out / 0.5 * QUARTERS
+}
+
 pub fn clouds(seed: u32, sky: &Weather) -> blitzkit::texture::TextureData {
     let mut rng = seed | 1;
     let mut next = move || {
@@ -1335,7 +1376,7 @@ pub fn clouds(seed: u32, sky: &Weather) -> blitzkit::texture::TextureData {
     // ragged about it. The two added here are what fur it up, and they carry
     // a sixteenth and a thirty-second of the weight between them, so the
     // shape of the weather is unchanged and only its edges move.
-    let octaves: Vec<(usize, Vec<f32>)> = [12usize, 24, 48, 96, 192, 384]
+    let octaves: Vec<(usize, Vec<f32>)> = [24usize, 48, 96, 192, 384, 768]
         .iter()
         .map(|side| {
             let side = *side;
@@ -1381,9 +1422,8 @@ pub fn clouds(seed: u32, sky: &Weather) -> blitzkit::texture::TextureData {
             // Taken the other way the heaviest cloud was round the horizon
             // and the darkest slate was directly overhead, which is a storm
             // seen from above.
-            let from_middle =
-                (((u - 0.5) * (u - 0.5) + (v - 0.5) * (v - 0.5)).sqrt() / 0.5).min(1.0);
-            let overhead = 1.0 - from_middle;
+            let out = ((u - 0.5) * (u - 0.5) + (v - 0.5) * (v - 0.5)).sqrt();
+            let overhead = (1.0 - from_top_at(out)).max(0.0);
             // **How much cloud, which is the whole of the weather.**
             //
             // Written as the storm's own `- 0.25` with a term that is
@@ -1641,29 +1681,13 @@ pub fn dome_mesh(by: f32) -> blitzkit::mesh::MeshData {
         // the four corners are not, which is a fifth of it spent on having no
         // pole.
         let round = z.atan2(x);
-        // **Folded at the rim, not held there.** The disc runs from nought
-        // at the apex to one at the rim, and a sphere carries on to two,
-        // which is twice round the picture and a second horizon drawn under
-        // the first.
-        //
-        // Held at one instead, every direction below the rim takes the same
-        // ring of texels and the whole underside is a radial smear: Jake,
-        // from four hundred metres up, the sky looks stretched, and it was
-        // streaked from the limb outward. Folded, the lower half is the
-        // picture again mirrored about the rim, which is cloud rather than
-        // streaks and is continuous across the join because both sides
-        // reach one there.
+        // Straight through, per `QUARTERS`: every direction from the apex
+        // to the nadir has a radius of its own, so there is nothing to
+        // hold at the rim and nothing to fold about it.
         let from_top = (y / DOME_UP).clamp(-1.0, 1.0).acos() / std::f32::consts::FRAC_PI_2;
-        let from_top = if from_top > 1.0 {
-            2.0 - from_top
-        } else {
-            from_top
-        };
+        let out = disc_at(from_top);
 
-        vertex.uv = [
-            0.5 + from_top * 0.5 * round.cos(),
-            0.5 + from_top * 0.5 * round.sin(),
-        ];
+        vertex.uv = [0.5 + out * round.cos(), 0.5 + out * round.sin()];
     }
 
     // and the weather goes over by moving the picture across it, in both
@@ -6553,6 +6577,19 @@ mod tests {
                     continue;
                 }
 
+                // **Except straight down, which is through the planet.**
+                // `QUARTERS` gives the nadir the outside edge of the
+                // picture, and an edge is a circle rather than a point, so
+                // the forty-eight vertices there really do each take a
+                // different texel. That is the apex's old fault at the
+                // other pole, and it is never looked at: the sky hangs off
+                // the eye, so the direction straight down from it is the
+                // ground under your own feet from any height you can get
+                // to.
+                if Vec3::from(one.position).y < -DOME_UP + 1e-3 {
+                    continue;
+                }
+
                 let apart = (Vec2::from(one.uv) - Vec2::from(other.uv)).length();
                 assert!(
                     apart < 1e-3,
@@ -7622,6 +7659,41 @@ mod tests {
                 ),
             }
         }
+    }
+
+    /// Spec 0136: the dome and the picture on it read the same sky.
+    ///
+    /// **Two places asking one question from either end.** `dome_mesh`
+    /// turns a direction into a radius on the picture and `clouds` turns a
+    /// radius back into a direction, to know what weather to paint. While
+    /// the disc was a quarter turn the two agreed by both saying a fifth,
+    /// and the whole of this change is that one of them moved.
+    #[test]
+    fn the_picture_and_the_dome_read_the_same_sky() {
+        for step in 0..=20 {
+            let from_top = step as f32 / 20.0 * super::QUARTERS;
+            let back = super::from_top_at(super::disc_at(from_top));
+
+            assert!(
+                (back - from_top).abs() < 1e-5,
+                "{} quarter turns from the apex lands at {} and reads back as {}",
+                from_top,
+                super::disc_at(from_top),
+                back
+            );
+        }
+
+        // and the two ends are where the picture's own edges are
+        assert!(
+            (super::disc_at(1.0) - 0.25).abs() < 1e-6,
+            "the rim is at {} and not a quarter of the way out",
+            super::disc_at(1.0)
+        );
+        assert!(
+            (super::disc_at(super::QUARTERS) - 0.5).abs() < 1e-6,
+            "the nadir is at {} and not the edge of the circle",
+            super::disc_at(super::QUARTERS)
+        );
     }
 }
 
