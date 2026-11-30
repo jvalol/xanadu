@@ -1782,6 +1782,17 @@ impl Room {
         self.built(true)
     }
 
+    /// The same without the space beyond the door. Spec 0136.
+    ///
+    /// **Because once the world is round that room lies on the ground
+    /// rather than standing level on it**, and what stops you in there is
+    /// `behind::solid_turned`. Everything that asks about the building's
+    /// own plan still reads `solid`, where the room is where it is drawn
+    /// and nothing has moved.
+    pub fn without_the_far_room(&self) -> Vec<Aabb> {
+        self.built(false)
+    }
+
     /// The box the reach fill is given, which is the building's outline with
     /// the hotel's corridor pulled back out of it.
     ///

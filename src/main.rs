@@ -6239,6 +6239,21 @@ impl Arcade {
         // is. Spec 0136.
         out.extend(base::solid(&self.room));
 
+        // **And the space beyond the door, which follows the curve.** Jake,
+        // 2026-11-29. It is a hundred and fifty nine metres across, which
+        // is a region rather than a room, so it lies on the ground the way
+        // the field does rather than standing level on it. Spec 0136.
+        //
+        // Swapped rather than added: its flat boxes are still what every
+        // question about the building's own plan reads, which is why
+        // `behind::solid` is untouched, and what stops you in there is the
+        // laid reading of the same list.
+        if world::ROUND {
+            out = self.room.without_the_far_room();
+            out.extend(base::solid(&self.room));
+            turned.extend(behind::solid_turned(self.room.reaches, self.at));
+        }
+
         if field::afoot(&out, self.at) {
             turned.extend(field::solid_turned(self.room.reaches, self.at));
         }
@@ -18474,8 +18489,12 @@ mod tests {
         let mut arcade = Arcade::new();
         let sun = arcade.the_sun().0;
 
-        arcade.at = vec3(sun.x, 0.0, sun.z - 10.0);
-        arcade.eye = arcade.at.y;
+        // placed, since the space beyond the door lies on the ground now
+        // and the sun stands in it. Spec 0136.
+        let start = vec3(sun.x, 0.0, sun.z - 10.0);
+
+        arcade.at = world::placed(start);
+        arcade.eye = start.y;
         arcade.what_the_rooms_give();
 
         assert_eq!(

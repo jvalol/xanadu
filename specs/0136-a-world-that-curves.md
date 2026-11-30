@@ -565,6 +565,37 @@ three metre cliff. What that ground wants is not a base: it is the same
 question the field answered by following the curve, asked of a region that
 was built level.
 
+**So it follows the curve, 2026-11-29.** Jake, told what it was: *the
+space beyond the door should follow the curve.* That room is a hundred and
+fifty nine metres square with a ceiling of 3.2 and four hundred and
+forty one columns, and its far corner is two hundred and twenty nine
+metres from the middle of the world, where the ground has fallen eighty
+two. Followed round, the vault becomes a descent and its far wall stands
+well below the door you came in by.
+
+**The floor and the lid follow you and the rest is cut.** A hundred and
+fifty nine metres of floor placed as one box is a tangent plane eighty two
+metres clear of the ground at its far corner; cut fine enough to follow
+it, it is a thousand boxes the walk sweeps every frame. What the field
+does instead is carry a patch with you, and nothing outside a couple of
+metres of your feet is ever asked. The walls and the columns are cut into
+six metre pieces and laid, since those you meet where they are rather than
+where you are.
+
+**Swapped rather than added.** `behind::solid` is untouched and is still
+what every question about the building's own plan reads: taking it out of
+`Room::solid` broke ten tests that are about where that room is drawn, not
+about what stops you in it. The walk asks for `Room::without_the_far_room`
+and the laid reading instead, which is also what keeps this off the frame:
+the first go filtered the flat boxes out of the walk's list by comparing
+every box against four hundred and fifty, every frame.
+
+**And its drawing is the other half, which is not built.** `standing.rs`
+gathers that room into runs of upright boxes by what each one is made of,
+and a run that follows the ground carries a turn per box. Nothing else in
+the building has needed that yet. Until it is done, the flag's flip would
+leave you walking on ground that is not where it is drawn.
+
 **The field's wall was left square and should not have been, 2026-11-29.**
 Its comment said it stands at the garden's edge a few metres from the
 middle of the world. It does not: it is built round wherever you are and

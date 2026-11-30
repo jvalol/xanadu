@@ -607,6 +607,106 @@ pub fn floor(reaches: f32) -> Aabb {
     ground(at(reaches), LAPS)
 }
 
+/// How wide a piece of this floor you stand on, and how long a piece of
+/// its walls is cut. Spec 0136.
+///
+/// **Because this room is a hundred and fifty nine metres across and a
+/// level slab that big is a lie on a world this size.** Jake, 2026-11-29:
+/// *the space beyond the door should follow the curve.* Its far corner is
+/// two hundred and twenty nine metres from the middle of the world, where
+/// the ground has fallen eighty two, so the vault becomes a descent and
+/// its far wall stands well below the door you came in by.
+///
+/// Twelve metres of floor, which is the field's own patch and for the same
+/// reason: the error on a tangent patch is its distance squared over twice
+/// the radius, and everything that reads this one reads it within a couple
+/// of metres of the body. Six metres of wall, which puts a wall's own
+/// departure from the ground under a centimetre.
+pub const PATCH: f32 = 12.0;
+pub const SEGMENT: f32 = 6.0;
+
+/// One box of this room, laid on the ground where it stands.
+fn laid(box_: &Aabb) -> blitzkit::collision::Obb {
+    let on = crate::world::placed(box_.center());
+
+    blitzkit::collision::Obb::new(on, crate::world::stands_at(on), box_.size() * 0.5)
+}
+
+/// A long box cut into pieces short enough to follow the ground.
+fn cut(box_: &Aabb) -> Vec<Aabb> {
+    let size = box_.size();
+    let long = size.x.max(size.z);
+
+    if long <= SEGMENT {
+        return vec![*box_];
+    }
+
+    let many = (long / SEGMENT).ceil() as usize;
+    let along = if size.x > size.z { Vec3::X } else { Vec3::Z };
+    let step = long / many as f32;
+
+    (0..many)
+        .map(|n| {
+            let from = box_.min + along * (n as f32 * step);
+            let to = from + along * step + (size - along * long);
+
+            Aabb::new(from, to)
+        })
+        .collect()
+}
+
+/// The piece of floor or lid you are standing under, tangent where you
+/// are. See [`PATCH`] and `field::patch_at`, which is the same idea for
+/// the field's own ground.
+fn patch_at(at: Vec3, mid: f32) -> blitzkit::collision::Obb {
+    let up = crate::world::up_at(at);
+    let middle = crate::world::middle() + up * (crate::world::radius() + mid);
+
+    blitzkit::collision::Obb::new(
+        middle,
+        crate::world::stands_at(middle),
+        vec3(PATCH, THICK, PATCH) * 0.5,
+    )
+}
+
+/// Everything here that can stop you, laid on the ground. Spec 0136.
+///
+/// **The floor and the lid follow you and the rest is cut.** A hundred and
+/// fifty nine metres of floor placed as one box is a tangent plane eighty
+/// two metres clear of the ground at its far corner, and cut into pieces
+/// fine enough to follow it, it is a thousand boxes the walk sweeps every
+/// frame. What the field does instead is carry a patch with you, and
+/// nothing outside a couple of metres of your feet is ever asked.
+///
+/// The walls and the columns are cut and laid, since those you meet where
+/// they are rather than where you are.
+pub fn solid_turned(reaches: f32, at: Vec3) -> Vec<blitzkit::collision::Obb> {
+    let mut out = Vec::new();
+    let floor = floor(reaches);
+    let here = crate::world::flattened(at);
+
+    // the floor and the lid, but only under somebody who is in the room:
+    // a patch that follows you anywhere is ground everywhere
+    if here.x >= floor.min.x
+        && here.x <= floor.max.x
+        && here.z >= floor.min.z
+        && here.z <= floor.max.z
+    {
+        out.push(patch_at(at, -THICK * 0.5));
+        out.push(patch_at(at, HIGH + THICK * 0.5));
+    }
+
+    for (box_, made) in built(reaches) {
+        if made == Made::Ground {
+            continue;
+        }
+
+        out.extend(cut(&box_).iter().map(laid));
+    }
+
+    out
+}
+
 /// The same, as what you cannot walk through, with the floor lapped back
 /// under the hall's. See `ground`.
 pub fn solid(reaches: f32) -> Vec<Aabb> {
