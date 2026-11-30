@@ -3324,7 +3324,16 @@ impl Arcade {
     }
 
     /// A method rather than three lines in `update`, so a test can ask it.
+    ///
+    /// **Every question in it is asked flat.** Spec 0136: which water you
+    /// are standing in, which room's floor you are on and which way along
+    /// the bridge you are facing are all questions about the building, and
+    /// the building is written in flat coordinates. Out at the bridge's
+    /// top a world `y` is how far the ground has fallen rather than how
+    /// high you are, and read as a height the climb ran a fifth quick.
     fn pace(&self) -> f32 {
+        let here = world::flattened(self.at);
+        let going = world::stands_at(self.at).inverse() * self.forward();
         let own = if self.running() { SPEED * RUNS } else { SPEED };
 
         // **And spec 0133's crossing, which wades at the baths' own rate.**
@@ -3332,20 +3341,15 @@ impl Arcade {
         // is `spa::WADE` either way, and what differs is which water you are
         // standing in. A second rate here would be a second thing to keep
         // in step with the first.
-        let own = if elysium::wading(self.room.reaches, self.at) {
+        let own = if elysium::wading(self.room.reaches, here) {
             own * spa::WADE
         } else {
             own
         };
 
         // and the bridge carries you up itself, per `bridge::CARRIES`
-        spa::pace(self.room.reaches, self.at, own)
-            * bridge::carries(
-                self.room.reaches,
-                self.at,
-                self.forward(),
-                self.deck_reaches,
-            )
+        spa::pace(self.room.reaches, here, own)
+            * bridge::carries(self.room.reaches, here, going, self.deck_reaches)
     }
 
     /// What the line under the sight says about a toy.
@@ -19110,8 +19114,11 @@ mod tests {
 
             let foot = bridge::foot(one.room.reaches);
 
-            one.at = vec3(foot.x - 1.0, 0.1, foot.z);
-            one.eye = one.at.y;
+            // placed, and read back flat: see `climbed_the_bridge_from`
+            let start = vec3(foot.x - 1.0, 0.1, foot.z);
+
+            one.at = world::placed(start);
+            one.eye = start.y;
             one.yaw = -std::f32::consts::FRAC_PI_2;
             one.walking = [true, false, false, false];
 
@@ -19120,7 +19127,7 @@ mod tests {
             for frame in 0..(10.0 * rate) as u32 {
                 one.aimed_and_moved(dt);
 
-                let along = (foot.x - one.at.x) / bridge::RUN;
+                let along = (foot.x - world::flattened(one.at).x) / bridge::RUN;
 
                 if on.is_none() && along >= 0.02 {
                     on = Some(frame);
@@ -19586,8 +19593,14 @@ mod tests {
 
         let foot = bridge::foot(one.room.reaches);
 
-        one.at = vec3(foot.x - 1.0, 0.1, foot.z);
-        one.eye = one.at.y;
+        // **Placed, and read back flat every frame below.** Spec 0136:
+        // the game walks in world coordinates and this whole test is
+        // written in the bridge's own, where `high` is a height over the
+        // deck's foot and `RUN` is a hundred metres.
+        let start = vec3(foot.x - 1.0, 0.1, foot.z);
+
+        one.at = world::placed(start);
+        one.eye = start.y;
         // yaw nought faces -z, and the climb runs toward -x
         one.yaw = -std::f32::consts::FRAC_PI_2 + askew;
         one.pitch = 0.0;
@@ -19612,7 +19625,8 @@ mod tests {
         for _ in 0..frames {
             one.aimed_and_moved(dt);
 
-            let along = (foot.x - one.at.x) / bridge::RUN;
+            let here = world::flattened(one.at);
+            let along = (foot.x - here.x) / bridge::RUN;
 
             // **Past the end of the deck too, which is where Jake's
             // picture was taken.** The window used to stop at the
@@ -19628,19 +19642,19 @@ mod tests {
             // of an unrailed deck is falling off a bridge, which is
             // what happens when you do that, and counting it as a drop
             // through the deck hides the thing being looked for.
-            if (one.at.z - foot.z).abs() > bridge::WIDE * 0.5 {
+            if (here.z - foot.z).abs() > bridge::WIDE * 0.5 {
                 continue;
             }
 
             let deck = bridge::high(along.min(1.0));
-            let under = deck - one.at.y;
+            let under = deck - here.y;
 
             if under > worst {
                 worst = under;
                 worst_at = along;
             }
 
-            let over = one.looking_from().y - deck;
+            let over = world::flattened(one.looking_from()).y - deck;
 
             if over < lowest {
                 lowest = over;
@@ -19670,11 +19684,13 @@ mod tests {
         // at an angle you cover less of the run, which is arithmetic
         // and not a fault.
         if askew == 0.0 {
+            let up = world::flattened(one.at).y;
+
             assert!(
-                one.at.y > bridge::RISE * 0.95,
+                up > bridge::RISE * 0.95,
                 "{:.0} seconds of walking got {:.1} up a climb of {}",
                 frames as f32 * dt,
-                one.at.y,
+                up,
                 bridge::RISE
             );
         }
