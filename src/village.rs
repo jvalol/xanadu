@@ -2039,7 +2039,7 @@ pub fn solid_turned(reaches: f32) -> Vec<blitzkit::collision::Obb> {
         .collect()
 }
 
-fn solid_flat(reaches: f32) -> Vec<Aabb> {
+pub(crate) fn solid_flat(reaches: f32) -> Vec<Aabb> {
     let mut out: Vec<Aabb> = built(reaches).iter().map(Built::walls).collect();
 
     out.push(Aabb::from_center_size(

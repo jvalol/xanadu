@@ -5291,9 +5291,15 @@ mod tests {
         // it is.
         let mut solid = room.solid();
 
-        solid.extend(crate::bridge::solid(reaches, 1.0));
-        solid.extend(crate::valhalla::solid(reaches, &trail));
-        solid.extend(crate::village::solid(reaches));
+        // **The flat account of each, because this is a floor plan.**
+        // Spec 0136 lays the bridge on the ground, carries valhalla and
+        // the village onto it and leans the field's own boxes with it, so
+        // out at the village a box's coordinates are ninety five metres
+        // round the world and nothing like the numbers the lattice's
+        // grounds are written in.
+        solid.extend(crate::bridge::solid_flat(reaches, 1.0));
+        solid.extend(crate::valhalla::solid_flat(reaches, &trail));
+        solid.extend(crate::village::solid_flat(reaches));
         solid.extend(crate::field::solid(reaches, crate::village::at(reaches)));
 
         let mut grounds = room.grounds();

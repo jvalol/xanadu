@@ -906,12 +906,35 @@ pub fn wall_faces(reaches: f32, at: Vec3) -> Vec<Aabb> {
 /// to walk past. What is left wanting a flat reading is the handful of
 /// tests that reason about this field as a floor plan, which is a fair
 /// question to ask of it and a wrong one to walk on.
+///
+/// **Where the field sowed them and not the bounds of where they ended
+/// up.** This was the upright bounds of the turned list, which out at the
+/// village is ninety five metres round the world from the numbers a floor
+/// plan is written in, and a leaning trunk's bounds are four times the
+/// trunk. `room::tests::no_room_lets_you_in_and_not_out` lays a lattice
+/// over the village with these in it and was finding a body shut in by a
+/// tree that is not where it said.
 #[cfg(test)]
 pub fn solid(reaches: f32, at: Vec3) -> Vec<Aabb> {
-    solid_turned(reaches, at)
-        .iter()
-        .map(|box_| box_.bounds())
-        .collect()
+    let mut out = wall(reaches, at);
+
+    out.push(ground(at));
+
+    for cell in cells_round(at, CELL * 2.0) {
+        for stood in trees(reaches, cell) {
+            let What::Tree(kind) = stood.what else {
+                continue;
+            };
+            let (stops, wide) = trunk(kind, &stood);
+
+            out.push(Aabb::from_center_size(
+                stood.at + Vec3::Y * stops * 0.5,
+                vec3(wide, stops, wide),
+            ));
+        }
+    }
+
+    out
 }
 
 /// The same, as boxes that can lean with the ground. Spec 0136.
@@ -927,6 +950,21 @@ pub fn solid(reaches: f32, at: Vec3) -> Vec<Aabb> {
 /// While `world::ROUND` is false every turn in here is the identity and
 /// the bounds of such a box are the box, so `solid` is exactly the list it
 /// has always been.
+/// How tall a trunk stops you and how wide it is.
+///
+/// **One account, read twice.** `solid_turned` roots each trunk on the
+/// ground it stands on and `solid_flat` leaves it where the field sowed
+/// it, and the only thing they agree about is the size of the box.
+///
+/// Only as high as a body, like the garden's own trunks: what a trunk has
+/// to do is stop you, and a box the height of the whole tree stops you
+/// under a branch you could walk beneath.
+fn trunk(kind: usize, stood: &Stood) -> (f32, f32) {
+    let tall = kinds()[kind].tall * stood.size;
+
+    (tall.min(1.8), 0.26 * stood.size)
+}
+
 pub fn solid_turned(reaches: f32, at: Vec3) -> Vec<blitzkit::collision::Obb> {
     // the wall, which stands square: it is at the garden's edge, a few
     // metres from the middle of the world
@@ -949,12 +987,7 @@ pub fn solid_turned(reaches: f32, at: Vec3) -> Vec<blitzkit::collision::Obb> {
             let What::Tree(kind) = stood.what else {
                 continue;
             };
-            let tall = kinds()[kind].tall * stood.size;
-            // only as high as a body, like the garden's own trunks: what a
-            // trunk has to do is stop you, and a box the height of the whole
-            // tree stops you under a branch you could walk beneath
-            let stops = tall.min(1.8);
-            let wide = 0.26 * stood.size;
+            let (stops, wide) = trunk(kind, &stood);
             let (rooted, turn) = rooted(&stood);
 
             out.push(blitzkit::collision::Obb::new(

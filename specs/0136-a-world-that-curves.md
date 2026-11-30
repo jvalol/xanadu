@@ -461,6 +461,21 @@ is real and this is not an instance of it. How the body gets under the
 deck in the first place is still not found. Flat it never does, because
 flat the frame's travel is a third as far.
 
+**The lattice is laid on flat boxes, 2026-11-29.**
+`room::tests::no_room_lets_you_in_and_not_out` walks a lattice over every
+ground the building has and asks whether anywhere can be reached and not
+left. It took the bridge, valhalla, the village and the field as upright
+boxes while its grounds are flat, which out at the village is ninety five
+metres apart: it found a body shut in at the village by boxes that are not
+there. Each of those modules keeps a flat account beside its turned one
+and this reads those, since what it is asking is a floor plan question.
+
+The field's flat account is new. `field::solid` was the upright bounds of
+the turned list, which is a leaning trunk's bounds and so four times the
+trunk, and the doc over it already said it was for the tests that read
+this field as a plan. The two accounts share `field::trunk`, which is the
+one thing they agree about.
+
 **Elysium's ring is measured against its own sky now, 2026-11-29.** It was
 measured against the field's, which is the cheap way to be safe while
 there is a ring out there to measure against. Round there is none, because

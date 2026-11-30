@@ -914,7 +914,7 @@ pub fn solid(reaches: f32, trail: &Trail) -> Vec<Aabb> {
         .collect()
 }
 
-fn solid_flat(reaches: f32, trail: &Trail) -> Vec<Aabb> {
+pub(crate) fn solid_flat(reaches: f32, trail: &Trail) -> Vec<Aabb> {
     if !crate::bridge::whole(trail) {
         return Vec::new();
     }
