@@ -8,7 +8,7 @@
 //!
 //! Nothing here draws or reads a key, so all of it is checked without a window.
 
-use blitzkit::collision::{move_and_slide_turned, ray_turned, Aabb, Obb, Sphere};
+use blitzkit::collision::{move_and_slide_turned, Aabb, Obb, Sphere};
 use glam::{vec3, Vec3, Vec3Swizzles};
 
 /// How fast you gather speed falling, and the fastest you fall.
@@ -397,27 +397,32 @@ fn standing_at(at: Vec3, from: f32, to: f32, solid: &[Obb]) -> Option<f32> {
     // tests said so at once, which is the shape of a fault that is one
     // line and everywhere.
     //
-    // **And only where the ray met the box's own top.** A turned box
-    // stands a little inside its bounds, so a ray dropped at a spot a
-    // hair outside its top face comes down the box's own side and meets
-    // it partway, and that is a face rather than a floor. Spec 0136, at
-    // Bifröst's landing: the parapet leans two thirds of a degree, the
-    // step probe landed a millimetre off its near face, and the ray
-    // entered that face 0.354 up, which is inside a step where the
-    // parapet's real top at 0.603 is not. The body climbed it and walked
-    // off the far side. Asked in the box's own frame, where the top face
-    // is the one at `half.y` and nothing else is.
+    // **And asked of the top face itself rather than of a ray.** A ray
+    // takes the first surface it meets, and a turned box stands a little
+    // inside its own upright bounds, so a ray dropped a hair outside the
+    // near face comes down that face and meets it partway: at Bifröst's
+    // landing the parapet leans two thirds of a degree, the step probe
+    // landed a millimetre off it, and the ray entered at 0.354, which is
+    // inside a step where the parapet's real top at 0.603 is not. The body
+    // climbed it and walked off the far side.
+    //
+    // So this crosses the upright line through the spot with the plane the
+    // top face lies in, and keeps the answer only where that crossing is
+    // on the face. A face seen edge-on has no answer and is not a floor.
     solid
         .iter()
         .filter_map(|box_| {
-            let above = vec3(at.x, box_.bounds().max.y + 1e-3, at.z);
+            let up = box_.turn * Vec3::Y;
 
-            ray_turned(above, Vec3::NEG_Y, box_).and_then(|fell| {
-                let hit = above - Vec3::Y * fell;
-                let own = box_.turn.inverse() * (hit - box_.at);
+            if up.y.abs() < 1e-4 {
+                return None;
+            }
 
-                (own.y > box_.half.y - 1e-3).then_some(hit.y)
-            })
+            let face = box_.at + up * box_.half.y;
+            let top = face.y - (vec3(at.x, face.y, at.z) - face).dot(up) / up.y;
+            let own = box_.turn.inverse() * (vec3(at.x, top, at.z) - box_.at);
+
+            (own.x.abs() <= box_.half.x + 1e-4 && own.z.abs() <= box_.half.z + 1e-4).then_some(top)
         })
         .filter(|top| *top > from && *top <= to)
         .fold(None, |best: Option<f32>, top| {

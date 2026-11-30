@@ -414,6 +414,28 @@ water you are standing in, which room's floor you are on, which way along
 the bridge you are pointed. Out at the top of the climb that read as a
 fifth off the pace.
 
+**And the wish was level against the world and not against the floor,
+2026-11-29.** Everything that walks works out where it wants to go in
+world terms and levels it against the world's own `y`, which out where the
+ground has turned is not level at all: at the top of Bifröst the two are
+eighteen degrees apart, so a tenth of the wish arrived as height.
+`walk_turned` reads how far you got along the floor against how far you
+asked for in all, found it short every frame, and took that for something
+in the way. The climb fired a step a hundred and eighty two times out of a
+hundred and eighty two and ran half as long again as the pace it was
+given. `world::walked` lays the wish flat in the frame it is about to walk
+in, at the pace it came in at, since you walk at your own speed along the
+ground you are on.
+
+**The ground query reads the top face and not a ray, 2026-11-29.** The
+first fix for the leaning parapet threw away any hit that was not on the
+box's own top, which is right and threw away too much: on a deck of turned
+treads a ray dropped over the seam between two of them meets a side and
+nothing else, and a long frame then found no deck under it and fell half a
+metre through. Crossing the upright line with the plane the top face lies
+in, and keeping the answer only where the crossing is on the face, answers
+both. A face seen edge-on has no answer and is not a floor.
+
 **And the tests, which are fifty and not nine.** The flag was flipped on
 2026-11-29 to measure what it costs and put straight back. Fifty tests fail:
 fifteen pictures, which are looked at and blessed on the day, and

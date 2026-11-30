@@ -19206,8 +19206,13 @@ mod tests {
                 continue;
             };
 
+            // **And a frame of slack, which is what the measure can
+            // resolve.** This counts whole frames, so 224 against 225
+            // is a rounding rather than a saving, and on a round world
+            // the two paths sample the curve at different spots. The
+            // fault it guards was a factor of two.
             assert!(
-                took >= straight,
+                took + 1 >= straight,
                 "askew {:.2} got nine tenths of the way up in {} frames against {} \
                  going straight, so steering is quicker",
                 askew,

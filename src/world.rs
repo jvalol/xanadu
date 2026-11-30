@@ -351,7 +351,7 @@ pub fn walked_in_the_frame(
 
     let (went, fell) = crate::walk::walk_turned(
         Vec3::ZERO,
-        back * wish,
+        along_the_ground(back * wish),
         falling,
         crate::RADIUS,
         dt,
@@ -403,6 +403,33 @@ fn standing_in(at: Vec3, solid: &[blitzkit::collision::Obb]) -> glam::Quat {
         Some((_, up)) if up.dot(ground) > 0.0 => glam::Quat::from_rotation_arc(Vec3::Y, up),
         _ => stands_on_the_ball(at),
     }
+}
+
+/// A wish laid flat in the frame it is going to be walked in, at the pace
+/// it came in at.
+///
+/// **Because `walk` takes a wish along the floor and is handed one along
+/// the world's.** Everything that walks works out where it wants to go in
+/// world terms and levels it against the world's own `y`, which out where
+/// the ground has turned is not level at all: at the top of Bifröst the
+/// two are eighteen degrees apart, so a tenth of the wish arrives as
+/// height. `walk_turned` reads how far you got along the floor against how
+/// far you asked for in all, finds it short every frame, and takes that
+/// for something in your way: the climb fired a step a hundred and eighty
+/// two times out of a hundred and eighty two and ran half as long again as
+/// the pace it was given.
+///
+/// At the pace it came in at, and not at what is left of it after the
+/// levelling. You walk at your own speed along the ground you are on,
+/// which is the thing `SPEED` has always meant.
+fn along_the_ground(wish: Vec3) -> Vec3 {
+    let along = vec3(wish.x, 0.0, wish.z);
+
+    if along.length_squared() < 1e-12 {
+        return Vec3::ZERO;
+    }
+
+    along.normalize() * wish.length()
 }
 
 /// One box of the scene, read by somebody standing at `at`.
