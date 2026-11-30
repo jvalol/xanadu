@@ -655,6 +655,23 @@ walks a hundred metres through where the wall is, and
 tests answers it, because what they assert is true and the building is
 what is wrong.
 
+**Placing the wall was half the answer; a chord is not an arc,
+2026-11-29.** Laid on the ground at its own middle and turned there, the
+wall is right at its middle and nowhere else. The north stretch is a
+hundred and sixty four metres long and its middle lands a hundred and
+five metres out, where the ground is sixteen metres down. Seventy six
+metres back along it, which is where the garden's north corner is, the
+foot of that chord stands at 6.79 while a body on the rock there stands
+at -1.24: eight metres of clear air under a wall meant to be a wall. The
+body walked under it, east across the whole width of the building on the
+rock's north apron, and stopped at the glass room's east face at x -3.00.
+
+So the wall is cut the way the ground is, to `PATCH` about where you
+stand, and placed at the middle of that cut. `field::walling` is the one
+account of it, flat and round. At six metres from the middle a tangent is
+six centimetres off, which under four metres of wall is a slot nothing
+fits through. — `field::tests::you_cannot_walk_out_of_the_field`
+
 **The hole that test reported was not the base, 2026-11-29.** It was two
 faults of frame in the test itself. It sampled every spot on the sphere,
 including the spots the building holds up, which stand on a floor at

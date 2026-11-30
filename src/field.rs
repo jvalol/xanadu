@@ -254,6 +254,54 @@ fn patch_at(at: Vec3) -> blitzkit::collision::Obb {
     )
 }
 
+/// One stretch of the field's wall, as what stops you.
+///
+/// **Cut to the ground you are standing on, because a chord is not an
+/// arc.** Spec 0136. The wall was left square at first, on the grounds
+/// that it stands at the garden's edge a few metres from the middle of
+/// the world. It does not: it runs the length of the field, so two
+/// hundred metres along it the ground has fallen fifty five metres and a
+/// square wall is that far over your head.
+///
+/// Placing the whole box on the ground at its own middle and turning it
+/// there fixes the middle and nothing else. The north stretch is a
+/// hundred and sixty four metres long and its middle lands a hundred and
+/// five metres out, where the ground is sixteen down; seventy six metres
+/// back along it, which is where the garden's north corner is, the foot
+/// of that chord stands at 6.79 and a body on the rock there stands at
+/// -1.24. It walked underneath the wall and into the building.
+///
+/// So the wall is cut the way the ground is, to [`PATCH`] about where you
+/// stand, and placed on the ground at the middle of that. It is the same
+/// answer `patch_at` gives for the ground and for the same reason: within
+/// a couple of metres of the middle a tangent is under a centimetre off,
+/// and at six metres out it is six, which is a slot no body fits through
+/// under four metres of wall.
+fn walling(box_: &Aabb, at: Vec3) -> Option<blitzkit::collision::Obb> {
+    let (near, far) = if crate::world::ROUND {
+        let mid = crate::world::flattened(at).z;
+
+        (
+            box_.min.z.max(mid - PATCH * 0.5),
+            box_.max.z.min(mid + PATCH * 0.5),
+        )
+    } else {
+        // flat, the ground is one slab reaching as far as you can see and
+        // the wall is the whole length of it
+        (box_.min.z, box_.max.z)
+    };
+
+    (far > near).then(|| {
+        let cut = Aabb::new(
+            vec3(box_.min.x, box_.min.y, near),
+            vec3(box_.max.x, box_.max.y, far),
+        );
+        let on = crate::world::placed(cut.center());
+
+        blitzkit::collision::Obb::new(on, crate::world::stands_at(on), cut.size() * 0.5)
+    })
+}
+
 /// How many times its own height the world reaches from the eye.
 ///
 /// **Because a flat ground has an edge and the only thing that hides an
@@ -966,21 +1014,11 @@ fn trunk(kind: usize, stood: &Stood) -> (f32, f32) {
 }
 
 pub fn solid_turned(reaches: f32, at: Vec3) -> Vec<blitzkit::collision::Obb> {
-    // the wall, laid on the ground like everything else out here.
-    //
-    // **It was left square, on the grounds that it stands at the garden's
-    // edge a few metres from the middle of the world.** It does not: it
-    // runs the length of the field and is built round wherever you are,
-    // so two hundred metres along it the ground has fallen fifty five
-    // metres and a square wall is fifty five metres over your head. A body
-    // walked east under it and out of the field.
+    // the wall, cut to the ground you stand on and laid on it: see
+    // `walling`.
     let mut out: Vec<blitzkit::collision::Obb> = wall(reaches, at)
         .iter()
-        .map(|box_| {
-            let on = crate::world::placed(box_.center());
-
-            blitzkit::collision::Obb::new(on, crate::world::stands_at(on), box_.size() * 0.5)
-        })
+        .filter_map(|box_| walling(box_, at))
         .collect();
 
     // and the ground. Flat, that is one slab reaching as far as you can
