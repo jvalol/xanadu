@@ -45,6 +45,22 @@ use glam::{vec3, Vec3};
 /// and `walk::RAMPS` is 0.6.
 pub const OUT: f32 = 8.0;
 
+/// How far short of Bifröst's foot the rock stops.
+///
+/// **Because the skirt is eight metres and the room for it is one.** The
+/// pad follows the building west to -35.45 and the bridge's foot stands at
+/// -36.85, so a full run buries the foot by 6.6 metres and the climb
+/// starts inside rock, which is what `around`'s old cut was written to
+/// stop and stopped at the wrong end.
+///
+/// So the west face is a bluff rather than a ramp. Nothing needs to walk up
+/// it: the way in from the field is the garden's gap, and the way up out of
+/// the field is the bridge this is keeping clear of.
+///
+/// Half a metre, which is one tread of the bridge's own `TREAD` four times
+/// over and enough that no course of rock is under the first riser.
+pub const CLEAR_OF_THE_BRIDGE: f32 = 0.5;
+
 /// How many courses it falls in.
 ///
 /// Ten, so no course is a step: the whole fall is under three metres and a
@@ -53,20 +69,38 @@ pub const OUT: f32 = 8.0;
 /// meet; built as courses it is the same arithmetic the pond's verge uses.
 pub const COURSES: usize = 10;
 
-/// How far below its own top each course reaches, past the ground it has
-/// to meet.
+/// How far below the ground each course reaches.
+///
+/// **Below the ground and not below its own top.** It hung from the top
+/// until the pad followed the building west: a course's top is its own
+/// share of the fall, so an inner course's foot was barely under the pad
+/// while the ground beneath it had gone on falling. At 42.5 metres out the
+/// innermost course had its foot at -2.283 over a ground at -2.827, half a
+/// metre of daylight under the rock, which `tests::the_rock_reaches_the_
+/// ground` caught. Measured from the ground every piece reaches it by the
+/// same margin wherever it is.
 pub const DEEP: f32 = 2.0;
 
 /// The footprint the rock skirts.
 ///
-/// **The plan's footprint, cut off at the garden's west wall.**
+/// **The plan's footprint, west end and all.**
 /// `plan::footprint` is the union of the building's lids and the cuts
-/// through two of its storeys, which is the right answer for a drawing and
-/// reaches sixteen metres past the garden's own wall: skirted eight metres
-/// further out it buries Bifröst's foot, which stands at -36.85, and the
-/// climb starts inside rock. The field begins at the garden's west wall
-/// and the rock has to stop where the field starts, which is one number
-/// and `field::starts` is it.
+/// through two of its storeys, and it reaches sixteen metres past the
+/// garden's own wall, to -35.45, because the cellar and the baths run west
+/// under the field.
+///
+/// **It was cut off at the garden's west wall and that was the fault.**
+/// The cut was `.max(field::starts)`, written because the pad skirted
+/// eight metres further out buries Bifröst's foot at -36.85 and the climb
+/// starts inside rock. True, and it fixed the wrong end: it stopped the
+/// pad at -18.85 while leaving sixty-two of the building's own boxes out
+/// to the west of it, from 4.45 metres down to 4.20 up. The skirt then
+/// fell from -18.85 across the rooms underneath, 158 overlaps at up to
+/// 0.80 metres, and from outside the cellar and the baths stood out of the
+/// hillside with their floors in open air wherever the curve dropped away.
+///
+/// So the pad follows the building and the foot is kept clear at the other
+/// end, in `solid` and `mesh`, which is where the skirt's own run is.
 pub fn around(room: &crate::room::Room) -> Aabb {
     let whole = crate::plan::footprint(room);
     let west = crate::field::starts(room.reaches);
@@ -80,7 +114,7 @@ pub fn around(room: &crate::room::Room) -> Aabb {
 
     Aabb::new(
         vec3(
-            whole.min.x.min(garden.min.x).max(west),
+            whole.min.x.min(garden.min.x),
             whole.min.y,
             whole.min.z.min(garden.min.z),
         ),
@@ -90,6 +124,47 @@ pub fn around(room: &crate::room::Room) -> Aabb {
             whole.max.z.max(garden.max.z),
         ),
     )
+}
+
+/// How thick the floor the rock lays for itself is.
+///
+/// A floor's thickness, `room::THICK`, because that is what it is.
+pub const SHELF: f32 = crate::room::THICK;
+
+/// The floor the rock lays where its pad reaches past the building's own.
+///
+/// **Because the pad follows the building and the building's floors do
+/// not.** West of the garden's west wall the plan is the cellar and the
+/// baths, four metres down, and nothing of it comes up to the pad's level.
+/// With the pad cut at that wall the skirt covered the strip; with the pad
+/// following the building the strip is held and empty, and a body let
+/// loose a metre west of the way out fell through it to the cellar's roof
+/// and wandered under the garden. `field::tests::a_body_let_loose_outdoors_
+/// stays_in_the_world` caught it.
+///
+/// **Stone and not grass**, which is Jake's call: the field has plenty of
+/// grass. So the building stands on a low stone terrace out there rather
+/// than on turf, and what it is is visible from the field.
+///
+/// Laid `field::DROP` under the garden's own floor, the same two
+/// centimetres and for the same reason that number already exists: where
+/// the two meet, the garden's floor is the one you walk on and nothing
+/// shares a plane with anything.
+pub fn shelf(room: &crate::room::Room) -> Option<Aabb> {
+    if !crate::world::ROUND {
+        return None;
+    }
+
+    let pad = around(room);
+    let east = crate::field::starts(room.reaches);
+    let top = crate::garden::ground(room.reaches).max.y - crate::field::DROP;
+
+    (pad.min.x < east).then(|| {
+        Aabb::new(
+            vec3(pad.min.x, top - SHELF, pad.min.z),
+            vec3(east, top, pad.max.z),
+        )
+    })
 }
 
 /// Each piece of the rock: the box it fills and which way it faces out.
@@ -119,15 +194,18 @@ fn pieces(room: &crate::room::Room) -> Vec<(Aabb, Vec3)> {
 
     let whole = around(room);
     let step = OUT / COURSES as f32;
+    // and the line the west face stops at, which is the bridge's. See
+    // `CLEAR_OF_THE_BRIDGE`.
+    let stops = crate::bridge::foot(room.reaches).x + CLEAR_OF_THE_BRIDGE;
     let mut out = Vec::new();
 
     for course in 0..COURSES {
         let inner = course as f32 * step;
         let outer = inner + step;
-        let near = vec3(whole.min.x - outer, 0.0, whole.min.z - outer);
+        let near = vec3((whole.min.x - outer).max(stops), 0.0, whole.min.z - outer);
         let far = vec3(whole.max.x + outer, 0.0, whole.max.z + outer);
         let held = Aabb::new(
-            vec3(whole.min.x - inner, 0.0, whole.min.z - inner),
+            vec3((whole.min.x - inner).max(stops), 0.0, whole.min.z - inner),
             vec3(whole.max.x + inner, 0.0, whole.max.z + inner),
         );
 
@@ -151,6 +229,14 @@ fn pieces(room: &crate::room::Room) -> Vec<(Aabb, Vec3)> {
                 Vec3::X,
             ),
         ] {
+            // **A side the clamp has closed is no side.** West of `stops`
+            // there is nothing to lay, so the courses out there come out
+            // with no width at all, and a box with no width is a thing
+            // with two faces in one plane rather than a piece of rock.
+            if side.size().x <= 0.0 || side.size().z <= 0.0 {
+                continue;
+            }
+
             out.extend(along(&side, way, course));
         }
     }
@@ -177,7 +263,9 @@ fn along(side: &Aabb, way: Vec3, course: usize) -> Vec<(Aabb, Vec3)> {
             let away = glam::vec2(middle.x, middle.z).length();
             let falls = crate::world::drops_over(away);
             let top = -falls * course as f32 / COURSES as f32;
-            let foot = top - falls / COURSES as f32 - DEEP;
+            // down to `DEEP` under the ground under this piece, whichever
+            // course it is. See `DEEP`.
+            let foot = -falls - DEEP;
 
             (
                 Aabb::new(vec3(from.x, foot, from.z), vec3(to.x, top, to.z)),
@@ -202,7 +290,11 @@ pub const TILE: f32 = 2.0;
 
 /// The rock itself, as what stops you.
 pub fn solid(room: &crate::room::Room) -> Vec<Aabb> {
-    pieces(room).into_iter().map(|(box_, _)| box_).collect()
+    pieces(room)
+        .into_iter()
+        .map(|(box_, _)| box_)
+        .chain(shelf(room))
+        .collect()
 }
 
 /// The faces of it anybody can see: the top of each piece and the face it
@@ -220,6 +312,17 @@ pub fn solid(room: &crate::room::Room) -> Vec<Aabb> {
 /// that is a grey wall.
 pub fn mesh(room: &crate::room::Room) -> blitzkit::mesh::MeshData {
     let mut out = blitzkit::mesh::MeshData::default();
+
+    // its own floor first, and only its top: every side of it abuts either
+    // the first course of the skirt or the garden's own ground, so a face
+    // drawn on one would be a face inside rock. See `shelf`.
+    if let Some(shelf) = shelf(room) {
+        lay(
+            &mut out,
+            vec3(shelf.min.x, shelf.max.y, shelf.min.z),
+            vec3(shelf.max.x, shelf.max.y, shelf.max.z),
+        );
+    }
 
     for (piece, way) in pieces(room) {
         lay(
