@@ -6172,7 +6172,8 @@ impl Arcade {
         // the lamp is inside and the windows are holes in the same room.
         for one in valhalla::lamps(reaches) {
             scene.push_light(blitzkit::lighting::PointLight::new(
-                one,
+                // carried like the walls it shines out of, per spec 0136
+                bridge::rides_on_top(reaches, Transform::at(one)).position,
                 aim::VALHALLA_SPILL,
                 aim::VALHALLA_SPILL_LIT,
                 aim::VALHALLA_SPILL_REACH,
@@ -6399,9 +6400,19 @@ impl Arcade {
         let one = valhalla::hall(reaches);
         let floor = valhalla::floor(reaches);
 
+        // **Spec 0136: the inside rides with the outside.** Every face of
+        // the hall's shell is carried onto the ground at the top of the
+        // bridge by `draw_valhalla`, and nothing in here was, so once the
+        // world curved this room stood where the hall would have been on a
+        // flat earth. The top of the bridge is 160 metres from the middle
+        // and the sphere falls 39 metres away from the plane laid on it
+        // there, which is the hall Jake found hanging in the sky over its
+        // own walls.
+        let rides = |stood: Transform| bridge::rides_on_top(reaches, stood);
+
         scene.push_material(
             cube,
-            &Transform::at(floor.center()).with_scale(floor.size()),
+            &rides(Transform::at(floor.center()).with_scale(floor.size())),
             aim::HALL_FLOOR,
             aim::MATTE,
         );
@@ -6416,7 +6427,7 @@ impl Arcade {
         {
             scene.push_material(
                 cube,
-                &Transform::at(piece.center()).with_scale(piece.size()),
+                &rides(Transform::at(piece.center()).with_scale(piece.size())),
                 aim::HALL_TIMBER,
                 aim::MATTE,
             );
@@ -6446,9 +6457,11 @@ impl Arcade {
 
                 scene.push_material(
                     cube,
-                    &Transform::at(vec3(middle.x, middle.y, at_z))
-                        .with_rotation(glam::Quat::from_rotation_z(-side * slope))
-                        .with_scale(vec3(along * 0.96, valhalla::RAFTER_DEEP, 0.16)),
+                    &rides(
+                        Transform::at(vec3(middle.x, middle.y, at_z))
+                            .with_rotation(glam::Quat::from_rotation_z(-side * slope))
+                            .with_scale(vec3(along * 0.96, valhalla::RAFTER_DEEP, 0.16)),
+                    ),
                     aim::HALL_TIMBER,
                     aim::MATTE,
                 );
@@ -6461,7 +6474,7 @@ impl Arcade {
         for rail in valhalla::fire_rails(reaches) {
             scene.push_material(
                 cube,
-                &Transform::at(rail.center()).with_scale(rail.size()),
+                &rides(Transform::at(rail.center()).with_scale(rail.size())),
                 aim::HEARTH_STONE,
                 aim::MATTE,
             );
@@ -6477,7 +6490,7 @@ impl Arcade {
 
         scene.push_material(
             cube,
-            &Transform::at(bed.center()).with_scale(bed.size()),
+            &rides(Transform::at(bed.center()).with_scale(bed.size())),
             aim::HEARTH_COALS,
             aim::MATTE,
         );
@@ -6502,13 +6515,15 @@ impl Arcade {
 
                 scene.push_plain(
                     flame,
-                    &Transform::at(at)
-                        .with_rotation(glam::Quat::from_rotation_y(own * 2.1))
-                        .with_scale(vec3(
-                            valhalla::FLAME_WIDE * size,
-                            (0.26 + own * 0.2) * size,
-                            valhalla::FLAME_WIDE * size,
-                        )),
+                    &rides(
+                        Transform::at(at)
+                            .with_rotation(glam::Quat::from_rotation_y(own * 2.1))
+                            .with_scale(vec3(
+                                valhalla::FLAME_WIDE * size,
+                                (0.26 + own * 0.2) * size,
+                                valhalla::FLAME_WIDE * size,
+                            )),
+                    ),
                     garden::gives_off(aim::HEARTH_FIRE * own, self.since).extend(1.0),
                 );
             }
@@ -6541,6 +6556,9 @@ impl Arcade {
 
         for (n, at) in valhalla::fires(reaches).into_iter().enumerate() {
             let own = bridge::burning(self.since + n as f32 * 1.7);
+            // and the lamp with them, or the fire lights the air the room
+            // used to be in and the frustum cull below asks about it there
+            let at = rides(Transform::at(at)).position;
             let lamp = blitzkit::lighting::PointLight::new(
                 at,
                 aim::HEARTH_SHADE,
@@ -6568,9 +6586,11 @@ impl Arcade {
 
                     scene.push_material(
                         gable,
-                        &Transform::at(vec3(one.at.x, one.at.y + one.eaves, one.at.z + face))
-                            .with_rotation(glam::Quat::from_rotation_y(turned))
-                            .with_scale(vec3(one.wide * 0.5, rise, 1.0)),
+                        &rides(
+                            Transform::at(vec3(one.at.x, one.at.y + one.eaves, one.at.z + face))
+                                .with_rotation(glam::Quat::from_rotation_y(turned))
+                                .with_scale(vec3(one.wide * 0.5, rise, 1.0)),
+                        ),
                         aim::VALHALLA_WALL,
                         aim::MATTE,
                     );
@@ -6586,12 +6606,14 @@ impl Arcade {
                 scene.push_textured(
                     plane,
                     night,
-                    &Transform::at(at)
-                        .with_rotation(
-                            glam::Quat::from_rotation_z(roll)
-                                * glam::Quat::from_rotation_x(std::f32::consts::PI),
-                        )
-                        .with_scale(size),
+                    &rides(
+                        Transform::at(at)
+                            .with_rotation(
+                                glam::Quat::from_rotation_z(roll)
+                                    * glam::Quat::from_rotation_x(std::f32::consts::PI),
+                            )
+                            .with_scale(size),
+                    ),
                     garden::gives_off(aim::NIGHT_BURNS, self.since).extend(1.0),
                     aim::MATTE,
                 );
@@ -21994,7 +22016,16 @@ mod tests {
             return;
         };
 
-        let fire = valhalla::fires(reaches)[valhalla::FIRES / 2];
+        // **Carried, the way the hall is drawn.** The lamp the scene
+        // holds is at the fire, and the fire is on the ground at the top
+        // of the bridge rather than where it would be on a flat earth.
+        // Flat the two are one point, so this only says anything with
+        // spec 0136's world turned on.
+        let fire = bridge::rides_on_top(
+            reaches,
+            Transform::at(valhalla::fires(reaches)[valhalla::FIRES / 2]),
+        )
+        .position;
         let near = |want: Vec3| move |at: &Vec3| at.distance(want) < 0.01;
 
         assert!(
@@ -22039,7 +22070,16 @@ mod tests {
             return;
         };
 
-        let fire = valhalla::fires(reaches)[valhalla::FIRES / 2];
+        // **Carried, the way the hall is drawn.** The lamp the scene
+        // holds is at the fire, and the fire is on the ground at the top
+        // of the bridge rather than where it would be on a flat earth.
+        // Flat the two are one point, so this only says anything with
+        // spec 0136's world turned on.
+        let fire = bridge::rides_on_top(
+            reaches,
+            Transform::at(valhalla::fires(reaches)[valhalla::FIRES / 2]),
+        )
+        .position;
 
         assert!(
             casting.iter().any(|at| at.distance(fire) < 0.01),
