@@ -681,6 +681,16 @@ grass is cut for two metres. Each ring carries its own count now,
 rounded so the seam still
 meets. — `world::tests::the_grass_is_cut_to_the_same_size_everywhere`
 
+**And the rock was drawn as ten walls, 2026-11-29.** The other half of
+what Jake was looking at. A course reaches `DEEP` under the ground it
+meets so that it has something to stand in, and its outward face was
+drawn to the foot of the box. What shows of a course is the step down to
+the one outside it, which is its own share of the fall and is about a
+tenth of a metre, so each of the ten hung a two metre wall below a step
+of a tenth, and the apron read from the field as ten concentric walls
+lying across the grass. The face stops at the course outside it
+now. — `base::tests::nothing_drawn_of_the_rock_hangs_below_the_ground`
+
 **The field's own questions are asked flat, 2026-11-29.**
 `field::solid_turned` takes the world position the game walks in and
 handed it straight to `wall` and to `cells_round`, both of which are

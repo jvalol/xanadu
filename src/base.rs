@@ -218,9 +218,18 @@ pub fn mesh(room: &crate::room::Room) -> blitzkit::mesh::MeshData {
             vec3(piece.max.x, piece.max.y, piece.max.z),
         );
 
-        // and the face it drops over, which is the outward one. How far it
-        // drops is this piece's own fall, since the one below it starts
-        // where this one's top leaves off.
+        // and the face it drops over, which is the outward one.
+        //
+        // **As far as the course outside it and not as far as the box
+        // goes.** A piece reaches `DEEP` below the ground it meets, so
+        // that it has something to stand in; what shows of it is the
+        // step down to its neighbour, which is this piece's own share of
+        // the fall. Drawn to the foot of the box, each of the ten
+        // courses hung a two metre wall below a step of a tenth of a
+        // metre, and the apron read from the field as ten concentric
+        // walls lying across the grass. Spec 0136, and Jake saw it in
+        // the first daylight picture of the west side.
+        let drops = piece.min.y + DEEP;
         let (one, two) = if way.x.abs() > 0.5 {
             let x = if way.x > 0.0 {
                 piece.max.x
@@ -230,7 +239,7 @@ pub fn mesh(room: &crate::room::Room) -> blitzkit::mesh::MeshData {
 
             (
                 vec3(x, piece.max.y, piece.min.z),
-                vec3(x, piece.max.y - DEEP, piece.max.z),
+                vec3(x, drops, piece.max.z),
             )
         } else {
             let z = if way.z > 0.0 {
@@ -241,7 +250,7 @@ pub fn mesh(room: &crate::room::Room) -> blitzkit::mesh::MeshData {
 
             (
                 vec3(piece.min.x, piece.max.y, z),
-                vec3(piece.max.x, piece.max.y - DEEP, z),
+                vec3(piece.max.x, drops, z),
             )
         };
 
@@ -365,6 +374,45 @@ mod tests {
                 away,
                 fell / (OUT / COURSES as f32),
                 crate::walk::RAMPS
+            );
+        }
+    }
+
+    /// Spec 0136: nothing drawn of the rock hangs below the ground.
+    ///
+    /// **Because a piece reaches `DEEP` under the ground on purpose and
+    /// its face was drawn to the foot of it.** What shows of a course is
+    /// the step down to the one outside it, which is its own share of
+    /// the fall and is about a tenth of a metre. Drawn two metres tall,
+    /// each of the ten courses hung a wall below a step, and the apron
+    /// read from the field as ten concentric walls lying across the
+    /// grass. Jake saw it in the first daylight picture of the west
+    /// side.
+    #[test]
+    fn nothing_drawn_of_the_rock_hangs_below_the_ground() {
+        let room = building();
+        let drawn = mesh(&room);
+
+        if !crate::world::ROUND {
+            assert!(drawn.vertices.is_empty(), "a flat world drew a rock");
+
+            return;
+        }
+
+        assert!(!drawn.vertices.is_empty(), "the rock is not drawn at all");
+
+        for vertex in drawn.vertices.iter() {
+            let at = vertex.position;
+            let away = glam::vec2(at[0], at[2]).length();
+            let ground = -crate::world::drops_over(away);
+
+            assert!(
+                at[1] >= ground - crate::walk::STEP,
+                "a corner of the rock is drawn at {:.2}, which is {:.2} \
+                 under the ground at {:.1} out",
+                at[1],
+                ground - at[1],
+                away
             );
         }
     }
