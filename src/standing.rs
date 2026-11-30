@@ -142,7 +142,12 @@ pub fn runs(reaches: f32) -> Vec<Run> {
 
     put(&mut out, Where::Back, Made::BackWall, walls);
     put(&mut out, Where::Back, Made::BackCeiling, ceiling);
-    put(&mut out, Where::Back, Made::Lining, crate::back::lining(reaches));
+    put(
+        &mut out,
+        Where::Back,
+        Made::Lining,
+        crate::back::lining(reaches),
+    );
 
     out
 }

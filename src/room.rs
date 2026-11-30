@@ -3393,11 +3393,7 @@ mod tests {
         for run in crate::standing::runs(reaches) {
             // read as the upright box each one holds, since a run carries
             // turned boxes now and this asks where things are. Spec 0136.
-            held.extend(
-                run.boxes
-                    .into_iter()
-                    .map(|box_| ("a run", box_.bounds())),
-            );
+            held.extend(run.boxes.into_iter().map(|box_| ("a run", box_.bounds())));
         }
 
         for (what, box_) in held {
