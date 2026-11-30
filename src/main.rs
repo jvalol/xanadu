@@ -19258,8 +19258,11 @@ mod tests {
 
             let foot = bridge::foot(one.room.reaches);
 
-            one.at = vec3(foot.x - 1.0, 0.1, foot.z);
-            one.eye = one.at.y;
+            // placed, and read back flat: see `climbed_the_bridge_from`
+            let start = vec3(foot.x - 1.0, 0.1, foot.z);
+
+            one.at = world::placed(start);
+            one.eye = start.y;
             one.yaw = -std::f32::consts::FRAC_PI_2 + askew;
             one.pitch = 0.0;
             one.shifted = true;
@@ -19268,7 +19271,8 @@ mod tests {
             for _ in 0..360 {
                 one.aimed_and_moved(1.0 / 60.0);
 
-                let along = (foot.x - one.at.x) / bridge::RUN;
+                let here = world::flattened(one.at);
+                let along = (foot.x - here.x) / bridge::RUN;
 
                 // on the ramp, and not yet onto the landing, which is
                 // wider and has a parapet of its own
@@ -19277,10 +19281,10 @@ mod tests {
                 }
 
                 assert!(
-                    one.at.y > bridge::high(along) - 0.5,
+                    here.y > bridge::high(along) - 0.5,
                     "askew {askew:.2}, off the bridge at {along:.2} of the way along, \
                      {:.1} up where the deck is {:.1}",
-                    one.at.y,
+                    here.y,
                     bridge::high(along)
                 );
             }
@@ -19325,13 +19329,19 @@ mod tests {
         one.deck_built = one.deck_reaches;
 
         let foot = bridge::foot(one.room.reaches);
+        // a tenth of a metre over the deck, where it has got to, placed
+        // on the ground the bridge stands on. Spec 0136: `high` is a
+        // height over the deck's foot and the game walks in world terms.
         let over = |along: f32| {
-            vec3(
+            world::placed(vec3(
                 foot.x - along * bridge::RUN,
                 bridge::high(along) + 0.1,
                 foot.z,
-            )
+            ))
         };
+        // and a hair under your own feet, which out there is not under
+        // the world's
+        let under = |at: Vec3| at - world::up_at(at) * 0.2;
         // halfway between the cut end and the top, which is deck the trail
         // has paid for and the building has not laid
         let coming = (one.deck_reaches + 1.0) * 0.5;
@@ -19354,7 +19364,7 @@ mod tests {
         assert!(
             !one.standing_on()
                 .iter()
-                .any(|box_| box_.contains_point(over(coming) - Vec3::Y * 0.2)),
+                .any(|box_| box_.contains_point(under(over(coming)))),
             "there is something to stand on at {:.2} of the way along, \
              where the deck has only reached {:.2}",
             coming,
@@ -19374,7 +19384,7 @@ mod tests {
         assert!(
             one.standing_on()
                 .iter()
-                .any(|box_| box_.contains_point(over(here) - Vec3::Y * 0.2)),
+                .any(|box_| box_.contains_point(under(over(here)))),
             "there is nothing to stand on at {:.2} of the way along, which \
              the deck has reached",
             here

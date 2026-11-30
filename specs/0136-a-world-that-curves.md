@@ -401,6 +401,19 @@ change. — `walk::tests::a_leaning_wall_is_not_a_floor`
 
 That took the flip to sixteen.
 
+**And `main`'s own went from nineteen to six, 2026-11-29.** Most of them
+were one fault in two halves: a test that sets `one.at` to a flat spot and
+then reads `one.at.y` back as a height, so a camera twenty six metres up
+the deck read as twenty seven under it. Placed at the door and flattened at
+every read, they hold.
+
+The one that was not a test fault is `Arcade::pace`. It asked
+`elysium::wading`, `spa::pace` and `bridge::carries` with a world position
+and a world facing, and all three are questions about the building: which
+water you are standing in, which room's floor you are on, which way along
+the bridge you are pointed. Out at the top of the climb that read as a
+fifth off the pace.
+
 **And the tests, which are fifty and not nine.** The flag was flipped on
 2026-11-29 to measure what it costs and put straight back. Fifty tests fail:
 fifteen pictures, which are looked at and blessed on the day, and
