@@ -422,6 +422,24 @@ behind them, and Jake said they were unrealistically thin. They are 0.55 now,
 grown outward so that nothing inside the garden moved: the linings, the
 gravel and the trees are all measured off the faces you look at.
 
+**The screen hangs on the inside, 2026-11-30.** Jake, from the grass
+outside: *all of the wall faults.* Each wall here carries a lining on
+both faces, and `facing` says so plainly: the north wall's outer one is
+17.1 long against the inner one's 16, because it wraps the corners'
+thickness. The screen's own list kept every lining that was not solid
+and did not look east, which is both of them, so the bamboo was hung on
+the outside as well: 255 poles along the north wall standing out in the
+field and another hundred south of the garden, with the plaster at their
+backs. From the field it read as a fence along the bottom half of a wall
+that has no fence on it.
+
+A face of the inside looks back at the middle of the room, which is what
+`facing`'s own comment says all of them do and two of them do not. What
+could not catch it is `the_screen_stays_on_its_wall`, which asks each
+pole to find a face in that same list to stand off: true of a pole on
+the wrong side of a wall as well as of one on the right side. The new
+one asks the garden instead.
+
 The two borrowed sides stay the building's, because the hall's wall is the
 hall's first. What makes the four read as one wall is the cope, which is one
 width the whole way round and hangs off the face you stand under rather than
@@ -503,6 +521,8 @@ how wide a slot a grazing angle leaves.
 - Every wall is capped end to end by a cope that stands proud of it. — `garden::tests::every_wall_is_capped_end_to_end_and_oversails_it`
 - The way in is jambed, so the step between the two walls that make the east
   side is closed at both ends of it. — `garden::tests::the_way_in_is_jambed`
+- And no pole of the screen stands outside the
+  garden. — `garden::tests::no_pole_of_the_screen_stands_outside_the_garden`
 
 ## Verified by hand
 

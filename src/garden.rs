@@ -3086,11 +3086,29 @@ pub fn rails(reaches: f32) -> Vec<(Vec3, Vec3)> {
     out_
 }
 
-/// The walls the screen is fixed to, which is all of them but the way out.
+/// The walls the screen is fixed to, which is the inside of all of them
+/// but the way out.
+///
+/// **The inside, which is the half that was missing.** A wall of this
+/// garden carries a lining on each side and `facing` says so plainly:
+/// the north wall's outer one is 17.1 long against the inner one's 16,
+/// because it wraps the corners' thickness. Both of them read as not
+/// solid and not looking east, so the screen was hung on both, and two
+/// walls' worth of bamboo stood in the field and south of the garden
+/// with the plaster at their backs. From the grass it read as a fence
+/// along the bottom half of a wall that has no fence on it.
+///
+/// A face of the inside looks back at the middle of the room, which is
+/// what `facing`'s own comment says all of them do and two of them do
+/// not. — [`tests::no_pole_of_the_screen_stands_outside_the_garden`]
 fn screens(reaches: f32) -> Vec<Face> {
+    let middle = at(reaches);
+
     facing(reaches)
         .into_iter()
-        .filter(|face| !face.solid && face.looks.x < 0.5)
+        .filter(|face| {
+            !face.solid && face.looks.x < 0.5 && (middle - face.at).dot(face.looks) > 0.0
+        })
         .collect()
 }
 
@@ -6135,6 +6153,46 @@ mod tests {
                 found,
                 "a pole at {:.2} {:.2} stands off no screened wall",
                 at_.x, at_.z
+            );
+        }
+    }
+
+    /// Spec 0010: no pole of the screen stands outside the garden.
+    ///
+    /// **Because `the_screen_stays_on_its_wall` cannot say so.** That one
+    /// asks each pole to find a face in `screens` it stands off, which is
+    /// true of a pole hung on the wrong side of a wall as well as of one
+    /// hung on the right side. Every wall here has a lining on each face,
+    /// and both of them passed the filter: the north wall's outer one
+    /// carried 255 poles and the south wall's another hundred, standing
+    /// in the field and south of the garden with the plaster behind them.
+    ///
+    /// This asks the garden instead, which cannot be satisfied by a
+    /// screen that has gone outside it.
+    #[test]
+    fn no_pole_of_the_screen_stands_outside_the_garden() {
+        let reaches = room().reaches;
+        let middle = at(reaches);
+        let half = half();
+        let poles = screen(reaches);
+
+        assert!(
+            poles.len() > 20,
+            "the screen came back as {} poles",
+            poles.len()
+        );
+
+        for at_ in poles {
+            assert!(
+                (at_.x - middle.x).abs() <= half.x + 1e-3
+                    && (at_.z - middle.z).abs() <= half.y + 1e-3,
+                "a pole of the screen stands at {:?}, where the garden runs \
+                 x {:.2} to {:.2} and z {:.2} to {:.2}",
+                at_,
+                middle.x - half.x,
+                middle.x + half.x,
+                middle.z - half.y,
+                middle.z + half.y
             );
         }
     }
