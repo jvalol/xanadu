@@ -396,12 +396,28 @@ fn standing_at(at: Vec3, from: f32, to: f32, solid: &[Obb]) -> Option<f32> {
     // exactly `to` and the filter below let it through. Five rooms' walk
     // tests said so at once, which is the shape of a fault that is one
     // line and everywhere.
+    //
+    // **And only where the ray met the box's own top.** A turned box
+    // stands a little inside its bounds, so a ray dropped at a spot a
+    // hair outside its top face comes down the box's own side and meets
+    // it partway, and that is a face rather than a floor. Spec 0136, at
+    // Bifröst's landing: the parapet leans two thirds of a degree, the
+    // step probe landed a millimetre off its near face, and the ray
+    // entered that face 0.354 up, which is inside a step where the
+    // parapet's real top at 0.603 is not. The body climbed it and walked
+    // off the far side. Asked in the box's own frame, where the top face
+    // is the one at `half.y` and nothing else is.
     solid
         .iter()
         .filter_map(|box_| {
             let above = vec3(at.x, box_.bounds().max.y + 1e-3, at.z);
 
-            ray_turned(above, Vec3::NEG_Y, box_).map(|fell| above.y - fell)
+            ray_turned(above, Vec3::NEG_Y, box_).and_then(|fell| {
+                let hit = above - Vec3::Y * fell;
+                let own = box_.turn.inverse() * (hit - box_.at);
+
+                (own.y > box_.half.y - 1e-3).then_some(hit.y)
+            })
         })
         .filter(|top| *top > from && *top <= to)
         .fold(None, |best: Option<f32>, top| {
@@ -805,5 +821,49 @@ mod tests {
             at.x
         );
         assert!(at.y.abs() < 1e-3, "you climbed the wall to {}", at.y);
+    }
+
+    /// Spec 0136: the side of a leaning box is not something to stand on.
+    ///
+    /// **Because a levelled thing on curved ground leans.** The landing's
+    /// parapet is two thirds of a degree off the frame of whoever is
+    /// standing in front of it, which is enough that a box stands a
+    /// little inside its own upright bounds. A ray dropped at a spot a
+    /// millimetre outside its near face comes down that face and meets it
+    /// partway, and read as ground that is a step up the middle of a
+    /// wall: at Bifröst it was 0.354 up a parapet 0.603 tall, which is
+    /// inside a step where the real top is not. The body climbed it and
+    /// walked off the far side.
+    #[test]
+    fn a_leaning_wall_is_not_a_floor() {
+        let lean = glam::Quat::from_rotation_z(0.65f32.to_radians());
+        let half = vec3(0.17, 0.31, 1.75);
+        let wall = Obb::new(vec3(0.0, half.y, 0.0), lean, half);
+        let top = wall.bounds().max.y;
+        let mut most = 0.0f32;
+
+        // every spot across the wall and a hand's breadth either side of
+        // it, which is where the probe lands when you walk into one
+        for step in 0..=200 {
+            let x = -0.3 + step as f32 * 0.003;
+            let Some(stood) = standing_at(vec3(x, 0.0, 0.0), 0.0, 1.0, &[wall]) else {
+                continue;
+            };
+
+            assert!(
+                stood > top - 0.02,
+                "at {:.3} across it, the wall gives {:.3} to stand on and its own top is {:.3}",
+                x,
+                stood,
+                top
+            );
+
+            most = most.max(stood);
+        }
+
+        assert!(
+            most > top - 0.02,
+            "nothing stood on the wall at all, so this says nothing"
+        );
     }
 }
