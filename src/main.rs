@@ -4314,8 +4314,9 @@ impl Arcade {
             let lies = field::ground(self.at);
 
             let stands = if world::ROUND {
+                // the mesh is the ball at its own size, so there is
+                // nothing to scale: see `world::ground_mesh`
                 Transform::at(world::middle())
-                    .with_scale(Vec3::splat(world::radius() - field::DROP))
             } else {
                 Transform::at(vec3(lies.center().x, -field::DROP, lies.center().z))
                     .with_scale(vec3(lies.size().x, 1.0, lies.size().z))
@@ -10892,7 +10893,7 @@ impl Game for Arcade {
         // round, and until then the quad that follows you. Spec 0136, and
         // `world::ROUND` for why there are two of these at once.
         self.sward = Some(renderer.add_mesh(&if world::ROUND {
-            world::ground_mesh(field::TILE)
+            world::ground_mesh(field::TILE, field::DROP)
         } else {
             room::tiled_plane(glam::Vec2::splat(field::GROUND_REACH * 2.0 / field::TILE))
         }));

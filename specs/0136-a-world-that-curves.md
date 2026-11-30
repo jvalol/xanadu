@@ -655,6 +655,21 @@ walks a hundred metres through where the wall is, and
 tests answers it, because what they assert is true and the building is
 what is wrong.
 
+**The drawn ground was half the world, 2026-11-29.** Jake, looking at
+the first daylight picture of the west side: *fix the ground drawing.*
+`blitzkit::mesh::MeshData::sphere` is a unit ball and a unit ball is a
+diameter, which its own `the_sphere_is_round` says in as many words: its
+vertices are half a metre out. The ground was scaled by the radius, so
+the ball that was drawn was 159 metres across where the one the walk
+holds you on is 318. A body standing on the ground stood a hundred and
+fifty nine metres over the thing being drawn, and what showed was the
+rings of it edge on: stripes of grass with the sky between them, and the
+trees and the litter hanging in the gaps.
+
+`world::ground_mesh` builds the ball at its own size now, so there is
+nothing left to scale and no second place the radius is
+written. — `world::tests::the_drawn_ground_is_the_ground_you_walk_on`
+
 **The field's own questions are asked flat, 2026-11-29.**
 `field::solid_turned` takes the world position the game walks in and
 handed it straight to `wall` and to `cells_round`, both of which are

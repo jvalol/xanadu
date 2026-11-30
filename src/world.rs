@@ -292,12 +292,31 @@ pub const RINGS: u32 = 80;
 /// `tile` is how many metres of ground one tile of the picture covers, so
 /// the grass is the size it always was rather than one texture stretched
 /// over a planet.
-pub fn ground_mesh(tile: f32) -> blitzkit::mesh::MeshData {
+///
+/// **Built at the world's own size rather than scaled up by its caller.**
+/// `blitzkit::mesh::MeshData::sphere` is a unit ball, and a unit ball is
+/// a diameter: its vertices are half a metre out, which
+/// `mesh::tests::the_sphere_is_round` says in as many words. Scaled by
+/// the radius it draws a world half the one you walk on, and that is
+/// what was drawn here. A body standing on the ground stood a hundred
+/// and fifty nine metres over the ball that was drawn, and from up there
+/// what shows is the rings of it edge on, as stripes of grass with the
+/// sky between them and the grass and the litter floating in the
+/// gaps. — [`tests::the_drawn_ground_is_the_ground_you_walk_on`]
+///
+/// `below` is how far under nought the grass lies, which is the field's
+/// own `DROP` and is the only reason this is not the radius exactly.
+pub fn ground_mesh(tile: f32, below: f32) -> blitzkit::mesh::MeshData {
     let mut mesh = blitzkit::mesh::MeshData::sphere(SEGMENTS, RINGS);
+    let out = radius() - below;
     let around = AROUND / tile;
-    let over = AROUND * 0.5 / tile;
+    // pole to pole, which is half the way round and is the same length
+    // on every meridian
+    let over = std::f32::consts::PI * out / tile;
 
     for vertex in &mut mesh.vertices {
+        let at = Vec3::from(vertex.position).normalize_or_zero() * out;
+        vertex.position = at.to_array();
         vertex.uv = [vertex.uv[0] * around, vertex.uv[1] * over];
     }
 
@@ -695,6 +714,44 @@ mod tests {
                 turn,
                 along,
                 between
+            );
+        }
+    }
+
+    /// Spec 0136: the ground that is drawn is the ground you walk on.
+    ///
+    /// **Because a unit ball is a diameter and was scaled by a radius.**
+    /// `blitzkit::mesh::MeshData::sphere` puts its vertices half a metre
+    /// out, so the ball drawn here was 159 metres across where the one
+    /// the walk holds you on is 318. A body on the ground stood a
+    /// hundred and fifty nine metres over it, and what showed was the
+    /// rings of the thing edge on: stripes of grass with the sky between
+    /// them and the trees and the litter floating in the gaps. Jake saw
+    /// it in the first daylight picture of the west side.
+    ///
+    /// Asked through `flattened`, which is what every other site in this
+    /// building is written against, rather than against a radius of my
+    /// own.
+    #[test]
+    fn the_drawn_ground_is_the_ground_you_walk_on() {
+        let below = 0.02;
+        let mesh = ground_mesh(2.0, below);
+
+        assert!(mesh.vertices.len() > 1000, "that is not a ball");
+
+        for vertex in mesh.vertices.iter() {
+            let at = Vec3::from(vertex.position);
+            // the mesh is built round the origin and stood at `middle`,
+            // so a vertex of it is a world position once it is moved
+            // there
+            let over = flattened_off_the_ball(middle() + at).y;
+
+            assert!(
+                (over + below).abs() < 0.01,
+                "a vertex of the drawn ground stands {:.3} over the ball, \
+                 where the grass lies {:.3} under it",
+                over,
+                below
             );
         }
     }
