@@ -150,23 +150,6 @@ pub fn seen_from(since: f32, eye: Vec3) -> Vec3 {
     (stands_at(since) - eye).normalize_or(at(since))
 }
 
-/// How far the camera has to see to have the moon in front of its backdrop,
-/// from an eye at `at`.
-///
-/// **The furthest it can ever be from here**, which is the far side of its
-/// own ring plus its own radius, over the share of the far plane the engine
-/// hangs the backdrop at. A moon behind the backdrop is a moon that is not
-/// drawn.
-pub fn needs(at: Vec3) -> f32 {
-    if !crate::world::round() {
-        return 0.0;
-    }
-
-    let furthest = at.distance(crate::world::middle()) + ORBIT + ball();
-
-    furthest / blitzkit::renderer::scene::BEHIND_IT_ALL
-}
-
 /// How far below the horizon the moon's own light is gone, and over how much
 /// of a drop it goes.
 ///
@@ -1515,7 +1498,8 @@ mod tests {
     }
 
     /// Spec 0138: the camera sees past the moon from anywhere it can be
-    /// seen from, so that it is never behind the backdrop.
+    /// seen from, so that it is never behind the backdrop, and the stars
+    /// stand past it so that it is never behind those either.
     ///
     /// **From the ground above all**, where `field::sees` is 420 and the
     /// moon is a thousand off. The backdrop hangs at the engine's own
@@ -1524,15 +1508,18 @@ mod tests {
     #[test]
     fn the_far_plane_reaches_the_moon() {
         if !crate::world::round() {
-            assert_eq!(super::needs(crate::world::standing()), 0.0);
+            assert_eq!(crate::garden::sky_needs(crate::world::standing()), 0.0);
 
             return;
         }
 
         for up in [0.0, 60.0, 400.0, 1026.0] {
             let eye = crate::world::placed(vec3(0.0, up + crate::EYE, 0.0));
-            let far = crate::field::sees(eye).max(super::needs(eye));
+            let far = crate::field::sees(eye).max(crate::garden::sky_needs(eye));
             let behind = blitzkit::renderer::scene::backdrop_reach(far);
+            // the star box's own nearest face, which the moon and the sun
+            // both have to be inside
+            let stars = crate::garden::sky_reaches(eye) * crate::garden::STARS_OUT * 0.5;
 
             for step in 0..32 {
                 let since = step as f32 / 32.0 * crate::garden::day();
@@ -1544,6 +1531,21 @@ mod tests {
                     up,
                     out,
                     behind
+                );
+                assert!(
+                    out < stars,
+                    "from {} up the moon reaches {} where the stars stand at {}",
+                    up,
+                    out,
+                    stars
+                );
+                // and the sun, hung off the eye rather than placed
+                assert!(
+                    crate::garden::sky_reaches(eye) * crate::garden::SUN_HANGS < stars,
+                    "from {} up the sun hangs at {} where the stars stand at {}",
+                    up,
+                    crate::garden::sky_reaches(eye) * crate::garden::SUN_HANGS,
+                    stars
                 );
             }
         }

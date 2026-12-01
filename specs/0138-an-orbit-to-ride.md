@@ -73,6 +73,29 @@ would walk the hills away.
 **The flat world keeps the moon it has.** A ring round a world with no middle
 is nothing, the same way spec 0137's shell was.
 
+## The sun was behind the stars, 2026-12-01
+
+Jake, after a lap: *i was there for a while and couldn't find the sun*.
+
+It was drawn, and it was outside the sky. The sun hangs off your eye at
+`moon::OUT` of `field::sees`, which is the share it takes in the stack the
+sky used to be: the horizon at 0.35, the bodies at 0.80, the backdrop at
+0.90. From a ring 1500 out, `field::sees` is 31,000 metres, so the sun hung
+at 24,800. Spec 0137's star box stood at 2,570, and it is opaque, which is
+the whole of how it gets behind the air. So the sun was ten times outside an
+opaque sky.
+
+**Three things read how far out the sky goes and each worked it out its own
+way.** `garden::sky_reaches` says it once: the furthest of the air's far side
+and the moon's far side, measured from your eye. The star box stands past
+it, the sun hangs just inside the box, and the camera's far plane clears the
+box's own corner, which is the thing that leaves black wedges when it does
+not. From that ring the sun now hangs at 2,453 with the stars at 2,570.
+
+**Both terms in `sky_reaches` are named even though the moon's always wins.**
+Which of them is larger is a fact about two numbers that have nothing to do
+with each other, and a single term is one fix away from being wrong.
+
 ## Acceptance criteria
 
 - An orbit puts a thing at its own radius from the world's middle, wherever in
@@ -83,8 +106,9 @@ is nothing, the same way spec 0137's shell was.
   before it had a place to be. — `moon::tests::the_moon_over_the_garden_is_the_size_it_was`
 - It stands clear of the air, so nothing of spec 0137's is drawn through
   it. — `moon::tests::the_moon_orbits_outside_the_air`
-- The camera sees past it from anywhere it can be
-  seen. — `moon::tests::the_far_plane_reaches_the_moon`
+- The camera sees past it from anywhere it can be seen, and the stars stand
+  past both it and the
+  sun. — `moon::tests::the_far_plane_reaches_the_moon`
 
 ### Verified by hand
 
@@ -93,6 +117,25 @@ is nothing, the same way spec 0137's shell was.
 - **`./stand far`**: a ball in orbit beside the planet rather than a disc
   pinned to your view.
 - **Walking under it**: it moves against the hills rather than with you.
+
+## What is still wrong
+
+**The moon is lit twice.** Its face is baked with the light already on it,
+per `moon::face`, and it is pushed with `push_textured`, which is a lit
+draw: the shader works out `base * (glow + ambient + diffuse * lit)`, so the
+engine's own sun lands on a surface that already has a terminator painted
+into it. `garden::gives_off` divides the ambient out and has nothing to say
+about `diffuse * lit`.
+
+On the plane it never showed. The moon is a night thing there and the sun is
+under the horizon when it is up, so `diffuse` was nothing. From a ring in
+daylight it is a second terminator across the face, which is what Jake saw:
+*the moon looks like it's being lit by two light sources*.
+
+Pushing it as a glowing surface does not fix it. `glow` adds to the room's
+terms rather than replacing them, so what the engine offers is a surface
+that owes the room less, not one that owes it nothing. What this wants is
+the latter, and that is an engine change.
 
 ## Out of scope
 

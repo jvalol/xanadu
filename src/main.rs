@@ -8772,13 +8772,12 @@ impl Arcade {
                 scene.push_glowing_textured(
                     box_,
                     stars,
-                    // twice over, a cube's own half being half its scale,
-                    // and a tenth again so that its faces clear the air's
-                    // far side rather than cutting through it
-                    &Transform::at(eye).with_scale(Vec3::splat(
-                        ((eye - world::middle()).length() + world::radius() + garden::air_up())
-                            * 2.2,
-                    )),
+                    // **Past everything hung in the sky and not past the
+                    // air alone**, per `garden::sky_reaches`. It cleared
+                    // the air's far side and the moon's ring stands well
+                    // outside that.
+                    &Transform::at(eye)
+                        .with_scale(Vec3::splat(garden::sky_reaches(eye) * garden::STARS_OUT)),
                     glam::vec4(lit, lit, lit, 1.0),
                     aim::NO_SHINE,
                     aim::GLOWS,
@@ -8887,7 +8886,17 @@ impl Arcade {
             let showing = garden::sun_showing(self.sky_clock(), eye);
 
             if showing > 0.01 && self.in_the_open() {
-                let off = moon::off(eye);
+                // **Inside the stars, on a world with a middle.** Spec
+                // 0138. Hung at a share of `field::sees` it stands at
+                // sixteen thousand metres from a ring, where the star box
+                // is seventeen hundred, so the sun was drawn behind an
+                // opaque sky and could not be found. Jake, after a lap: *i
+                // was there for a while and couldn't find the sun*.
+                let off = if world::round() {
+                    garden::sky_reaches(eye) * garden::SUN_HANGS
+                } else {
+                    moon::off(eye)
+                };
                 let hung = eye + garden::sun_at(self.sky_clock()) * off;
 
                 scene.push_plain(
@@ -12887,7 +12896,7 @@ impl Game for Arcade {
             // further off than `field::sees`'s 420 from anybody standing
             // on it. Growing `sees` instead would walk the horizon forms
             // away with it, they standing at a share of the same number.
-            field::sees(self.at).max(moon::needs(self.looking_from()))
+            field::sees(self.at).max(garden::sky_needs(self.looking_from()))
         } else {
             Camera::new().far
         };

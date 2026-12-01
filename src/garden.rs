@@ -1732,6 +1732,52 @@ pub fn air_up() -> f32 {
     LAYERS[0].top
 }
 
+/// How far from `eye` the furthest thing hung in the sky stands.
+///
+/// **One number, because three things read it.** The star box has to stand
+/// past everything so that nothing is outside the stars; the sun has to
+/// hang inside the star box for the same reason; and the camera has to see
+/// past the box's own corners or they clip and leave black wedges. Three
+/// accounts of how far out the sky goes is how the sun came to be hung at
+/// eight tenths of `field::sees`, which from orbit is sixteen thousand
+/// metres, while the stars stood at seventeen hundred. Jake, after a lap:
+/// *i was there for a while and couldn't find the sun*. It was behind
+/// them.
+///
+/// Both terms are named even though the moon's is always the larger, since
+/// which of them wins is a fact about two numbers that have nothing to do
+/// with each other.
+pub fn sky_reaches(eye: Vec3) -> f32 {
+    let out = (eye - crate::world::middle()).length();
+
+    (out + crate::world::radius() + air_up()).max(out + crate::moon::ORBIT + crate::moon::ball())
+}
+
+/// How big the star box is drawn, against [`sky_reaches`].
+///
+/// Twice over, a cube's own half being half its scale, and a tenth again
+/// so that its faces clear the furthest thing rather than cutting through
+/// it.
+pub const STARS_OUT: f32 = 2.2;
+
+/// How far out the sun hangs on a world with a middle, against the same.
+///
+/// Inside the box, which is the whole of the number: a cube's nearest face
+/// stands at half its scale and every other direction is further, so a
+/// twentieth under that is in front of the stars whichever way you look.
+pub const SUN_HANGS: f32 = 1.05;
+
+/// How far the camera has to see for all of that to be drawn.
+///
+/// The box's own corner, which is its half extent through three.
+pub fn sky_needs(eye: Vec3) -> f32 {
+    if !crate::world::round() {
+        return 0.0;
+    }
+
+    sky_reaches(eye) * STARS_OUT * 0.5 * 3.0f32.sqrt()
+}
+
 /// Which layer of the air you are standing in, or what is past the last
 /// of them. Spec 0137.
 ///
