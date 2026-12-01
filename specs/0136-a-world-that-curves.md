@@ -1002,6 +1002,68 @@ you stand in the day. One scene has one fill.
 untouched. They said what they meant all along; the line they were measured
 from had moved.
 
+## The picture stopped stretching, 2026-11-30
+
+Jake, from the air under an overcast: the clouds seem to rotate around an
+axis.
+
+The sky's picture goes on as a disc seen from below, and the radius a
+direction lands at was the angle itself. That stretches. A ring of sky a
+degree wide at `down` from straight up is `sin(down)` of a circle round,
+where a ring of picture at `out` is `out` round, so the two scales only
+agree in the middle. Measured off the dome:
+
+| looking | stretch |
+| --- | --- |
+| 80 degrees up | 1.03 |
+| 40 degrees up | 1.60 |
+| level | 2.36 |
+| the limb from 40 m | 2.83 |
+| the limb from 400 m | 4.73 |
+
+Everything below about forty degrees was drawn two to five times taller than
+it was wide, combed along a line out of the apex. That is the fan. The drift
+slides the picture under the disc, and a fan with something sliding through
+it reads as a turn about an axis, which is what he saw.
+
+**It was always like this and the flat world hid it.** `SKIRT` went to one
+this morning so the sky carries on under the horizon, and a round world gives
+you a limb to look past. Before that the sky stopped at your feet and the bad
+half was never drawn.
+
+**No disc can be a sphere.** `SPREADS * tan(down / 2)` is the one radial map
+with no stretch in it, the stereographic projection, and it runs to infinity
+at the nadir. One can only choose where to put the stretch. It is put past
+`TRUE_TO`, a third of a full turn, which is thirty degrees below level: past
+the limb from forty metres up, and a sliver behind the world's own edge from
+four hundred.
+
+`SPREADS` is a quarter, which is where the horizon already sat in the
+picture, so the picture's geography is unmoved and only the spacing inside it
+has changed. `disc_at` takes radians now rather than quarter turns, and
+`dome_mesh` reads a vertex's own direction rather than the ellipsoid's
+parameter: the dome is twelve tall and eight wide with a square at its rim,
+so how far up a vertex sits in the mesh and how far up it is in the sky were
+two different numbers, and only the second is what you see.
+
+**What it cost.** The map spends its radius on the angle rather than evenly,
+which halves how much picture a degree overhead gets, so the octave sides are
+doubled to keep a cloud the size it was and `SKY` is doubled again to keep
+the texels under each cell. Measured, twice each, drawing the same frame:
+
+| | before | after |
+| --- | --- | --- |
+| peak resident | 2.916 GB | 3.055 GB |
+| the whole run | 5.2 s | 5.3 s |
+
+139 MB, which is more than the 67 the texture itself is: the picture is built
+in a `Vec` before it is uploaded and the peak catches both. The time is
+inside the noise, helped by the four corners of the picture never being
+sampled and so no longer being baked.
+
+**Fifteen references moved**, which is every picture with cloud in it.
+`sky-clear` did not, a clear sky having no cloud to comb.
+
 ## Acceptance criteria
 
 **The module is `world` and not `globe`.** `globe` is the desk globe in the
@@ -1033,6 +1095,10 @@ The map exists and these hold now:
 - The sky catches the light before the ground does, which from forty metres
   up is a lit sky over a dark
   field. — `garden::tests::the_sky_catches_the_light_before_the_ground`
+- A round cloud in the picture is a round cloud in the sky, as far down as
+  the picture claims to be honest, and that reaches past the world's edge
+  from the height the fly-through looks down
+  from. — `garden::tests::the_picture_has_no_stretch_in_it_where_it_says_it_has_none`
 - Nothing in the module is a second radius, so the one number is cheap to
   change. — `world::tests::the_only_measurement_in_here_is_how_far_it_is_round`
 - Walking does not depend on where the scene stands, which is what lets it
