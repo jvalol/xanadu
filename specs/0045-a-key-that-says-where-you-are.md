@@ -147,3 +147,28 @@ next to the key that answers the same question as six numbers. Jake, standing
 out in the field: *i'm pressing m but the minimap doesn't show up.* M is what
 a hand reaches for when it wants a map, and adjacency is not an argument
 against a mnemonic, so the two swapped. Spec 0132 carries the same note.
+
+## 2026-11-30: the other end of it, `scripts/stand`
+
+The seven numbers have been written in `--pose`'s own order and units since
+this spec was written, so that they could be pasted straight back. Nothing
+pasted them. Getting into a frame somebody had been in meant typing
+`cargo run --release -- --fly --pose` and then the line, by hand, off a
+screenshot, every time. Jake, looking at one: make a command to start from
+this (or any other specific) position.
+
+`xanadu/scripts/stand` takes the line, or the seven numbers loose, and runs
+the game in that frame.
+
+**It takes the whole log line.** N ends its line with what you were looking
+at, which is not a number, and cutting that off is the first thing anybody
+forgets. The script cuts it, so a paste of the whole line works and a paste
+of the numbers out of it works too.
+
+**It flies.** The numbers say a height and say nothing about what holds you
+there, so a pasted pose without `--fly` falls to the ground and is a
+different frame. G lands you, per spec 0087.
+
+**Anything after the numbers goes to the game as it is**, which is how a
+remembered place gets a different sky or a different length of day without
+the script learning what either of those are.
