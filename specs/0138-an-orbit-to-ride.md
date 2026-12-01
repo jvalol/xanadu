@@ -63,6 +63,12 @@ it round, looking at the world, with the mouse still free. It is a tool for
 looking, like `--fly`, and it is the same `rides` the moon uses rather than a
 second account of what an orbit is.
 
+`./orbit` at the project root is the way in, beside `./stand` and for the
+same reason that one gives: the root is where every command of Jake's is run
+from. A number says how far out, and it shortens the day unless you say
+`--day` yourself, a lap being a quarter of a day and a phase of the moon a
+month.
+
 **And off the ground you may tilt nearly to straight.** Jake, from a ring:
 *up in the sky i have limited rotation with the up and down arrows*. The
 pitch stops at seventy-four degrees, which is as far as anybody looks up at
