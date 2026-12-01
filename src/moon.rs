@@ -105,7 +105,8 @@ pub fn at(since: f32) -> Vec3 {
 pub const SETS_AT: f32 = -0.05;
 pub const SETS_OVER: f32 = 0.20;
 
-/// Where in the sun's own climb the moon's light goes, as the sun's height.
+/// Where in its own fall the moon's light goes, as its height over the
+/// horizon: full while it is above the first and out by the second.
 ///
 /// **The other half of why it melted.** `at` hangs the moon opposite the sun,
 /// so the moon is low exactly when the sun is near the horizon and a moonset
@@ -116,11 +117,28 @@ pub const SETS_OVER: f32 = 0.20;
 ///
 /// It holds its light until the sun is properly climbing and is gone by the
 /// time the day is up, which is also what a full moon does at dawn.
-pub const DAWNS_AT: f32 = -0.05;
-pub const DAWNS_BY: f32 = 0.25;
+///
+/// **It was written as the sun's height and is the moon's own, since spec
+/// 0136.** Those were one number all along: `at` hangs the moon opposite the
+/// sun, so `sun_up` is this height times the lean's own length and negated,
+/// exactly, every hour of every day. The pair below is `-0.05` and `0.25` of
+/// the sun put through that, and the flat sky does not know the difference.
+///
+/// Written in the sun's terms it could not survive the horizon moving. Jake,
+/// 2026-11-30: the sun goes beneath the horizon but the moon just
+/// disappears. It was out at a sun 0.25 up, and flying at forty metres that
+/// left it fourteen degrees over the land with a whole descent still to
+/// make.
+///
+/// So the moon has two fades and they ride the same number: this one, which
+/// is the sky taking it, and `SETS_AT` above, which is the land. They are
+/// near enough to look like one and they are not quite the same ramp, so
+/// both stay and the flat pictures are what says they are unmoved.
+pub const DAWNS_FROM: f32 = 0.047_338_6;
+pub const DAWNS_OUT: f32 = -0.236_693_2;
 
-/// How much of it there is to see: all of it through the night, out as the
-/// sun comes up, and gone once it is under the land.
+/// How much of it there is to see: all of it while it is up, and gone by the
+/// time it is under the land.
 ///
 /// Read off the moon's own height rather than the sun's, so a change to
 /// either one's lean carries.
@@ -128,13 +146,14 @@ pub const DAWNS_BY: f32 = 0.25;
 /// **And off the horizon rather than off `y`, since spec 0136.** On the
 /// ball those are two different lines and the gap between them is as much
 /// as twenty degrees, which is a moon going out in open sky. See
-/// [`crate::world::over_the_horizon`].
+/// [`crate::world::over_the_horizon`]. Both fades read it, so there is
+/// nothing left in here that thinks the horizon is level.
 pub fn showing(since: f32, eye: Vec3) -> f32 {
     let over = crate::world::over_the_horizon(eye, at(since));
-    let up = ((over - SETS_AT) / SETS_OVER + 1.0).clamp(0.0, 1.0);
-    let dark = 1.0 - smoothstep(DAWNS_AT, DAWNS_BY, crate::garden::sun_up(since));
+    let land = ((over - SETS_AT) / SETS_OVER + 1.0).clamp(0.0, 1.0);
+    let sky = smoothstep(DAWNS_OUT, DAWNS_FROM, over);
 
-    up * dark
+    land * sky
 }
 
 /// What to hand the engine so the face lands at `crate::aim::MOON` whatever the hour.
@@ -1291,6 +1310,33 @@ mod tests {
             "the face lands at {}, which clips",
             lands
         );
+    }
+
+    /// Spec 0136: the dawn fade is where it has always been, said in the
+    /// moon's own terms.
+    ///
+    /// **Because a pair of numbers turned round is a chance to be wrong.**
+    /// They were the sun's height, `-0.05` and `0.25`, and `at` hangs the
+    /// moon opposite the sun, so each of those is an hour and each hour is
+    /// a height of the moon. This walks that round the other way: it finds
+    /// the hour the sun stands at the old number and asks where the moon is
+    /// then.
+    #[test]
+    fn the_dawn_fade_is_where_it_always_was() {
+        // the sun's height is a plain sine of the hour, and this is the
+        // branch of it the moon sets on
+        for (sun, want) in [(-0.05f32, DAWNS_FROM), (0.25, DAWNS_OUT)] {
+            let hour = (sun.asin() / TAU).rem_euclid(1.0);
+            let high = at(crate::garden::when(hour)).y;
+
+            assert!(
+                (high - want).abs() < 1e-5,
+                "a sun {} up is a moon {} up, and the fade was moved to {}",
+                sun,
+                high,
+                want
+            );
+        }
     }
 
     /// It is up at night and gone by day.

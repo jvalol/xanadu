@@ -937,6 +937,26 @@ all take the eye now, the way `moon::off` already did. Where a body hangs was
 always a question about where you stand, per spec 0099; how much of it there
 is to see turns out to be the same question.
 
+**And the moon had a second fade in the sun's terms.** Jake, after the first
+half of this landed: the sun goes beneath the horizon but the moon just
+disappears. `moon::DAWNS_AT` and `DAWNS_BY` put the moon's light out as the
+sun climbed, which is what a full moon does at dawn, and flying at forty
+metres that left it fourteen degrees over the land with a whole descent still
+to make.
+
+Those were never two numbers. `moon::at` hangs the moon opposite the sun, so
+`garden::sun_up` is the moon's own height times the lean's length and
+negated, exactly, every hour of every day. The dawn fade was a fade on the
+moon's height all along, wearing the sun's clothes, and the clothes are what
+tied it to a horizon at `y` nought. Put back in the moon's own terms it is
+`0.0473` and `-0.2367`, the old pair run through that conversion, and the
+flat sky does not know the difference: every picture with a moon in it came
+back byte for byte.
+
+So the moon has two fades on one number now, the land and the sky, and both
+read `over_the_horizon`. They are near enough to look like one ramp and they
+are not quite, so both stay.
+
 **What this does not touch.** `garden::sun_up` is still the world's own hour,
 so the light, the sky's colour and the lanterns are the same everywhere on
 the ball at a given moment. That is wrong on a planet, where a sunset reaches
@@ -971,6 +991,9 @@ The map exists and these hold now:
 - A body the flat sky has already put out is still in open sky on the ball,
   both from the air and from a stand out on the
   lean. — `world::tests::a_body_the_flat_sky_has_put_out_is_still_up_on_the_ball`
+- The moon's dawn fade is the same two moments it always was, said as the
+  moon's own height rather than the
+  sun's. — `moon::tests::the_dawn_fade_is_where_it_always_was`
 - Nothing in the module is a second radius, so the one number is cheap to
   change. — `world::tests::the_only_measurement_in_here_is_how_far_it_is_round`
 - Walking does not depend on where the scene stands, which is what lets it
