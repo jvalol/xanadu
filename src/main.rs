@@ -1364,6 +1364,12 @@ struct Arcade {
     /// one transform that carries the lot.
     tree_crowns: Vec<Vec<MeshId>>,
     tree_boughs: Vec<MeshId>,
+    /// And one blob a mass over a coarse trunk, for a tree too far off to
+    /// be worth them. Spec 0139.
+    tree_far: Vec<MeshId>,
+    far_saplings: Vec<MeshId>,
+    far_needles: Vec<TextureId>,
+    far_broadleaf: Vec<TextureId>,
 
     /// What is sown in a cell of the field, worked out once. Spec 0138.
     ///
@@ -2148,6 +2154,10 @@ impl Arcade {
             tree_sprigs: Vec::new(),
             tree_crowns: Vec::new(),
             tree_boughs: Vec::new(),
+            tree_far: Vec::new(),
+            far_saplings: Vec::new(),
+            far_needles: Vec::new(),
+            far_broadleaf: Vec::new(),
             sown_cells: std::collections::HashMap::new(),
             render: None,
             rendered: vec![None, None],
@@ -4372,9 +4382,10 @@ impl Arcade {
         }
 
         let kinds = field::kinds();
+        let eye = self.looking_from();
 
         for stood in pond::trees(reaches) {
-            self.draw_a_tree(scene, &stood, &kinds);
+            self.draw_a_tree(scene, &stood, &kinds, eye);
         }
 
         for stood in pond::litter(reaches) {
@@ -4513,7 +4524,13 @@ impl Arcade {
         }
     }
 
-    fn draw_a_tree(&self, scene: &mut Scene, stood: &field::Stood, kinds: &[garden::Tree]) {
+    fn draw_a_tree(
+        &self,
+        scene: &mut Scene,
+        stood: &field::Stood,
+        kinds: &[garden::Tree],
+        eye: Vec3,
+    ) {
         let field::What::Tree(kind) = stood.what else {
             return;
         };
@@ -4527,15 +4544,6 @@ impl Arcade {
 
         let bark = Self::bark_of(tree);
 
-        scene.push_material(
-            *trunk,
-            &Transform::at(at)
-                .with_rotation(turned)
-                .with_scale(Vec3::splat(stood.size)),
-            bark,
-            aim::DULL,
-        );
-
         // **The whole tree in its own frame, carried by one transform.**
         // Spec 0138: the limbs and the crown are baked per kind, so what
         // was fifty instances a tree is one and a handful.
@@ -4543,14 +4551,40 @@ impl Arcade {
             .with_rotation(turned)
             .with_scale(Vec3::splat(stood.size));
 
+        let whole = field::detailed(at, eye);
+        let Some((skin, leaf)) = self.foliage_at(tree, field::which(stood), whole) else {
+            return;
+        };
+
+        // **A coarse trunk and one blob a mass, past `field::DETAILED`.**
+        // Spec 0139: at that distance the limbs are thinner than a pixel
+        // and the crown's thirty-odd sprigs are one blob, so what is drawn
+        // is the masses the crown was grown from.
+        if !whole {
+            if let Some(stem) = self.far_saplings.get(kind).copied() {
+                scene.push_material(stem, &stands, bark, aim::DULL);
+            }
+
+            if let Some(far) = self.tree_far.get(kind).copied() {
+                scene.push_textured(
+                    far,
+                    skin,
+                    &stands,
+                    leaf * garden::far_shade(),
+                    aim::NO_SHINE,
+                );
+            }
+
+            return;
+        }
+
+        scene.push_material(*trunk, &stands, bark, aim::DULL);
+
         if let Some(boughs) = self.tree_boughs.get(kind).copied() {
             scene.push_material(boughs, &stands, bark, aim::DULL);
         }
 
-        if let (Some(crowns), Some((skin, leaf))) = (
-            self.tree_crowns.get(kind),
-            self.foliage(tree, field::which(stood)),
-        ) {
+        if let Some(crowns) = self.tree_crowns.get(kind) {
             for (shade, mesh) in crowns.iter().copied().enumerate() {
                 scene.push_textured(
                     mesh,
@@ -4636,6 +4670,9 @@ impl Arcade {
 
         // the trees, which are three meshes stood many times
         let kinds = field::kinds();
+        // and which of them are worth their limbs is a thing about where
+        // you are looking from, per spec 0139
+        let eye = self.looking_from();
 
         for cell in field::cells_round(self.at, field::reaches(self.at)) {
             if !field::sown(cell, self.at) {
@@ -4647,12 +4684,12 @@ impl Arcade {
             match self.sown_cells.get(&cell) {
                 Some(trees) => {
                     for stood in trees {
-                        self.draw_a_tree(scene, stood, &kinds);
+                        self.draw_a_tree(scene, stood, &kinds, eye);
                     }
                 }
                 None => {
                     for stood in field::trees(reaches, cell) {
-                        self.draw_a_tree(scene, &stood, &kinds);
+                        self.draw_a_tree(scene, &stood, &kinds, eye);
                     }
                 }
             }
@@ -4750,11 +4787,23 @@ impl Arcade {
     }
 
     fn foliage(&self, tree: &garden::Tree, which: u32) -> Option<(TextureId, glam::Vec4)> {
+        self.foliage_at(tree, which, true)
+    }
+
+    /// `near` picks the picture: the leaf as it is, or spec 0139's thicker
+    /// copy of it for a blob that stands for a whole clump of sprigs.
+    fn foliage_at(
+        &self,
+        tree: &garden::Tree,
+        which: u32,
+        near: bool,
+    ) -> Option<(TextureId, glam::Vec4)> {
         let broad = tree.kind.leaf() == garden::Leaf::Broad;
-        let of = if broad {
-            &self.broadleaf
-        } else {
-            &self.needles
+        let of = match (broad, near) {
+            (true, true) => &self.broadleaf,
+            (true, false) => &self.far_broadleaf,
+            (false, true) => &self.needles,
+            (false, false) => &self.far_needles,
         };
         let skin = of.get(tree.seed as usize % of.len().max(1)).copied()?;
 
@@ -11584,6 +11633,14 @@ impl Game for Arcade {
             .iter()
             .map(|tree| renderer.add_mesh(&garden::limbs_mesh(tree, &bough)))
             .collect();
+        self.tree_far = field::kinds()
+            .iter()
+            .map(|tree| renderer.add_mesh(&garden::far_crown_mesh(tree)))
+            .collect();
+        self.far_saplings = field::kinds()
+            .iter()
+            .map(|tree| renderer.add_mesh(&garden::far_trunk_mesh(tree)))
+            .collect();
         self.render_tile = Some(renderer.add_mesh(&room::tiled_plane(glam::vec2(
             1.0,
             garden::HIGH / field::RENDER,
@@ -11733,13 +11790,33 @@ impl Game for Arcade {
         )));
         self.crown = Some(renderer.add_mesh(&garden::sprig_mesh()));
         // three pictures of each, so a crown is not one sprig repeated
-        self.needles = [0x5A2Fu32, 0x11C7, 0xE340]
+        // **And a thicker copy of each for a tree far off**, per spec
+        // 0139: a blob stands for a clump of sprigs, so its picture has
+        // to be what that clump's pictures came to.
+        let needles: Vec<_> = [0x5A2Fu32, 0x11C7, 0xE340]
             .iter()
-            .map(|seed| renderer.add_texture(&garden::needles(*seed)))
+            .map(|seed| garden::needles(*seed))
             .collect();
-        self.broadleaf = [0x7B12u32, 0x2E95, 0xC608]
+        let broadleaf: Vec<_> = [0x7B12u32, 0x2E95, 0xC608]
             .iter()
-            .map(|seed| renderer.add_texture(&garden::broadleaf(*seed)))
+            .map(|seed| garden::broadleaf(*seed))
+            .collect();
+
+        self.far_needles = needles
+            .iter()
+            .map(|one| renderer.add_texture(&garden::thickened(one, garden::STANDS_FOR)))
+            .collect();
+        self.far_broadleaf = broadleaf
+            .iter()
+            .map(|one| renderer.add_texture(&garden::thickened(one, garden::STANDS_FOR)))
+            .collect();
+        self.needles = needles
+            .iter()
+            .map(|one| renderer.add_texture(one))
+            .collect();
+        self.broadleaf = broadleaf
+            .iter()
+            .map(|one| renderer.add_texture(one))
             .collect();
         self.limb = Some(renderer.add_mesh(&garden::limb_mesh()));
         self.lantern = Some(renderer.add_mesh(&garden::lantern_mesh()));

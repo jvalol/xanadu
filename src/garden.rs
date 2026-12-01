@@ -4718,9 +4718,29 @@ pub fn trunk_wide(tree: &Tree, on: f32) -> f32 {
 /// the height and the thickness is not: one mesh scaled to two heights is a
 /// sapling and a log.
 pub fn trunk_mesh(tree: &Tree) -> blitzkit::mesh::MeshData {
+    turned_trunk(tree, 10, 14)
+}
+
+/// And the same trunk for a tree past [`crate::field::DETAILED`]. Spec
+/// 0139.
+///
+/// **Four sides and three steps.** At the distance this is for a trunk is
+/// a pixel or two wide, and ten sides and fourteen steps of it is two
+/// hundred and eighty triangles: twelve thousand trees from a ring is
+/// three million of them, which was what was left of the swing once the
+/// crowns went.
+///
+/// Three steps rather than one, because the lean is the part of a trunk
+/// you can still see at that size.
+pub fn far_trunk_mesh(tree: &Tree) -> blitzkit::mesh::MeshData {
+    turned_trunk(tree, 4, 3)
+}
+
+/// One profile for both, so a coarse trunk is the same tree as a fine one.
+fn turned_trunk(tree: &Tree, round: u32, up: u32) -> blitzkit::mesh::MeshData {
     use std::f32::consts::TAU;
 
-    let mut mesh = blitzkit::mesh::MeshData::surface(10, 14, |u, v| {
+    let mut mesh = blitzkit::mesh::MeshData::surface(round, up, |u, v| {
         let round = -u * TAU;
         let wide = trunk_wide(tree, v) * 0.5;
         let on = trunk_at(tree, v) - tree.at;
@@ -5133,6 +5153,192 @@ pub fn crown_mesh(tree: &Tree, bucket: usize) -> blitzkit::mesh::MeshData {
     }
 
     out
+}
+
+/// The shape one blob of a far crown is drawn on: three quads, one in
+/// each plane. Spec 0139.
+///
+/// **Not [`sprig_mesh`], whose three quads all stand upright.** That is
+/// right for a sprig, which is seen from the side by somebody walking
+/// under the tree and is one of several that hide each other. Seen from
+/// above, which is where this is for, three upright quads are three
+/// edges: the first build of this drew a wood of brown starfish from a
+/// hundred metres up. One quad a plane covers every way of looking at it
+/// for the same twelve triangles.
+pub fn blob_mesh() -> blitzkit::mesh::MeshData {
+    use blitzkit::mesh::Vertex;
+
+    let mut vertices = Vec::new();
+    let mut indices = Vec::new();
+
+    for plane in 0..3 {
+        let at = vertices.len() as u32;
+
+        for (a, b, u, v) in [
+            (-0.5, -0.5, 0.0, 1.0),
+            (0.5, -0.5, 1.0, 1.0),
+            (0.5, 0.5, 1.0, 0.0),
+            (-0.5, 0.5, 0.0, 0.0),
+        ] {
+            let (position, normal) = match plane {
+                0 => ([a, b, 0.0], [0.0, 0.0, 1.0]),
+                1 => ([0.0, a, b], [1.0, 0.0, 0.0]),
+                _ => ([a, 0.0, b], [0.0, 1.0, 0.0]),
+            };
+
+            vertices.push(Vertex::new(position, normal, [u, v]));
+        }
+
+        // and both ways round, since a face wound away from you is drawn
+        // nowhere and a blob is seen from every side
+        indices.extend([at, at + 1, at + 2, at, at + 2, at + 3]);
+        indices.extend([at, at + 2, at + 1, at, at + 3, at + 2]);
+    }
+
+    blitzkit::mesh::MeshData::new(vertices, indices)
+}
+
+/// A tree kind's crown as it reads from far off: one blob a mass. Spec
+/// 0139.
+///
+/// **The mass is what the tree is made of**, so this is not a cheaper
+/// drawing of the crown but the thing the crown was grown from. At the
+/// distance this is for, a mass is a few pixels and its thirty-odd sprigs
+/// are one of them.
+///
+/// **Each blob is measured off its own clump and not off a share written
+/// here.** How far a sprig stands out from its mass's middle and how wide
+/// it is are [`sprigs`]'s business, and both carry a wobble that the
+/// constants alone do not give: a blob sized from `SPRIG_OUT` and
+/// `SPRIG_BY` came out a third short of what the clump reached, and a
+/// crown that shrinks as you walk away from it is the one thing this must
+/// not do.
+pub fn far_crown_mesh(tree: &Tree) -> blitzkit::mesh::MeshData {
+    let one = blob_mesh();
+    let mut out = blitzkit::mesh::MeshData::new(Vec::new(), Vec::new());
+    let each = tree.kind.sprigs().max(1);
+    let all = sprigs(tree);
+
+    for ((middle, _), clump) in masses(tree).into_iter().zip(all.chunks(each)) {
+        let mut wide = 0.0_f32;
+        let mut tall = 0.0_f32;
+
+        for sprig in clump {
+            let off = sprig.at - middle;
+
+            wide = wide.max(vec2(off.x, off.z).length() + sprig.wide * 0.5);
+            tall = tall.max(off.y.abs() + sprig.tall * 0.5);
+        }
+
+        let scale = vec3(wide * 2.0, tall * 2.0, wide * 2.0);
+        let mut blob = one.clone();
+
+        for vertex in blob.vertices.iter_mut() {
+            let at = vec3(vertex.position[0], vertex.position[1], vertex.position[2]);
+
+            vertex.position = (middle + at * scale).to_array();
+        }
+
+        out.extend(&blob);
+    }
+
+    out
+}
+
+/// How many sprigs one blob of a far crown stands for. Spec 0139.
+///
+/// **Read off the kinds rather than guessed**, since what a blob replaces
+/// is a mass's own ring of sprigs and [`Kind::sprigs`] says how many that
+/// is. They run six to nine, and the alpha this feeds is a power, so the
+/// middle of that is near enough for all three and one picture a leaf
+/// rather than one a kind.
+pub const STANDS_FOR: usize = 7;
+
+/// The same leaf picture, grown to stand for `instead_of` of them. Spec
+/// 0139.
+///
+/// **Because one quad's picture does not compound and a clump's does.** A
+/// mass is six to nine sprigs whose pictures lie over each other, and what
+/// you see is all of them together; the blob that stands for that mass is
+/// one quad carrying one picture, so at the picture's own coverage it is a
+/// sparse spray where the clump was a solid lump. The first build of spec
+/// 0139 drew a wood of half bare poles for exactly this.
+///
+/// **Grown and not darkened.** These pictures are cutouts, inked a texel
+/// at a time: a needle is one texel wide and what is between two of them
+/// is nothing at all. So raising the alpha does nothing, since there is no
+/// alpha there to raise, which is what the first attempt at this did and
+/// why the wood came back unchanged. What makes a thin mask cover more is
+/// spreading it, and a line grown by `r` texels covers about `1 + 2r`
+/// times what it did.
+pub fn thickened(
+    picture: &blitzkit::texture::TextureData,
+    instead_of: usize,
+) -> blitzkit::texture::TextureData {
+    let level = &picture.levels[0];
+    let (wide, tall) = (level.width as i32, level.height as i32);
+    let mut pixels = level.pixels.clone();
+    let grows = (instead_of.max(1) as i32 - 1) / 2;
+
+    for _ in 0..grows {
+        let was = pixels.clone();
+
+        for y in 0..tall {
+            for x in 0..wide {
+                let me = ((y * wide + x) * 4) as usize;
+
+                if was[me + 3] > 0 {
+                    continue;
+                }
+
+                // the inked neighbours, averaged, so a grown edge is the
+                // colour of what it grew out of rather than a flat tint
+                let (mut sum, mut got) = ([0u32; 4], 0u32);
+
+                for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                    let (nx, ny) = (x + dx, y + dy);
+
+                    if nx < 0 || ny < 0 || nx >= wide || ny >= tall {
+                        continue;
+                    }
+
+                    let it = ((ny * wide + nx) * 4) as usize;
+
+                    if was[it + 3] == 0 {
+                        continue;
+                    }
+
+                    for channel in 0..4 {
+                        sum[channel] += was[it + channel] as u32;
+                    }
+
+                    got += 1;
+                }
+
+                if got == 0 {
+                    continue;
+                }
+
+                for channel in 0..4 {
+                    pixels[me + channel] = (sum[channel] / got) as u8;
+                }
+            }
+        }
+    }
+
+    blitzkit::texture::TextureData::from_pixels(level.width, level.height, pixels)
+}
+
+/// What shade a far crown is drawn in. Spec 0139.
+///
+/// **The mean of the [`SHADES`], and not one of them.** A crown is four
+/// meshes because its sprigs carry four shades, which is a thing you can
+/// see on a tree in front of you and not on a dot. Picking the bucket
+/// above the middle drew a wood brighter than the one it stood for, and
+/// the bucket below would draw a darker one: what a clump of all four
+/// comes to is their average, so that is what this is.
+pub fn far_shade() -> f32 {
+    (0..SHADES).map(shade_of).sum::<f32>() / SHADES as f32
 }
 
 /// And a kind's limbs as one mesh, for the same reason.
@@ -9143,6 +9349,180 @@ mod tests {
             mesh.indices.len(),
             plain.indices.len()
         );
+    }
+
+    /// Spec 0139: a far crown is one blob a mass, and a small fraction of
+    /// the near crown's triangles.
+    ///
+    /// **The fraction is the whole point.** A far crown that cost what the
+    /// near one did would be a second way of drawing the same thing, which
+    /// is worse than no second way at all.
+    #[test]
+    fn a_far_crown_is_one_blob_a_mass() {
+        let one = super::blob_mesh();
+
+        for (n, tree) in crate::field::kinds().iter().enumerate() {
+            let masses = super::masses(tree).len();
+            let far = super::far_crown_mesh(tree);
+            let near: usize = (0..super::SHADES)
+                .map(|shade| super::crown_mesh(tree, shade).indices.len())
+                .sum();
+
+            assert!(masses > 0, "kind {} has no masses", n);
+            assert_eq!(
+                far.indices.len(),
+                one.indices.len() * masses,
+                "kind {}'s far crown is {} indices where {} masses are {}",
+                n,
+                far.indices.len(),
+                masses,
+                one.indices.len() * masses
+            );
+            assert!(
+                far.indices.len() * 5 < near,
+                "kind {}'s far crown is {} of the near one's {}",
+                n,
+                far.indices.len(),
+                near
+            );
+        }
+    }
+
+    /// Spec 0139: a blob is three quads, one in each plane, so there is
+    /// no way of looking at it that catches only edges.
+    ///
+    /// **Which `sprig_mesh` is not.** Its three quads all stand upright,
+    /// which is right under a tree and wrong from above: the first build
+    /// of this used it and drew a wood of brown starfish from a hundred
+    /// metres up.
+    #[test]
+    fn a_blob_covers_every_way_of_looking_at_it() {
+        let blob = super::blob_mesh();
+        let mut planes = [false; 3];
+
+        for one in blob.vertices.iter() {
+            let way = Vec3::from(one.normal).abs();
+
+            for (which, found) in planes.iter_mut().enumerate() {
+                *found |= way[which] > 0.9;
+            }
+        }
+
+        assert!(
+            planes.iter().all(|found| *found),
+            "a blob faces {:?} and not all three ways",
+            planes
+        );
+        assert_eq!(
+            blob.indices.len(),
+            super::sprig_mesh().indices.len(),
+            "a blob costs more than the sprig it stands in for"
+        );
+    }
+
+    /// Spec 0139: a far leaf picture covers more of its quad than the one
+    /// it stands in for, since one blob is a clump of sprigs.
+    ///
+    /// **Grown and not darkened.** These are cutouts: a needle is a texel
+    /// wide and what lies between two of them has no alpha to raise. The
+    /// first attempt raised it anyway and the wood came back unchanged,
+    /// which is the control this test is.
+    #[test]
+    fn a_far_leaf_covers_more_than_the_one_it_stands_for() {
+        let share = |picture: &blitzkit::texture::TextureData| {
+            let level = &picture.levels[0];
+            let inked = level
+                .pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|texel| texel[3] > 0)
+                .count();
+
+            inked as f32 / (level.width * level.height) as f32
+        };
+
+        for one in [super::needles(0x5A2F), super::broadleaf(0x7B12)] {
+            let thin = share(&one);
+            let thick = share(&super::thickened(&one, super::STANDS_FOR));
+
+            // half as much again, which is the floor rather than the aim:
+            // what the grown picture actually comes to is about three
+            // quarters more, and what says it is enough is the wood
+            assert!(
+                thick > thin * 1.5,
+                "a leaf covers {} where the one it stands for covers {}",
+                thick,
+                thin
+            );
+            assert!(
+                thick < 0.98,
+                "a far leaf covers {} of its quad, which is a card",
+                thick
+            );
+        }
+    }
+
+    /// Spec 0139: and it covers what the clump of sprigs covered.
+    ///
+    /// **Or it is a tree that shrinks as you walk away from it.** The
+    /// blob stands at the mass's own middle where the sprigs stood on a
+    /// ring round it, so a blob the width of one sprig would lose the
+    /// ring.
+    #[test]
+    fn a_far_crown_covers_what_the_clump_did() {
+        for (n, tree) in crate::field::kinds().iter().enumerate() {
+            let each = tree.kind.sprigs().max(1);
+            let all = super::sprigs(tree);
+            let blobs = super::far_crown_mesh(tree);
+            let corners = super::blob_mesh().vertices.len();
+
+            for (which, ((middle, _), clump)) in super::masses(tree)
+                .into_iter()
+                .zip(all.chunks(each))
+                .enumerate()
+            {
+                // how far out this mass's own sprigs reach, across the
+                // ground and up and down
+                let (mut wide, mut tall) = (0.0_f32, 0.0_f32);
+
+                for sprig in clump {
+                    let off = sprig.at - middle;
+
+                    wide = wide.max(vec2(off.x, off.z).length() + sprig.wide * 0.5);
+                    tall = tall.max(off.y.abs() + sprig.tall * 0.5);
+                }
+
+                // and how far this mass's own blob reaches, read off the
+                // mesh rather than off the number that built it
+                let mine = &blobs.vertices[which * corners..(which + 1) * corners];
+                let (mut out, mut up) = (0.0_f32, 0.0_f32);
+
+                for one in mine {
+                    let at = Vec3::from(one.position) - middle;
+
+                    out = out.max(vec2(at.x, at.z).length());
+                    up = up.max(at.y.abs());
+                }
+
+                assert!(
+                    out >= wide * 0.98,
+                    "kind {} mass {} reaches {} across where its clump reaches {}",
+                    n,
+                    which,
+                    out,
+                    wide
+                );
+                assert!(
+                    up >= tall * 0.98,
+                    "kind {} mass {} reaches {} up where its clump reaches {}",
+                    n,
+                    which,
+                    up,
+                    tall
+                );
+            }
+        }
     }
 
     /// Spec 0137: the air is layers, named and in order, and what it has

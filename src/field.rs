@@ -345,6 +345,28 @@ pub fn reaches(at: Vec3) -> f32 {
     GROUND_REACH.max(at.y.max(0.0) * ABOVE)
 }
 
+/// How near the eye a tree has to be to be drawn whole. Spec 0139.
+///
+/// **Its own number and not [`GROUND_REACH`].** That one says how far the
+/// wood is sown at its full density, which is a question about where
+/// trees are; this says where one stops being worth its limbs, which is a
+/// question about how big it looks. They happen to be within sight of
+/// each other and would not stay there: a tree is 4.4 metres, so at this
+/// distance it is a thirtieth of the view and what it reads as is a stem
+/// and a mass of leaves.
+pub const DETAILED: f32 = 120.0;
+
+/// Whether a tree standing at `at` is drawn whole, seen from `eye`.
+///
+/// **The true distance and not the one across the ground.** [`sown`]
+/// thins by how far a cell is horizontally, which is the right question
+/// for a wood you walk through and the wrong one from four hundred metres
+/// up, where the cell under your feet is nothing away and half a
+/// kilometre off.
+pub fn detailed(at: Vec3, eye: Vec3) -> bool {
+    at.distance_squared(eye) <= DETAILED * DETAILED
+}
+
 /// How much bigger everything out here is than it is from the ground.
 pub fn grown(at: Vec3) -> f32 {
     reaches(at) / GROUND_REACH
@@ -2767,6 +2789,40 @@ mod tests {
             soil,
             over,
             most
+        );
+    }
+
+    /// Spec 0139: what is drawn whole is what is near the eye, which on
+    /// the ground is the wood round you and from a ring is nothing.
+    ///
+    /// **The eye and not the ground.** Thinning by how far a cell is
+    /// horizontally is [`sown`]'s question and the right one for a wood
+    /// you walk through. From four hundred metres up it says the cell
+    /// under your feet is nothing away, which is how twelve thousand
+    /// trees came to be drawn whole from a ring.
+    #[test]
+    fn what_is_drawn_whole_is_what_is_near_the_eye() {
+        let standing = vec3(0.0, super::super::EYE, 0.0);
+
+        // a tree you could touch, and one at the far side of the wood
+        assert!(super::detailed(vec3(2.0, 0.0, 0.0), standing));
+        assert!(super::detailed(
+            vec3(super::DETAILED - 5.0, 0.0, 0.0),
+            standing
+        ));
+        assert!(!super::detailed(
+            vec3(super::DETAILED + 5.0, 0.0, 0.0),
+            standing
+        ));
+
+        // and the one under your feet from a ring, which across the
+        // ground is no distance at all
+        let riding = vec3(0.0, super::DETAILED * 4.0, 0.0);
+
+        assert!(
+            !super::detailed(Vec3::ZERO, riding),
+            "a tree {} metres under the eye is drawn whole",
+            riding.y
         );
     }
 }
