@@ -1409,6 +1409,13 @@ struct Arcade {
     rings: Option<TextureId>,
     /// Stars on all six surfaces of the room, and the quads they are laid on.
     stars: Vec<TextureId>,
+    /// And the one the sky wears past the top of the air, per spec 0137.
+    star_sky: Option<TextureId>,
+    /// The box it goes on, which is a box and not the dome: the dome's
+    /// picture is a disc with a stretched end, and a star stretched is a
+    /// streak. A box has six flat faces and no pole, which is the same
+    /// answer `orrery::walls` gives the room behind the wall.
+    star_box: Option<MeshId>,
     star_mesh: Vec<MeshId>,
     swung: f32,
     swinging_out: bool,
@@ -2044,6 +2051,8 @@ impl Arcade {
             named_last: Vec::new(),
             rings: None,
             stars: Vec::new(),
+            star_sky: None,
+            star_box: None,
             star_mesh: Vec::new(),
             swung: 0.0,
             swinging_out: false,
@@ -8625,17 +8634,42 @@ impl Arcade {
             if self.sees_outdoors {
                 let clock = self.sky_clock();
                 let sky = garden::overhead(clock).sky;
+                let eye = self.looking_from();
+                // **And it goes out as you leave the air**, per spec 0137.
+                // The day's colour is what the air does with the sun, so
+                // past the top of it there is none to do anything.
+                let air = 1.0 - garden::aloft(eye);
 
                 scene.backdrop(
                     dome,
                     wash,
-                    garden::gives_off(
-                        garden::skylit(clock, self.looking_from()).truncate() * sky,
-                        clock,
-                        self.looking_from(),
-                    )
-                    .extend(1.0),
+                    (garden::gives_off(garden::skylit(clock, eye).truncate() * sky, clock, eye)
+                        * air)
+                        .extend(1.0),
                     900.0,
+                );
+            }
+        }
+
+        // and the stars behind it, which are what is there when the air is
+        // not. Spec 0137.
+        //
+        // Pushed rather than handed over as the backdrop, since the
+        // backdrop is the one the colour fades and two of them cannot
+        // cross over. At 0.85 of what you can see, which is behind the sun
+        // and the moon at 0.80 and inside the backdrop at 0.90.
+        if let (Some(box_), Some(stars), true) = (self.star_box, self.star_sky, self.sees_outdoors)
+        {
+            let eye = self.looking_from();
+            let aloft = garden::aloft(eye);
+
+            if aloft > 0.01 {
+                scene.push_textured(
+                    box_,
+                    stars,
+                    &Transform::at(eye).with_scale(Vec3::splat(field::sees(eye) * 0.85)),
+                    glam::vec4(1.0, 1.0, 1.0, aloft),
+                    aim::NO_SHINE,
                 );
             }
         }
@@ -8732,8 +8766,17 @@ impl Arcade {
                 self.sky_clock(),
                 self.looking_from(),
             );
-            let hung = Transform::at(self.looking_from())
-                .with_scale(Vec3::splat(garden::deck_scale(self.looking_from())));
+            // **On the world, not on the eye.** Spec 0137. Scaled by how
+            // far you can see, the deck is a sphere with the whole planet
+            // inside it the moment you fly: Jake, from a thousand metres,
+            // *at this distance the clouds should be a layer of atmosphere
+            // over the globe, not a universal background*.
+            let hung = if world::round() {
+                Transform::at(world::middle()).with_rotation(garden::shell_turn(self.sky_clock()))
+            } else {
+                Transform::at(self.looking_from())
+                    .with_scale(Vec3::splat(garden::deck_scale(self.looking_from())))
+            };
 
             if let Some(picture) = self.sky_field {
                 scene.push_cut(
@@ -10740,7 +10783,12 @@ impl Game for Arcade {
         // The deck and not the backdrop, per spec 0099. The backdrop is a
         // radial wash now, and a wash whose picture slides is a wash whose
         // middle wanders off the apex, so it is uploaded once and left.
-        if let Some(mesh) = self.cloud_deck {
+        //
+        // **And only while it is flat**, per spec 0137. A shell on the
+        // world turns instead, which is a transform and not a mesh, so
+        // there is nothing to write every frame and the biggest mesh this
+        // game rebuilds stops being rebuilt.
+        if let (Some(mesh), false) = (self.cloud_deck, world::round()) {
             renderer.update_mesh(mesh, &garden::dome_mesh(self.since));
         }
 
@@ -10986,7 +11034,15 @@ impl Game for Arcade {
         // were one field under four curves are the field itself.
         self.sky_field = Some(renderer.add_texture(&garden::clouds(0x5704)));
         self.wash = Some(renderer.add_texture(&garden::sky_wash()));
-        self.cloud_deck = Some(renderer.add_sky_mesh(&garden::dome_mesh(0.0)));
+        // **A shell on the world once it is round, and a dome on the eye
+        // while it is flat.** Spec 0137: a shell concentric with a world
+        // that has no middle is nothing, and the dome is what every flat
+        // picture in the suite was drawn under.
+        self.cloud_deck = Some(renderer.add_sky_mesh(&if world::round() {
+            garden::shell_mesh()
+        } else {
+            garden::dome_mesh(0.0)
+        }));
         self.carved_head =
             Some(renderer.add_mesh(&cellar::turned(people::CUT_SIDES, 14, people::carved_head)));
         self.cloak = Some(renderer.add_mesh(&cellar::turned(
@@ -11362,6 +11418,15 @@ impl Game for Arcade {
         // door, and spec 0018 is parked. The four standing walls keep plain
         // stars, because a galaxy on a surface you can walk up to and touch
         // says the opposite of what a galaxy is for.
+        // and the sky's own, for when there is no air left to be blue.
+        // Spec 0137. The same maker as the room's walls, which is the one
+        // account of what a star looks like in this building.
+        self.star_box = Some(renderer.add_sky_mesh(&blitzkit::mesh::MeshData::cube().two_sided()));
+        self.star_sky = Some(renderer.add_texture(&orrery::starred(
+            orrery::STAR_SEED ^ 0x5C1E,
+            glam::vec2(2048.0, 2048.0),
+        )));
+
         self.stars = orrery::walls(self.room.reaches)
             .into_iter()
             .enumerate()

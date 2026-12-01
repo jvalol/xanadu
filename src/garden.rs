@@ -1466,6 +1466,133 @@ pub fn deck_scale(at: Vec3) -> f32 {
     crate::field::sees(at) * DECK_OUT / vault_rim(0.0)
 }
 
+/// How far over the ground the cloud shell hangs. Spec 0137.
+///
+/// **Sixty metres, which is a fifth of the world's own radius.** The deck
+/// it replaces was about three hundred metres overhead, which on a world
+/// two kilometres round is a seventh of the way to the far side: from out
+/// here that is not an atmosphere, it is a second planet of cloud with the
+/// first one rattling about inside it. Sixty puts the shell at 1.19 times
+/// the radius, which from a thousand metres up reads as a skin.
+///
+/// What it costs is that the clouds are five times nearer overhead than
+/// they were, so a cloud the same size on the shell is five times wider in
+/// the sky. The octave sides under `clouds` are what answers that.
+pub const DECK_UP: f32 = 60.0;
+
+/// How finely the shell is cut, round and from pole to pole.
+///
+/// It is built once and never again, being a shell on the world rather
+/// than a dome scaled to your eye, so this is as fine as the picture
+/// wants rather than as coarse as a frame can afford.
+pub const SHELL_ROUND: u32 = 128;
+pub const SHELL_RINGS: u32 = 64;
+
+/// Where a direction this far down the shell lands on the picture.
+///
+/// **Equal area, where the dome's own `disc_at` is conformal.** They are
+/// two surfaces with two jobs. The dome is a backdrop: you stand in the
+/// middle of it, the half of it under you is never seen, and what matters
+/// is that a cloud comes out round. The shell is a deck on a planet: every
+/// part of it is over somebody's head at some point, and what matters is
+/// that a cloud is the same size wherever it is.
+///
+/// Conformal cannot give that. Its radius grows as `sec(down / 2)` squared,
+/// twenty times over by the far side, so a feature of fixed size in the
+/// picture is twenty times smaller in metres out there. Laid on the shell
+/// it spends almost everything it has on the half of the world you are not
+/// standing on: from the arcade the whole visible sky is the inner 3.4 per
+/// cent of the picture's radius, which drew four clouds and no sky.
+///
+/// `0.5 sin(down / 2)` is the Lambert azimuthal equal-area projection: one
+/// texel is one patch of shell wherever it falls. The visible sky from the
+/// arcade is the inner 28 per cent of it instead, a finest cell is about
+/// two metres of cloud and the coarsest about sixty, and what it gives up
+/// is shape rather than size: round at the pole, twice as tall as wide a
+/// quarter of the way round the world, and combed at the antipode. Which is
+/// the trade a deck wants and a backdrop does not.
+pub fn shell_at(down: f32) -> f32 {
+    0.5 * (down * 0.5).sin()
+}
+
+/// The clouds as a shell on the world. Spec 0137.
+///
+/// **Two sided**, since you are under it on the ground and over it from
+/// the air, and the engine culls back faces.
+///
+/// The picture goes on by `shell_at`, about the world's own pole, so the
+/// stretched end of it sits over the antipode: from the arcade that is
+/// through the planet and from above it is behind the planet. The drain
+/// has nowhere to be.
+pub fn shell_mesh() -> blitzkit::mesh::MeshData {
+    let out = crate::world::radius() + DECK_UP;
+
+    let mut mesh = blitzkit::mesh::MeshData::surface(SHELL_ROUND, SHELL_RINGS, |u, v| {
+        let round = u * std::f32::consts::TAU;
+        let down = v * std::f32::consts::PI;
+
+        vec3(
+            down.sin() * round.cos(),
+            down.cos(),
+            down.sin() * round.sin(),
+        ) * out
+    });
+
+    for vertex in mesh.vertices.iter_mut() {
+        let at = vec3(vertex.position[0], vertex.position[1], vertex.position[2]);
+        let round = at.z.atan2(at.x);
+        let disc = shell_at((at.y / out).clamp(-1.0, 1.0).acos());
+
+        vertex.normal = at.normalize_or(Vec3::Y).to_array();
+        vertex.uv = [0.5 + disc * round.cos(), 0.5 + disc * round.sin()];
+    }
+
+    mesh.two_sided()
+}
+
+/// How fast the shell turns and about what. Spec 0137.
+///
+/// **The weather turns with the world rather than sliding across a
+/// picture**, which is what weather does on a planet and what keeps the
+/// disc's own stretched end pinned over the antipode.
+///
+/// The rate is the old drift's: standing at the pole the sky from the
+/// zenith to the horizon is 32.7 degrees of shell, and `WEATHER` crossed
+/// the whole of it in about a minute, which is this.
+///
+/// **Tilted off the pole, because the arcade stands on it.** A shell
+/// turning about the world's own axis spins the cloud round your zenith
+/// where you live and moves it nowhere. Twenty degrees gives the zenith a
+/// third of the rate the rest of the sky has, and keeps the stretched cap
+/// within forty-six degrees of the antipode, which is further than anybody
+/// standing on this side can see.
+pub const TURNS: f32 = 0.0095;
+pub const TILTS: f32 = 20.0;
+
+pub fn shell_turn(since: f32) -> glam::Quat {
+    let axis = glam::Quat::from_rotation_z(TILTS.to_radians()) * Vec3::Y;
+
+    glam::Quat::from_axis_angle(axis, since * TURNS)
+}
+
+/// How far out of the air you are, nought on the ground and one past the
+/// top of it. Spec 0137.
+///
+/// **What decides whether the sky is a sky or a space.** The day's own
+/// colour is right under the clouds and wrong above them: the planet has a
+/// skin of weather and nothing beyond it, so what is behind the globe from
+/// out there is black with stars in it. Jake's call.
+///
+/// It opens at the shell and is done at three times it, so you are through
+/// the air about where the globe first reads as a ball.
+pub fn aloft(eye: Vec3) -> f32 {
+    if !crate::world::round() {
+        return 0.0;
+    }
+
+    smoothstep(DECK_UP, DECK_UP * 3.0, crate::world::over_the_ground(eye))
+}
+
 /// The sky itself, as a picture: white at the horizon and deepening toward
 /// the apex. Spec 0099.
 ///
@@ -8265,6 +8392,103 @@ mod tests {
             "the told part reaches {:.4} of the half a radius there is",
             super::told_out()
         );
+    }
+
+    /// Spec 0137: the shell's picture spends one texel on one patch of
+    /// shell, wherever that patch is.
+    ///
+    /// **Which is the whole of why it is not the dome's map.** A deck on a
+    /// planet wants a cloud the same size over the arcade and over the far
+    /// side, and conformal gives it twenty times smaller out there. The
+    /// check is the projection's own claim: the disc out to `shell_at` of
+    /// an angle holds the same share of its area as the cap out to that
+    /// angle holds of the sphere's.
+    #[test]
+    fn the_shell_spends_one_texel_on_one_patch() {
+        for step in 0..=20 {
+            let down = std::f32::consts::PI * step as f32 / 20.0;
+            let out = super::shell_at(down);
+            let disc = (out * out) / 0.25;
+            let cap = (1.0 - down.cos()) * 0.5;
+
+            assert!(
+                (disc - cap).abs() < 1e-5,
+                "{:.0} degrees down is {:.4} of the picture and {:.4} of the \
+                 shell",
+                down.to_degrees(),
+                disc,
+                cap
+            );
+        }
+
+        // and the two ends are the picture's own
+        assert_eq!(super::shell_at(0.0), 0.0);
+        assert!((super::shell_at(std::f32::consts::PI) - 0.5).abs() < 1e-6);
+    }
+
+    /// Spec 0137: the shell stands over the ground and is two sided.
+    ///
+    /// **Both halves matter.** It is a deck at a height, so a radius that
+    /// drifts from `DECK_UP` is a deck at a different height; and you are
+    /// under it on the ground and over it from the air, which with back
+    /// faces culled is two copies of every triangle or nothing at all from
+    /// one side.
+    #[test]
+    fn the_shell_stands_over_the_ground_on_both_sides() {
+        let mesh = super::shell_mesh();
+        let want = crate::world::radius() + super::DECK_UP;
+
+        for one in mesh.vertices.iter() {
+            let out = Vec3::from(one.position).length();
+
+            assert!(
+                (out - want).abs() < 1e-2,
+                "a vertex stands {} out where the shell is {}",
+                out,
+                want
+            );
+        }
+
+        let plain =
+            blitzkit::mesh::MeshData::surface(super::SHELL_ROUND, super::SHELL_RINGS, |_, _| {
+                Vec3::ZERO
+            });
+
+        assert_eq!(
+            mesh.indices.len(),
+            plain.indices.len() * 2,
+            "the shell has {} indices where one side of it has {}",
+            mesh.indices.len(),
+            plain.indices.len()
+        );
+    }
+
+    /// Spec 0137: you are in the air on the ground and out of it from the
+    /// air, and on a flat world you are always in it.
+    #[test]
+    fn the_air_runs_out_as_you_climb() {
+        let ground = crate::world::placed(vec3(0.0, crate::EYE, 0.0));
+        let high = vec3(0.0, super::DECK_UP * 4.0, 0.0);
+
+        assert_eq!(
+            super::aloft(ground),
+            0.0,
+            "the ground is not out of the air"
+        );
+
+        if crate::world::round() {
+            assert_eq!(
+                super::aloft(high),
+                1.0,
+                "four times the shell's own height is not out of the air"
+            );
+        } else {
+            assert_eq!(
+                super::aloft(high),
+                0.0,
+                "a flat world has no shell to be above"
+            );
+        }
     }
 
     /// Spec 0136: the dome and the picture on it read the same sky.
