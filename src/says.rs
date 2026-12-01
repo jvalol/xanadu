@@ -142,7 +142,7 @@ pub const OPTIONS: Options = Options {
             name: "--god",
             also: "",
             takes: "",
-            says: "[COPY - Jake] fly through whatever you meet instead of being stopped by it",
+            says: "fly through whatever you meet instead of being stopped by it",
         },
         Asked {
             name: "--orbit",
