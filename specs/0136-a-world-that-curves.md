@@ -908,6 +908,47 @@ one does.
 the far side, you arrive at the building's other face, and there is no door
 there.
 
+## What the sky's bodies set against, 2026-11-30
+
+Jake, flying over the village: both the sun and the moon disappear above the
+horizon as they move.
+
+Both bodies fade out as they go under the horizon, and both were written when
+the horizon was `y` nought. On a ball it is neither of those words. It dips
+with how high you stand, 5.7 degrees from eye height and 27.3 from the forty
+metres the fly-through looks down from, and which way is up turns with where
+you stand, 14.4 degrees at eighty metres out, so the sky on the far side of
+you reaches twenty degrees below level.
+
+The sun went out at a height of `-0.15`, which is 8.6 degrees down. Flying at
+forty metres that left it dying eighteen degrees above the ground, in open
+sky, with the whole curve of the world still under it. On foot eighty metres
+west of the middle, looking further west, it left eleven.
+
+`world::over_the_horizon` is the one answer: a direction's height over the
+horizon the eye actually has, as a sine. On a flat world it is the
+direction's own `y` and nothing else, so nothing in the flat building moved
+by a texel. On the ball it is the body's angle over local level plus the dip,
+summed as angles and not as sines, because twenty-seven degrees is not a
+small angle.
+
+`moon::showing`, `moon::lit`, `garden::sun_showing` and `garden::sunlit_disc`
+all take the eye now, the way `moon::off` already did. Where a body hangs was
+always a question about where you stand, per spec 0099; how much of it there
+is to see turns out to be the same question.
+
+**What this does not touch.** `garden::sun_up` is still the world's own hour,
+so the light, the sky's colour and the lanterns are the same everywhere on
+the ball at a given moment. That is wrong on a planet, where a sunset reaches
+the valley before the hilltop, and right here: the light is one scene's light
+and the shadows are cast once. It does mean the sun's disc can be a little
+way over your horizon while the sky has already gone to dusk, which from
+forty metres up reads as a long sunset rather than as a fault.
+
+**And the numbers stayed.** `SETS_AT`, `SETS_OVER` and their sun's pair are
+untouched. They said what they meant all along; the line they were measured
+from had moved.
+
 ## Acceptance criteria
 
 **The module is `world` and not `globe`.** `globe` is the desk globe in the
@@ -924,6 +965,12 @@ The map exists and these hold now:
 - The drop under a footprint is the number this spec's table puts there. — `world::tests::the_drop_is_the_one_the_spec_puts_in_its_table`
 - Up turns as you walk, which is what the bridge leans with. — `world::tests::up_turns_as_you_walk`
 - The horizon is inside what the field draws, at every lap in the table. — `world::tests::the_horizon_is_inside_what_the_field_draws`
+- How far the horizon dips is how high you stand, and the ground at the far
+  end of what you can see reads as nought over
+  it. — `world::tests::the_horizon_dips_with_how_high_you_stand`
+- A body the flat sky has already put out is still in open sky on the ball,
+  both from the air and from a stand out on the
+  lean. — `world::tests::a_body_the_flat_sky_has_put_out_is_still_up_on_the_ball`
 - Nothing in the module is a second radius, so the one number is cheap to
   change. — `world::tests::the_only_measurement_in_here_is_how_far_it_is_round`
 - Walking does not depend on where the scene stands, which is what lets it

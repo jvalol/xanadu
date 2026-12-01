@@ -1545,12 +1545,6 @@ mod tests {
         let room = crate::room::Room::of(crate::games());
         let since = crate::garden::when(FILM_AT);
 
-        assert!(
-            crate::moon::showing(since) > 0.9,
-            "at the film's hour the moon is only {:.2} lit",
-            crate::moon::showing(since)
-        );
-
         // where the route stands for its one outdoor shot, and the three
         // things it looks at from there
         let steps = clip(&room, true);
@@ -1586,6 +1580,17 @@ mod tests {
         );
 
         let eye = vec3(stand.x, stand.y + crate::EYE, stand.z);
+
+        // **Asked from the stand and not from the middle of the world**,
+        // since spec 0136: how much of the moon there is to see is a
+        // question about the horizon the camera has, and on the ball that
+        // is not the same horizon everywhere.
+        assert!(
+            crate::moon::showing(since, eye) > 0.9,
+            "at the film's hour the moon is only {:.2} lit",
+            crate::moon::showing(since, eye)
+        );
+
         // the last of them, and not an index. The route's own comment says
         // the moon goes after the bridge because a turn that ends looking
         // up is the better last thing to see of the field, so last is the
@@ -1615,7 +1620,7 @@ mod tests {
         for n in 0..=20 {
             let hour = FILM_AT + film * n as f32 / 20.0;
             let then = crate::garden::when(hour);
-            let lit = crate::moon::showing(then);
+            let lit = crate::moon::showing(then, eye);
             let where_ = crate::moon::at(then);
 
             assert!(

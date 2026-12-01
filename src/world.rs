@@ -180,9 +180,58 @@ pub fn drops_over(along: f32) -> f32 {
 /// How far you can see from an eye this high, over ground with nothing on
 /// it.
 pub fn horizon_from(eye: f32) -> f32 {
-    let radius = radius();
+    dips_by(eye) * radius()
+}
 
-    (radius + eye).acos_ratio(radius) * radius
+/// How far the horizon stands below level, in radians, from an eye this
+/// high.
+///
+/// It grows with how high you stand: 5.7 degrees from eye height and 27.3
+/// from the forty metres the fly-through looks down from.
+///
+/// **This and [`horizon_from`] are one fact asked twice**, so the distance
+/// is written off the angle rather than beside it. Plain geometry like
+/// `drops_over` and `turns_over`, with no flag on it: what asks the flag is
+/// [`over_the_horizon`].
+pub fn dips_by(eye: f32) -> f32 {
+    (radius() + eye).acos_ratio(radius())
+}
+
+/// How high a thing out in the sky stands over the horizon, as a sine.
+///
+/// **What a sun and a moon have to set against.** Both fade out as they go
+/// under the horizon, and both were written when the horizon was `y`
+/// nought. On the ball it is neither: it dips with how high you stand, and
+/// which way is up turns with where you stand, so a body can be a long way
+/// under `y` nought and still be in open sky. Jake, 2026-11-30: both the
+/// sun and the moon disappear above the horizon as they move.
+///
+/// Standing eighty metres out from the middle, up has turned fourteen
+/// degrees, so the sky on the far side of you reaches twenty degrees below
+/// level and a body fading out at eight is eleven degrees of daylight short
+/// of the ground.
+///
+/// `dir` is a direction from the eye and not a place. The bodies hang on a
+/// shell that moves with you, per spec 0099, so where they are is an angle
+/// and the distance is somebody else's question.
+pub fn over_the_horizon(eye: Vec3, dir: Vec3) -> f32 {
+    if !ROUND {
+        return dir.y;
+    }
+
+    over_the_horizon_on_the_ball(eye, dir)
+}
+
+/// The same with the flag not asked. See [`up_on_the_ball`].
+///
+/// The two angles are added and the sine taken of the sum, rather than the
+/// two sines added, because the dip is twenty-seven degrees from the
+/// fly-through's height and a small angle approximation is not one up
+/// there.
+pub fn over_the_horizon_on_the_ball(eye: Vec3, dir: Vec3) -> f32 {
+    let over = dir.dot(up_on_the_ball(eye)).clamp(-1.0, 1.0).asin();
+
+    (over + dips_by(over_the_ground(eye))).sin()
 }
 
 /// How far the direction of up turns over a distance along the ground, in
@@ -515,8 +564,8 @@ fn in_the_frame(
     blitzkit::collision::Obb::new(back * (box_.at - at), back * box_.turn, box_.half)
 }
 
-/// `acos` of a ratio, kept here so `horizon_from` reads as the geometry it
-/// is rather than as a line of trigonometry.
+/// `acos` of a ratio, kept here so `dips_by` reads as the geometry it is
+/// rather than as a line of trigonometry.
 trait Ratio {
     fn acos_ratio(self, over: f32) -> f32;
 }
@@ -933,6 +982,89 @@ mod tests {
                 far
             );
         }
+    }
+
+    /// Spec 0136: how far the horizon dips is how high you stand, and the
+    /// distance to it is that same angle.
+    ///
+    /// **The second half is what stops the two drifting.** `horizon_from`
+    /// is written off `dips_by`, and this walks the other way round it: the
+    /// ground at that distance is the thing the dip points at.
+    #[test]
+    fn the_horizon_dips_with_how_high_you_stand() {
+        assert_eq!(dips_by(0.0), 0.0, "standing on the ground you see nowhere");
+
+        for (eye, degrees) in [(1.6f32, 5.73f32), (40.0, 27.33)] {
+            assert!(
+                (dips_by(eye).to_degrees() - degrees).abs() < 0.05,
+                "from {} m up the horizon dips {:.2} degrees, not {}",
+                eye,
+                dips_by(eye).to_degrees(),
+                degrees
+            );
+
+            // and the ground at the far end of what you can see is exactly
+            // that far down
+            let from = placed_on_the_ball(vec3(0.0, eye, 0.0));
+            let there = placed_on_the_ball(vec3(horizon_from(eye), 0.0, 0.0));
+            let over = over_the_horizon_on_the_ball(from, (there - from).normalize());
+
+            assert!(
+                over.abs() < 2e-3,
+                "from {} m up the ground at the horizon reads {:.4} over it",
+                eye,
+                over
+            );
+        }
+    }
+
+    /// Spec 0136: a body the flat sky has already put out is still in open
+    /// sky on the ball.
+    ///
+    /// Jake, 2026-11-30: both the sun and the moon disappear above the
+    /// horizon as they move. They faded at `y` nought, and on the ball that
+    /// is not the horizon: it dips with how high you stand and it turns
+    /// with where you stand, and both of those are worth degrees you can
+    /// see.
+    ///
+    /// The direction asked for is the one the sun is out at, which is
+    /// `SUN_SETS_AT` less `SUN_SETS_OVER` as a height.
+    #[test]
+    fn a_body_the_flat_sky_has_put_out_is_still_up_on_the_ball() {
+        let gone = crate::garden::SUN_SETS_AT - crate::garden::SUN_SETS_OVER;
+        let west = vec3(-(1.0 - gone * gone).sqrt(), gone, 0.0);
+
+        // flying over the middle, where the whole of it is the dip
+        let up_high = over_the_horizon_on_the_ball(vec3(0.0, 40.0, 0.0), west);
+
+        assert!(
+            up_high > 0.3,
+            "from forty metres up a sun that has set stands {:.1} degrees \
+             over the horizon, which is not the eighteen it should be",
+            up_high.asin().to_degrees()
+        );
+
+        // and standing eighty metres west of the middle, looking further
+        // west, where most of it is the lean
+        let out = placed_on_the_ball(vec3(-80.0, crate::EYE, 0.0));
+        let leaning = over_the_horizon_on_the_ball(out, west);
+
+        assert!(
+            leaning > 0.15,
+            "eighty metres out a sun that has set stands {:.1} degrees over \
+             the horizon, which is not the eleven it should be",
+            leaning.asin().to_degrees()
+        );
+
+        // **And the control.** A reading that only ever grows is a reading
+        // that would pass this with the horizon left out altogether.
+        let under = vec3(-0.8, -0.6, 0.0);
+
+        assert!(
+            over_the_horizon_on_the_ball(vec3(0.0, 40.0, 0.0), under) < 0.0,
+            "a body thirty-seven degrees down reads over the horizon from \
+             forty metres up, where the horizon is twenty-seven"
+        );
     }
 
     /// A patch of level ground at a flat spot, built the way the field

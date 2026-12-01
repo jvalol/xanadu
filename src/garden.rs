@@ -692,8 +692,14 @@ pub const SUN_SETS_OVER: f32 = 0.10;
 ///
 /// Read off the height of the thing being drawn rather than off `sun_up`,
 /// which is the plain sine before the lean in `sunlight` shortens it.
-pub fn sun_showing(since: f32) -> f32 {
-    let up = ((sun_at(since).y - SUN_SETS_AT) / SUN_SETS_OVER + 1.0).clamp(0.0, 1.0);
+///
+/// **And over the horizon rather than over `y` nought, since spec 0136.**
+/// See [`crate::world::over_the_horizon`]: on the ball the horizon dips
+/// with how high you stand and turns with where you stand, and a sun that
+/// fades at `y` nought goes out in open sky.
+pub fn sun_showing(since: f32, eye: Vec3) -> f32 {
+    let over = crate::world::over_the_horizon(eye, sun_at(since));
+    let up = ((over - SUN_SETS_AT) / SUN_SETS_OVER + 1.0).clamp(0.0, 1.0);
 
     // and what the weather leaves of it, per spec 0066
     up * weather(since).sun_through()
@@ -718,8 +724,8 @@ pub fn sun_mesh() -> blitzkit::mesh::MeshData {
 /// The moon's own shape, in `moon::lit`: the fade rides on the colour and
 /// not on the alpha, because taking the fourth channel with it puts a half
 /// transparent sun in the sky with the storm showing through it.
-pub fn sunlit_disc(since: f32) -> glam::Vec4 {
-    gives_off(crate::aim::SUN_DISC * sun_showing(since), since).extend(1.0)
+pub fn sunlit_disc(since: f32, eye: Vec3) -> glam::Vec4 {
+    gives_off(crate::aim::SUN_DISC * sun_showing(since, eye), since).extend(1.0)
 }
 
 /// How much of their light the lanterns are giving.

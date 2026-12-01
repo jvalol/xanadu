@@ -8602,11 +8602,11 @@ impl Arcade {
         // in front of it; indoors it would be hanging inside the
         // building.
         if let (Some(ball), Some(face)) = (self.moon, self.moon_face) {
-            let showing = moon::showing(self.sky_clock());
+            let eye = self.looking_from();
+            let showing = moon::showing(self.sky_clock(), eye);
 
             if showing > 0.01 && self.in_the_open() {
                 let out = moon::at(self.sky_clock());
-                let eye = self.looking_from();
                 let off = moon::off(eye);
                 let hung = eye + out * off;
 
@@ -8620,7 +8620,7 @@ impl Arcade {
                     &Transform::at(hung)
                         .with_rotation(moon::turned(-out))
                         .with_scale(Vec3::splat(moon::wide(off))),
-                    moon::lit(self.sky_clock()),
+                    moon::lit(self.sky_clock(), eye),
                     aim::VOID,
                 );
             }
@@ -8640,17 +8640,17 @@ impl Arcade {
         // nothing lights it, so what is wanted is a flat disc past one
         // in every channel, which `garden::sunlit_disc` is.
         if let Some(ball) = self.sun {
-            let showing = garden::sun_showing(self.sky_clock());
+            let eye = self.looking_from();
+            let showing = garden::sun_showing(self.sky_clock(), eye);
 
             if showing > 0.01 && self.in_the_open() {
-                let eye = self.looking_from();
                 let off = moon::off(eye);
                 let hung = eye + garden::sun_at(self.sky_clock()) * off;
 
                 scene.push_plain(
                     ball,
                     &Transform::at(hung).with_scale(Vec3::splat(garden::sun_wide(off))),
-                    garden::sunlit_disc(self.sky_clock()),
+                    garden::sunlit_disc(self.sky_clock(), eye),
                 );
             }
         }

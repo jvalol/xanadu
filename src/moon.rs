@@ -124,8 +124,14 @@ pub const DAWNS_BY: f32 = 0.25;
 ///
 /// Read off the moon's own height rather than the sun's, so a change to
 /// either one's lean carries.
-pub fn showing(since: f32) -> f32 {
-    let up = ((at(since).y - SETS_AT) / SETS_OVER + 1.0).clamp(0.0, 1.0);
+///
+/// **And off the horizon rather than off `y`, since spec 0136.** On the
+/// ball those are two different lines and the gap between them is as much
+/// as twenty degrees, which is a moon going out in open sky. See
+/// [`crate::world::over_the_horizon`].
+pub fn showing(since: f32, eye: Vec3) -> f32 {
+    let over = crate::world::over_the_horizon(eye, at(since));
+    let up = ((over - SETS_AT) / SETS_OVER + 1.0).clamp(0.0, 1.0);
     let dark = 1.0 - smoothstep(DAWNS_AT, DAWNS_BY, crate::garden::sun_up(since));
 
     up * dark
@@ -143,8 +149,8 @@ pub fn showing(since: f32) -> f32 {
 /// **The fade goes on the colour and not on the alpha.** Taking the fourth
 /// channel with it put a half transparent moon in the sky with the storm
 /// showing through it.
-pub fn lit(since: f32) -> Vec4 {
-    crate::garden::gives_off(crate::aim::MOON * showing(since), since).extend(1.0)
+pub fn lit(since: f32, eye: Vec3) -> Vec4 {
+    crate::garden::gives_off(crate::aim::MOON * showing(since, eye), since).extend(1.0)
 }
 
 /// Which way to turn the ball so the same face keeps to the eye.
@@ -1247,12 +1253,24 @@ mod tests {
         }
     }
 
+    /// Where these tests stand, which is on the ground at the middle of the
+    /// world.
+    ///
+    /// **Because how much of the moon there is to see is a question about a
+    /// horizon**, and since spec 0136 a horizon belongs to a place. This is
+    /// the place every number in this module was measured from: on a flat
+    /// world it is the only place there is, and on the ball it is the one
+    /// spot where the two agree.
+    fn standing() -> Vec3 {
+        vec3(0.0, crate::EYE, 0.0)
+    }
+
     /// What is asked for is what lands, which is the thing the flat twenty
     /// eight could not do.
     #[test]
     fn the_face_lands_at_what_it_is_asked_for() {
         let since = crate::garden::when(0.75);
-        let showing = showing(since);
+        let showing = showing(since, standing());
 
         assert!(
             showing > 0.99,
@@ -1260,7 +1278,7 @@ mod tests {
             showing
         );
 
-        let lands = lit(since).truncate() * crate::garden::filled(since);
+        let lands = lit(since, standing()).truncate() * crate::garden::filled(since);
 
         assert!(
             lands.distance(crate::aim::MOON) < 1e-3,
@@ -1278,8 +1296,14 @@ mod tests {
     /// It is up at night and gone by day.
     #[test]
     fn it_is_a_night_thing() {
-        assert!(showing(crate::garden::when(0.25)) < 0.01, "up at noon");
-        assert!(showing(crate::garden::when(0.75)) > 0.9, "down at midnight");
+        assert!(
+            showing(crate::garden::when(0.25), standing()) < 0.01,
+            "up at noon"
+        );
+        assert!(
+            showing(crate::garden::when(0.75), standing()) > 0.9,
+            "down at midnight"
+        );
     }
 
     /// And it still has its light while it is on the skyline, so that the
@@ -1289,6 +1313,11 @@ mod tests {
     /// the way down shows under the land, which from eye height starts half a
     /// degree below the horizon. This asks for both: lit while anything of it
     /// is above the hills, and out before the whole disc is under the ground.
+    ///
+    /// **Heights measured over the horizon and not over `y` nought**, since
+    /// spec 0136. On the ball the horizon is 5.7 degrees under level from
+    /// eye height, so asking this of `y` would be asking it six degrees too
+    /// high and the second half would fail on a moon that was behaving.
     #[test]
     fn it_sets_behind_the_hills_rather_than_fading_over_them() {
         // the field's horizon stands about five degrees up, so this is the
@@ -1301,8 +1330,8 @@ mod tests {
 
         for n in 0..4000 {
             let since = crate::garden::when(n as f32 / 4000.0);
-            let high = at(since).y;
-            let lit = showing(since);
+            let high = crate::world::over_the_horizon(standing(), at(since));
+            let lit = showing(since, standing());
 
             if (high - on_the_skyline).abs() < 0.01 && lit > 0.5 {
                 lit_low = true;
