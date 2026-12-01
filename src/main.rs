@@ -1416,6 +1416,9 @@ struct Arcade {
     /// streak. A box has six flat faces and no pole, which is the same
     /// answer `orrery::walls` gives the room behind the wall.
     star_box: Option<MeshId>,
+    /// The air over the cloud, which is what gives the planet a rim. Spec
+    /// 0137 on the engine's spec 0120.
+    air: Option<MeshId>,
     star_mesh: Vec<MeshId>,
     swung: f32,
     swinging_out: bool,
@@ -2053,6 +2056,7 @@ impl Arcade {
             stars: Vec::new(),
             star_sky: None,
             star_box: None,
+            air: None,
             star_mesh: Vec::new(),
             swung: 0.0,
             swinging_out: false,
@@ -8651,8 +8655,15 @@ impl Arcade {
             }
         }
 
-        // and the stars behind it, which are what is there when the air is
-        // not. Spec 0137.
+        // and the stars behind it all, which are what is there when the
+        // air is not. Spec 0137.
+        //
+        // **Past the air and not inside it.** Neither writes depth, being
+        // sky, so what decides which covers which is how far off they are:
+        // scaled by `field::sees` the box came out nearer than the air's
+        // own far side and painted flat black over the planet's rim, which
+        // is the one thing out here the air is for. Measured off the world
+        // instead, which is what it has to be behind.
         //
         // Pushed rather than handed over as the backdrop, since the
         // backdrop is the one the colour fades and two of them cannot
@@ -8667,9 +8678,42 @@ impl Arcade {
                 scene.push_textured(
                     box_,
                     stars,
-                    &Transform::at(eye).with_scale(Vec3::splat(field::sees(eye) * 0.85)),
+                    // twice over, a cube's own half being half its scale,
+                    // and a tenth again so that its faces clear the air's
+                    // far side rather than cutting through it
+                    &Transform::at(eye).with_scale(Vec3::splat(
+                        ((eye - world::middle()).length() + world::radius() + garden::AIR_UP) * 2.2,
+                    )),
                     glam::vec4(1.0, 1.0, 1.0, aloft),
                     aim::NO_SHINE,
+                );
+            }
+        }
+
+        // and the air itself, which is what the planet's rim is made of.
+        // Spec 0137 on the engine's spec 0120: one shell, drawn two sided,
+        // whose alpha is deepened by how edge-on you catch it. Across the
+        // face of the planet that is one thin layer of haze and at the
+        // limb it is both of its surfaces at their deepest, which is the
+        // rim falling out of the geometry rather than out of a term.
+        if let (Some(air), Some(_), true) = (self.air, self.dome, self.sees_outdoors) {
+            let clock = self.sky_clock();
+            let eye = self.looking_from();
+            let aloft = garden::aloft(eye);
+
+            if aloft > 0.01 {
+                let lit = garden::gives_off(
+                    garden::skylit(clock, eye).truncate() * garden::overhead(clock).sky,
+                    clock,
+                    eye,
+                );
+
+                scene.push_slanted(
+                    air,
+                    &Transform::at(world::middle()),
+                    lit.extend(garden::AIR_THICK * aloft),
+                    aim::NO_SHINE,
+                    garden::AIR_SLANT,
                 );
             }
         }
@@ -11421,6 +11465,7 @@ impl Game for Arcade {
         // and the sky's own, for when there is no air left to be blue.
         // Spec 0137. The same maker as the room's walls, which is the one
         // account of what a star looks like in this building.
+        self.air = world::round().then(|| renderer.add_sky_mesh(&garden::air_mesh()));
         self.star_box = Some(renderer.add_sky_mesh(&blitzkit::mesh::MeshData::cube().two_sided()));
         self.star_sky = Some(renderer.add_texture(&orrery::starred(
             orrery::STAR_SEED ^ 0x5C1E,

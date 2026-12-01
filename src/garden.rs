@@ -1550,6 +1550,52 @@ pub fn shell_mesh() -> blitzkit::mesh::MeshData {
     mesh.two_sided()
 }
 
+/// How far over the ground the air goes, and how much more of it a ray
+/// that grazes it crosses. Spec 0137, on the engine's spec 0120.
+///
+/// **Above the cloud, since the cloud is in the air and not over it.** A
+/// hundred and ten metres against the shell's sixty, so from out here the
+/// weather lies inside a rim of its own.
+///
+/// Eight, which is a ray that meets the shell seven degrees off its
+/// surface. Past that a ray is inside it for so long that any number is a
+/// made-up one, and the cap is what the engine's `slant` is for.
+pub const AIR_UP: f32 = 110.0;
+pub const AIR_SLANT: f32 = 8.0;
+
+/// How much of its own colour the air has when you look straight through
+/// it, before the slant deepens it at the limb.
+///
+/// **A tenth, because the face of the planet has to stay a planet.** The
+/// same shell that makes the rim lays this over everything inside it,
+/// which is right, that being what distance through air does to a colour,
+/// and it is a haze and not a coat of paint.
+pub const AIR_THICK: f32 = 0.10;
+
+/// The air itself, as a shell over the cloud's. Spec 0137.
+pub fn air_mesh() -> blitzkit::mesh::MeshData {
+    let out = crate::world::radius() + AIR_UP;
+
+    let mut mesh = blitzkit::mesh::MeshData::surface(SHELL_ROUND, SHELL_RINGS, |u, v| {
+        let round = u * std::f32::consts::TAU;
+        let down = v * std::f32::consts::PI;
+
+        vec3(
+            down.sin() * round.cos(),
+            down.cos(),
+            down.sin() * round.sin(),
+        ) * out
+    });
+
+    for vertex in mesh.vertices.iter_mut() {
+        let at = vec3(vertex.position[0], vertex.position[1], vertex.position[2]);
+
+        vertex.normal = at.normalize_or(Vec3::Y).to_array();
+    }
+
+    mesh.two_sided()
+}
+
 /// How fast the shell turns and about what. Spec 0137.
 ///
 /// **The weather turns with the world rather than sliding across a

@@ -112,12 +112,36 @@ being rebuilt.
 - **Looking up from the garden**, which is the one that nearly went wrong:
   the first shell had four clouds on it because the map was the dome's.
 
+## The air itself, 2026-12-01
+
+The engine's spec 0120 gave a surface a `slant`: how much more of it a ray
+crossing edge-on goes through than one crossing it square. So the air is a
+shell of its own, over the cloud's at a hundred and ten metres, two sided
+and drawn with a tenth of the sky's own colour. Across the face of the
+planet that is one thin layer of haze, which is what distance through air
+does to a colour and is what makes a planet look far away. At its own limb
+it is both of its surfaces at their deepest, so the rim comes out of the
+geometry rather than out of a term.
+
+**The haze lands and the rim does not, yet.** The star box is drawn round
+your eye and the air round the world, and neither writes depth, being sky.
+The engine's spec 0018 draws a translucent shape's far side and then its
+near side, which settles a shape against itself and says nothing about one
+shape against another: between the stars and the air the order is whatever
+the batch map hands over, and it hands the stars last. They paint flat
+black over the rim.
+
+Scaling the box past the air does not help, the order not being by
+distance. What does is the backdrop slot, which the engine draws before
+everything by construction. That wants the stars in it, and so wants the
+day's own colour off it and onto something else, which is a restructure of
+how this game draws a sky rather than a number to change.
+
 ## Out of scope
 
-**The limb's own glow.** Air seen edge-on from space is a bright rim round
-the planet, and nothing here draws one. It wants the atmosphere to be its
-own shell rather than a colour on the backdrop, which is the next thing to
-try if the flat black reads as a cut-out.
+**A rim of the air's own colour.** The slant multiplies what is there
+rather than adding to it, so the air cannot glow at its edge in a colour it
+does not have. Air does not want that; a force field would.
 
 **Weather that differs across the world.** One cover for the whole shell,
 as now. A planet with its own fronts is a different spec.
