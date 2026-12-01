@@ -188,6 +188,10 @@ neither reaches the plane, so not one blessed picture of it changed.
   outside its ring. — `moon::tests::the_far_side_is_there_to_be_seen`
 - On a ball the ground reaches your own horizon and no further, however
   high you stand. — `field::tests::on_a_ball_the_ground_stops_at_the_horizon`
+- The shell's cover closes at a whole turn and each of its poles is one
+  value. — `garden::tests::the_shell_s_cover_has_no_point_to_drain_at`
+- And it moves as the direction does, there being no map under it to have a
+  seam. — `garden::tests::the_cover_moves_as_the_direction_does`
 
 ### Verified by hand
 
@@ -283,6 +287,43 @@ standing in the field changed.
 Measured again at the same height: 16.0 milliseconds of work, a 95th of 23.3
 and a worst of 23.9 against a mean of 16, which is a frame time with no
 spike left in it, and 19.0 milliseconds between frames against 32.4.
+
+## The clouds drained at the far pole, 2026-12-01
+
+Jake, from a ring: *the clouds on the planet look like they're draining at
+the south pole*.
+
+Spec 0137 laid the cloud on the shell as a disc, `shell_at`, which is the
+Lambert equal-area projection and was chosen for a real property: one texel
+is one patch of shell wherever it falls. What a disc cannot do is close.
+Its whole rim circle maps to the single point opposite its middle, which on
+this world is the pole under the arcade's feet, so every meridian brings a
+different texel to the one spot. That spec called it a comb and named it the
+price of equal area, written when nobody could get far enough out to look at
+it.
+
+**There is no map that closes**, so the cloud stops coming from one. The
+cover is value noise in three dimensions asked at the direction, which is
+continuous over the whole ball by construction. The picture is then only
+somewhere to put it: longitude against latitude, where the seam at a whole
+turn closes because both sides ask the same direction, and each pole is a
+row of one value rather than a scar.
+
+**Hashed and not stored.** A lattice in three dimensions is 28 megabytes at
+the finest octave where the flat one's was two, and a hash gives the same
+value for the same point every time, which is all a grid was for.
+
+**The shell stops sharing the dome's picture**, which is what Jake was told
+this would cost. They are two surfaces with two jobs: the dome is a backdrop
+you stand in the middle of, where a disc is right and its far half is never
+seen, and the shell is a ball you can get outside of. `shell_at` is gone with
+the sharing.
+
+**The map is kinder to the arcade than the disc was**, which was not the
+point but is worth having. Longitude against latitude crowds its texels
+toward the poles, and the arcade stands on one: the sky anybody actually
+stands under is the top eighteen per cent of the rows and every column of
+them.
 
 ## Out of scope
 

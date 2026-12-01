@@ -11253,7 +11253,17 @@ impl Game for Arcade {
         // picture holds is how much cloud there is to be had at each texel
         // and the weather is where the engine cuts that, so the four that
         // were one field under four curves are the field itself.
-        self.sky_field = Some(renderer.add_texture(&garden::clouds(0x5704)));
+        // **Two cloud pictures, because two shapes carry it.** Spec 0138:
+        // the dome stands in the middle of its own sky, where a disc is
+        // the right map, and the shell is a ball you can get outside of,
+        // where a disc takes its whole rim to the one point under the
+        // arcade's feet. The shell's is longitude against latitude, off
+        // noise in three dimensions, so it has no such point.
+        self.sky_field = Some(renderer.add_texture(&if world::round() {
+            garden::shell_clouds(0x5704)
+        } else {
+            garden::clouds(0x5704)
+        }));
         self.wash = Some(renderer.add_texture(&garden::sky_wash()));
         // **A shell on the world once it is round, and a dome on the eye
         // while it is flat.** Spec 0137: a shell concentric with a world

@@ -69,6 +69,14 @@ that has no middle is nothing, so `world::round()` picks between them the
 way it picks the ground's own mesh. That is also what keeps every flat
 picture in the suite where it is: not one was re-blessed.
 
+## The map the shell wanted turned out to be no map, 2026-12-01
+
+What follows is the record of why the disc was chosen and is kept because
+the reasoning still holds about discs. It is not what the shell does any
+more: spec 0138 took the map away. From a ring you can look at the point
+every meridian converges on, and Jake did. See that spec for what replaced
+it.
+
 ## The map the shell wants is not the dome's
 
 Laid on with `disc_at`, which is conformal, the shell drew four clouds and
@@ -96,8 +104,9 @@ being rebuilt.
 
 ## Acceptance criteria
 
-- The shell's picture spends one texel on one patch of shell, wherever that
-  patch is. — `garden::tests::the_shell_spends_one_texel_on_one_patch`
+- The shell's cover closes at a whole turn and each of its poles is one
+  value, so there is no point for it to drain
+  at. — `garden::tests::the_shell_s_cover_has_no_point_to_drain_at`
 - It stands `DECK_UP` over the ground and carries both sides, since you are
   under it on the ground and over it from the
   air. — `garden::tests::the_shell_stands_over_the_ground_on_both_sides`

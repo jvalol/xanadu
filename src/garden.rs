@@ -1514,33 +1514,6 @@ pub const DECK_UP: f32 = 60.0;
 pub const SHELL_ROUND: u32 = 128;
 pub const SHELL_RINGS: u32 = 64;
 
-/// Where a direction this far down the shell lands on the picture.
-///
-/// **Equal area, where the dome's own `disc_at` is conformal.** They are
-/// two surfaces with two jobs. The dome is a backdrop: you stand in the
-/// middle of it, the half of it under you is never seen, and what matters
-/// is that a cloud comes out round. The shell is a deck on a planet: every
-/// part of it is over somebody's head at some point, and what matters is
-/// that a cloud is the same size wherever it is.
-///
-/// Conformal cannot give that. Its radius grows as `sec(down / 2)` squared,
-/// twenty times over by the far side, so a feature of fixed size in the
-/// picture is twenty times smaller in metres out there. Laid on the shell
-/// it spends almost everything it has on the half of the world you are not
-/// standing on: from the arcade the whole visible sky is the inner 3.4 per
-/// cent of the picture's radius, which drew four clouds and no sky.
-///
-/// `0.5 sin(down / 2)` is the Lambert azimuthal equal-area projection: one
-/// texel is one patch of shell wherever it falls. The visible sky from the
-/// arcade is the inner 28 per cent of it instead, a finest cell is about
-/// two metres of cloud and the coarsest about sixty, and what it gives up
-/// is shape rather than size: round at the pole, twice as tall as wide a
-/// quarter of the way round the world, and combed at the antipode. Which is
-/// the trade a deck wants and a backdrop does not.
-pub fn shell_at(down: f32) -> f32 {
-    0.5 * (down * 0.5).sin()
-}
-
 /// The clouds as a shell on the world. Spec 0137.
 ///
 /// **Two sided**, since you are under it on the ground and over it from
@@ -1564,13 +1537,22 @@ pub fn shell_mesh() -> blitzkit::mesh::MeshData {
         ) * out
     });
 
+    // **Longitude against latitude, since spec 0138.** It was the disc
+    // `shell_at` gives, which is equal-area and takes its whole rim to the
+    // one point under the arcade's feet: see `rolling` for what that drew.
+    // This map has no such point, and the noise behind it is three
+    // dimensional, so the seam at a whole turn closes and each pole is a
+    // row of one value.
     for vertex in mesh.vertices.iter_mut() {
         let at = vec3(vertex.position[0], vertex.position[1], vertex.position[2]);
         let round = at.z.atan2(at.x);
-        let disc = shell_at((at.y / out).clamp(-1.0, 1.0).acos());
+        let down = (at.y / out).clamp(-1.0, 1.0).acos();
 
         vertex.normal = at.normalize_or(Vec3::Y).to_array();
-        vertex.uv = [0.5 + disc * round.cos(), 0.5 + disc * round.sin()];
+        vertex.uv = [
+            round.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU,
+            down / std::f32::consts::PI,
+        ];
     }
 
     mesh.two_sided()
@@ -2133,6 +2115,129 @@ pub fn cuts_at(cover: f32) -> blitzkit::renderer::scene::Cut {
         at: (RAMP_FROM / RAMP_OVER + (1.0 - cover)) / FIELD_TOPS,
         over: 1.0 / (RAMP_OVER * RAMP_ARRIVES) / FIELD_TOPS,
     }
+}
+
+/// How wide the shell's own picture is, and how tall. Spec 0138.
+///
+/// **Two across for one down**, which is what a map of longitude against
+/// latitude wants: 360 degrees one way and 180 the other.
+///
+/// Half the dome's width, and it loses nothing by it. The sky anybody
+/// stands under is the inner 32.7 degrees of down angle from the arcade,
+/// which here is the top eighteen per cent of the rows and every column,
+/// and a map like this crowds its texels toward the poles rather than
+/// spending them there. The arcade stands on one of those poles.
+pub const SHELL_WIDE: u32 = 2048;
+pub const SHELL_TALL: u32 = 1024;
+
+/// How many cells a side the cloud's own noise has, coarsest first. Spec
+/// 0138.
+///
+/// **Measured against the sphere and not against a picture.** The finest
+/// is a cell every 1/96th of the way across the ball, which is about six
+/// tenths of a degree and three texels of [`SHELL_WIDE`].
+pub const ROLLS: [f32; 6] = [6.0, 12.0, 24.0, 48.0, 96.0, 192.0];
+
+/// One lattice point of the cloud's noise, hashed rather than stored.
+///
+/// **No grid, because a grid in three dimensions is 28 megabytes at the
+/// finest octave** where the flat one's was two. A hash gives the same
+/// value for the same point every time it is asked, which is all a grid
+/// was for.
+fn jumbled(seed: u32, x: i32, y: i32, z: i32) -> f32 {
+    let mut hash = seed
+        ^ (x as u32).wrapping_mul(0x9E37_79B1)
+        ^ (y as u32).wrapping_mul(0x85EB_CA77)
+        ^ (z as u32).wrapping_mul(0xC2B2_AE3D);
+
+    hash ^= hash >> 15;
+    hash = hash.wrapping_mul(0x2545_F491);
+    hash ^= hash >> 13;
+    hash = hash.wrapping_mul(0x27D4_EB2F);
+    hash ^= hash >> 16;
+
+    hash as f32 / u32::MAX as f32
+}
+
+/// Value noise in three dimensions, at `at`, on a lattice `cells` across.
+fn lumped(seed: u32, at: Vec3, cells: f32) -> f32 {
+    let on = at * cells;
+    let (fx, fy, fz) = (on.x.floor(), on.y.floor(), on.z.floor());
+    let (ix, iy, iz) = (fx as i32, fy as i32, fz as i32);
+    let ease = |t: f32| t * t * (3.0 - 2.0 * t);
+    let (sx, sy, sz) = (ease(on.x - fx), ease(on.y - fy), ease(on.z - fz));
+    let mix = |a: f32, b: f32, t: f32| a + (b - a) * t;
+    let corner = |dx, dy, dz| jumbled(seed, ix + dx, iy + dy, iz + dz);
+    let along = |dy, dz| mix(corner(0, dy, dz), corner(1, dy, dz), sx);
+    let across = |dz| mix(along(0, dz), along(1, dz), sy);
+
+    mix(across(0), across(1), sz)
+}
+
+/// How much cloud there is in a given direction. Spec 0138.
+///
+/// **Asked of the direction and not of a place on a picture**, which is the
+/// whole of why it exists. A picture laid on a sphere as a disc takes its
+/// entire rim to one point, and every meridian brings a different texel to
+/// that point: spec 0137 called it a comb and named it the price of equal
+/// area, written when nobody could get far enough out to look at it. Jake,
+/// from a ring: *the clouds on the planet look like they're draining at the
+/// south pole*.
+///
+/// Noise in three dimensions has no such point. It is continuous over the
+/// whole ball by construction, so a map of it closes at its own seam and
+/// its poles are a cap of one value rather than a scar.
+pub fn rolling(seed: u32, way: Vec3) -> f32 {
+    let way = way.normalize_or(Vec3::Y);
+    let mut cloud = 0.0;
+    let mut weight = 0.0;
+
+    for (n, cells) in ROLLS.iter().enumerate() {
+        let share = 1.0 / (1 << n) as f32;
+
+        cloud += lumped(seed.wrapping_add(n as u32 * 0x9E37), way, *cells) * share;
+        weight += share;
+    }
+
+    cloud / weight
+}
+
+/// The shell's own cover, as longitude against latitude. Spec 0138.
+///
+/// **Its own picture and not the dome's**, which is what dropping the disc
+/// costs. The dome stands in the middle of its own sky and a disc is the
+/// right map for that; the shell is a ball you can get outside of.
+///
+/// The field and the shade are worked out exactly as [`clouds`] works them
+/// out, because what the engine is handed has to mean the same thing: spec
+/// 0119's cut reads the alpha and `aim` reads the colour.
+pub fn shell_clouds(seed: u32) -> blitzkit::texture::TextureData {
+    let mut pixels = Vec::with_capacity((SHELL_WIDE * SHELL_TALL * 4) as usize);
+
+    for row in 0..SHELL_TALL {
+        let down = (row as f32 + 0.5) / SHELL_TALL as f32 * std::f32::consts::PI;
+
+        for column in 0..SHELL_WIDE {
+            let round = (column as f32 + 0.5) / SHELL_WIDE as f32 * std::f32::consts::TAU;
+            let way = vec3(
+                down.sin() * round.cos(),
+                down.cos(),
+                down.sin() * round.sin(),
+            );
+            let cloud = rolling(seed, way);
+            // how far up the sky this is, which here is the latitude itself
+            // rather than something read back out of a radius
+            let overhead = (1.0 - down / std::f32::consts::FRAC_PI_2).max(0.0);
+            let field = (cloud + overhead * OVERHEAD_LIFT / RAMP_OVER) / FIELD_TOPS;
+            const DEEPEST: f32 = 0.68;
+            let thick = smoothstep(0.30, 0.72, cloud);
+            let deep = ((1.0 + (DEEPEST - 1.0) * thick) * 255.0) as u8;
+
+            pixels.extend_from_slice(&[deep, deep, deep, (field.clamp(0.0, 1.0) * 255.0) as u8]);
+        }
+    }
+
+    blitzkit::texture::TextureData::from_pixels(SHELL_WIDE, SHELL_TALL, pixels)
 }
 
 pub fn clouds(seed: u32) -> blitzkit::texture::TextureData {
@@ -8760,36 +8865,87 @@ mod tests {
         );
     }
 
-    /// Spec 0137: the shell's picture spends one texel on one patch of
-    /// shell, wherever that patch is.
+    /// Spec 0138: the shell's cover closes at a whole turn and each of its
+    /// poles is one value, so there is no point for it to drain at.
     ///
-    /// **Which is the whole of why it is not the dome's map.** A deck on a
-    /// planet wants a cloud the same size over the arcade and over the far
-    /// side, and conformal gives it twenty times smaller out there. The
-    /// check is the projection's own claim: the disc out to `shell_at` of
-    /// an angle holds the same share of its area as the cap out to that
-    /// angle holds of the sphere's.
+    /// **This is what the disc could not be.** `shell_at` spent one texel
+    /// on one patch of shell wherever it fell, which is the property it was
+    /// chosen for, and it took the picture's whole rim to the one point
+    /// under the arcade's feet: every meridian brought a different texel
+    /// there. Jake, from a ring: *the clouds on the planet look like
+    /// they're draining at the south pole*.
+    ///
+    /// Asked of the cover and not of the map, because what closes the seam
+    /// is the noise being a function of the direction and not any
+    /// arithmetic about a picture.
     #[test]
-    fn the_shell_spends_one_texel_on_one_patch() {
-        for step in 0..=20 {
-            let down = std::f32::consts::PI * step as f32 / 20.0;
-            let out = super::shell_at(down);
-            let disc = (out * out) / 0.25;
-            let cap = (1.0 - down.cos()) * 0.5;
+    fn the_shell_s_cover_has_no_point_to_drain_at() {
+        let seed = 0x5704;
+        let round = std::f32::consts::TAU;
+        let way = |down: f32, turn: f32| {
+            vec3(down.sin() * turn.cos(), down.cos(), down.sin() * turn.sin())
+        };
+
+        // the seam at a whole turn, which the map's two ends meet at
+        for step in 0..32 {
+            let down = std::f32::consts::PI * (step as f32 + 0.5) / 32.0;
+            let before = super::rolling(seed, way(down, round - 1e-4));
+            let after = super::rolling(seed, way(down, 1e-4));
 
             assert!(
-                (disc - cap).abs() < 1e-5,
-                "{:.0} degrees down is {:.4} of the picture and {:.4} of the \
-                 shell",
-                down.to_degrees(),
-                disc,
-                cap
+                (before - after).abs() < 1e-3,
+                "the seam steps from {} to {} at {:.0} degrees down",
+                before,
+                after,
+                down.to_degrees()
             );
         }
 
-        // and the two ends are the picture's own
-        assert_eq!(super::shell_at(0.0), 0.0);
-        assert!((super::shell_at(std::f32::consts::PI) - 0.5).abs() < 1e-6);
+        // and each pole, where a whole row of the picture is the one
+        // direction and so has to hold the one value
+        for down in [0.0f32, std::f32::consts::PI] {
+            let was = super::rolling(seed, way(down, 0.0));
+
+            for step in 0..32 {
+                let turn = round * step as f32 / 32.0;
+                let now = super::rolling(seed, way(down + 1e-3, turn));
+
+                assert!(
+                    (now - was).abs() < 1e-2,
+                    "round the pole at {:.0} degrees the cover runs {} against {}",
+                    down.to_degrees(),
+                    now,
+                    was
+                );
+            }
+        }
+    }
+
+    /// Spec 0138: the cover is a function of the direction, so two
+    /// directions near each other are near in cover.
+    ///
+    /// **Which is the whole of why there is no comb.** A map has seams
+    /// where its own arithmetic has them, and there is no map under this.
+    #[test]
+    fn the_cover_moves_as_the_direction_does() {
+        let seed = 0x5704;
+        let mut most = 0.0f32;
+
+        for step in 0..400 {
+            let turn = std::f32::consts::TAU * step as f32 * 0.37;
+            let way = |d: f32| vec3(d.sin() * turn.cos(), d.cos(), d.sin() * turn.sin());
+            let down = std::f32::consts::PI * (step as f32 + 0.5) / 400.0;
+            let by =
+                (super::rolling(seed, way(down + 1e-3)) - super::rolling(seed, way(down))).abs();
+
+            most = most.max(by);
+        }
+
+        assert!(
+            most < 0.02,
+            "a thousandth of a radian moves the cover by as much as {}",
+            most
+        );
     }
 
     /// Spec 0137: the shell stands over the ground and is two sided.
