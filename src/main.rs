@@ -1328,6 +1328,31 @@ struct Arcade {
     /// The sand on the ground that follows you past the two shores.
     elysium_beyond: Option<MeshId>,
     saplings: Vec<MeshId>,
+
+    /// A tree kind's own limbs and sprigs, worked out once. Spec 0138.
+    ///
+    /// **Because a tree's shape is its kind's.** `garden::limbs` and
+    /// `garden::sprigs` each run `masses` and collect, so drawing one tree
+    /// built four vectors and ran the crown twice, and the field from a
+    /// ring draws eleven hundred of them a frame: 2.5 milliseconds of the
+    /// frame's 9.4 spent working out the same three trees over and over.
+    /// There are three kinds and so three answers.
+    tree_limbs: Vec<Vec<(Vec3, Vec3)>>,
+    tree_sprigs: Vec<Vec<garden::Sprig>>,
+
+    /// What is sown in a cell of the field, worked out once. Spec 0138.
+    ///
+    /// **Because a cell's trees are the cell's.** `field::trees` rolls
+    /// them off the cell's own seed and asks `field::open` of each, which
+    /// is the building, the bridge, the stone and the way to the village;
+    /// none of that changes while you walk about. From a ring the field
+    /// covers 3,770 sown cells and it was doing all of it every frame:
+    /// 1.4 milliseconds of the frame's 8.8.
+    ///
+    /// Bounded by the world rather than by a policy: a lap is two
+    /// kilometres and a cell eight metres, so there are 62,500 of them in
+    /// the whole of it and most hold nothing.
+    sown_cells: std::collections::HashMap<(i32, i32), Vec<field::Stood>>,
     /// The plaster on the field's own wall, which is tiled where the
     /// garden's is one picture a wall. Spec 0040.
     render: Option<TextureId>,
@@ -2083,6 +2108,9 @@ impl Arcade {
             elysium_sea_mesh: None,
             elysium_beyond: None,
             saplings: Vec::new(),
+            tree_limbs: Vec::new(),
+            tree_sprigs: Vec::new(),
+            sown_cells: std::collections::HashMap::new(),
             render: None,
             rendered: vec![None, None],
             roof_meshes: Vec::new(),
@@ -4386,6 +4414,32 @@ impl Arcade {
         );
     }
 
+    /// Works out what is sown in every cell the field is about to draw, for
+    /// the cells that have not been asked yet. Spec 0138.
+    ///
+    /// **Here rather than in the drawing**, which takes `&self` and is
+    /// called with the scene already borrowed. A cell is asked once in the
+    /// life of a run and read every frame after.
+    fn sow_the_cells(&mut self) {
+        // **A ball's field only.** Spec 0138 bounds the round world's reach
+        // by your own horizon, so the cells it can ever ask for are bounded
+        // by the world: 62,500 of them in a whole lap. A plane's reach grows
+        // with how high you stand and has no such bound, so from 1600 metres
+        // up this would try to keep sixteen million cells, and keeping them
+        // is worse than working them out. The plane goes on working them out.
+        if !crate::world::round() || !self.sees_outdoors {
+            return;
+        }
+
+        let reaches = self.room.reaches;
+
+        for cell in field::cells_round(self.at, field::reaches(self.at)) {
+            self.sown_cells
+                .entry(cell)
+                .or_insert_with(|| field::trees(reaches, cell));
+        }
+    }
+
     fn draw_a_tree(&self, scene: &mut Scene, stood: &field::Stood, kinds: &[garden::Tree]) {
         let field::What::Tree(kind) = stood.what else {
             return;
@@ -4410,7 +4464,7 @@ impl Arcade {
         );
 
         if let Some(limb) = self.limb {
-            for (from, to) in garden::limbs(tree) {
+            for (from, to) in self.tree_limbs.get(kind).into_iter().flatten().copied() {
                 let (from, to) = (field::stands(stood, from), field::stands(stood, to));
                 let along = to - from;
                 let long = along.length();
@@ -4435,7 +4489,7 @@ impl Arcade {
         if let (Some(crown), Some((skin, leaf))) =
             (self.crown, self.foliage(tree, field::which(stood)))
         {
-            for sprig in garden::sprigs(tree) {
+            for sprig in self.tree_sprigs.get(kind).into_iter().flatten() {
                 let wide = sprig.wide * stood.size;
                 let tall = sprig.tall * stood.size;
 
@@ -4531,8 +4585,19 @@ impl Arcade {
                 continue;
             }
 
-            for stood in field::trees(reaches, cell) {
-                self.draw_a_tree(scene, &stood, &kinds);
+            // kept where the world is bounded and worked out where it is
+            // not, per `sow_the_cells`
+            match self.sown_cells.get(&cell) {
+                Some(trees) => {
+                    for stood in trees {
+                        self.draw_a_tree(scene, stood, &kinds);
+                    }
+                }
+                None => {
+                    for stood in field::trees(reaches, cell) {
+                        self.draw_a_tree(scene, &stood, &kinds);
+                    }
+                }
             }
         }
 
@@ -11412,6 +11477,8 @@ impl Game for Arcade {
             .iter()
             .map(|tree| renderer.add_mesh(&garden::trunk_mesh(tree)))
             .collect();
+        self.tree_limbs = field::kinds().iter().map(garden::limbs).collect();
+        self.tree_sprigs = field::kinds().iter().map(garden::sprigs).collect();
         self.render = Some(renderer.add_texture(&garden::plastered(
             0x3A77,
             glam::vec2(field::RENDER, field::RENDER),
@@ -12906,6 +12973,8 @@ impl Game for Arcade {
     }
 
     fn draw(&mut self, scene: &mut Scene, camera: &mut Camera) {
+        self.sow_the_cells();
+
         let (Some(cube), Some(floor), Some(screen_mesh)) = (self.cube, self.floor, self.screen)
         else {
             return;

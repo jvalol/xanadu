@@ -688,7 +688,7 @@ pub const TUFTS: u32 = 5;
 /// A fir, an oak and an aspen have three outlines, and the outline is the
 /// whole of what reads at that distance. The garden keeps the pines, which
 /// are the ones that belong in it.
-pub fn kinds() -> Vec<crate::garden::Tree> {
+pub fn kinds() -> [crate::garden::Tree; TREES] {
     use crate::garden::Kind;
 
     [
@@ -696,16 +696,14 @@ pub fn kinds() -> Vec<crate::garden::Tree> {
         (TREE_TALL * 0.78, 4.4, Kind::Oak, 0x2C9F),
         (TREE_TALL * 1.15, 2.6, Kind::Aspen, 0xB3E4),
     ]
-    .iter()
     .map(|(tall, wide, kind, seed)| crate::garden::Tree {
         at: Vec3::ZERO,
-        tall: *tall,
-        wide: *wide,
+        tall,
+        wide,
         leans: glam::vec2(1.0, 0.0),
-        kind: *kind,
-        seed: *seed,
+        kind,
+        seed,
     })
-    .collect()
 }
 
 /// Where a part of a tree standing in the field ends up.
@@ -757,6 +755,11 @@ pub fn crown_reach(tree: &crate::garden::Tree, size: f32) -> f32 {
 pub fn trees(reaches: f32, cell: (i32, i32)) -> Vec<Stood> {
     let mut rolls = Rolls::of(cell, 0x7EE5);
     let mut out = Vec::new();
+    // **Out of the loop**, since spec 0138. It was asked once a candidate,
+    // and with the field bounded by the horizon that is still tens of
+    // thousands of times a frame from a ring: 1.4 milliseconds of the
+    // frame's 9.4, building the same three trees over and over.
+    let kinds = kinds();
 
     for _ in 0..TREES_A_CELL {
         // most of them are no tree at all, which is what makes a field with
@@ -781,7 +784,7 @@ pub fn trees(reaches: f32, cell: (i32, i32)) -> Vec<Stood> {
         // to avoid. The fault is not which things are named. It is that a
         // tree was being asked about as a point.
         let What::Tree(kind) = what else { continue };
-        let reach = kinds()
+        let reach = kinds
             .get(kind)
             .map(|tree| crown_reach(tree, size))
             .unwrap_or(0.0);

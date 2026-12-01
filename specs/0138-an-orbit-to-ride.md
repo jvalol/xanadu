@@ -288,6 +288,52 @@ Measured again at the same height: 16.0 milliseconds of work, a 95th of 23.3
 and a worst of 23.9 against a mean of 16, which is a frame time with no
 spike left in it, and 19.0 milliseconds between frames against 32.4.
 
+## It still stuttered, 2026-12-01
+
+Jake, after the field was bounded: *there is still stuttering in orbit*.
+
+**The readout was measuring itself.** The first numbers came from `--cost`,
+whose overlay pass is 5.5 to 7.8 milliseconds of the frame it is reporting
+on. Timed without it, the work was 9.4 milliseconds and steady, not 16 with
+a 95th of 23.
+
+**And this display is 120 Hz**, so the budget is 8.33 milliseconds and not
+16.7. Asked of the window server rather than assumed. Nine point four
+against eight point three is every frame missing, and missing unevenly,
+which is what a stutter is: the frame's own work had almost no variance in
+it and all the swing was the wait for the display, which `worked` already
+subtracts.
+
+**Where the nine went**, timed by splitting the frame: update 0.4, draw 6.0,
+render 3.0. Of the draw, the field was 4.7, and of the field, walking the
+cells was 0.02 and the trees were 3.9.
+
+Two of those were the same fault. A thing worked out every frame that never
+changes.
+
+- **A tree's shape is its kind's.** `garden::limbs` and `garden::sprigs` each
+  run `masses` and collect, so drawing one tree built four vectors and ran
+  the crown twice, eleven hundred times a frame, for three possible answers.
+  Worked out once at load: 0.6 milliseconds.
+- **A cell's trees are the cell's.** `field::trees` rolls them off the cell's
+  own seed and asks `field::open` of each, which is the building, the bridge,
+  the stone and the way to the village, none of which moves. Kept the first
+  time a cell is asked for: 1.4 milliseconds.
+
+That is 9.4 down to 7.8, which is inside the budget.
+
+**The keeping is the ball's and not the plane's.** The round world's reach is
+bounded by your own horizon and so by the world, 62,500 cells in a whole lap.
+A plane's grows with how high you stand, so from 1600 metres up this would
+have tried to keep sixteen million cells, and keeping them is worse than
+working them out. The plane goes on working them out. Watched for a minute in
+orbit, the resident set settles at 451 megabytes and stays there.
+
+**One guess that was wrong, written down because it was measured.**
+`field::kinds` builds its three trees into a `Vec` and was being called once
+a candidate tree, which looked like the cost and was not: making it an array
+and hoisting it out of the loop moved nothing at all.
+
 ## The clouds drained at the far pole, 2026-12-01
 
 Jake, from a ring: *the clouds on the planet look like they're draining at
