@@ -1624,9 +1624,28 @@ pub fn stands_on(n: usize) -> f32 {
 }
 
 /// How much of itself a metre of air at the ground lends.
-pub const DENSEST: f32 = 0.0012;
+///
+/// **Tuned against the limb and not against the column.** It was 0.0012,
+/// which came from a stack of shells whose alpha the engine's spec 0120
+/// multiplied by up to eight where a ray caught one edge on: the limb was
+/// opaque because of that term rather than because of any depth. Spec 0122
+/// took the term out and integrates the real column, and at 0.0012 the
+/// brightest part of the limb covered four tenths, so the stars behind the
+/// planet's rim shone through the air. Jake: make the limb drown them.
+pub const DENSEST: f32 = 0.0069;
 
 /// How fast it thins going up.
+///
+/// **Two and a half, where the limb and the picture meet.** The limb and
+/// the face of the planet are one ray at two slants, so how much thicker
+/// one is than the other is geometry and the only lever on it is this: a
+/// steeper curve puts the air in a shallow band, which drowns the stars at
+/// the rim without hazing the face. The ceiling is the picture. The row is
+/// eight bits, and the air halfway up writes `(1/2)^THINS` of its 255: at
+/// two and a half that is 45, at four it is 15 and at nine it rounds away
+/// to nothing, so the middle of the column would be quantised out.
+/// `tests::the_air_is_layers_with_no_step_between_them` holds the floor of
+/// that.
 ///
 /// **Not an exponential, because this air has a top and that one does
 /// not.** Earth's falls off by a factor of e every eight and a half
@@ -1634,7 +1653,7 @@ pub const DENSEST: f32 = 0.0012;
 /// past [`air_up`] and air with anything left in it against that is a hard
 /// edge painted round the planet. A power of the height left ends at
 /// nothing exactly where the air does.
-pub const THINS: f32 = 1.4;
+pub const THINS: f32 = 2.5;
 
 /// How much of itself a metre of air lends at a height, where `up` is the
 /// share of [`air_up`] that height is.
