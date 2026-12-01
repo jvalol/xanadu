@@ -525,44 +525,29 @@ pub fn sunlight(since: f32) -> Vec3 {
 /// sun's own height is that sine shortened by this.
 pub const LEAN: f32 = 0.22;
 
-/// How high the sun stands where you are, one overhead and negative when
-/// it is down.
+/// How high the sun stands over the horizon you have, one overhead and
+/// negative when it is down.
 ///
-/// **The hour belongs to where you stand, since spec 0136.** `sun_up` is
-/// the sun over the middle of the world, which on a flat earth is the sun
-/// over everywhere. On a ball the ground has turned under you, and at a
-/// hundred metres out that is eighteen degrees of hour: a sun that has
-/// cleared your own skyline while the middle of the world is still in the
-/// dark. Jake, 2026-11-30, with the disc up over a black field: the globe
-/// doesn't light up in sync.
+/// **The hour belongs to where you are, since spec 0136.** `sun_up` is the
+/// sun over the middle of the world, which on a flat earth is the sun over
+/// everywhere. On a ball the ground has turned under you and your own
+/// height has dropped your horizon, and either one is a sun that is up for
+/// you while the middle of the world is still in the dark. Jake, with the
+/// disc up over a black field: the globe doesn't light up in sync.
 ///
-/// **The lean counts and the dip does not.** Walking round a small world
-/// really is changing your longitude, so the ground's own up is what this
-/// asks. How high you have climbed is not: flying to four hundred metres
-/// drops your horizon sixty-four degrees, and letting that turn on the day
-/// would light the whole visible world for everybody standing in the night
-/// on it. Seeing the sun from up there while the ground below is dark is
-/// not a fault, it is what height buys, and `world::over_the_horizon` is
-/// where that half lives.
+/// **Both halves of it, which took two goes.** The first answer counted
+/// the turn of the ground and not the drop from your height, on the
+/// reasoning that the ground below a flyer is genuinely still in its own
+/// night and should not be lit by his horizon. True, and it leaves a sun
+/// in a blue sky over a black world, which is what he said again and what
+/// the thing is called in the first place. The dip counts.
+///
+/// What that costs is the far side: from four hundred metres up, ground a
+/// kilometre away is lit by your hour rather than its own. The normals
+/// hold the worst of it, a surface facing away from the sun taking none of
+/// it whatever the hour says, so what is wrong out there is the fill and
+/// not the light.
 pub fn sun_up_at(since: f32, eye: Vec3) -> f32 {
-    if !crate::world::round() {
-        return sun_up(since);
-    }
-
-    sun_at(since).dot(crate::world::up_on_the_ball(eye)) * straightened()
-}
-
-/// And how high it stands over the horizon you can actually see, which is
-/// the one above plus however far your own height has dropped the horizon.
-///
-/// **What the sky is doing, where the other one is what the ground is
-/// doing.** They are the same answer with your feet on the ground and they
-/// come apart as you climb: at forty metres the horizon is twenty-seven
-/// degrees down, so the sun is up there a good while before it is up here.
-/// That is not a fault to be fixed, it is a dawn seen from the air, and the
-/// two readings together are what draws it: a sky that has caught the light
-/// over a field that has not.
-pub fn sun_up_seen(since: f32, eye: Vec3) -> f32 {
     if !crate::world::round() {
         return sun_up(since);
     }
@@ -682,11 +667,7 @@ pub fn gives_off(want: Vec3, since: f32, eye: Vec3) -> Vec3 {
 /// has nothing lighting it either, so the multiplier comes down rather than
 /// the picture changing: the same cloud, with no day behind it.
 pub fn skylit(since: f32, eye: Vec3) -> glam::Vec4 {
-    // **Over the horizon you can see and not over the ground**, since spec
-    // 0136. The sky is the one thing up here with you: it catches the light
-    // when the sun clears your own skyline, which from the air is before
-    // the field below has any.
-    let up = (sun_up_seen(since, eye) * 0.5 + 0.5).clamp(0.0, 1.0);
+    let up = (sun_up_at(since, eye) * 0.5 + 0.5).clamp(0.0, 1.0);
     let day = crate::aim::SKY;
     // not nought at midnight. A sky you cannot see at all is a ceiling, and
     // what is overhead at night still has to read as weather.
@@ -7535,31 +7516,39 @@ mod tests {
         }
     }
 
-    /// Spec 0136: the sky catches the light before the ground does.
+    /// Spec 0136: a sun that is up for you lights the world you are
+    /// looking at.
     ///
-    /// **Two readings and not one.** What lights the world is the sun over
-    /// the ground where you stand, and what the sky is doing is the sun
-    /// over the horizon you can see, which your own height has dropped. On
-    /// foot they are the same answer to within six degrees. From the air
-    /// they are a lit sky over a dark field, which is a dawn.
+    /// **The one the night of 2026-11-30 got wrong twice.** The hour was
+    /// the middle of the world's, so a sun that had cleared your own
+    /// skyline came up over a black field. Then it was the ground's where
+    /// you stand and not the horizon you have, which fixed the half of it
+    /// that is walking round the world and left the half that is flying
+    /// over it: same sun, same black field, and both discs blown white
+    /// against a blue sky, `gives_off` dividing them by a fill the sky no
+    /// longer agreed with.
+    ///
+    /// So there is one reading. From forty metres up with the sun fourteen
+    /// degrees under the middle's own level it is up, and at the middle on
+    /// the ground it is not.
     #[test]
-    fn the_sky_catches_the_light_before_the_ground() {
-        // the sun fourteen degrees under the middle's own level, which is
-        // thirteen degrees over the horizon from forty metres up
+    fn a_sun_that_is_up_for_you_lights_what_you_see() {
         let since = when((-0.2419f32).asin() / std::f32::consts::TAU);
         let high = vec3(0.0, 40.0, 0.0);
-        let ground = sun_at(since).dot(crate::world::up_on_the_ball(high)) * straightened();
         let seen = crate::world::over_the_horizon_on_the_ball(high, sun_at(since)) * straightened();
+        let middle = sun_at(since).y * straightened();
 
         assert!(
-            ground < -0.2,
-            "over the ground the sun stands {:+.3}, which is not under it",
-            ground
+            seen > 0.2,
+            "from forty metres up the sun stands {:+.3} over the horizon, \
+             which is not up",
+            seen
         );
         assert!(
-            seen > 0.2,
-            "over the horizon the sun stands {:+.3}, which is not up",
-            seen
+            middle < -0.2,
+            "over the middle of the world it stands {:+.3}, which is not \
+             under",
+            middle
         );
     }
 

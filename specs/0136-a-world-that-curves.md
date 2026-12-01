@@ -976,16 +976,19 @@ This is what lights the world: `sunlit`, `filled`, `firelight`,
 `lanterns_lit`, `gives_off` and the runestone's `nightly` all take it, and
 through `filled` so does every colour in the building that is its own light.
 
-`garden::sun_up_seen` is the sun over the horizon you can actually see, dip
-and all, off `world::over_the_horizon`. Only `skylit` takes it, because the
-sky is the one thing up there with you.
+**The dip counts, which took two goes.** The first answer had `sun_up_at`
+read only the turn of the ground and gave the dip to `skylit` alone, on the
+reasoning that the field below a flyer is genuinely still in its own night.
+True, and what it draws is a sun in a blue sky over a black world, which is
+the fault by its own name. Worse, `gives_off` divides the sun's and the
+moon's discs by a fill the sky no longer agreed with, so both came out as
+featureless white blobs: Jake, 2026-12-01, *there are lights traversing the
+globe and they don't make sense*. They were the sun and the moon.
 
-**The dip lights nothing, on purpose.** Flying to four hundred metres drops
-your horizon sixty-four degrees. Letting that turn on the day would light the
-whole visible world for everybody standing in the night on it. Letting it
-light the sky is right: the sky at your height has caught the sun, the field
-below has not, and the two readings together are what draws that. It is a
-dawn from the air rather than a fault.
+What the dip costs is the far side. From four hundred metres up, ground a
+kilometre away is lit by your hour rather than its own. The normals hold the
+worst of it, a surface facing away from the sun taking none of it whatever
+the hour says, so what is wrong out there is the fill and not the light.
 
 **Both are `sun_up` when the world is flat**, by an early return rather than
 by arithmetic that happens to agree, so every threshold written against
@@ -1137,9 +1140,9 @@ The map exists and these hold now:
 - The sun's own height and the hour are one number, so the hour can be asked
   from a place without moving anything written against
   it. — `garden::tests::the_sun_s_own_height_and_the_hour_are_one_number`
-- The sky catches the light before the ground does, which from forty metres
-  up is a lit sky over a dark
-  field. — `garden::tests::the_sky_catches_the_light_before_the_ground`
+- A sun that is up for you lights the world you are looking at, from the
+  air as much as from a stand out on the
+  lean. — `garden::tests::a_sun_that_is_up_for_you_lights_what_you_see`
 - A round cloud in the picture is a round cloud in the sky as far down as
   it is told, what it is told reaches past the world's own edge from four
   hundred metres up, and there is no room in the picture to tell it
