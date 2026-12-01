@@ -938,6 +938,74 @@ pub fn wall(reaches: f32, flat: Vec3) -> Vec<Aabb> {
         .collect()
 }
 
+/// The same wall, cut into pieces that can lie on a world that curves.
+/// Spec 0138.
+///
+/// **Because an axis-aligned box cannot follow a ball.** `wall` gives two
+/// boxes as long as the ground slab, which is right on a plane and is the
+/// seam Jake kept seeing from the air: a straight box 1515 metres long on a
+/// world 318 metres through leaves the surface, stands 250 metres clear of
+/// it at each end and carries on tangentially into space. It is tangent at
+/// the arcade because that is where the box touches.
+///
+/// Spec 0136 cut the wall's own collider to the patch you stand on, per
+/// `walling`, and the drawing never got the same treatment.
+///
+/// **One plaster tile a piece**, which is `RENDER`. Said that way rather
+/// than as a length of its own because the plaster is tiled at exactly that
+/// and a piece of any other length wants a quad of its own: at one tile,
+/// every piece on the wall is the same quad. What it costs is the curve
+/// inside a piece, six metres of straight on a radius of 318, which stands
+/// a centimetre and a half off the arc at its middle.
+///
+/// Flat, the boxes are handed back whole: a plane has no curve to follow
+/// and a wall in pieces there would be a wall with seams in it.
+pub fn wall_pieces(reaches: f32, flat: Vec3) -> Vec<Aabb> {
+    let whole = wall(reaches, flat);
+
+    if !crate::world::round() {
+        return whole;
+    }
+
+    let mut out = Vec::new();
+
+    for box_ in whole {
+        let run = box_.max.z - box_.min.z;
+        let many = (run / RENDER).ceil().max(1.0);
+        let each = run / many;
+        let laps = wall_laps(each);
+
+        for n in 0..many as usize {
+            let near = box_.min.z + each * n as f32;
+
+            out.push(Aabb::new(
+                vec3(box_.min.x, box_.min.y, near - laps),
+                vec3(box_.max.x, box_.max.y, near + each + laps),
+            ));
+        }
+    }
+
+    out
+}
+
+/// How far a piece of the wall runs past its own share of it. Spec 0138.
+///
+/// **Because two pieces that meet exactly meet at an angle.** Each is
+/// turned to the up at its own middle, so consecutive ones fold by their
+/// own length over the radius, and that fold opens a wedge: nothing at the
+/// pivot and the wall's own height times the angle at the top. At six
+/// metres on a radius of 318 that is eight centimetres of daylight through
+/// a stone wall, every six metres, which is what the first build drew.
+///
+/// So each piece runs half the fold past its share at both ends and the two
+/// interpenetrate. Twice what the arithmetic asks, which costs nothing: a
+/// face buried inside another solid is hidden rather than fighting, and the
+/// one thing that must not happen here is two faces in one plane both on
+/// show.
+pub fn wall_laps(each: f32) -> f32 {
+    (crate::garden::HIGH + DROP) * each / crate::world::radius()
+}
+
 /// The plaster on the field's side of the wall, as the two runs of it.
 ///
 /// **One run a side, through the garden's own stretch, with the way out
@@ -1740,6 +1808,85 @@ mod tests {
             assert!(out >= was, "the ground shrank going from under {} up", up);
 
             was = out;
+        }
+    }
+
+    /// Spec 0138: the wall is drawn in pieces that lie on the curve, and
+    /// they overlap by more than the fold between them opens.
+    ///
+    /// **Because two pieces that meet exactly meet at an angle.** Each is
+    /// turned to the up at its own middle, so the join is a wedge: nothing
+    /// at the pivot and the wall's height times the fold at the top. The
+    /// first build drew eight centimetres of daylight through a stone wall
+    /// every six metres.
+    ///
+    /// The whole wall is the thing it has to come to, so this asks that the
+    /// pieces reach from one end of it to the other with no gap anywhere.
+    #[test]
+    fn the_wall_is_drawn_in_pieces_that_overlap() {
+        let reaches = reaches();
+        let flat = vec3(starts(reaches) - 40.0, 0.0, 0.0);
+        let whole = super::wall(reaches, flat);
+        let pieces = super::wall_pieces(reaches, flat);
+
+        if !crate::world::round() {
+            assert_eq!(
+                pieces.len(),
+                whole.len(),
+                "a plane has no curve to follow and got {} pieces",
+                pieces.len()
+            );
+
+            return;
+        }
+
+        assert!(
+            pieces.len() > whole.len(),
+            "the wall came back in {} pieces, which is what it was",
+            pieces.len()
+        );
+
+        for run in whole.iter() {
+            let mut mine: Vec<&Aabb> = pieces
+                .iter()
+                .filter(|one| one.center().z > run.min.z && one.center().z < run.max.z)
+                .collect();
+
+            mine.sort_by(|a, b| {
+                a.center()
+                    .z
+                    .partial_cmp(&b.center().z)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+
+            assert!(
+                mine.len() > 1,
+                "a run {} long came back in {} pieces",
+                run.max.z - run.min.z,
+                mine.len()
+            );
+
+            // the whole of the run is covered, end to end
+            assert!(mine[0].min.z <= run.min.z + 1e-3, "the run starts short");
+            assert!(
+                mine[mine.len() - 1].max.z >= run.max.z - 1e-3,
+                "the run ends short"
+            );
+
+            for pair in mine.windows(2) {
+                let (before, after) = (pair[0], pair[1]);
+                let over = before.max.z - after.min.z;
+                // what the fold between them opens at the wall's own top
+                let each = after.max.z - after.min.z;
+                let opens = (crate::garden::HIGH + super::DROP) * each / crate::world::radius();
+
+                assert!(
+                    over >= opens,
+                    "two pieces lap by {} where their fold opens {}",
+                    over,
+                    opens
+                );
+            }
         }
     }
 

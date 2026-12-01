@@ -1359,6 +1359,12 @@ struct Arcade {
     /// A quad per run of the field wall's plaster, rebuilt when the run's
     /// length changes. Spec 0040.
     rendered: Vec<Option<MeshId>>,
+
+    /// One plaster tile, for the wall drawn in pieces. Spec 0138.
+    ///
+    /// **One mesh and not one a piece**, which is the whole of why the
+    /// pieces are a tile long: every piece on the wall wears the same quad.
+    render_tile: Option<MeshId>,
     /// A plane per lid this building shows the sky, with that lid's own
     /// tile counts, so the roof is a surface rather than a hole. Specs 0057
     /// and 0063.
@@ -2113,6 +2119,7 @@ impl Arcade {
             sown_cells: std::collections::HashMap::new(),
             render: None,
             rendered: vec![None, None],
+            render_tile: None,
             roof_meshes: Vec::new(),
             hill: None,
             wall_quad: None,
@@ -3816,14 +3823,23 @@ impl Arcade {
         // the wall the building shows the field, past the garden's own
         // ends, with the garden's own plaster and its own cope on it so
         // the three read as one wall with one gap in it
-        for box_ in field::wall(reaches, self.at) {
+        // **In pieces that lie on the curve, per `field::wall_pieces`.**
+        // Spec 0138: one box as long as the ground slab is right on a
+        // plane and leaves a ball, which is the line Jake kept seeing from
+        // the air. Flat, `wall_pieces` gives the whole boxes back and
+        // `riding` is the identity, so the plane draws what it always drew.
+        for box_ in field::wall_pieces(reaches, world::flattened(self.at)) {
             let (middle, size) = (box_.center(), box_.size());
+            let (anchor, turn) = world::riding(middle);
+            // its own parts are offset in its own frame and turned with
+            // it, which is what keeps a cope on top of its wall
+            let stood = |up: f32, size: Vec3| blitzkit::mesh::Transform {
+                position: anchor + turn * (Vec3::Y * up),
+                rotation: turn,
+                scale: size,
+            };
 
-            scene.push_plain(
-                cube,
-                &Transform::at(middle).with_scale(size),
-                aim::GARDEN_WALL,
-            );
+            scene.push_plain(cube, &stood(0.0, size), aim::GARDEN_WALL);
             // and the cope on it, in the garden's own two courses: the
             // tiles oversailing both ways and the roll set in from them.
             // One course and no roll, the join with the garden's wall was
@@ -3832,28 +3848,39 @@ impl Arcade {
 
             scene.push_plain(
                 cube,
-                &Transform::at(vec3(
-                    middle.x,
-                    garden::HIGH + garden::COPE_DEEP * 0.5,
-                    middle.z,
-                ))
-                .with_scale(vec3(wide, garden::COPE_DEEP, size.z)),
+                &stood(
+                    garden::HIGH + garden::COPE_DEEP * 0.5 - middle.y,
+                    vec3(wide, garden::COPE_DEEP, size.z),
+                ),
                 aim::GARDEN_COPE,
             );
             scene.push_plain(
                 cube,
-                &Transform::at(vec3(
-                    middle.x,
-                    garden::HIGH + garden::COPE_DEEP + garden::COPE_ROLL * 0.5,
-                    middle.z,
-                ))
-                .with_scale(vec3(
-                    wide - garden::COPE_OUT * 1.4,
-                    garden::COPE_ROLL,
-                    size.z,
-                )),
+                &stood(
+                    garden::HIGH + garden::COPE_DEEP + garden::COPE_ROLL * 0.5 - middle.y,
+                    vec3(wide - garden::COPE_OUT * 1.4, garden::COPE_ROLL, size.z),
+                ),
                 aim::GARDEN_COPE,
             );
+
+            // and its plaster, one tile a piece on the ball and the two
+            // long runs below on the plane
+            if let (Some(mesh), Some(skin), true) = (self.render_tile, self.render, world::round())
+            {
+                let face = garden::HIGH * 0.5 - middle.y;
+
+                scene.push_textured(
+                    mesh,
+                    skin,
+                    &blitzkit::mesh::Transform {
+                        position: anchor + turn * vec3(-(size.x * 0.5 + 0.01), face, 0.0),
+                        rotation: turn * room::laid_on(-Vec3::X),
+                        scale: vec3(size.z, 1.0, garden::HIGH),
+                    },
+                    aim::GARDEN_PLASTER,
+                    aim::MATTE,
+                );
+            }
         }
 
         // and the plaster on the face of all of it, in one run a side
@@ -3864,6 +3891,7 @@ impl Arcade {
         for (face, mesh) in field::wall_faces(reaches, world::flattened(self.at))
             .into_iter()
             .zip(self.rendered.iter().copied())
+            .filter(|_| !world::round())
         {
             let (Some(mesh), Some(skin)) = (mesh, self.render) else {
                 continue;
@@ -11479,6 +11507,10 @@ impl Game for Arcade {
             .collect();
         self.tree_limbs = field::kinds().iter().map(garden::limbs).collect();
         self.tree_sprigs = field::kinds().iter().map(garden::sprigs).collect();
+        self.render_tile = Some(renderer.add_mesh(&room::tiled_plane(glam::vec2(
+            1.0,
+            garden::HIGH / field::RENDER,
+        ))));
         self.render = Some(renderer.add_texture(&garden::plastered(
             0x3A77,
             glam::vec2(field::RENDER, field::RENDER),

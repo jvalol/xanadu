@@ -190,6 +190,9 @@ neither reaches the plane, so not one blessed picture of it changed.
   high you stand. — `field::tests::on_a_ball_the_ground_stops_at_the_horizon`
 - The shell's cover closes at a whole turn and each of its poles is one
   value. — `garden::tests::the_shell_s_cover_has_no_point_to_drain_at`
+- The field's wall is drawn in pieces that lie on the curve and overlap by
+  more than the fold between them
+  opens. — `field::tests::the_wall_is_drawn_in_pieces_that_overlap`
 - And it moves as the direction does, there being no map under it to have a
   seam. — `garden::tests::the_cover_moves_as_the_direction_does`
 
@@ -370,6 +373,50 @@ point but is worth having. Longitude against latitude crowds its texels
 toward the poles, and the arcade stands on one: the sky anybody actually
 stands under is the top eighteen per cent of the rows and every column of
 them.
+
+## The line across the sky was a garden wall, 2026-12-01
+
+The one Jake had been seeing from the air since the ring existed: a thin
+pale line, dead straight, crossing the whole frame and tangent at the
+arcade.
+
+**Found by asking the engine.** Every guess about it had been wrong, so the
+scene was made to list each instance in a frame with a scale over 300
+metres, and it named itself:
+
+    mesh 1 at [-19.1 2.1 -750.7] scale [0.5 4.2 1515.0]
+
+Half a metre thick, 4.2 high, which is `garden::HIGH`, and 1515 long. On the
+plane at 600 metres up it was 6000 each way, twelve kilometres of wall.
+
+`field::wall` is what stops you walking off the world past the garden's own
+ends, and its note says it "runs the whole length of the ground rather than
+the length of the garden" and "ends where the ground does". That is right on
+a plane and cannot be right on a ball: it is one axis-aligned box, and a
+straight box 1515 metres long on a world 318 through leaves the surface,
+stands 250 clear of it at each end, and carries on tangentially into space.
+Tangent at the arcade because that is where the box touches.
+
+**Half of this was already fixed.** Spec 0136 cut the wall's own collider to
+the patch you stand on, per `field::walling`, and placed each piece with
+`world::stands_at`. The drawing never got the same treatment.
+
+**One plaster tile a piece.** `wall_pieces` cuts each run into pieces of
+`RENDER`, which is the length the plaster is tiled at, so every piece on the
+wall wears the same quad and there is one mesh rather than one a piece. Six
+metres on a radius of 318 stands a centimetre and a half off the arc at its
+middle.
+
+**And they overlap, because pieces that meet exactly meet at an angle.**
+Each is turned to the up at its own middle, so consecutive ones fold by
+their own length over the radius, and the fold opens a wedge: nothing at the
+pivot and the wall's height times the angle at the top. Eight centimetres of
+daylight through a stone wall every six metres, which the first build drew
+and a picture caught. `wall_laps` is that opening, and a face buried inside
+another solid is hidden rather than fighting.
+
+The collider is untouched: it goes on reading `wall` and cutting it with
+`walling`, so what stops you is what always stopped you.
 
 ## Out of scope
 
