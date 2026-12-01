@@ -237,6 +237,41 @@ because the name is a label and the cover is the fact.
 - The sun is out on a fair day and gone under overcast. — `garden::tests::cloud_puts_the_sun_out`
 - The garden under each sky matches its reference. — `tests::the_skies_are_drawn`
 
+### One field and a cut, 2026-11-30
+
+Jake, looking at a photograph of a real sky: *the clouds could look like
+this, and in general be more dynamic, it doesn't always have to be stormy,
+sunny, cloudy, clear blue.*
+
+The four skies were four baked pictures, because what makes cloud out of a
+field of noise is a threshold and the threshold was applied at bake time. So
+a weather between two of them was a weather this building could not draw.
+
+**The obvious cheap answer does not work, and the picture says so.** This
+spec already cross-fades one deck into the next for the first eighth of a
+day. Widened to run in daylight, half a clear sky plus half an overcast is a
+flat grey veil: overcast is biased past one precisely so the noise is
+cleared and there are no breaks, and half of a lid is a lid at half
+strength. A dissolve between two bakes is not a cover between them.
+
+So the threshold moves at draw time, through engine spec 0119. The picture
+holds the field alone, `cuts_at` turns a cover into where the engine cuts
+it, and `Overhead` carries a cover rather than a choice of two pictures and
+a share of each. Four textures become one, which at the size spec 0136's
+sphere needs is 48 MB: the whole of that spec's 285 MB bill handed back,
+with the game now sitting a little under where it was before either change.
+
+It is the same arithmetic rearranged, which is why nothing moved: all
+fourteen pictures with sky in them came back byte for byte, the eight bit
+quantisation of the field included.
+
+- The cut draws exactly what the bake drew, for every weather across the
+  whole of the noise and the overhead lift. —
+  `garden::tests::the_cut_draws_what_the_bake_drew`
+- And a cover between two weathers is a sky of its own rather than one of
+  them at half strength, which is the thing four pictures could not do. —
+  `garden::tests::a_cover_between_two_weathers_is_a_sky_of_its_own`
+
 ### What the controls found
 
 Every one of these was broken on purpose and watched to fail. Two passed their

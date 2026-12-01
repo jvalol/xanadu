@@ -1162,8 +1162,16 @@ pub struct Overhead {
     /// And the cloud's. One tint for both decks, because a tint apiece is
     /// the dissolve tinting itself twice.
     pub cloud: Vec3,
-    /// Which sky's picture, and how much of it, in `SKIES` order.
-    pub decks: [(usize, f32); 2],
+    /// How much cloud there is, on `Weather::cover`'s scale.
+    ///
+    /// **A number and not a choice of picture, since engine spec 0119.** It
+    /// was the one or two baked skies to draw and the share of each, because
+    /// the cover was baked in and the only way from one to the next was to
+    /// dissolve between them. That does not work and the pictures say so: a
+    /// lid at half strength is a grey veil and not a broken sky. Now the
+    /// cover is carried here and the engine cuts one field with it, so every
+    /// value between two weathers is a sky that can be drawn.
+    pub cover: f32,
 }
 
 pub fn overhead(since: f32) -> Overhead {
@@ -1174,7 +1182,7 @@ pub fn overhead(since: f32) -> Overhead {
     Overhead {
         sky: between(SKIES[was].sky, SKIES[now].sky),
         cloud: between(SKIES[was].cloud, SKIES[now].cloud),
-        decks: [(was, 1.0 - t), (now, t)],
+        cover: SKIES[was].cover + (SKIES[now].cover - SKIES[was].cover) * t,
     }
 }
 
@@ -1185,9 +1193,9 @@ pub fn overhead(since: f32) -> Overhead {
 /// anyway: the sun is down for every second of it, and a storm whose first
 /// strike lands halfway through its own arrival is a storm starting.
 pub fn weather(since: f32) -> &'static Weather {
-    let [(was, _), (now, share)] = overhead(since).decks;
+    let (was, now) = (which_sky(since - day()), which_sky(since));
 
-    &SKIES[if share < 0.5 { was } else { now }]
+    &SKIES[if turning(since) < 0.5 { was } else { now }]
 }
 
 /// The same as an index into `SKIES`, which is what the game holds its
@@ -1359,7 +1367,48 @@ pub fn from_top_at(out: f32) -> f32 {
     out / 0.5 * QUARTERS
 }
 
-pub fn clouds(seed: u32, sky: &Weather) -> blitzkit::texture::TextureData {
+/// Spec 0099's ramp, as the four numbers it is actually made of.
+///
+/// **Written down because the picture and the cut both run it**, one
+/// forwards when the field is baked and one backwards when a cover is turned
+/// into where the engine cuts that field. Two places meaning one thing, so
+/// it is named once: the ramp lives here and neither of them writes 1.6 or
+/// 0.25 again.
+const RAMP_OVER: f32 = 1.6;
+const RAMP_FROM: f32 = 0.25;
+const RAMP_ARRIVES: f32 = 1.9;
+const OVERHEAD_LIFT: f32 = 0.18;
+
+/// The most the field can come to: the noise at one, plus the overhead term
+/// at its own most.
+///
+/// The picture's alpha is eight bits between nought and one, so the field is
+/// stored divided by this and the cut is scaled to match. Nothing else needs
+/// to know.
+const FIELD_TOPS: f32 = 1.0 + OVERHEAD_LIFT / RAMP_OVER;
+
+/// Where the engine cuts the field for a given cover, per engine spec 0119.
+///
+/// **This is the whole of what a weather is now.** It used to be a choice
+/// between four baked pictures, and a cover between two of them was a sky
+/// that could not be drawn. Here it is a number: the field is one picture
+/// and the cover says how far down it the cloud begins.
+///
+/// Exactly spec 0099's ramp rearranged, which is what lets one picture draw
+/// what four used to. `alpha` was
+/// `min(clamp(cloud * 1.6 - 0.25 - (1 - cover) * 1.6 + overhead * 0.18, 0, 1) * 1.9, 1)`,
+/// and with the field holding `cloud + overhead * 0.18 / 1.6` that is
+/// `clamp((field - at) / over, 0, 1)` for the two below. The inner clamp
+/// falls out: where it would bite, the outer one is already at one. —
+/// `tests::the_cut_draws_what_the_bake_drew`
+pub fn cuts_at(cover: f32) -> blitzkit::renderer::scene::Cut {
+    blitzkit::renderer::scene::Cut {
+        at: (RAMP_FROM / RAMP_OVER + (1.0 - cover)) / FIELD_TOPS,
+        over: 1.0 / (RAMP_OVER * RAMP_ARRIVES) / FIELD_TOPS,
+    }
+}
+
+pub fn clouds(seed: u32) -> blitzkit::texture::TextureData {
     let mut rng = seed | 1;
     let mut next = move || {
         rng ^= rng << 13;
@@ -1424,6 +1473,13 @@ pub fn clouds(seed: u32, sky: &Weather) -> blitzkit::texture::TextureData {
             // seen from above.
             let out = ((u - 0.5) * (u - 0.5) + (v - 0.5) * (v - 0.5)).sqrt();
             let overhead = (1.0 - from_top_at(out)).max(0.0);
+
+            // **The field, and no weather in it.** Engine spec 0119: what
+            // the picture holds is how much cloud there is to be had at this
+            // texel, and where the cloud begins in that is the cut the sky
+            // is drawn with. Everything that used to be baked four times is
+            // baked once.
+            let field = (cloud + overhead * OVERHEAD_LIFT / RAMP_OVER) / FIELD_TOPS;
             // **How much cloud, which is the whole of the weather.**
             //
             // Written as the storm's own `- 0.25` with a term that is
@@ -1437,41 +1493,12 @@ pub fn clouds(seed: u32, sky: &Weather) -> blitzkit::texture::TextureData {
             // `cloud` takes, since the noise is at most one and `overhead`
             // at most 0.18, so a clear sky is clear everywhere rather than
             // nearly clear.
-            let heavy =
-                (cloud * 1.6 - 0.25 - (1.0 - sky.cover) * 1.6 + overhead * 0.18).clamp(0.0, 1.0);
-            // **Soft, where spec 0019 wanted it hard.** That curve was
-            // `heavy * heavy * (3 - 2 * heavy)`, and its reason was that a
-            // gradient of grey is haze and what a storm wants is cloud with
-            // edges. It was right while the picture was a ramp between two
-            // colours a shade apart, where nothing short of a hard curve
-            // read as an edge at all.
-            //
-            // It is wrong now that the edge is an alpha against open sky.
-            // The same curve crosses from clear to solid inside a texel,
-            // and a texel of this picture is most of a degree: every break
-            // came out with a staircase round it. `heavy` is already a
-            // ramp over two fifths of the noise's range, which is wide
-            // enough to cross several texels and narrow enough to be an
-            // edge rather than a wash.
-            // **And nothing on top of that.** A power was tried here, to
-            // spend more of the ramp near nothing and feather the thin
-            // edge. It does the opposite on the sky: the thin parts of a
-            // cloud are most of a fair-weather cloud, so taking them down
-            // left small hard islands and read more like a map rather than
-            // less. The ramp is the ramp.
-            //
-            // **It does have to arrive, though.** `heavy` on its own only
-            // reaches one where the noise does, so a fair-weather cloud
-            // was about a third opaque right through its middle and what
-            // you saw was two parts sky to one part cloud. Measured: the
-            // cloud came back at 149, 152, 160 against a sky of 116, 165,
-            // 234, which is a mass very slightly darker than the sky it
-            // sits on, and two areas of one luminance in two hues is how a
-            // map colours its countries.
-            //
-            // Near twice the slope puts the core solid while leaving the
-            // bottom half of the ramp to the edge.
-            let alpha = (heavy * 1.9).min(1.0);
+            // **And the ramp itself is no longer here.** It was
+            // `heavy` then `alpha`, two slopes and a bias applied to the
+            // noise with the weather's cover in the middle of them, and
+            // that is exactly what `cuts_at` hands the engine instead. The
+            // reasoning that chose those numbers is still worth having and
+            // is kept where they are named.
 
             // **And how dark the cloud is, off the noise and not off the
             // alpha.** Spec 0099.
@@ -1498,7 +1525,7 @@ pub fn clouds(seed: u32, sky: &Weather) -> blitzkit::texture::TextureData {
             let thick = smoothstep(0.30, 0.72, cloud);
             let deep = ((1.0 + (DEEPEST - 1.0) * thick) * 255.0) as u8;
 
-            pixels.extend_from_slice(&[deep, deep, deep, (alpha * 255.0) as u8]);
+            pixels.extend_from_slice(&[deep, deep, deep, (field * 255.0) as u8]);
         }
     }
 
@@ -7268,22 +7295,38 @@ mod tests {
 
     // --- spec 0066: weather that is not always a storm ----------------------
 
-    /// How much of a deck's picture is cloud: the share of its pixels past
-    /// half opaque, and the mean alpha.
+    /// How much of a sky is cloud: the share of its texels past half opaque,
+    /// and the mean alpha.
     ///
     /// Alpha and nothing else, because the picture is white now and the
     /// colour lives on the instance. Spec 0099.
+    ///
+    /// **And the cut is where the weather is, since engine spec 0119.** The
+    /// picture is one field with no weather in it, so reading its alpha
+    /// straight gives the same answer for all four. What makes it this sky
+    /// is `cuts_at`, run here the way the engine runs it, which is what
+    /// makes these three the end to end check on the cut rather than on a
+    /// bake.
     fn read_deck(sky: &super::Weather) -> (f32, f32) {
-        let made = super::clouds(0x5704, sky);
+        let made = super::clouds(0x5704);
+        let mut one = blitzkit::renderer::scene::Instance::new(
+            &blitzkit::mesh::Transform::at(Vec3::ZERO),
+            glam::Vec4::ONE,
+            1.0,
+        );
+        one.cut = super::cuts_at(sky.cover);
+
         let pixels = &made.levels[0].pixels;
         let mut clouded = 0usize;
         let mut sum = 0.0f32;
 
         for texel in pixels.chunks(4) {
-            if texel[3] > 127 {
+            let alpha = one.cuts(texel[3] as f32 / 255.0) * 255.0;
+
+            if alpha > 127.0 {
                 clouded += 1;
             }
-            sum += texel[3] as f32;
+            sum += alpha;
         }
 
         let all = (pixels.len() / 4) as f32;
@@ -7524,20 +7567,25 @@ mod tests {
         // one, so nothing honest moves more than about a hundredth of its
         // range in a step. Three times that, for the ease at both ends.
         let most = 0.03;
-        let shares = |since: f32| {
-            let mut out = [0.0f32; super::SKIES.len()];
-            for (which, share) in super::overhead(since).decks {
-                out[which] += share;
-            }
-            out
-        };
+        // **The cover, against the widest turn there is.** It used to be
+        // the share of each of four pictures, which ran nought to one; the
+        // cover runs over `Weather::cover`'s own range, so it is measured
+        // as a fraction of the furthest two weathers are apart and the
+        // number above goes on meaning what it meant.
+        let span = super::SKIES
+            .iter()
+            .map(|sky| sky.cover)
+            .fold(0.0f32, f32::max)
+            - super::SKIES
+                .iter()
+                .map(|sky| sky.cover)
+                .fold(f32::INFINITY, f32::min);
 
         let mut biggest: (f32, f32, &str) = (0.0, 0.0, "nothing");
 
         for n in 1..20_000 {
             let (before, after) = (step * (n - 1) as f32, step * n as f32);
             let (was, now) = (super::overhead(before), super::overhead(after));
-            let (was_share, now_share) = (shares(before), shares(after));
 
             for (moved, what) in [
                 ((now.sky - was.sky).abs().max_element(), "the sky's colour"),
@@ -7546,10 +7594,8 @@ mod tests {
                     "the cloud's colour",
                 ),
                 (
-                    (0..super::SKIES.len())
-                        .map(|c| (now_share[c] - was_share[c]).abs())
-                        .fold(0.0f32, f32::max),
-                    "how much of a picture is drawn",
+                    (now.cover - was.cover).abs() / span,
+                    "how much cloud there is",
                 ),
             ] {
                 // **A NaN is not a small change.** Every comparison against
@@ -7659,6 +7705,116 @@ mod tests {
                 ),
             }
         }
+    }
+
+    /// Engine spec 0119: the cut draws what the bake drew.
+    ///
+    /// **The claim that lets one picture replace four.** Spec 0099's ramp
+    /// used to run at bake time with the weather's cover inside it; it now
+    /// runs in the engine, as a place to cut a field that has no weather in
+    /// it. The two are the same arithmetic rearranged, and this is that
+    /// said out loud: for every weather and across the whole of the noise
+    /// and the overhead lift, the alpha the old ramp produced is the alpha
+    /// the engine's cut produces.
+    ///
+    /// Written out longhand rather than calling the code under test, since
+    /// the old formula is the thing being preserved and it no longer exists
+    /// anywhere else.
+    #[test]
+    fn the_cut_draws_what_the_bake_drew() {
+        let instance = |cover: f32| {
+            let mut one = blitzkit::renderer::scene::Instance::new(
+                &blitzkit::mesh::Transform::at(Vec3::ZERO),
+                glam::Vec4::ONE,
+                1.0,
+            );
+            one.cut = super::cuts_at(cover);
+
+            one
+        };
+
+        for sky in super::SKIES.iter() {
+            let one = instance(sky.cover);
+
+            for a in 0..=40 {
+                for b in 0..=8 {
+                    let cloud = a as f32 / 40.0;
+                    let overhead = b as f32 / 8.0;
+
+                    let heavy = (cloud * 1.6 - 0.25 - (1.0 - sky.cover) * 1.6 + overhead * 0.18)
+                        .clamp(0.0, 1.0);
+                    let baked = (heavy * 1.9).min(1.0);
+
+                    let field = (cloud + overhead * super::OVERHEAD_LIFT / super::RAMP_OVER)
+                        / super::FIELD_TOPS;
+                    let cut = one.cuts(field);
+
+                    assert!(
+                        (baked - cut).abs() < 1e-5,
+                        "{} at cloud {:.3} overhead {:.3} baked {:.4} and cuts to {:.4}",
+                        sky.name,
+                        cloud,
+                        overhead,
+                        baked,
+                        cut
+                    );
+                }
+            }
+        }
+    }
+
+    /// And a cover between two weathers is a sky, which is the whole point.
+    ///
+    /// **The thing four baked pictures could not do.** Half way between
+    /// clear and overcast has to be more cloud than clear and less than
+    /// overcast, at every texel of the field at once. Dissolving two bakes
+    /// gives a lid at half strength instead, which is a grey veil: that is
+    /// the fault this answers and it is why the claim is about the cover
+    /// and not about an alpha.
+    #[test]
+    fn a_cover_between_two_weathers_is_a_sky_of_its_own() {
+        let alpha = |cover: f32, field: f32| {
+            let mut one = blitzkit::renderer::scene::Instance::new(
+                &blitzkit::mesh::Transform::at(Vec3::ZERO),
+                glam::Vec4::ONE,
+                1.0,
+            );
+            one.cut = super::cuts_at(cover);
+
+            one.cuts(field)
+        };
+
+        let (clear, overcast) = (super::SKIES[0].cover, super::SKIES[2].cover);
+        let between = (clear + overcast) * 0.5;
+        let mut strictly_between = 0;
+
+        for n in 0..=40 {
+            let field = n as f32 / 40.0;
+            let (low, mid, high) = (
+                alpha(clear, field),
+                alpha(between, field),
+                alpha(overcast, field),
+            );
+
+            assert!(
+                mid >= low - 1e-6 && mid <= high + 1e-6,
+                "a field of {:.3} draws {:.3} half way, outside {:.3} to {:.3}",
+                field,
+                mid,
+                low,
+                high
+            );
+
+            if mid > low + 1e-3 && mid < high - 1e-3 {
+                strictly_between += 1;
+            }
+        }
+
+        assert!(
+            strictly_between > 4,
+            "only {} of forty one steps of the field are a sky of their own,              which is a dissolve and not a weather",
+            strictly_between
+        );
     }
 
     /// Spec 0136: the dome and the picture on it read the same sky.

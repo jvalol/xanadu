@@ -365,7 +365,8 @@ picture's whole inscribed circle to the inner quarter of it. Paid back by
 doubling `SKY` to 2048 and every octave side in `clouds` with it, so a
 cloud overhead is the size and the sharpness it was. That is 285 MB of
 resident memory, 2.70 GB to 2.99 GB, and 0.19 seconds on a 2.4 second
-picture run. The straight-down pole is the apex's old wedge at the other
+picture run. **Handed back the same day** by spec 0066's one field and a
+cut: four sky textures became one and the game sits at 2.70 GB again. The straight-down pole is the apex's old wedge at the other
 end and is exempted rather than fixed, since the sky hangs off the eye and
 the direction under it is the ground under your feet from any height.
 

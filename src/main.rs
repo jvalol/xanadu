@@ -1152,7 +1152,7 @@ struct Arcade {
     /// and the whole set costs twelve, which is nothing beside the moon's
     /// five hundred and forty, and swapping which one the backdrop is
     /// handed is free where rebaking one would be a hitch.
-    skies: Vec<TextureId>,
+    sky_field: Option<TextureId>,
     /// And the sky's own colour behind them, which the backdrop wears.
     /// Spec 0099.
     wash: Option<TextureId>,
@@ -1927,7 +1927,7 @@ impl Arcade {
             riven: Vec::new(),
             boarding: Vec::new(),
             stonework: None,
-            skies: Vec::new(),
+            sky_field: None,
             wash: None,
             cloud_deck: None,
             carved_head: None,
@@ -8684,14 +8684,15 @@ impl Arcade {
             let hung = Transform::at(self.looking_from())
                 .with_scale(Vec3::splat(garden::deck_scale(self.looking_from())));
 
-            for (which, share) in overhead.decks {
-                if share <= 0.004 {
-                    continue;
-                }
-
-                if let Some(picture) = self.skies.get(which).copied() {
-                    scene.push_textured(mesh, picture, &hung, lit.extend(share), aim::VOID);
-                }
+            if let Some(picture) = self.sky_field {
+                scene.push_cut(
+                    mesh,
+                    picture,
+                    &hung,
+                    lit.extend(1.0),
+                    aim::VOID,
+                    garden::cuts_at(overhead.cover),
+                );
             }
         }
     }
@@ -10900,10 +10901,11 @@ impl Game for Arcade {
         self.stonework = Some(renderer.add_texture(&carpet::stonework(carpet::STONE_SEED)));
         // one seed for the lot, so the four are one field of cloud under four
         // curves rather than four different nights
-        self.skies = garden::SKIES
-            .iter()
-            .map(|sky| renderer.add_texture(&garden::clouds(0x5704, sky)))
-            .collect();
+        // **One field and not four skies, per engine spec 0119.** What the
+        // picture holds is how much cloud there is to be had at each texel
+        // and the weather is where the engine cuts that, so the four that
+        // were one field under four curves are the field itself.
+        self.sky_field = Some(renderer.add_texture(&garden::clouds(0x5704)));
         self.wash = Some(renderer.add_texture(&garden::sky_wash()));
         self.cloud_deck = Some(renderer.add_sky_mesh(&garden::dome_mesh(0.0)));
         self.carved_head =
