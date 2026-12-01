@@ -231,7 +231,7 @@ because the name is a label and the cover is the fact.
 - The sky stands in layers, in order, wherever you are. — `garden::tests::the_sky_is_layered_in_order`
 - A cloud crosses the moon. — `tests::the_cloud_crosses_the_moon`
 - Every sky in the set is a different picture. — `garden::tests::no_two_skies_are_the_same`
-- The weather holds for a day and turns at midnight. — `garden::tests::the_sky_turns_in_the_dark`
+- The sky is never still, and over ten days it visits most of the range the four named skies span. — `garden::tests::the_sky_is_never_still`
 - All four come up over a run. — `garden::tests::every_sky_is_used`
 - Thunder only happens under a sky that thunders. — `garden::tests::only_a_storm_thunders`
 - The sun is out on a fair day and gone under overcast. — `garden::tests::cloud_puts_the_sun_out`
@@ -268,9 +268,49 @@ quantisation of the field included.
 - The cut draws exactly what the bake drew, for every weather across the
   whole of the noise and the overhead lift. —
   `garden::tests::the_cut_draws_what_the_bake_drew`
+- `BY_COVER` is the four skies in order of how much cloud they carry, and
+  all four of them. — `garden::tests::the_skies_are_in_order_by_cover`
 - And a cover between two weathers is a sky of its own rather than one of
   them at half strength, which is the thing four pictures could not do. —
   `garden::tests::a_cover_between_two_weathers_is_a_sky_of_its_own`
+
+### A cover and not a name, 2026-11-30
+
+The cut made in-between skies drawable. This is the half that makes them
+happen.
+
+**A day rolls a cover and not one of four names.** Four names is four
+destinations, and with four of them one day in four rolls the one before it
+and goes nowhere at all: the test caught exactly that, 259 steps together of
+a sky standing still, which is two thirds of a day. A cover repeating is a
+thing that does not happen. Still rolled per day and not carried over, as
+this spec has always said.
+
+**And the turn is the whole day.** `TURNS_OVER` was an eighth of one, placed
+so that none of it fell in the light, because a dissolve between two baked
+pictures looks like a dissolve and had to be hidden. A cover sweep is cloud
+thickening and thinning, which is the thing to be looking at. So the sky is
+always on its way somewhere and never sits on a named weather for more than
+the instant it passes through it. `the_sky_turns_in_the_dark` is retired for
+`the_sky_is_never_still`, which is the opposite claim and would fail on the
+sky this spec used to draw.
+
+**The four names are still what a sky looks like.** `BY_COVER` puts them in
+order of cover and a colour is read off the line between the two a cover
+falls between, so clear, fair, storm and overcast are the corners and
+everything else is on the way from one to the next. `which_sky` is whichever
+of them the cover is nearest, which is all that thunder and the sun ever
+wanted.
+
+**What asks for a named sky now holds one.** `holding` is a thread local
+pin, so `the_skies_are_drawn` can ask for all four inside one test and the
+moon can be put behind real cloud rather than behind whatever the day rolled.
+That mattered: `under` answers with a day the weather comes *nearest* fair,
+which is any cover from a third to one and a fifth, and the thin end of that
+is a clear night with a moon in it and a test that has quietly stopped
+asking anything. `under` itself searches two hundred days rather than
+fourteen, a named sky at a given hour having gone from a quarter of days to
+a fifth, and a fortnight that misses from a tenth of a per cent to four.
 
 ### What the controls found
 

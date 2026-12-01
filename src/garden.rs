@@ -437,15 +437,46 @@ pub fn runs_for(seconds: f32) {
 static RUNS_FOR: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
 
 /// What `--sky` names, if it names one of `SKIES`.
+/// Which of `SKIES` goes by this name, for anything that wants to hold one.
+pub fn named(sky: &str) -> Option<usize> {
+    SKIES.iter().position(|one| one.name == sky)
+}
+
 fn pinned_sky() -> Option<usize> {
     let said = blitzkit::one_argument("--sky")?;
-    let said = said.trim().to_lowercase();
-
-    SKIES.iter().position(|sky| sky.name == said)
+    named(said.trim().to_lowercase().as_str())
 }
 
 /// And held, because it cannot change under a running game. Spec 0066.
 static PINNED: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
+
+#[cfg(test)]
+thread_local! {
+    static HELD: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// Holds the sky at one of `SKIES` while `look` runs, on this thread.
+///
+/// **Because the weather no longer stops anywhere.** `TURNS_OVER` is the
+/// whole day, so the cover is always between two named skies and asking for
+/// a day that *is* fair is asking for a moment that does not come. Anything
+/// that wants to photograph one weather says which, rather than searching
+/// for it.
+///
+/// A thread local and not another `OnceLock`, because `the_skies_are_drawn`
+/// wants all four inside one test and a lock that can only be set once can
+/// only answer the first of them. `--sky` is the same idea from the command
+/// line and is process wide, since a running game has one sky.
+/// Nothing that runs wants this, `--sky` being the running game's way to
+/// say the same thing, so it is not built into one.
+#[cfg(test)]
+pub fn holding<T>(sky: usize, look: impl FnOnce() -> T) -> T {
+    let was = HELD.with(|held| held.replace(Some(sky)));
+    let out = look();
+    HELD.with(|held| held.set(was));
+
+    out
+}
 
 /// How far through a day it is, nought at dawn and a half at dusk.
 pub fn hour(since: f32) -> f32 {
@@ -1128,10 +1159,24 @@ pub fn nightfall(since: f32) -> i32 {
 /// you are looking at the sky for a good share of every night, and an
 /// instant is an instant whatever the multiplier is.
 ///
-/// It turns over the first eighth of the weather's own day, which runs from
-/// midnight, so the whole of the turn is between midnight and hour 0.87 and
-/// none of it is in the light. Two and a half seconds at `DAY`.
-pub const TURNS_OVER: f32 = 0.12;
+/// **The whole day, since 2026-11-30.** It was an eighth of one, placed so
+/// that the whole turn fell between midnight and hour 0.87 and none of it
+/// was in the light. That was right while a turn was a dissolve between two
+/// baked pictures, which looks like a dissolve and had to be hidden.
+///
+/// It is not one any more. Spec 0066's one field and a cut made the turn a
+/// cover sweep: the same cloud thickening and thinning, which is what
+/// weather does and is the thing to be looking at rather than the thing to
+/// hide. Jake, with a photograph of a real sky: *in general be more dynamic,
+/// it doesn't always have to be stormy, sunny, cloudy, clear blue, randomly
+/// transitioning to each on a period that makes sense, maybe twice a day, or
+/// once a day.*
+///
+/// At one the sky is always on its way somewhere and never sits on a named
+/// weather for more than the instant it passes through it, which is the
+/// whole of what he asked for. The roll is still once a day, so the period
+/// is the one he named.
+pub const TURNS_OVER: f32 = 1.0;
 
 /// How far through its turn the sky is: nought while a weather holds, one
 /// once the next has fully arrived.
@@ -1139,7 +1184,7 @@ pub const TURNS_OVER: f32 = 0.12;
 /// Straight to one under `--sky`, which pins a weather: a pinned sky has
 /// nothing to turn from.
 pub fn turning(since: f32) -> f32 {
-    if PINNED.get_or_init(pinned_sky).is_some() {
+    if held_sky().is_some() {
         return 1.0;
     }
 
@@ -1174,16 +1219,85 @@ pub struct Overhead {
     pub cover: f32,
 }
 
-pub fn overhead(since: f32) -> Overhead {
-    let (was, now) = (which_sky(since - day()), which_sky(since));
-    let t = turning(since);
+/// The four named skies in order of how much cloud they carry.
+///
+/// **Because the list is in the order they were written and that is not the
+/// order they stand in.** Clear is nought, fair 0.60, storm 0.88 and
+/// overcast 1.5, so storm comes between the other two and `SKIES` has it
+/// last. A cover now has to be placed between two of them to be given a
+/// colour, which is a question about the order and not about the list. —
+/// `tests::the_skies_are_in_order_by_cover`
+pub const BY_COVER: [usize; SKIES.len()] = [0, 1, 3, 2];
+
+/// The cover a day settles toward.
+///
+/// **Rolled from the whole range and not from the four names**, which is
+/// what Jake asked for: *it doesn't always have to be stormy, sunny,
+/// cloudy, clear blue.* Four names is four destinations, and with four of
+/// them one day in four rolls the one before it and goes nowhere at all. A
+/// cover repeating is a thing that does not happen.
+///
+/// Rolled per day and not carried over, as this spec has always said: clear
+/// can follow storm, which real weather does not do and nothing here is
+/// asking for a model of.
+fn rolled(night: i32) -> f32 {
+    let mut rng = (night as u32).wrapping_mul(0x9E37_79B9) ^ 0x5706_0066 | 1;
+    rng ^= rng << 13;
+    rng ^= rng >> 17;
+    rng ^= rng << 5;
+
+    let share = (rng >> 8) as f32 / (1u32 << 24) as f32;
+    let (clearest, stormiest) = (
+        SKIES[BY_COVER[0]].cover,
+        SKIES[BY_COVER[SKIES.len() - 1]].cover,
+    );
+
+    clearest + share * (stormiest - clearest)
+}
+
+/// What colour a sky and its cloud are at a given cover.
+///
+/// Between the two named skies it falls between, so the four of them are
+/// still the whole of what the weather looks like and everything in between
+/// is on the line from one to the next.
+fn tinted(cover: f32) -> (Vec3, Vec3) {
+    let last = BY_COVER.len() - 1;
+    let mut n = 0;
+    while n < last && cover > SKIES[BY_COVER[n + 1]].cover {
+        n += 1;
+    }
+
+    let (low, high) = (&SKIES[BY_COVER[n]], &SKIES[BY_COVER[n + 1]]);
+    let span = high.cover - low.cover;
+    let t = if span > f32::EPSILON {
+        ((cover - low.cover) / span).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     let between = |a: [f32; 3], b: [f32; 3]| Vec3::from(a) + (Vec3::from(b) - Vec3::from(a)) * t;
 
-    Overhead {
-        sky: between(SKIES[was].sky, SKIES[now].sky),
-        cloud: between(SKIES[was].cloud, SKIES[now].cloud),
-        cover: SKIES[was].cover + (SKIES[now].cover - SKIES[was].cover) * t,
+    (between(low.sky, high.sky), between(low.cloud, high.cloud))
+}
+
+pub fn overhead(since: f32) -> Overhead {
+    // a held or pinned sky is that sky exactly, with nothing to turn from
+    if let Some(one) = held_sky() {
+        let sky = &SKIES[one];
+        let (tint, cloud) = tinted(sky.cover);
+
+        return Overhead {
+            sky: tint,
+            cloud,
+            cover: sky.cover,
+        };
     }
+
+    let night = nightfall(since);
+    let (was, now) = (rolled(night - 1), rolled(night));
+    let cover = was + (now - was) * turning(since);
+    let (sky, cloud) = tinted(cover);
+
+    Overhead { sky, cloud, cover }
 }
 
 /// Which weather it mostly is, for the things a blend does not help.
@@ -1193,9 +1307,7 @@ pub fn overhead(since: f32) -> Overhead {
 /// anyway: the sun is down for every second of it, and a storm whose first
 /// strike lands halfway through its own arrival is a storm starting.
 pub fn weather(since: f32) -> &'static Weather {
-    let (was, now) = (which_sky(since - day()), which_sky(since));
-
-    &SKIES[if turning(since) < 0.5 { was } else { now }]
+    &SKIES[which_sky(since)]
 }
 
 /// The same as an index into `SKIES`, which is what the game holds its
@@ -1208,16 +1320,35 @@ pub fn which_sky(since: f32) -> usize {
     // read once rather than once a frame. This is asked several times a
     // frame, by the backdrop, by the sun and by every strike within two
     // slots, and reading the command line allocates on each of them.
-    if let Some(pinned) = PINNED.get_or_init(pinned_sky) {
-        return *pinned;
+    if let Some(one) = held_sky() {
+        return one;
     }
 
-    let mut rng = (nightfall(since) as u32).wrapping_mul(0x9E37_79B9) ^ 0x5706_0066 | 1;
-    rng ^= rng << 13;
-    rng ^= rng >> 17;
-    rng ^= rng << 5;
+    // **Whichever of the four the cover is nearest**, since the weather is
+    // a cover now and not a choice between them. What is left asking this
+    // are the yes or no questions a blend does not help: whether it
+    // thunders and whether the sun is out.
+    let cover = overhead(since).cover;
 
-    (rng >> 8) as usize % SKIES.len()
+    (0..SKIES.len())
+        .min_by(|a, b| {
+            (SKIES[*a].cover - cover)
+                .abs()
+                .total_cmp(&(SKIES[*b].cover - cover).abs())
+        })
+        .unwrap_or(0)
+}
+
+/// The sky something has asked to look at, from `--sky` or from `holding`.
+fn held_sky() -> Option<usize> {
+    #[cfg(test)]
+    {
+        if let Some(held) = HELD.with(|held| held.get()) {
+            return Some(held);
+        }
+    }
+
+    *PINNED.get_or_init(pinned_sky)
 }
 
 /// The first hour of the building's life that is both this hour and this
@@ -1228,9 +1359,19 @@ pub fn which_sky(since: f32) -> usize {
 /// is the one every outdoor reference gets, and the four of them would all
 /// be the same weather by accident. Nothing that runs wants this.
 ///
-/// `None` if the sky is not one of `SKIES`, or if it does not come up inside
-/// a fortnight, which with four skies rolled per day is not a thing that
-/// happens.
+/// `None` if the sky is not one of `SKIES`, or if the weather never comes
+/// nearest it inside the search.
+///
+/// **Two hundred days and not a fortnight, since the roll became a cover.**
+/// A day used to be one of four names, so any of them came up inside a
+/// fortnight almost surely. It is now a number rolled across the whole
+/// range and the name is whichever of the four it is nearest, so a given
+/// name at a given hour is a fifth of the days rather than a quarter, and a
+/// fortnight that misses is a four per cent chance rather than a tenth of
+/// one. It missed: elysium asks for a clear morning and got a fair one, and
+/// since the seed is fixed it would have got one every run.
+///
+/// This is a search over a hash and not a wait, so the days cost nothing.
 ///
 /// **And for the staged shot of the village**, which is the one picture this
 /// building publishes with a sky in it. It was `cfg(test)` on the grounds
@@ -1238,7 +1379,7 @@ pub fn which_sky(since: f32) -> usize {
 /// first day this building ever has is a storm, so a shot that takes
 /// whatever the clock starts on takes that storm.
 pub fn under(hour: f32, sky: &str) -> Option<f32> {
-    (0..14)
+    (0..200)
         .map(|n| when(hour) + day() * n as f32)
         .find(|since| weather(*since).name == sky)
 }
@@ -7423,45 +7564,74 @@ mod tests {
         }
     }
 
-    /// Spec 0066: the weather holds for a day and turns in the dark.
+    /// Spec 0066: the sky is never still.
     ///
-    /// **Measured against the dark and not against `MIDNIGHT`.** The first
-    /// go read the hour of each turn and held it against the constant the
-    /// turn is computed from, which cannot fail: moving `MIDNIGHT` to dawn
-    /// moved both sides of it and the test passed on a sky that swapped in
-    /// broad daylight. What has to hold is that nobody can see the swap,
-    /// so this asks the thing that decides whether anyone can, which is
-    /// `skylit`.
+    /// **This replaces `the_sky_turns_in_the_dark`**, which asked that the
+    /// weather only ever changed while `skylit` was at its floor. That was
+    /// right while a turn was a dissolve between two baked pictures: a
+    /// dissolve looks like a dissolve and had to be hidden. Spec 0066's one
+    /// field and a cut made it a cover sweep, the same cloud thickening and
+    /// thinning, and Jake asked for it to be seen rather than hidden. So the
+    /// claim is the opposite one now, and the old test would pass on a sky
+    /// that never moved at all.
+    ///
+    /// Two halves: no step is nothing, and a day goes somewhere. The first
+    /// alone would pass on a sky that twitched; the second alone would pass
+    /// on a sky that jumped once and sat.
     #[test]
-    fn the_sky_turns_in_the_dark() {
+    fn the_sky_is_never_still() {
         let day = super::day();
         let step = day / 400.0;
-        // what the sky's multiplier comes to at the darkest hour there is
-        let floor = super::skylit(super::when(0.75)).truncate().max_element();
-        let mut turns = 0;
+        let (mut still, mut longest) = (0, 0);
 
         for n in 1..4_000 {
             let since = step * n as f32;
 
-            if super::weather(since - step).name == super::weather(since).name {
-                continue;
+            if (super::overhead(since).cover - super::overhead(since - step).cover).abs() < 1e-7 {
+                still += 1;
+                longest = longest.max(still);
+            } else {
+                still = 0;
             }
-
-            turns += 1;
-
-            let lit = super::skylit(since).truncate().max_element();
-
-            assert!(
-                lit < floor * 1.1,
-                "the sky turned at hour {:.3}, where its multiplier is {:.4} against \
-                 a floor of {:.4}: the swap is in the light",
-                super::hour(since),
-                lit,
-                floor
-            );
         }
 
-        assert!(turns > 3, "the sky never turned in ten days");
+        // **The longest stretch and not the count**, because the ease is a
+        // smoothstep and is very nearly flat at both ends of a day: the
+        // steps either side of a midnight round to nothing in f32 whatever
+        // the sky is doing, and counting them says only that smoothstep is
+        // smoothstep. What this asks is that the sky never *sits*, so the
+        // number is a share of a day and the stretch to beat is the one
+        // that straddles a midnight.
+        assert!(
+            longest < 400 / 6,
+            "the sky stood still for {} steps together, which is {:.2} of a \
+             day and a weather that holds rather than one that turns",
+            longest,
+            longest as f32 / 400.0
+        );
+
+        // and it goes somewhere: over ten days the cover visits most of the
+        // range the four named skies span, which is the claim that it is
+        // not four looks any more
+        let (mut lowest, mut highest) = (f32::INFINITY, f32::NEG_INFINITY);
+
+        for n in 1..4_000 {
+            let cover = super::overhead(step * n as f32).cover;
+            lowest = lowest.min(cover);
+            highest = highest.max(cover);
+        }
+
+        let span = super::SKIES[super::BY_COVER[super::BY_COVER.len() - 1]].cover
+            - super::SKIES[super::BY_COVER[0]].cover;
+
+        assert!(
+            highest - lowest > span * 0.75,
+            "ten days of sky ran from {:.2} to {:.2}, which is {:.0} per cent \
+             of the range and a weather with a favourite",
+            lowest,
+            highest,
+            (highest - lowest) / span * 100.0
+        );
     }
 
     /// Spec 0099: the sky stands in layers, and in order, wherever you are.
@@ -7704,6 +7874,39 @@ mod tests {
                     through
                 ),
             }
+        }
+    }
+
+    /// Spec 0066: `BY_COVER` is the four skies in order of how much cloud
+    /// they carry, and all four of them.
+    ///
+    /// **Two lists of one thing drift.** `SKIES` is in the order they were
+    /// written and `BY_COVER` is the order they stand in, and a cover is
+    /// given its colour by walking the second. A name dropped from it is a
+    /// weather no cover can ever be, and a name twice over is a bracket that
+    /// never ends.
+    #[test]
+    fn the_skies_are_in_order_by_cover() {
+        let mut seen = super::BY_COVER.to_vec();
+        seen.sort_unstable();
+        seen.dedup();
+
+        assert_eq!(
+            seen.len(),
+            super::SKIES.len(),
+            "BY_COVER names {:?}, which is not each of the four once",
+            super::BY_COVER
+        );
+
+        for pair in super::BY_COVER.windows(2) {
+            assert!(
+                super::SKIES[pair[0]].cover <= super::SKIES[pair[1]].cover,
+                "{} at {} comes before {} at {}",
+                super::SKIES[pair[0]].name,
+                super::SKIES[pair[0]].cover,
+                super::SKIES[pair[1]].name,
+                super::SKIES[pair[1]].cover
+            );
         }
     }
 

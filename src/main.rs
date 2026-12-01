@@ -22202,14 +22202,22 @@ mod tests {
     fn the_cloud_crosses_the_moon() {
         let reaches = reaches();
         let at = garden::at(reaches);
-        let since = garden::under(0.75, "fair").expect("no fair midnight in a fortnight");
+        // **Held and not searched for, since spec 0066's roll became a
+        // cover.** What this asks is that there is cloud in front of the
+        // moon, and `under` now answers with a day the weather comes
+        // *nearest* fair, which is any cover from a third to one and a
+        // fifth. The thin end of that is a clear night with a moon in it
+        // and a test that has quietly stopped asking anything.
+        let since = garden::when(0.75);
         let look = vec3(at.x, at.y + EYE, at.z) + moon::at(since) * 60.0;
 
-        blitzkit::picture::drawn_looks_right(
-            &reference("moon-behind-cloud"),
-            (WIDE, TALL),
-            standing_when(at, look, false, Some(since)),
-        );
+        garden::holding(garden::named("fair").expect("fair is a sky"), || {
+            blitzkit::picture::drawn_looks_right(
+                &reference("moon-behind-cloud"),
+                (WIDE, TALL),
+                standing_when(at, look, false, Some(since)),
+            );
+        });
     }
 
     /// Spec 0066: the garden under each of the four skies.
@@ -22226,16 +22234,22 @@ mod tests {
         let reaches = reaches();
         let at = garden::at(reaches);
 
-        for sky in garden::SKIES.iter() {
-            let since = garden::under(0.25, sky.name)
-                .unwrap_or_else(|| panic!("{} never comes up in a fortnight", sky.name));
+        // **Held rather than waited for, since spec 0066's turn runs all
+        // day.** The cover is always between two named skies now, so a day
+        // that *is* fair is a moment that does not come and searching a
+        // fortnight for one found whichever day came nearest. Saying which
+        // sky is also what these four pictures are: one of each weather,
+        // and not four samples of the weather wandering.
+        for (which, sky) in garden::SKIES.iter().enumerate() {
             let look = vec3(at.x - 30.0, at.y + EYE + 16.0, at.z);
 
-            blitzkit::picture::drawn_looks_right(
-                &reference(&format!("sky-{}", sky.name)),
-                (WIDE, TALL),
-                standing_when(at, look, false, Some(since)),
-            );
+            garden::holding(which, || {
+                blitzkit::picture::drawn_looks_right(
+                    &reference(&format!("sky-{}", sky.name)),
+                    (WIDE, TALL),
+                    standing_when(at, look, false, Some(garden::when(0.25))),
+                );
+            });
         }
     }
 
