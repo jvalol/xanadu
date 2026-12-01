@@ -1011,58 +1011,79 @@ The sky's picture goes on as a disc seen from below, and the radius a
 direction lands at was the angle itself. That stretches. A ring of sky a
 degree wide at `down` from straight up is `sin(down)` of a circle round,
 where a ring of picture at `out` is `out` round, so the two scales only
-agree in the middle. Measured off the dome:
+agree in the middle. Worse, the radius was read off the dome's own
+parameter rather than off the angle, and the dome is twelve tall and eight
+wide, which bends it again. Measured:
 
-| looking | stretch |
-| --- | --- |
-| 80 degrees up | 1.03 |
-| 40 degrees up | 1.60 |
-| level | 2.36 |
-| the limb from 40 m | 2.83 |
-| the limb from 400 m | 4.73 |
+| looking | spent evenly | off the parameter, as it was |
+| --- | --- | --- |
+| 80 degrees up | 1.00 | 1.03 |
+| level | 1.57 | 2.36 |
+| 30 degrees under | 2.42 | 2.83 |
+| the limb from 400 m | 6.13 | 4.73 |
 
-Everything below about forty degrees was drawn two to five times taller than
-it was wide, combed along a line out of the apex. That is the fan. The drift
+Everything low in the sky was drawn two to five times taller than it was
+wide, combed along a line out of the apex. That is the fan. The drift
 slides the picture under the disc, and a fan with something sliding through
-it reads as a turn about an axis, which is what he saw.
+it reads as a turn about an axis.
 
 **It was always like this and the flat world hid it.** `SKIRT` went to one
-this morning so the sky carries on under the horizon, and a round world gives
-you a limb to look past. Before that the sky stopped at your feet and the bad
-half was never drawn.
+this morning so the sky carries on under the horizon, and a round world
+gives you a limb to look past. Before that the sky stopped at your feet and
+the bad half was never drawn.
 
-**No disc can be a sphere.** `SPREADS * tan(down / 2)` is the one radial map
-with no stretch in it, the stereographic projection, and it runs to infinity
-at the nadir. One can only choose where to put the stretch. It is put past
-`TRUE_TO`, a third of a full turn, which is thirty degrees below level: past
-the limb from forty metres up, and a sliver behind the world's own edge from
-four hundred.
+**`SPREADS * tan(down / 2)` has no stretch in it at all**, being the
+stereographic projection. Its price is that the radius grows as
+`sec(down / 2)` squared, so how far down it can be told the truth is set by
+how much radius there is.
 
-`SPREADS` is a quarter, which is where the horizon already sat in the
-picture, so the picture's geography is unmoved and only the spacing inside it
-has changed. `disc_at` takes radians now rather than quarter turns, and
-`dome_mesh` reads a vertex's own direction rather than the ellipsoid's
-parameter: the dome is twelve tall and eight wide with a square at its rim,
-so how far up a vertex sits in the mesh and how far up it is in the sky were
-two different numbers, and only the second is what you see.
+**And the first answer put that too close in.** Told only as far as thirty
+degrees under level, the run from there to the edge was seven to fifteen
+times stretched, which is worse than what it replaced, and it showed the
+moment anybody flew: Jake, from two hundred metres, *the clouds have some
+serious defects*. The band that is badly mapped is exactly the band between
+your horizon and the world's edge, and the higher you fly the more of the
+screen it is.
 
-**What it cost.** The map spends its radius on the angle rather than evenly,
-which halves how much picture a degree overhead gets, so the octave sides are
-doubled to keep a cloud the size it was and `SKY` is doubled again to keep
-the texels under each cell. Measured, twice each, drawing the same frame:
+So `TRUE_TO` is the limb from four hundred metres, 154 degrees down, which
+is as high as anybody goes. Past it is behind the world's own edge. The
+told part spends 0.498 of the half a radius the picture has, so there is no
+room to go further, and `SPREADS` is what that leaves: 0.1149.
+
+**What it costs is the scale.** An eighth of the radius overhead where
+spending it evenly gives a sixth, so the same lattice draws a cloud about
+twice the width it drew before. The octave sides are doubled to take half
+of that back and `SKY` is doubled under them to keep the texels per cell at
+the 2.7 they have always been. Measured, twice each, drawing the same
+frame:
 
 | | before | after |
 | --- | --- | --- |
-| peak resident | 2.916 GB | 3.055 GB |
-| the whole run | 5.2 s | 5.3 s |
+| peak resident | 2.916 GB | 3.07 GB |
+| the whole run | 5.2 s | 5.4 s |
 
-139 MB, which is more than the 67 the texture itself is: the picture is built
-in a `Vec` before it is uploaded and the peak catches both. The time is
-inside the noise, helped by the four corners of the picture never being
-sampled and so no longer being baked.
+150 MB, which is more than the 67 the texture itself is: the picture is
+built in a `Vec` before it is uploaded and the peak catches both.
 
-**Fifteen references moved**, which is every picture with cloud in it.
-`sky-clear` did not, a clear sky having no cloud to comb.
+**Clouds overhead are about twice the size they were**, and that is the one
+thing here somebody might want traded back. The lever is the octave sides.
+
+**And the four corners are baked after all.** They looked like a fifth of
+the picture nobody could sample, `disc_at` never passing a half. They are:
+the weather goes over by sliding the disc across the picture, so within a
+minute the disc is nowhere near the middle and its edge is out in them.
+Left out, that was a black wedge the size of the sky.
+
+**And the sky's own gradient was reading the radius too.** `sky_wash`
+deepens the blue from the horizon to the apex off how far out the picture a
+pixel sits, which was the same question as how far up the sky while the
+radius was spent evenly. It is not now: level is under a quarter of the way
+out, so the whole deepening was crowded into the lowest band and the sky
+above it was one flat blue. It reads `down_at` as well.
+
+**Fifteen references moved**, which is every picture with sky in it,
+`sky-clear` included: a clear sky has no cloud to comb but it has that
+gradient.
 
 ## The flag stopped being a line, 2026-11-30
 
@@ -1119,10 +1140,10 @@ The map exists and these hold now:
 - The sky catches the light before the ground does, which from forty metres
   up is a lit sky over a dark
   field. — `garden::tests::the_sky_catches_the_light_before_the_ground`
-- A round cloud in the picture is a round cloud in the sky, as far down as
-  the picture claims to be honest, and that reaches past the world's edge
-  from the height the fly-through looks down
-  from. — `garden::tests::the_picture_has_no_stretch_in_it_where_it_says_it_has_none`
+- A round cloud in the picture is a round cloud in the sky as far down as
+  it is told, what it is told reaches past the world's own edge from four
+  hundred metres up, and there is no room in the picture to tell it
+  further. — `garden::tests::the_picture_has_no_stretch_in_it_where_it_is_told`
 - Nothing in the module is a second radius, so the one number is cheap to
   change. — `world::tests::the_only_measurement_in_here_is_how_far_it_is_round`
 - Walking does not depend on where the scene stands, which is what lets it

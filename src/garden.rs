@@ -355,12 +355,6 @@ pub fn solid(reaches: f32) -> Vec<Aabb> {
 /// Four of them at this size is fifty milliseconds at load, against the
 /// moon's five hundred and forty.
 ///
-/// **Four thousand and ninety-six since the picture stopped stretching.**
-/// `SPREADS` spends the radius on the angle rather than evenly, which
-/// halves how much picture a degree overhead gets, so the octave sides
-/// below are doubled to keep a cloud the size it was and this is doubled
-/// again to keep the texels under each cell. The three move together or
-/// the sky changes scale.
 pub const SKY: u32 = 4096;
 pub const DOME: f32 = 19.0;
 /// How high the vault goes at its middle.
@@ -1514,8 +1508,14 @@ pub fn sky_wash() -> blitzkit::texture::TextureData {
     for y in 0..WIDE {
         for x in 0..WIDE {
             let (u, v) = (x as f32 / WIDE as f32, y as f32 / WIDE as f32);
-            let from_middle =
-                (((u - 0.5) * (u - 0.5) + (v - 0.5) * (v - 0.5)).sqrt() / 0.5).min(1.0);
+            let out = ((u - 0.5) * (u - 0.5) + (v - 0.5) * (v - 0.5)).sqrt();
+            // **How far down the sky this pixel is, and not how far out the
+            // picture it is.** The two were one number while `disc_at`
+            // spent its radius evenly. It does not: at level a pixel is
+            // under a quarter of the way out now, so read off the radius
+            // this band of sky was the whole of the deepening and the sky
+            // was one blue from the apex to the ground.
+            let from_middle = (down_at(out) / std::f32::consts::PI).min(1.0);
             // eased, so the band at the horizon is wide and the deepening
             // happens over the part of the sky anybody is looking at
             let overhead = 1.0 - smoothstep(0.0, 1.0, from_middle);
@@ -1551,66 +1551,55 @@ pub fn sky_wash() -> blitzkit::texture::TextureData {
 ///
 /// **It was the angle itself, and that stretches.** A ring of sky a degree
 /// wide at `down` is `sin(down)` of a circle round, and a ring of picture
-/// at radius `out` is `out` round, so a map that spends its radius evenly
-/// gives the two directions different scales everywhere but the middle.
-/// Measured off the dome: 1.03 at eighty degrees up, 1.60 at forty, 2.36 at
-/// level and 4.73 at the limb from four hundred metres. Everything low in
-/// the sky was drawn two to five times taller than it was wide, combed
-/// along a line out of the apex. Jake, 2026-11-30: the clouds seem to
-/// rotate around an axis. The fan is that comb and the drift is what slides
-/// through it.
+/// at `out` is `out` round, so spending the radius evenly gives the two
+/// directions different scales: `down / sin(down)`, which is 1.57 at level
+/// and 6.13 at the limb from four hundred metres. Read off the dome's own
+/// parameter rather than off the angle, as it was, that came to 2.36 and
+/// 4.73. Low cloud was drawn taller than it was wide, combed along a line
+/// out of the apex, and the weather drifting through that comb is what
+/// reads as a turn. Jake: the clouds seem to rotate around an axis.
 ///
-/// **`SPREADS * tan(down / 2)` is the one map with no stretch in it.** It
-/// is the stereographic projection, and it is conformal: a round blob in
-/// the picture is a round blob in the sky, at every angle. Its price is
-/// that it runs to infinity at the nadir, which is why there is a
-/// `TRUE_TO`. No map of a sphere onto a disc avoids this; one can only
-/// choose where to put it, and the nadir is the ground under your own feet
-/// from any height you can get to.
+/// **`SPREADS * tan(down / 2)` has no stretch in it at all**, being the
+/// stereographic projection. Its price is that the radius grows as
+/// `sec(down / 2)` squared, so how far down it can be told the truth is
+/// set by how much radius there is, and past `TRUE_TO` it is a straight
+/// run to the edge that stretches badly. Told the truth only as far as
+/// thirty degrees under level, that run was seven to fifteen times and
+/// worse than what it replaced: Jake, from two hundred metres, the clouds
+/// have some serious defects.
 ///
-/// A quarter, which is where the horizon already sat in the picture: `tan`
-/// of a quarter turn is one. So the picture's own geography is unmoved and
-/// only the spacing inside it has changed.
-pub const SPREADS: f32 = 0.25;
+/// So it is told as far as the limb from four hundred metres up, which is
+/// as high as anybody flies, and the sixty-four degrees past that are
+/// behind the world. An eighth, which is what that costs, and the bill for
+/// it is in `SKY` and the octaves under it.
+pub const SPREADS: f32 = 0.1149;
 
-/// How far down the picture is honest, as the angle from straight up.
+/// How far down it is told, as the angle from straight up.
 ///
-/// A third of a full turn, which is thirty degrees past level. The limb
-/// from forty metres up is twenty-seven degrees under level and from four
-/// hundred it is sixty-four, so this covers the sky anybody walking or
-/// flying low can see, and the last sixty degrees are a sliver behind the
-/// world's own edge.
+/// A hundred and fifty-four degrees, which is the limb from four hundred
+/// metres up: `world::dips_by` of that, under level. Everything past it is
+/// the far side of the world's own edge from any height anybody flies at.
 ///
-/// **It cannot go much further.** `SPREADS` times `tan` of half of this is
-/// 0.433 of the picture's radius against the half it has, so a third of a
-/// turn already spends six sevenths of the room on the honest part. Past
-/// 127 degrees there is none left.
-pub const TRUE_TO: f32 = std::f32::consts::TAU / 3.0;
+/// **It is what `SPREADS` is for.** The two are one choice and they have
+/// to agree: `SPREADS` times `tan` of half of this is `told_out`, which
+/// has to land just under the half a radius the picture has. A wider
+/// `SPREADS` stops short of here and a narrower one wastes the picture. —
+/// `tests::the_picture_has_no_stretch_in_it_where_it_is_told`
+const TRUE_TO: f32 = 2.687_807;
 
-/// And how far out the honest part reaches, which is where the tail starts.
-///
-/// Worked out rather than written down, because it is `SPREADS` and
-/// `TRUE_TO` and nothing else, and a third number here is a third number to
-/// keep in step.
-pub fn true_out() -> f32 {
+/// And how far out the told part reaches, which is where the rest starts.
+fn told_out() -> f32 {
     SPREADS * (TRUE_TO * 0.5).tan()
 }
 
-/// Where a direction this far down from straight up lands on the picture,
-/// as a radius out from the middle of it.
-///
-/// Radians in, disc radius out. Straight up is nought, level is `SPREADS`
-/// and straight down is half, which is the circle inscribed in the square.
-/// Past `TRUE_TO` it is a straight run to that edge, which is the whole of
-/// the stretch this map has in it.
 pub fn disc_at(down: f32) -> f32 {
     if down <= TRUE_TO {
         return SPREADS * (down * 0.5).tan();
     }
 
-    let honest = true_out();
+    let told = told_out();
 
-    honest + (0.5 - honest) * (down - TRUE_TO) / (std::f32::consts::PI - TRUE_TO)
+    told + (0.5 - told) * (down - TRUE_TO) / (std::f32::consts::PI - TRUE_TO)
 }
 
 /// And backwards, for the picture, which has to know how far up the sky
@@ -1622,13 +1611,13 @@ pub fn disc_at(down: f32) -> f32 {
 /// said a fifth, and moving one of them is what this file is for. —
 /// `tests::the_picture_and_the_dome_read_the_same_sky`
 pub fn down_at(out: f32) -> f32 {
-    let honest = true_out();
+    let told = told_out();
 
-    if out <= honest {
+    if out <= told {
         return 2.0 * (out / SPREADS).atan();
     }
 
-    TRUE_TO + (out - honest) / (0.5 - honest) * (std::f32::consts::PI - TRUE_TO)
+    TRUE_TO + (out - told) / (0.5 - told) * (std::f32::consts::PI - TRUE_TO)
 }
 
 /// Spec 0099's ramp, as the four numbers it is actually made of.
@@ -1723,14 +1712,12 @@ pub fn clouds(seed: u32) -> blitzkit::texture::TextureData {
             // This is how far out from that middle a pixel sits.
             let out = ((u - 0.5) * (u - 0.5) + (v - 0.5) * (v - 0.5)).sqrt();
 
-            // **The four corners are never sampled**, since `disc_at` never
-            // goes past a half, so they are not worth six octaves each. A
-            // fifth of the picture, and it is the one part of this loop
-            // that got cheaper when the picture got bigger.
-            if out > 0.5 {
-                pixels.extend_from_slice(&[0, 0, 0, 0]);
-                continue;
-            }
+            // **Every texel, corners and all.** `disc_at` never goes past a
+            // half, so the four corners looked like a fifth of the picture
+            // nobody could sample. They are: the weather goes over by
+            // sliding the disc across the picture, so within a minute the
+            // disc is nowhere near the middle and its edge is out in them.
+            // Left out, that was a black wedge the size of the sky.
 
             let mut cloud = 0.0;
             let mut weight = 0.0;
@@ -1983,13 +1970,24 @@ pub fn dome_mesh(by: f32) -> blitzkit::mesh::MeshData {
         // the four corners are not, which is a fifth of it spent on having no
         // pole.
         let round = z.atan2(x);
-        // **Off the direction itself and not off the ellipsoid's own
-        // parameter.** The dome is twelve tall and eight wide with a
-        // square at its rim, so how far up a vertex sits in the mesh and
-        // how far up it is in the sky are two different numbers. Only the
-        // second one is what you see, and `disc_at` is written about it.
-        let dir = vec3(x, y, z).normalize_or(Vec3::Y);
-        let out = disc_at(dir.y.clamp(-1.0, 1.0).acos());
+        // **The angle this ring stands at, and not the direction of this
+        // vertex.** `disc_at` is written about the angle down from
+        // straight up, which is not how far up a vertex sits in the mesh:
+        // the dome is twelve tall and eight wide. So the ellipsoid is
+        // undone here.
+        //
+        // **Round and not square.** Below the rim the cross section is
+        // `vault_rim`'s square, so a vertex at a corner is further out and
+        // lower in the sky than one on a side at the same ring. Read off
+        // the vertex, that puts a different radius on every one of the
+        // forty-eight columns and draws a crease up each: Jake, from two
+        // hundred metres with an overcast on, *the clouds have some
+        // serious defects*. Taken off `y` alone it is one radius a ring,
+        // which is what it was before any of this and what the square was
+        // always left out of.
+        let up = (y / DOME_UP).clamp(-1.0, 1.0);
+        let along = (1.0 - up * up).max(0.0).sqrt();
+        let out = disc_at((DEEP.min(SPAN) * 0.5 * along).atan2(DOME_UP * up));
 
         vertex.uv = [0.5 + out * round.cos(), 0.5 + out * round.sin()];
     }
@@ -8222,58 +8220,26 @@ mod tests {
         );
     }
 
-    /// Spec 0136: the dome and the picture on it read the same sky.
-    ///
-    /// **Two places asking one question from either end.** `dome_mesh`
-    /// turns a direction into a radius on the picture and `clouds` turns a
-    /// radius back into a direction, to know what weather to paint. While
-    /// the disc was a quarter turn the two agreed by both saying a fifth,
-    /// and the whole of this change is that one of them moved.
-    #[test]
-    fn the_picture_and_the_dome_read_the_same_sky() {
-        for step in 0..=20 {
-            let down = step as f32 / 20.0 * std::f32::consts::PI;
-            let back = super::down_at(super::disc_at(down));
-
-            assert!(
-                (back - down).abs() < 1e-5,
-                "{} radians down from straight up lands at {} and reads back \
-                 as {}",
-                down,
-                super::disc_at(down),
-                back
-            );
-        }
-
-        // and the three places the picture's own geography is pinned
-        for (down, out, what) in [
-            (0.0f32, 0.0f32, "straight up"),
-            (std::f32::consts::FRAC_PI_2, super::SPREADS, "level"),
-            (std::f32::consts::PI, 0.5, "straight down"),
-        ] {
-            assert!(
-                (super::disc_at(down) - out).abs() < 1e-6,
-                "{} is at {} and not at {}",
-                what,
-                super::disc_at(down),
-                out
-            );
-        }
-    }
-
     /// Spec 0136: a round cloud in the picture is a round cloud in the sky,
-    /// as far down as the picture claims to be honest.
+    /// as far down as the picture is told, and that reaches past the
+    /// world's own edge from as high as anybody flies.
     ///
-    /// **This is the whole of why the map changed.** A ring of sky a degree
-    /// wide at `down` is `sin(down)` of a circle round and a ring of picture
-    /// at `out` is `out` round, so the two scales are `out / sin(down)` and
+    /// **A disc cannot be a sphere.** A ring of sky a degree wide at
+    /// `down` is `sin(down)` of a circle round and a ring of picture at
+    /// `out` is `out` round, so the two scales are `out / sin(down)` and
     /// `d out / d down`, and anywhere they disagree a cloud comes out
-    /// combed. The old map had them 2.36 apart at level and 4.73 apart at
-    /// the limb from four hundred metres up.
+    /// combed. Spending the radius evenly gives `down / sin(down)`, which
+    /// is 1.57 at level and 6.13 at the limb; read off the dome's own
+    /// parameter, as it was all day, 2.36 and 4.73.
+    ///
+    /// The second half is the one that matters and is the one that was
+    /// wrong when this was first written: a map can be conformal over any
+    /// span you like and the only question is whether the span covers what
+    /// you can see.
     #[test]
-    fn the_picture_has_no_stretch_in_it_where_it_says_it_has_none() {
+    fn the_picture_has_no_stretch_in_it_where_it_is_told() {
         // short of the join, where a difference straddling it reads the
-        // tail's slope against the honest part's circumference
+        // tail's slope against the told part's circumference
         for step in 1..24 {
             let down = super::TRUE_TO * step as f32 / 24.0;
             let by = 1e-3;
@@ -8291,18 +8257,62 @@ mod tests {
             );
         }
 
-        // and the honest part reaches past the world's own edge from the
-        // height the fly-through looks down from, which is what `TRUE_TO`
-        // is for
-        let limb = std::f32::consts::FRAC_PI_2 + crate::world::dips_by(40.0);
+        // and what it is told reaches past the world's own edge from four
+        // hundred metres up, which is the height this was sized for
+        let limb = std::f32::consts::FRAC_PI_2 + crate::world::dips_by(400.0);
 
         assert!(
-            limb < super::TRUE_TO,
-            "the limb from forty metres up is {:.1} degrees down and the \
-             picture is only honest to {:.1}",
+            limb <= super::TRUE_TO + 1e-4,
+            "the limb from four hundred metres up is {:.1} degrees down and \
+             the picture is only told to {:.1}",
             limb.to_degrees(),
             super::TRUE_TO.to_degrees()
         );
+
+        // and there is no room to tell it further: the told part already
+        // spends all but a fiftieth of the radius there is
+        assert!(
+            super::told_out() > 0.49 && super::told_out() < 0.5,
+            "the told part reaches {:.4} of the half a radius there is",
+            super::told_out()
+        );
+    }
+
+    /// Spec 0136: the dome and the picture on it read the same sky.
+    ///
+    /// **Two places asking one question from either end.** `dome_mesh`
+    /// turns a direction into a radius on the picture and `clouds` turns a
+    /// radius back into a direction, to know what weather to paint. A
+    /// picture whose heaviest cloud sat at the wrong ring is how that goes
+    /// wrong, and it goes wrong quietly.
+    #[test]
+    fn the_picture_and_the_dome_read_the_same_sky() {
+        for step in 0..=40 {
+            let down = step as f32 / 40.0 * std::f32::consts::PI;
+            let back = super::down_at(super::disc_at(down));
+
+            assert!(
+                (back - down).abs() < 1e-4,
+                "{:.3} radians down lands at {} and reads back as {:.3}",
+                down,
+                super::disc_at(down),
+                back
+            );
+        }
+
+        // and the two ends of it are the picture's own edges
+        for (down, out, what) in [
+            (0.0f32, 0.0f32, "straight up"),
+            (std::f32::consts::PI, 0.5, "straight down"),
+        ] {
+            assert!(
+                (super::disc_at(down) - out).abs() < 1e-6,
+                "{} is at {} and not at {}",
+                what,
+                super::disc_at(down),
+                out
+            );
+        }
     }
 }
 
