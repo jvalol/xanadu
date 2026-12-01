@@ -134,8 +134,35 @@ daylight it is a second terminator across the face, which is what Jake saw:
 
 Pushing it as a glowing surface does not fix it. `glow` adds to the room's
 terms rather than replacing them, so what the engine offers is a surface
-that owes the room less, not one that owes it nothing. What this wants is
-the latter, and that is an engine change.
+that owes the room less, not one that owes it nothing.
+
+**And relighting it properly is blocked on which sun.** Jake, asked, chose
+that over changing what `glow` means. The pictures are the easy half: the
+albedo is `ground`'s own colour with the bend on it, and the shape is a
+normal map off the same height field `tilt` already reads, with the cosine
+of the latitude in it because a column step is a whole parallel at the
+equator and nothing at the pole. Both were written and both work. The patch
+is kept at `moon-relight.patch`.
+
+What stops it is that the engine's one directional light is the arcade's
+sun and not the sky's. `garden::sunlit` returns `up.powf(0.7) *
+SUN_STRENGTH`, where `up` is the sun's height over *your* horizon, so
+standing in the garden at night it is exactly nought. A moon lit by that
+light is a moon with no light on it at night, which is what the first build
+drew: a dull disc a shade brighter than the sky. Nothing an instance
+carries can put a terminator back, because a terminator comes from a light
+and that light is off.
+
+Three ways out, none of them small:
+
+- The scene's sun stays on and night comes from the world's own curve, which
+  is the truthful model on a ball and the reason `sunlit` dims at all: a
+  plane has no geometry to make night with. It fixes the moon for nothing
+  and it changes how the whole building is lit.
+- The engine carries a second directional light for the things in the sky,
+  which is the narrow version of the same thing.
+- Leave the face baked and the moon lit twice from a ring in daylight, which
+  is where this stands.
 
 ## Out of scope
 
