@@ -148,7 +148,7 @@ out in the field: *i'm pressing m but the minimap doesn't show up.* M is what
 a hand reaches for when it wants a map, and adjacency is not an argument
 against a mnemonic, so the two swapped. Spec 0132 carries the same note.
 
-## 2026-11-30: the other end of it, `scripts/stand`
+## 2026-11-30: the other end of it, `./stand`
 
 The seven numbers have been written in `--pose`'s own order and units since
 this spec was written, so that they could be pasted straight back. Nothing
@@ -157,8 +157,14 @@ pasted them. Getting into a frame somebody had been in meant typing
 screenshot, every time. Jake, looking at one: make a command to start from
 this (or any other specific) position.
 
-`xanadu/scripts/stand` takes the line, or the seven numbers loose, and runs
-the game in that frame.
+`./stand`, at the project root, takes the line or the seven numbers loose
+and runs the game in that frame.
+
+**At the root and not in this repo's own scripts, which is where it began.**
+Jake, the first morning it existed, from the root: `scripts/stand: no such
+file or directory`. He typed what he expected. The root is where every other
+command of his is run from, `./push` and `./play` and `./check-all`, and one
+that only works from one directory is one nobody runs.
 
 **It takes the whole log line.** N ends its line with what you were looking
 at, which is not a number, and cutting that off is the first thing anybody
