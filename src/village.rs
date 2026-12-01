@@ -2056,7 +2056,7 @@ pub const FOOTING_OUT: f32 = 0.0;
 /// All of it in the flat frame the village is built in. `rides` and
 /// `carries` put it on the world, like everything else here.
 pub fn footings(reaches: f32) -> Vec<Aabb> {
-    if !crate::world::ROUND {
+    if !crate::world::round() {
         return Vec::new();
     }
 

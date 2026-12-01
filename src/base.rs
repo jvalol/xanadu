@@ -151,7 +151,7 @@ pub const SHELF: f32 = crate::room::THICK;
 /// the two meet, the garden's floor is the one you walk on and nothing
 /// shares a plane with anything.
 pub fn shelf(room: &crate::room::Room) -> Option<Aabb> {
-    if !crate::world::ROUND {
+    if !crate::world::round() {
         return None;
     }
 
@@ -188,7 +188,7 @@ fn pieces(room: &crate::room::Room) -> Vec<(Aabb, Vec3)> {
     // plane of it, which is the one thing this building has learned not to
     // build. `tests::the_clip_walks_the_whole_route` said so of what it
     // stops, and `tests::the_baths_are_drawn` of what it draws.
-    if !crate::world::ROUND {
+    if !crate::world::round() {
         return Vec::new();
     }
 
@@ -216,7 +216,7 @@ fn pieces(room: &crate::room::Room) -> Vec<(Aabb, Vec3)> {
 /// village's own middle for the village. `stops` is a line the west face
 /// may not pass, or nothing.
 pub fn courses(pad: Aabb, anchor: Vec3, stops: Option<f32>) -> Vec<(Aabb, Vec3)> {
-    if !crate::world::ROUND {
+    if !crate::world::round() {
         return Vec::new();
     }
 
@@ -484,7 +484,7 @@ mod tests {
         let room = building();
         let pieces = pieces(&room);
 
-        if !crate::world::ROUND {
+        if !crate::world::round() {
             assert!(
                 pieces.is_empty(),
                 "a flat world built rock it has no gap for"
@@ -533,7 +533,7 @@ mod tests {
         let room = building();
         let drawn = mesh(&room);
 
-        if !crate::world::ROUND {
+        if !crate::world::round() {
             assert!(drawn.vertices.is_empty(), "a flat world drew a rock");
 
             return;
@@ -568,7 +568,7 @@ mod tests {
         let room = building();
         let pieces = pieces(&room);
 
-        if !crate::world::ROUND {
+        if !crate::world::round() {
             return;
         }
 

@@ -58,11 +58,37 @@ pub const AROUND: f32 = 2000.0;
 /// So while this is false `placed` is the identity and `stands_at` is no
 /// turn at all, and a site that has been moved onto the map behaves
 /// exactly as it did. Each conversion is a no-op that can be committed
-/// green, the flip is this line, and what it costs in the meantime is one
-/// comparison per placement.
+/// green, and what it costs in the meantime is one comparison per
+/// placement.
 ///
-/// It comes out, with this constant, on the day the last site is moved.
-pub const ROUND: bool = false;
+/// **Round unless something says otherwise, since 2026-11-30.** It was a
+/// constant edited by hand, which is a source change to run the suite the
+/// other way and a source change to walk the world being built, and the
+/// day the edit is forgotten every tool in the repository quietly builds
+/// the wrong one. Jake, running `scripts/stand` out of a clean checkout:
+/// it opens into the flat version of the ground not the globe.
+///
+/// So the ball is what you get, `--flat` is how you ask for the other, and
+/// the suite is flat by default because seventeen of its pictures were
+/// drawn on that world and have not been retaken. `ROUND=1` runs the other
+/// suite, which is the one thing here that was a `sed` and is now not.
+///
+/// **Read once and kept**, so the branch in the middle of every placement
+/// is a relaxed load of a settled bool rather than anything that asks the
+/// command line. Measured on a 420 frame film, it costs nothing that shows.
+///
+/// It comes out, with this function, on the day the last site is moved.
+pub fn round() -> bool {
+    static IT_IS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+    *IT_IS.get_or_init(|| {
+        if cfg!(test) {
+            return std::env::var_os("ROUND").is_some();
+        }
+
+        !blitzkit::asked_for("--flat")
+    })
+}
 
 /// And the radius, which is the only thing anything else here asks for.
 pub fn radius() -> f32 {
@@ -81,7 +107,7 @@ pub fn middle() -> Vec3 {
 /// the building already believes, and it bends away from that at one radian
 /// per radius walked.
 pub fn up_at(at: Vec3) -> Vec3 {
-    if !ROUND {
+    if !round() {
         return Vec3::Y;
     }
 
@@ -90,7 +116,7 @@ pub fn up_at(at: Vec3) -> Vec3 {
 
 /// The same with the flag not asked, which is what the tests below read.
 ///
-/// **Because a flag turns a test into nothing.** With `ROUND` false the
+/// **Because a flag turns a test into nothing.** With `round()` false the
 /// dispatching versions are the identity, so every property this module
 /// claims would pass against a function that does nothing at all. These
 /// are the maths; the ones above decide whether the building uses it yet.
@@ -117,7 +143,7 @@ pub fn over_the_ground(at: Vec3) -> f32 {
 /// points that are both away from the middle, and what it keeps is distance
 /// from the middle, which is what the building's own coordinates mean.
 pub fn placed(flat: Vec3) -> Vec3 {
-    if !ROUND {
+    if !round() {
         return flat;
     }
 
@@ -143,7 +169,7 @@ pub fn placed_on_the_ball(flat: Vec3) -> Vec3 {
 /// And back again, so a position on the sphere can be read in the terms the
 /// rooms are written in.
 pub fn flattened(at: Vec3) -> Vec3 {
-    if !ROUND {
+    if !round() {
         return at;
     }
 
@@ -215,7 +241,7 @@ pub fn dips_by(eye: f32) -> f32 {
 /// shell that moves with you, per spec 0099, so where they are is an angle
 /// and the distance is somebody else's question.
 pub fn over_the_horizon(eye: Vec3, dir: Vec3) -> f32 {
-    if !ROUND {
+    if !round() {
         return dir.y;
     }
 
@@ -283,7 +309,7 @@ pub fn stood(flat: Vec3, spin: f32) -> (Vec3, glam::Quat) {
 pub fn laid(box_: &blitzkit::collision::Aabb) -> blitzkit::collision::Obb {
     let at = placed(box_.center());
     let half = box_.size() * 0.5;
-    let spread = if ROUND {
+    let spread = if round() {
         (radius() + box_.center().y) / radius()
     } else {
         1.0
@@ -395,7 +421,7 @@ pub fn ground_mesh(tile: f32, below: f32) -> blitzkit::mesh::MeshData {
 /// The turn that takes the building's own up to the up at a point, which is
 /// what a levelled thing standing there wears.
 pub fn stands_at(at: Vec3) -> glam::Quat {
-    if !ROUND {
+    if !round() {
         return glam::Quat::IDENTITY;
     }
 
@@ -430,7 +456,7 @@ pub fn stands_on_the_ball(at: Vec3) -> glam::Quat {
 /// nothing, and a walk is not exact under a move: spec 0136 measured the
 /// same walk ending a centimetre and a half along from where it ends at
 /// the origin, which is a step climbed in a different frame and not float
-/// error. While `ROUND` is false, every walk in this building is therefore
+/// error. While `round()` is false, every walk in this building is therefore
 /// the arithmetic it has always had.
 ///
 /// It asks for no radius where `walk` does. Everything in this building
@@ -444,7 +470,7 @@ pub fn walked(
     solid: &[blitzkit::collision::Obb],
     may_climb: bool,
 ) -> (Vec3, f32) {
-    if !ROUND {
+    if !round() {
         return crate::walk::walk_turned(at, wish, falling, crate::RADIUS, dt, solid, may_climb);
     }
 
@@ -887,7 +913,7 @@ mod tests {
     /// **The claim the flag makes, held rather than assumed.** Every
     /// outdoor thing in this building is being moved onto `placed` one
     /// module at a time, and the only reason that can be done green is
-    /// that `placed` gives back what it is handed until `ROUND` says
+    /// that `placed` gives back what it is handed until `round()` says
     /// otherwise. If that stops being true, every converted site moves at
     /// once and nothing says which change did it.
     #[test]
@@ -898,7 +924,7 @@ mod tests {
             vec3(-136.85, 26.0, 15.15),
             vec3(420.0, -2.0, 300.0),
         ] {
-            if ROUND {
+            if round() {
                 // once it is round this says the opposite, and the far
                 // points are the ones that have to have moved
                 assert!(
@@ -1121,7 +1147,7 @@ mod tests {
             from
         );
 
-        if ROUND {
+        if round() {
             assert_eq!(
                 walked(from, wish, 0.0, step, &[ground], true),
                 frame,

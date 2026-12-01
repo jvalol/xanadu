@@ -4341,7 +4341,7 @@ impl Arcade {
         if let (Some(sward), Some(turf)) = (self.sward, self.turf) {
             let lies = field::ground(self.at);
 
-            let stands = if world::ROUND {
+            let stands = if world::round() {
                 // the mesh is the ball at its own size, so there is
                 // nothing to scale: see `world::ground_mesh`
                 Transform::at(world::middle())
@@ -6315,7 +6315,7 @@ impl Arcade {
         // question about the building's own plan reads, which is why
         // `behind::solid` is untouched, and what stops you in there is the
         // laid reading of the same list.
-        if world::ROUND {
+        if world::round() {
             out = self.room.without_the_far_room();
             out.extend(base::solid(&self.room));
             turned.extend(behind::solid_turned(self.room.reaches, self.at));
@@ -9628,7 +9628,7 @@ impl Arcade {
         // Spec 0047 did this for a room that could turn you over and spec
         // 0063 parked that room; this is the same move for the one frame
         // nobody can park, which is the one the ground is in. While
-        // `world::ROUND` is false it is skipped rather than being a no-op,
+        // `world::round()` is false it is skipped rather than being a no-op,
         // and `world::walked` says why.
         let went = world::walked(
             self.at,
@@ -10984,8 +10984,8 @@ impl Game for Arcade {
         self.hill = Some(renderer.add_mesh(&field::hill_mesh()));
         // the ground: a ball of the world's own radius once the world is
         // round, and until then the quad that follows you. Spec 0136, and
-        // `world::ROUND` for why there are two of these at once.
-        self.sward = Some(renderer.add_mesh(&if world::ROUND {
+        // `world::round()` for why there are two of these at once.
+        self.sward = Some(renderer.add_mesh(&if world::round() {
             world::ground_mesh(field::TILE, field::DROP)
         } else {
             room::tiled_plane(glam::Vec2::splat(field::GROUND_REACH * 2.0 / field::TILE))

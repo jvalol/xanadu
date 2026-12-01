@@ -551,7 +551,7 @@ pub const LEAN: f32 = 0.22;
 /// not a fault, it is what height buys, and `world::over_the_horizon` is
 /// where that half lives.
 pub fn sun_up_at(since: f32, eye: Vec3) -> f32 {
-    if !crate::world::ROUND {
+    if !crate::world::round() {
         return sun_up(since);
     }
 
@@ -569,7 +569,7 @@ pub fn sun_up_at(since: f32, eye: Vec3) -> f32 {
 /// two readings together are what draws it: a sky that has caught the light
 /// over a field that has not.
 pub fn sun_up_seen(since: f32, eye: Vec3) -> f32 {
-    if !crate::world::ROUND {
+    if !crate::world::round() {
         return sun_up(since);
     }
 

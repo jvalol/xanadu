@@ -91,6 +91,12 @@ pub const OPTIONS: Options = Options {
             says: "stand in spec 0133's place rather than the arcade: a coordinate like the three --pose takes, and the one world a pose alone cannot reach",
         },
         Asked {
+            name: "--flat",
+            also: "",
+            takes: "",
+            says: "[COPY - Jake] the old flat ground under everything, instead of the round world being built on it",
+        },
+        Asked {
             name: "--fullscreen",
             also: "",
             takes: "",

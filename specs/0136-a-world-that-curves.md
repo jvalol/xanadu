@@ -1064,6 +1064,30 @@ sampled and so no longer being baked.
 **Fifteen references moved**, which is every picture with cloud in it.
 `sky-clear` did not, a clear sky having no cloud to comb.
 
+## The flag stopped being a line, 2026-11-30
+
+`world::ROUND` was a `bool` edited by hand. Running the suite the other way
+was a source change, walking the world being built was a source change, and
+the day one of those is forgotten every tool in the repository quietly
+builds the other world. Which is what happened: Jake, the first time
+`scripts/stand` ran out of a clean checkout, got the flat ground under a
+pose he had taken on the ball.
+
+**`world::round()`, and the ball unless something says otherwise.** The game
+takes `--flat`, which is the whole of the choice. The suite is flat by
+default, because seventeen of its pictures were drawn on that world and have
+not been retaken, and `ROUND=1 cargo test` runs the other one. That is the
+`sed` gone.
+
+**It is read once and kept**, in a `OnceLock`, so what sits in the middle of
+every placement is a relaxed load of a settled bool. Whether that is free is
+a question to time rather than argue: a 300 frame film of the village on the
+ball, three runs each interleaved, came to 11.11 s against 11.14 s for a
+`round()` that returns a constant. The difference is inside the noise and
+points the wrong way.
+
+Both go away together on the day the last site is moved.
+
 ## Acceptance criteria
 
 **The module is `world` and not `globe`.** `globe` is the desk globe in the

@@ -278,7 +278,7 @@ fn patch_at(at: Vec3) -> blitzkit::collision::Obb {
 /// and at six metres out it is six, which is a slot no body fits through
 /// under four metres of wall.
 fn walling(box_: &Aabb, flat: Vec3) -> Option<blitzkit::collision::Obb> {
-    let (near, far) = if crate::world::ROUND {
+    let (near, far) = if crate::world::round() {
         (
             box_.min.z.max(flat.z - PATCH * 0.5),
             box_.max.z.min(flat.z + PATCH * 0.5),
@@ -452,7 +452,7 @@ pub fn horizon(at: Vec3) -> Vec<Far> {
     // So the curve is the horizon, which is what a small planet looks
     // like. What a world this size might want in the distance instead is
     // its own question and Jake's.
-    if crate::world::ROUND {
+    if crate::world::round() {
         return Vec::new();
     }
 
@@ -705,7 +705,7 @@ pub fn stands(stood: &Stood, part: Vec3) -> Vec3 {
 /// to match it, so a tree out past the horizon stands on the ground rather
 /// than through it.
 ///
-/// While `world::ROUND` is false it gives back the flat spot and the spin,
+/// While `world::round()` is false it gives back the flat spot and the spin,
 /// which is what it always gave.
 pub fn rooted(stood: &Stood) -> (Vec3, glam::Quat) {
     crate::world::stood(stood.at, stood.turn)
@@ -1000,7 +1000,7 @@ pub fn solid(reaches: f32, at: Vec3) -> Vec<Aabb> {
 /// whether something is roughly there, which is what `solid` above gives
 /// by taking the bounds.
 ///
-/// While `world::ROUND` is false every turn in here is the identity and
+/// While `world::round()` is false every turn in here is the identity and
 /// the bounds of such a box are the box, so `solid` is exactly the list it
 /// has always been.
 /// How tall a trunk stops you and how wide it is.
@@ -1042,7 +1042,7 @@ pub fn solid_turned(reaches: f32, at: Vec3) -> Vec<blitzkit::collision::Obb> {
     // and the ground. Flat, that is one slab reaching as far as you can
     // see, which is what an endless plane wants. Round, it is the patch
     // you are standing on, carried with you: see `PATCH`.
-    out.push(if crate::world::ROUND {
+    out.push(if crate::world::round() {
         patch_at(at)
     } else {
         blitzkit::collision::Obb::from_aabb(&ground(at))
@@ -1389,7 +1389,7 @@ mod tests {
     ///
     /// **Asked of the ground and not of the old slab.** The first go held
     /// only the flat half, that the patch sits exactly where the slab did,
-    /// and refused to run at all once `ROUND` turned true. What holds in
+    /// and refused to run at all once the world turned round. What holds in
     /// both worlds is the thing the patch is for: wherever you are, the
     /// ground under your feet is [`DROP`] below the surface and lies the
     /// way the surface lies there. Flat, that is still the old slab, and
@@ -1438,7 +1438,7 @@ mod tests {
                 up
             );
 
-            if crate::world::ROUND {
+            if crate::world::round() {
                 continue;
             }
 
