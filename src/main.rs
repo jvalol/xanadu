@@ -37,6 +37,7 @@ mod mirrors;
 mod moon;
 mod neon;
 mod noise;
+mod orbit;
 mod orrery;
 mod parked;
 mod people;
@@ -444,7 +445,63 @@ fn a_diagnostic() -> bool {
 /// above still appears, on `behind::inside`, and is the price this
 /// paragraph is about.
 fn flying() -> bool {
-    blitzkit::asked_for("--fly")
+    blitzkit::asked_for("--fly") || riding().is_some()
+}
+
+/// How far out this run rides, if it is riding. `--orbit`, or `--orbit 1200`
+/// for a ring of your own. Spec 0138.
+///
+/// **A tool for looking, like `--fly`.** Jake asked for a way to orbit as if
+/// a satellite, and the ring it rides is the moon's own `orbit::rides`
+/// rather than a second account of what an orbit is.
+///
+/// **Flying as well**, since the ground does not hold you up out there and
+/// the pitch is the only way to look down at the planet.
+fn riding() -> Option<f32> {
+    if !blitzkit::asked_for("--orbit") {
+        return None;
+    }
+
+    Some(
+        blitzkit::one_argument("--orbit")
+            .and_then(|said| said.trim().parse().ok())
+            .filter(|high: &f32| *high > world::radius())
+            .unwrap_or(RIDES_AT),
+    )
+}
+
+/// How far out a ride goes when nothing says. Spec 0138.
+///
+/// **Where the moon is**, which is the one place in this world that is
+/// already known to be worth standing: clear of the air, inside the far
+/// plane, and near enough that the planet fills a good part of the view
+/// rather than being a marble.
+const RIDES_AT: f32 = moon::ORBIT;
+
+/// How long a ride takes to get round, in the garden's own days.
+///
+/// **Four laps a day and not one.** The moon's rate is a day a lap because
+/// a moon should take a night to cross the sky. A tool for looking wants
+/// the lap to be a thing you watch happen, and at `garden::DAY` that is
+/// five seconds; anybody who wants the moon's own pace can say `--day`.
+const RIDE_LAPS: f32 = 0.25;
+
+/// How far down a ride looks when nothing says otherwise.
+///
+/// Fifty-five degrees under your own horizontal. The world's middle is
+/// ninety under it out there, and the planet is 24.7 degrees of radius
+/// from `moon::ORBIT`, so this puts its far limb a little over the middle
+/// of the frame and leaves the top half for the space it stands in.
+const RIDES_TILTED: f32 = -55.0;
+
+/// The ring a ride goes round.
+fn ridden(high: f32) -> orbit::Orbit {
+    orbit::Orbit {
+        high,
+        lean: moon::LEAN,
+        laps: RIDE_LAPS,
+        from: 0.0,
+    }
 }
 
 /// How long a day lasts this run, in seconds. `--day 120`.
@@ -1562,6 +1619,12 @@ struct Arcade {
     /// twice and wants no rebuild at all.
     knobs: Vec<i32>,
     shown_knobs: Vec<i32>,
+    /// How far out this run rides, if it rides. Spec 0138.
+    ///
+    /// **Read once, like `flying`.** Nothing else asks the command line,
+    /// and a replay has to be able to put a ride in without one.
+    riding: Option<f32>,
+
     /// Whether this run is flying rather than walking, per spec 0041.
     ///
     /// **State and not a flag read where it is wanted.** `--fly` says what
@@ -2118,6 +2181,11 @@ impl Arcade {
                     (true, _) => tesseract::posed().2,
                     (_, true) => POSED_PITCH,
                     _ if staged_in_the_village() => village::posed(reaches).2,
+                    // **And a ride looks down at the planet**, spec 0138,
+                    // which is the whole of why anybody asked for one.
+                    // Not straight down: the limb and the space over it
+                    // are what say you are in orbit rather than flying.
+                    _ if riding().is_some() => RIDES_TILTED.to_radians(),
                     _ => 0.0,
                 },
             },
@@ -2128,6 +2196,7 @@ impl Arcade {
             knobs: (0..display::count()).map(display::knob_rests).collect(),
             shown_knobs: (0..display::count()).map(display::knob_rests).collect(),
             flying: flying(),
+            riding: riding(),
             showing_solid: false,
             showing_cost: showing_cost(),
             showing_keys: false,
@@ -2961,11 +3030,17 @@ impl Arcade {
                 (self.pitch + eased(self.tilting) * TILTS * dt).clamp(-PITCH_LIMIT, PITCH_LIMIT);
         }
 
-        let riding = false;
-        let (at, falling) = if flight {
-            (flown(self.at, wish, pace, dt), 0.0)
-        } else {
-            self.gone(wish, pace, dt)
+        // **A ride puts you where the ring does**, per spec 0138, and the
+        // keys do not move you: the whole of what it is for is that the
+        // path is the ring's and not yours. The mouse and the arrows still
+        // look wherever you like, which is the half a rider wants.
+        let riding = self
+            .riding
+            .map(|high| orbit::rides(&ridden(high), self.since));
+        let (at, falling) = match (riding, flight) {
+            (Some(on), _) => (on, 0.0),
+            (None, true) => (flown(self.at, wish, pace, dt), 0.0),
+            (None, false) => self.gone(wish, pace, dt),
         };
 
         // **And spec 0133's glass, which moves you instead.** `gone` says
@@ -3002,7 +3077,7 @@ impl Arcade {
         }
         // the ride is not walking, so it takes no steps. Spec 0004 reads this
         // for the footfalls and `went` is all it reads.
-        let went = if riding || flight {
+        let went = if riding.is_some() || flight {
             0.0
         } else {
             (at - self.at).length() / dt.max(1e-4)
@@ -8760,20 +8835,34 @@ impl Arcade {
             let showing = moon::showing(self.sky_clock(), eye);
 
             if showing > 0.01 && self.in_the_open() {
-                let out = moon::at(self.sky_clock());
-                let off = moon::off(eye);
-                let hung = eye + out * off;
+                let out = moon::seen_from(self.sky_clock(), eye);
+                // **Where it is, on a world that has a middle.** Spec
+                // 0138: the ring puts it at a place, so the planet
+                // occults it, the hills stand in front of it and walking
+                // moves it against them. Off the flat world there is no
+                // middle for a ring to go round, so it hangs off the eye
+                // as it always did.
+                let (hung, across) = if world::round() {
+                    (moon::stands_at(self.sky_clock()), moon::ball() * 2.0)
+                } else {
+                    let off = moon::off(eye);
+
+                    (eye + out * off, moon::wide(off))
+                };
 
                 scene.push_textured(
                     ball,
                     face,
-                    // **And turned to look back down the way it hangs.**
+                    // **And turned to look back down the way it lies.**
                     // The light on its face is baked for a face that
-                    // points at you, per `moon::face`, and the real one
-                    // keeps the same side to us anyway.
+                    // points at you, per `moon::face`. Standing on the
+                    // planet that is the same side the planet sees, which
+                    // is the one the real moon keeps; flying off it they
+                    // come apart, and spec 0138 says why that is Jake's
+                    // call rather than a thing to fix here.
                     &Transform::at(hung)
                         .with_rotation(moon::turned(-out))
-                        .with_scale(Vec3::splat(moon::wide(off))),
+                        .with_scale(Vec3::splat(across)),
                     moon::lit(self.sky_clock(), eye),
                     aim::VOID,
                 );
@@ -10384,7 +10473,19 @@ impl Arcade {
     /// written out at its half dozen call sites, because what it is is a
     /// fact about the building and not about any of them.
     fn turned(&self) -> glam::Quat {
-        glam::Quat::IDENTITY
+        // **And a ride is the second reason, per spec 0138.** Out on a
+        // ring your own up is away from the world's middle, so the planet
+        // stays under your feet as you go round it and the pitch still
+        // means what it means. Riding rather than round, since this is a
+        // tool for looking and not a way of walking: a walker's frame is
+        // spec 0136's and that one is already in `placed`.
+        if self.riding.is_none() {
+            return glam::Quat::IDENTITY;
+        }
+
+        let up = (self.at - world::middle()).normalize_or(Vec3::Y);
+
+        glam::Quat::from_rotation_arc(Vec3::Y, up)
     }
 
     /// Which way is over your head.
@@ -12781,7 +12882,12 @@ impl Game for Arcade {
             // test of where your feet are answering a question about what
             // you can see. The sky had it, the field's own drawing had it,
             // the room behind the wall had it.
-            field::sees(self.at)
+            // **Or as far as the moon, whichever is further.** Spec
+            // 0138: a body in orbit round a world 318 metres through is
+            // further off than `field::sees`'s 420 from anybody standing
+            // on it. Growing `sees` instead would walk the horizon forms
+            // away with it, they standing at a share of the same number.
+            field::sees(self.at).max(moon::needs(self.looking_from()))
         } else {
             Camera::new().far
         };

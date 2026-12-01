@@ -139,6 +139,12 @@ pub const OPTIONS: Options = Options {
             says: "fly rather than walk",
         },
         Asked {
+            name: "--orbit",
+            also: "",
+            takes: "<metres out, or nothing>",
+            says: "ride a ring round the world, as a satellite does",
+        },
+        Asked {
             name: "--open-case",
             also: "",
             takes: "",

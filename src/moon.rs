@@ -82,9 +82,89 @@ pub const FACE: Vec3 = Vec3::X;
 ///
 /// Jake: throw a moon in there too.
 pub fn at(since: f32) -> Vec3 {
-    let turn = crate::garden::hour(since) * TAU + PI;
+    crate::orbit::way(&ring(), since)
+}
 
-    vec3(turn.cos(), turn.sin(), -0.34).normalize()
+/// How far the ring leans off the plane through the poles, and where on it
+/// the moon starts.
+///
+/// **Both read off the path it already had**, so that giving the moon a
+/// place to be moved nothing about where it is in the sky. It was
+/// `vec3(cos, sin, -0.34)` turned by `hour * TAU + PI`, which is this.
+pub const LEAN: f32 = -0.34;
+pub const FROM: f32 = 0.5;
+
+/// How far out it goes, from [`crate::world::middle`].
+///
+/// **Clear of the air with room to spare.** Spec 0137's atmosphere tops out
+/// at `garden::air_up` over the ground, which is 168 on a world 318 through,
+/// and a moon skimming that is drawn through every shell of it. This puts
+/// its near limb 365 over the ground, which is more than twice the air's own
+/// height, and leaves it near enough that one lap is something you watch
+/// happen rather than something you infer.
+///
+/// **It is not a free number**, the ball growing with it: the radius is
+/// worked out from [`ACROSS`] at the zenith, so pushing the ring out pushes
+/// the limb out by only the five sixths of it that the growing ball does not
+/// eat. `tests::the_moon_orbits_outside_the_air` holds the clearance.
+///
+/// What it costs is the far plane, which has to reach it: see [`needs`].
+pub const ORBIT: f32 = 760.0;
+
+/// The ring it rides. Spec 0138.
+pub fn ring() -> crate::orbit::Orbit {
+    crate::orbit::Orbit {
+        high: ORBIT,
+        lean: LEAN,
+        laps: 1.0,
+        from: FROM,
+    }
+}
+
+/// Where it actually is.
+pub fn stands_at(since: f32) -> Vec3 {
+    crate::orbit::rides(&ring(), since)
+}
+
+/// How big the ball is.
+///
+/// **Worked out from [`ACROSS`] and not chosen.** The one thing this spec
+/// must not change is the moon over the garden, which is the only place
+/// anybody has ever looked at it from. So the radius is whatever makes it
+/// `ACROSS` wide at the zenith from the arcade, and every other size it
+/// takes follows from where it is.
+pub fn ball() -> f32 {
+    wide(ORBIT - (crate::world::radius() + crate::EYE)) * 0.5
+}
+
+/// Which way it lies from `eye`.
+///
+/// **The real direction on the ball**, since the moon is somewhere now and
+/// the line to it is not the line from the middle. Off the flat world it is
+/// the ring's own direction, which is all a world with no middle can say.
+pub fn seen_from(since: f32, eye: Vec3) -> Vec3 {
+    if !crate::world::round() {
+        return at(since);
+    }
+
+    (stands_at(since) - eye).normalize_or(at(since))
+}
+
+/// How far the camera has to see to have the moon in front of its backdrop,
+/// from an eye at `at`.
+///
+/// **The furthest it can ever be from here**, which is the far side of its
+/// own ring plus its own radius, over the share of the far plane the engine
+/// hangs the backdrop at. A moon behind the backdrop is a moon that is not
+/// drawn.
+pub fn needs(at: Vec3) -> f32 {
+    if !crate::world::round() {
+        return 0.0;
+    }
+
+    let furthest = at.distance(crate::world::middle()) + ORBIT + ball();
+
+    furthest / blitzkit::renderer::scene::BEHIND_IT_ALL
 }
 
 /// How far below the horizon the moon's own light is gone, and over how much
@@ -149,7 +229,7 @@ pub const DAWNS_OUT: f32 = -0.236_693_2;
 /// [`crate::world::over_the_horizon`]. Both fades read it, so there is
 /// nothing left in here that thinks the horizon is level.
 pub fn showing(since: f32, eye: Vec3) -> f32 {
-    let over = crate::world::over_the_horizon(eye, at(since));
+    let over = crate::world::over_the_horizon(eye, seen_from(since, eye));
     let land = ((over - SETS_AT) / SETS_OVER + 1.0).clamp(0.0, 1.0);
     let sky = smoothstep(DAWNS_OUT, DAWNS_FROM, over);
 
@@ -1365,7 +1445,16 @@ mod tests {
 
         for n in 0..4000 {
             let since = crate::garden::when(n as f32 / 4000.0);
-            let high = crate::world::over_the_horizon(crate::world::standing(), at(since));
+            // **The line from the eye and not from the middle**, since
+            // spec 0138. The moon is somewhere now, and from the ground
+            // of a world 318 through a body 760 out is up to twenty-five
+            // degrees off where the middle would put it. `showing` reads
+            // the real line, so this has to read the same one or the two
+            // are talking about different moons.
+            let high = crate::world::over_the_horizon(
+                crate::world::standing(),
+                seen_from(since, crate::world::standing()),
+            );
             let lit = showing(since, crate::world::standing());
 
             if (high - on_the_skyline).abs() < 0.01 && lit > 0.5 {
@@ -1385,5 +1474,78 @@ mod tests {
             !out_under,
             "the moon still has light on it with the whole disc under the ground"
         );
+    }
+    /// Spec 0138: the moon over the garden is the width across the sky it
+    /// always was, now that it has a place to be rather than a direction.
+    ///
+    /// **Which is the whole of what this must not change.** The garden at
+    /// night is the one spot anybody has ever looked at it from, and
+    /// `ACROSS` was measured there. So the radius is worked out from it
+    /// rather than chosen, and this is that arithmetic run the other way.
+    #[test]
+    fn the_moon_over_the_garden_is_the_size_it_was() {
+        let zenith = super::ORBIT - (crate::world::radius() + crate::EYE);
+        let seen = 2.0 * (super::ball() / zenith).atan().to_degrees();
+
+        assert!(
+            (seen - super::ACROSS).abs() < 1e-2,
+            "the moon reads {} degrees across from the garden and asked for {}",
+            seen,
+            super::ACROSS
+        );
+    }
+
+    /// Spec 0138: it stands clear of spec 0137's air, so that no shell of
+    /// atmosphere is drawn through it.
+    ///
+    /// **Twice the air's own height and not a hair over it.** A moon
+    /// skimming the top of the air crosses every shell there is, and the
+    /// shells are two sided, so what that draws is haze over the near limb
+    /// and none over the far one.
+    #[test]
+    fn the_moon_orbits_outside_the_air() {
+        let over = super::ORBIT - super::ball() - crate::world::radius();
+
+        assert!(
+            over > crate::garden::air_up() * 2.0,
+            "the moon's near limb stands {} over the ground, where the air tops out at {}",
+            over,
+            crate::garden::air_up()
+        );
+    }
+
+    /// Spec 0138: the camera sees past the moon from anywhere it can be
+    /// seen from, so that it is never behind the backdrop.
+    ///
+    /// **From the ground above all**, where `field::sees` is 420 and the
+    /// moon is a thousand off. The backdrop hangs at the engine's own
+    /// `BEHIND_IT_ALL` share of the far plane and a moon behind that is a
+    /// moon nobody sees.
+    #[test]
+    fn the_far_plane_reaches_the_moon() {
+        if !crate::world::round() {
+            assert_eq!(super::needs(crate::world::standing()), 0.0);
+
+            return;
+        }
+
+        for up in [0.0, 60.0, 400.0, 1026.0] {
+            let eye = crate::world::placed(vec3(0.0, up + crate::EYE, 0.0));
+            let far = crate::field::sees(eye).max(super::needs(eye));
+            let behind = blitzkit::renderer::scene::backdrop_reach(far);
+
+            for step in 0..32 {
+                let since = step as f32 / 32.0 * crate::garden::day();
+                let out = eye.distance(super::stands_at(since)) + super::ball();
+
+                assert!(
+                    out < behind,
+                    "from {} up the moon reaches {} where the backdrop stands at {}",
+                    up,
+                    out,
+                    behind
+                );
+            }
+        }
     }
 }

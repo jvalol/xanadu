@@ -1,0 +1,119 @@
+# 0138 An orbit to ride
+
+**Status:** implemented
+**Date:** 2026-12-01
+
+## Goal
+
+A thing that goes round the world is at a place, not in a direction. The moon
+is the one that exists, and the same ring can carry the camera.
+
+## Why there is anything to fix
+
+Jake, after spec 0137 put an atmosphere on the globe:
+
+> a way to orbit as if a satellite. not just for the viewer but for actual
+> orbiters. for instance the moon could feel less like a background image
+> sliding around and more like an obloid or sphere orbiting the planet
+
+He is describing what the moon is. `moon::at` gives a direction, `moon::off`
+hangs it off your eye at eight tenths of what the camera can see, and
+`moon::wide` draws it at a fixed angle across the sky. Everything about it is
+measured from you. Walk and it comes with you. Fly out and look back and it is
+still eight tenths of the way to your own far plane, which is now thousands of
+metres, so it is a moon the size of a county keeping station beside your head.
+It cannot pass behind the planet because it is never anywhere.
+
+The three fades it has are the same fault paying rent. `SETS_AT` and
+`SETS_OVER` exist so it has somewhere to go at dawn, which is what a planet
+does for free once the moon is behind one.
+
+## Behavior
+
+**An orbit is a ring round the world's middle**: how far out it stands, how
+far it leans, how long a lap takes and where on it the thing starts. `rides`
+turns an hour into a place. That is the whole module.
+
+**The ring leans rather than tilting from the equator.** The arcade stands on
+the world's pole, so a body in the equatorial plane sits on your horizon all
+day and never rises. Every ring here is a circle through the poles with a
+lean on it, which is the path `moon::at` already drew and the reason the moon
+rises and sets over the garden at all.
+
+**The moon rides one.** `ORBIT` out from the middle, one lap a day, the lean
+it had. Its size is worked out from `ACROSS` at the zenith from the arcade
+rather than chosen, so the moon over the garden is the width across the sky
+it always was, measured from the one spot anybody has ever looked at it from.
+
+**Where it is in that sky does move, and that is the point.** A body at a
+finite distance is not in the same direction as a body at infinity, and this
+one is 2.4 planet radii out, so the parallax from the ground runs to
+twenty-five degrees. It rises and sets at its own times now rather than at
+the times a direction gave it, and walking a hundred metres across the field
+shifts it against the hills by about seven. A moon that does none of that is
+the background image Jake is describing.
+
+**What that buys is everything the fades were standing in for.** The planet
+occults it. The horizon forms stand in front of it. It has parallax, so
+walking moves it against the hills by the little that it should. From the air
+it is a ball out there beside a planet, which is the thing Jake asked for.
+
+**The camera can ride one too.** `--orbit` puts the eye on a ring and carries
+it round, looking at the world, with the mouse still free. It is a tool for
+looking, like `--fly`, and it is the same `rides` the moon uses rather than a
+second account of what an orbit is.
+
+**The far plane has to reach it.** The camera's far is `field::sees`, which is
+420 on the ground, and a body in orbit round a world 318 metres through is
+further off than that from anybody standing on it. So the far plane is the
+larger of what the sky stack needs and what the moon needs, and `field::sees`
+itself does not move: the horizon forms stand at a share of it and growing it
+would walk the hills away.
+
+**The flat world keeps the moon it has.** A ring round a world with no middle
+is nothing, the same way spec 0137's shell was.
+
+## Acceptance criteria
+
+- An orbit puts a thing at its own radius from the world's middle, wherever in
+  its lap it is. — `orbit::tests::a_thing_in_orbit_keeps_its_distance`
+- A lap comes back to where it started and goes round once in its own
+  time. — `orbit::tests::a_lap_comes_back_to_itself`
+- The moon is drawn the same width across the sky from the garden as it was
+  before it had a place to be. — `moon::tests::the_moon_over_the_garden_is_the_size_it_was`
+- It stands clear of the air, so nothing of spec 0137's is drawn through
+  it. — `moon::tests::the_moon_orbits_outside_the_air`
+- The camera sees past it from anywhere it can be
+  seen. — `moon::tests::the_far_plane_reaches_the_moon`
+
+### Verified by hand
+
+- **Standing in the garden at night**: the same moon in the same place at the
+  same size, which is the whole of what this must not change.
+- **`./stand far`**: a ball in orbit beside the planet rather than a disc
+  pinned to your view.
+- **Walking under it**: it moves against the hills rather than with you.
+
+## Out of scope
+
+**Relighting the moon.** Its face is baked with the light already on it, for a
+face that points at the eye, and `turned` keeps that true by turning the body
+to look at you. A real body in orbit keeps its face to the planet instead, and
+once you fly off the planet those are different directions, so the terminator
+stops changing as you go round it. The fix is an albedo and a bump map lit by
+the engine, and what it costs is the Lommel-Seeliger scattering `how_lit` does
+by hand, which is why a full moon is a disc of one brightness and not a shaded
+ball. That is a question about how it should look, which is Jake's.
+
+**The film's hour.** The clip's outdoor shot looks west at a moon that
+parallax has put on the skyline, so `tour::tests::the_clip_looks_at_the_moon`
+fails with the round flag on. Jake, asked which lever: keep the ring at 760.
+It is where its own reasons put it, the ball being 24 per cent of the planet's
+radius against the real moon's 27, and the measured alternative was a ring
+from 1010 out where the ball is 38 per cent and reads as a companion world.
+So the film's hour is a question about the film, and it waits with spec 0136's
+nineteen round pictures.
+
+**The sun as a body.** It is a direction that drives the whole day's lighting
+and it is supposed to be unreachably far. A ring for it would be a ring the
+far plane could never hold.
