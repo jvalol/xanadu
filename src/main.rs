@@ -158,7 +158,25 @@ pub const SPEED: f32 = 4.2;
 /// takes that away. Shift does nothing in there.
 pub const RUNS: f32 = 2.0;
 const LOOK: f32 = 0.0022;
+/// How far you may tilt your head, walking, in radians.
+///
+/// Seventy-four degrees, which is as far as anybody looks up at a ceiling.
 const PITCH_LIMIT: f32 = 1.3;
+
+/// And how far off the ground, where there is no neck to crick. Spec 0138.
+///
+/// **Because the thing you went up to look at is straight down.** A ride is
+/// tilted `RIDES_TILTED` under its own horizontal and the world's middle is
+/// ninety under it, so at `PITCH_LIMIT` you cannot point at the planet from
+/// a ring at all. Jake, from orbit: *up in the sky i have limited rotation
+/// with the up and down arrows*.
+///
+/// Eighty-nine, which is a degree short of straight and not straight. At
+/// straight up the yaw has nothing left to turn about, so a look that
+/// crosses it swings the whole view round its own axis and comes out facing
+/// somewhere nobody asked for. Written as the degree rather than as the
+/// radian, since the degree is the thing being said.
+const FLOWN_PITCH_LIMIT: f32 = 89.0 * std::f32::consts::PI / 180.0;
 
 /// How fast the arrows turn and tilt you, in radians a second.
 ///
@@ -3030,8 +3048,8 @@ impl Arcade {
 
         if self.turning != 0.0 || self.tilting != 0.0 {
             self.yaw += eased(self.turning) * TURNS * dt;
-            self.pitch =
-                (self.pitch + eased(self.tilting) * TILTS * dt).clamp(-PITCH_LIMIT, PITCH_LIMIT);
+            self.pitch = (self.pitch + eased(self.tilting) * TILTS * dt)
+                .clamp(-self.tilts_to(), self.tilts_to());
         }
 
         // **A ride puts you where the ring does**, per spec 0138, and the
@@ -3325,7 +3343,7 @@ impl Arcade {
     /// something straight overhead gets as far up as a player can and
     /// then stops, rather than rolling past the top.
     fn tilted_toward(&mut self, pitch: f32, dt: f32) -> f32 {
-        let want = pitch.clamp(-PITCH_LIMIT, PITCH_LIMIT);
+        let want = pitch.clamp(-self.tilts_to(), self.tilts_to());
         let by = want - self.pitch;
         let most = TILTS * dt;
 
@@ -10508,6 +10526,19 @@ impl Arcade {
         glam::Quat::from_rotation_arc(Vec3::Y, up)
     }
 
+    /// How far you may tilt, here and now. Spec 0138.
+    ///
+    /// **Off `flying` and not off your height**, since that is the thing
+    /// that says there is no floor under you. A ride is a flight by
+    /// `flying`, so it gets this too.
+    fn tilts_to(&self) -> f32 {
+        if self.flying {
+            FLOWN_PITCH_LIMIT
+        } else {
+            PITCH_LIMIT
+        }
+    }
+
     /// Which way is over your head.
     fn over(&self) -> Vec3 {
         self.turned() * Vec3::Y
@@ -16633,7 +16664,7 @@ impl Game for Arcade {
         }
 
         self.yaw += delta.x * LOOK;
-        self.pitch = (self.pitch - delta.y * LOOK).clamp(-PITCH_LIMIT, PITCH_LIMIT);
+        self.pitch = (self.pitch - delta.y * LOOK).clamp(-self.tilts_to(), self.tilts_to());
     }
 
     /// Spec 0056: the device's own clock, for the readout behind F.
@@ -16695,13 +16726,17 @@ impl Step {
     /// what is left before the pitch stops rather than the whole hold: an
     /// arrow held into the limit moves less than it asked for and is not
     /// being swallowed by anything.
-    fn asks_for(&self, pitch: f32) -> f32 {
+    ///
+    /// **The limit is handed in**, since spec 0138: a run off the ground
+    /// tilts nearly to straight and one on it does not, so a replay that
+    /// knew the number would check a flight against a walker's neck.
+    fn asks_for(&self, pitch: f32, limit: f32) -> f32 {
         if self.looking[2] || self.looking[3] {
             TURNS * self.held
         } else if self.looking[0] {
-            (TILTS * self.held).min(PITCH_LIMIT - pitch)
+            (TILTS * self.held).min(limit - pitch)
         } else if self.looking[1] {
-            (TILTS * self.held).min(PITCH_LIMIT + pitch)
+            (TILTS * self.held).min(limit + pitch)
         } else {
             0.0
         }
@@ -16914,7 +16949,7 @@ fn walk_through(route: &str) -> (bool, Option<room::Seen>) {
             one.seen = one.what_i_see();
         }
 
-        let asks_for = step.asks_for(was.1);
+        let asks_for = step.asks_for(was.1, one.tilts_to());
         let moved = step.moved(was, (one.yaw, one.pitch));
         // a tenth, which is slack for the clamp and for a frame either side
         // of the hold rather than a judgement about how much is enough
@@ -24794,6 +24829,61 @@ mod tests {
         assert!(
             block.contains("self.room.solid()"),
             "what O outlines is not room.solid() itself"
+        );
+    }
+    /// Spec 0138: a run off the ground tilts nearly to straight, and one
+    /// on it keeps a walker's neck.
+    ///
+    /// **Because the thing a ride went up to look at is straight down.**
+    /// The world's middle is ninety degrees under a ring's own horizontal
+    /// and `PITCH_LIMIT` is seventy-four, so the planet could not be
+    /// pointed at from orbit. Jake, from one: up in the sky i have limited
+    /// rotation with the up and down arrows.
+    ///
+    /// Short of straight, because a look that crosses straight up has no
+    /// yaw left to turn about.
+    #[test]
+    fn a_flight_tilts_further_than_a_walk() {
+        let mut one = Arcade::new();
+
+        one.flying = false;
+        assert_eq!(one.tilts_to(), PITCH_LIMIT);
+
+        one.flying = true;
+        assert_eq!(one.tilts_to(), FLOWN_PITCH_LIMIT);
+
+        // far enough to look at the middle of the world from a ride, which
+        // is `RIDES_TILTED` plus the rest of the way down
+        assert!(
+            one.tilts_to() > (-RIDES_TILTED).to_radians(),
+            "a ride tilts to {} and starts at {}",
+            one.tilts_to(),
+            (-RIDES_TILTED).to_radians()
+        );
+        assert!(
+            one.tilts_to() >= 89.0f32.to_radians(),
+            "a flight tilts only {} degrees",
+            one.tilts_to().to_degrees()
+        );
+        // and not past it, where the yaw has nothing to turn about
+        assert!(
+            one.tilts_to() < std::f32::consts::FRAC_PI_2,
+            "a flight tilts past straight up, to {} degrees",
+            one.tilts_to().to_degrees()
+        );
+
+        // the arrows stop where the look does, whichever it is
+        one.pitch = one.tilts_to();
+        one.looking = [true, false, false, false];
+
+        for _ in 0..240 {
+            one.aimed_and_moved(1.0 / 60.0);
+        }
+
+        assert!(
+            (one.pitch - FLOWN_PITCH_LIMIT).abs() < 1e-5,
+            "four seconds of up leaves a flight at {}",
+            one.pitch
         );
     }
 }

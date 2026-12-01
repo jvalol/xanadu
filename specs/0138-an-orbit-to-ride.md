@@ -63,6 +63,16 @@ it round, looking at the world, with the mouse still free. It is a tool for
 looking, like `--fly`, and it is the same `rides` the moon uses rather than a
 second account of what an orbit is.
 
+**And off the ground you may tilt nearly to straight.** Jake, from a ring:
+*up in the sky i have limited rotation with the up and down arrows*. The
+pitch stops at seventy-four degrees, which is as far as anybody looks up at
+a ceiling and is nothing like far enough out here: a ride is tilted
+fifty-five degrees under its own horizontal and the world's middle is ninety
+under it, so the thing you went up to look at could not be pointed at. A
+flight stops at eighty-nine instead. Not at ninety, where the yaw has
+nothing left to turn about and a look crossing it swings the whole view
+round its own axis. A walk keeps the neck it had.
+
 **The far plane has to reach it.** The camera's far is `field::sees`, which is
 420 on the ground, and a body in orbit round a world 318 metres through is
 further off than that from anybody standing on it. So the far plane is the
@@ -164,6 +174,8 @@ neither reaches the plane, so not one blessed picture of it changed.
 - A month runs it through its phases, and its ring clears the planet's own
   shadow by more than the planet's angular radius, so it is never
   eclipsed. — `moon::tests::a_month_takes_it_through_its_phases`
+- A run off the ground tilts nearly to straight and a walk keeps a walker's
+  neck. — `tests::a_flight_tilts_further_than_a_walk`
 
 ### Verified by hand
 
