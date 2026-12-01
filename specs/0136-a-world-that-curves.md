@@ -957,13 +957,46 @@ So the moon has two fades on one number now, the land and the sky, and both
 read `over_the_horizon`. They are near enough to look like one ramp and they
 are not quite, so both stay.
 
-**What this does not touch.** `garden::sun_up` is still the world's own hour,
-so the light, the sky's colour and the lanterns are the same everywhere on
-the ball at a given moment. That is wrong on a planet, where a sunset reaches
-the valley before the hilltop, and right here: the light is one scene's light
-and the shadows are cast once. It does mean the sun's disc can be a little
-way over your horizon while the sky has already gone to dusk, which from
-forty metres up reads as a long sunset rather than as a fault.
+## The hour belongs to where you stand, 2026-11-30
+
+Jake, with the disc up over a black field: towards the end when the sun moves
+past the planet, the globe doesn't light up in sync.
+
+Moving the bodies onto the eye's horizon left everything else on the middle
+of the world's. `garden::sun_up` is the plain sine of the clock, which on a
+flat earth is the sun over everywhere, and on a ball it is the sun over one
+spot. From a stand out on the lean, or from the air, that is a sun you can
+see over a world that is still in the dark.
+
+**Two readings, because there are two questions.**
+
+`garden::sun_up_at` is the sun over the ground where you stand. It reads
+`world::up_at`, so it turns with your longitude and not with your height.
+This is what lights the world: `sunlit`, `filled`, `firelight`,
+`lanterns_lit`, `gives_off` and the runestone's `nightly` all take it, and
+through `filled` so does every colour in the building that is its own light.
+
+`garden::sun_up_seen` is the sun over the horizon you can actually see, dip
+and all, off `world::over_the_horizon`. Only `skylit` takes it, because the
+sky is the one thing up there with you.
+
+**The dip lights nothing, on purpose.** Flying to four hundred metres drops
+your horizon sixty-four degrees. Letting that turn on the day would light the
+whole visible world for everybody standing in the night on it. Letting it
+light the sky is right: the sky at your height has caught the sun, the field
+below has not, and the two readings together are what draws that. It is a
+dawn from the air rather than a fault.
+
+**Both are `sun_up` when the world is flat**, by an early return rather than
+by arithmetic that happens to agree, so every threshold written against
+`sun_up` means what it meant and all 1244 flat tests pass untouched, pictures
+and all.
+
+**What stays the world's.** The sun's *direction* is one direction for the
+whole ball, and the scene casts one set of shadows from it. The far side of
+the world is drawn dark because its ground faces away, which the normals do
+on their own; what it does not get is a night-time ambient of its own while
+you stand in the day. One scene has one fill.
 
 **And the numbers stayed.** `SETS_AT`, `SETS_OVER` and their sun's pair are
 untouched. They said what they meant all along; the line they were measured
@@ -994,6 +1027,12 @@ The map exists and these hold now:
 - The moon's dawn fade is the same two moments it always was, said as the
   moon's own height rather than the
   sun's. — `moon::tests::the_dawn_fade_is_where_it_always_was`
+- The sun's own height and the hour are one number, so the hour can be asked
+  from a place without moving anything written against
+  it. — `garden::tests::the_sun_s_own_height_and_the_hour_are_one_number`
+- The sky catches the light before the ground does, which from forty metres
+  up is a lit sky over a dark
+  field. — `garden::tests::the_sky_catches_the_light_before_the_ground`
 - Nothing in the module is a second radius, so the one number is cheap to
   change. — `world::tests::the_only_measurement_in_here_is_how_far_it_is_round`
 - Walking does not depend on where the scene stands, which is what lets it

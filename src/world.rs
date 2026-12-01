@@ -564,6 +564,19 @@ fn in_the_frame(
     blitzkit::collision::Obb::new(back * (box_.at - at), back * box_.turn, box_.half)
 }
 
+/// Where the tests stand when a question needs a place and does not care
+/// which: on the ground at the middle of the world.
+///
+/// **Because the hour and the horizon both belong to a place now**, per
+/// spec 0136, and a test about the clock still has to say where it is
+/// asking from. This is the spot every number in the building was measured
+/// at: on a flat world it is the only place there is, and on the ball it is
+/// the one place where the two answers agree.
+#[cfg(test)]
+pub fn standing() -> Vec3 {
+    vec3(0.0, crate::EYE, 0.0)
+}
+
 /// `acos` of a ratio, kept here so `dips_by` reads as the geometry it is
 /// rather than as a line of trigonometry.
 trait Ratio {

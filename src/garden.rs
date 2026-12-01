@@ -514,7 +514,65 @@ pub fn sun_up(since: f32) -> f32 {
 pub fn sunlight(since: f32) -> Vec3 {
     let turn = hour(since) * std::f32::consts::TAU;
 
-    -vec3(turn.cos(), turn.sin(), 0.22).normalize()
+    -vec3(turn.cos(), turn.sin(), LEAN).normalize()
+}
+
+/// How far the sun's line leans off the dome's axis.
+///
+/// Named rather than written into `sunlight`, because [`sun_up_at`] has to
+/// take it back out again: `sun_up` is the plain sine of the hour and the
+/// sun's own height is that sine shortened by this.
+pub const LEAN: f32 = 0.22;
+
+/// How high the sun stands where you are, one overhead and negative when
+/// it is down.
+///
+/// **The hour belongs to where you stand, since spec 0136.** `sun_up` is
+/// the sun over the middle of the world, which on a flat earth is the sun
+/// over everywhere. On a ball the ground has turned under you, and at a
+/// hundred metres out that is eighteen degrees of hour: a sun that has
+/// cleared your own skyline while the middle of the world is still in the
+/// dark. Jake, 2026-11-30, with the disc up over a black field: the globe
+/// doesn't light up in sync.
+///
+/// **The lean counts and the dip does not.** Walking round a small world
+/// really is changing your longitude, so the ground's own up is what this
+/// asks. How high you have climbed is not: flying to four hundred metres
+/// drops your horizon sixty-four degrees, and letting that turn on the day
+/// would light the whole visible world for everybody standing in the night
+/// on it. Seeing the sun from up there while the ground below is dark is
+/// not a fault, it is what height buys, and `world::over_the_horizon` is
+/// where that half lives.
+pub fn sun_up_at(since: f32, eye: Vec3) -> f32 {
+    if !crate::world::ROUND {
+        return sun_up(since);
+    }
+
+    sun_at(since).dot(crate::world::up_on_the_ball(eye)) * straightened()
+}
+
+/// And how high it stands over the horizon you can actually see, which is
+/// the one above plus however far your own height has dropped the horizon.
+///
+/// **What the sky is doing, where the other one is what the ground is
+/// doing.** They are the same answer with your feet on the ground and they
+/// come apart as you climb: at forty metres the horizon is twenty-seven
+/// degrees down, so the sun is up there a good while before it is up here.
+/// That is not a fault to be fixed, it is a dawn seen from the air, and the
+/// two readings together are what draws it: a sky that has caught the light
+/// over a field that has not.
+pub fn sun_up_seen(since: f32, eye: Vec3) -> f32 {
+    if !crate::world::ROUND {
+        return sun_up(since);
+    }
+
+    crate::world::over_the_horizon(eye, sun_at(since)) * straightened()
+}
+
+/// What takes the lean back out, so both of the above are in `sun_up`'s own
+/// units and the numbers written against it all still mean what they meant.
+fn straightened() -> f32 {
+    vec3(1.0, 0.0, LEAN).length()
 }
 
 /// How bright the sun is and what colour, through the day.
@@ -522,8 +580,8 @@ pub fn sunlight(since: f32) -> Vec3 {
 /// Zero while it is down, and the last of it is warm: the low sun is reddened
 /// because its light is coming the long way through the storm, which is the
 /// one piece of this that is a reason rather than a taste.
-pub fn sunlit(since: f32) -> (Vec3, f32) {
-    let up = sun_up(since).max(0.0);
+pub fn sunlit(since: f32, eye: Vec3) -> (Vec3, f32) {
+    let up = sun_up_at(since, eye).max(0.0);
     // the edge of the day, where the light is lowest and reddest
     let low = (1.0 - up).powi(3);
     // off `aim::SUN` rather than repeating its numbers, so noon is the colour
@@ -555,10 +613,10 @@ pub fn sunlit(since: f32) -> (Vec3, f32) {
 /// another route.
 ///
 /// Spec 0067.
-pub fn firelight(since: f32) -> f32 {
+pub fn firelight(since: f32, eye: Vec3) -> f32 {
     const AT_NOON: f32 = 0.10;
 
-    let up = sun_up(since).max(0.0);
+    let up = sun_up_at(since, eye).max(0.0);
 
     1.0 - (1.0 - AT_NOON) * up.powf(0.6)
 }
@@ -586,8 +644,8 @@ pub fn indoors() -> Vec3 {
     night + (crate::aim::FILL - night) * 0.5f32.powf(1.4)
 }
 
-pub fn filled(since: f32) -> Vec3 {
-    let up = (sun_up(since) * 0.5 + 0.5).clamp(0.0, 1.0);
+pub fn filled(since: f32, eye: Vec3) -> Vec3 {
+    let up = (sun_up_at(since, eye) * 0.5 + 0.5).clamp(0.0, 1.0);
     let night = vec3(0.03, 0.04, 0.09);
 
     night + (crate::aim::FILL - night) * up.powf(1.4)
@@ -611,9 +669,9 @@ pub fn filled(since: f32) -> Vec3 {
 /// **One place, because two would drift.** The runestone's carving found
 /// this and the painted night under Valhalla's ridge needs the same thing,
 /// and a second copy of these three lines is how the two come apart.
-pub fn gives_off(want: Vec3, since: f32) -> Vec3 {
+pub fn gives_off(want: Vec3, since: f32, eye: Vec3) -> Vec3 {
     // a black sky is not a division by nothing
-    want / filled(since).max(Vec3::splat(0.02))
+    want / filled(since, eye).max(Vec3::splat(0.02))
 }
 
 /// What the sky's own picture is multiplied by, through the day.
@@ -622,8 +680,12 @@ pub fn gives_off(want: Vec3, since: f32) -> Vec3 {
 /// engine's way of saying a thing is lit rather than being lit. At night it
 /// has nothing lighting it either, so the multiplier comes down rather than
 /// the picture changing: the same cloud, with no day behind it.
-pub fn skylit(since: f32) -> glam::Vec4 {
-    let up = (sun_up(since) * 0.5 + 0.5).clamp(0.0, 1.0);
+pub fn skylit(since: f32, eye: Vec3) -> glam::Vec4 {
+    // **Over the horizon you can see and not over the ground**, since spec
+    // 0136. The sky is the one thing up here with you: it catches the light
+    // when the sun clears your own skyline, which from the air is before
+    // the field below has any.
+    let up = (sun_up_seen(since, eye) * 0.5 + 0.5).clamp(0.0, 1.0);
     let day = crate::aim::SKY;
     // not nought at midnight. A sky you cannot see at all is a ceiling, and
     // what is overhead at night still has to read as weather.
@@ -725,7 +787,7 @@ pub fn sun_mesh() -> blitzkit::mesh::MeshData {
 /// not on the alpha, because taking the fourth channel with it puts a half
 /// transparent sun in the sky with the storm showing through it.
 pub fn sunlit_disc(since: f32, eye: Vec3) -> glam::Vec4 {
-    gives_off(crate::aim::SUN_DISC * sun_showing(since, eye), since).extend(1.0)
+    gives_off(crate::aim::SUN_DISC * sun_showing(since, eye), since, eye).extend(1.0)
 }
 
 /// How much of their light the lanterns are giving.
@@ -734,8 +796,8 @@ pub fn sunlit_disc(since: f32, eye: Vec3) -> glam::Vec4 {
 /// both: a lamp that snaps on is a switch, and nothing in this garden is
 /// switched. They are already lit by the time the sun is on the horizon, which
 /// is when a garden's lanterns are lit.
-pub fn lanterns_lit(since: f32) -> f32 {
-    let up = sun_up(since);
+pub fn lanterns_lit(since: f32, eye: Vec3) -> f32 {
+    let up = sun_up_at(since, eye);
     let out = ((up - 0.06) / 0.22).clamp(0.0, 1.0);
 
     1.0 - out * out * (3.0 - 2.0 * out)
@@ -5013,7 +5075,8 @@ mod tests {
     fn a_fire_stops_clipping_to_white_when_the_sun_is_up() {
         let noon = when(0.25);
         let midnight = when(0.75);
-        let wants = |since: f32| crate::aim::HEARTH_FIRE * firelight(since);
+        let wants =
+            |since: f32| crate::aim::HEARTH_FIRE * firelight(since, crate::world::standing());
 
         // **What is asked for is before the sun, not after it.** The first
         // version of this asked the red to stay past one here, which is
@@ -7260,9 +7323,9 @@ mod tests {
         );
         // and the lanterns are up by dusk, whatever a day is worth
         assert!(
-            lanterns_lit(when(0.55)) > 0.5,
+            lanterns_lit(when(0.55), crate::world::standing()) > 0.5,
             "at dusk the lanterns are {:.2} lit",
-            lanterns_lit(when(0.55))
+            lanterns_lit(when(0.55), crate::world::standing())
         );
         // and dawn and dusk are a different garden. By where the light comes
         // from and not by how high it is: at dusk the sun is back at the
@@ -7306,8 +7369,16 @@ mod tests {
     /// time over it.
     #[test]
     fn the_lanterns_come_up_as_the_sun_goes_down() {
-        assert_eq!(lanterns_lit(when(0.25)), 0.0, "they are lit at noon");
-        assert_eq!(lanterns_lit(when(0.75)), 1.0, "they are out at midnight");
+        assert_eq!(
+            lanterns_lit(when(0.25), crate::world::standing()),
+            0.0,
+            "they are lit at noon"
+        );
+        assert_eq!(
+            lanterns_lit(when(0.75), crate::world::standing()),
+            1.0,
+            "they are out at midnight"
+        );
 
         // and over more than a stroke. A lamp that snaps on is a switch.
         let mut went = 0.0;
@@ -7316,7 +7387,10 @@ mod tests {
         let until = at + day() * 0.3;
 
         while at < until {
-            let (one, other) = (lanterns_lit(at), lanterns_lit(at + step));
+            let (one, other) = (
+                lanterns_lit(at, crate::world::standing()),
+                lanterns_lit(at + step, crate::world::standing()),
+            );
 
             if (one - other).abs() > 1e-6 {
                 went += step;
@@ -7355,7 +7429,7 @@ mod tests {
     fn the_sky_is_never_black() {
         for n in 0..64 {
             let at = day() * n as f32 / 64.0;
-            let lit = skylit(at);
+            let lit = skylit(at, crate::world::standing());
 
             assert!(
                 lit.x > 0.04 && lit.y > 0.04 && lit.z > 0.04,
@@ -7369,12 +7443,66 @@ mod tests {
     /// Spec 0019: and noon is the garden as it was, so the day took nothing
     /// away.
     ///
+    /// Spec 0136: the sun's own height and the hour are one number, so the
+    /// hour can be asked from a place without moving any of the numbers
+    /// written against `sun_up`.
+    ///
+    /// **This is what `straightened` is for.** `sun_up` is the plain sine
+    /// of the hour and the body in the sky is that sine shortened by the
+    /// lean, and `sun_up_at` reads the body. A wrong factor there is every
+    /// threshold in the building off by two per cent, which is small enough
+    /// to be found by a picture test a week later rather than by a person.
+    #[test]
+    fn the_sun_s_own_height_and_the_hour_are_one_number() {
+        for n in 0..256 {
+            let since = day() * n as f32 / 256.0;
+            let body = sun_at(since).y * straightened();
+
+            assert!(
+                (body - sun_up(since)).abs() < 1e-6,
+                "at {:.3} of a day the sun's own height reads {:+.5} where \
+                 the hour says {:+.5}",
+                hour(since),
+                body,
+                sun_up(since)
+            );
+        }
+    }
+
+    /// Spec 0136: the sky catches the light before the ground does.
+    ///
+    /// **Two readings and not one.** What lights the world is the sun over
+    /// the ground where you stand, and what the sky is doing is the sun
+    /// over the horizon you can see, which your own height has dropped. On
+    /// foot they are the same answer to within six degrees. From the air
+    /// they are a lit sky over a dark field, which is a dawn.
+    #[test]
+    fn the_sky_catches_the_light_before_the_ground() {
+        // the sun fourteen degrees under the middle's own level, which is
+        // thirteen degrees over the horizon from forty metres up
+        let since = when((-0.2419f32).asin() / std::f32::consts::TAU);
+        let high = vec3(0.0, 40.0, 0.0);
+        let ground = sun_at(since).dot(crate::world::up_on_the_ball(high)) * straightened();
+        let seen = crate::world::over_the_horizon_on_the_ball(high, sun_at(since)) * straightened();
+
+        assert!(
+            ground < -0.2,
+            "over the ground the sun stands {:+.3}, which is not under it",
+            ground
+        );
+        assert!(
+            seen > 0.2,
+            "over the horizon the sun stands {:+.3}, which is not up",
+            seen
+        );
+    }
+
     /// The garden had one state for its whole life and that state was this
     /// one. Everything the day adds is either side of it.
     #[test]
     fn noon_is_the_garden_as_it_was() {
         let noon = when(0.25);
-        let (colour, strength) = sunlit(noon);
+        let (colour, strength) = sunlit(noon, crate::world::standing());
 
         assert!(
             (colour - crate::aim::SUN).length() < 0.02,
@@ -7389,15 +7517,15 @@ mod tests {
             crate::aim::SUN_STRENGTH
         );
         assert!(
-            (skylit(noon) - crate::aim::SKY).length() < 0.02,
+            (skylit(noon, crate::world::standing()) - crate::aim::SKY).length() < 0.02,
             "the sky at noon is {:?} where it was {:?}",
-            skylit(noon),
+            skylit(noon, crate::world::standing()),
             crate::aim::SKY
         );
         assert!(
-            (filled(noon) - crate::aim::FILL).length() < 0.02,
+            (filled(noon, crate::world::standing()) - crate::aim::FILL).length() < 0.02,
             "the fill at noon is {} where it was {}",
-            filled(noon),
+            filled(noon, crate::world::standing()),
             crate::aim::FILL
         );
     }

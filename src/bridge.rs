@@ -314,15 +314,15 @@ pub fn burning(since: f32) -> f32 {
 pub const BY_DAY: f32 = 0.30;
 
 /// What it is giving off now: the hour and the flicker together.
-pub fn glows(since: f32) -> f32 {
-    burning(since) * (BY_DAY + (1.0 - BY_DAY) * nightly(since))
+pub fn glows(since: f32, eye: Vec3) -> f32 {
+    burning(since) * (BY_DAY + (1.0 - BY_DAY) * nightly(since, eye))
 }
 
 /// How much of the night it is: nought while the sun is up, one at the
 /// bottom of it, and squared so the two twilights are the day's side of
 /// halfway rather than the night's.
-pub fn nightly(since: f32) -> f32 {
-    let dark = 1.0 - (crate::garden::sun_up(since) * 0.5 + 0.5).clamp(0.0, 1.0);
+pub fn nightly(since: f32, eye: Vec3) -> f32 {
+    let dark = 1.0 - (crate::garden::sun_up_at(since, eye) * 0.5 + 0.5).clamp(0.0, 1.0);
 
     dark * dark
 }
@@ -354,8 +354,12 @@ pub fn nightly(since: f32) -> f32 {
 ///
 /// **Alpha held under one on purpose**, per `aim::RUNE_GLAZE`: at one
 /// the face goes through the engine opaque and is not drawn at all.
-pub fn alight(since: f32) -> glam::Vec4 {
-    let lit = crate::garden::gives_off(crate::aim::RUNE_CUT.truncate() * glows(since), since);
+pub fn alight(since: f32, eye: Vec3) -> glam::Vec4 {
+    let lit = crate::garden::gives_off(
+        crate::aim::RUNE_CUT.truncate() * glows(since, eye),
+        since,
+        eye,
+    );
 
     glam::vec4(lit.x, lit.y, lit.z, crate::aim::RUNE_GLAZE)
 }
@@ -406,7 +410,7 @@ pub const LAMP_LIT: f32 = 0.42;
 /// every part of it is on that normal. Taken off `stone_point` and the
 /// same lean the stone is drawn with, so a knobblier seed moves the
 /// lamp with the rock instead of burying it.
-pub fn carving_lamp(at: Vec3, size: Vec3, since: f32) -> (Vec3, Vec3, f32, f32) {
+pub fn carving_lamp(at: Vec3, size: Vec3, since: f32, eye: Vec3) -> (Vec3, Vec3, f32, f32) {
     let middle = (FACE_FROM + FACE_TO) * 0.5;
     let local = stone_point(STONE_SEED, 0.5, middle) + Vec3::X * (FACE_PROUD + LAMP_OUT);
     let stood = at + glam::Quat::from_rotation_z(RUNE_LEANS) * (local * size);
@@ -414,7 +418,7 @@ pub fn carving_lamp(at: Vec3, size: Vec3, since: f32) -> (Vec3, Vec3, f32, f32) 
     (
         stood,
         crate::aim::RUNE_EMBER.normalize_or(Vec3::X),
-        LAMP_LIT * glows(since),
+        LAMP_LIT * glows(since, eye),
         LAMP_RANGE,
     )
 }
@@ -6450,7 +6454,8 @@ mod chisel_tests {
     fn on_screen(share: f32) -> glam::Vec3 {
         let since = crate::garden::when(share);
 
-        alight(since).truncate() * crate::garden::filled(since)
+        alight(since, crate::world::standing()).truncate()
+            * crate::garden::filled(since, crate::world::standing())
     }
 
     /// Spec 0054: and it burns hardest in the dark.

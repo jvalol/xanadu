@@ -709,7 +709,7 @@ pub fn draw(
         }
     }
 
-    crate::glass::draw(scene, reaches, since, fold, placing(reaches), meshes);
+    crate::glass::draw(scene, reaches, since, eye, fold, placing(reaches), meshes);
 
     // and the water over the bed, which is the only thing here that is not
     // a thing you stand on. Drawn from `sea`'s own surface where the

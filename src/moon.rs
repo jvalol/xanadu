@@ -169,7 +169,7 @@ pub fn showing(since: f32, eye: Vec3) -> f32 {
 /// channel with it put a half transparent moon in the sky with the storm
 /// showing through it.
 pub fn lit(since: f32, eye: Vec3) -> Vec4 {
-    crate::garden::gives_off(crate::aim::MOON * showing(since, eye), since).extend(1.0)
+    crate::garden::gives_off(crate::aim::MOON * showing(since, eye), since, eye).extend(1.0)
 }
 
 /// Which way to turn the ball so the same face keeps to the eye.
@@ -1272,24 +1272,12 @@ mod tests {
         }
     }
 
-    /// Where these tests stand, which is on the ground at the middle of the
-    /// world.
-    ///
-    /// **Because how much of the moon there is to see is a question about a
-    /// horizon**, and since spec 0136 a horizon belongs to a place. This is
-    /// the place every number in this module was measured from: on a flat
-    /// world it is the only place there is, and on the ball it is the one
-    /// spot where the two agree.
-    fn standing() -> Vec3 {
-        vec3(0.0, crate::EYE, 0.0)
-    }
-
     /// What is asked for is what lands, which is the thing the flat twenty
     /// eight could not do.
     #[test]
     fn the_face_lands_at_what_it_is_asked_for() {
         let since = crate::garden::when(0.75);
-        let showing = showing(since, standing());
+        let showing = showing(since, crate::world::standing());
 
         assert!(
             showing > 0.99,
@@ -1297,7 +1285,8 @@ mod tests {
             showing
         );
 
-        let lands = lit(since, standing()).truncate() * crate::garden::filled(since);
+        let lands = lit(since, crate::world::standing()).truncate()
+            * crate::garden::filled(since, crate::world::standing());
 
         assert!(
             lands.distance(crate::aim::MOON) < 1e-3,
@@ -1343,11 +1332,11 @@ mod tests {
     #[test]
     fn it_is_a_night_thing() {
         assert!(
-            showing(crate::garden::when(0.25), standing()) < 0.01,
+            showing(crate::garden::when(0.25), crate::world::standing()) < 0.01,
             "up at noon"
         );
         assert!(
-            showing(crate::garden::when(0.75), standing()) > 0.9,
+            showing(crate::garden::when(0.75), crate::world::standing()) > 0.9,
             "down at midnight"
         );
     }
@@ -1376,8 +1365,8 @@ mod tests {
 
         for n in 0..4000 {
             let since = crate::garden::when(n as f32 / 4000.0);
-            let high = crate::world::over_the_horizon(standing(), at(since));
-            let lit = showing(since, standing());
+            let high = crate::world::over_the_horizon(crate::world::standing(), at(since));
+            let lit = showing(since, crate::world::standing());
 
             if (high - on_the_skyline).abs() < 0.01 && lit > 0.5 {
                 lit_low = true;

@@ -686,12 +686,12 @@ pub fn frames(reaches: f32) -> Vec<(Vec3, Vec3)> {
 /// reached. See `garden::gives_off`.
 /// What a sconce bowl on the flight comes to, which is what lands and not
 /// what it is multiplied by: `garden::gives_off` again.
-pub fn lit_sconce(since: f32) -> glam::Vec4 {
-    crate::garden::gives_off(crate::aim::GLASS_SCONCE.truncate(), since).extend(1.0)
+pub fn lit_sconce(since: f32, eye: Vec3) -> glam::Vec4 {
+    crate::garden::gives_off(crate::aim::GLASS_SCONCE.truncate(), since, eye).extend(1.0)
 }
 
-pub fn lit(since: f32) -> glam::Vec4 {
-    crate::garden::gives_off(crate::aim::GLASS_LAMP.truncate(), since).extend(1.0)
+pub fn lit(since: f32, eye: Vec3) -> glam::Vec4 {
+    crate::garden::gives_off(crate::aim::GLASS_LAMP.truncate(), since, eye).extend(1.0)
 }
 
 pub const LAMP: Vec3 = vec3(0.1, 2.3, 0.75);
@@ -1141,7 +1141,7 @@ pub fn named(reaches: f32) -> Vec<(Aabb, glam::Vec4)> {
         .collect()
 }
 
-fn colour(box_: Aabb, named: &[(Aabb, glam::Vec4)], up: f32, since: f32) -> glam::Vec4 {
+fn colour(box_: Aabb, named: &[(Aabb, glam::Vec4)], up: f32, since: f32, eye: Vec3) -> glam::Vec4 {
     if let Some((_, said)) = named.iter().find(|(one, _)| *one == box_) {
         return *said;
     }
@@ -1150,7 +1150,7 @@ fn colour(box_: Aabb, named: &[(Aabb, glam::Vec4)], up: f32, since: f32) -> glam
     let flat = size.y < 0.5 && size.x.min(size.z) > 0.5;
 
     if (size - LAMP).abs().max_element() < 1e-3 {
-        lit(since)
+        lit(since, eye)
     } else if size.y > 0.2 && size.x.max(size.z) <= FRAME_DEEP.max(FRAME_WIDE) + ABACUS_OUT * 2.0 {
         // **A column is a stack of short bands now, not one tall box.** The
         // height this asked for was a metre, which was right while a shaft
@@ -1397,11 +1397,17 @@ pub fn draw_the_stair(
     scene: &mut Scene,
     reaches: f32,
     since: f32,
+    eye: Vec3,
     place: Placed,
-    cube: MeshId,
-    baluster: Option<MeshId>,
+    meshes: Meshes,
     sconce: MeshId,
 ) {
+    // **The three it wants come out of the set rather than one at a time.**
+    // The hour needs a place to be asked from since spec 0136, and the
+    // argument that carries it is the one that put this over the eight
+    // clippy allows.
+    let Meshes { cube, baluster, .. } = meshes;
+
     // **Set out in the room's own numbers and drawn `off` from them.**
     // Spec 0133 stands a copy of this room on its own layer, where it has
     // the same three coordinates and is turned end for end, and it is this
@@ -1555,7 +1561,7 @@ pub fn draw_the_stair(
         scene.push_material(
             sconce,
             &moved(at).with_scale(Vec3::splat(SCONCE_WIDE)),
-            lit_sconce(since),
+            lit_sconce(since, eye),
             crate::aim::VOID,
         );
     }
@@ -2064,6 +2070,7 @@ pub fn draw(
     scene: &mut Scene,
     reaches: f32,
     since: f32,
+    eye: Vec3,
     fold: Fold,
     place: Placed,
     meshes: Meshes,
@@ -2071,9 +2078,9 @@ pub fn draw(
     let Meshes {
         cube,
         sphere,
-        baluster,
         sconce,
         column,
+        ..
     } = meshes;
     let Fold { index, swell, dark } = fold;
     // **Set out in the room's own numbers and drawn `off` from them.**
@@ -2106,7 +2113,7 @@ pub fn draw(
         scene.push_material(
             cube,
             &moved(piece.center()).with_scale(piece.size()),
-            colour(piece, &named, UP + TALL * 0.5, since),
+            colour(piece, &named, UP + TALL * 0.5, since, eye),
             crate::aim::MATTE,
         );
     }
@@ -2144,7 +2151,7 @@ pub fn draw(
         scene.push_material(
             cube,
             &moved(pane.center()).with_scale(pane.size()),
-            lit(since),
+            lit(since, eye),
             crate::aim::VOID,
         );
     }
@@ -2152,7 +2159,7 @@ pub fn draw(
     draw_the_room(scene, reaches, place, cube, column);
 
     if let Some(sconce) = sconce {
-        draw_the_stair(scene, reaches, since, place, cube, baluster, sconce);
+        draw_the_stair(scene, reaches, since, eye, place, meshes, sconce);
     }
 
     let Some(sphere) = sphere else {
@@ -2365,7 +2372,7 @@ mod tests {
     fn a_ray_that_hits_nothing_is_not_a_hole() {
         for n in 0..24 {
             let since = crate::garden::when(n as f32 / 24.0);
-            let fill = crate::garden::filled(since);
+            let fill = crate::garden::filled(since, crate::world::standing());
 
             assert!(
                 fill.min_element() > 0.01,

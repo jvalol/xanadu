@@ -4807,7 +4807,7 @@ impl Arcade {
             // **The glow and the glaze are one decision**, in
             // `bridge::alight`: see it for why the alpha never reaches
             // one and what happened for an afternoon when it did.
-            let alight = bridge::alight(self.since);
+            let alight = bridge::alight(self.since, self.looking_from());
 
             // **And a lamp on the stone again**, in the light list
             // above, per `bridge::carving_lamp`. There was one, it
@@ -5288,7 +5288,11 @@ impl Arcade {
             // the picture read as dusk with a blue sky over it.
             let night = (1.0 - garden::sun_up(self.since)).clamp(0.0, 1.0);
             let pane = aim::VILLAGE_GLASS.truncate().lerp(
-                garden::gives_off(aim::VALHALLA_LIT.truncate(), self.since),
+                garden::gives_off(
+                    aim::VALHALLA_LIT.truncate(),
+                    self.since,
+                    self.looking_from(),
+                ),
                 night,
             );
 
@@ -5380,7 +5384,12 @@ impl Arcade {
                     village::RING_WIDE * 0.46,
                 )),
             ),
-            garden::gives_off(aim::HEARTH_COALS.truncate(), self.since).extend(1.0),
+            garden::gives_off(
+                aim::HEARTH_COALS.truncate(),
+                self.since,
+                self.looking_from(),
+            )
+            .extend(1.0),
             aim::VOID,
         );
 
@@ -5412,8 +5421,9 @@ impl Arcade {
                         )),
                     ),
                     garden::gives_off(
-                        aim::HEARTH_FIRE * own * garden::firelight(self.since),
+                        aim::HEARTH_FIRE * own * garden::firelight(self.since, self.looking_from()),
                         self.since,
+                        self.looking_from(),
                     )
                     .extend(1.0),
                 );
@@ -6101,7 +6111,12 @@ impl Arcade {
                         valhalla::RING_WIDE * 0.46,
                     )),
                 ),
-                garden::gives_off(aim::HEARTH_COALS.truncate(), self.since).extend(1.0),
+                garden::gives_off(
+                    aim::HEARTH_COALS.truncate(),
+                    self.since,
+                    self.looking_from(),
+                )
+                .extend(1.0),
                 aim::VOID,
             );
 
@@ -6131,8 +6146,9 @@ impl Arcade {
                         )),
                     ),
                     garden::gives_off(
-                        aim::HEARTH_FIRE * own * garden::firelight(self.since),
+                        aim::HEARTH_FIRE * own * garden::firelight(self.since, self.looking_from()),
                         self.since,
+                        self.looking_from(),
                     )
                     .extend(1.0),
                 );
@@ -6524,7 +6540,8 @@ impl Arcade {
                                 valhalla::FLAME_WIDE * size,
                             )),
                     ),
-                    garden::gives_off(aim::HEARTH_FIRE * own, self.since).extend(1.0),
+                    garden::gives_off(aim::HEARTH_FIRE * own, self.since, self.looking_from())
+                        .extend(1.0),
                 );
             }
         }
@@ -6614,7 +6631,8 @@ impl Arcade {
                             )
                             .with_scale(size),
                     ),
-                    garden::gives_off(aim::NIGHT_BURNS, self.since).extend(1.0),
+                    garden::gives_off(aim::NIGHT_BURNS, self.since, self.looking_from())
+                        .extend(1.0),
                     aim::MATTE,
                 );
             }
@@ -8235,7 +8253,7 @@ impl Arcade {
         // tube stuck on a rock: the light it gives off lands on the
         // stone holding it. Only while the stone is there to hold it.
         if let Some((stone, size)) = bridge::runestone(self.room.reaches, &self.trail) {
-            let (at, lit, strength, range) = bridge::carving_lamp(stone, size, self.since);
+            let (at, lit, strength, range) = bridge::carving_lamp(stone, size, self.since, eye);
 
             shades.push((eye.distance_squared(at), at, lit, strength, range));
         }
@@ -8351,7 +8369,7 @@ impl Arcade {
         // of minutes rather than at a stroke: nothing in this garden is
         // switched.
         {
-            let lit = garden::lanterns_lit(self.since);
+            let lit = garden::lanterns_lit(self.since, self.looking_from());
 
             for lamp in garden::lamps(self.room.reaches) {
                 shades.push((
@@ -8584,7 +8602,12 @@ impl Arcade {
                 scene.backdrop(
                     dome,
                     wash,
-                    garden::gives_off(garden::skylit(clock).truncate() * sky, clock).extend(1.0),
+                    garden::gives_off(
+                        garden::skylit(clock, self.looking_from()).truncate() * sky,
+                        clock,
+                        self.looking_from(),
+                    )
+                    .extend(1.0),
                     900.0,
                 );
             }
@@ -8677,9 +8700,10 @@ impl Arcade {
             // the cloud's colour: multiplied in, a storm's dark deck
             // put out its own lightning.
             let lit = garden::gives_off(
-                garden::skylit(self.sky_clock()).truncate() * overhead.cloud
+                garden::skylit(self.sky_clock(), self.looking_from()).truncate() * overhead.cloud
                     + self.flashed().truncate(),
                 self.sky_clock(),
+                self.looking_from(),
             );
             let hung = Transform::at(self.looking_from())
                 .with_scale(Vec3::splat(garden::deck_scale(self.looking_from())));
@@ -12575,7 +12599,7 @@ impl Game for Arcade {
         // that swings and reddens and goes out changes the garden and nothing
         // else.
         let clock = self.sky_clock();
-        let (colour, strength) = garden::sunlit(clock);
+        let (colour, strength) = garden::sunlit(clock, self.looking_from());
 
         scene.light.direction = garden::sunlight(clock);
         scene.light.color = colour;
@@ -12606,7 +12630,8 @@ impl Game for Arcade {
         // there that the sun does not reach directly was lit by nothing.
         // Its copy of the glass room has a lid, so the room you land in
         // was a black box with the joinery drawn correctly inside it.
-        scene.light.ambient = garden::indoors().lerp(garden::filled(clock), share);
+        scene.light.ambient =
+            garden::indoors().lerp(garden::filled(clock, self.looking_from()), share);
 
         // and the baths keep less of it than the rest, so that the pool is
         // the light in the room rather than a bright patch in a lit one.
@@ -12793,6 +12818,7 @@ impl Game for Arcade {
                 scene,
                 self.room.reaches,
                 self.since,
+                self.looking_from(),
                 self.ball_fold(),
                 glass::Placed::home(),
                 glass::Meshes {
@@ -13837,7 +13863,7 @@ impl Game for Arcade {
             if let Some(lantern) = self.lantern {
                 // and how hard its window is burning, which is the same
                 // number the lamp inside it uses rather than a second one
-                let lit = garden::lanterns_lit(self.since);
+                let lit = garden::lanterns_lit(self.since, self.looking_from());
                 let glow = aim::LANTERN_LIT * (0.35 + lit * 2.2);
 
                 for (stands, tall) in garden::lanterns(self.room.reaches) {
