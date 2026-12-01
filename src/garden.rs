@@ -1550,50 +1550,187 @@ pub fn shell_mesh() -> blitzkit::mesh::MeshData {
     mesh.two_sided()
 }
 
-/// How far over the ground the air goes, and how much more of it a ray
-/// that grazes it crosses. Spec 0137, on the engine's spec 0120.
+/// One layer of air: how far over the ground its top is, what colour it
+/// lends the sky, and how much of itself a ray crossing it square goes
+/// through. Spec 0137.
+pub struct Layer {
+    pub name: &'static str,
+    pub top: f32,
+    pub tint: [f32; 3],
+    pub thick: f32,
+}
+
+/// The air, in layers, outermost first. Jake: there should be a
+/// stratosphere, a lithosphere, all the layers of atmosphere.
 ///
-/// **Above the cloud, since the cloud is in the air and not over it.** A
-/// hundred and ten metres against the shell's sixty, so from out here the
-/// weather lies inside a rim of its own.
+/// **Outermost first because that is the order they are drawn in.** The
+/// engine's spec 0018 draws a shape's far side and then its near side, and
+/// these are one shape, so the far pass walks them in the order they are
+/// built: furthest first, which is what blending wants. The near pass
+/// walks the same way, which is the wrong way round for the near side and
+/// is a tenth of a tenth of an error at these thicknesses.
 ///
-/// Eight, which is a ray that meets the shell seven degrees off its
-/// surface. Past that a ray is inside it for so long that any number is a
-/// made-up one, and the cap is what the engine's `slant` is for.
-pub const AIR_UP: f32 = 110.0;
-pub const AIR_SLANT: f32 = 8.0;
-
-/// How much of its own colour the air has when you look straight through
-/// it, before the slant deepens it at the limb.
+/// **The heights are a lie, like the moon's size.** Earth's layers against
+/// its radius are 0.002, 0.008, 0.013 and 0.094, which on a world 318
+/// metres through would be half a metre, two, four and thirty: an
+/// atmosphere you could not see from outside and could not stand in. These
+/// are spread so that each reads as its own band at the limb, and the
+/// lowest is the one the cloud shell sits in.
 ///
-/// **A tenth, because the face of the planet has to stay a planet.** The
-/// same shell that makes the rim lays this over everything inside it,
-/// which is right, that being what distance through air does to a colour,
-/// and it is a haze and not a coat of paint.
-pub const AIR_THICK: f32 = 0.10;
+/// **The lithosphere is the ground**, which is drawn already and is the
+/// thing all of this is wrapped round.
+pub const LAYERS: [Layer; 4] = [
+    Layer {
+        name: "thermosphere",
+        top: 168.0,
+        tint: [0.30, 0.26, 0.62],
+        thick: 0.0045,
+    },
+    Layer {
+        name: "mesosphere",
+        top: 132.0,
+        tint: [0.26, 0.34, 0.76],
+        thick: 0.0075,
+    },
+    Layer {
+        name: "stratosphere",
+        top: 100.0,
+        tint: [0.42, 0.60, 0.94],
+        thick: 0.012,
+    },
+    Layer {
+        name: "troposphere",
+        top: 70.0,
+        tint: [0.74, 0.86, 1.0],
+        thick: 0.020,
+    },
+];
 
-/// The air itself, as a shell over the cloud's. Spec 0137.
-pub fn air_mesh() -> blitzkit::mesh::MeshData {
-    let out = crate::world::radius() + AIR_UP;
+/// How many shells a layer is drawn as.
+///
+/// **Because four shells are four rings.** One sphere a layer came out as
+/// a target painted round the planet: each had an edge, and an atmosphere
+/// has none. Spread over five, each thinner than the last so the layer
+/// fades out at its own top, what you get instead is a gradient with the
+/// colours changing through it, which is what air does.
+pub const STEPS: usize = 9;
 
-    let mut mesh = blitzkit::mesh::MeshData::surface(SHELL_ROUND, SHELL_RINGS, |u, v| {
-        let round = u * std::f32::consts::TAU;
-        let down = v * std::f32::consts::PI;
+/// Where a layer's own bottom is, which is the top of the one below it.
+pub fn stands_on(n: usize) -> f32 {
+    LAYERS.get(n + 1).map(|under| under.top).unwrap_or(0.0)
+}
 
-        vec3(
-            down.sin() * round.cos(),
-            down.cos(),
-            down.sin() * round.sin(),
-        ) * out
-    });
+/// How much of itself the `step`th shell of a layer lends, falling to
+/// nothing at the layer's top.
+pub fn fades(layer: &Layer, step: usize) -> f32 {
+    let through = step as f32 / (STEPS - 1).max(1) as f32;
 
-    for vertex in mesh.vertices.iter_mut() {
-        let at = vec3(vertex.position[0], vertex.position[1], vertex.position[2]);
+    layer.thick * (1.0 - through) * (1.0 - through)
+}
 
-        vertex.normal = at.normalize_or(Vec3::Y).to_array();
+/// How far over the ground the air goes at all, which is its outermost
+/// layer's own top.
+///
+/// **Read off `LAYERS` rather than written again.** The star box is sized
+/// to clear the air and the fade out of the day is timed against it, and a
+/// second number for the same height is how those come apart.
+pub fn air_up() -> f32 {
+    LAYERS[0].top
+}
+
+/// Which layer of the air you are standing in, or what is past the last
+/// of them. Spec 0137.
+///
+/// **So the names are load bearing.** A run of heights with a word beside
+/// each is a table nobody checks; a readout that says which one you are in
+/// is read every time somebody flies, and `--where` says it.
+pub fn air_at(eye: Vec3) -> &'static str {
+    if !crate::world::round() {
+        return "sky";
     }
 
-    mesh.two_sided()
+    let up = crate::world::over_the_ground(eye);
+
+    LAYERS
+        .iter()
+        .rev()
+        .find(|layer| up <= layer.top)
+        .map(|layer| layer.name)
+        .unwrap_or("space")
+}
+
+/// How much more of a layer a ray that grazes it crosses than one that
+/// goes straight through.
+///
+/// Eight, which is a ray meeting a shell seven degrees off its surface.
+/// Past that a ray is inside it for so long that any number is a made-up
+/// one, and the cap is what the engine's `slant` is for.
+pub const AIR_SLANT: f32 = 8.0;
+
+/// The air's own picture: one texel a shell, carrying what colour its
+/// layer lends and how much of it there is at that height.
+///
+/// **A picture because an instance has one colour and these are twenty.**
+/// They are one mesh and one push, so that the engine's spec 0018 orders
+/// them against each other; what tells them apart is where they look.
+pub fn air_tints() -> blitzkit::texture::TextureData {
+    let mut pixels = Vec::with_capacity(LAYERS.len() * STEPS * 4);
+
+    for layer in LAYERS.iter() {
+        for step in 0..STEPS {
+            for channel in layer.tint {
+                pixels.push((channel.clamp(0.0, 1.0) * 255.0) as u8);
+            }
+
+            pixels.push((fades(layer, step).clamp(0.0, 1.0) * 255.0) as u8);
+        }
+    }
+
+    blitzkit::texture::TextureData::from_pixels((LAYERS.len() * STEPS) as u32, 1, pixels)
+}
+
+/// How finely a shell of air is cut. Coarser than the cloud's, there being
+/// no picture on it to hold: twenty of them is what has to be afforded.
+pub const AIR_ROUND: u32 = 64;
+pub const AIR_RINGS: u32 = 32;
+
+/// The air itself, as every shell of every layer in one mesh. Spec 0137.
+pub fn air_mesh() -> blitzkit::mesh::MeshData {
+    let mut out = blitzkit::mesh::MeshData::new(Vec::new(), Vec::new());
+    let many = (LAYERS.len() * STEPS) as f32;
+
+    for (n, layer) in LAYERS.iter().enumerate() {
+        let bottom = stands_on(n);
+
+        for step in 0..STEPS {
+            let up = bottom + (layer.top - bottom) * step as f32 / (STEPS - 1).max(1) as f32;
+            let far = crate::world::radius() + up;
+            let mut shell = blitzkit::mesh::MeshData::surface(AIR_ROUND, AIR_RINGS, |u, v| {
+                let round = u * std::f32::consts::TAU;
+                let down = v * std::f32::consts::PI;
+
+                vec3(
+                    down.sin() * round.cos(),
+                    down.cos(),
+                    down.sin() * round.sin(),
+                ) * far
+            });
+            // the middle of this shell's own texel, so that no filtering
+            // reaches the one beside it
+            let at = ((n * STEPS + step) as f32 + 0.5) / many;
+
+            for vertex in shell.vertices.iter_mut() {
+                let out = vec3(vertex.position[0], vertex.position[1], vertex.position[2]);
+
+                vertex.normal = out.normalize_or(Vec3::Y).to_array();
+                vertex.uv = [at, 0.5];
+            }
+
+            out.extend(&shell.two_sided());
+        }
+    }
+
+    out
 }
 
 /// How fast the shell turns and about what. Spec 0137.
@@ -1629,14 +1766,36 @@ pub fn shell_turn(since: f32) -> glam::Quat {
 /// skin of weather and nothing beyond it, so what is behind the globe from
 /// out there is black with stars in it. Jake's call.
 ///
-/// It opens at the shell and is done at three times it, so you are through
-/// the air about where the globe first reads as a ball.
+/// It opens at the air's own top and is done where the stars begin, so the
+/// day's colour has gone out before one of them is lit. That is what makes
+/// the two a crossing rather than a swap: see `starlit`.
 pub fn aloft(eye: Vec3) -> f32 {
     if !crate::world::round() {
         return 0.0;
     }
 
-    smoothstep(DECK_UP, DECK_UP * 3.0, crate::world::over_the_ground(eye))
+    smoothstep(air_up(), OUT_AT, crate::world::over_the_ground(eye))
+}
+
+/// Where the stars come up, and where they are all the way up.
+///
+/// **They begin where the day's colour has already gone**, which is what
+/// `aloft` is done at. Two bands back to back meeting at black, so there is
+/// no height at which a blue sky is replaced by a field of stars: it goes
+/// dark first and then they are there.
+///
+/// This is not an elegance. The stars have to be opaque to be drawn before
+/// anything see-through is, which is the whole of the restructure below,
+/// and an opaque thing cannot cross-fade with what is behind it.
+pub const OUT_AT: f32 = 275.0;
+pub const OUT_BY: f32 = 450.0;
+
+pub fn starlit(eye: Vec3) -> f32 {
+    if !crate::world::round() {
+        return 0.0;
+    }
+
+    smoothstep(OUT_AT, OUT_BY, crate::world::over_the_ground(eye))
 }
 
 /// The sky itself, as a picture: white at the horizon and deepening toward
@@ -8509,12 +8668,109 @@ mod tests {
         );
     }
 
+    /// Spec 0137: the air is layers, named, in order, and each of them
+    /// fades out at its own top.
+    ///
+    /// **The last part is what stops it being a target.** One shell a
+    /// layer painted four hard rings round the planet, because a shell has
+    /// an edge and air has none. Each is drawn as `STEPS` of itself with
+    /// the thickness falling to nothing at the layer's top, and what the
+    /// run of them comes to is a gradient.
+    #[test]
+    fn the_air_is_layers_that_fade_out_at_their_own_tops() {
+        let mut over = f32::INFINITY;
+
+        for (n, layer) in super::LAYERS.iter().enumerate() {
+            assert!(!layer.name.is_empty(), "layer {} has no name", n);
+            assert!(
+                layer.top < over,
+                "{} tops out at {} where the one over it is at {}",
+                layer.name,
+                layer.top,
+                over
+            );
+            assert!(
+                layer.top > super::stands_on(n),
+                "{} tops out at {} and stands on {}",
+                layer.name,
+                layer.top,
+                super::stands_on(n)
+            );
+            assert_eq!(
+                super::fades(layer, super::STEPS - 1),
+                0.0,
+                "{} still lends {} at its own top",
+                layer.name,
+                super::fades(layer, super::STEPS - 1)
+            );
+            assert!(
+                (super::fades(layer, 0) - layer.thick).abs() < 1e-6,
+                "{} lends {} at its bottom and asked for {}",
+                layer.name,
+                super::fades(layer, 0),
+                layer.thick
+            );
+
+            over = layer.top;
+        }
+
+        // the lowest of them is the one the cloud is in, which is what
+        // makes the cloud weather rather than a ring round a planet
+        let lowest = super::LAYERS.last().expect("the air has a layer");
+
+        assert!(
+            super::DECK_UP < lowest.top,
+            "the cloud is at {} and the {} tops out at {}",
+            super::DECK_UP,
+            lowest.name,
+            lowest.top
+        );
+        // and the air's own top is the outermost's, said once
+        assert_eq!(super::air_up(), super::LAYERS[0].top);
+    }
+
+    /// Spec 0137: every shell of air stands between the ground and the top
+    /// of the air, and carries both its sides.
+    #[test]
+    fn every_shell_of_air_is_inside_the_air() {
+        let mesh = super::air_mesh();
+        let (near, far) = (
+            crate::world::radius(),
+            crate::world::radius() + super::air_up(),
+        );
+
+        for one in mesh.vertices.iter() {
+            let out = Vec3::from(one.position).length();
+
+            assert!(
+                out >= near - 1e-2 && out <= far + 1e-2,
+                "a shell stands {} out where the air is {} to {}",
+                out,
+                near,
+                far
+            );
+        }
+
+        let plain =
+            blitzkit::mesh::MeshData::surface(super::AIR_ROUND, super::AIR_RINGS, |_, _| {
+                Vec3::ZERO
+            });
+
+        assert_eq!(
+            mesh.indices.len(),
+            plain.indices.len() * 2 * super::LAYERS.len() * super::STEPS,
+            "the air has {} indices where its shells have {} between them",
+            mesh.indices.len(),
+            plain.indices.len() * 2 * super::LAYERS.len() * super::STEPS
+        );
+    }
+
     /// Spec 0137: you are in the air on the ground and out of it from the
     /// air, and on a flat world you are always in it.
     #[test]
     fn the_air_runs_out_as_you_climb() {
         let ground = crate::world::placed(vec3(0.0, crate::EYE, 0.0));
-        let high = vec3(0.0, super::DECK_UP * 4.0, 0.0);
+        let high = vec3(0.0, super::OUT_AT, 0.0);
 
         assert_eq!(
             super::aloft(ground),
@@ -8526,13 +8782,13 @@ mod tests {
             assert_eq!(
                 super::aloft(high),
                 1.0,
-                "four times the shell's own height is not out of the air"
+                "the height the air runs out at is not out of the air"
             );
         } else {
             assert_eq!(
                 super::aloft(high),
                 0.0,
-                "a flat world has no shell to be above"
+                "a flat world has no air to climb out of"
             );
         }
     }

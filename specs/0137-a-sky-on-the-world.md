@@ -103,6 +103,11 @@ being rebuilt.
   air. — `garden::tests::the_shell_stands_over_the_ground_on_both_sides`
 - The air runs out as you climb, and a flat world has no shell to be above.
   — `garden::tests::the_air_runs_out_as_you_climb`
+- The air is layers, named, in order, each fading out at its own top, with
+  the cloud inside the lowest of
+  them. — `garden::tests::the_air_is_layers_that_fade_out_at_their_own_tops`
+- And every shell of it stands between the ground and the top of the air,
+  carrying both its sides. — `garden::tests::every_shell_of_air_is_inside_the_air`
 
 ### Verified by hand
 
@@ -111,31 +116,61 @@ being rebuilt.
   planet adrift in a sky that went on for ever.
 - **Looking up from the garden**, which is the one that nearly went wrong:
   the first shell had four clouds on it because the map was the dome's.
+- **The planet's rim from `./stand far`**, where the air was four rings
+  before it was nine shells a layer.
 
 ## The air itself, 2026-12-01
 
 The engine's spec 0120 gave a surface a `slant`: how much more of it a ray
-crossing edge-on goes through than one crossing it square. So the air is a
-shell of its own, over the cloud's at a hundred and ten metres, two sided
-and drawn with a tenth of the sky's own colour. Across the face of the
-planet that is one thin layer of haze, which is what distance through air
-does to a colour and is what makes a planet look far away. At its own limb
-it is both of its surfaces at their deepest, so the rim comes out of the
-geometry rather than out of a term.
+crossing edge-on goes through than one crossing it square. So the air is
+shells of its own over the cloud's, two sided, each drawn with a share of
+the sky's own colour. Across the face of the planet that is a thin haze,
+which is what distance through air does to a colour and is what makes a
+planet look far away. At the limb it is every shell at its deepest, so the
+rim comes out of the geometry rather than out of a term.
 
-**The haze lands and the rim does not, yet.** The star box is drawn round
-your eye and the air round the world, and neither writes depth, being sky.
-The engine's spec 0018 draws a translucent shape's far side and then its
-near side, which settles a shape against itself and says nothing about one
-shape against another: between the stars and the air the order is whatever
-the batch map hands over, and it hands the stars last. They paint flat
-black over the rim.
+**And it is layers, because Jake asked for them**: *there should be a
+stratosphere, a lithosphere, all the layers of atmosphere*. Four, named,
+outermost first, each with its own tint and thickness. The lithosphere is
+the ground, which is drawn already and is the thing all of this is wrapped
+round.
 
-Scaling the box past the air does not help, the order not being by
-distance. What does is the backdrop slot, which the engine draws before
-everything by construction. That wants the stars in it, and so wants the
-day's own colour off it and onto something else, which is a restructure of
-how this game draws a sky rather than a number to change.
+**The heights are a lie, like the moon's size.** Earth's layers against its
+radius are 0.002, 0.008, 0.013 and 0.094, which on a world 318 metres
+through would be half a metre, two, four and thirty: an atmosphere you
+could not see from outside and could not stand in. These are spread so that
+each reads as its own band at the limb, and the lowest is the one the cloud
+shell sits in, which is what makes the cloud weather rather than a ring
+round a planet.
+
+**One shell a layer is four hard rings.** The first build painted a target
+round the planet, because a shell has an edge and air has none. Each layer
+is drawn as nine shells of itself with the thickness falling to nothing at
+its own top, and what the run of them comes to is a gradient with the
+colours changing through it.
+
+**One mesh and one push, with a picture to tell them apart.** An instance
+carries one colour and these are thirty-six, so the tint and the thickness
+go in a texture a texel wide apiece and the mesh's own uv picks the texel.
+That is not only tidiness: the engine's spec 0018 draws a translucent
+shape's far side and then its near side, which orders a shape against
+itself, and between two shapes there is no order at all. Thirty-six shells
+as one shape are ordered; as thirty-six pushes they would be a lottery.
+
+**Which is also why the stars are opaque.** Drawn see-through they went
+into the same bracket as the air and the batch map handed them over last,
+painting flat black over the rim. Opaque and see-through are ordered, and
+that is the one ordering this engine promises, so the stars go in the first
+pass and the air blends over them however the batches fall. The planet wins
+against them either way: drawn first it is overdrawn by the nearer surface
+that writes depth, and drawn second it fails the test against it. They give
+off their own colour, per the engine's spec 0105, so that no lamp and no
+terminator reaches a star.
+
+**What it costs is the crossing**, an opaque thing not being able to fade
+into what is behind it. `aloft` and `starlit` are two bands back to back
+meeting at black, so the day's colour goes out before a star is lit rather
+than being swapped for one.
 
 ## Out of scope
 

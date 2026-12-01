@@ -1417,8 +1417,11 @@ struct Arcade {
     /// answer `orrery::walls` gives the room behind the wall.
     star_box: Option<MeshId>,
     /// The air over the cloud, which is what gives the planet a rim. Spec
-    /// 0137 on the engine's spec 0120.
+    /// 0137 on the engine's spec 0120. Every layer of it in one mesh, so
+    /// that the engine orders them against each other.
     air: Option<MeshId>,
+    /// And what each layer lends the sky, a texel apiece.
+    air_tints: Option<TextureId>,
     star_mesh: Vec<MeshId>,
     swung: f32,
     swinging_out: bool,
@@ -2057,6 +2060,7 @@ impl Arcade {
             star_sky: None,
             star_box: None,
             air: None,
+            air_tints: None,
             star_mesh: Vec::new(),
             swung: 0.0,
             swinging_out: false,
@@ -8658,12 +8662,27 @@ impl Arcade {
         // and the stars behind it all, which are what is there when the
         // air is not. Spec 0137.
         //
-        // **Past the air and not inside it.** Neither writes depth, being
-        // sky, so what decides which covers which is how far off they are:
-        // scaled by `field::sees` the box came out nearer than the air's
-        // own far side and painted flat black over the planet's rim, which
-        // is the one thing out here the air is for. Measured off the world
-        // instead, which is what it has to be behind.
+        // **Opaque, which is the whole of how it gets behind the air.**
+        // Drawn see-through it went into the same pass as the air, and
+        // neither writes depth, being sky: spec 0018 draws a translucent
+        // shape's far side and then its near side, which settles a shape
+        // against itself and says nothing about one shape against another.
+        // The batch map handed the stars over last and they painted flat
+        // black over the planet's rim, which is the one thing out here the
+        // air is for. Scaling the box past the air does not help; the
+        // order is not by distance.
+        //
+        // Opaque and see-through are ordered, and that is the one ordering
+        // this engine promises. So the stars go in the first pass and the
+        // air blends over them however the batches fall. The planet wins
+        // against them either way: drawn first it is overdrawn by the
+        // nearer surface that writes depth, and drawn second it fails the
+        // test against it.
+        //
+        // What it costs is the crossing, since an opaque thing cannot fade
+        // into what is behind it. `aloft` and `starlit` are two bands back
+        // to back meeting at black, so the day goes out before a star is
+        // lit rather than being swapped for one.
         //
         // Pushed rather than handed over as the backdrop, since the
         // backdrop is the one the colour fades and two of them cannot
@@ -8672,20 +8691,22 @@ impl Arcade {
         if let (Some(box_), Some(stars), true) = (self.star_box, self.star_sky, self.sees_outdoors)
         {
             let eye = self.looking_from();
-            let aloft = garden::aloft(eye);
+            let lit = garden::starlit(eye);
 
-            if aloft > 0.01 {
-                scene.push_textured(
+            if lit > 0.01 {
+                scene.push_glowing_textured(
                     box_,
                     stars,
                     // twice over, a cube's own half being half its scale,
                     // and a tenth again so that its faces clear the air's
                     // far side rather than cutting through it
                     &Transform::at(eye).with_scale(Vec3::splat(
-                        ((eye - world::middle()).length() + world::radius() + garden::AIR_UP) * 2.2,
+                        ((eye - world::middle()).length() + world::radius() + garden::air_up())
+                            * 2.2,
                     )),
-                    glam::vec4(1.0, 1.0, 1.0, aloft),
+                    glam::vec4(lit, lit, lit, 1.0),
                     aim::NO_SHINE,
+                    aim::GLOWS,
                 );
             }
         }
@@ -8696,7 +8717,7 @@ impl Arcade {
         // face of the planet that is one thin layer of haze and at the
         // limb it is both of its surfaces at their deepest, which is the
         // rim falling out of the geometry rather than out of a term.
-        if let (Some(air), Some(_), true) = (self.air, self.dome, self.sees_outdoors) {
+        if let (Some(air), Some(tints), true) = (self.air, self.air_tints, self.sees_outdoors) {
             let clock = self.sky_clock();
             let eye = self.looking_from();
             let aloft = garden::aloft(eye);
@@ -8710,8 +8731,9 @@ impl Arcade {
 
                 scene.push_slanted(
                     air,
+                    tints,
                     &Transform::at(world::middle()),
-                    lit.extend(garden::AIR_THICK * aloft),
+                    lit.extend(aloft),
                     aim::NO_SHINE,
                     garden::AIR_SLANT,
                 );
@@ -11466,7 +11488,14 @@ impl Game for Arcade {
         // Spec 0137. The same maker as the room's walls, which is the one
         // account of what a star looks like in this building.
         self.air = world::round().then(|| renderer.add_sky_mesh(&garden::air_mesh()));
-        self.star_box = Some(renderer.add_sky_mesh(&blitzkit::mesh::MeshData::cube().two_sided()));
+        // **An ordinary mesh and not a sky one.** A sky mesh goes in the
+        // sky's own pass whether it is see-through or not, so being opaque
+        // bought nothing against the air in there. Out here it is opaque
+        // and ordinary, which is the one ordering this engine promises,
+        // and it gives off its own colour so that no lamp and no
+        // terminator reaches a star.
+        self.star_box = Some(renderer.add_mesh(&blitzkit::mesh::MeshData::cube().two_sided()));
+        self.air_tints = Some(renderer.add_texture(&garden::air_tints()));
         self.star_sky = Some(renderer.add_texture(&orrery::starred(
             orrery::STAR_SEED ^ 0x5C1E,
             glam::vec2(2048.0, 2048.0),
@@ -11854,9 +11883,10 @@ impl Game for Arcade {
                 // into `POSE`. They were a different set of numbers in
                 // different units.
                 eprintln!(
-                    "WHERE {}  room {:?}  frame {}",
+                    "WHERE {}  room {:?}  air {}  frame {}",
                     self.where_you_are(),
                     noise::room_at(self.room.reaches, self.at),
+                    garden::air_at(self.looking_from()),
                     self.standing_in
                 );
 
