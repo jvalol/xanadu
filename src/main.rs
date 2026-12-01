@@ -8930,11 +8930,11 @@ impl Arcade {
         }
 
         // and the air itself, which is what the planet's rim is made of.
-        // Spec 0137 on the engine's spec 0120: one shell, drawn two sided,
-        // whose alpha is deepened by how edge-on you catch it. Across the
-        // face of the planet that is one thin layer of haze and at the
-        // limb it is both of its surfaces at their deepest, which is the
-        // rim falling out of the geometry rather than out of a term.
+        // Spec 0137 on the engine's spec 0122: one sphere at the top of
+        // the air, whose depth at a pixel is the engine's own integral
+        // along that pixel's ray. Across the face of the planet that is a
+        // thin haze and at the limb it is the long way through, which is
+        // the rim falling out of the geometry rather than out of a term.
         if let (Some(air), Some(tints), true) = (self.air, self.air_tints, self.sees_outdoors) {
             let clock = self.sky_clock();
             let eye = self.looking_from();
@@ -8947,7 +8947,7 @@ impl Arcade {
                     eye,
                 );
 
-                scene.push_slanted(
+                scene.air(
                     air,
                     tints,
                     &Transform::at(world::middle()),
@@ -8956,8 +8956,8 @@ impl Arcade {
                     // the picture's own 255 steps, so it is written
                     // large there and put back here.
                     lit.extend(aloft / garden::gain()),
-                    aim::NO_SHINE,
-                    garden::AIR_SLANT,
+                    (world::middle(), world::radius()),
+                    garden::air_up(),
                 );
             }
         }

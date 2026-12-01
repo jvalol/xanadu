@@ -116,8 +116,8 @@ being rebuilt.
   them, and what it has of itself at a height is one curve with no step
   anywhere in
   it. — `garden::tests::the_air_is_layers_with_no_step_between_them`
-- And every shell of it stands between the ground and the top of the air,
-  carrying both its sides. — `garden::tests::every_shell_of_air_is_inside_the_air`
+- And it is one sphere at its own top, with one side, and the eye is never
+  inside it. — `garden::tests::the_air_is_one_sphere_at_its_own_top`
 
 ### Verified by hand
 
@@ -128,16 +128,28 @@ being rebuilt.
   the first shell had four clouds on it because the map was the dome's.
 - **The planet's rim from `./stand far`**, where the air was four rings
   before it was nine shells a layer.
+- **The limb from a ring**, `./orbit`, where the shells could be counted
+  before the engine's spec 0122 took them out.
 
 ## The air itself, 2026-12-01
 
-The engine's spec 0120 gave a surface a `slant`: how much more of it a ray
-crossing edge-on goes through than one crossing it square. So the air is
-shells of its own over the cloud's, two sided, each drawn with a share of
-the sky's own colour. Across the face of the planet that is a thin haze,
-which is what distance through air does to a colour and is what makes a
-planet look far away. At the limb it is every shell at its deepest, so the
-rim comes out of the geometry rather than out of a term.
+The air is one sphere at its own top, drawn with the engine's spec 0122:
+the depth at a pixel is the integral along that pixel's own ray, so across
+the face of the planet it is a thin haze, which is what distance through
+air does to a colour and is what makes a planet look far away, and at the
+limb it is the long way through. The rim comes out of the geometry rather
+than out of a term.
+
+**It was thirty-six shells, and that is what you could count.** Each was
+two sided and carried a share of the column in its alpha, drawn on the
+engine's spec 0120 `slant`, which deepened a surface by how edge-on you
+caught it. A shell contributes nothing outside the radius where a ray
+grazes it and its whole depth just inside, so every one of them drew its
+own arc at the limb: Jake, riding the ring, said the air was banded.
+Finer shells cost 76 microseconds each against a frame's 8.33
+milliseconds, so there was no count that hid them. The engine walks the
+column itself now, and what this game hands it is where the air is and a
+picture of what the air is like at a height.
 
 **And it is layers, because Jake asked for them**: *there should be a
 stratosphere, a lithosphere, all the layers of atmosphere*. Four, named,
@@ -209,9 +221,10 @@ than being swapped for one.
 
 ## Out of scope
 
-**A rim of the air's own colour.** The slant multiplies what is there
-rather than adding to it, so the air cannot glow at its edge in a colour it
-does not have. Air does not want that; a force field would.
+**A rim of the air's own colour.** What the column comes to is the colours
+the air has along it, weighted by how much air there is at each height, so
+it cannot glow at its edge in a colour it does not have. Air does not want
+that; a force field would.
 
 **Weather that differs across the world.** One cover for the whole shell,
 as now. A planet with its own fronts is a different spec.

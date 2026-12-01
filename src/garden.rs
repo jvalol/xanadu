@@ -1618,40 +1618,9 @@ pub const LAYERS: [Layer; 4] = [
     },
 ];
 
-/// How many shells the air is drawn as, evenly spread from the ground to
-/// its top.
-///
-/// **Because four shells are four rings.** One sphere a layer came out as
-/// a target painted round the planet: each had an edge, and an atmosphere
-/// has none. What a shell can be is a sample of a curve, and thirty-six of
-/// them are fine enough that no step between two is a step anybody sees.
-///
-/// **Evenly, and not so many a layer.** They were nine a layer, which put
-/// a shell every 7.8 metres through the troposphere and every 4 metres
-/// through the thermosphere: the thin air at the top was sampled half
-/// again as often as it is thick, and the slab a shell stood for jumped at
-/// every boundary. A layer is a colour here and nothing else, so it has no
-/// business deciding how finely the air is cut.
-pub const SHELLS: usize = 36;
-
 /// Where a layer's own bottom is, which is the top of the one below it.
 pub fn stands_on(n: usize) -> f32 {
     LAYERS.get(n + 1).map(|under| under.top).unwrap_or(0.0)
-}
-
-/// How thick a slab of air one shell stands for.
-pub fn slab() -> f32 {
-    air_up() / SHELLS as f32
-}
-
-/// How far over the ground the `n`th shell stands, counting up from the
-/// ground.
-///
-/// **The middle of its own slab**, so that no shell lands on a layer's
-/// boundary. Two of them did, one from either side, which is two surfaces
-/// in one plane and is the fault this building keeps making.
-pub fn stands_at(n: usize) -> f32 {
-    slab() * (n as f32 + 0.5)
 }
 
 /// How much of itself a metre of air at the ground lends.
@@ -1667,52 +1636,56 @@ pub const DENSEST: f32 = 0.0012;
 /// nothing exactly where the air does.
 pub const THINS: f32 = 1.4;
 
-/// How much of itself the `n`th shell lends.
+/// How much of itself a metre of air lends at a height, where `up` is the
+/// share of [`air_up`] that height is.
 ///
 /// **One curve for the whole column and not one a layer.** Each layer used
 /// to begin at its own thickness and fade to nothing at its own top, which
 /// put a step at every boundary: what that drew was a target with four
 /// rings in it, the outermost a dark band with an edge against space. What
-/// a layer says now is its colour. How much air there is is this, and it
-/// is the same function from the ground to the top.
-pub fn fades(n: usize) -> f32 {
-    let left = (1.0 - stands_at(n) / air_up()).clamp(0.0, 1.0);
-
-    DENSEST * slab() * left.powf(THINS)
+/// a layer says is its colour. How much air there is is this, and it is
+/// the same function from the ground to the top.
+///
+/// **Per metre and not per shell**, since the engine's spec 0122. The air
+/// is one surface now and what each pixel asks for is the thickness at a
+/// height, which the engine's own integral walks along the ray.
+pub fn thick(up: f32) -> f32 {
+    DENSEST * (1.0 - up.clamp(0.0, 1.0)).powf(THINS)
 }
 
 /// What [`air_tints`] multiplies its alpha by, and what the instance
 /// divides its own by to put back.
 ///
 /// **Because the picture is eight bits and this air is thinner than one
-/// of them.** A shell lends a few thousandths of itself near the ground
-/// and a few millionths at the top; written straight that is a 1 and a 0
-/// out of 255, so nearly all of the column rounded away to nothing and
-/// what was left was a handful of hard steps. Written against the densest
-/// shell the one halfway up is a 94 and only the top two or three round
-/// away, which are the ones that should be nothing anyway.
+/// of them.** A metre of air lends a thousandth of itself at the ground
+/// and a millionth at the top; written straight that is a 1 and a 0 out of
+/// 255, so nearly all of the column rounded away to nothing and what was
+/// left was a handful of hard steps. Written against the air at the ground
+/// the texel halfway up is a 94 and only the top two or three round away,
+/// which are the ones that should be nothing anyway.
 /// `tests::the_air_is_layers_with_no_step_between_them` holds it.
 ///
-/// Off `fades` rather than a number beside it, so that moving
-/// [`DENSEST`] or [`THINS`] cannot leave this behind.
+/// Off `thick` rather than a number beside it, so that moving [`DENSEST`]
+/// or [`THINS`] cannot leave this behind.
 pub fn gain() -> f32 {
-    1.0 / fades(0).max(f32::MIN_POSITIVE)
+    1.0 / thick(0.0).max(f32::MIN_POSITIVE)
 }
 
-/// Which layer the `n`th shell stands in.
-pub fn layer_of(n: usize) -> usize {
-    let up = stands_at(n);
+/// Which layer a height is in, where `up` is the share of [`air_up`].
+pub fn layer_of(up: f32) -> usize {
+    let over = up.clamp(0.0, 1.0) * air_up();
 
     LAYERS
         .iter()
         .enumerate()
         .rev()
-        .find(|(_, layer)| up <= layer.top)
+        .find(|(_, layer)| over <= layer.top)
         .map(|(which, _)| which)
         .unwrap_or(0)
 }
 
-/// What colour the `n`th shell lends.
+/// What colour the air lends at a height, where `up` is the share of
+/// [`air_up`].
 ///
 /// **A layer's own tint at its top, and the one under it at its bottom.**
 /// A colour that held across a layer and changed at its edge is the same
@@ -1720,10 +1693,11 @@ pub fn layer_of(n: usize) -> usize {
 /// this way the two sides of a boundary agree on the colour there, and
 /// what the whole column comes to is one gradient whose landmarks are the
 /// named colours.
-pub fn tints(n: usize) -> [f32; 3] {
-    let which = layer_of(n);
+pub fn tints(up: f32) -> [f32; 3] {
+    let which = layer_of(up);
+    let over = up.clamp(0.0, 1.0) * air_up();
     let (bottom, top) = (stands_on(which), LAYERS[which].top);
-    let through = ((stands_at(n) - bottom) / (top - bottom)).clamp(0.0, 1.0);
+    let through = ((over - bottom) / (top - bottom)).clamp(0.0, 1.0);
     let own = LAYERS[which].tint;
     let under = LAYERS.get(which + 1).map(|low| low.tint).unwrap_or(own);
 
@@ -1807,73 +1781,84 @@ pub fn air_at(eye: Vec3) -> &'static str {
         .unwrap_or("space")
 }
 
-/// How much more of a layer a ray that grazes it crosses than one that
-/// goes straight through.
+/// How many texels the air's own picture has from the ground to its top.
 ///
-/// Eight, which is a ray meeting a shell seven degrees off its surface.
-/// Past that a ray is inside it for so long that any number is a made-up
-/// one, and the cap is what the engine's `slant` is for.
-pub const AIR_SLANT: f32 = 8.0;
+/// Sixty-four, read with filtering on, so what the engine's integral sees
+/// is a line between two of them rather than a step at each. It was one
+/// texel a shell when the air was shells and the shells read one each; now
+/// a pixel's ray crosses as much of the row as its own slant gives it.
+pub const AIR_ROW: usize = 64;
 
-/// The air's own picture: one texel a shell, carrying what colour its
-/// layer lends and how much of it there is at that height.
+/// The air's own picture: a row from the ground to the top of the air,
+/// carrying what colour that air lends and how much of it there is per
+/// metre. Spec 0137 on the engine's spec 0122.
 ///
-/// **A picture because an instance has one colour and these are twenty.**
-/// They are one mesh and one push, so that the engine's spec 0018 orders
-/// them against each other; what tells them apart is where they look.
+/// **A row and not a stack.** The engine draws the air as one surface and
+/// walks the column itself, so what it wants is the air at a height rather
+/// than a shell's share of it.
 pub fn air_tints() -> blitzkit::texture::TextureData {
-    let mut pixels = Vec::with_capacity(SHELLS * 4);
+    let mut pixels = Vec::with_capacity(AIR_ROW * 4);
 
-    for n in 0..SHELLS {
-        for channel in tints(n) {
+    for n in 0..AIR_ROW {
+        // the middle of this texel's own band, so the row stands for the
+        // whole of the air rather than for its two ends
+        let up = (n as f32 + 0.5) / AIR_ROW as f32;
+
+        for channel in tints(up) {
             pixels.push((channel.clamp(0.0, 1.0) * 255.0) as u8);
         }
 
-        pixels.push(((fades(n) * gain()).clamp(0.0, 1.0) * 255.0) as u8);
+        pixels.push(((thick(up) * gain()).clamp(0.0, 1.0) * 255.0) as u8);
     }
 
-    blitzkit::texture::TextureData::from_pixels(SHELLS as u32, 1, pixels)
+    blitzkit::texture::TextureData::from_pixels(AIR_ROW as u32, 1, pixels)
 }
 
-/// How finely a shell of air is cut. Coarser than the cloud's, there being
-/// no picture on it to hold: [`SHELLS`] of them is what has to be
-/// afforded.
+/// How finely the air's own sphere is cut. Coarser than the cloud's, there
+/// being no picture laid on it: what it is for is a silhouette.
 pub const AIR_ROUND: u32 = 64;
 pub const AIR_RINGS: u32 = 32;
 
-/// The air itself, as every shell of every layer in one mesh. Spec 0137.
+/// The air itself, as one sphere at its own top. Spec 0137 on the engine's
+/// spec 0122.
+///
+/// **One surface, where this was thirty-six.** A shell contributes nothing
+/// outside the radius where a ray grazes it and its whole depth just
+/// inside, so each one drew its own arc and you could count them at the
+/// limb. The engine works the column out from the ray instead, and what
+/// the geometry has to do is say where the air is.
+///
+/// **And one side of it, where every shell carried both.** What a fragment
+/// returns is the whole column on its own ray, so a sphere drawn two sided
+/// lays the whole column down twice: the first build of this read as an
+/// opaque blue shroud over the planet, and the planet's own face through
+/// it. One side is the near hemisphere, which is in front of the ground
+/// and covers the whole of the disc.
+///
+/// The eye is never inside it. [`aloft`] is nothing until the eye is over
+/// [`air_up`], which is this sphere's own radius, so the air is only ever
+/// drawn from outside and the near face is the one there is.
+/// `tests::the_air_is_one_sphere_at_its_own_top` holds both halves.
 pub fn air_mesh() -> blitzkit::mesh::MeshData {
-    let mut out = blitzkit::mesh::MeshData::new(Vec::new(), Vec::new());
+    let out = crate::world::radius() + air_up();
+    let mut shell = blitzkit::mesh::MeshData::surface(AIR_ROUND, AIR_RINGS, |u, v| {
+        let round = u * std::f32::consts::TAU;
+        let down = v * std::f32::consts::PI;
 
-    // outermost first, since the engine's spec 0018 walks a translucent
-    // shape's far side in the order it was built
-    for n in (0..SHELLS).rev() {
-        let far = crate::world::radius() + stands_at(n);
-        let mut shell = blitzkit::mesh::MeshData::surface(AIR_ROUND, AIR_RINGS, |u, v| {
-            let round = u * std::f32::consts::TAU;
-            let down = v * std::f32::consts::PI;
+        vec3(
+            down.sin() * round.cos(),
+            down.cos(),
+            down.sin() * round.sin(),
+        ) * out
+    });
 
-            vec3(
-                down.sin() * round.cos(),
-                down.cos(),
-                down.sin() * round.sin(),
-            ) * far
-        });
-        // the middle of this shell's own texel, so that no filtering
-        // reaches the one beside it
-        let at = (n as f32 + 0.5) / SHELLS as f32;
+    for vertex in shell.vertices.iter_mut() {
+        let way = vec3(vertex.position[0], vertex.position[1], vertex.position[2]);
 
-        for vertex in shell.vertices.iter_mut() {
-            let out = vec3(vertex.position[0], vertex.position[1], vertex.position[2]);
-
-            vertex.normal = out.normalize_or(Vec3::Y).to_array();
-            vertex.uv = [at, 0.5];
-        }
-
-        out.extend(&shell.two_sided());
+        vertex.normal = way.normalize_or(Vec3::Y).to_array();
     }
 
-    out
+    shell
 }
 
 /// How fast the shell turns and about what. Spec 0137.
@@ -9179,12 +9164,19 @@ mod tests {
             over = layer.top;
         }
 
-        let column: f32 = (0..super::SHELLS).map(super::fades).sum();
+        // the column, walked the way the engine walks it: straight up, in
+        // the same number of steps its own integral takes
+        let steps = blitzkit::lighting::AIR_STEPS;
+        let step = super::air_up() / steps as f32;
+        let column: f32 = (0..steps)
+            .map(|n| super::thick((n as f32 + 0.5) / steps as f32) * step)
+            .sum();
         let most = column / 12.0;
-        // what a colour may move by between two neighbouring shells: the
-        // steepest a layer runs its own tint, over the slab between them.
-        // A boundary that stepped would move it by a whole layer's span at
-        // once, which is what this catches.
+        // what a colour may move by between two neighbouring texels of the
+        // picture: the steepest a layer runs its own tint, over the band
+        // between them. A boundary that stepped would move it by a whole
+        // layer's span at once, which is what this catches.
+        let band = super::air_up() / super::AIR_ROW as f32;
         let hue = super::LAYERS
             .iter()
             .enumerate()
@@ -9198,42 +9190,40 @@ mod tests {
                 (0..3).map(move |channel| (layer.tint[channel] - under[channel]).abs() / deep)
             })
             .fold(0.0_f32, f32::max)
-            * super::slab()
+            * band
             * 1.05;
 
-        for n in 1..super::SHELLS {
-            let (low, high) = (super::fades(n - 1), super::fades(n));
+        for n in 1..super::AIR_ROW {
+            let (was, is) = (
+                (n as f32 - 0.5) / super::AIR_ROW as f32,
+                (n as f32 + 0.5) / super::AIR_ROW as f32,
+            );
+            let (low, high) = (super::thick(was) * step, super::thick(is) * step);
 
             assert!(
-                super::stands_at(n) > super::stands_at(n - 1),
-                "the shells are out of order at {} and {}",
-                super::stands_at(n - 1),
-                super::stands_at(n)
-            );
-            assert!(
                 high <= low + 1e-9,
-                "the air thickens from {} to {} between {} and {} metres up",
+                "the air thickens from {} to {} between {} and {} of the way up",
                 low,
                 high,
-                super::stands_at(n - 1),
-                super::stands_at(n)
+                was,
+                is
             );
             assert!(
                 low - high < most,
-                "the air drops by {} at {} metres up, where a twelfth of the column is {}",
+                "the air drops by {} at {} of the way up, where a twelfth of the column is {}",
                 low - high,
-                super::stands_at(n),
+                is,
                 most
             );
 
-            let (was, is) = (super::tints(n - 1), super::tints(n));
+            let (was, is) = (super::tints(was), super::tints(is));
 
             for channel in 0..3 {
                 assert!(
                     (is[channel] - was[channel]).abs() < hue,
-                    "the colour moves by {} at {} metres up, where a shell is worth {}",
+                    "the colour moves by {} at texel {}, where one is worth {}",
                     (is[channel] - was[channel]).abs(),
-                    super::stands_at(n),
+                    n,
                     hue
                 );
             }
@@ -9242,22 +9232,22 @@ mod tests {
         // and the picture it is written into can carry it: eight bits
         // against air this thin is what rounded the first build's column
         // away to a handful of steps
-        let halfway = super::SHELLS / 2;
-        let wrote = (super::fades(halfway) * super::gain() * 255.0) as u8;
+        let wrote = (super::thick(0.5) * super::gain() * 255.0) as u8;
 
         assert!(
             wrote > 32,
-            "the shell at {} metres writes {} of the picture's 255",
-            super::stands_at(halfway),
+            "the air halfway up writes {} of the picture's 255",
             wrote
         );
 
         // and there is next to nothing of it left at the top, so that it
         // has no edge against the stars
+        let top = super::thick(1.0 - 0.5 / super::AIR_ROW as f32) * step;
+
         assert!(
-            super::fades(super::SHELLS - 1) < column / 1000.0,
+            top < column / 1000.0,
             "the air still lends {} at its own top, where the column is {}",
-            super::fades(super::SHELLS - 1),
+            top,
             column
         );
 
@@ -9276,25 +9266,28 @@ mod tests {
         assert_eq!(super::air_up(), super::LAYERS[0].top);
     }
 
-    /// Spec 0137: every shell of air stands between the ground and the top
-    /// of the air, and carries both its sides.
+    /// Spec 0137 on the engine's spec 0122: the air is one sphere at its
+    /// own top, with one side, and the eye is never inside it.
+    ///
+    /// **One, where this held thirty-six.** The count is the whole of what
+    /// the engine's spec 0122 took out, so a test that only said the
+    /// shells were inside the air would pass a stack coming back.
+    ///
+    /// **And one side, where every shell had two.** A fragment returns the
+    /// whole column, so two sides lay it down twice.
     #[test]
-    fn every_shell_of_air_is_inside_the_air() {
+    fn the_air_is_one_sphere_at_its_own_top() {
         let mesh = super::air_mesh();
-        let (near, far) = (
-            crate::world::radius(),
-            crate::world::radius() + super::air_up(),
-        );
+        let top = crate::world::radius() + super::air_up();
 
         for one in mesh.vertices.iter() {
             let out = Vec3::from(one.position).length();
 
             assert!(
-                out >= near - 1e-2 && out <= far + 1e-2,
-                "a shell stands {} out where the air is {} to {}",
+                (out - top).abs() < 1e-2,
+                "the air's surface stands {} out where its top is {}",
                 out,
-                near,
-                far
+                top
             );
         }
 
@@ -9305,10 +9298,18 @@ mod tests {
 
         assert_eq!(
             mesh.indices.len(),
-            plain.indices.len() * 2 * super::SHELLS,
-            "the air has {} indices where its shells have {} between them",
+            plain.indices.len(),
+            "the air has {} indices where one side of a sphere has {}",
             mesh.indices.len(),
-            plain.indices.len() * 2 * super::SHELLS
+            plain.indices.len()
+        );
+
+        // and the near face is the one there is, which holds only because
+        // the air is never drawn from inside
+        assert_eq!(
+            super::aloft(crate::world::placed(vec3(0.0, super::air_up(), 0.0))),
+            0.0,
+            "the air is drawn from the height of its own surface"
         );
     }
 
