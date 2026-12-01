@@ -1112,6 +1112,40 @@ points the wrong way.
 
 Both go away together on the day the last site is moved.
 
+## A light out in the field, 2026-12-01
+
+Jake, three times, and I looked for it three times in the wrong place:
+*there are a couple lights on the surface of the globe*, and then, with a
+picture and an arrow, *see, just above the pond, it moves up*.
+
+It is the sun's own highlight. The field's ground is pushed with
+`aim::VOID`, under a comment saying no highlight at all, and `VOID` is not
+that: it is the tightest highlight in the building, a few thousandths of a
+degree, meant for the floor of the room behind the wall. `aim::NO_SHINE` is
+nought, which the engine reads as none, and it already carries Jake's own
+note from 2026-11-09 about the figure's skin: *a tight spot is still a
+bright spot*, and a small one at full strength sliding over anything curved
+is a bead of plastic.
+
+Flat, the ground is a plane and nobody ever found the spot. Round, it is a
+ball, and a ball with a sharp highlight has exactly one: a bright point out
+on the grass that slides as the sun or your eye moves and reads as a light
+somebody left out there.
+
+**What found it, after three wrong answers.** It vanishes at night, so it
+is the sun's. Moving the camera twelve metres sideways moved it thirty-three
+pixels down the screen and none across, where a fixed object at that range
+would have moved eighty-seven across, so it is not an object. And two views
+thirty metres apart triangulate it to eighty metres under the ground, which
+is where a reflection lives and where nothing is.
+
+The pond's own lip goes with it. It is drawn in the ground's texture and
+the ground's colour so that the join cannot be seen, and a surface that
+takes a glint beside one that does not is a seam.
+
+Nothing flat moved: 1247 passed with no reference re-blessed, which is what
+you would expect of a spot nobody could find.
+
 ## Acceptance criteria
 
 **The module is `world` and not `globe`.** `globe` is the desk globe in the

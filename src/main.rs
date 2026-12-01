@@ -3275,7 +3275,7 @@ impl Arcade {
         // Jake, 2026-11-21: the first sun is the far more impressive place
         // to register having arrived at the sun, and it is eighty metres in
         // through the model rather than four past a threshold.
-        if orrery::at_the_sun(self.the_sun().0, self.at) {
+        if orrery::at_the_sun(self.the_sun().0, world::flattened(self.at)) {
             self.trail.gave(trail::Asked::ReachedTheSun);
         }
     }
@@ -4061,7 +4061,11 @@ impl Arcade {
                 turf,
                 &Transform::at(Vec3::ZERO),
                 aim::FIELD_GROUND,
-                aim::VOID,
+                // and the same highlight, which is none: the whole point of
+                // this piece is that there is nothing to see where it meets
+                // the ground, and a surface that takes a glint beside one
+                // that does not is a seam.
+                aim::NO_SHINE,
             );
         }
 
@@ -4355,11 +4359,22 @@ impl Arcade {
                 turf,
                 &stands,
                 aim::FIELD_GROUND,
-                // no highlight at all. The default is a broad one, and a
-                // broad highlight on four hundred metres of ground with the
-                // sun low is a lit path down the middle of the field that
-                // turns with you. The garden's pond is the same note.
-                aim::VOID,
+                // **No highlight at all, and `VOID` is not that.** The
+                // default is a broad one, and a broad highlight on four
+                // hundred metres of ground with the sun low is a lit path
+                // down the middle of the field that turns with you. The
+                // garden's pond is the same note.
+                //
+                // `VOID` is the tightest spot in the building rather than
+                // none of one, a few thousandths of a degree, which on a
+                // flat field is nothing anybody ever found. On a ball it is
+                // a glint: one bright point sliding over the grass as the
+                // sun or your eye moves, and it looks like a light somebody
+                // left out there. Jake, 2026-12-01: *see, just above the
+                // pond, it moves up.* `NO_SHINE` is nought, and the engine
+                // reads nought as no highlight, which is the same note
+                // `aim::NO_SHINE` already carries about the figure's skin.
+                aim::NO_SHINE,
             );
         }
 
@@ -8396,7 +8411,9 @@ impl Arcade {
         // was. A sun that is the only lamp in a room is a lamp of that
         // room, and asked the same way the baths' own fill is.
         if behind::inside(self.room.reaches, self.looking_from()) {
-            let (sun, _) = self.the_sun();
+            // on the ground, like the ball it comes off: a lamp left on the
+            // flat plane lights the room from ten metres over the floor
+            let sun = world::placed(self.the_sun().0);
 
             shades.push((
                 eye.distance_squared(sun),
@@ -9888,6 +9905,22 @@ impl Arcade {
         }
 
         let (sun, toward) = self.the_sun();
+        // **The model rides on the ground it stands on.** Spec 0136. This
+        // room's floor and lid go through `world::placed` and its bodies
+        // did not, so the sun and the planets stayed on the flat plane
+        // while the ground fell away under them. Eighty metres out from
+        // the middle of the room that is ten metres of air, and what it
+        // draws is a handful of lights out over the field: Jake,
+        // 2026-12-01, *see, just above the pond, it moves up*. It was
+        // Mercury.
+        //
+        // The turn goes with the place, since a planet has an axis and a
+        // tilt and both are written about a flat world's up.
+        let rides = |flat: Vec3, own: glam::Quat| {
+            let on = world::placed(flat);
+
+            (on, world::stands_at(on) * own)
+        };
         let turned = |body: &orrery::Body, since: f32| {
             let spin = orrery::spin_seconds(body);
             let lean = glam::Quat::from_rotation_z(body.tilt.to_radians());
@@ -9897,10 +9930,12 @@ impl Arcade {
 
         // the sun. Past white, so it carries its own light the way the neon
         // does: a lit ball at the middle of a dark room is a grey ball.
+        let (sun_on, sun_turn) = rides(sun, turned(&orrery::SUN, self.since));
+
         scene.push_material(
             ball,
-            &Transform::at(sun)
-                .with_rotation(turned(&orrery::SUN, self.since))
+            &Transform::at(sun_on)
+                .with_rotation(sun_turn)
                 // not `SUN.drawn()`, which is its true size on the body
                 // scale and does not fit. See `orrery::SUN_DRAWN`.
                 .with_scale(Vec3::splat(orrery::sun_drawn())),
@@ -9911,7 +9946,7 @@ impl Arcade {
         // worked out on the glass once every body is placed, below.
         let mut names = vec![orrery::Named {
             which: 0,
-            at: sun,
+            at: sun_on,
             across: orrery::sun_drawn(),
             hangs: orrery::Hangs::Over,
             wide: self.names.first().map(|(_, wide)| *wide).unwrap_or(1.0),
@@ -9929,12 +9964,14 @@ impl Arcade {
                     self.resting.get(skin - 1).copied().unwrap_or(0.0),
                 );
 
+            let (on, spun) = rides(at, turned(&planet.body, self.since));
+
             if let Some(worn) = self.worlds.get(skin) {
                 scene.push_textured(
                     ball,
                     *worn,
-                    &Transform::at(at)
-                        .with_rotation(turned(&planet.body, self.since))
+                    &Transform::at(on)
+                        .with_rotation(spun)
                         .with_scale(Vec3::splat(planet.body.drawn())),
                     aim::WORLD,
                     aim::MATTE,
@@ -9942,7 +9979,7 @@ impl Arcade {
             }
             names.push(orrery::Named {
                 which: skin,
-                at,
+                at: on,
                 across: orrery::label_across(&planet.body, planet.body.drawn()),
                 hangs: orrery::Hangs::Over,
                 wide: self.names.get(skin).map(|(_, wide)| *wide).unwrap_or(1.0),
@@ -9954,8 +9991,14 @@ impl Arcade {
                 scene.push_textured(
                     rings,
                     self.rings.unwrap_or(TextureId::WHITE),
-                    &Transform::at(at)
-                        .with_rotation(glam::Quat::from_rotation_z(planet.body.tilt.to_radians()))
+                    &Transform::at(on)
+                        .with_rotation(
+                            rides(
+                                at,
+                                glam::Quat::from_rotation_z(planet.body.tilt.to_radians()),
+                            )
+                            .1,
+                        )
                         .with_scale(Vec3::ONE),
                     aim::RING,
                     aim::MATTE,
@@ -9966,12 +10009,14 @@ impl Arcade {
                 let round = orrery::moon_angle_at(moon, self.since);
                 let out = vec3(round.cos(), 0.0, round.sin()) * moon.far();
 
+                let (moon_on, moon_spun) = rides(at + out, turned(&moon.body, self.since));
+
                 if let Some(worn) = self.worlds.get(skin) {
                     scene.push_textured(
                         ball,
                         *worn,
-                        &Transform::at(at + out)
-                            .with_rotation(turned(&moon.body, self.since))
+                        &Transform::at(moon_on)
+                            .with_rotation(moon_spun)
                             .with_scale(Vec3::splat(moon.body.drawn())),
                         aim::WORLD,
                         aim::MATTE,
@@ -9979,7 +10024,7 @@ impl Arcade {
                 }
                 names.push(orrery::Named {
                     which: skin,
-                    at: at + out,
+                    at: moon_on,
                     across: moon.body.drawn(),
                     hangs: orrery::Hangs::Under,
                     wide: self.names.get(skin).map(|(_, wide)| *wide).unwrap_or(1.0),
