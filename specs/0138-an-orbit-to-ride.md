@@ -198,6 +198,9 @@ neither reaches the plane, so not one blessed picture of it changed.
 - The field is the field however far out you walk, the sky reaches it, and
   it is not the room behind the
   wall. — `tests::the_field_is_the_field_however_far_out_you_walk`
+- A baked crown is the sprigs it replaced, and the shades it is bucketed
+  into cover the ones `sprigs`
+  gives. — `garden::tests::a_crown_is_the_sprigs_it_was`
 - Driven: it stops at the ground, and god mode does
   not. — `tests::a_flight_stops_at_the_ground_and_god_mode_does_not`
 - And it moves as the direction does, there being no map under it to have a
@@ -486,6 +489,42 @@ are riding. Eighty metres out from the arcade that is not the way up, so
 every question asked of the eye is asked somewhere the ground is not under
 it. That is spec 0136's pose frame, which is still on its own list, and it
 is why the half of the test that stands inside that room is the plane's.
+
+## A tree was fifty instances, 2026-12-01
+
+Jake: *it stutters when trees start to appear*.
+
+**Not a hitch, a step.** The cells kept by the fix above sow two to twenty a
+frame after the first, at three tenths of a millisecond, and the frame time
+with trees in view has no spike in it at all. What it has is a level: over
+the 8.33 milliseconds a 120 Hz frame gets, and over it for as long as the
+trees are there.
+
+**A tree is thirty-five sprigs, six limbs and a trunk.** At 2,847 trees in
+frame from a ring that is 101,000 sprig instances and 14,300 limb instances
+a frame, which at about forty nanoseconds an instance is the 4.7
+milliseconds the trees were costing.
+
+Every one of those sprigs stands at a fixed place, turn and size inside its
+own tree. What differs between two trees of a kind is one transform: where
+it is rooted, which way it is turned, and how big it is. So the crown and
+the limbs are baked into meshes per kind and a tree is a handful of pushes.
+The field goes from 5.92 milliseconds to 1.76, and the frame from about 9.4
+to 5.2.
+
+**What it costs is the shade.** A sprig carries its own, from 0.80 to 1.08,
+and that is what gives a crown depth rather than reading as one cut-out
+shape. An instance carries one colour, so a baked crown can hold only as
+many shades as it is cut into meshes. Four, which is a step of seven
+hundredths where it was a ramp.
+
+Jake's call, asked with the pond's own picture beside its reference: bless
+them. Three tests moved, six pictures in all, by 3.2 per cent of the pond,
+1.6 of the bridge and 0.3 of the skies, every bit of it shading inside the
+leaf clusters.
+
+Eight buckets were measured in case a gentler step was worth it. It is not:
+1.97 milliseconds against 1.76, and the pictures move about as far.
 
 ## Out of scope
 

@@ -1354,6 +1354,17 @@ struct Arcade {
     tree_limbs: Vec<Vec<(Vec3, Vec3)>>,
     tree_sprigs: Vec<Vec<garden::Sprig>>,
 
+    /// A kind's whole crown, one mesh a shade, and its limbs as one more.
+    /// Spec 0138.
+    ///
+    /// **Because a sprig was an instance.** Thirty-five a tree and 2,847
+    /// trees in frame from a ring is 101,000 instances, which is 4.7
+    /// milliseconds of an 8.3 budget. Every sprig stands at a fixed place
+    /// in its own tree, so what differs between two trees of a kind is the
+    /// one transform that carries the lot.
+    tree_crowns: Vec<Vec<MeshId>>,
+    tree_boughs: Vec<MeshId>,
+
     /// What is sown in a cell of the field, worked out once. Spec 0138.
     ///
     /// **Because a cell's trees are the cell's.** `field::trees` rolls
@@ -2135,6 +2146,8 @@ impl Arcade {
             saplings: Vec::new(),
             tree_limbs: Vec::new(),
             tree_sprigs: Vec::new(),
+            tree_crowns: Vec::new(),
+            tree_boughs: Vec::new(),
             sown_cells: std::collections::HashMap::new(),
             render: None,
             rendered: vec![None, None],
@@ -4523,43 +4536,27 @@ impl Arcade {
             aim::DULL,
         );
 
-        if let Some(limb) = self.limb {
-            for (from, to) in self.tree_limbs.get(kind).into_iter().flatten().copied() {
-                let (from, to) = (field::stands(stood, from), field::stands(stood, to));
-                let along = to - from;
-                let long = along.length();
+        // **The whole tree in its own frame, carried by one transform.**
+        // Spec 0138: the limbs and the crown are baked per kind, so what
+        // was fifty instances a tree is one and a handful.
+        let stands = Transform::at(at)
+            .with_rotation(turned)
+            .with_scale(Vec3::splat(stood.size));
 
-                if long > 1e-3 {
-                    scene.push_material(
-                        limb,
-                        &Transform::at(from)
-                            .with_rotation(glam::Quat::from_rotation_arc(Vec3::Y, along / long))
-                            .with_scale(vec3(
-                                garden::LIMB_THICK * stood.size,
-                                long,
-                                garden::LIMB_THICK * stood.size,
-                            )),
-                        bark,
-                        aim::DULL,
-                    );
-                }
-            }
+        if let Some(boughs) = self.tree_boughs.get(kind).copied() {
+            scene.push_material(boughs, &stands, bark, aim::DULL);
         }
 
-        if let (Some(crown), Some((skin, leaf))) =
-            (self.crown, self.foliage(tree, field::which(stood)))
-        {
-            for sprig in self.tree_sprigs.get(kind).into_iter().flatten() {
-                let wide = sprig.wide * stood.size;
-                let tall = sprig.tall * stood.size;
-
+        if let (Some(crowns), Some((skin, leaf))) = (
+            self.tree_crowns.get(kind),
+            self.foliage(tree, field::which(stood)),
+        ) {
+            for (shade, mesh) in crowns.iter().copied().enumerate() {
                 scene.push_textured(
-                    crown,
+                    mesh,
                     skin,
-                    &Transform::at(field::stands(stood, sprig.at))
-                        .with_rotation(glam::Quat::from_rotation_y(sprig.turn + stood.turn))
-                        .with_scale(vec3(wide, tall, wide)),
-                    leaf * sprig.shade,
+                    &stands,
+                    leaf * garden::shade_of(shade),
                     aim::NO_SHINE,
                 );
             }
@@ -11572,6 +11569,21 @@ impl Game for Arcade {
             .collect();
         self.tree_limbs = field::kinds().iter().map(garden::limbs).collect();
         self.tree_sprigs = field::kinds().iter().map(garden::sprigs).collect();
+
+        let bough = garden::limb_mesh();
+
+        self.tree_crowns = field::kinds()
+            .iter()
+            .map(|tree| {
+                (0..garden::SHADES)
+                    .map(|shade| renderer.add_mesh(&garden::crown_mesh(tree, shade)))
+                    .collect()
+            })
+            .collect();
+        self.tree_boughs = field::kinds()
+            .iter()
+            .map(|tree| renderer.add_mesh(&garden::limbs_mesh(tree, &bough)))
+            .collect();
         self.render_tile = Some(renderer.add_mesh(&room::tiled_plane(glam::vec2(
             1.0,
             garden::HIGH / field::RENDER,

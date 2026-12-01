@@ -706,19 +706,6 @@ pub fn kinds() -> [crate::garden::Tree; TREES] {
     })
 }
 
-/// Where a part of a tree standing in the field ends up.
-///
-/// The parts of `garden::Tree` are worked out about the tree's own foot, so
-/// standing one is turning its parts about that foot and scaling them. One
-/// place that says so, because the trunk, the limbs and the pads each have to
-/// be moved the same way and three accounts of that is three trees coming
-/// apart.
-pub fn stands(stood: &Stood, part: Vec3) -> Vec3 {
-    let (at, turn) = rooted(stood);
-
-    at + turn * (part * stood.size)
-}
-
 /// Where a scattered thing is rooted and which way it leans.
 ///
 /// **The one place the field meets the shape of the world.** Spec 0136.
@@ -731,6 +718,23 @@ pub fn stands(stood: &Stood, part: Vec3) -> Vec3 {
 /// which is what it always gave.
 pub fn rooted(stood: &Stood) -> (Vec3, glam::Quat) {
     crate::world::stood(stood.at, stood.turn)
+}
+
+/// Where a part of a tree standing in the field ends up.
+///
+/// The parts of `garden::Tree` are worked out about the tree's own foot, so
+/// standing one is turning its parts about that foot and scaling them.
+///
+/// **Read by tests and no longer by the game**, since spec 0138. A tree's
+/// crown and its limbs are baked into meshes in the tree's own frame now
+/// and carried by the one transform this works out, so the game applies it
+/// once a tree rather than once a part. What still wants it a part at a
+/// time is the test that asks where each sprig lands.
+#[cfg(test)]
+pub fn stands(stood: &Stood, part: Vec3) -> Vec3 {
+    let (at, turn) = rooted(stood);
+
+    at + turn * (part * stood.size)
 }
 
 /// How far a tree's crown reaches from its own trunk, as a radius on the

@@ -5062,6 +5062,110 @@ pub const SPRIG_PIXELS: u32 = 64;
 /// crown has one normal for a hundred leaves: lit by it, a sprig turned away
 /// from the sun goes black while the one beside it burns. Taking it from
 /// above lights the crown as the one mass it is meant to read as.
+/// How many shades a crown is baked in. Spec 0138.
+///
+/// **Because a sprig was an instance and a tree has thirty-five of them.**
+/// From a ring with the field in frame that was 101,000 instances a frame
+/// against 2,847 trees, which is 4.7 milliseconds of a budget of 8.3. Every
+/// one of them stands at a fixed place in its own tree, so the whole crown
+/// is one mesh; the only thing that differed between them was `shade`, and
+/// an instance carries one colour.
+///
+/// Four, so a crown is four pushes instead of thirty-five. `shade` runs
+/// from 0.80 to 1.08, so a bucket is seven hundredths of a multiplier: the
+/// leaf clusters of one tree step rather than ramp, by about seven per cent
+/// between neighbours, which is under what the clusters already vary by.
+pub const SHADES: usize = 4;
+
+/// The least and most a sprig's shade comes to, which the buckets divide.
+///
+/// Read off `sprigs` rather than written again: the two are the same number
+/// and `tests::a_crown_is_the_sprigs_it_was` holds them together.
+pub const SHADE_LEAST: f32 = 0.80;
+pub const SHADE_MOST: f32 = 1.08;
+
+/// Which bucket a shade falls in, and what that bucket is worth.
+pub fn shade_bucket(shade: f32) -> usize {
+    let through = (shade - SHADE_LEAST) / (SHADE_MOST - SHADE_LEAST);
+
+    ((through * SHADES as f32) as usize).min(SHADES - 1)
+}
+
+pub fn shade_of(bucket: usize) -> f32 {
+    let through = (bucket as f32 + 0.5) / SHADES as f32;
+
+    SHADE_LEAST + (SHADE_MOST - SHADE_LEAST) * through
+}
+
+/// A tree kind's whole crown at one shade, in the tree's own frame. Spec
+/// 0138.
+///
+/// **Baked rather than instanced**, per [`SHADES`]. Every sprig stands at a
+/// fixed place, turn and size within its own tree, so what varies between
+/// two trees of a kind is the one transform that carries the lot: where it
+/// is rooted, which way it is turned, and how big it is.
+pub fn crown_mesh(tree: &Tree, bucket: usize) -> blitzkit::mesh::MeshData {
+    let one = sprig_mesh();
+    let mut out = blitzkit::mesh::MeshData::new(Vec::new(), Vec::new());
+
+    for sprig in sprigs(tree) {
+        if shade_bucket(sprig.shade) != bucket {
+            continue;
+        }
+
+        let turn = glam::Quat::from_rotation_y(sprig.turn);
+        let scale = vec3(sprig.wide, sprig.tall, sprig.wide);
+        let mut quad = one.clone();
+
+        for vertex in quad.vertices.iter_mut() {
+            let at = vec3(vertex.position[0], vertex.position[1], vertex.position[2]);
+            let way = vec3(vertex.normal[0], vertex.normal[1], vertex.normal[2]);
+
+            vertex.position = (sprig.at + turn * (at * scale)).to_array();
+            vertex.normal = (turn * way).to_array();
+        }
+
+        out.extend(&quad);
+    }
+
+    out
+}
+
+/// And a kind's limbs as one mesh, for the same reason.
+///
+/// **A limb is a length of trunk and the lengths do not change**, so the
+/// fourteen thousand instances a frame they were coming to are three
+/// meshes. The taper is the mesh's own, since every limb is the same
+/// thickness at a given size.
+pub fn limbs_mesh(tree: &Tree, limb: &blitzkit::mesh::MeshData) -> blitzkit::mesh::MeshData {
+    let mut out = blitzkit::mesh::MeshData::new(Vec::new(), Vec::new());
+
+    for (from, to) in limbs(tree) {
+        let along = to - from;
+        let long = along.length();
+
+        if long <= 1e-3 {
+            continue;
+        }
+
+        let turn = glam::Quat::from_rotation_arc(Vec3::Y, along / long);
+        let scale = vec3(LIMB_THICK, long, LIMB_THICK);
+        let mut one = limb.clone();
+
+        for vertex in one.vertices.iter_mut() {
+            let at = vec3(vertex.position[0], vertex.position[1], vertex.position[2]);
+            let way = vec3(vertex.normal[0], vertex.normal[1], vertex.normal[2]);
+
+            vertex.position = (from + turn * (at * scale)).to_array();
+            vertex.normal = (turn * way).to_array();
+        }
+
+        out.extend(&one);
+    }
+
+    out
+}
+
 pub fn sprig_mesh() -> blitzkit::mesh::MeshData {
     use blitzkit::mesh::Vertex;
 
@@ -8863,6 +8967,58 @@ mod tests {
             "the told part reaches {:.4} of the half a radius there is",
             super::told_out()
         );
+    }
+
+    /// Spec 0138: a baked crown is the sprigs it replaced, and the shades
+    /// it is bucketed into cover the ones `sprigs` gives.
+    ///
+    /// **The second half is the one that bites.** `SHADE_LEAST` and
+    /// `SHADE_MOST` are read off `sprigs`'s own line by hand, and a sprig
+    /// outside them would be bucketed to an end and drawn at a shade it
+    /// never asked for. Change that line and this says so.
+    #[test]
+    fn a_crown_is_the_sprigs_it_was() {
+        let one = super::sprig_mesh();
+
+        for tree in crate::field::kinds().iter() {
+            let sprigs = super::sprigs(tree);
+
+            assert!(!sprigs.is_empty(), "a kind with no sprigs on it");
+
+            for sprig in sprigs.iter() {
+                assert!(
+                    (super::SHADE_LEAST..=super::SHADE_MOST).contains(&sprig.shade),
+                    "a sprig is shaded {} where the buckets run {} to {}",
+                    sprig.shade,
+                    super::SHADE_LEAST,
+                    super::SHADE_MOST
+                );
+
+                let bucket = super::shade_bucket(sprig.shade);
+                let step = (super::SHADE_MOST - super::SHADE_LEAST) / super::SHADES as f32;
+
+                assert!(
+                    (super::shade_of(bucket) - sprig.shade).abs() <= step * 0.5 + 1e-5,
+                    "a sprig shaded {} is drawn at {}",
+                    sprig.shade,
+                    super::shade_of(bucket)
+                );
+            }
+
+            // every sprig is in exactly one bucket and none is left out
+            let baked: usize = (0..super::SHADES)
+                .map(|shade| super::crown_mesh(tree, shade).vertices.len())
+                .sum();
+
+            assert_eq!(
+                baked,
+                sprigs.len() * one.vertices.len(),
+                "a crown of {} sprigs baked to {} vertices where one sprig is {}",
+                sprigs.len(),
+                baked,
+                one.vertices.len()
+            );
+        }
     }
 
     /// Spec 0138: the shell's cover closes at a whole turn and each of its
