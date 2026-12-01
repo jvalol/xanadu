@@ -308,19 +308,23 @@ be. Nineteen sites inside one closure.
 ## What is left before the flag flips
 
 **The film's own moon, 2026-12-01.** Spec 0138 put the moon at a place on a
-ring, which gives it parallax, and parallax pushes a body toward the horizon:
-2.4 planet radii out, that is as much as twenty-five degrees from the ground.
-The clip's one outdoor shot looks west at a moon that was well up on the plane
-and is on the skyline here, so
-`tour::tests::the_clip_looks_at_the_moon` fails with the flag on and passes
-with it off. Jake kept the ring where its own reasons put it rather than
-moving the world to suit one shot, so what is left is the film's hour, which
-is a question about the clip and belongs with the nineteen round pictures
+ring and then gave it a month, and the clip's one outdoor shot was composed
+around a moon that did neither. Parallax pushes a body toward the horizon, as
+much as twenty-five degrees from the ground at 2.4 planet radii, so the shot
+that looked west at a moon well up now looks at one on the skyline; and the
+ring leans further than it did, so the beat that looks at the moon points
+through a wall. `tour::tests::the_clip_looks_at_the_moon` and
+`tour::tests::every_look_in_the_clip_has_something_to_look_at` both fail with
+the flag on and pass with it off.
+
+Jake kept the ring where its own reasons put it rather than moving the world
+to suit one shot. What is left is the film's own hour and the bearing of that
+beat, which are questions about the clip and belong with the round pictures
 rather than with the moon.
 
-And `tests::the_moon_is_drawn` joins those pictures for the same reason: it
-was the one of them whose reference held on both worlds, and a moon with
-parallax is not in the same part of the frame.
+And two pictures join those: `tests::the_moon_is_drawn`, whose reference held
+on both worlds until the moon had parallax, and `tests::the_readout_is_drawn`,
+whose sky changed when the sun stopped being turned down for the hour.
 
 
 **The field's ground is a patch you stand on, 2026-11-29.** It was one

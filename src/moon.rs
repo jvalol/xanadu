@@ -91,8 +91,95 @@ pub fn at(since: f32) -> Vec3 {
 /// **Both read off the path it already had**, so that giving the moon a
 /// place to be moved nothing about where it is in the sky. It was
 /// `vec3(cos, sin, -0.34)` turned by `hour * TAU + PI`, which is this.
-pub const LEAN: f32 = -0.34;
+pub const FLAT_LEAN: f32 = -0.34;
 pub const FROM: f32 = 0.5;
+
+/// And how far it leans on a world that has a middle. Spec 0138.
+///
+/// **Past the planet's own angular radius from the ring**, which is 24.8
+/// degrees at [`ORBIT`], so the moon passes over or under the planet's
+/// shadow rather than through it. That is the whole of why eclipses are
+/// rare on any world and it is the only thing that keeps this moon lit:
+/// anti-sun at this distance is the middle of the shadow, and the ring it
+/// had cleared it by six degrees, which is to say not at all. Thirteen per
+/// cent of every month was an eclipse, and because the moon is anti-sun
+/// when it is full, the eclipsed nights were the ones worth standing out
+/// in.
+///
+/// **What it gives up is a full moon**, the roundest this comes to being a
+/// thirty degree gibbous. That is a gain: spec 0065 says a full moon is a
+/// flat disc at which no crater on it casts a shadow, which is why the
+/// real one looks pasted on, and `SUN_OFF` is the lie that bought a
+/// terminator back. There is always one now, and it is where the geometry
+/// puts it.
+///
+/// `tests::a_month_takes_it_through_its_phases` holds the clearance.
+pub const LEAN: f32 = -0.9;
+
+/// Which of the two the ring uses.
+///
+/// **A flat world's moon is a direction and a round one's is a body.** Its
+/// lean and its lap are the ring's, and a world with no middle has no ring:
+/// what it has is the path `at` always drew, which every blessed picture of
+/// it was taken against. So the two numbers that moved are the two the
+/// planet's shadow moved, and neither reaches the plane.
+pub fn lean() -> f32 {
+    if crate::world::round() {
+        LEAN
+    } else {
+        FLAT_LEAN
+    }
+}
+
+/// How many days a whole cycle of the phases takes. Spec 0138.
+///
+/// **The moon sat exactly opposite the sun and could not do otherwise.** It
+/// lapped once a day, which is the sun's own rate, half a lap behind, so
+/// the angle between them never changed: a full moon every night for ever.
+/// Spec 0065 says so in as many words and `SUN_OFF` is the lie it bought,
+/// a sun put sixty degrees off where it is so that the face has a
+/// terminator on it at all.
+///
+/// Given light of its own that arrangement is worse than flat: anti-sun at
+/// that distance is the middle of the planet's own shadow, so the moon is
+/// eclipsed at every hour of every day. Measured, before anything was
+/// built on it.
+///
+/// **This world does not turn, so the phases come from the lap.** On Earth
+/// the moon rises daily because the ground under you turns, and its own
+/// orbit takes a month. Here the sun goes round a world that stands still,
+/// so the moon's rising is its own lap and nothing else: it has to lap
+/// about once a day or it would hang in the sky for days at a time. What
+/// makes the phases is the little it laps *slower* than the sun.
+///
+/// **And a lap a day is the honest number for this moon anyway.** Jake,
+/// asked whether the sun should be the middle of it: nothing you can see
+/// tells the two apart, the engine's light having a direction and no
+/// place, and a body at 2.4 planet radii is a fast one. Kepler puts
+/// something that close round in hours rather than a month, so what was
+/// wrong was never the rate. It was that the rate was the sun's exactly.
+///
+/// Twenty-nine and a half, which is the real synodic month, and it is the
+/// number a watcher sees rather than the orbit underneath it. At
+/// `garden::DAY` that is a cycle every ten minutes, and a moon up tonight
+/// rises about fifty minutes later tomorrow.
+///
+/// **A flat world keeps its full moon**, per [`lean`].
+pub const MONTH: f32 = 29.53;
+
+/// And how long one lap takes, in days, which is the thing the ring wants.
+///
+/// **Worked out from [`MONTH`] rather than written beside it.** The two are
+/// one fact asked from either end: the phase cycle is how long the moon
+/// takes to lose a whole lap against the sun, so a lap is
+/// `MONTH / (MONTH - 1)` and the pair cannot drift apart.
+pub fn laps() -> f32 {
+    if !crate::world::round() {
+        return 1.0;
+    }
+
+    MONTH / (MONTH - 1.0)
+}
 
 /// How far out it goes, from [`crate::world::middle`].
 ///
@@ -115,8 +202,8 @@ pub const ORBIT: f32 = 760.0;
 pub fn ring() -> crate::orbit::Orbit {
     crate::orbit::Orbit {
         high: ORBIT,
-        lean: LEAN,
-        laps: 1.0,
+        lean: lean(),
+        laps: laps(),
         from: FROM,
     }
 }
@@ -1375,6 +1462,34 @@ mod tests {
     /// then.
     #[test]
     fn the_dawn_fade_is_where_it_always_was() {
+        // **The sun's own terms only hold where the moon is opposite it.**
+        // Spec 0138 gave the moon a month, which is the moon lapping a
+        // little slower than the sun, so on the ball the angle between them
+        // is a thing that changes and these two numbers are no longer one
+        // hour each. They are still the moon's own heights, which is what
+        // the fade reads, so what is asked on the ball is that a month
+        // takes the moon through both of them.
+        if crate::world::round() {
+            let (mut over, mut under) = (false, false);
+            let month = crate::garden::day() * MONTH;
+
+            for n in 0..2000 {
+                let high = at(month * n as f32 / 2000.0).y;
+
+                over |= high > DAWNS_FROM;
+                under |= high < DAWNS_OUT;
+            }
+
+            assert!(
+                over && under,
+                "a month leaves the moon between {} and {} the whole way",
+                DAWNS_OUT,
+                DAWNS_FROM
+            );
+
+            return;
+        }
+
         // the sun's height is a plain sine of the hour, and this is the
         // branch of it the moon sets on
         for (sun, want) in [(-0.05f32, DAWNS_FROM), (0.25, DAWNS_OUT)] {
@@ -1549,5 +1664,82 @@ mod tests {
                 );
             }
         }
+    }
+    /// Spec 0138: a month takes the moon through its phases, and the
+    /// planet's shadow is something it meets now and then rather than
+    /// sits in.
+    ///
+    /// **Which is the whole of why it has a month.** Lapping at the sun's
+    /// own rate, half a lap behind, it stood exactly anti-sun for ever:
+    /// at this distance that is the middle of the planet's shadow, so with
+    /// light of its own it was eclipsed at every hour of every day.
+    #[test]
+    fn a_month_takes_it_through_its_phases() {
+        if !crate::world::round() {
+            // a flat world has no planet to put a shadow anywhere, and its
+            // moon is a direction with nowhere to be
+            assert_eq!(laps(), 1.0);
+
+            return;
+        }
+
+        let mut light = blitzkit::lighting::Light::new();
+        light.blocked_by = Some((crate::world::middle(), crate::world::radius()));
+
+        let month = crate::garden::day() * MONTH;
+        let steps = 4000;
+        let (mut dark, mut lit) = (0, 0);
+        // the phase angle is sun to moon to planet, so nought is full and a
+        // hundred and eighty is new
+        let (mut roundest, mut thinnest) = (180.0f32, 0.0f32);
+
+        for n in 0..steps {
+            let since = month * n as f32 / steps as f32;
+            light.direction = crate::garden::sunlight(since);
+            let at = stands_at(since);
+            // the sun to the moon to the middle of the world, which is the
+            // phase somebody on the ground sees
+            let phase = (-light.direction)
+                .angle_between(crate::world::middle() - at)
+                .to_degrees();
+
+            roundest = roundest.min(phase);
+            thinnest = thinnest.max(phase);
+
+            if light.reaches(at) < 0.5 {
+                dark += 1;
+            } else {
+                lit += 1;
+            }
+        }
+
+        // **The ring clears the shadow and that is the invariant.** The
+        // planet's own angular radius from the ring is what the moon has
+        // to miss by, so this is asked of the two numbers rather than of a
+        // height somebody wrote down: move `LEAN` or `ORBIT` and it says
+        // so.
+        let planet = (crate::world::radius() / ORBIT).asin().to_degrees();
+
+        assert!(
+            roundest > planet,
+            "the moon comes within {} degrees of anti-sun, where the planet is {} of radius",
+            roundest,
+            planet
+        );
+        assert_eq!(
+            dark,
+            0,
+            "the planet's shadow falls on the moon for {} of {} of a month",
+            dark,
+            dark + lit
+        );
+
+        // and the phase still runs, which is what the month is for
+        assert!(
+            thinnest - roundest > 90.0,
+            "a month runs the phase from {} to {} degrees",
+            roundest,
+            thinnest
+        );
     }
 }

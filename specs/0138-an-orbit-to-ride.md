@@ -96,6 +96,55 @@ not. From that ring the sun now hangs at 2,453 with the stars at 2,570.
 Which of them is larger is a fact about two numbers that have nothing to do
 with each other, and a single term is one fix away from being wrong.
 
+## The moon had no phases, and could not have, 2026-12-01
+
+Giving the sun its own light, per the engine's spec 0121, showed what the
+baked face had been covering. The moon lapped once a day, which is the sun's
+own rate, half a lap behind, so the angle between them never changed: a full
+moon every night for ever. Spec 0065 says so in as many words, and `SUN_OFF`,
+a sun put sixty degrees off where it really is, is the lie that bought the
+face a terminator.
+
+**Anti-sun at this distance is the middle of the planet's shadow.** So with
+real light the moon was eclipsed at every hour of every day. Measured before
+anything was built on it.
+
+**The phases come from the lap, because this world does not turn.** On Earth
+the moon rises daily because the ground under you turns and its own orbit
+takes a month. Here the sun goes round a world that stands still, so the
+moon's rising is its own lap and nothing else: it has to lap about once a day
+or it would hang in the sky for days at a time. What makes the phases is the
+little it laps slower than the sun, and `MONTH` is that difference said as
+the thing a watcher sees. Twenty-nine and a half days, the real synodic
+month, which at `garden::DAY` is a cycle every ten minutes.
+
+Jake asked whether the sun should be the middle of all this if the orbits are
+getting real. Nothing you can see tells the two apart: the engine's light
+carries a direction and no place, so the shading is identical either way, and
+from the ground the question is the old one about relative motion. The one
+place it would show is from a ring, and there a lap a day is the honest
+number anyway, Kepler putting a body at 2.4 planet radii round in hours
+rather than in a month. What was wrong was never the rate. It was that the
+rate was the sun's exactly.
+
+**And the ring leans past the planet's own angular radius.** Six degrees of
+clearance is none: thirteen per cent of every month was an eclipse, and since
+the moon is anti-sun when it is full, the eclipsed nights were the ones worth
+standing out in. At `LEAN` the clearance is 29.6 degrees against a planet
+24.8 of radius from the ring, so the moon passes over or under the shadow.
+That is why eclipses are rare on any world.
+
+What it gives up is a full moon, the roundest it comes to being a thirty
+degree gibbous. That is a gain: a full moon is a flat disc at which no crater
+casts a shadow, which is spec 0065's own complaint about the real one looking
+pasted on. There is always a terminator now and it is where the geometry puts
+it.
+
+**The flat world keeps the moon it had.** Its moon is a direction with no
+place, so there is nothing for a phase to be of and no planet to put a shadow
+anywhere. The lean and the lap that moved are the two the shadow moved, and
+neither reaches the plane, so not one blessed picture of it changed.
+
 ## Acceptance criteria
 
 - An orbit puts a thing at its own radius from the world's middle, wherever in
@@ -112,6 +161,9 @@ with each other, and a single term is one fix away from being wrong.
 - The camera sees past it from anywhere it can be seen, and the stars stand
   past both it and the
   sun. — `moon::tests::the_far_plane_reaches_the_moon`
+- A month runs it through its phases, and its ring clears the planet's own
+  shadow by more than the planet's angular radius, so it is never
+  eclipsed. — `moon::tests::a_month_takes_it_through_its_phases`
 
 ### Verified by hand
 

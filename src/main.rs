@@ -498,7 +498,7 @@ const RIDES_TILTED: f32 = -55.0;
 fn ridden(high: f32) -> orbit::Orbit {
     orbit::Orbit {
         high,
-        lean: moon::LEAN,
+        lean: moon::lean(),
         laps: RIDE_LAPS,
         from: 0.0,
     }
