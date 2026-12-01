@@ -1550,25 +1550,31 @@ pub fn shell_mesh() -> blitzkit::mesh::MeshData {
     mesh.two_sided()
 }
 
-/// One layer of air: how far over the ground its top is, what colour it
-/// lends the sky, and how much of itself a ray crossing it square goes
-/// through. Spec 0137.
+/// One layer of air: how far over the ground its top is, and what colour
+/// it lends the sky there. Spec 0137.
+///
+/// **A layer is a colour and a height and not a thickness.** It had one,
+/// and four thicknesses meeting at three heights is four rings painted
+/// round the planet: each layer began at its full share and ended at
+/// nothing, so every boundary was a step. How much air there is at a
+/// height is one curve over the whole column, written once in [`fades`],
+/// and what a layer says is what colour that air is.
 pub struct Layer {
     pub name: &'static str,
     pub top: f32,
     pub tint: [f32; 3],
-    pub thick: f32,
 }
 
 /// The air, in layers, outermost first. Jake: there should be a
 /// stratosphere, a lithosphere, all the layers of atmosphere.
 ///
-/// **Outermost first because that is the order they are drawn in.** The
-/// engine's spec 0018 draws a shape's far side and then its near side, and
-/// these are one shape, so the far pass walks them in the order they are
-/// built: furthest first, which is what blending wants. The near pass
-/// walks the same way, which is the wrong way round for the near side and
-/// is a tenth of a tenth of an error at these thicknesses.
+/// **Outermost first, which is the order a sounding reads coming down and
+/// the order [`air_mesh`] builds its shells in.** The engine's spec 0018
+/// draws a shape's far side and then its near side, and these are one
+/// shape, so the far pass walks them in the order they are built:
+/// furthest first, which is what blending wants. The near pass walks the
+/// same way, which is the wrong way round for the near side and is a
+/// tenth of a tenth of an error at this thinness.
 ///
 /// **The heights are a lie, like the moon's size.** Earth's layers against
 /// its radius are 0.002, 0.008, 0.013 and 0.094, which on a world 318
@@ -1577,6 +1583,8 @@ pub struct Layer {
 /// are spread so that each reads as its own band at the limb, and the
 /// lowest is the one the cloud shell sits in.
 ///
+/// So is the falloff: see [`THINS`].
+///
 /// **The lithosphere is the ground**, which is drawn already and is the
 /// thing all of this is wrapped round.
 pub const LAYERS: [Layer; 4] = [
@@ -1584,48 +1592,134 @@ pub const LAYERS: [Layer; 4] = [
         name: "thermosphere",
         top: 168.0,
         tint: [0.30, 0.26, 0.62],
-        thick: 0.0045,
     },
     Layer {
         name: "mesosphere",
         top: 132.0,
         tint: [0.26, 0.34, 0.76],
-        thick: 0.0075,
     },
     Layer {
         name: "stratosphere",
         top: 100.0,
         tint: [0.42, 0.60, 0.94],
-        thick: 0.012,
     },
     Layer {
         name: "troposphere",
         top: 70.0,
         tint: [0.74, 0.86, 1.0],
-        thick: 0.020,
     },
 ];
 
-/// How many shells a layer is drawn as.
+/// How many shells the air is drawn as, evenly spread from the ground to
+/// its top.
 ///
 /// **Because four shells are four rings.** One sphere a layer came out as
 /// a target painted round the planet: each had an edge, and an atmosphere
-/// has none. Spread over five, each thinner than the last so the layer
-/// fades out at its own top, what you get instead is a gradient with the
-/// colours changing through it, which is what air does.
-pub const STEPS: usize = 9;
+/// has none. What a shell can be is a sample of a curve, and thirty-six of
+/// them are fine enough that no step between two is a step anybody sees.
+///
+/// **Evenly, and not so many a layer.** They were nine a layer, which put
+/// a shell every 7.8 metres through the troposphere and every 4 metres
+/// through the thermosphere: the thin air at the top was sampled half
+/// again as often as it is thick, and the slab a shell stood for jumped at
+/// every boundary. A layer is a colour here and nothing else, so it has no
+/// business deciding how finely the air is cut.
+pub const SHELLS: usize = 36;
 
 /// Where a layer's own bottom is, which is the top of the one below it.
 pub fn stands_on(n: usize) -> f32 {
     LAYERS.get(n + 1).map(|under| under.top).unwrap_or(0.0)
 }
 
-/// How much of itself the `step`th shell of a layer lends, falling to
-/// nothing at the layer's top.
-pub fn fades(layer: &Layer, step: usize) -> f32 {
-    let through = step as f32 / (STEPS - 1).max(1) as f32;
+/// How thick a slab of air one shell stands for.
+pub fn slab() -> f32 {
+    air_up() / SHELLS as f32
+}
 
-    layer.thick * (1.0 - through) * (1.0 - through)
+/// How far over the ground the `n`th shell stands, counting up from the
+/// ground.
+///
+/// **The middle of its own slab**, so that no shell lands on a layer's
+/// boundary. Two of them did, one from either side, which is two surfaces
+/// in one plane and is the fault this building keeps making.
+pub fn stands_at(n: usize) -> f32 {
+    slab() * (n as f32 + 0.5)
+}
+
+/// How much of itself a metre of air at the ground lends.
+pub const DENSEST: f32 = 0.0012;
+
+/// How fast it thins going up.
+///
+/// **Not an exponential, because this air has a top and that one does
+/// not.** Earth's falls off by a factor of e every eight and a half
+/// kilometres and is still there at a hundred; the star box stands just
+/// past [`air_up`] and air with anything left in it against that is a hard
+/// edge painted round the planet. A power of the height left ends at
+/// nothing exactly where the air does.
+pub const THINS: f32 = 1.4;
+
+/// How much of itself the `n`th shell lends.
+///
+/// **One curve for the whole column and not one a layer.** Each layer used
+/// to begin at its own thickness and fade to nothing at its own top, which
+/// put a step at every boundary: what that drew was a target with four
+/// rings in it, the outermost a dark band with an edge against space. What
+/// a layer says now is its colour. How much air there is is this, and it
+/// is the same function from the ground to the top.
+pub fn fades(n: usize) -> f32 {
+    let left = (1.0 - stands_at(n) / air_up()).clamp(0.0, 1.0);
+
+    DENSEST * slab() * left.powf(THINS)
+}
+
+/// What [`air_tints`] multiplies its alpha by, and what the instance
+/// divides its own by to put back.
+///
+/// **Because the picture is eight bits and this air is thinner than one
+/// of them.** A shell lends a few thousandths of itself near the ground
+/// and a few millionths at the top; written straight that is a 1 and a 0
+/// out of 255, so nearly all of the column rounded away to nothing and
+/// what was left was a handful of hard steps. Written against the densest
+/// shell the one halfway up is a 94 and only the top two or three round
+/// away, which are the ones that should be nothing anyway.
+/// `tests::the_air_is_layers_with_no_step_between_them` holds it.
+///
+/// Off `fades` rather than a number beside it, so that moving
+/// [`DENSEST`] or [`THINS`] cannot leave this behind.
+pub fn gain() -> f32 {
+    1.0 / fades(0).max(f32::MIN_POSITIVE)
+}
+
+/// Which layer the `n`th shell stands in.
+pub fn layer_of(n: usize) -> usize {
+    let up = stands_at(n);
+
+    LAYERS
+        .iter()
+        .enumerate()
+        .rev()
+        .find(|(_, layer)| up <= layer.top)
+        .map(|(which, _)| which)
+        .unwrap_or(0)
+}
+
+/// What colour the `n`th shell lends.
+///
+/// **A layer's own tint at its top, and the one under it at its bottom.**
+/// A colour that held across a layer and changed at its edge is the same
+/// ring the thickness used to paint, in hue rather than in weight. Run
+/// this way the two sides of a boundary agree on the colour there, and
+/// what the whole column comes to is one gradient whose landmarks are the
+/// named colours.
+pub fn tints(n: usize) -> [f32; 3] {
+    let which = layer_of(n);
+    let (bottom, top) = (stands_on(which), LAYERS[which].top);
+    let through = ((stands_at(n) - bottom) / (top - bottom)).clamp(0.0, 1.0);
+    let own = LAYERS[which].tint;
+    let under = LAYERS.get(which + 1).map(|low| low.tint).unwrap_or(own);
+
+    [0, 1, 2].map(|channel| under[channel] + (own[channel] - under[channel]) * through)
 }
 
 /// How far over the ground the air goes at all, which is its outermost
@@ -1674,60 +1768,55 @@ pub const AIR_SLANT: f32 = 8.0;
 /// They are one mesh and one push, so that the engine's spec 0018 orders
 /// them against each other; what tells them apart is where they look.
 pub fn air_tints() -> blitzkit::texture::TextureData {
-    let mut pixels = Vec::with_capacity(LAYERS.len() * STEPS * 4);
+    let mut pixels = Vec::with_capacity(SHELLS * 4);
 
-    for layer in LAYERS.iter() {
-        for step in 0..STEPS {
-            for channel in layer.tint {
-                pixels.push((channel.clamp(0.0, 1.0) * 255.0) as u8);
-            }
-
-            pixels.push((fades(layer, step).clamp(0.0, 1.0) * 255.0) as u8);
+    for n in 0..SHELLS {
+        for channel in tints(n) {
+            pixels.push((channel.clamp(0.0, 1.0) * 255.0) as u8);
         }
+
+        pixels.push(((fades(n) * gain()).clamp(0.0, 1.0) * 255.0) as u8);
     }
 
-    blitzkit::texture::TextureData::from_pixels((LAYERS.len() * STEPS) as u32, 1, pixels)
+    blitzkit::texture::TextureData::from_pixels(SHELLS as u32, 1, pixels)
 }
 
 /// How finely a shell of air is cut. Coarser than the cloud's, there being
-/// no picture on it to hold: twenty of them is what has to be afforded.
+/// no picture on it to hold: [`SHELLS`] of them is what has to be
+/// afforded.
 pub const AIR_ROUND: u32 = 64;
 pub const AIR_RINGS: u32 = 32;
 
 /// The air itself, as every shell of every layer in one mesh. Spec 0137.
 pub fn air_mesh() -> blitzkit::mesh::MeshData {
     let mut out = blitzkit::mesh::MeshData::new(Vec::new(), Vec::new());
-    let many = (LAYERS.len() * STEPS) as f32;
 
-    for (n, layer) in LAYERS.iter().enumerate() {
-        let bottom = stands_on(n);
+    // outermost first, since the engine's spec 0018 walks a translucent
+    // shape's far side in the order it was built
+    for n in (0..SHELLS).rev() {
+        let far = crate::world::radius() + stands_at(n);
+        let mut shell = blitzkit::mesh::MeshData::surface(AIR_ROUND, AIR_RINGS, |u, v| {
+            let round = u * std::f32::consts::TAU;
+            let down = v * std::f32::consts::PI;
 
-        for step in 0..STEPS {
-            let up = bottom + (layer.top - bottom) * step as f32 / (STEPS - 1).max(1) as f32;
-            let far = crate::world::radius() + up;
-            let mut shell = blitzkit::mesh::MeshData::surface(AIR_ROUND, AIR_RINGS, |u, v| {
-                let round = u * std::f32::consts::TAU;
-                let down = v * std::f32::consts::PI;
+            vec3(
+                down.sin() * round.cos(),
+                down.cos(),
+                down.sin() * round.sin(),
+            ) * far
+        });
+        // the middle of this shell's own texel, so that no filtering
+        // reaches the one beside it
+        let at = (n as f32 + 0.5) / SHELLS as f32;
 
-                vec3(
-                    down.sin() * round.cos(),
-                    down.cos(),
-                    down.sin() * round.sin(),
-                ) * far
-            });
-            // the middle of this shell's own texel, so that no filtering
-            // reaches the one beside it
-            let at = ((n * STEPS + step) as f32 + 0.5) / many;
+        for vertex in shell.vertices.iter_mut() {
+            let out = vec3(vertex.position[0], vertex.position[1], vertex.position[2]);
 
-            for vertex in shell.vertices.iter_mut() {
-                let out = vec3(vertex.position[0], vertex.position[1], vertex.position[2]);
-
-                vertex.normal = out.normalize_or(Vec3::Y).to_array();
-                vertex.uv = [at, 0.5];
-            }
-
-            out.extend(&shell.two_sided());
+            vertex.normal = out.normalize_or(Vec3::Y).to_array();
+            vertex.uv = [at, 0.5];
         }
+
+        out.extend(&shell.two_sided());
     }
 
     out
@@ -8668,16 +8757,22 @@ mod tests {
         );
     }
 
-    /// Spec 0137: the air is layers, named, in order, and each of them
-    /// fades out at its own top.
+    /// Spec 0137: the air is layers, named and in order, and what it has
+    /// of itself at a height is one curve with no step anywhere in it.
     ///
-    /// **The last part is what stops it being a target.** One shell a
-    /// layer painted four hard rings round the planet, because a shell has
-    /// an edge and air has none. Each is drawn as `STEPS` of itself with
-    /// the thickness falling to nothing at the layer's top, and what the
-    /// run of them comes to is a gradient.
+    /// **The second half is what stops it being a target.** A thickness a
+    /// layer painted four rings round the planet, because every boundary
+    /// was a step: each layer began at its own share and ended at nothing.
+    /// So this walks every shell from the ground up, across every
+    /// boundary, and asks that each lends less than the one under it and
+    /// not much less.
+    ///
+    /// **A twelfth of the column, which is a tenth of what a boundary
+    /// cost.** The old build stepped by a whole layer's thickness at three
+    /// heights, and the largest of those was two thirds of the column. Put
+    /// the thickness back on a layer and this fails at the first boundary.
     #[test]
-    fn the_air_is_layers_that_fade_out_at_their_own_tops() {
+    fn the_air_is_layers_with_no_step_between_them() {
         let mut over = f32::INFINITY;
 
         for (n, layer) in super::LAYERS.iter().enumerate() {
@@ -8696,26 +8791,94 @@ mod tests {
                 layer.top,
                 super::stands_on(n)
             );
-            assert_eq!(
-                super::fades(layer, super::STEPS - 1),
-                0.0,
-                "{} still lends {} at its own top",
-                layer.name,
-                super::fades(layer, super::STEPS - 1)
-            );
-            assert!(
-                (super::fades(layer, 0) - layer.thick).abs() < 1e-6,
-                "{} lends {} at its bottom and asked for {}",
-                layer.name,
-                super::fades(layer, 0),
-                layer.thick
-            );
 
             over = layer.top;
         }
 
-        // the lowest of them is the one the cloud is in, which is what
-        // makes the cloud weather rather than a ring round a planet
+        let column: f32 = (0..super::SHELLS).map(super::fades).sum();
+        let most = column / 12.0;
+        // what a colour may move by between two neighbouring shells: the
+        // steepest a layer runs its own tint, over the slab between them.
+        // A boundary that stepped would move it by a whole layer's span at
+        // once, which is what this catches.
+        let hue = super::LAYERS
+            .iter()
+            .enumerate()
+            .flat_map(|(n, layer)| {
+                let deep = layer.top - super::stands_on(n);
+                let under = super::LAYERS
+                    .get(n + 1)
+                    .map(|low| low.tint)
+                    .unwrap_or(layer.tint);
+
+                (0..3).map(move |channel| (layer.tint[channel] - under[channel]).abs() / deep)
+            })
+            .fold(0.0_f32, f32::max)
+            * super::slab()
+            * 1.05;
+
+        for n in 1..super::SHELLS {
+            let (low, high) = (super::fades(n - 1), super::fades(n));
+
+            assert!(
+                super::stands_at(n) > super::stands_at(n - 1),
+                "the shells are out of order at {} and {}",
+                super::stands_at(n - 1),
+                super::stands_at(n)
+            );
+            assert!(
+                high <= low + 1e-9,
+                "the air thickens from {} to {} between {} and {} metres up",
+                low,
+                high,
+                super::stands_at(n - 1),
+                super::stands_at(n)
+            );
+            assert!(
+                low - high < most,
+                "the air drops by {} at {} metres up, where a twelfth of the column is {}",
+                low - high,
+                super::stands_at(n),
+                most
+            );
+
+            let (was, is) = (super::tints(n - 1), super::tints(n));
+
+            for channel in 0..3 {
+                assert!(
+                    (is[channel] - was[channel]).abs() < hue,
+                    "the colour moves by {} at {} metres up, where a shell is worth {}",
+                    (is[channel] - was[channel]).abs(),
+                    super::stands_at(n),
+                    hue
+                );
+            }
+        }
+
+        // and the picture it is written into can carry it: eight bits
+        // against air this thin is what rounded the first build's column
+        // away to a handful of steps
+        let halfway = super::SHELLS / 2;
+        let wrote = (super::fades(halfway) * super::gain() * 255.0) as u8;
+
+        assert!(
+            wrote > 32,
+            "the shell at {} metres writes {} of the picture's 255",
+            super::stands_at(halfway),
+            wrote
+        );
+
+        // and there is next to nothing of it left at the top, so that it
+        // has no edge against the stars
+        assert!(
+            super::fades(super::SHELLS - 1) < column / 1000.0,
+            "the air still lends {} at its own top, where the column is {}",
+            super::fades(super::SHELLS - 1),
+            column
+        );
+
+        // the lowest layer is the one the cloud is in, which is what makes
+        // the cloud weather rather than a ring round a planet
         let lowest = super::LAYERS.last().expect("the air has a layer");
 
         assert!(
@@ -8758,10 +8921,10 @@ mod tests {
 
         assert_eq!(
             mesh.indices.len(),
-            plain.indices.len() * 2 * super::LAYERS.len() * super::STEPS,
+            plain.indices.len() * 2 * super::SHELLS,
             "the air has {} indices where its shells have {} between them",
             mesh.indices.len(),
-            plain.indices.len() * 2 * super::LAYERS.len() * super::STEPS
+            plain.indices.len() * 2 * super::SHELLS
         );
     }
 

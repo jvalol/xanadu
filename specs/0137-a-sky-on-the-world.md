@@ -103,9 +103,10 @@ being rebuilt.
   air. — `garden::tests::the_shell_stands_over_the_ground_on_both_sides`
 - The air runs out as you climb, and a flat world has no shell to be above.
   — `garden::tests::the_air_runs_out_as_you_climb`
-- The air is layers, named, in order, each fading out at its own top, with
-  the cloud inside the lowest of
-  them. — `garden::tests::the_air_is_layers_that_fade_out_at_their_own_tops`
+- The air is layers, named and in order, with the cloud inside the lowest of
+  them, and what it has of itself at a height is one curve with no step
+  anywhere in
+  it. — `garden::tests::the_air_is_layers_with_no_step_between_them`
 - And every shell of it stands between the ground and the top of the air,
   carrying both its sides. — `garden::tests::every_shell_of_air_is_inside_the_air`
 
@@ -143,11 +144,36 @@ each reads as its own band at the limb, and the lowest is the one the cloud
 shell sits in, which is what makes the cloud weather rather than a ring
 round a planet.
 
-**One shell a layer is four hard rings.** The first build painted a target
-round the planet, because a shell has an edge and air has none. Each layer
-is drawn as nine shells of itself with the thickness falling to nothing at
-its own top, and what the run of them comes to is a gradient with the
-colours changing through it.
+**So is the falloff.** Air thins by a factor of e every scale height and is
+still there far above anything anybody calls a top; that profile on these
+heights puts the whole column in a band a few pixels wide and there is
+nothing to see. It thins as a power of the height left instead, which ends
+at nothing exactly where the air does, and the power is picked to let the
+upper layers read rather than to match a sounding.
+
+**A thickness a layer is four hard rings.** The first build painted a target
+round the planet: each layer began at its own share and faded to nothing at
+its own top, so every boundary was a step, and the outermost was a dark band
+with an edge against space. A layer is a colour and a height now and nothing
+else. How much air there is at a height is one curve from the ground to the
+top, and the shells are thirty-six samples of it spread evenly up the whole
+column rather than nine a layer. A layer has no business saying how finely
+the air is cut, and while it did, the slab a shell stood for jumped at every
+boundary as well.
+
+**Its colour runs the same way.** A tint that held across a layer and
+changed at its edge is the same ring in hue rather than in weight, so a
+shell takes its layer's own tint at the top and the one below's at the
+bottom. The two sides of a boundary then agree about the colour there, and
+the named colours are the landmarks of one gradient.
+
+**And it is written large in the picture, because the picture is eight
+bits.** This is thin air: five thousandths of a shell at the ground and half
+of one at the top. Written straight that is a 1 and a 0 out of 255, so most
+of the column rounded away to nothing and what was left was a handful of
+hard steps, which is most of why the first build read as rings at all. The
+alpha is scaled against the densest shell and the instance divides it back
+out.
 
 **One mesh and one push, with a picture to tell them apart.** An instance
 carries one colour and these are thirty-six, so the tint and the thickness

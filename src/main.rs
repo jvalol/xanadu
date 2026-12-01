@@ -8733,7 +8733,11 @@ impl Arcade {
                     air,
                     tints,
                     &Transform::at(world::middle()),
-                    lit.extend(aloft),
+                    // **Over the gain the picture carries**, per
+                    // `garden::gain`: the air is thinner than one of
+                    // the picture's own 255 steps, so it is written
+                    // large there and put back here.
+                    lit.extend(aloft / garden::gain()),
                     aim::NO_SHINE,
                     garden::AIR_SLANT,
                 );
