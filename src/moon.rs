@@ -322,6 +322,27 @@ pub fn lit(since: f32, eye: Vec3) -> Vec4 {
     crate::garden::gives_off(crate::aim::MOON * showing(since, eye), since, eye).extend(1.0)
 }
 
+/// Which way the near side should look, from where the moon is. Spec 0138.
+///
+/// **Tidally locked on a world with a middle.** The moon keeps one face to
+/// the planet, which is the one thing about the real one that everybody
+/// would notice, and it is what `turned`'s own note says the real one does.
+/// It could not be true while the face was baked with the light on it for a
+/// face that points at the eye: standing on the planet those are the same
+/// direction, and flying off it they come apart, so the lock had to wait
+/// for the engine to light it.
+///
+/// **And on a plane it still looks at you**, there being no middle to look
+/// at and a face that carries its own sun. Spec 0065's bake is only honest
+/// toward the eye.
+pub fn facing(since: f32, eye: Vec3) -> Vec3 {
+    if !crate::world::round() {
+        return -at(since);
+    }
+
+    (crate::world::middle() - stands_at(since)).normalize_or(-seen_from(since, eye))
+}
+
 /// Which way to turn the ball so the same face keeps to the eye.
 ///
 /// **The moon is tidally locked and this one was not.** It is hung off the eye
@@ -430,10 +451,30 @@ pub const PICTURE_TALL: usize = 1024;
 /// the back.
 pub const DRAWN_OUT: f32 = 100.0;
 
+/// And how far round is worth baking, which is not the same question on a
+/// world you can leave. Spec 0138.
+///
+/// **A hundred is a bet that the far side is never seen**, and on the plane
+/// it is a safe one: the moon is a direction hung off your eye and `turned`
+/// keeps the near side to you wherever you stand. On the ball it is a body
+/// on a ring that keeps its face to the planet, so flying round the outside
+/// of that ring shows the back of it, and the back of it was nothing at all.
+///
+/// The whole sphere, then, and it costs 25 milliseconds at load: 82 to 95
+/// against 96 to 101 for each of the two pictures, measured before it was
+/// changed.
+pub fn drawn_out() -> f32 {
+    if crate::world::round() {
+        180.0
+    } else {
+        DRAWN_OUT
+    }
+}
+
 /// Which columns of the picture that is, as `dir` runs the way round
 /// backwards and wraps.
 fn drawn_columns() -> (usize, usize) {
-    let share = DRAWN_OUT / 360.0;
+    let share = drawn_out() / 360.0;
     let half = (share * PICTURE_WIDE as f32).ceil() as usize;
 
     (half, PICTURE_WIDE - half)
@@ -688,7 +729,7 @@ fn crater(ground: &mut Band, lon: f32, lat: f32, radius: f32, young: bool, rays:
 
     // one that cannot reach the drawn part of the picture, which is most of
     // them, since most of the moon is round the back
-    if middle.dot(FACE).acos().to_degrees() - radius.to_degrees() * 9.0 > DRAWN_OUT {
+    if middle.dot(FACE).acos().to_degrees() - radius.to_degrees() * 9.0 > drawn_out() {
         return;
     }
 
@@ -1479,6 +1520,14 @@ mod tests {
     /// Whichever way it hangs, the same face is the one you see.
     #[test]
     fn one_face_keeps_to_the_eye() {
+        // **On the plane, where the eye is the only thing to keep it to.**
+        // Spec 0138 locked it to the planet on the ball, which is what a
+        // real one does and what this could not be while the light on its
+        // face was baked for a face pointing at you.
+        if crate::world::round() {
+            return;
+        }
+
         for hour in 0..24 {
             let since = crate::garden::when(hour as f32 / 24.0);
             let hung = at(since);
@@ -1495,6 +1544,91 @@ mod tests {
                 toward
             );
         }
+    }
+
+    /// Spec 0138: on a world with a middle the moon keeps its face to the
+    /// planet, and keeps it there wherever you are standing.
+    ///
+    /// **The second half is the whole of it.** Turned to the eye it looked
+    /// the same from the ground and swung as you flew round it, so the
+    /// seas stayed centred on the disc from everywhere, which is the one
+    /// thing about a moon that everybody would notice.
+    #[test]
+    fn one_face_keeps_to_the_planet() {
+        if !crate::world::round() {
+            return;
+        }
+
+        for hour in 0..24 {
+            let since = crate::garden::when(hour as f32 / 24.0);
+            let stands = stands_at(since);
+            let planet = (crate::world::middle() - stands).normalize();
+
+            // from four places to look from, none of which may move it
+            for eye in [
+                crate::world::standing(),
+                crate::world::placed(vec3(0.0, 400.0, 0.0)),
+                stands + Vec3::X * 300.0,
+                crate::world::middle() + Vec3::Z * 2000.0,
+            ] {
+                let looking = turned(facing(since, eye)) * FACE;
+
+                assert!(
+                    looking.distance(planet) < 1e-4,
+                    "at hour {} the face looks {} from {} and the planet is {}",
+                    hour,
+                    looking,
+                    eye,
+                    planet
+                );
+            }
+        }
+    }
+
+    /// Spec 0138: the far side is baked on a world you can fly round it on.
+    ///
+    /// **Because tidal lock turns the back of it toward anybody outside its
+    /// ring.** Three quarters of the picture was written flat to save the
+    /// bake, which was free while nothing could ever see it.
+    #[test]
+    fn the_far_side_is_there_to_be_seen() {
+        if !crate::world::round() {
+            assert_eq!(drawn_out(), DRAWN_OUT);
+
+            return;
+        }
+
+        assert_eq!(drawn_out(), 180.0);
+
+        // **The far side of the picture, which is the middle of it.** `dir`
+        // puts the near side's middle at `u` of nought, so the back of the
+        // ball is the columns round the half way mark.
+        //
+        // Asked of the height and not of the colour: the craters are what
+        // `drawn_out` gates, and a ground with none laid on it is a ground
+        // at one height all the way across. Put the hundred back and this
+        // finds a smooth hemisphere.
+        let ground = ground();
+        let flat = ground.height[ground.at(PICTURE_WIDE / 2, PICTURE_TALL / 2)];
+        let mut cratered = 0;
+        let mut looked = 0;
+
+        for row in (PICTURE_TALL / 4)..(PICTURE_TALL * 3 / 4) {
+            for column in (PICTURE_WIDE * 3 / 8)..(PICTURE_WIDE * 5 / 8) {
+                looked += 1;
+
+                if (ground.height[ground.at(column, row)] - flat).abs() > 1e-6 {
+                    cratered += 1;
+                }
+            }
+        }
+
+        assert!(
+            cratered > looked / 4,
+            "the far side has {} of {} texels with any shape on them",
+            cratered,
+            looked
+        );
     }
 
     /// What is asked for is what lands, which is the thing the flat twenty

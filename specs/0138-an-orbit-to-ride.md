@@ -182,6 +182,10 @@ neither reaches the plane, so not one blessed picture of it changed.
   eclipsed. — `moon::tests::a_month_takes_it_through_its_phases`
 - A run off the ground tilts nearly to straight and a walk keeps a walker's
   neck. — `tests::a_flight_tilts_further_than_a_walk`
+- The moon keeps its face to the planet, from wherever you are
+  standing. — `moon::tests::one_face_keeps_to_the_planet`
+- And its far side is baked, since tidal lock turns it toward anybody
+  outside its ring. — `moon::tests::the_far_side_is_there_to_be_seen`
 
 ### Verified by hand
 
@@ -225,14 +229,33 @@ dull disc a shade brighter than the sky, which is what the first build drew.
 That one keeps the baked face, and `moon::face`, `how_lit` and `SUN_OFF`
 keep it.
 
-## What is still wrong
+## And it keeps its face to the planet, 2026-12-01
 
-**It turns to face you.** `turned` keeps the near side to the eye, which was
-honest while the light was baked for a face that points at you. It is not
-any more: a body on a ring keeps its face to the planet, and this one swings
-as you fly round it so the seas stay centred on the disc wherever you stand.
-What tidal lock wants is the far side baked, which is `DRAWN_OUT`, and that
-is 25 milliseconds at load.
+`turned` kept the near side to the eye, which was honest while the light was
+baked for a face that points at you and stopped being honest the moment the
+engine lit it. A body on a ring keeps its face to the planet, which is the
+one thing about the real moon that everybody would notice, and `turned`'s own
+note has said so since spec 0065. Turned to the eye instead it swung as you
+flew round it, so the seas stayed centred on the disc from everywhere.
+
+So `facing` says where the near side looks: at the world's middle on the
+ball, and at you on the plane, where there is no middle to look at and the
+face carries its own sun.
+
+**Which meant baking the far side.** `DRAWN_OUT` wrote three quarters of the
+picture flat, on the argument that the far side is never seen. That is true
+of a moon that turns to face you and false of one that does not, so
+`drawn_out` is the whole sphere on the ball. Measured before it was changed:
+82 to 95 milliseconds a picture against 96 to 101, which is 25 milliseconds
+at load for both of them.
+
+### Verified by hand, and not
+
+The lock is held by `one_face_keeps_to_the_planet`, which asks it from four
+places to stand, and the far side by `the_far_side_is_there_to_be_seen` with
+the hundred put back as a control. Neither was checked by eye: the moon's
+hour drifts with the month now, so finding it in a frame is no longer a
+matter of picking a clock.
 
 ## Out of scope
 

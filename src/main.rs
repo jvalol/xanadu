@@ -8871,14 +8871,13 @@ impl Arcade {
                     (eye + out * off, moon::wide(off))
                 };
 
-                // **And turned to look back down the way it lies.** On
-                // the plane the light on its face is baked for a face
-                // that points at you, per `moon::face`, so turning it
-                // this way is what keeps that honest. On the ball the
-                // light is the engine's and the turn is free, and spec
-                // 0138 says what it should be instead.
+                // **Turned to keep one face where it belongs**, per
+                // `moon::facing`: at the planet on the ball, which is
+                // what a tidally locked body does, and at you on the
+                // plane, where the light on its face is baked for a face
+                // that points at you and nothing else would be honest.
                 let stood = Transform::at(hung)
-                    .with_rotation(moon::turned(-out))
+                    .with_rotation(moon::turned(moon::facing(self.sky_clock(), eye)))
                     .with_scale(Vec3::splat(across));
                 let colour = (aim::MOON * showing).extend(1.0);
 
