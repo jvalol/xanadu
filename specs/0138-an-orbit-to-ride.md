@@ -173,51 +173,48 @@ neither reaches the plane, so not one blessed picture of it changed.
   pinned to your view.
 - **Walking under it**: it moves against the hills rather than with you.
 
+## The moon was lit twice, 2026-12-01
+
+Jake, from a ring: *the moon looks like it's being lit by two light
+sources*. It was. Its face was baked with the light already on it, per
+`moon::face`, and pushed with `push_textured`, which is a lit draw: the
+shader works out `base * (glow + ambient + diffuse * lit)`, so the engine's
+own sun landed on a surface that had a terminator painted into it.
+`garden::gives_off` divides the ambient out and has nothing to say about
+`diffuse * lit`. On the plane it never showed, the moon being a night thing
+there and the sun under the horizon when it is up.
+
+Pushing it as a glowing surface does not fix it: `glow` adds to the room's
+terms rather than replacing them, so what the engine offers is a surface
+that owes the room less and not one that owes it nothing.
+
+**So it is lit by the engine now.** The albedo is `ground`'s own colour with
+the bend on it, and the shape is a normal map off the same height field,
+with the cosine of the latitude in it because a column step is a whole
+parallel at the equator and nothing at the pole. What it gives up is
+`how_lit`, which scatters back the way the light came and is why a full moon
+is a disc of one brightness rather than a shaded ball. The engine's is
+Lambert. Jake's call, asked with that cost named.
+
+**It took three things to be possible.** The engine's spec 0121, so a sun
+that stays on has somewhere for night to come from; the sun staying on, so
+there is a light at all when the moon is up; and the month, so the moon is
+not sitting in the planet's shadow when it gets one.
+
+**And only on the ball.** A plane's sun is still turned down for the hour,
+so a moon the engine lights there is a moon with no light on it at night: a
+dull disc a shade brighter than the sky, which is what the first build drew.
+That one keeps the baked face, and `moon::face`, `how_lit` and `SUN_OFF`
+keep it.
+
 ## What is still wrong
 
-**The moon is lit twice.** Its face is baked with the light already on it,
-per `moon::face`, and it is pushed with `push_textured`, which is a lit
-draw: the shader works out `base * (glow + ambient + diffuse * lit)`, so the
-engine's own sun lands on a surface that already has a terminator painted
-into it. `garden::gives_off` divides the ambient out and has nothing to say
-about `diffuse * lit`.
-
-On the plane it never showed. The moon is a night thing there and the sun is
-under the horizon when it is up, so `diffuse` was nothing. From a ring in
-daylight it is a second terminator across the face, which is what Jake saw:
-*the moon looks like it's being lit by two light sources*.
-
-Pushing it as a glowing surface does not fix it. `glow` adds to the room's
-terms rather than replacing them, so what the engine offers is a surface
-that owes the room less, not one that owes it nothing.
-
-**And relighting it properly is blocked on which sun.** Jake, asked, chose
-that over changing what `glow` means. The pictures are the easy half: the
-albedo is `ground`'s own colour with the bend on it, and the shape is a
-normal map off the same height field `tilt` already reads, with the cosine
-of the latitude in it because a column step is a whole parallel at the
-equator and nothing at the pole. Both were written and both work. The patch
-is kept at `moon-relight.patch`.
-
-What stops it is that the engine's one directional light is the arcade's
-sun and not the sky's. `garden::sunlit` returns `up.powf(0.7) *
-SUN_STRENGTH`, where `up` is the sun's height over *your* horizon, so
-standing in the garden at night it is exactly nought. A moon lit by that
-light is a moon with no light on it at night, which is what the first build
-drew: a dull disc a shade brighter than the sky. Nothing an instance
-carries can put a terminator back, because a terminator comes from a light
-and that light is off.
-
-Three ways out, none of them small:
-
-- The scene's sun stays on and night comes from the world's own curve, which
-  is the truthful model on a ball and the reason `sunlit` dims at all: a
-  plane has no geometry to make night with. It fixes the moon for nothing
-  and it changes how the whole building is lit.
-- The engine carries a second directional light for the things in the sky,
-  which is the narrow version of the same thing.
-- Leave the face baked and the moon lit twice from a ring in daylight, which
-  is where this stands.
+**It turns to face you.** `turned` keeps the near side to the eye, which was
+honest while the light was baked for a face that points at you. It is not
+any more: a body on a ring keeps its face to the planet, and this one swings
+as you fly round it so the seas stay centred on the disc wherever you stand.
+What tidal lock wants is the far side baked, which is `DRAWN_OUT`, and that
+is 25 milliseconds at load.
 
 ## Out of scope
 

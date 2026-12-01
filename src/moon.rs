@@ -1044,6 +1044,81 @@ fn how_lit(normal: Vec3, albedo: f32) -> f32 {
 /// That is only honest because `turned` keeps one face to the eye: a shading
 /// worked out for one direction and then turned away from it would be a moon
 /// lit from inside.
+/// The ground's own colour, with no light on it. Spec 0138.
+///
+/// **Because the engine lights it now.** [`face`] baked the light in, for a
+/// face that points at the eye, which was honest while the moon was a
+/// direction hung off your eye and could be turned to keep that true. A
+/// body on a ring is somewhere, and from a ring of your own you can look at
+/// it from the side, where a shading worked out for one direction is a moon
+/// lit from inside. Jake, from orbit: *the moon looks like it's being lit
+/// by two light sources*. It was: its own baked terminator, and the
+/// engine's sun on top of it.
+///
+/// What this gives up is `how_lit`, which scatters back the way the light
+/// came the way a real moon does, and is why a full one is a disc of one
+/// brightness rather than a shaded ball. The engine's is Lambert and puts a
+/// dark ring round the limb that nobody has ever seen up there. Jake's
+/// call, asked with that cost named.
+///
+/// The bend belongs here, as it did in `face`: the picture is read back out
+/// as it was written.
+pub fn albedo() -> blitzkit::texture::TextureData {
+    let ground = ground();
+    let mut pixels = Vec::with_capacity(PICTURE_WIDE * PICTURE_TALL * 4);
+
+    for at in 0..PICTURE_WIDE * PICTURE_TALL {
+        let grey = (ground.albedo[at].clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8;
+
+        pixels.extend_from_slice(&[grey, grey, grey, 255]);
+    }
+
+    blitzkit::texture::TextureData::from_pixels(PICTURE_WIDE as u32, PICTURE_TALL as u32, pixels)
+}
+
+/// The ground's shape, as a normal map in register with [`albedo`]. Spec
+/// 0138, on the engine's spec 0110.
+///
+/// **Its own loop rather than `texture::normals_of`.** That takes one
+/// distance a texel each way, which a flat street has and a lat and long
+/// picture does not: a column step is a whole parallel at the equator and
+/// nothing at the pole. The cosine is the only difference, and it is the
+/// same one [`tilt`] already carries.
+///
+/// **Raw bytes and not a colour.** The bump binding reads the upload as
+/// numbers. Put the sRGB curve on a direction and it is not that
+/// direction, which is why `albedo` bends and this does not.
+///
+/// The channels follow `texture::normals_of`: minus the slope along `u`,
+/// minus the slope along `v`, and the geometric normal. `dir` runs `u` the
+/// other way round from the longitude, so plus `u` is west, which is what
+/// puts `tilt`'s east slope in the red channel with the sign it has.
+pub fn bumps() -> blitzkit::texture::TextureData {
+    let ground = ground();
+    let mut pixels = Vec::with_capacity(PICTURE_WIDE * PICTURE_TALL * 4);
+    let byte = |n: f32| ((n * 0.5 + 0.5) * 255.0).round().clamp(0.0, 255.0) as u8;
+    let read = |c: i32, r: i32| {
+        ground.height[ground.at(
+            c.rem_euclid(PICTURE_WIDE as i32) as usize,
+            r.clamp(0, PICTURE_TALL as i32 - 1) as usize,
+        )]
+    };
+
+    for row in 0..PICTURE_TALL {
+        for column in 0..PICTURE_WIDE {
+            let lat = point(column, row).y.clamp(-1.0, 1.0).asin();
+            let (c, r) = (column as i32, row as i32);
+            let along = (read(c + 1, r) - read(c - 1, r)) / (2.0 * step() * lat.cos().max(0.05));
+            let across = (read(c, r + 1) - read(c, r - 1)) / (2.0 * step());
+            let out = vec3(-along, -across, 1.0).normalize();
+
+            pixels.extend_from_slice(&[byte(out.x), byte(out.y), byte(out.z), 255]);
+        }
+    }
+
+    blitzkit::texture::TextureData::from_pixels(PICTURE_WIDE as u32, PICTURE_TALL as u32, pixels)
+}
+
 pub fn face() -> blitzkit::texture::TextureData {
     let ground = ground();
     let mut pixels = Vec::with_capacity(PICTURE_WIDE * PICTURE_TALL * 4);

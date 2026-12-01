@@ -1236,6 +1236,9 @@ struct Arcade {
     dome: Option<MeshId>,
     moon: Option<MeshId>,
     moon_face: Option<TextureId>,
+
+    /// Its shape, which the engine lights it by. Spec 0138.
+    moon_bump: Option<TextureId>,
     sun: Option<MeshId>,
     /// The gravel the garden is floored with: one picture per bed, painted in
     /// the garden's own coordinates so the raking knows where the stones are,
@@ -2018,6 +2021,7 @@ impl Arcade {
             dome: None,
             moon: None,
             moon_face: None,
+            moon_bump: None,
             sun: None,
             gravel: Vec::new(),
             ground: None,
@@ -8849,22 +8853,29 @@ impl Arcade {
                     (eye + out * off, moon::wide(off))
                 };
 
-                scene.push_textured(
-                    ball,
-                    face,
-                    // **And turned to look back down the way it lies.**
-                    // The light on its face is baked for a face that
-                    // points at you, per `moon::face`. Standing on the
-                    // planet that is the same side the planet sees, which
-                    // is the one the real moon keeps; flying off it they
-                    // come apart, and spec 0138 says why that is Jake's
-                    // call rather than a thing to fix here.
-                    &Transform::at(hung)
-                        .with_rotation(moon::turned(-out))
-                        .with_scale(Vec3::splat(across)),
-                    moon::lit(self.sky_clock(), eye),
-                    aim::VOID,
-                );
+                // **And turned to look back down the way it lies.** On
+                // the plane the light on its face is baked for a face
+                // that points at you, per `moon::face`, so turning it
+                // this way is what keeps that honest. On the ball the
+                // light is the engine's and the turn is free, and spec
+                // 0138 says what it should be instead.
+                let stood = Transform::at(hung)
+                    .with_rotation(moon::turned(-out))
+                    .with_scale(Vec3::splat(across));
+                let colour = (aim::MOON * showing).extend(1.0);
+
+                match self.moon_bump {
+                    Some(bump) => scene.push_bumped(ball, face, bump, &stood, colour, aim::VOID),
+                    // and the baked face owes the room nothing but the
+                    // fill, which `gives_off` divides back out
+                    None => scene.push_textured(
+                        ball,
+                        face,
+                        &stood,
+                        moon::lit(self.sky_clock(), eye),
+                        aim::VOID,
+                    ),
+                }
             }
         }
 
@@ -11260,7 +11271,18 @@ impl Game for Arcade {
         });
         self.dome = Some(renderer.add_mesh(&garden::dome_mesh(0.0)));
         self.moon = Some(renderer.add_mesh(&moon::mesh()));
-        self.moon_face = Some(renderer.add_texture(&moon::face()));
+        // **Two moons, because two worlds light it.** Spec 0138: on the
+        // ball the engine lights the body and what it wants is a colour
+        // and a shape. On the plane the sun is turned down for the hour,
+        // per `garden::burns`, so a moon the engine lights is a moon with
+        // no light on it at night: that one keeps the face spec 0065
+        // baked, with `moon::SUN_OFF`'s sun already on it.
+        self.moon_face = Some(renderer.add_texture(&if world::round() {
+            moon::albedo()
+        } else {
+            moon::face()
+        }));
+        self.moon_bump = world::round().then(|| renderer.add_texture(&moon::bumps()));
 
         // **The sun's own ball, coarser than the moon's and for the same
         // reason the moon's is fine.** The moon is drawn eighty metres
