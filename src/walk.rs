@@ -205,6 +205,43 @@ fn body(at: Vec3, radius: f32) -> Sphere {
     Sphere::new(at + Vec3::Y * radius, radius)
 }
 
+/// Moves one frame through the air: wherever you are pointed, stopped by
+/// whatever is in the way, and nothing else. Spec 0138.
+///
+/// **The walk with the three things taken out that make it a walk**, which
+/// is how spec 0041 already describes flight: gravity, the floor and the
+/// step. What it keeps is the one thing flight had thrown away with them,
+/// which is that a wall is a wall. Jake: *fly should respect things like
+/// the ground or objects, but still able to go up and around in space*.
+///
+/// **Its own filter and not `in_the_way`.** That one keeps a box only if
+/// its top stands over your feet, which is the right question for a walker
+/// and the wrong one for a body coming down on something: the floor you are
+/// about to land on tops out just below your feet, so it would be dropped
+/// and you would sink through it. This keeps whatever the body can reach
+/// this frame, in any direction, which is the question flight asks.
+pub fn flies(at: Vec3, wish: Vec3, radius: f32, dt: f32, solid: &[Obb]) -> Vec3 {
+    if wish.length_squared() <= 1e-6 {
+        return at;
+    }
+
+    let middle = at + Vec3::Y * radius;
+    let reach = radius + wish.length() * dt;
+    let near: Vec<Obb> = solid
+        .iter()
+        .copied()
+        .filter(|box_| {
+            let held = box_.bounds();
+
+            (held.min.x - reach..=held.max.x + reach).contains(&middle.x)
+                && (held.min.y - reach..=held.max.y + reach).contains(&middle.y)
+                && (held.min.z - reach..=held.max.z + reach).contains(&middle.z)
+        })
+        .collect();
+
+    move_and_slide_turned(body(at, radius), wish, dt, &near) - Vec3::Y * radius
+}
+
 /// Moves one frame: along the floor, over anything no taller than a step, and
 /// down under gravity. Gives back where you are and how fast you are falling.
 ///
@@ -892,6 +929,70 @@ mod tests {
         assert!(
             most > top - 0.02,
             "nothing stood on the wall at all, so this says nothing"
+        );
+    }
+    /// Spec 0138: flight is stopped by what it meets, and still goes
+    /// wherever it is pointed.
+    ///
+    /// **Both halves, because either alone is wrong.** Jake: fly should
+    /// respect things like the ground or objects, but still able to go up
+    /// and around in space. Flight went through everything; a flight that
+    /// is merely stopped by the floor is a walk.
+    #[test]
+    fn a_flight_is_stopped_by_what_it_meets() {
+        let radius = 0.3;
+        let dt = 1.0 / 60.0;
+        // a wall across the way, standing on the floor
+        let wall = upright(&[Aabb::new(vec3(2.0, 0.0, -10.0), vec3(2.5, 6.0, 10.0))]);
+        let mut at = vec3(0.0, 1.0, 0.0);
+
+        for _ in 0..240 {
+            at = flies(at, Vec3::X * 8.0, radius, dt, &wall);
+        }
+
+        assert!(
+            at.x < 2.0,
+            "four seconds of flying at a wall ends up {} through it",
+            at.x
+        );
+
+        // and nothing in the way is nothing in the way
+        let mut clear = vec3(0.0, 1.0, 0.0);
+
+        for _ in 0..240 {
+            clear = flies(clear, Vec3::X * 8.0, radius, dt, &[]);
+        }
+
+        assert!(
+            clear.x > 30.0,
+            "four seconds of flying through open air covered {}",
+            clear.x
+        );
+
+        // and it goes up, which is the half a walk cannot do
+        let mut up = vec3(0.0, 1.0, 0.0);
+
+        for _ in 0..240 {
+            up = flies(up, Vec3::Y * 8.0, radius, dt, &wall);
+        }
+
+        assert!(
+            up.y > 30.0,
+            "four seconds of flying straight up rose {}",
+            up.y - 1.0
+        );
+
+        // and over the wall rather than into it, which is the two together
+        let mut over = vec3(0.0, 8.0, 0.0);
+
+        for _ in 0..240 {
+            over = flies(over, Vec3::X * 8.0, radius, dt, &wall);
+        }
+
+        assert!(
+            over.x > 30.0,
+            "four seconds of flying over a six metre wall at eight up got {}",
+            over.x
         );
     }
 }

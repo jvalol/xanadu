@@ -139,6 +139,12 @@ pub const OPTIONS: Options = Options {
             says: "fly rather than walk",
         },
         Asked {
+            name: "--god",
+            also: "",
+            takes: "",
+            says: "[COPY - Jake] fly through whatever you meet instead of being stopped by it",
+        },
+        Asked {
             name: "--orbit",
             also: "",
             takes: "<metres out, or nothing>",

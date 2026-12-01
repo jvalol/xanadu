@@ -193,6 +193,10 @@ neither reaches the plane, so not one blessed picture of it changed.
 - The field's wall is drawn in pieces that lie on the curve and overlap by
   more than the fold between them
   opens. — `field::tests::the_wall_is_drawn_in_pieces_that_overlap`
+- A flight is stopped by what it meets and still goes wherever it is
+  pointed. — `walk::tests::a_flight_is_stopped_by_what_it_meets`
+- Driven: it stops at the ground, and god mode does
+  not. — `tests::a_flight_stops_at_the_ground_and_god_mode_does_not`
 - And it moves as the direction does, there being no map under it to have a
   seam. — `garden::tests::the_cover_moves_as_the_direction_does`
 
@@ -417,6 +421,33 @@ another solid is hidden rather than fighting.
 
 The collider is untouched: it goes on reading `wall` and cutting it with
 `walling`, so what stops you is what always stopped you.
+
+## Flight was god mode all along, 2026-12-01
+
+Jake: *the fly command lets the user go through surfaces, i propose that
+should be god mode. fly should respect things like the ground or objects,
+but still able to go up and around in space.*
+
+Spec 0041 describes flight as the walk with the three things taken out that
+make it a walk: gravity, the body's radius, and the floor. Taking the radius
+out took the walls with it, which was never the point of any of the three.
+
+**So flight keeps the radius.** `walk::flies` is the slide and nothing else:
+no gravity, no step, no sticking to the ground, and a wall is still a wall.
+`world::flies` wraps it the way `walked` wraps the walk, into the frame you
+are standing in, with the one difference that the wish is not flattened. A
+walker's up is the floor's job and a flyer's up is the whole of how it gets
+anywhere.
+
+**Its own filter.** `in_the_way` keeps a box only if its top stands over
+your feet, which is the right question for a walker and the wrong one for a
+body coming down on something: the floor you are about to land on tops out
+just below your feet, so it would be dropped and you would sink through it.
+Flight keeps whatever the body can reach this frame, in any direction.
+
+**And what was taken away has its own name.** `--god` is flight that goes
+through what it meets, which is what `--fly` was. It flies, a body that
+falls through the floor being no use for looking at anything.
 
 ## Out of scope
 

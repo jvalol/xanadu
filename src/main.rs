@@ -463,7 +463,21 @@ fn a_diagnostic() -> bool {
 /// above still appears, on `behind::inside`, and is the price this
 /// paragraph is about.
 fn flying() -> bool {
-    blitzkit::asked_for("--fly") || riding().is_some()
+    blitzkit::asked_for("--fly") || riding().is_some() || godly()
+}
+
+/// Whether this run goes through what it meets. `--god`. Spec 0138.
+///
+/// **What flight used to be, given its own name.** Jake: *the fly command
+/// lets the user go through surfaces, i propose that should be god mode.
+/// fly should respect things like the ground or objects, but still able to
+/// go up and around in space.* So `--fly` is stopped by a wall now, and
+/// what is stopped by nothing is this.
+///
+/// It flies, since a body that goes through the floor and then falls
+/// through it is not a tool for looking at anything.
+fn godly() -> bool {
+    blitzkit::asked_for("--god")
 }
 
 /// How far out this run rides, if it is riding. `--orbit`, or `--orbit 1200`
@@ -1671,6 +1685,11 @@ struct Arcade {
     /// twice and wants no rebuild at all.
     knobs: Vec<i32>,
     shown_knobs: Vec<i32>,
+    /// Whether this run goes through what it meets. Spec 0138.
+    ///
+    /// **Read once, like `flying`.** Nothing else asks the command line.
+    godly: bool,
+
     /// How far out this run rides, if it rides. Spec 0138.
     ///
     /// **Read once, like `flying`.** Nothing else asks the command line,
@@ -2254,6 +2273,7 @@ impl Arcade {
             shown_knobs: (0..display::count()).map(display::knob_rests).collect(),
             flying: flying(),
             riding: riding(),
+            godly: godly(),
             showing_solid: false,
             showing_cost: showing_cost(),
             showing_keys: false,
@@ -3096,6 +3116,18 @@ impl Arcade {
             .map(|high| orbit::rides(&ridden(high), self.since));
         let (at, falling) = match (riding, flight) {
             (Some(on), _) => (on, 0.0),
+            // **Stopped by what it meets, unless this is god mode.** Spec
+            // 0138. A ride is its own thing and meets nothing, its ring
+            // being out past anything there is to meet.
+            (None, true) if !self.godly => (
+                world::flies(
+                    self.at,
+                    wish.normalize_or_zero() * pace * FLIES,
+                    dt,
+                    &self.standing_on(),
+                ),
+                0.0,
+            ),
             (None, true) => (flown(self.at, wish, pace, dt), 0.0),
             (None, false) => self.gone(wish, pace, dt),
         };
@@ -24994,6 +25026,50 @@ mod tests {
             (one.pitch - FLOWN_PITCH_LIMIT).abs() < 1e-5,
             "four seconds of up leaves a flight at {}",
             one.pitch
+        );
+    }
+    /// Spec 0138: a flight is stopped by the ground and god mode is not.
+    ///
+    /// **Driven rather than reasoned about**, which is what this building
+    /// does with anything about getting around: it is the game's own
+    /// `aimed_and_moved` with the keys held, so what is tested is what a
+    /// player does rather than a function nobody calls that way.
+    ///
+    /// Straight down, because the ground is the one thing that is under
+    /// you wherever you start, and because going through the floor is what
+    /// Jake asked to have taken off `--fly`.
+    #[test]
+    fn a_flight_stops_at_the_ground_and_god_mode_does_not() {
+        let dive = |godly: bool| {
+            let mut one = Arcade::new();
+
+            one.flying = true;
+            one.godly = godly;
+            one.at = world::placed(vec3(-30.0, 8.0, 40.0));
+            one.eye = one.at.y;
+            one.falling = 0.0;
+            one.pitch = -FLOWN_PITCH_LIMIT;
+            one.walking = [true, false, false, false];
+
+            for _ in 0..240 {
+                one.aimed_and_moved(1.0 / 60.0);
+            }
+
+            world::over_the_ground(one.at)
+        };
+
+        let stopped = dive(false);
+        let through = dive(true);
+
+        assert!(
+            stopped > -0.5,
+            "four seconds of flying down left the feet {} under the ground",
+            -stopped
+        );
+        assert!(
+            through < -20.0,
+            "god mode only reached {} under the ground",
+            -through
         );
     }
 }

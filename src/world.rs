@@ -511,6 +511,33 @@ pub fn walked_in_the_frame(
     (at + turn * went, fell)
 }
 
+/// The same for a body in the air, which is spec 0138's flight: it goes
+/// where it is pointed and is stopped by what is in the way.
+///
+/// **The wish is not flattened**, which is the one line that differs from
+/// the walk. `along_the_ground` takes the up out of what you asked for,
+/// because a walker's up is the floor's job; a flyer's up is the whole of
+/// how it gets anywhere.
+///
+/// The frame is still whatever you are standing in, per `standing_in`,
+/// which out in the air is the ground's. A flyer has no floor to take a
+/// frame from and the ground's is the honest answer: it is the frame the
+/// boxes round you were built in.
+pub fn flies(at: Vec3, wish: Vec3, dt: f32, solid: &[blitzkit::collision::Obb]) -> Vec3 {
+    if !round() {
+        return crate::walk::flies(at, wish, crate::RADIUS, dt, solid);
+    }
+
+    let turn = standing_in(at, solid);
+    let back = turn.inverse();
+    let here: Vec<blitzkit::collision::Obb> = solid
+        .iter()
+        .map(|box_| in_the_frame(at, back, box_))
+        .collect();
+
+    at + turn * crate::walk::flies(Vec3::ZERO, back * wish, crate::RADIUS, dt, &here)
+}
+
 /// Whose frame you walk in: whatever is under your feet, and the ground's
 /// where that is nothing.
 ///
