@@ -195,6 +195,9 @@ neither reaches the plane, so not one blessed picture of it changed.
   opens. — `field::tests::the_wall_is_drawn_in_pieces_that_overlap`
 - A flight is stopped by what it meets and still goes wherever it is
   pointed. — `walk::tests::a_flight_is_stopped_by_what_it_meets`
+- The field is the field however far out you walk, the sky reaches it, and
+  it is not the room behind the
+  wall. — `tests::the_field_is_the_field_however_far_out_you_walk`
 - Driven: it stops at the ground, and god mode does
   not. — `tests::a_flight_stops_at_the_ground_and_god_mode_does_not`
 - And it moves as the direction does, there being no map under it to have a
@@ -448,6 +451,41 @@ Flight keeps whatever the body can reach this frame, in any direction.
 **And what was taken away has its own name.** `--god` is flight that goes
 through what it meets, which is what `--fly` was. It flies, a body that
 falls through the floor being no use for looking at anything.
+
+## A panel of stars in the field, 2026-12-01
+
+Jake, standing out in the field: a black panel with stars on it and the word
+Neptune, past the building. That is spec 0015's solar system, which lives in
+the room behind the hall's end wall and is the thing spec 0011 says nobody
+is supposed to know is there.
+
+Two faults, and the first hid the second.
+
+**The building thought the field was the baths.** `noise::room_at` reads the
+building's own plan, where `y` is the height over the hall's floor and the
+first thing it decides is which storey you are on. Six places asked it and
+every one handed over a world position. On a world that curves those are not
+the same: sixty-five metres out the ground has fallen six and a half metres
+under you, which it read as a storey down and answered `Baths`. A roofed
+room, so the sky stopped reaching the open field, which is why the first
+look at this came back black at noon. `Arcade::my_room` flattens once and
+the six ask it.
+
+**And the room behind the wall is a half space.** `behind::inside` is
+bounded above and not along, on purpose and for reasons its own note gives,
+so the field running north past the hall's reaches satisfies it: out on the
+grass it said yes and the room drew itself, sun, lamps and planets. The
+footprint is the half that `behind::in_the_room` already adds, and
+`Arcade::behind_the_wall` is where the four callers ask it now, flattened
+for the same reason `my_room` is.
+
+### What this did not fix
+
+`looking_from` raises the eye along `over`, which is world `Y` unless you
+are riding. Eighty metres out from the arcade that is not the way up, so
+every question asked of the eye is asked somewhere the ground is not under
+it. That is spec 0136's pose frame, which is still on its own list, and it
+is why the half of the test that stands inside that room is the plane's.
 
 ## Out of scope
 

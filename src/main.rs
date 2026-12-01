@@ -8349,7 +8349,7 @@ impl Arcade {
         // the voice of the room you are in, which is not the same as the
         // nearest voice: the baths are under the garden, and the tub was
         // nearer to most of the garden than anything the garden had.
-        noise::nearest(ear, noise::room_at(self.room.reaches, self.at), places)
+        noise::nearest(ear, self.my_room(), places)
     }
 
     /// Every lamp that could light what you can see, and which of them
@@ -8659,7 +8659,7 @@ impl Arcade {
         // 2026-11-28 and called the lattice beside it concerning, which it
         // was. A sun that is the only lamp in a room is a lamp of that
         // room, and asked the same way the baths' own fill is.
-        if behind::inside(self.room.reaches, self.looking_from()) {
+        if self.behind_the_wall() {
             // on the ground, like the ball it comes off: a lamp left on the
             // flat plane lights the room from ten metres over the floor
             let sun = world::placed(self.the_sun().0);
@@ -8729,7 +8729,7 @@ impl Arcade {
         // on the grass they drew a grid of pools you could count. It is
         // the one that is obvious once seen and was invisible for as long
         // as the sun beside it washed the ground they fell on.
-        let behind_the_wall = behind::inside(self.room.reaches, self.looking_from());
+        let behind_the_wall = self.behind_the_wall();
 
         for at_ in behind::lamps(self.room.reaches)
             .into_iter()
@@ -9301,7 +9301,7 @@ impl Arcade {
     /// offered in the same frame.
     fn stood_where(&self) -> keys::Here {
         keys::Here {
-            orrery: behind::inside(self.room.reaches, self.looking_from()),
+            orrery: self.behind_the_wall(),
             map: self.the_map().is_some(),
         }
     }
@@ -10220,7 +10220,7 @@ impl Arcade {
         // Nothing was wrong with the room. What changed is that there is
         // now somewhere to stand outside the building, and everything in
         // here was drawn on the understanding that there was not.
-        if !behind::inside(self.room.reaches, self.looking_from()) {
+        if !self.behind_the_wall() {
             return;
         }
 
@@ -10610,8 +10610,41 @@ impl Arcade {
     /// Asked here rather than by teaching `room_at` a layer, because that
     /// map is also what picks a footstep and a room's voice, and `Field` is
     /// grass. What is being asked here is only whether the sky gets to you.
+    /// Which room the building thinks you are in. Spec 0138.
+    ///
+    /// **Flattened first, in one place.** `noise::room_at` reads the
+    /// building's own plan, where `y` is the height over the hall's floor,
+    /// and on a world that curves the world's `y` is not that: the ground
+    /// falls away under you as you walk out, so the field read as a storey
+    /// down. Six places asked this and every one of them handed over a
+    /// world position; a seventh would have done the same.
+    fn my_room(&self) -> noise::Room {
+        noise::room_at(self.room.reaches, world::flattened(self.at))
+    }
+
+    /// Whether you are in the room behind the hall's end wall, with its
+    /// solar system in it. Spec 0138.
+    ///
+    /// **`in_the_room` and not `inside`**, which is a half space bounded
+    /// above and not along: the field runs north past the hall's reaches,
+    /// so out on the grass `inside` said yes and the room drew itself. Jake,
+    /// standing in the field: a panel of stars with Neptune written on it,
+    /// past the building. The footprint is what keeps the outdoors out and
+    /// is the half that function already has.
+    ///
+    /// **And flattened, for the reason `my_room` is.** It reads `y` as the
+    /// height over the hall's floor and `z` as a place on the plan, and on
+    /// a world that curves the world's are neither.
+    ///
+    /// Asked of the eye and not the feet, which is `inside`'s own note:
+    /// four centimetres of lid are the difference between standing in this
+    /// room and hovering over it.
+    fn behind_the_wall(&self) -> bool {
+        behind::in_the_room(self.room.reaches, world::flattened(self.looking_from()))
+    }
+
     fn the_sky_reaches_me(&self) -> bool {
-        self.layer == layers::ELYSIUM || noise::room_at(self.room.reaches, self.at).sees_the_sky()
+        self.layer == layers::ELYSIUM || self.my_room().sees_the_sky()
     }
 
     fn facing(&self) -> Vec3 {
@@ -12153,7 +12186,7 @@ impl Game for Arcade {
         // out of the trail: the stone that names what is left stands in
         // the field, so reading it meant having answered that one, and a
         // question answered by arriving where it is asked is not one.
-        if noise::room_at(self.room.reaches, self.at) == noise::Room::Behind {
+        if self.my_room() == noise::Room::Behind {
             self.trail.gave(trail::Asked::GotBehindTheWall);
         }
 
@@ -12192,7 +12225,7 @@ impl Game for Arcade {
                 eprintln!(
                     "WHERE {}  room {:?}  air {}  frame {}",
                     self.where_you_are(),
-                    noise::room_at(self.room.reaches, self.at),
+                    self.my_room(),
                     garden::air_at(self.looking_from()),
                     self.standing_in
                 );
@@ -13149,7 +13182,7 @@ impl Game for Arcade {
 
         // and the baths keep less of it than the rest, so that the pool is
         // the light in the room rather than a bright patch in a lit one.
-        if noise::room_at(self.room.reaches, self.at) == noise::Room::Baths {
+        if self.my_room() == noise::Room::Baths {
             scene.light.ambient *= spa::DIM;
         }
 
@@ -22446,9 +22479,16 @@ mod tests {
         // a test that moves one and not the other asks the lamp list
         // where the body used to be.
         let middle = behind::at(reaches);
+        // **Placed, since spec 0138.** These are points on the building's
+        // own plan and what the body carries is where they land on the
+        // world. The question asked of them is flattened again on the way
+        // in, per `Arcade::behind_the_wall`, so a flat position handed over
+        // raw is flattened a second time and lands somewhere else.
         let stand = |arcade: &mut Arcade, at: Vec3| {
-            arcade.at = at;
-            arcade.eye = at.y;
+            let on = world::placed(at);
+
+            arcade.at = on;
+            arcade.eye = on.y;
         };
 
         stand(&mut arcade, vec3(middle.x, 150.0, middle.z));
@@ -25071,5 +25111,67 @@ mod tests {
             "god mode only reached {} under the ground",
             -through
         );
+    }
+    /// Spec 0138: out in the field on a world that curves, the building
+    /// knows you are in the field.
+    ///
+    /// **Because the ground falls away under you.** `noise::room_at` reads
+    /// the building's own plan, where `y` is the height over the hall's
+    /// floor and the first thing it decides is which storey you are on.
+    /// Sixty-five metres out the curve has taken the world's `y` down six
+    /// and a half, which it read as a storey below the hall and answered
+    /// `Baths`: a roofed room, so the sky stopped reaching the open field.
+    ///
+    /// The second half is the same question asked of the room behind the
+    /// hall's end wall, which is a half space bounded above and not along.
+    /// The field runs north past the hall's reaches, so out on the grass it
+    /// said yes and drew its solar system over the view. Jake, standing
+    /// there: a panel of stars with Neptune written on it.
+    #[test]
+    fn the_field_is_the_field_however_far_out_you_walk() {
+        let mut one = Arcade::new();
+        let reaches = one.room.reaches;
+
+        for out in [10.0f32, 60.0, 140.0] {
+            one.at = world::placed(vec3(-24.0, EYE, out));
+            one.eye = EYE;
+
+            assert_eq!(
+                one.my_room(),
+                noise::Room::Field,
+                "{} metres out the building calls the field {:?}",
+                out,
+                one.my_room()
+            );
+            assert!(
+                one.the_sky_reaches_me(),
+                "{} metres out the sky does not reach the open field",
+                out
+            );
+            assert!(
+                !one.behind_the_wall(),
+                "{} metres out in the field is inside the room behind the wall",
+                out
+            );
+        }
+
+        // and the room behind the wall is still itself from inside it.
+        //
+        // **The plane's, because `looking_from` has not been round the
+        // world yet.** It raises the eye along `over`, which is world `Y`
+        // unless you are riding, so eighty metres out from the arcade it
+        // puts the eye somewhere the ground is not under: spec 0136's pose
+        // frame, which is still on its own list. What this half is for is
+        // that bounding the half space did not shut the room, and the
+        // plane is where that can be asked cleanly.
+        if !crate::world::round() {
+            one.at = behind::at(reaches);
+            one.eye = 0.0;
+
+            assert!(
+                one.behind_the_wall(),
+                "standing in the middle of it is not inside the room behind the wall"
+            );
+        }
     }
 }

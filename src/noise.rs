@@ -128,6 +128,18 @@ impl Room {
 /// Read in the order the building is stacked: everything below the hall
 /// first, then the stair, then the rooms through the hall's left wall, then
 /// the hall itself.
+///
+/// **Asked of a flat position and not a world one.** Spec 0138. This is a
+/// question about the building's own plan, and the first thing it reads is
+/// how high you are against the hall's floor. On a world that curves, world
+/// `y` is not that: walk 65 metres out into the field and the ground has
+/// fallen six and a half metres under you, which this read as being a
+/// storey down and answered `Baths`. Standing in the open field the sky
+/// then did not reach you, and the room behind the hall's end wall was
+/// drawn over the view: Jake, from out there, a panel of stars with
+/// Neptune written on it.
+///
+/// `Arcade::my_room` is where the game asks it, and it flattens first.
 pub fn room_at(reaches: f32, at: Vec3) -> Room {
     // below the hall's floor is the cellar, the baths, or the stair between
     // them, and which one is a question about where you are and not how high.
