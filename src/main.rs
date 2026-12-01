@@ -3786,7 +3786,7 @@ impl Arcade {
                 .with_rotation(turned)
                 .with_scale(vec3(wide, 1.0, wide)),
             aim::litter_of(field::which(stood)),
-            aim::VOID,
+            aim::NO_SHINE,
         );
     }
 
@@ -4087,13 +4087,23 @@ impl Arcade {
 
         // the bank under it, which is the wet ground the stones are set in
         if let Some(bank) = self.pond_bank {
-            scene.push_material(bank, &Transform::at(Vec3::ZERO), aim::FIELD_BANK, aim::VOID);
+            scene.push_material(
+                bank,
+                &Transform::at(Vec3::ZERO),
+                aim::FIELD_BANK,
+                aim::NO_SHINE,
+            );
         }
 
         // and the silt at the bottom of the bowl, so that what is under the
         // water is a bed and not the field's own grass
         if let Some(bed) = self.pond_bed {
-            scene.push_material(bed, &Transform::at(Vec3::ZERO), aim::FIELD_SILT, aim::VOID);
+            scene.push_material(
+                bed,
+                &Transform::at(Vec3::ZERO),
+                aim::FIELD_SILT,
+                aim::NO_SHINE,
+            );
         }
 
         // the islands, each its own lump with its own wandering outline
@@ -4113,7 +4123,7 @@ impl Arcade {
                     ))
                 },
                 aim::FIELD_ISLE,
-                aim::VOID,
+                aim::NO_SHINE,
             );
         }
 
@@ -4322,7 +4332,7 @@ impl Arcade {
                         .with_rotation(glam::Quat::from_rotation_y(sprig.turn + stood.turn))
                         .with_scale(vec3(wide, tall, wide)),
                     leaf * sprig.shade,
-                    aim::VOID,
+                    aim::NO_SHINE,
                 );
             }
         }
@@ -4441,7 +4451,7 @@ impl Arcade {
                                 .with_rotation(turned)
                                 .with_scale(vec3(wide, tall, wide)),
                             aim::FIELD_TUFT,
-                            aim::VOID,
+                            aim::NO_SHINE,
                         );
                     }
                     // and what has come off the trees, lying flat. One
@@ -4470,7 +4480,7 @@ impl Arcade {
                                 .with_rotation(turned)
                                 .with_scale(vec3(wide, tall, wide)),
                             glam::Vec4::ONE,
-                            aim::VOID,
+                            aim::NO_SHINE,
                         );
                     }
                     field::What::Tree(_) => continue,
@@ -4733,7 +4743,7 @@ impl Arcade {
                 rainbow,
                 &Transform::at(Vec3::ZERO),
                 bridge::soffit_glow(),
-                aim::VOID,
+                aim::NO_SHINE,
             );
         }
 
@@ -4745,7 +4755,7 @@ impl Arcade {
             // no highlight. A rainbow is light and has no surface for one to
             // sit on, and a hot spot sliding along an arc is a wet plastic
             // tube.
-            aim::VOID,
+            aim::NO_SHINE,
         );
 
         // and the stone at the foot of it, which is the only thing out
@@ -13899,7 +13909,7 @@ impl Game for Arcade {
                             // no highlight. The default is a broad one, and a
                             // highlight on a silhouette of needles is a wet
                             // green streak across a thing that has no surface.
-                            aim::VOID,
+                            aim::NO_SHINE,
                         );
                     }
                 }

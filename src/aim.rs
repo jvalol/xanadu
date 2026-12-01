@@ -1253,6 +1253,15 @@ pub const SUN_FACE: Vec4 = vec4(9.0, 6.4, 3.2, 1.0);
 /// The tightest highlight in the building, for the surfaces of the room
 /// behind the wall.
 ///
+/// **Not the absence of one, which is [`NO_SHINE`].** Nine things out in
+/// the field asked for this under comments saying no highlight at all, and
+/// what a few thousandths of a degree does on a flat plane is nothing
+/// anybody ever found. On a ball it is one bright point that slides over
+/// the grass as the sun or your eye moves, and on scattered things it is a
+/// field of them lighting and going out as you walk. Jake, 2026-12-01: the
+/// specular highlights running the globe. Reach for `NO_SHINE` when the
+/// answer is none.
+///
 /// The shader adds the highlight on top of the surface rather than
 /// multiplying it in, so a floor as near black as that one still takes a full
 /// white hot spot. At `DULL` the sun laid a flame down the floor under every

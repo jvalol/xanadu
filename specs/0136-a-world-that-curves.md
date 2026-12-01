@@ -1143,8 +1143,23 @@ The pond's own lip goes with it. It is drawn in the ground's texture and
 the ground's colour so that the join cannot be seen, and a surface that
 takes a glint beside one that does not is a seam.
 
+**And the ground was not the only one.** Jake, with the ground's own fixed:
+the specular highlights running the globe are still there. Nine more things
+out in the field asked for `VOID`, three of them under comments that say in
+so many words that they want no highlight: the rainbow (*a hot spot sliding
+along an arc is a wet plastic tube*), the sprigs (*a wet green streak across
+a thing that has no surface*), and the needles. The rest are the pond's
+bank, bed, isle and verge, the leaf litter, the tufts and the flowers. None
+of them is a polished surface and every one of them is scattered over the
+field in its hundreds, so what they make between them is not one light but a
+field of them, lighting and going out as you walk.
+
+All ten read `NO_SHINE` now, and `VOID`'s own doc says what it is not, since
+the comment saying "no highlight" beside a constant that gives one is how
+this happened ten times over.
+
 Nothing flat moved: 1247 passed with no reference re-blessed, which is what
-you would expect of a spot nobody could find.
+you would expect of spots nobody could find.
 
 ## Acceptance criteria
 
