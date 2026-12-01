@@ -94,7 +94,7 @@ pub const OPTIONS: Options = Options {
             name: "--flat",
             also: "",
             takes: "",
-            says: "[COPY - Jake] the old flat ground under everything, instead of the round world being built on it",
+            says: "the world as flat instead of a globe",
         },
         Asked {
             name: "--fullscreen",
