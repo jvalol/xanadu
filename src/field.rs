@@ -318,6 +318,30 @@ pub const ABOVE: f32 = 10.0;
 /// How far the world reaches from the eye, which is the ground's own half
 /// width and what the sky and the far plane are counted off.
 pub fn reaches(at: Vec3) -> f32 {
+    // **On a ball it is your own horizon and not your height.** Spec 0138.
+    //
+    // `ABOVE` grows the ground with how high you are because a plane has an
+    // edge and a bigger plane puts that edge further off: its own note says
+    // so. A world that curves has no edge, which is why spec 0136 took the
+    // far range out for the same reason, and nothing past your horizon is
+    // there to be drawn however high you stand.
+    //
+    // What it was costing was the whole of the stutter. `cells_round` walks
+    // a square of cells to this reach every frame, and at 1600 metres up
+    // that is a reach of sixteen kilometres and sixteen million cells, over
+    // a world two kilometres round. Bounded by the horizon it is 447 metres
+    // and twelve thousand, which is a factor of twelve hundred and fifty.
+    // Jake, from a ring: *the orbit looks stuttery*. Measured at 25
+    // milliseconds of work a frame against 8.9 on the GPU.
+    //
+    // On the ground the two agree: a horizon of 33 metres is under
+    // `GROUND_REACH` and the floor is what answers.
+    if crate::world::round() {
+        return GROUND_REACH.max(crate::world::horizon_from(crate::world::over_the_ground(
+            at,
+        )));
+    }
+
     GROUND_REACH.max(at.y.max(0.0) * ABOVE)
 }
 
@@ -1633,6 +1657,14 @@ mod tests {
     /// slab is snapped to.
     #[test]
     fn the_ground_never_gets_nearer_its_edge() {
+        // **The plane's, because the edge is.** The drawn ground on a ball
+        // is the ball, per spec 0136, and a ball has no edge for this to be
+        // about. Asked there, it walks flat coordinates a kilometre out and
+        // reads them as a point standing high over the curve.
+        if crate::world::round() {
+            return;
+        }
+
         let reaches = reaches();
         let gate = vec3(starts(reaches) - 1.0, 0.0, crate::garden::at(reaches).z);
 
@@ -1652,6 +1684,59 @@ mod tests {
                     GROUND_REACH
                 );
             }
+        }
+    }
+
+    /// Spec 0138: on a ball the ground reaches your own horizon and no
+    /// further, however high you stand.
+    ///
+    /// **Because the stutter was a square of cells walked every frame.**
+    /// `cells_round` walks to `reaches`, and at 1600 metres up that was
+    /// sixteen kilometres and sixteen million cells, over a world two
+    /// kilometres round. Jake, from a ring: the orbit looks stuttery.
+    ///
+    /// Held against the world's own lap rather than a number: a ground
+    /// that reached further than half a lap would be drawing the far side
+    /// of the planet through it.
+    #[test]
+    fn on_a_ball_the_ground_stops_at_the_horizon() {
+        if !crate::world::round() {
+            return;
+        }
+
+        // on foot the floor is what answers, the horizon being 33 metres
+        let foot = super::reaches(crate::world::standing());
+
+        assert!(
+            (foot - GROUND_REACH).abs() < 1e-3,
+            "on foot the field is {} and not {}",
+            foot,
+            GROUND_REACH
+        );
+
+        let mut was = foot;
+
+        for up in [40.0f32, 190.0, 900.0, 4000.0] {
+            let at = crate::world::placed(vec3(0.0, up, 0.0));
+            let out = super::reaches(at);
+            let horizon = crate::world::horizon_from(crate::world::over_the_ground(at));
+
+            assert!(
+                out <= horizon.max(GROUND_REACH) + 1e-3,
+                "{} up the ground reaches {} where the horizon is {}",
+                up,
+                out,
+                horizon
+            );
+            assert!(
+                out < crate::world::AROUND * 0.5,
+                "{} up the ground reaches {}, which is past half a lap",
+                up,
+                out
+            );
+            assert!(out >= was, "the ground shrank going from under {} up", up);
+
+            was = out;
         }
     }
 
@@ -1698,6 +1783,13 @@ mod tests {
     /// flight.
     #[test]
     fn the_ground_grows_with_how_high_you_are() {
+        // **On a plane, where the edge is the reason.** Spec 0138 bounds it
+        // by your own horizon on the ball, which has no edge to hide and
+        // nothing past that horizon to draw.
+        if crate::world::round() {
+            return;
+        }
+
         let foot = super::reaches(vec3(0.0, 1.6, 0.0));
 
         assert!(
@@ -1742,8 +1834,13 @@ mod tests {
             let grown = grown(at);
             let allow = (afoot as f32 * (1.0 + 3.0 * grown.ln())) as usize;
 
+            // **Or no more than it sows on foot.** Spec 0138 bounds the
+            // reach by your own horizon on a ball, so there is no growth
+            // at all to be logarithmic: `grown` is one, the logarithm is
+            // nought, and what the allowance comes to is what it sows at
+            // your feet.
             assert!(
-                sown < allow,
+                sown <= allow,
                 "{} metres up the reach is {:.0} times its own and the field sows {} cells \
                  against {} on foot, which is past the {} a logarithm allows",
                 up,

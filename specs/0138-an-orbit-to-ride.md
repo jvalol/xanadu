@@ -186,6 +186,8 @@ neither reaches the plane, so not one blessed picture of it changed.
   standing. — `moon::tests::one_face_keeps_to_the_planet`
 - And its far side is baked, since tidal lock turns it toward anybody
   outside its ring. — `moon::tests::the_far_side_is_there_to_be_seen`
+- On a ball the ground reaches your own horizon and no further, however
+  high you stand. — `field::tests::on_a_ball_the_ground_stops_at_the_horizon`
 
 ### Verified by hand
 
@@ -256,6 +258,31 @@ places to stand, and the far side by `the_far_side_is_there_to_be_seen` with
 the hundred put back as a control. Neither was checked by eye: the moon's
 hour drifts with the month now, so finding it in a frame is no longer a
 matter of picking a clock.
+
+## The orbit stuttered, 2026-12-01
+
+Jake, riding one: *the orbit looks stuttery*. Measured with the frame
+readout at 1600 metres out: 25.1 milliseconds of work a frame against 8.9 on
+the GPU, a 95th at 55 and a worst at 57.5, which is a frame taking four
+times as long as its neighbours and is what a stutter is.
+
+**The field grew with how high you stand.** `field::reaches` is
+`GROUND_REACH.max(y * ABOVE)`, because a plane has an edge and a bigger
+plane puts that edge further off: its own note says so, and spec 0136 took
+the far range out for the same reason a ball does not need it. `cells_round`
+walks a square of cells to that reach every frame, so from 1600 up it walked
+sixteen kilometres of field, sixteen million cells, over a world two
+kilometres round.
+
+**On a ball it is your own horizon.** Nothing past it is there to be drawn
+however high you stand, and the horizon from 1600 up is 447 metres, which is
+twelve thousand cells: a factor of twelve hundred and fifty. On foot the two
+agree, a horizon of 33 metres being under `GROUND_REACH`, so nothing about
+standing in the field changed.
+
+Measured again at the same height: 16.0 milliseconds of work, a 95th of 23.3
+and a worst of 23.9 against a mean of 16, which is a frame time with no
+spike left in it, and 19.0 milliseconds between frames against 32.4.
 
 ## Out of scope
 
