@@ -102,6 +102,9 @@ with each other, and a single term is one fix away from being wrong.
   its lap it is. — `orbit::tests::a_thing_in_orbit_keeps_its_distance`
 - A lap comes back to where it started and goes round once in its own
   time. — `orbit::tests::a_lap_comes_back_to_itself`
+- A ring that takes longer over a lap is further behind at every hour and
+  not only inside the first
+  day. — `orbit::tests::a_ring_that_laps_slower_is_further_behind`
 - The moon is drawn the same width across the sky from the garden as it was
   before it had a place to be. — `moon::tests::the_moon_over_the_garden_is_the_size_it_was`
 - It stands clear of the air, so nothing of spec 0137's is drawn through

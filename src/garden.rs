@@ -575,7 +575,33 @@ pub fn sunlit(since: f32, eye: Vec3) -> (Vec3, f32) {
     // happening to match it
     let colour = crate::aim::SUN - vec3(0.0, low * 0.30, low * 0.42);
 
-    (colour, up.powf(0.7) * crate::aim::SUN_STRENGTH)
+    (colour, burns(up))
+}
+
+/// How hard the sun burns, for a sun `up` over your own horizon.
+///
+/// **Flat, that is the whole of what makes night.** A plane has no geometry
+/// to be night with, so night is the light being turned down, and the
+/// number is worked out at your eye. It is right for the ground under your
+/// feet and wrong about everything else: a wall at midnight is dark because
+/// the number is nought rather than because anything is in the way, and
+/// anything not near the eye gets your night instead of its own. A moon in
+/// orbit is the case that found it, going out when you walk into the shade.
+///
+/// **Round, the world is in the way and the sun stays on.** The engine's
+/// spec 0121 is told where the ball is, and the same test runs at every
+/// point rather than one number standing for all of them. It gives night on
+/// the ground, night on a wall however it is turned, the dip that lets a
+/// tower catch the sun first, and an eclipse out on a ring.
+///
+/// The colour still runs with the hour either way, that being the air and
+/// not the sun.
+pub fn burns(up: f32) -> f32 {
+    if crate::world::round() {
+        return crate::aim::SUN_STRENGTH;
+    }
+
+    up.powf(0.7) * crate::aim::SUN_STRENGTH
 }
 
 /// How much of a flame's colour shows, against how light it is out.

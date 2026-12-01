@@ -12917,6 +12917,11 @@ impl Game for Arcade {
 
         scene.light.direction = garden::sunlight(clock);
         scene.light.color = colour;
+        // **And the world itself stands in its way**, per the engine's spec
+        // 0121. On a ball that is what night is, and `garden::burns` stops
+        // standing in for it. A world with no middle has nothing to put
+        // there.
+        scene.light.blocked_by = world::round().then(|| (world::middle(), world::radius()));
         // and nothing at all in a room with no sky, per `Room::sees_the_sky`.
         // The sun cannot reach these rooms and the map cannot quite say so.
         let sky = self.the_sky_reaches_me();
