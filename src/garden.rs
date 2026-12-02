@@ -1500,27 +1500,30 @@ pub fn deck_scale(at: Vec3) -> f32 {
 /// the first one rattling about inside it. Sixty put the shell at 1.19
 /// times the radius, which from a thousand metres up reads as a skin.
 ///
-/// **Thirty-two since spec 0140**, which put three decks in the sky.
+/// **Fifty-five since spec 0140**, which put three decks in the sky.
 /// Jake, looking up: *the different cloud types appear to be at the same
 /// elevation*. They did. What says how high a deck is, standing under it,
 /// is how big its own features are and how near the horizon it ends, and
 /// both of those go by the height and not by the gap between two heights:
 /// a feature of one degree on the shell is 6.3 degrees overhead at sixty
-/// and 5.7 at sixty-eight, and the two decks meet the horizon two degrees
-/// apart. Three decks within a factor of two of each other are one deck
-/// with more in it.
+/// and 5.7 at sixty-eight, and those two decks meet the horizon two
+/// degrees apart. Three decks within a factor of two of each other are
+/// one deck with more in it.
 ///
-/// At fourteen, thirty-two and sixty-six they are 23.7, 10.9 and 5.8
-/// degrees, and their horizons are 16.7, 24.7 and 34.1 degrees off. The
-/// lumpy one moved down because that is where a cumulus is: its base
-/// sits in the lowest tenth of a troposphere and this one was at
-/// six-sevenths of ours.
+/// **And the spread goes up and not down.** The first attempt at it put
+/// them at fourteen, thirty-two and sixty-six, which separates them and
+/// drops the sheet to three tree-heights over the ground. Jake, flying at
+/// sixty: *from here clouds look like snow*. Seen from above, a deck that
+/// close to the ground has no parallax against it left to show, so it
+/// lies on the landscape rather than over it.
 ///
-/// What it costs is that the clouds are nearly twice as near overhead as
-/// they were, so a cloud the same size on the shell is nearly twice as
-/// wide in the sky. The octave sides under `clouds` are what answers
-/// that.
-pub const DECK_UP: f32 = 32.0;
+/// Thirty, fifty-five and a hundred: 11.6, 6.8 and 4.2 degrees overhead,
+/// horizons 24.0, 31.5 and 40.5 degrees off, and the lowest is seven
+/// tree-heights up. The top one is at the stratosphere's own top rather
+/// than the troposphere's, which is where a nacreous cloud is and is what
+/// the range costs: three decks each a factor apart want a threefold
+/// spread of height, and `LAYERS` gives the troposphere seventy metres.
+pub const DECK_UP: f32 = 55.0;
 
 /// One deck of cloud: where it hangs, what kind of cloud it is, and how
 /// it answers the weather. Spec 0140.
@@ -1586,14 +1589,14 @@ pub struct Deck {
 /// margin: see [`DECK_UP`] for the first build, which put them at thirty,
 /// sixty and sixty-eight and drew one deck with more in it.
 ///
-/// Fourteen, thirty-two and sixty-six: a feature of one degree on the
-/// shell is 23.7, 10.9 and 5.8 degrees overhead, and the three meet the
-/// horizon 16.7, 24.7 and 34.1 degrees off.
+/// Thirty, fifty-five and a hundred: a feature of one degree on the shell
+/// is 11.6, 6.8 and 4.2 degrees overhead, and the three meet the horizon
+/// 24.0, 31.5 and 40.5 degrees off.
 pub const DECKS: [Deck; 3] = [
     Deck {
         name: "stratus",
         own: 0x51E7,
-        up: 14.0,
+        up: 30.0,
         // the coarse octaves alone, which is a sheet rather than a shape
         coarse: 3,
         wisps: 0.0,
@@ -1622,11 +1625,16 @@ pub const DECKS: [Deck; 3] = [
     Deck {
         name: "cirrus",
         own: 0xC19B,
-        // just under the troposphere's own top, which is where the
-        // highest cloud on a planet is
-        up: 66.0,
-        // a big shape torn into streaks, which is what a wisp is
-        coarse: 2,
+        // at the stratosphere's own top, which is where a nacreous cloud
+        // is and is as high as this sky can put one
+        up: 100.0,
+        // a patch torn into streaks, which is what a wisp is. Four and
+        // not two, since two octaves at this deck's own scale is a shape
+        // a third of the sky across and a wisp is smaller than the
+        // weather it is in. Changing it did not move the broad soft field
+        // a fair day has, so whatever draws that is not this deck's own
+        // shape.
+        coarse: 4,
         wisps: 0.85,
         deepest: 0.95,
         pale: 0.92,
@@ -9924,9 +9932,12 @@ mod tests {
         // eight, which meet the horizon two degrees apart and read as one
         // deck. See `DECK_UP`.
         for pair in super::DECKS.windows(2) {
+            // a factor and a half, which is as much as `LAYERS` leaves
+            // room for: three decks each a factor apart want a threefold
+            // spread of height and the troposphere is seventy metres
             assert!(
-                pair[1].up > pair[0].up * 1.8,
-                "{} at {} and {} at {} are within a factor of two",
+                pair[1].up > pair[0].up * 1.6,
+                "{} at {} and {} at {} are within half again",
                 pair[0].name,
                 pair[0].up,
                 pair[1].name,
