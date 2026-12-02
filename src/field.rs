@@ -337,12 +337,10 @@ pub fn reaches(at: Vec3) -> f32 {
     // On the ground the two agree: a horizon of 33 metres is under
     // `GROUND_REACH` and the floor is what answers.
     if crate::world::round() {
-        return GROUND_REACH.max(crate::world::horizon_from(crate::world::over_the_ground(
-            at,
-        )));
+        return GROUND_REACH.max(crate::world::horizon_from(over_the_ground(at)));
     }
 
-    GROUND_REACH.max(at.y.max(0.0) * ABOVE)
+    GROUND_REACH.max(over_the_ground(at) * ABOVE)
 }
 
 /// How near the eye a tree has to be to be drawn whole. Spec 0139.
@@ -558,14 +556,45 @@ pub fn hill_mesh() -> blitzkit::mesh::MeshData {
 /// can see, because the whole wood changes density at one radius; a share
 /// falls off smoothly and reads as a wood going away from you.
 pub fn sown(cell: (i32, i32), at: Vec3) -> bool {
-    let middle = middle_of(cell);
-    let how_far = (middle.x - at.x).hypot(middle.z - at.z);
+    let how_far = how_far_off(cell, at);
 
     if how_far <= GROUND_REACH {
         return true;
     }
 
     Rolls::of(cell, 0x50_1A1).next() < (GROUND_REACH / how_far).powi(2)
+}
+
+/// How far a cell is from the eye, which is across the ground and up.
+///
+/// **The height is the half that was missing.** Thinning by the distance
+/// across the ground alone is right for a wood you walk through, where
+/// the two are the same number. From four hundred metres up it says the
+/// cell under your feet is no distance at all, so every cell within a
+/// hundred and sixty metres horizontally was sown at full density though
+/// all of them were half a kilometre away: twelve thousand trees drawn
+/// where the scatter was meant to hold what is drawn roughly constant.
+/// Measured over a lap of the ring, that was the whole of what was left
+/// of the stutter once spec 0139 had taken the triangles out, and it was
+/// fill rather than geometry: six quads a mass, over the planet's disc,
+/// four times over.
+pub fn how_far_off(cell: (i32, i32), at: Vec3) -> f32 {
+    let middle = middle_of(cell);
+    let across = (middle.x - at.x).hypot(middle.z - at.z);
+
+    across.hypot(over_the_ground(at))
+}
+
+/// How high the eye is over the ground, in whichever world this is.
+///
+/// Said once because [`reaches`] and [`how_far_off`] both ask, and a ball
+/// answers it from its middle where a plane answers it from `y`.
+pub fn over_the_ground(at: Vec3) -> f32 {
+    if crate::world::round() {
+        return crate::world::over_the_ground(at).max(0.0);
+    }
+
+    at.y.max(0.0)
 }
 
 /// What the sun's shadow map covers out here.
@@ -2789,6 +2818,55 @@ mod tests {
             soil,
             over,
             most
+        );
+    }
+
+    /// Spec 0139: and the wood thins by how far the eye is, which from
+    /// the air is further than it is across the ground.
+    ///
+    /// **The half that was missing from `sown`.** Its scatter falls with
+    /// the square of the distance so that what is drawn stays roughly
+    /// constant however far the ground runs, and it was measuring the
+    /// distance across the ground: from four hundred metres up that calls
+    /// the cell under your feet no distance at all and sows it at full
+    /// density. Measured over a lap of the ring, the mesh pass peaked at
+    /// 16.3 milliseconds against a frame's 8.33 and at 8.8 with this,
+    /// where the whole field drawn as nothing at all is 7.3.
+    #[test]
+    fn the_wood_thins_with_how_far_the_eye_is() {
+        // a cell a hundred metres off, which from the ground is inside
+        // `GROUND_REACH` and sown whatever the roll says
+        let cell = ((100.0 / CELL) as i32, 0);
+        let standing = vec3(0.0, super::super::EYE, 0.0);
+
+        assert!(
+            how_far_off(cell, standing) < GROUND_REACH,
+            "a cell a hundred metres off is {} away on foot",
+            how_far_off(cell, standing)
+        );
+        assert!(sown(cell, standing), "the wood is thinned under your feet");
+
+        // and the same cell from a ring, which is half a kilometre
+        let riding = crate::world::placed(vec3(0.0, 500.0, 0.0));
+
+        assert!(
+            how_far_off(cell, riding) > GROUND_REACH * 3.0,
+            "a cell a hundred metres off is {} away from 500 metres up",
+            how_far_off(cell, riding)
+        );
+
+        // a share and not every nth, so what this can say is how many of
+        // a row of them survive rather than whether one does
+        let row: Vec<(i32, i32)> = (0..400).map(|n| (n, 7)).collect();
+        let walked = row.iter().filter(|cell| sown(**cell, standing)).count();
+        let ridden = row.iter().filter(|cell| sown(**cell, riding)).count();
+
+        assert!(
+            ridden * 3 < walked,
+            "a ring sows {} of {} where a walk sows {}",
+            ridden,
+            row.len(),
+            walked
         );
     }
 

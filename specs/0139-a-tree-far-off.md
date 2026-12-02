@@ -61,11 +61,14 @@ these being cutouts inked a texel at a time with nothing at all between
 two needles, which is what the second attempt did and why the wood came
 back unchanged. What makes a thin mask cover more is spreading it.
 
-**The distance is to the eye and not across the ground.** `field::sown`
-thins by how far a cell is horizontally, which is the right question for a
-wood you walk through and the wrong one from four hundred metres up, where
-the cell under your feet is nothing away and half a kilometre off. This
-one is the true distance.
+**The distance is to the eye and not across the ground**, and so is
+`field::sown`'s. That one thins the scatter with the square of the
+distance so that what is drawn stays roughly constant however far the
+ground runs, and it was measuring across the ground: from four hundred
+metres up that calls the cell under your feet no distance at all and sows
+it at full density, which is how twelve thousand trees came to be drawn
+from a ring. Both questions take the true distance now, which on foot is
+the same number.
 
 **Its colour is the mean of the crown's shades**, not one of them. The
 crown is four meshes because its sprigs carry four, which is a thing you
@@ -86,15 +89,35 @@ above the middle drew a wood brighter than the one it stood for.
 - A far leaf picture covers meaningfully more of its quad than the one it
   stands
   for. — `garden::tests::a_far_leaf_covers_more_than_the_one_it_stands_for`
+- And the wood thins by how far the eye is, which from the air is further
+  than it is across the
+  ground. — `field::tests::the_wood_thins_with_how_far_the_eye_is`
 
-**What it comes to**, six frames of a lap each way, with the readout on:
-the triangle count was 1.8 to 6.8 million and is 1.8 to 2.1, and the mesh
-pass was 3.4 to 14.0 milliseconds and is 3.7 to 13.0. The peak of the
-triangles is a third of what it was. One frame in six is still over the
-budget and no longer because of triangles, those being flat across the
-lap: what is left is fill, and the air is not it, 4 steps of its integral
-against 16 measuring 3.47 milliseconds of GPU against 3.49 at a fixed
-pose.
+**What it comes to**, five thousand frames of a lap for each measurement,
+as the middle, the ninetieth and the worst of the mesh pass in
+milliseconds against a 120 Hz frame's 8.33:
+
+| | middle | 90th | worst |
+| --- | --- | --- | --- |
+| as it was | 4.93 | 8.18 | 16.34 |
+| the sky without the cloud shell | 4.96 | 7.97 | 16.30 |
+| without the stars | 4.46 | 7.94 | 15.02 |
+| without the air | 4.40 | 7.96 | 15.81 |
+| without the trees | 4.66 | 5.40 | 7.26 |
+| with this | 4.82 | 5.44 | 8.84 |
+
+**It was the trees and nothing else.** Taking the cloud shell, the stars
+or the air out leaves the worst frame where it was; taking the trees out
+collapses the whole distribution. The triangle count is flat across the
+lap at around two million either way, so it was never geometry: six quads
+a mass over the planet's disc, four times over, is the fill.
+
+**And not the alpha either.** Drawn as solid colour with no cutout at all
+the worst frame is 14.89, which is what says the cost is the fragments
+rather than what is done to each.
+
+The triangles are a third of what they were and the worst frame is close
+to half, which is within sight of the budget where it was twice it.
 
 ### Verified by hand
 
@@ -105,8 +128,11 @@ pose.
 
 ## Out of scope
 
-**More than two levels.** A third would be a blob with no trunk, which is
-worth having the day the two-level cut is not enough.
+**More than two levels.** A third would be one blob for a whole tree
+rather than one a mass, which is the lever left if the wood is wanted
+denser again: it would cut the fill about threefold without taking a
+single tree out. Thinning does it in one line and is a fault being fixed
+rather than a level being added, so it goes first.
 
 **The cover.** Tufts, flowers and litter reach 22 metres and are gone from
 a ring already.
