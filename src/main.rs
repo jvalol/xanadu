@@ -24932,7 +24932,7 @@ mod tests {
         // walk, is a hundred and sixty eight past the fold on a world two
         // kilometres round: the start did not come back as itself and
         // what the walk measured was somewhere else.
-        let far = world::AROUND * 0.45;
+        let far = world::around() * 0.45;
 
         for z in [door.z + 20.0, door.z + 200.0, far] {
             // placed, and read back flat, since `face` is the garden's

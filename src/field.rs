@@ -1871,7 +1871,7 @@ mod tests {
                 horizon
             );
             assert!(
-                out < crate::world::AROUND * 0.5,
+                out < crate::world::around() * 0.5,
                 "{} up the ground reaches {}, which is past half a lap",
                 up,
                 out

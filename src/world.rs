@@ -34,7 +34,7 @@
 
 use glam::{vec3, Vec3};
 
-/// How far it is round, in metres.
+/// How far it is round by default, in metres.
 ///
 /// **Two kilometres, which is four minutes at a run.** You run at
 /// `SPEED * RUNS`, which is 8.4. Jake picked it off the table in spec 0136
@@ -43,6 +43,10 @@ use glam::{vec3, Vec3};
 /// At this size the horizon on foot is thirty one metres and the ground
 /// falls forty centimetres across the garden, which is why anything
 /// needing level ground gets a base under it.
+///
+/// **The default and not the number**, since spec 0145: `--radius` says
+/// another. This stays the lap it always was, because a lap is the reason
+/// the number is this one and a radius is not a reason for anything.
 pub const AROUND: f32 = 2000.0;
 
 /// Whether the ground is round yet.
@@ -91,8 +95,42 @@ pub fn round() -> bool {
 }
 
 /// And the radius, which is the only thing anything else here asks for.
+///
+/// **Said with `--radius <metres>`**, per spec 0145, and [`AROUND`] over tau
+/// when nothing says otherwise. Jake: *the radius of the planet should be
+/// configurable with a parameter*.
+///
+/// A radius rather than a lap at the command line, because a radius is what
+/// anybody looking at a planet means. The default keeps its own reason,
+/// which is a lap you can run in four minutes.
+///
+/// **Read once and kept**, the way [`round`] is: it is asked inside every
+/// placement in the building.
+///
+/// It is held above one metre. Nothing in here divides by it, but the ground
+/// mesh, the air's shells and the home cap are all fractions of it, and a
+/// world smaller than the body standing on it is a crash looking for a
+/// place to happen.
 pub fn radius() -> f32 {
-    AROUND / std::f32::consts::TAU
+    static IT_IS: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+
+    *IT_IS.get_or_init(|| {
+        let said = if cfg!(test) {
+            std::env::var("RADIUS").ok()
+        } else {
+            blitzkit::one_argument("--radius")
+        };
+
+        said.and_then(|one| one.trim().parse::<f32>().ok())
+            .filter(|one| one.is_finite())
+            .map(|one| one.max(1.0))
+            .unwrap_or(AROUND / std::f32::consts::TAU)
+    })
+}
+
+/// How far it is round, which is the radius the world actually has.
+pub fn around() -> f32 {
+    radius() * std::f32::consts::TAU
 }
 
 /// Where the middle of it is: a radius below the origin, so the surface is

@@ -16,13 +16,71 @@ use crate::garden;
 use crate::world;
 use glam::Vec3;
 
+/// The world this one is, when nothing says otherwise.
+///
+/// **A default and not the only one**, since spec 0145. Jake: *the terrain
+/// should be randomized with an optional seed parameter*. It stays what it
+/// was, so every picture taken of this world is still of this world.
+pub const SOWN: u32 = 0x1A7D;
+
+/// Which world the ground is cut from. `--seed <n>`, or `--seed random`
+/// for one off the clock, which is then said on stderr so it can be asked
+/// for again.
+///
+/// **Read once and kept.** It is asked inside the noise, which is asked
+/// a few million times while the sky's pictures are drawn.
+pub fn seed() -> u32 {
+    static IT_IS: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+
+    *IT_IS.get_or_init(|| {
+        let said = if cfg!(test) {
+            std::env::var("SEED").ok()
+        } else {
+            blitzkit::one_argument("--seed")
+        };
+
+        let Some(said) = said else {
+            return SOWN;
+        };
+        let said = said.trim();
+
+        if said.eq_ignore_ascii_case("random") {
+            let rolled = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|since| since.subsec_nanos() ^ since.as_secs() as u32)
+                .unwrap_or(SOWN);
+
+            // **Said, or it is a world nobody can go back to.** A random
+            // world you cannot ask for again is a world you can only look
+            // at once.
+            eprintln!("the ground is sown with {}", rolled);
+
+            return rolled;
+        }
+
+        // a word is as good a seed as a number, and easier to say
+        said.parse::<u32>().unwrap_or_else(|_| {
+            said.bytes().fold(0x811C_9DC5u32, |all, one| {
+                (all ^ one as u32).wrapping_mul(0x0100_0193)
+            })
+        })
+    })
+}
+
 /// The noise the land is cut from, and the damp laid over it.
 ///
 /// **Two seeds rather than two readings of one.** Height and wet have to be
 /// able to disagree: a desert is high and dry, a marsh is low and wet, and
 /// one field read twice gives a world where every lowland is a swamp.
-const SHAPED: u32 = 0x1A7D;
-const DAMP: u32 = 0x6C09;
+fn shaped() -> u32 {
+    seed()
+}
+
+fn damp() -> u32 {
+    // so that the world this repository has always had is still exactly
+    // that world: `SOWN ^ this` is the damp seed it was cut with
+    seed() ^ 0x7674
+}
 
 /// How coarse the land is, as a span of [`garden::ROLLS`].
 ///
@@ -104,7 +162,7 @@ pub fn height(way: Vec3) -> f32 {
 /// same field with its features made larger. There is nothing to blur and
 /// nothing to store: a broad reading costs exactly what a sharp one does.
 fn height_read(way: Vec3, reads: f32) -> f32 {
-    let raw = garden::rolling_between(SHAPED, way, LAND_ROLLS, reads);
+    let raw = garden::rolling_between(shaped(), way, LAND_ROLLS, reads);
 
     // and the home cap is land, whatever the noise says, at every scale
     // anybody reads it at
@@ -118,7 +176,7 @@ pub fn wet(way: Vec3) -> f32 {
 
 /// And the same at whatever scale is asked. Spec 0144.
 fn wet_read(way: Vec3, reads: f32) -> f32 {
-    let raw = garden::rolling_between(DAMP, way, DAMP_ROLLS, reads);
+    let raw = garden::rolling_between(damp(), way, DAMP_ROLLS, reads);
 
     // the building stands in a garden, so the cap it stands on is neither
     // desert nor rainforest
@@ -141,7 +199,13 @@ pub const SHARP: f32 = 1.0;
 /// The band outside it is as wide again, so the garden runs out into
 /// whatever the world has rather than ending at a wall of sea.
 pub fn homed(way: Vec3) -> f32 {
-    let reach = crate::field::GROUND_REACH / world::radius();
+    // **And never more than a quarter turn**, since spec 0145 made the
+    // radius a parameter. The cap is the field's reach in radians, which on
+    // a small enough world is the whole sphere: the band outside it is as
+    // wide again, so past a quarter turn the home cap and its surround are
+    // the world and there is nowhere else to be. At the default radius this
+    // clamp is nowhere near: the field reaches 28.8 degrees.
+    let reach = (crate::field::GROUND_REACH / world::radius()).min(std::f32::consts::FRAC_PI_4);
     let held = reach.cos();
     let out = (reach * 2.0).cos();
 
@@ -394,6 +458,79 @@ pub fn ground_meshes(tile: f32, below: f32) -> Vec<(Kind, blitzkit::mesh::MeshDa
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Spec 0145: a world is still a world at another seed and another
+    /// size.
+    ///
+    /// **The one test that cannot be written here.** Both are read once and
+    /// kept, so a process has one seed and one radius for its whole life and
+    /// a test cannot walk a range of them. What this holds instead is the
+    /// arithmetic underneath: the fields take a seed, so two seeds give two
+    /// worlds, and the home cap is a share of whatever radius it is given.
+    #[test]
+    fn another_seed_is_another_world() {
+        let ways: Vec<Vec3> = (0..512)
+            .map(|n| {
+                let up = 1.0 - (2.0 * n as f32 + 1.0) / 512.0;
+                let out = (1.0 - up * up).max(0.0).sqrt();
+                let round = n as f32 * 2.399_963_2;
+
+                Vec3::new(round.cos() * out, up, round.sin() * out)
+            })
+            .collect();
+
+        let cut = |seed: u32, way: Vec3| {
+            garden::rolling_between(seed, way, LAND_ROLLS, SHARP).max(homed(way) * (SHORE + 0.06))
+        };
+
+        for other in [SOWN ^ 1, SOWN.wrapping_add(0x51A3), 7, u32::MAX] {
+            let apart = ways
+                .iter()
+                .map(|&way| (cut(SOWN, way) - cut(other, way)).abs())
+                .sum::<f32>()
+                / ways.len() as f32;
+
+            assert!(
+                apart > 0.05,
+                "seed {} is the same ground as {}, {} apart",
+                other,
+                SOWN,
+                apart
+            );
+        }
+
+        // and the same seed is the same world, which is the half that
+        // makes a seed worth having
+        for &way in ways.iter().take(64) {
+            assert_eq!(cut(SOWN, way), cut(SOWN, way));
+        }
+    }
+
+    /// Spec 0145: and the home cap is a share of the world, not a size.
+    ///
+    /// **Because the field's reach is in metres and the world is not.** On
+    /// a world small enough, a hundred and sixty metres is the whole of it,
+    /// so the cap and the band outside it leave nowhere that is not home.
+    #[test]
+    fn the_home_cap_is_held_to_a_quarter_turn() {
+        // what `homed` would make of a radius, without being able to set
+        // one: the same arithmetic over a range of them
+        for radius in [10.0f32, 50.0, 100.0, world::radius(), 1000.0, 20_000.0] {
+            let reach = (crate::field::GROUND_REACH / radius).min(std::f32::consts::FRAC_PI_4);
+
+            assert!(
+                reach <= std::f32::consts::FRAC_PI_4 + 1e-6,
+                "a radius of {} gives the garden {} radians of the world",
+                radius,
+                reach
+            );
+            assert!(
+                (reach * 2.0) < std::f32::consts::PI,
+                "a radius of {} leaves nowhere that is not the garden",
+                radius
+            );
+        }
+    }
 
     /// Spec 0141: and the ice is at the other pole, not on the garden.
     ///

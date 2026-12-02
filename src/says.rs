@@ -97,6 +97,18 @@ pub const OPTIONS: Options = Options {
             says: "the world as flat instead of a globe",
         },
         Asked {
+            name: "--radius",
+            also: "",
+            takes: "<metres>",
+            says: "[COPY - Jake] how big the globe is, measured from its middle. The default is 318, which is a lap of two kilometres",
+        },
+        Asked {
+            name: "--seed",
+            also: "",
+            takes: "<number, word or random>",
+            says: "[COPY - Jake] which world the ground is cut from. 'random' picks one and says which, so you can ask for it again",
+        },
+        Asked {
             name: "--fullscreen",
             also: "",
             takes: "",
