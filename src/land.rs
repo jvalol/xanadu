@@ -415,16 +415,35 @@ pub const MAP_TALL: u32 = 1024;
 /// How much of the field a coast is cut over, as a share of the height
 /// field.
 ///
-/// **A hair, because the point is a sharp edge.** Not nought: a step with no
-/// width at all is a staircase again, at the pixel rather than at the
+/// **Wide enough to be an edge and not a step.** The alpha is coverage, so
+/// this is how much of a texel's worth of coast the fragment spreads the
+/// change over: nought is a staircase again, at the pixel rather than at the
 /// triangle, and the one thing a fragment can do that a triangle cannot is
 /// land half way.
-pub const COAST_OVER: f32 = 0.004;
+pub const COAST_OVER: f32 = 0.12;
 
-/// Where the cut falls, so the sea's edge is [`SEA`].
+/// How many samples across a texel the coverage is counted over.
+///
+/// **Four, which is sixteen to a texel.** Enough that the top level's coast
+/// is an edge rather than a staircase, and the levels under it inherit it by
+/// being counted the same way over bigger texels.
+pub const COUNTED: u32 = 4;
+
+/// Where the cut falls, which is half a texel's worth of land. Spec 0150.
+///
+/// **Half, because the alpha is coverage and not height.** A height field
+/// thresholded at [`SEA`] is a contour, which is what the first build drew
+/// and which is right at the top level and wrong at every level under it: a
+/// mip of that field is the field point-sampled at a fraction of the world,
+/// and a threshold of that is a handful of enormous angular blades. Jake,
+/// looking at one: *this is bad.*
+///
+/// What a level under the top has to carry is how much of each texel is
+/// land, which is what counting coverage gives and what makes one threshold
+/// right at every size.
 pub fn coast() -> blitzkit::renderer::scene::Cut {
     blitzkit::renderer::scene::Cut {
-        at: SEA,
+        at: 0.5 - COAST_OVER * 0.5,
         over: COAST_OVER,
     }
 }
@@ -509,13 +528,29 @@ fn faced(size: (u32, u32)) -> Vec<u8> {
             } else {
                 kind
             });
-            let up = height(way);
+            // and how much of this texel is land, counted rather than
+            // sampled, so the same threshold serves every level
+            let mut land = 0.0f32;
+
+            for down in 0..COUNTED {
+                for along in 0..COUNTED {
+                    let step = |n: u32| (n as f32 + 0.5) / COUNTED as f32 - 0.5;
+                    let inside = world::maps_at(
+                        u + step(along) / wide as f32,
+                        (v + step(down) / tall as f32).clamp(0.0, 1.0),
+                    );
+
+                    land += f32::from(height(inside) >= SEA);
+                }
+            }
+
+            let land = land / (COUNTED * COUNTED) as f32;
 
             pixels.extend([
                 (tone.x.clamp(0.0, 1.0) * 255.0) as u8,
                 (tone.y.clamp(0.0, 1.0) * 255.0) as u8,
                 (tone.z.clamp(0.0, 1.0) * 255.0) as u8,
-                (up.clamp(0.0, 1.0) * 255.0) as u8,
+                (land * 255.0) as u8,
             ]);
         }
     }

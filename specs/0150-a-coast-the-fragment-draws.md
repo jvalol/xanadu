@@ -57,10 +57,18 @@ alpha the height field. The colour is read between texels and should be, since
 a desert running into a steppe has no line in it. The coast has a line, and
 that comes out of the alpha through the cut.
 
-**Every level drawn from the field**, for the reason spec 0138 gives about the
-sky: a mip of a cut-out is an average of a field, an average of a height field
-sits near the waterline, and a coast three levels down dissolves into a band of
-half-land.
+**The alpha is coverage and every level counts it.** Spec 0138's rule for the
+sky is the opposite one, that every mip is drawn from the field rather than
+averaged down, and it is right about cloud and wrong here. A mip drawn from a
+height field is that field point-sampled at a fraction of the world, and a
+threshold of that is a handful of enormous angular blades rather than a coast.
+The first build did exactly that, and from a ring it drew a dark bladed mass.
+Jake: *this is bad.*
+
+So each texel says what share of itself is land, counted over a four by four
+grid inside it. At the top level that is an antialiased coastline; at every
+level under it, the same coastline seen smaller. One threshold then serves
+every size, which is what the cut needs, and it is a half rather than `SEA`.
 
 **The sea is the ball and the land is cut over it**, a hair further out so that
 depth decides which is in front rather than whichever run the engine batched
@@ -100,9 +108,8 @@ frame's work from 9.12 ms to 5.63.
 ## Out of scope
 
 **The texel's own grid.** 2048 across is 654 metres a texel on that world, and
-a height field read between texels and thresholded gives a contour rather than
-a staircase, so the edge lands sub-texel. Close enough in and the
-interpolation's own diamonds show. The cure is a bigger map or the field
+coverage read between texels and thresholded lands the edge sub-texel. Close
+enough in and the counting grid's own sixteenths show. The cure is a bigger map or the field
 evaluated in the shader, and the second one would put xanadu's terrain inside a
 sixteen-game engine.
 
