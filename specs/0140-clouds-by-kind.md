@@ -76,9 +76,19 @@ a second weather with no name.
 **Each turns at its own rate**, faster the higher it is, which is what
 real weather does and what makes the layers cross.
 
-**The weather still drives all of them.** `Overhead::cover` is one number
-for the sky and each deck takes it with its own bias, so a fair day is
-wisps alone and an overcast one closes the sheet first.
+**The weather still drives all of them, and they divide it.**
+`Overhead::cover` is one number for the sky, so three decks each reading
+it in full are three weathers: 0.12, 0.60 and 0.34 lying over each other
+is nine tenths of the sky covered where the weather said six. From under
+that it is a busier sky; from over it, flying at ninety metres with two
+decks between you and the ground, it is a sheet of white laid on the
+field. Jake: *the ground looks like snow*.
+
+What is left clear through all of them is the product of what each
+leaves, so a deck's share is an exponent and not a factor: at a share `s`
+it leaves `(1 - cover)^s` clear, and the three together leave `1 - cover`.
+The shares are a fifth, eleven twentieths and a quarter, the lumpy one
+being the sky's main cloud.
 
 ## Acceptance criteria
 
@@ -91,15 +101,21 @@ wisps alone and an overcast one closes the sheet first.
   did. — `garden::tests::the_decks_cross_rather_than_keeping_station`
 - And the heights differ by half again, so no two decks read as one.
   — `garden::tests::the_decks_are_layers_of_the_air`
+- The three divide the sky's cover rather than each taking
+  it. — `garden::tests::the_decks_divide_the_sky_s_cover`
 
 **What each deck takes off the weather's cover**, which is the one number
-the sky has:
+the sky has, and what the three come to together:
 
 | | clear | fair | storm | overcast |
 | --- | --- | --- | --- | --- |
-| stratus | 0.00 | 0.12 | 0.43 | 1.00 |
-| cumulus | 0.00 | 0.60 | 0.88 | 1.00 |
-| cirrus | 0.16 | 0.34 | 0.42 | 0.61 |
+| stratus | 0.00 | 0.17 | 0.35 | 1.00 |
+| cumulus | 0.00 | 0.40 | 0.69 | 1.00 |
+| cirrus | 0.00 | 0.20 | 0.41 | 1.00 |
+| together | 0.00 | 0.60 | 0.88 | 1.00 |
+
+Past one the weather is pushing the cut past solid to take the soft edges
+off an overcast lid, and that is passed to every deck as it is.
 
 ### Verified by hand
 
@@ -115,6 +131,11 @@ the sky has:
 **A fair day draws a broad soft field over much of the sky**, which is
 not this spec's doing: the weather's own cover at fair is 0.60 and that
 is what 0.60 of one deck looks like. It is worth a look of its own.
+
+**A clear day is now clear.** Dividing the cover took away the floor
+that put a wisp of cirrus over a blue sky. A floor belongs to the
+weather rather than to a deck, so if it is wanted back it goes in
+`SKIES`.
 
 ## Out of scope
 

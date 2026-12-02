@@ -1569,12 +1569,20 @@ pub struct Deck {
     pub deepest: f32,
     /// What it multiplies the sky's own cloud colour by.
     pub pale: f32,
-    /// What cover it reads off the weather's: a floor and a share of it.
+    /// Its share of the sky's own cover. The three sum to one.
     ///
-    /// **A floor, because a fair day is not a clear one.** There is some
-    /// cirrus over a blue sky and no stratus at all, which one number
-    /// cannot say.
-    pub takes: (f32, f32),
+    /// **A share and not a reading of it.** Each deck used to take the
+    /// weather's cover with a floor and a scale of its own, so three
+    /// decks on a fair day came to more cloud than the sky was ever
+    /// asked for: 0.12, 0.60 and 0.34 lying over each other is nine
+    /// tenths of the sky covered where the weather said six. From under
+    /// it that is a busier sky; from over it, flying at ninety metres
+    /// with two of them between you and the ground, it is a white sheet
+    /// laid over the field. Jake: *the ground looks like snow*.
+    ///
+    /// What the weather says is how much of the sky has cloud in it, and
+    /// that is one number for the sky and not one a deck.
+    pub share: f32,
     /// How fast it goes round, against [`TURNS`].
     pub turns: f32,
 }
@@ -1602,11 +1610,7 @@ pub const DECKS: [Deck; 3] = [
         wisps: 0.0,
         deepest: 0.72,
         pale: 0.86,
-        // and next to nothing until the day is dull: the weathers run
-        // clear at nought, fair at 0.60, storm at 0.88 and overcast at
-        // 1.5, so this is a tenth of a sheet on a fair day and a lid on
-        // an overcast one
-        takes: (-0.54, 1.1),
+        share: 0.20,
         turns: 0.6,
     },
     Deck {
@@ -1619,7 +1623,7 @@ pub const DECKS: [Deck; 3] = [
         wisps: 0.0,
         deepest: 0.68,
         pale: 1.0,
-        takes: (0.0, 1.0),
+        share: 0.55,
         turns: 1.0,
     },
     Deck {
@@ -1638,8 +1642,7 @@ pub const DECKS: [Deck; 3] = [
         wisps: 0.85,
         deepest: 0.95,
         pale: 0.92,
-        // a little of it over a blue sky and never a lid of it
-        takes: (0.16, 0.3),
+        share: 0.25,
         turns: 1.9,
     },
 ];
@@ -1666,9 +1669,21 @@ pub fn deck_cells(deck: &Deck) -> f32 {
     overhead(deck.up) / overhead(CLOUDS_READ_AT)
 }
 
-/// What cover a deck reads off the weather's own. Spec 0140.
+/// What cover a deck takes off the sky's own. Spec 0140.
+///
+/// **Three decks divide the sky's cover rather than each taking it.**
+/// What is left clear through all of them is the product of what each
+/// leaves, so a deck's share is an exponent and not a factor: at a share
+/// `s` it leaves `(1 - cover)^s` clear, and the three together leave
+/// `1 - cover`, which is what the weather asked for.
+///
+/// Past one the weather is pushing the cut past solid to take the soft
+/// edges off an overcast lid, and that is passed to every deck as it is.
 pub fn deck_cover(deck: &Deck, cover: f32) -> f32 {
-    (deck.takes.0 + deck.takes.1 * cover).clamp(0.0, 1.0)
+    let clear = (1.0 - cover).max(0.0);
+    let over = (cover - 1.0).max(0.0);
+
+    1.0 - clear.powf(deck.share) + over
 }
 
 /// What a deck's own cloud field is at a direction, before it is
@@ -9951,6 +9966,53 @@ mod tests {
             super::DECKS.iter().any(|deck| deck.up == super::DECK_UP),
             "no deck hangs where the sky's only one did"
         );
+    }
+
+    /// Spec 0140: and the three of them divide the sky's cover rather
+    /// than each taking it.
+    ///
+    /// **Or the sky has three weathers in it.** Each deck used to read
+    /// the weather with a floor and a scale of its own, which on a fair
+    /// day came to nine tenths of the sky covered where the weather said
+    /// six: from under that is a busier sky and from over it, with two
+    /// decks between you and the ground, it is a sheet of white laid on
+    /// the field.
+    #[test]
+    fn the_decks_divide_the_sky_s_cover() {
+        let all: f32 = super::DECKS.iter().map(|deck| deck.share).sum();
+
+        assert!(
+            (all - 1.0).abs() < 1e-5,
+            "the decks take {} of the sky between them",
+            all
+        );
+
+        for step in 0..=20 {
+            let cover = step as f32 / 20.0;
+            // what each deck leaves clear, multiplied, which is what is
+            // clear through all three
+            let clear: f32 = super::DECKS
+                .iter()
+                .map(|deck| 1.0 - super::deck_cover(deck, cover))
+                .product();
+
+            assert!(
+                (1.0 - clear - cover).abs() < 1e-4,
+                "at a cover of {} the decks come to {}",
+                cover,
+                1.0 - clear
+            );
+        }
+
+        // and past one the weather is pushing the cut past solid to take
+        // the soft edges off a lid, which every deck takes as it is
+        for deck in super::DECKS.iter() {
+            assert!(
+                super::deck_cover(deck, 1.5) >= 1.5 - 1e-5,
+                "{} softens an overcast lid",
+                deck.name
+            );
+        }
     }
 
     /// Spec 0140: and no two of them are the same sky.
