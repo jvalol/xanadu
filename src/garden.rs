@@ -2881,6 +2881,91 @@ fn stretched(raw: f32, mine: (f32, f32), onto: (f32, f32)) -> f32 {
 /// The field and the shade are worked out exactly as [`clouds`] works them
 /// out, because what the engine is handed has to mean the same thing: spec
 /// 0119's cut reads the alpha and `aim` reads the colour.
+/// Which of the sky's shells a deck's half is, in the order [`DECKS`] and
+/// [`HALVES`] put them. Spec 0153.
+///
+/// **One place says the order**, because a game building a list of pictures
+/// and a game reading it are two places, and an index is exactly the thing
+/// that comes apart between them.
+pub fn faced_at(deck: &Deck, half: Half) -> usize {
+    let which = DECKS
+        .iter()
+        .position(|one| one.name == deck.name)
+        .unwrap_or(0);
+    let side = HALVES.iter().position(|one| *one == half).unwrap_or(0);
+
+    which * HALVES.len() + side
+}
+
+/// How steeply a cloud's own field is read as relief. Spec 0153.
+///
+/// **Because a cut-out has no thickness and a field has a slope.** A deck is
+/// one surface with a hole in it, so however deep the field runs under a
+/// cloud the cloud is flat: from under it, a ceiling with a pattern. Jake:
+/// *clouds should grow and shrink, they should have thickness. cumulous
+/// clouds should look fluffy for instance.*
+///
+/// A stack of slices was the first answer and the wrong one. From above it
+/// reads as a mound; from underneath, which is where anybody stands, you see
+/// the slices edge-on and it reads as a stack of plates, and five of them
+/// took the frame's work from 7.5 ms to 9.46 against a budget of 8.33.
+/// Relief costs no geometry and no fill at all: one picture a half, and the
+/// sun does the rest.
+pub const BUMPS: f32 = 16.0;
+
+/// The relief a deck's own field gives it. Spec 0153.
+///
+/// **Off the same field the cover is cut from**, through `shell_deep`, or
+/// the light falls on a cloud that is not where the cloud is.
+///
+/// Half the cover's own size, because what this carries is the field's slope
+/// and the slope of a thing is smoother than the thing.
+pub fn shell_bumps(sky: u32, deck: &Deck, half: Half) -> blitzkit::texture::TextureData {
+    let brewed = half_brewed(deck, half);
+    let seed = half_seed(sky, deck, half);
+    let mine = deck_spans(seed, deck, brewed);
+    let onto = deck_spans(
+        half_seed(sky, plain(), Half::Turns),
+        plain(),
+        half_brewed(plain(), Half::Turns),
+    );
+    let weather = weather_spans(sky);
+    let size = (SHELL_WIDE / 2, SHELL_TALL / 2);
+    let (wide, tall) = size;
+    let mut pixels = Vec::with_capacity((wide * tall * 4) as usize);
+
+    for row in 0..tall as i64 {
+        for column in 0..wide as i64 {
+            let deep = |along: i64, down: i64| {
+                shell_deep(
+                    seed,
+                    deck,
+                    shell_at(size, column + along, row + down),
+                    mine,
+                    onto,
+                    weather,
+                    brewed,
+                )
+            };
+
+            // the slope either way, over two texels, which is the same
+            // difference a fragment's own derivative would take
+            let along_u = (deep(1, 0) - deep(-1, 0)) * 0.5;
+            let along_v = (deep(0, 1) - deep(0, -1)) * 0.5;
+            let lean = vec3(-along_u * BUMPS, -along_v * BUMPS, 1.0).normalize_or(Vec3::Z);
+
+            pixels.extend_from_slice(&[
+                ((lean.x * 0.5 + 0.5) * 255.0) as u8,
+                ((lean.y * 0.5 + 0.5) * 255.0) as u8,
+                ((lean.z * 0.5 + 0.5) * 255.0) as u8,
+                255,
+            ]);
+        }
+    }
+
+    blitzkit::texture::TextureData::from_pixels(wide, tall, pixels)
+}
+
 pub fn shell_clouds(sky: u32, deck: &Deck, half: Half) -> blitzkit::texture::TextureData {
     let brewed = half_brewed(deck, half);
     let seed = half_seed(sky, deck, half);
@@ -2935,6 +3020,46 @@ pub fn shell_clouds(sky: u32, deck: &Deck, half: Half) -> blitzkit::texture::Tex
 }
 
 /// The shell's cover at one size, as rgba. Spec 0138.
+/// Which way a texel of a shell's picture looks, for a column and a row of a
+/// picture that size.
+///
+/// **One place, because the cover and the relief read the same field.** Spec
+/// 0153 draws a bump map off this field's own gradient, and a second copy of
+/// the mapping is a relief that lights a cloud which is not there.
+fn shell_at(size: (u32, u32), column: i64, row: i64) -> Vec3 {
+    let (wide, tall) = size;
+    let down = (row.rem_euclid(tall as i64) as f32 + 0.5) / tall as f32 * std::f32::consts::PI;
+    let round = (column.rem_euclid(wide as i64) as f32 + 0.5) / wide as f32 * std::f32::consts::TAU;
+
+    vec3(
+        down.sin() * round.cos(),
+        down.cos(),
+        down.sin() * round.sin(),
+    )
+}
+
+/// And how deep the field is at a direction, before the cut reads it. Spec
+/// 0153 asks this of a texel's neighbours; [`shell_cover`] asks it of the
+/// texel itself.
+fn shell_deep(
+    seed: u32,
+    deck: &Deck,
+    way: Vec3,
+    mine: (f32, f32),
+    onto: (f32, f32),
+    weather: (f32, f32),
+    brewed: f32,
+) -> f32 {
+    let cloud = stretched(deck_field(seed, way, deck, brewed), mine, onto)
+        + where_the_weather_is(seed, way, weather);
+    // how far up the sky this is, which here is the latitude itself rather
+    // than something read back out of a radius
+    let down = way.y.clamp(-1.0, 1.0).acos();
+    let overhead = (1.0 - down / std::f32::consts::FRAC_PI_2).max(0.0);
+
+    (cloud + overhead * OVERHEAD_LIFT / RAMP_OVER) / FIELD_TOPS
+}
+
 fn shell_cover(
     seed: u32,
     deck: &Deck,

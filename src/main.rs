@@ -1471,6 +1471,8 @@ struct Arcade {
     /// The ball of the world, one mesh a kind of ground, and the picture
     /// each kind wears. Spec 0141. Empty while the world is flat.
     swards: Vec<(land::Kind, MeshId)>,
+    /// The relief each cloud deck's half wears, off its own field. Spec 0153.
+    sky_reliefs: Vec<TextureId>,
     grains: Vec<(land::Grain, TextureId)>,
     /// The same ball wearing the world's own map, for when the grain is
     /// under a pixel and the coast is what matters. Spec 0150.
@@ -2297,6 +2299,7 @@ impl Arcade {
             sward: None,
             turf: None,
             swards: Vec::new(),
+            sky_reliefs: Vec::new(),
             grains: Vec::new(),
             far_ball: None,
             world_face: None,
@@ -9406,6 +9409,14 @@ impl Arcade {
                     scene.push_sunlit(
                         *mesh,
                         *picture,
+                        // **And its own relief**, per spec 0153: the field
+                        // the cloud is cut from has a slope, and a slope is
+                        // what the sun needs to make a cloud anything but
+                        // flat.
+                        self.sky_reliefs
+                            .get(garden::faced_at(deck, half))
+                            .copied()
+                            .unwrap_or(TextureId::FLAT),
                         &Transform::at(world::middle()).with_rotation(garden::shell_turn(
                             self.sky_clock(),
                             garden::half_turns(deck, half),
@@ -11771,6 +11782,19 @@ impl Game for Arcade {
         // one noise at three octave ranges rather than three pictures.
         // **And two shells a deck**, per spec 0143: one standing in what
         // the ground under it brews and one crossing with the weather.
+        // **And the relief each half wears**, per spec 0153, off the same
+        // field its cover is cut from.
+        self.sky_reliefs = if world::round() {
+            garden::shells()
+                .map(|(deck, half)| garden::shell_bumps(0x5704, deck, half))
+                .collect::<Vec<_>>()
+                .iter()
+                .map(|picture| renderer.add_texture(picture))
+                .collect()
+        } else {
+            Vec::new()
+        };
+
         self.sky_decks = if world::round() {
             garden::shells()
                 .map(|(deck, half)| {
