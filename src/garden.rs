@@ -1618,8 +1618,22 @@ pub struct Deck {
     /// What the weather says is how much of the sky has cloud in it, and
     /// that is one number for the sky and not one a deck.
     pub share: f32,
-    /// How fast it goes round, against [`TURNS`].
+    /// How fast it goes round, against [`TURNS`]. Nought stands still.
+    ///
+    /// **A deck tied to the ground cannot turn.** Spec 0142: what the sea
+    /// brews sits over the sea, and a shell that goes round carries it off
+    /// its own water inside a minute. The decks that carry weather turn;
+    /// the one that is the ground's own cloud does not.
     pub turns: f32,
+    /// How much of its field the ground under it decides, nought to one.
+    /// Spec 0142.
+    ///
+    /// **Because cloud comes off water.** Jake, from a ring: *there's very
+    /// little water so how could there be clouds*. At nought the deck is
+    /// weather, which is noise with nothing underneath it to answer to; at
+    /// one it is what the ground brews, which is an ocean's sky and a
+    /// desert's lack of one.
+    pub brewed: f32,
     /// The most of the sky this one ever takes.
     ///
     /// **Because no single layer closes a world.** Jake, from a ring:
@@ -1657,6 +1671,12 @@ pub struct Deck {
 /// Thirty, fifty-five and a hundred: a feature of one degree on the shell
 /// is 11.6, 6.8 and 4.2 degrees overhead, and the three meet the horizon
 /// 24.0, 31.5 and 40.5 degrees off.
+///
+/// **And the lowest of them is not weather**, per spec 0142. The sheet is
+/// the marine layer: it is the cloud the sea makes, it stands where the sea
+/// is, and it does not turn. Its share of the sky's cover is larger than it
+/// was and the two above it are smaller, so a world's total cloud is still
+/// what the weather asked for and two fifths of it now has a reason.
 pub const DECKS: [Deck; 3] = [
     Deck {
         name: "stratus",
@@ -1667,11 +1687,19 @@ pub const DECKS: [Deck; 3] = [
         wisps: 0.0,
         deepest: 0.72,
         pale: 0.86,
-        share: 0.20,
-        turns: 0.6,
+        share: 0.40,
+        // **Standing still, which is the whole point of it.** A shell at
+        // `TURNS` goes a third of the way round the world in a minute, so
+        // a deck tied to its own ocean would be over a continent before
+        // you had finished looking at it.
+        turns: 0.0,
         most: 0.80,
         // last to arrive and last to go, which is what a sheet does
         lags: 0.22,
+        // **And mostly what the sea under it brews.** Not all of it: a
+        // sheet with no weather in it at all is the coastline printed on
+        // the sky and never anything else.
+        brewed: 0.85,
     },
     Deck {
         name: "cumulus",
@@ -1683,12 +1711,13 @@ pub const DECKS: [Deck; 3] = [
         wisps: 0.0,
         deepest: 0.68,
         pale: 1.0,
-        share: 0.55,
+        share: 0.40,
         turns: 1.0,
         most: 0.82,
         // nought, so the sky Jake has stood under turns on the hour it
         // always did
         lags: 0.0,
+        brewed: 0.0,
     },
     Deck {
         name: "cirrus",
@@ -1706,13 +1735,28 @@ pub const DECKS: [Deck; 3] = [
         wisps: 0.85,
         deepest: 0.95,
         pale: 0.92,
-        share: 0.25,
+        share: 0.20,
         turns: 1.9,
         most: 0.72,
         // ahead of the weather, which is how a front shows itself first
         lags: -0.17,
+        brewed: 0.0,
     },
 ];
+
+/// Which of them is the sky as it was before it had layers in it.
+///
+/// **Named once, because three places mean this deck and not the third
+/// one.** It is the range every other deck's field is stretched onto, and
+/// it is the picture the flat world draws its one dome with. Spec 0142
+/// put a share of the sky in the ground's hands and all three were still
+/// reading an index into a list that had just changed meaning.
+pub const PLAIN: usize = 1;
+
+/// And the deck itself.
+pub fn plain() -> &'static Deck {
+    &DECKS[PLAIN]
+}
 
 /// The height [`ROLLS`] was chosen against. Spec 0140.
 ///
@@ -1851,7 +1895,14 @@ pub fn deck_cover(deck: &Deck, cover: f32) -> f32 {
 pub fn deck_field(seed: u32, way: Vec3, deck: &Deck) -> f32 {
     let seed = seed ^ deck.own;
     let fine = deck_cells(deck);
-    let place = rolling_between(seed, way, (0, deck.coarse), fine);
+    let rolled = rolling_between(seed, way, (0, deck.coarse), fine);
+    // **And what the ground under it brews**, per spec 0142. Mixed into
+    // the field itself rather than added to the cover, so everything
+    // downstream reads it without being told: `deck_spans` stretches this
+    // deck onto the sky's own range the way it stretches every other, and
+    // a field that is two thirds ocean comes out with a middle in it
+    // instead of lifting the whole sky.
+    let place = rolled + deck.brewed * (crate::land::brews(way) - rolled);
 
     if deck.wisps <= 0.0 {
         return place;
@@ -2664,7 +2715,7 @@ pub fn shell_clouds(seed: u32, deck: &Deck) -> blitzkit::texture::TextureData {
     // texel**: asked inside the loop it is four thousand noise lookups
     // two million times over, and the game never finished starting.
     let mine = deck_spans(seed, deck);
-    let onto = deck_spans(seed, &DECKS[1]);
+    let onto = deck_spans(seed, plain());
     let weather = weather_spans(seed);
     let (mut wide, mut tall) = (SHELL_WIDE, SHELL_TALL);
     let mut levels = Vec::new();
@@ -10394,7 +10445,7 @@ mod tests {
                 vec3(round.cos() * out, up, round.sin() * out)
             })
             .collect();
-        let onto = super::deck_spans(seed, &super::DECKS[1]);
+        let onto = super::deck_spans(seed, super::plain());
         let fields: Vec<Vec<f32>> = super::DECKS
             .iter()
             .map(|deck| {
@@ -10441,16 +10492,106 @@ mod tests {
         }
     }
 
+    /// Spec 0142: the sea's own deck carries several times the cloud over
+    /// water that it carries over desert.
+    ///
+    /// **This is the whole of what Jake asked for**, from a ring: *there's
+    /// very little water so how could there be clouds*. Measured on the
+    /// deck the ground decides, at the weather's own fair cover.
+    ///
+    /// A band and not a number, because what is being held is that the sea
+    /// decides this deck and the desert mostly clears it. Several times is
+    /// a world with a reason in its weather; thirty times is a coastline
+    /// printed on the sky.
+    #[test]
+    fn the_sea_carries_the_cloud_and_the_desert_does_not() {
+        let seed = 0x5704;
+        let deck = &super::DECKS[0];
+
+        assert!(
+            deck.brewed > 0.5,
+            "the lowest deck is {} of the ground's own and not the sea's",
+            deck.brewed
+        );
+
+        let mine = super::deck_spans(seed, deck);
+        let onto = super::deck_spans(seed, super::plain());
+        let weather = super::weather_spans(seed);
+        let at = super::cuts_at(super::deck_cover(deck, 0.60)).at;
+
+        let (mut sea, mut seas) = (0.0f32, 0.0f32);
+        let (mut dry, mut drys) = (0.0f32, 0.0f32);
+
+        for n in 0..8000 {
+            let up = 1.0 - (2.0 * n as f32 + 1.0) / 8000.0;
+            let out = (1.0 - up * up).max(0.0).sqrt();
+            let round = n as f32 * 2.399_963_2;
+            let way = glam::vec3(round.cos() * out, up, round.sin() * out);
+
+            let cloud = super::stretched(super::deck_field(seed, way, deck), mine, onto)
+                + super::where_the_weather_is(seed, way, weather);
+            let over = (1.0 - up.clamp(-1.0, 1.0).acos() / std::f32::consts::FRAC_PI_2).max(0.0);
+            let field =
+                (cloud + over * super::OVERHEAD_LIFT / super::RAMP_OVER) / super::FIELD_TOPS;
+            let on = f32::from(field >= at);
+
+            match crate::land::at(way) {
+                crate::land::Kind::Ocean => {
+                    sea += on;
+                    seas += 1.0;
+                }
+                crate::land::Kind::Desert => {
+                    dry += on;
+                    drys += 1.0;
+                }
+                _ => {}
+            }
+        }
+
+        let sea = sea / seas.max(1.0);
+        let dry = dry / drys.max(1.0);
+
+        // at a share of 0.40 the deck is asked for 31% of the sky at this
+        // cover, so over its own water it has to be carrying at least that
+        assert!(
+            sea > super::deck_cover(deck, 0.60),
+            "the sea's own deck covers {:.0}% of the sea where it was asked for {:.0}%",
+            sea * 100.0,
+            super::deck_cover(deck, 0.60) * 100.0
+        );
+        assert!(
+            (3.0..=30.0).contains(&(sea / dry.max(1e-4))),
+            "the sea carries {:.0}% and the desert {:.0}%",
+            sea * 100.0,
+            dry * 100.0
+        );
+    }
+
     /// Spec 0140: and they cross rather than keeping station, faster the
     /// higher they stand.
     ///
     /// **Which is the half a height cannot give.** Three shells turning
     /// as one are one shell with gaps in it however far apart they hang.
+    ///
+    /// **Except the one the ground decides**, per spec 0142: what the sea
+    /// brews stands over the sea or it is not what the sea brews. So the
+    /// decks that carry weather cross, and a deck that stands still has to
+    /// be a deck that is standing somewhere.
     #[test]
     fn the_decks_cross_rather_than_keeping_station() {
         let mut was = 0.0_f32;
 
         for deck in super::DECKS.iter() {
+            if deck.turns == 0.0 {
+                assert!(
+                    deck.brewed > 0.5,
+                    "{} stands still and is not the ground's own cloud",
+                    deck.name
+                );
+
+                continue;
+            }
+
             assert!(
                 deck.turns > was,
                 "{} turns at {} where the one under it turns at {}",

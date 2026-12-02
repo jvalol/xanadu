@@ -11541,7 +11541,7 @@ impl Game for Arcade {
         // arcade's feet. The shell's is longitude against latitude, off
         // noise in three dimensions, so it has no such point.
         self.sky_field = Some(renderer.add_texture(&if world::round() {
-            garden::shell_clouds(0x5704, &garden::DECKS[1])
+            garden::shell_clouds(0x5704, garden::plain())
         } else {
             garden::clouds(0x5704)
         }));

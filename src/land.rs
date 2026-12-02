@@ -166,6 +166,40 @@ pub fn at(way: Vec3) -> Kind {
     }
 }
 
+/// How much cloud the ground at a place makes, nought to one. Spec 0142.
+///
+/// **Because cloud comes off water.** Jake, from a ring: *there's very
+/// little water so how could there be clouds*. The sky's cover was rolled
+/// out of noise with nothing underneath it to answer to, so a desert was as
+/// overcast as an ocean and the pattern had no reason in it.
+///
+/// Water is one, dry land is a fifth, and damp land is most of the way back.
+/// Read off the fields rather than off [`at`]'s kinds, because a kind has an
+/// edge and this must not: a cloud field that stepped at every coastline
+/// would be the continents stamped on the sky.
+pub fn brews(way: Vec3) -> f32 {
+    let way = way.normalize_or(Vec3::Y);
+    let up = height(way);
+
+    // one over open water, nought well inland, and a coast's width of
+    // weather in between
+    let shelf = ((SHORE - up) / (SHORE - SEA + 0.05)).clamp(0.0, 1.0);
+    let sea = shelf * shelf * (3.0 - 2.0 * shelf);
+
+    sea + (1.0 - sea) * (DRIEST + (1.0 - DRIEST) * wet(way))
+}
+
+/// What the driest ground on the world brews, as a share of what the sea
+/// does.
+///
+/// **Not nought.** A desert with no cloud over it ever is a hole in the sky
+/// that never closes, and what passes over one in weather like this is
+/// thinner rather than absent. Measured on the sea's own deck at the
+/// weather's fair cover, this leaves a desert under a tenth of the sky
+/// against the sea's third: see
+/// [`garden::tests::the_sea_carries_the_cloud_and_the_desert_does_not`].
+pub const DRIEST: f32 = 0.38;
+
 /// Which picture a kind wears.
 ///
 /// **Four pictures for six kinds**, because a forest is grass in a darker
