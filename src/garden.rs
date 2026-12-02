@@ -3358,19 +3358,12 @@ pub fn dome_mesh(by: f32) -> blitzkit::mesh::MeshData {
         // from the field as a great pale arc cutting across the sky.
         // Jake's two pictures of it. Easing inward instead, the radius
         // only ever falls going up, which is what a dome is.
-        // **And round all the way down on a ball**, per spec 0152. The
-        // square is there to reach a square garden's corners, which is a
-        // flat world's problem: on a ball there is no rim to reach and what
-        // the square leaves instead is a fold. Seen from a hundred
-        // kilometres up, one of its corners was a black triangle through the
-        // sky. Jake: *there's a strange dark triangle here.*
-        let rounds = if crate::world::round() {
-            1.0
-        } else {
-            let rounds = (v / ROUNDS_BY).clamp(0.0, 1.0);
-
-            rounds * rounds * (3.0 - 2.0 * rounds)
-        };
+        // **Spec 0152 rounded this on a ball and spec 0155 took the mesh
+        // away from the ball entirely**, so the branch is gone again: the
+        // round world's backdrop is a plain sphere now and nothing on a ball
+        // reads this.
+        let rounds = (v / ROUNDS_BY).clamp(0.0, 1.0);
+        let rounds = rounds * rounds * (3.0 - 2.0 * rounds);
         let inside = DEEP.min(SPAN) * 0.5;
         let wide = vault_rim(round) * (1.0 - rounds) + inside * rounds;
 

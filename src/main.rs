@@ -11921,7 +11921,11 @@ impl Game for Arcade {
                 bridge::reach(&self.trail),
             )))
         });
-        self.dome = Some(renderer.add_mesh(&garden::dome_mesh(0.0)));
+        self.dome = Some(renderer.add_mesh(&if world::round() {
+            blitzkit::mesh::MeshData::sphere(48, 40).two_sided()
+        } else {
+            garden::dome_mesh(0.0)
+        }));
         self.moon = Some(renderer.add_mesh(&moon::mesh()));
         // **Two moons, because two worlds light it.** Spec 0138: on the
         // ball the engine lights the body and what it wants is a colour
