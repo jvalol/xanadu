@@ -9188,7 +9188,7 @@ impl Arcade {
             // takes the weather's cover with its own eagerness, which is
             // what makes looking up a thing with a depth to it.
             if world::round() {
-                for (deck, (mesh, picture)) in garden::DECKS.iter().zip(&self.sky_decks) {
+                for ((deck, half), (mesh, picture)) in garden::shells().zip(&self.sky_decks) {
                     // **The sky at this deck's own hour**, per spec 0140:
                     // a weather does not arrive on every layer at once,
                     // so each reads the turn its own share of a day
@@ -9214,10 +9214,12 @@ impl Arcade {
                     scene.push_sunlit(
                         *mesh,
                         *picture,
-                        &Transform::at(world::middle())
-                            .with_rotation(garden::shell_turn(self.sky_clock(), deck.turns)),
+                        &Transform::at(world::middle()).with_rotation(garden::shell_turn(
+                            self.sky_clock(),
+                            garden::half_turns(deck, half),
+                        )),
                         (shade * deck.pale).extend(1.0),
-                        garden::cuts_at(garden::deck_cover(deck, its.cover)),
+                        garden::cuts_at(garden::half_cover(deck, half, its.cover)),
                         garden::DECK_TAKES_THE_SUN,
                     );
                 }
@@ -11541,17 +11543,18 @@ impl Game for Arcade {
         // arcade's feet. The shell's is longitude against latitude, off
         // noise in three dimensions, so it has no such point.
         self.sky_field = Some(renderer.add_texture(&if world::round() {
-            garden::shell_clouds(0x5704, garden::plain())
+            garden::shell_clouds(0x5704, garden::plain(), garden::Half::Turns)
         } else {
             garden::clouds(0x5704)
         }));
         // **And one of these a deck, once the world is round.** Spec 0140:
         // a kind of cloud is a reading of the same field, so the three are
         // one noise at three octave ranges rather than three pictures.
+        // **And two shells a deck**, per spec 0143: one standing in what
+        // the ground under it brews and one crossing with the weather.
         self.sky_decks = if world::round() {
-            garden::DECKS
-                .iter()
-                .map(|deck| {
+            garden::shells()
+                .map(|(deck, half)| {
                     (
                         // **A shell and not a backdrop**, per the
                         // engine's spec 0099: a deck you can fly over has
@@ -11559,8 +11562,14 @@ impl Game for Arcade {
                         // or every see-through thing down there draws on
                         // top of it and the cloud reads as snow lying on
                         // the field.
+                        //
+                        // Both halves hang at the deck's own height. The
+                        // engine orders two sky runs against each other by
+                        // nothing at all, per spec 0018, so a radius
+                        // between them would be a claim about which is in
+                        // front that nothing keeps.
                         renderer.add_shell_mesh(&garden::shell_mesh(deck.up)),
-                        renderer.add_texture(&garden::shell_clouds(0x5704, deck)),
+                        renderer.add_texture(&garden::shell_clouds(0x5704, deck, half)),
                     )
                 })
                 .collect()
