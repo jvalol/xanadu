@@ -5329,6 +5329,46 @@ pub fn thickened(
     blitzkit::texture::TextureData::from_pixels(level.width, level.height, pixels)
 }
 
+/// A tree kind's whole crown as one blob. Spec 0139.
+///
+/// **For a tree too far off to have parts.** One blob a mass is the shape
+/// of a tree at a hundred and twenty metres; at three hundred the masses
+/// are a pixel each and what they come to is one lump. The cost of a far
+/// wood is its fragments and a mass's blobs overlap each other heavily,
+/// so one lump covering the same silhouette is the same picture for a
+/// third of the fill.
+///
+/// Measured off the blobs it stands for, the same way each of those is
+/// measured off its own clump.
+pub fn lump_mesh(tree: &Tree) -> blitzkit::mesh::MeshData {
+    let blobs = far_crown_mesh(tree);
+    let mut low = Vec3::splat(f32::INFINITY);
+    let mut high = Vec3::splat(f32::NEG_INFINITY);
+
+    for one in blobs.vertices.iter() {
+        let at = Vec3::from(one.position);
+
+        low = low.min(at);
+        high = high.max(at);
+    }
+
+    if !low.is_finite() || !high.is_finite() {
+        return blitzkit::mesh::MeshData::new(Vec::new(), Vec::new());
+    }
+
+    let middle = (low + high) * 0.5;
+    let scale = high - low;
+    let mut lump = blob_mesh();
+
+    for vertex in lump.vertices.iter_mut() {
+        let at = Vec3::from(vertex.position);
+
+        vertex.position = (middle + at * scale).to_array();
+    }
+
+    lump
+}
+
 /// What shade a far crown is drawn in. Spec 0139.
 ///
 /// **The mean of the [`SHADES`], and not one of them.** A crown is four
@@ -9460,6 +9500,59 @@ mod tests {
                 "a far leaf covers {} of its quad, which is a card",
                 thick
             );
+        }
+    }
+
+    /// Spec 0139: a lump is one blob over the whole crown, and it covers
+    /// every blob it stands for.
+    ///
+    /// **One, which is the whole of what it buys.** A tree's blobs
+    /// overlap each other heavily and what a far wood costs is its
+    /// fragments, so a lump that drew the same number of them would be a
+    /// third way of drawing a tree and nothing else.
+    #[test]
+    fn a_lump_is_one_blob_over_the_whole_crown() {
+        for (n, tree) in crate::field::kinds().iter().enumerate() {
+            let lump = super::lump_mesh(tree);
+            let blobs = super::far_crown_mesh(tree);
+
+            assert_eq!(
+                lump.indices.len(),
+                super::blob_mesh().indices.len(),
+                "kind {}'s lump is more than one blob",
+                n
+            );
+            assert!(
+                blobs.indices.len() > lump.indices.len(),
+                "kind {}'s lump costs what its masses did",
+                n
+            );
+
+            let reach = |mesh: &blitzkit::mesh::MeshData| {
+                mesh.vertices.iter().fold(
+                    (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)),
+                    |(low, high), one| {
+                        let at = Vec3::from(one.position);
+
+                        (low.min(at), high.max(at))
+                    },
+                )
+            };
+            let (was_low, was_high) = reach(&blobs);
+            let (low, high) = reach(&lump);
+
+            for axis in 0..3 {
+                assert!(
+                    low[axis] <= was_low[axis] + 1e-3 && high[axis] >= was_high[axis] - 1e-3,
+                    "kind {} lumps {} to {} on axis {} where its masses reach {} to {}",
+                    n,
+                    low[axis],
+                    high[axis],
+                    axis,
+                    was_low[axis],
+                    was_high[axis]
+                );
+            }
         }
     }
 

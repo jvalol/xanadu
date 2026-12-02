@@ -33,7 +33,7 @@ leaves, and the mass is what the tree is made of in the first place.
 
 ## Behavior
 
-**A tree nearer than `field::DETAILED` is drawn as it was**: its trunk,
+**A tree nearer than `field::DETAILED` is drawn whole**: its trunk,
 its limbs baked as one mesh, and its crown as one mesh a shade.
 
 **A tree further off is a coarse trunk and one blob a mass.** The blob
@@ -61,14 +61,20 @@ these being cutouts inked a texel at a time with nothing at all between
 two needles, which is what the second attempt did and why the wood came
 back unchanged. What makes a thin mask cover more is spreading it.
 
-**The distance is to the eye and not across the ground**, and so is
-`field::sown`'s. That one thins the scatter with the square of the
-distance so that what is drawn stays roughly constant however far the
-ground runs, and it was measuring across the ground: from four hundred
-metres up that calls the cell under your feet no distance at all and sows
-it at full density, which is how twelve thousand trees came to be drawn
-from a ring. Both questions take the true distance now, which on foot is
-the same number.
+**A tree past `field::LUMPED` has no parts at all.** One blob a mass is
+the shape of a tree at a hundred and twenty metres; at three hundred the
+masses are a pixel each and what they come to is one lump over the whole
+crown, with no trunk under it, which is one push. What a far wood costs is
+its fragments and a tree's blobs overlap each other heavily, so this is
+about a third of the fill and takes no tree out of the wood.
+
+**The distance is to the eye and not across the ground.** `field::sown`
+thins by how far a cell is horizontally, which is the right question for a
+wood you walk through; this one is a question about how big a thing looks,
+which from four hundred metres up is a different number. The thinning was
+tried on the true distance too and it works, taking the worst frame to
+8.84: it was put back because it takes trees out of the wood, which the
+lump does not, and Jake wanted the density.
 
 **Its colour is the mean of the crown's shades**, not one of them. The
 crown is four meshes because its sprigs carry four, which is a thing you
@@ -89,22 +95,22 @@ above the middle drew a wood brighter than the one it stood for.
 - A far leaf picture covers meaningfully more of its quad than the one it
   stands
   for. — `garden::tests::a_far_leaf_covers_more_than_the_one_it_stands_for`
-- And the wood thins by how far the eye is, which from the air is further
-  than it is across the
-  ground. — `field::tests::the_wood_thins_with_how_far_the_eye_is`
+- A lump is one blob over the whole crown and covers every blob it stands
+  for. — `garden::tests::a_lump_is_one_blob_over_the_whole_crown`
 
 **What it comes to**, five thousand frames of a lap for each measurement,
 as the middle, the ninetieth and the worst of the mesh pass in
 milliseconds against a 120 Hz frame's 8.33:
 
-| | middle | 90th | worst |
-| --- | --- | --- | --- |
-| as it was | 4.93 | 8.18 | 16.34 |
-| the sky without the cloud shell | 4.96 | 7.97 | 16.30 |
-| without the stars | 4.46 | 7.94 | 15.02 |
-| without the air | 4.40 | 7.96 | 15.81 |
-| without the trees | 4.66 | 5.40 | 7.26 |
-| with this | 4.82 | 5.44 | 8.84 |
+| | middle | 90th | worst | over 8.33 |
+| --- | --- | --- | --- | --- |
+| two levels | 4.93 | 8.18 | 16.34 | 10.0% |
+| the sky without the cloud shell | 4.96 | 7.97 | 16.30 | |
+| without the stars | 4.46 | 7.94 | 15.02 | |
+| without the air | 4.40 | 7.96 | 15.81 | |
+| without the trees at all | 4.66 | 5.40 | 7.26 | |
+| two levels, the wood thinned | 4.82 | 5.44 | 8.84 | |
+| three levels, the wood as it is | 4.77 | 5.31 | 10.18 | 0.3% |
 
 **It was the trees and nothing else.** Taking the cloud shell, the stars
 or the air out leaves the worst frame where it was; taking the trees out
@@ -116,8 +122,8 @@ a mass over the planet's disc, four times over, is the fill.
 the worst frame is 14.89, which is what says the cost is the fragments
 rather than what is done to each.
 
-The triangles are a third of what they were and the worst frame is close
-to half, which is within sight of the budget where it was twice it.
+The triangles are a third of what they were and one frame in three
+hundred misses the budget where one in ten did.
 
 ### Verified by hand
 
@@ -128,11 +134,9 @@ to half, which is within sight of the budget where it was twice it.
 
 ## Out of scope
 
-**More than two levels.** A third would be one blob for a whole tree
-rather than one a mass, which is the lever left if the wood is wanted
-denser again: it would cut the fill about threefold without taking a
-single tree out. Thinning does it in one line and is a fault being fixed
-rather than a level being added, so it goes first.
+**A fourth level.** What is left after the lump is one quad rather than
+six, which wants a camera-facing billboard and so wants the engine, and
+sixteen frames in five thousand do not ask for it.
 
 **The cover.** Tufts, flowers and litter reach 22 metres and are gone from
 a ring already.

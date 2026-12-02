@@ -1368,6 +1368,8 @@ struct Arcade {
     /// be worth them. Spec 0139.
     tree_far: Vec<MeshId>,
     far_saplings: Vec<MeshId>,
+    /// And one lump for a whole tree, past `field::LUMPED`. Spec 0139.
+    tree_lumps: Vec<MeshId>,
     far_needles: Vec<TextureId>,
     far_broadleaf: Vec<TextureId>,
 
@@ -2156,6 +2158,7 @@ impl Arcade {
             tree_boughs: Vec::new(),
             tree_far: Vec::new(),
             far_saplings: Vec::new(),
+            tree_lumps: Vec::new(),
             far_needles: Vec::new(),
             far_broadleaf: Vec::new(),
             sown_cells: std::collections::HashMap::new(),
@@ -4561,11 +4564,24 @@ impl Arcade {
         // and the crown's thirty-odd sprigs are one blob, so what is drawn
         // is the masses the crown was grown from.
         if !whole {
-            if let Some(stem) = self.far_saplings.get(kind).copied() {
+            // **And no parts at all past `field::LUMPED`**, where a mass
+            // is a pixel and a trunk is thinner than one: a tree that far
+            // off is one lump, which is one push and about a third of the
+            // fill its masses were.
+            let (mesh, shape) = if field::lumped(at, eye) {
+                (self.tree_lumps.get(kind), None)
+            } else {
+                (
+                    self.tree_far.get(kind),
+                    self.far_saplings.get(kind).copied(),
+                )
+            };
+
+            if let Some(stem) = shape {
                 scene.push_material(stem, &stands, bark, aim::DULL);
             }
 
-            if let Some(far) = self.tree_far.get(kind).copied() {
+            if let Some(far) = mesh.copied() {
                 scene.push_textured(
                     far,
                     skin,
@@ -11640,6 +11656,10 @@ impl Game for Arcade {
         self.far_saplings = field::kinds()
             .iter()
             .map(|tree| renderer.add_mesh(&garden::far_trunk_mesh(tree)))
+            .collect();
+        self.tree_lumps = field::kinds()
+            .iter()
+            .map(|tree| renderer.add_mesh(&garden::lump_mesh(tree)))
             .collect();
         self.render_tile = Some(renderer.add_mesh(&room::tiled_plane(glam::vec2(
             1.0,
