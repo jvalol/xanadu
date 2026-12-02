@@ -68,6 +68,19 @@ is what kind of cloud is in that weather:
   pale, with a floor under its cover so there is some of it over a blue
   sky and never a lid of it.
 
+**And a weather does not arrive on every deck at once.** Jake: *clouds
+don't naturally all form at the same time*. The sky turns over a whole
+day, per `TURNS_OVER`, and three decks reading that one curve at the same
+instant thicken and clear together however different their cloud is,
+which is one weather drawn three times rather than three layers of one.
+
+Each reads the sky at its own hour instead, its own share of a day behind
+the turn, and takes that hour's cloud colour with it. The wisp is ahead of
+the weather and the sheet behind it, which is the order a front arrives
+in: it shows itself in the high thin cloud long before the sheet closes
+under it. The lumpy one is on the hour it always was, so the sky anybody
+has stood under still turns when it did.
+
 **What comes out is stretched onto the whole field's range**, so that one
 cut serves every deck. `cuts_at` reads the weather's cover and hands the
 engine one threshold; a deck answering it on a range of its own would be
@@ -103,6 +116,8 @@ being the sky's main cloud.
   — `garden::tests::the_decks_are_layers_of_the_air`
 - The three divide the sky's cover rather than each taking
   it. — `garden::tests::the_decks_divide_the_sky_s_cover`
+- And a weather does not arrive on all of them at
+  once. — `garden::tests::the_decks_do_not_all_turn_at_once`
 
 **What each deck takes off the weather's cover**, which is the one number
 the sky has, and what the three come to together:
@@ -127,6 +142,8 @@ off an overcast lid, and that is passed to every deck as it is.
   are Jake's.
 - **Flying at sixty**, which is where a deck too low stops reading as
   sky.
+- **A whole turn from the garden** at a sixty second day, which is where
+  the order a front arrives in is or is not.
 
 **A fair day draws a broad soft field over much of the sky**, which is
 not this spec's doing: the weather's own cover at fair is 0.60 and that

@@ -9170,14 +9170,27 @@ impl Arcade {
             // what makes looking up a thing with a depth to it.
             if world::round() {
                 for (deck, (mesh, picture)) in garden::DECKS.iter().zip(&self.sky_decks) {
+                    // **The sky at this deck's own hour**, per spec 0140:
+                    // a weather does not arrive on every layer at once,
+                    // so each reads the turn its own share of a day
+                    // behind and carries that hour's cloud colour.
+                    let its = garden::deck_overhead(deck, self.sky_clock());
+                    let shade = garden::gives_off(
+                        garden::skylit(self.sky_clock(), self.looking_from()).truncate()
+                            * its.cloud
+                            + self.flashed().truncate(),
+                        self.sky_clock(),
+                        self.looking_from(),
+                    );
+
                     scene.push_cut(
                         *mesh,
                         *picture,
                         &Transform::at(world::middle())
                             .with_rotation(garden::shell_turn(self.sky_clock(), deck.turns)),
-                        (lit * deck.pale).extend(1.0),
+                        (shade * deck.pale).extend(1.0),
                         aim::VOID,
-                        garden::cuts_at(garden::deck_cover(deck, overhead.cover)),
+                        garden::cuts_at(garden::deck_cover(deck, its.cover)),
                     );
                 }
             } else if let Some(picture) = self.sky_field {

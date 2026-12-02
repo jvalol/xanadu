@@ -1585,6 +1585,19 @@ pub struct Deck {
     pub share: f32,
     /// How fast it goes round, against [`TURNS`].
     pub turns: f32,
+    /// How far behind the sky's own turn it is, as a share of a day.
+    ///
+    /// **Because a weather does not arrive on every deck at once.** Jake:
+    /// *clouds don't naturally all form at the same time*. The sky turns
+    /// over a whole day, per `TURNS_OVER`, and all three decks were
+    /// reading that one curve at the same instant: every cloud in the sky
+    /// thickened and cleared together, which is one weather drawn three
+    /// times rather than three layers of one.
+    ///
+    /// A deck reads the sky at its own hour instead. Under nought is
+    /// ahead of it, which is what the high thin cloud does: a front shows
+    /// itself in the cirrus long before the sheet closes under it.
+    pub lags: f32,
 }
 
 /// The sky's decks, lowest first. Spec 0140. Jake: *clouds have layers in
@@ -1612,6 +1625,8 @@ pub const DECKS: [Deck; 3] = [
         pale: 0.86,
         share: 0.20,
         turns: 0.6,
+        // last to arrive and last to go, which is what a sheet does
+        lags: 0.22,
     },
     Deck {
         name: "cumulus",
@@ -1625,6 +1640,9 @@ pub const DECKS: [Deck; 3] = [
         pale: 1.0,
         share: 0.55,
         turns: 1.0,
+        // nought, so the sky Jake has stood under turns on the hour it
+        // always did
+        lags: 0.0,
     },
     Deck {
         name: "cirrus",
@@ -1644,6 +1662,8 @@ pub const DECKS: [Deck; 3] = [
         pale: 0.92,
         share: 0.25,
         turns: 1.9,
+        // ahead of the weather, which is how a front shows itself first
+        lags: -0.17,
     },
 ];
 
@@ -1667,6 +1687,16 @@ pub fn deck_cells(deck: &Deck) -> f32 {
     let overhead = |up: f32| (crate::world::radius() + up) / up.max(f32::MIN_POSITIVE);
 
     overhead(deck.up) / overhead(CLOUDS_READ_AT)
+}
+
+/// What the sky is doing at a deck's own hour. Spec 0140.
+///
+/// **Not at yours.** A deck reads the weather [`Deck::lags`] of a day
+/// behind the sky's own turn, so the three do not thicken and clear
+/// together. It takes its own cloud colour from that hour too: a deck
+/// still carrying yesterday's weather is yesterday's colour.
+pub fn deck_overhead(deck: &Deck, since: f32) -> Overhead {
+    overhead(since - deck.lags * day())
 }
 
 /// What cover a deck takes off the sky's own. Spec 0140.
@@ -9965,6 +9995,59 @@ mod tests {
         assert!(
             super::DECKS.iter().any(|deck| deck.up == super::DECK_UP),
             "no deck hangs where the sky's only one did"
+        );
+    }
+
+    /// Spec 0140: and a weather does not arrive on every deck at once.
+    ///
+    /// **Or the sky is one weather drawn three times.** The turn takes a
+    /// whole day, per `TURNS_OVER`, so three decks reading it at the same
+    /// instant thicken and clear together however different their cloud
+    /// is. Jake: *clouds don't naturally all form at the same time*.
+    #[test]
+    fn the_decks_do_not_all_turn_at_once() {
+        let mut lags: Vec<f32> = super::DECKS.iter().map(|deck| deck.lags).collect();
+
+        // the one the sky already had turns on the hour it always did
+        let one = super::DECKS
+            .iter()
+            .find(|deck| deck.up == super::DECK_UP)
+            .expect("the sky's own deck");
+
+        assert_eq!(one.lags, 0.0);
+
+        // and the high one is ahead of the weather where the low one is
+        // behind it, which is the order a front arrives in
+        assert!(
+            super::DECKS[0].lags > 0.0 && super::DECKS[super::DECKS.len() - 1].lags < 0.0,
+            "the sheet lags {} and the wisp {}",
+            super::DECKS[0].lags,
+            super::DECKS[super::DECKS.len() - 1].lags
+        );
+
+        lags.sort_by(f32::total_cmp);
+        lags.dedup();
+        assert_eq!(lags.len(), super::DECKS.len(), "two decks share an hour");
+
+        // and what that comes to: somewhere in a turn the three are at
+        // different places in it
+        let apart = (0..40)
+            .map(|step| {
+                let since = step as f32 / 40.0 * super::day();
+                let through: Vec<f32> = super::DECKS
+                    .iter()
+                    .map(|deck| super::turning(since - deck.lags * super::day()))
+                    .collect();
+
+                through.iter().cloned().fold(0.0_f32, f32::max)
+                    - through.iter().cloned().fold(1.0_f32, f32::min)
+            })
+            .fold(0.0_f32, f32::max);
+
+        assert!(
+            apart > 0.25,
+            "the furthest apart the decks get in a turn is {}",
+            apart
         );
     }
 
