@@ -445,6 +445,49 @@ pub const RINGS: u32 = 240;
 ///
 /// `below` is how far under nought the grass lies, which is the field's
 /// own `DROP` and is the only reason this is not the radius exactly.
+/// The same ball, with the map it was born with. Spec 0150.
+///
+/// **Longitude against latitude, which is what `MeshData::sphere` already
+/// gives.** [`ground_mesh`] throws that away and counts grass tiles over it,
+/// because what the ground wears up close is a four metre picture laid
+/// thousands of times. From a height the grain is under a pixel and the one
+/// thing that matters is where the coast runs, which is a question the mesh
+/// cannot answer at any triangle count: see spec 0146's own note and the
+/// fringe it names.
+///
+/// So this is the ball a world map goes on, and nothing else about it
+/// differs.
+pub fn far_ball(below: f32) -> blitzkit::mesh::MeshData {
+    let mut mesh = blitzkit::mesh::MeshData::sphere(SEGMENTS, RINGS);
+    let out = radius() - below;
+
+    for vertex in &mut mesh.vertices {
+        let at = Vec3::from(vertex.position).normalize_or_zero() * out;
+
+        vertex.position = at.to_array();
+    }
+
+    mesh
+}
+
+/// Which way a texel of a map on [`far_ball`] looks, for `u` and `v` in
+/// nought to one. Spec 0150.
+///
+/// **Written here and not where the map is drawn**, because the mesh is what
+/// decides it: `MeshData::sphere` lays longitude down as `1 - u` so that a
+/// picture reads the right way round from outside, and a map built the other
+/// way is a world mirrored. One place says which way round it is.
+pub fn maps_at(u: f32, v: f32) -> Vec3 {
+    let round = std::f32::consts::TAU * (1.0 - u);
+    let down = std::f32::consts::PI * v;
+
+    vec3(
+        down.sin() * round.cos(),
+        down.cos(),
+        down.sin() * round.sin(),
+    )
+}
+
 pub fn ground_mesh(tile: f32, below: f32) -> blitzkit::mesh::MeshData {
     let mut mesh = blitzkit::mesh::MeshData::sphere(SEGMENTS, RINGS);
     let out = radius() - below;
@@ -708,6 +751,67 @@ impl Ratio for f32 {
 
 #[cfg(test)]
 mod tests {
+
+    /// Spec 0150: a map on the far ball reads the way the ball is wound.
+    ///
+    /// **Because a mirrored world looks like a world.** `MeshData::sphere`
+    /// lays longitude down as `1 - u`, so a map built from `u` straight is
+    /// every continent flipped east for west, and nothing about the picture
+    /// says so: it is a plausible planet with the wrong one on it.
+    ///
+    /// Read off the mesh's own vertices, so it holds whatever the engine
+    /// winds them as rather than whatever this module believes.
+    #[test]
+    fn a_map_on_the_far_ball_reads_the_way_the_ball_is_wound() {
+        let mesh = blitzkit::mesh::MeshData::sphere(16, 8);
+        let mut most = 0.0f32;
+
+        for vertex in &mesh.vertices {
+            let [u, v] = vertex.uv;
+            let want = Vec3::from(vertex.normal).normalize_or(Vec3::Y);
+            let got = super::maps_at(u, v);
+
+            most = most.max(want.distance(got));
+        }
+
+        assert!(
+            most < 1e-4,
+            "the map and the ball disagree by {} at their worst",
+            most
+        );
+    }
+
+    /// Spec 0150: and the far ball is the ball, at the world's own size.
+    #[test]
+    fn the_far_ball_is_the_ball() {
+        let mesh = super::far_ball(crate::field::DROP);
+        let want = super::radius() - crate::field::DROP;
+
+        for vertex in &mesh.vertices {
+            let out = Vec3::from(vertex.position).length();
+
+            assert!(
+                (out - want).abs() < 1e-2,
+                "a vertex of the far ball stands {} out where the world is {}",
+                out,
+                want
+            );
+        }
+
+        // and it keeps the map it was born with, which `ground_mesh` spends
+        let tiled = super::ground_mesh(crate::field::TILE, crate::field::DROP);
+
+        assert!(
+            mesh.vertices
+                .iter()
+                .all(|one| one.uv[0] <= 1.0 && one.uv[1] <= 1.0),
+            "the far ball's map runs past one, so it is tiled and not a map"
+        );
+        assert!(
+            tiled.vertices.iter().any(|one| one.uv[0] > 1.0),
+            "the near ball is not tiled, so these two are the same mesh"
+        );
+    }
 
     /// What the map leaves behind when a shape is placed and read back.
     ///

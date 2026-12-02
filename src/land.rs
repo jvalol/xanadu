@@ -402,6 +402,127 @@ fn rolled(seed: u32, low: f32, high: f32, cells: f32) -> blitzkit::texture::Text
     blitzkit::texture::TextureData::from_pixels(GRAIN, GRAIN, pixels)
 }
 
+/// How wide the world's own map is, and how tall. Spec 0150.
+///
+/// **Two across for one down**, which is what longitude against latitude
+/// wants. Two thousand and forty-eight, which on a world 1340 kilometres
+/// round is 654 metres a texel: the coastline it draws is not that wide,
+/// because a height field read between texels and cut per fragment gives a
+/// contour and not a staircase, which is the whole reason this exists.
+pub const MAP_WIDE: u32 = 2048;
+pub const MAP_TALL: u32 = 1024;
+
+/// How much of the field a coast is cut over, as a share of the height
+/// field.
+///
+/// **A hair, because the point is a sharp edge.** Not nought: a step with no
+/// width at all is a staircase again, at the pixel rather than at the
+/// triangle, and the one thing a fragment can do that a triangle cannot is
+/// land half way.
+pub const COAST_OVER: f32 = 0.004;
+
+/// Where the cut falls, so the sea's edge is [`SEA`].
+pub fn coast() -> blitzkit::renderer::scene::Cut {
+    blitzkit::renderer::scene::Cut {
+        at: SEA,
+        over: COAST_OVER,
+    }
+}
+
+/// How high over the ground the map takes over from the grain. Spec 0150.
+///
+/// **A height and not a share of the radius**, which is the opposite of
+/// everything spec 0148 did and took a frame to learn. The first build made
+/// it ten metres of the arcade's own world, on the argument that what makes
+/// the coast's triangles show is their size against how far off they are and
+/// both go by the radius. The argument is sound about the comb and useless
+/// here, because the other half of the question is whether the grain is
+/// still worth drawing, and that is a four metre picture at an absolute
+/// distance. Ten metres up over the garden the map drew flat green where
+/// there had been grass.
+///
+/// Twelve hundred metres, which on the arcade's own world is nearly four
+/// radii out and in orbit, where the grain has been under a pixel for a long
+/// while and the two draws look alike. On a world 213 kilometres round it is
+/// low enough to catch the comb, which Jake found at 6.5 kilometres.
+///
+/// **What it does not do is answer the question properly.** The comb is
+/// about a coast far off and seen edge-on, and this is a height; the two
+/// agree here because a large world is the only place you can be high up and
+/// still have the ground close in angle.
+pub const MAPS_FROM: f32 = 1200.0;
+
+/// The world as one picture: what colour the land is, and where it is.
+/// Spec 0150.
+///
+/// **The colour soft and the coast sharp.** Where one land runs into
+/// another, a desert into a steppe, there is no line in the world and should
+/// be none in the picture: the rgb is read between texels and that is
+/// right. Where land meets sea there is a line, and that comes out of the
+/// alpha through spec 0119's cut, which is a threshold the fragment does
+/// rather than a boundary the mesh carries.
+///
+/// **Every level drawn from the field**, for the reason spec 0138 gives
+/// about the sky: a mip of a cut-out is an average of a field, and an
+/// average of a height field sits near the waterline, so a coast three
+/// levels down dissolves into a band of half-land.
+pub fn face() -> blitzkit::texture::TextureData {
+    let (mut wide, mut tall) = (MAP_WIDE, MAP_TALL);
+    let mut levels = Vec::new();
+
+    loop {
+        levels.push(blitzkit::texture::MipLevel {
+            width: wide,
+            height: tall,
+            pixels: faced((wide, tall)),
+        });
+
+        if wide.max(tall) == 1 {
+            break;
+        }
+
+        wide = (wide / 2).max(1);
+        tall = (tall / 2).max(1);
+    }
+
+    blitzkit::texture::TextureData { levels }
+}
+
+/// One level of it.
+fn faced(size: (u32, u32)) -> Vec<u8> {
+    let (wide, tall) = size;
+    let mut pixels = Vec::with_capacity((wide * tall * 4) as usize);
+
+    for row in 0..tall {
+        let v = (row as f32 + 0.5) / tall as f32;
+
+        for column in 0..wide {
+            let u = (column as f32 + 0.5) / wide as f32;
+            // **Asked of the mesh's own mapping**, per `world::maps_at`, or
+            // the world comes out mirrored
+            let way = world::maps_at(u, v);
+            let kind = at(way);
+            // the sea is the ball underneath, so a texel of it carries
+            // whatever the shore beside it would, and the cut takes it out
+            let tone = tone(if kind == Kind::Ocean {
+                Kind::Shore
+            } else {
+                kind
+            });
+            let up = height(way);
+
+            pixels.extend([
+                (tone.x.clamp(0.0, 1.0) * 255.0) as u8,
+                (tone.y.clamp(0.0, 1.0) * 255.0) as u8,
+                (tone.z.clamp(0.0, 1.0) * 255.0) as u8,
+                (up.clamp(0.0, 1.0) * 255.0) as u8,
+            ]);
+        }
+    }
+
+    pixels
+}
+
 /// The ball of the world, cut into one mesh a kind. Spec 0141.
 ///
 /// **Cut and not tinted.** A kind needs its own picture as well as its own

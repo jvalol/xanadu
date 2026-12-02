@@ -1459,6 +1459,10 @@ struct Arcade {
     /// each kind wears. Spec 0141. Empty while the world is flat.
     swards: Vec<(land::Kind, MeshId)>,
     grains: Vec<(land::Grain, TextureId)>,
+    /// The same ball wearing the world's own map, for when the grain is
+    /// under a pixel and the coast is what matters. Spec 0150.
+    far_ball: Option<MeshId>,
+    world_face: Option<TextureId>,
     /// Spec 0133's sand, and a plane apiece for the two shores.
     ///
     /// **Two meshes because a tiled plane carries its counts in its
@@ -2281,6 +2285,8 @@ impl Arcade {
             turf: None,
             swards: Vec::new(),
             grains: Vec::new(),
+            far_ball: None,
+            world_face: None,
             elysium_sand: None,
             elysium_shores: [None; 2],
             elysium_sea: elysium::sea(reaches),
@@ -4784,7 +4790,41 @@ impl Arcade {
             // own picture and colour.
             let stands = Transform::at(world::middle());
 
+            // **The map when the grain is under a pixel**, per spec 0150.
+            let mapped = matches!((self.far_ball, self.world_face), (Some(_), Some(_)))
+                && world::over_the_ground(self.at) > land::MAPS_FROM;
+
+            if let (Some(ball), Some(face), true) = (self.far_ball, self.world_face, mapped) {
+                // the sea is the ball itself and the land is cut over it, a
+                // hair further out so depth decides which is in front and
+                // not whichever run the engine batched first
+                scene.push_textured(
+                    ball,
+                    self.grains
+                        .iter()
+                        .find(|(grain, _)| *grain == land::Grain::Sea)
+                        .map(|(_, picture)| *picture)
+                        .unwrap_or(TextureId::WHITE),
+                    &stands,
+                    land::tone(land::Kind::Ocean),
+                    aim::NO_SHINE,
+                );
+                scene.push_cut(
+                    ball,
+                    face,
+                    &Transform::at(world::middle())
+                        .with_scale(Vec3::splat(1.0 + world::scaled(0.02) / world::radius())),
+                    glam::Vec4::ONE,
+                    aim::NO_SHINE,
+                    land::coast(),
+                );
+            }
+
             for (kind, mesh) in &self.swards {
+                if mapped {
+                    break;
+                }
+
                 let Some((_, picture)) = self
                     .grains
                     .iter()
@@ -11805,6 +11845,13 @@ impl Game for Arcade {
                 .iter()
                 .map(|(kind, mesh)| (*kind, renderer.add_mesh(mesh)))
                 .collect();
+            // **And the same ball with the world's own map on it**, per
+            // spec 0150: from a height the grain is under a pixel and the
+            // coast is a staircase of triangles, which no triangle count
+            // fixes. The map's alpha is the height field and spec 0119's
+            // cut thresholds it per fragment, so the coast is a contour.
+            self.far_ball = Some(renderer.add_mesh(&world::far_ball(field::DROP)));
+            self.world_face = Some(renderer.add_texture(&land::face()));
             self.grains = land::GRAINS
                 .iter()
                 .map(|&grain| {
