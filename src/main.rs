@@ -11512,7 +11512,13 @@ impl Game for Arcade {
                 .iter()
                 .map(|deck| {
                     (
-                        renderer.add_sky_mesh(&garden::shell_mesh(deck.up)),
+                        // **A shell and not a backdrop**, per the
+                        // engine's spec 0099: a deck you can fly over has
+                        // to occlude what is under it where it is solid,
+                        // or every see-through thing down there draws on
+                        // top of it and the cloud reads as snow lying on
+                        // the field.
+                        renderer.add_shell_mesh(&garden::shell_mesh(deck.up)),
                         renderer.add_texture(&garden::shell_clouds(0x5704, deck)),
                     )
                 })
