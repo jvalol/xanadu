@@ -28,8 +28,8 @@ deep, and it says it the moment you look up and move.
 ## Behavior
 
 **The sky is a list of decks**, each with a name, a height over the
-ground, and the kind of cloud it carries. Three: a low sheet at fourteen
-metres, a lumpy one at thirty-two, and a high wisp at sixty-six.
+ground, and the kind of cloud it carries. Three: a sheet at thirty
+metres, a lumpy one at fifty-five, and a wisp at a hundred.
 
 **The heights differ by a factor and not by a margin.** What says a
 deck's height, standing under it, is how big its own features are and how
@@ -45,9 +45,9 @@ degrees off.
 **And each deck's noise is scaled by its own height**, so that one size
 of cloud is drawn at every height. The noise is asked of a direction, so
 a feature of a given angle on the shell grows as the shell comes nearer:
-moving the lumpy deck from sixty to thirty-two without this made its
-clouds nearly twice as wide, and at the weather's own fair cover of 0.60
-what that draws is not clouds but one soft grey lid.
+moving the lumpy deck down without this made its clouds nearly twice as
+wide, and at the weather's own fair cover of 0.60 what that draws is not
+clouds but one soft grey lid.
 
 **A kind is a weather of its own, read a particular way.**
 `garden::rolling_between` gives a cloud field over the whole ball,
@@ -89,7 +89,7 @@ wisps alone and an overcast one closes the sheet first.
 - Each turns at its own rate, faster the higher it stands, and the one
   that was the sky turns at the rate it
   did. — `garden::tests::the_decks_cross_rather_than_keeping_station`
-- And the heights differ by a factor, so no two decks read as one.
+- And the heights differ by half again, so no two decks read as one.
   — `garden::tests::the_decks_are_layers_of_the_air`
 
 **What each deck takes off the weather's cover**, which is the one number
@@ -109,6 +109,12 @@ the sky has:
   not, and where the numbers above are a first build rather than an
   answer: how much of each kind a day carries, and how grey a sheet is,
   are Jake's.
+- **Flying at sixty**, which is where a deck too low stops reading as
+  sky.
+
+**A fair day draws a broad soft field over much of the sky**, which is
+not this spec's doing: the weather's own cover at fair is 0.60 and that
+is what 0.60 of one deck looks like. It is worth a look of its own.
 
 ## Out of scope
 
