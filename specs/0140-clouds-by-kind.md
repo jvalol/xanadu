@@ -68,6 +68,32 @@ is what kind of cloud is in that weather:
   pale, with a floor under its cover so there is some of it over a blue
   sky and never a lid of it.
 
+**And the weather is somewhere rather than everywhere.**
+`Overhead::cover` is one number for the whole sky, which spec 0137 left
+that way on purpose: from the ground you only ever see your own weather.
+From a ring you see all of it at once, and one number closed the whole
+globe at the same moment. Jake: *the globe is almost entirely covered
+with that layer, that would really only happen on venus or a gas giant*.
+
+So a coarse field over the ball shifts the cover up on one side of the
+world and down on the other, and it rides the shell, so a system moves
+over the planet as the weather turns. One field for every deck, off the
+sky's own seed rather than a deck's, because a front is a thing the whole
+column does: the layers agree about where the weather is and differ about
+what kind of cloud they put there.
+
+**It shifts and does not scale.** Scaled, a deck's whole field came down
+with it and a fair day lost its clouds everywhere rather than keeping
+them in one place. Shifted, the clear side falls away and the busy side
+comes up, which is what a system is. Measured over the whole shell with
+all three decks together, at a storm's own cover the world is 51 per cent
+open where it was 46, and at an overcast 33 per cent where it was 14.
+
+**And no single deck closes a world.** Each has its own ceiling, the most
+of the sky it ever takes, so an overcast is three layers over each other
+and not one lid: a sheet from pole to pole is not weather, it is an
+atmosphere made of cloud.
+
 **And a weather does not arrive on every deck at once.** Jake: *clouds
 don't naturally all form at the same time*. The sky turns over a whole
 day, per `TURNS_OVER`, and three decks reading that one curve at the same
@@ -118,6 +144,8 @@ being the sky's main cloud.
   it. — `garden::tests::the_decks_divide_the_sky_s_cover`
 - And a weather does not arrive on all of them at
   once. — `garden::tests::the_decks_do_not_all_turn_at_once`
+- And even at the worst weather the world keeps a hole in
+  it. — `garden::tests::an_overcast_world_is_not_a_closed_one`
 
 **What each deck takes off the weather's cover**, which is the one number
 the sky has, and what the three come to together:
@@ -144,6 +172,14 @@ off an overcast lid, and that is passed to every deck as it is.
   sky.
 - **A whole turn from the garden** at a sixty second day, which is where
   the order a front arrives in is or is not.
+
+**A hemisphere mostly under cloud on a heavy day.** The systems field
+makes the weather vary across the world and move with the shell, which is
+why two storm days no longer look alike from a ring. It does not make a
+storm's own hemisphere read as scattered: from a thousand metres the disc
+is still mostly pale. What was tried and did not help was a sharper cut,
+which turns the veil into solid rather than into clear sky and from the
+ground draws flat grey cut-outs with hard edges.
 
 **A fair day draws a broad soft field over much of the sky**, which is
 not this spec's doing: the weather's own cover at fair is 0.60 and that

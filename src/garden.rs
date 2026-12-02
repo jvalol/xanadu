@@ -1585,6 +1585,15 @@ pub struct Deck {
     pub share: f32,
     /// How fast it goes round, against [`TURNS`].
     pub turns: f32,
+    /// The most of the sky this one ever takes.
+    ///
+    /// **Because no single layer closes a world.** Jake, from a ring:
+    /// *the globe is almost entirely covered with that layer, that would
+    /// really only happen on venus or a gas giant*. An overcast sky is
+    /// layers of cloud over each other, and each of them still has holes
+    /// in it: a sheet that closes from pole to pole is not weather, it is
+    /// an atmosphere made of cloud.
+    pub most: f32,
     /// How far behind the sky's own turn it is, as a share of a day.
     ///
     /// **Because a weather does not arrive on every deck at once.** Jake:
@@ -1625,6 +1634,7 @@ pub const DECKS: [Deck; 3] = [
         pale: 0.86,
         share: 0.20,
         turns: 0.6,
+        most: 0.80,
         // last to arrive and last to go, which is what a sheet does
         lags: 0.22,
     },
@@ -1640,6 +1650,7 @@ pub const DECKS: [Deck; 3] = [
         pale: 1.0,
         share: 0.55,
         turns: 1.0,
+        most: 0.82,
         // nought, so the sky Jake has stood under turns on the hour it
         // always did
         lags: 0.0,
@@ -1662,6 +1673,7 @@ pub const DECKS: [Deck; 3] = [
         pale: 0.92,
         share: 0.25,
         turns: 1.9,
+        most: 0.72,
         // ahead of the weather, which is how a front shows itself first
         lags: -0.17,
     },
@@ -1689,6 +1701,85 @@ pub fn deck_cells(deck: &Deck) -> f32 {
     overhead(deck.up) / overhead(CLOUDS_READ_AT)
 }
 
+/// How much the weather varies from one side of the world to the other.
+/// Spec 0140.
+///
+/// **Because a planet is not Venus.** `Overhead::cover` is one number for
+/// the whole sky, which spec 0137 left that way on purpose: from the
+/// ground you only ever see your own weather. From a ring you see all of
+/// it at once, and one number closed the whole globe at the same moment.
+/// Jake: *the globe is almost entirely covered with that layer, that
+/// would really only happen on venus or a gas giant*.
+///
+/// So the cover is a share of what it is here and not everywhere. Nought
+/// would be the old sky, one would be a world that is either clear or
+/// solid with nothing between.
+pub const SYSTEMS: f32 = 1.6;
+
+/// How coarse that variation is: the first two octaves of [`ROLLS`],
+/// which is a handful of weather systems over a whole world and not a
+/// patchwork.
+pub const SYSTEM_ROLLS: (usize, usize) = (1, 3);
+
+/// Where the weather is, as a share of what the sky says it is. Spec
+/// 0140.
+///
+/// **One field for every deck**, off the sky's own seed rather than a
+/// deck's, because a front is a thing the whole column does: the layers
+/// have to agree about where the weather is and differ about what kind of
+/// cloud they put there.
+pub fn where_the_weather_is(seed: u32, way: Vec3, span: (f32, f32)) -> f32 {
+    let here = rolling_between(seed ^ 0x5157_0066, way, SYSTEM_ROLLS, 1.0);
+    let through = ((here - span.0) / (span.1 - span.0).max(f32::MIN_POSITIVE)).clamp(0.0, 1.0);
+
+    SYSTEMS * (through - 0.5)
+}
+
+/// The range that field spans over the whole world.
+///
+/// **Stretched, for the reason every kind of cloud is.** Two octaves of
+/// value noise cluster hard about a half: unstretched, this field ran
+/// 0.4 to 0.6 and multiplied the weather by nine tenths to eleven tenths,
+/// which is not a weather system, it is a rounding error.
+pub fn weather_spans(seed: u32) -> (f32, f32) {
+    const ASKED: usize = 4096;
+    const TURN: f32 = 2.399_963_2;
+
+    let mut got: Vec<f32> = (0..ASKED)
+        .map(|n| {
+            let up = 1.0 - (2.0 * n as f32 + 1.0) / ASKED as f32;
+            let out = (1.0 - up * up).max(0.0).sqrt();
+            let round = n as f32 * TURN;
+
+            rolling_between(
+                seed ^ 0x5157_0066,
+                vec3(round.cos() * out, up, round.sin() * out),
+                SYSTEM_ROLLS,
+                1.0,
+            )
+        })
+        .collect();
+
+    got.sort_by(f32::total_cmp);
+
+    (got[ASKED / 50], got[ASKED - ASKED / 50 - 1])
+}
+
+/// The lowest the cut may fall, which is what keeps a hole in the world.
+///
+/// **Because under the clearest texel there is no weather left.**
+/// `cuts_at` lays its threshold at `(RAMP_FROM / RAMP_OVER + 1 - cover) /
+/// FIELD_TOPS`, so a cover past about 1.16 puts it under nought and every
+/// texel on the shell is solid however clear its own sky was. The
+/// weathers run to 1.5, and what that drew was a planet closed from pole
+/// to pole.
+pub const KEEPS_A_HOLE: f32 = 0.14;
+
+/// The most cover a deck takes, which is the cover that cut is.
+pub fn closes_at() -> f32 {
+    1.0 + RAMP_FROM / RAMP_OVER - KEEPS_A_HOLE * FIELD_TOPS
+}
+
 /// What the sky is doing at a deck's own hour. Spec 0140.
 ///
 /// **Not at yours.** A deck reads the weather [`Deck::lags`] of a day
@@ -1713,7 +1804,9 @@ pub fn deck_cover(deck: &Deck, cover: f32) -> f32 {
     let clear = (1.0 - cover).max(0.0);
     let over = (cover - 1.0).max(0.0);
 
-    1.0 - clear.powf(deck.share) + over
+    (1.0 - clear.powf(deck.share) + over)
+        .min(deck.most)
+        .min(closes_at())
 }
 
 /// What a deck's own cloud field is at a direction, before it is
@@ -2534,6 +2627,7 @@ pub fn shell_clouds(seed: u32, deck: &Deck) -> blitzkit::texture::TextureData {
     // two million times over, and the game never finished starting.
     let mine = deck_spans(seed, deck);
     let onto = deck_spans(seed, &DECKS[1]);
+    let weather = weather_spans(seed);
 
     for row in 0..SHELL_TALL {
         let down = (row as f32 + 0.5) / SHELL_TALL as f32 * std::f32::consts::PI;
@@ -2545,7 +2639,10 @@ pub fn shell_clouds(seed: u32, deck: &Deck) -> blitzkit::texture::TextureData {
                 down.cos(),
                 down.sin() * round.sin(),
             );
-            let cloud = stretched(deck_field(seed, way, deck), mine, onto);
+            // **And where the weather is**, per `where_the_weather_is`:
+            // the sky's cover is what it is here and not everywhere.
+            let cloud = stretched(deck_field(seed, way, deck), mine, onto)
+                + where_the_weather_is(seed, way, weather);
             // how far up the sky this is, which here is the latitude itself
             // rather than something read back out of a radius
             let overhead = (1.0 - down / std::f32::consts::FRAC_PI_2).max(0.0);
@@ -9998,6 +10095,62 @@ mod tests {
         );
     }
 
+    /// Spec 0140: and even an overcast sky leaves a hole somewhere on the
+    /// world.
+    ///
+    /// **Because a planet whose every cloud closes at once is Venus.**
+    /// `Overhead::cover` is one number for the whole sky, which from the
+    /// ground is the only weather there is; from a ring it closed the
+    /// whole globe at the same moment.
+    #[test]
+    fn an_overcast_world_is_not_a_closed_one() {
+        let decks: Vec<_> = super::DECKS
+            .iter()
+            .map(|deck| (deck, super::shell_clouds(0x5704, deck)))
+            .collect();
+        let all = (super::SHELL_WIDE * super::SHELL_TALL) as usize;
+        // the sky at its own worst, which `SKIES` puts at 1.5
+        let cuts: Vec<_> = decks
+            .iter()
+            .map(|(deck, _)| super::cuts_at(super::deck_cover(deck, 1.5)))
+            .collect();
+        let (mut open, mut shut) = (0.0_f32, 0.0_f32);
+
+        for n in 0..all {
+            // what is left clear through all three, which is the product
+            // of what each leaves
+            let mut left = 1.0_f32;
+
+            for ((_, picture), cut) in decks.iter().zip(&cuts) {
+                let field = picture.levels[0].pixels[n * 4 + 3] as f32 / 255.0;
+
+                left *= 1.0 - ((field - cut.at) / cut.over.max(1e-6)).clamp(0.0, 1.0);
+            }
+
+            if left > 0.85 {
+                open += 1.0;
+            }
+            if left < 0.05 {
+                shut += 1.0;
+            }
+        }
+
+        let (open, shut) = (open / all as f32, shut / all as f32);
+
+        assert!(
+            open > 0.15,
+            "an overcast world is {} open, which is a gas giant",
+            open
+        );
+        // and it is still an overcast: a good share of the world under
+        // cloud it cannot see through
+        assert!(
+            shut > 0.25,
+            "an overcast world is {} shut, which is a fair day",
+            shut
+        );
+    }
+
     /// Spec 0140: and a weather does not arrive on every deck at once.
     ///
     /// **Or the sky is one weather drawn three times.** The turn takes a
@@ -10070,7 +10223,11 @@ mod tests {
             all
         );
 
-        for step in 0..=20 {
+        // **Up to where the ceilings bite and no further.** No deck
+        // takes more than its own `most`, so the three stop adding up
+        // somewhere above 0.99: that is the point of the ceilings and
+        // not a hole in the division. See `Deck::most`.
+        for step in 0..=19 {
             let cover = step as f32 / 20.0;
             // what each deck leaves clear, multiplied, which is what is
             // clear through all three
@@ -10087,14 +10244,17 @@ mod tests {
             );
         }
 
-        // and past one the weather is pushing the cut past solid to take
-        // the soft edges off a lid, which every deck takes as it is
+        // and at the worst weather every deck is at its own ceiling,
+        // which is what leaves a hole in the world
         for deck in super::DECKS.iter() {
             assert!(
-                super::deck_cover(deck, 1.5) >= 1.5 - 1e-5,
-                "{} softens an overcast lid",
-                deck.name
+                (super::deck_cover(deck, 1.5) - deck.most).abs() < 1e-5,
+                "{} takes {} of the sky at an overcast, where its most is {}",
+                deck.name,
+                super::deck_cover(deck, 1.5),
+                deck.most
             );
+            assert!(deck.most < 1.0, "{} may close the whole world", deck.name);
         }
     }
 
