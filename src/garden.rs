@@ -1838,8 +1838,30 @@ pub fn air_tints() -> blitzkit::texture::TextureData {
 pub const AIR_ROUND: u32 = 64;
 pub const AIR_RINGS: u32 = 32;
 
-/// The air itself, as one sphere at its own top. Spec 0137 on the engine's
-/// spec 0122.
+/// Where the air's column stops, as a share of [`air_up`]. Spec 0137 on
+/// the engine's spec 0122.
+///
+/// **The cloud deck, because the deck is inside the air and the air is
+/// one surface in front of everything.** Run to the ground, the whole
+/// column lands on the cloud where only the part above it is actually in
+/// front of it: at `DECK_UP` of `air_up` that is 28 per cent of cover
+/// laid on a deck that should have 7, and what it draws is a planet with
+/// its weather washed out of it. Jake, from a ring: *from orbit, clouds
+/// aren't visible*.
+///
+/// **What is given up is the air under the deck**, which is what you
+/// would see through a hole in the cloud from above. It was drawn as a
+/// second shell under the deck and it cannot be: the engine orders a
+/// translucent surface against its own two sides and not against another
+/// mesh, so a shell at the deck's own radius is drawn over it as often as
+/// under it. Six per cent of cover on ground seen through a gap is the
+/// price of weather you can see at all.
+pub fn air_stops_at() -> f32 {
+    DECK_UP / air_up()
+}
+
+/// The air itself, as a sphere at `out`. Spec 0137 on the engine's spec
+/// 0122.
 ///
 /// **One surface, where this was thirty-six.** A shell contributes nothing
 /// outside the radius where a ray grazes it and its whole depth just
@@ -1858,8 +1880,7 @@ pub const AIR_RINGS: u32 = 32;
 /// [`air_up`], which is this sphere's own radius, so the air is only ever
 /// drawn from outside and the near face is the one there is.
 /// `tests::the_air_is_one_sphere_at_its_own_top` holds both halves.
-pub fn air_mesh() -> blitzkit::mesh::MeshData {
-    let out = crate::world::radius() + air_up();
+pub fn air_mesh(out: f32) -> blitzkit::mesh::MeshData {
     let mut shell = blitzkit::mesh::MeshData::surface(AIR_ROUND, AIR_RINGS, |u, v| {
         let round = u * std::f32::consts::TAU;
         let down = v * std::f32::consts::PI;
@@ -9769,8 +9790,8 @@ mod tests {
     /// whole column, so two sides lay it down twice.
     #[test]
     fn the_air_is_one_sphere_at_its_own_top() {
-        let mesh = super::air_mesh();
         let top = crate::world::radius() + super::air_up();
+        let mesh = super::air_mesh(top);
 
         for one in mesh.vertices.iter() {
             let out = Vec3::from(one.position).length();
@@ -9802,6 +9823,22 @@ mod tests {
             super::aloft(crate::world::placed(vec3(0.0, super::air_up(), 0.0))),
             0.0,
             "the air is drawn from the height of its own surface"
+        );
+
+        // **And its column stops at the cloud deck**, so that the share
+        // of it laid on the cloud is the share that is in front of the
+        // cloud. See `air_stops_at`.
+        assert!(
+            (super::air_stops_at() - super::DECK_UP / super::air_up()).abs() < 1e-6,
+            "the air stops at {} where the deck is at {} of {}",
+            super::air_stops_at(),
+            super::DECK_UP,
+            super::air_up()
+        );
+        assert!(
+            super::air_stops_at() > 0.0 && super::air_stops_at() < 1.0,
+            "the air stops at {}, which is not inside it",
+            super::air_stops_at()
         );
     }
 

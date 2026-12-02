@@ -9012,18 +9012,24 @@ impl Arcade {
                     eye,
                 );
 
-                scene.air(
-                    air,
-                    tints,
-                    &Transform::at(world::middle()),
-                    // **Over the gain the picture carries**, per
-                    // `garden::gain`: the air is thinner than one of
-                    // the picture's own 255 steps, so it is written
-                    // large there and put back here.
-                    lit.extend(aloft / garden::gain()),
-                    (world::middle(), world::radius()),
-                    garden::air_up(),
-                );
+                // **Over the gain the picture carries**, per
+                // `garden::gain`: the air is thinner than one of the
+                // picture's own 255 steps, so it is written large there
+                // and put back here.
+                let shade = lit.extend(aloft / garden::gain());
+                let ball = blitzkit::renderer::scene::Air {
+                    middle: world::middle(),
+                    ground: world::radius(),
+                    top: garden::air_up(),
+                    // **And it stops at the cloud deck**, per
+                    // `garden::air_stops_at`: the deck is inside the air
+                    // and the air is one surface in front of everything,
+                    // so a column run to the ground is laid whole on a
+                    // cloud that only a fifth of it is in front of.
+                    floor: garden::air_stops_at(),
+                };
+
+                scene.air(air, tints, &Transform::at(world::middle()), shade, ball);
             }
         }
 
@@ -11936,7 +11942,9 @@ impl Game for Arcade {
         // and the sky's own, for when there is no air left to be blue.
         // Spec 0137. The same maker as the room's walls, which is the one
         // account of what a star looks like in this building.
-        self.air = world::round().then(|| renderer.add_sky_mesh(&garden::air_mesh()));
+        self.air = world::round()
+            .then(|| renderer.add_sky_mesh(&garden::air_mesh(world::radius() + garden::air_up())));
+
         // **An ordinary mesh and not a sky one.** A sky mesh goes in the
         // sky's own pass whether it is see-through or not, so being opaque
         // bought nothing against the air in there. Out here it is opaque
