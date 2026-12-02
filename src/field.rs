@@ -349,20 +349,40 @@ pub fn reaches(at: Vec3) -> f32 {
 /// wood is sown at its full density, which is a question about where
 /// trees are; this says where one stops being worth its limbs, which is a
 /// question about how big it looks. They happen to be within sight of
-/// each other and would not stay there: a tree is 4.4 metres, so at this
-/// distance it is a thirtieth of the view and what it reads as is a stem
-/// and a mass of leaves.
-pub const DETAILED: f32 = 120.0;
+/// each other and would not stay there.
+///
+/// **Three hundred and twenty, because it is free.** It was a hundred and
+/// twenty, picked off how big a 4.4 metre tree is at that range, and from
+/// a hundred and twenty metres up that drew nothing whole at all: the
+/// nearest tree in the frame was already at the cut. Jake, looking at it
+/// beside the same frame drawn whole: *the top image looks better*.
+///
+/// What it costs is nothing. Measured over a lap of the ring, this at 120,
+/// 320 and 450 with [`LUMPED`] held at 500 gives a worst mesh pass of
+/// 8.86, 8.42 and 8.79 milliseconds, which is one number three times. The
+/// reason is that the ring stands 442 metres up, so every tree in that
+/// frame is past this however near it is set, and what is actually being
+/// paid for is [`LUMPED`]. Four hundred and fifty is as free and leaves
+/// the middle level a fifty metre band, which is a level that does
+/// nothing.
+pub const DETAILED: f32 = 320.0;
 
 /// And how near it has to be to have parts at all. Spec 0139.
 ///
-/// **Three hundred, where a mass is a pixel.** A tree is 4.4 metres and
-/// its masses a metre or so, so at this distance the blobs that stand for
-/// them are a pixel each and what they come to is one lump. What a far
-/// wood costs is its fragments, and a tree's blobs overlap each other
-/// heavily: one lump over the same silhouette is about a third of the
-/// fill and takes no tree out of the wood.
-pub const LUMPED: f32 = 300.0;
+/// **Where a mass is a pixel.** A tree is 4.4 metres and its masses a
+/// metre or so, so past this the blobs that stand for them are a pixel
+/// each and what they come to is one lump. What a far wood costs is its
+/// fragments, and a tree's blobs overlap each other heavily: one lump
+/// over the same silhouette is about a third of the fill and takes no
+/// tree out of the wood.
+///
+/// **This is the dear one of the two.** Measured over a lap of the ring
+/// with [`DETAILED`] held at 320, the share of frames over a 120 Hz
+/// frame's 8.33 milliseconds is 0.0% at 500 and 10.6% at 800. Every tree
+/// from a ring is past `DETAILED` whatever that is set to, so how many of
+/// them keep seven blobs rather than one is the whole of what is being
+/// paid.
+pub const LUMPED: f32 = 500.0;
 
 /// Whether a tree standing at `at` is drawn with parts, seen from `eye`.
 pub fn lumped(at: Vec3, eye: Vec3) -> bool {

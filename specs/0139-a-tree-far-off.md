@@ -62,8 +62,8 @@ two needles, which is what the second attempt did and why the wood came
 back unchanged. What makes a thin mask cover more is spreading it.
 
 **A tree past `field::LUMPED` has no parts at all.** One blob a mass is
-the shape of a tree at a hundred and twenty metres; at three hundred the
-masses are a pixel each and what they come to is one lump over the whole
+the shape of a tree in the middle distance; past this the masses are a
+pixel each and what they come to is one lump over the whole
 crown, with no trunk under it, which is one push. What a far wood costs is
 its fragments and a tree's blobs overlap each other heavily, so this is
 about a third of the fill and takes no tree out of the wood.
@@ -125,12 +125,36 @@ rather than what is done to each.
 The triangles are a third of what they were and one frame in three
 hundred misses the budget where one in ten did.
 
+**And the two distances are not alike**, which decided what they are.
+Measured the same way, over a lap:
+
+| `DETAILED`/`LUMPED` | middle | 90th | worst | over 8.33 |
+| --- | --- | --- | --- | --- |
+| 120/300 | 4.80 | 5.35 | 8.86 | 0.2% |
+| 200/500 | 4.75 | 5.44 | 9.89 | 0.2% |
+| 320/500 | 4.76 | 5.50 | 8.42 | 0.0% |
+| 450/500 | 4.75 | 5.37 | 8.79 | 0.1% |
+| 500/600 | 4.99 | 6.87 | 12.92 | 2.2% |
+| 320/800 | 4.93 | 8.42 | 15.71 | 10.6% |
+| 500/1400 | 5.03 | 9.08 | 18.68 | 13.6% |
+
+`LUMPED` is the dear one and `DETAILED` is free. The ring stands 442
+metres up, so every tree in that frame is past `DETAILED` however near it
+is set, and what is actually being paid for is how many of them keep
+seven blobs rather than one. So `DETAILED` went to 320 and `LUMPED` to
+500, which is 0.0% over the budget: better than the 120 and 300 they
+started at, and from the air hard to tell from a wood drawn whole.
+
 ### Verified by hand
 
 - **A lap of the ring with the readout on**, which is where the swing was
   measured.
 - **The wood from a hundred and twenty metres**, against the same frame
-  drawn whole, which is what caught the starfish and the bare poles.
+  drawn whole, which is what caught the starfish and the bare poles, and
+  against a ladder of distances, which is what set them. Jake, on the
+  first pair: *the top image looks better*. From that height the nearest
+  tree in the frame was already at the cut, so nothing in it was drawn
+  whole at all.
 
 ## Out of scope
 
