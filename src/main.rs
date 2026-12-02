@@ -732,6 +732,128 @@ fn read_pose(said: &str) -> Option<Pose> {
     })
 }
 
+/// The most the world may stretch your pace. Spec 0147.
+///
+/// **Because a lap is a lap whatever the world measures.** `--radius 213451`
+/// is a world 1340 kilometres round, and crossing it at the arcade's own
+/// flight is nine and a half hours. Jake: *the running speed should scale
+/// with the radius.*
+///
+/// **A hundred and fifty, and the stretch has to earn it.** The first build
+/// capped at twelve against the world's radius alone, which left six
+/// kilometres up over a world 213 kilometres round still crawling: from
+/// there you can see fifty-two kilometres and twelve times a walk crosses it
+/// in two minutes. Jake, from that height: *at that elevation i'm not moving
+/// fast enough.*
+///
+/// What makes a cap this high safe is that it is reached only where there is
+/// nothing to hit. A stretch of a hundred and fifty moves 42 metres between
+/// frames at 120 Hz, and nothing in this building is 42 metres from anything
+/// else; what gets you there is being six kilometres up, which is where the
+/// building is not. Nearer the ground, and near anything worth stopping at,
+/// the stretch falls back to one.
+pub const STRETCHES_MOST: f32 = 150.0;
+
+/// How near a thing worth looking at your pace is your own. Spec 0147.
+///
+/// **A hundred and forty metres**, which is most of the way to the field's
+/// own reach: by the time the village is a thing rather than a smudge you
+/// are walking at the pace the village was built for.
+pub const NOTICES: f32 = 140.0;
+
+/// And how much further out the stretch arrives, so it is a ramp and not a
+/// wall. Two hundred more.
+pub const NOTICES_OVER: f32 = 200.0;
+
+/// How far you can see from `up` over a world of this radius.
+///
+/// **The same geometry `world::horizon_from` is**, written against a radius
+/// it is given rather than the one this run has: the stretch is a ratio of
+/// two worlds and one of them is never the world you are in.
+fn sees_out_to(radius: f32, up: f32) -> f32 {
+    let radius = radius.max(1.0);
+
+    (radius / (radius + up.max(0.0))).clamp(-1.0, 1.0).acos() * radius
+}
+
+/// The most this world stretches it, which is how much further you can see
+/// than you could standing in the arcade. Spec 0147.
+///
+/// **The horizon and not the radius.** A radius alone says how big the world
+/// is and nothing about how much of it is in front of you, so it stretched a
+/// walk on the ground and a flight six kilometres up by the same twelve. How
+/// far away the thing you are going to is, is how far you can see, and that
+/// answers both at once: on the ground of a world 213 kilometres round you
+/// see 851 metres against the arcade's 33, and from six kilometres up you
+/// see fifty-two kilometres.
+///
+/// **One at the arcade's own eye height on the arcade's own world**, so
+/// every step anybody has walked in this building is the step it was.
+///
+/// **Its own function, so the arithmetic above can be asked questions.**
+/// `world::radius` is read once and kept, so a test process has one world
+/// for its whole life and could otherwise only ever check this at one size.
+fn stretches_to(up: f32) -> f32 {
+    if !world::round() {
+        return 1.0;
+    }
+
+    let home = world::AROUND / std::f32::consts::TAU;
+    let standing = sees_out_to(home, EYE);
+
+    (sees_out_to(world::radius(), up) / standing.max(1e-3)).clamp(1.0, STRETCHES_MOST)
+}
+
+/// Everything out here worth slowing down for. Spec 0147.
+///
+/// **Named once, and from each module's own account of where it is.** Jake:
+/// *indoors, near noticeable things like the pond and the village and
+/// heimdall/valhalla.* A second list of where the village is would be a list
+/// that comes apart from the village.
+///
+/// Flat coordinates, because every one of these modules writes itself flat
+/// and spec 0136 turns it afterwards. The pace is asked flat for the same
+/// reason.
+fn noticeable(reaches: f32) -> [Vec3; 7] {
+    [
+        // the garden and the arcade's own door
+        garden::at(reaches),
+        pond::at(reaches),
+        village::at(reaches),
+        valhalla::at(reaches),
+        // heimdall's bridge, at both ends: it is long enough that one is not
+        // the other
+        bridge::foot(reaches),
+        bridge::top(reaches),
+        // and spec 0133's shore beyond the door
+        elysium::at(reaches),
+    ]
+}
+
+/// How much the world's own size stretches your pace at a place. Spec 0147.
+///
+/// One indoors and one near anything worth stopping at, and up to
+/// [`STRETCHES_MOST`] out in the open on a world big enough to need it.
+///
+/// **Horizontal distance, because the bridge goes up.** Valhalla stands at
+/// the top of it and the shore is at the bottom, so a straight distance
+/// would have you crossing the sky at a run while standing over the steading.
+fn stretched(most: f32, reaches: f32, here: Vec3, indoors: bool) -> f32 {
+    if indoors || most <= 1.0 {
+        return 1.0;
+    }
+
+    let near = noticeable(reaches)
+        .iter()
+        .map(|one| (one.x - here.x).hypot(one.z - here.z))
+        .fold(f32::MAX, f32::min);
+
+    let out = ((near - NOTICES) / NOTICES_OVER).clamp(0.0, 1.0);
+    let away = out * out * (3.0 - 2.0 * out);
+
+    1.0 + (most - 1.0) * away
+}
+
 /// Where flight takes you: along `wish`, at `FLIES` times the pace, through
 /// whatever is in the way.
 ///
@@ -3606,6 +3728,21 @@ impl Arcade {
         } else {
             own
         };
+
+        // **And the world's own size**, per spec 0147: one indoors and one
+        // near anything worth stopping at, and up to `STRETCHES_MOST` out
+        // in the open on a world big enough to need it.
+        let own = own
+            * stretched(
+                stretches_to(world::over_the_ground(self.at)),
+                self.room.reaches,
+                here,
+                // **A roof over you and not a wall in sight.**
+                // `sees_outdoors` is true in a room with a window, which is
+                // most of the arcade; what this is about is whether there
+                // is any sky above you at all.
+                !self.the_sky_reaches_me(),
+            );
 
         // and the bridge carries you up itself, per `bridge::CARRIES`
         spa::pace(self.room.reaches, here, own)
@@ -23291,6 +23428,122 @@ mod tests {
     /// Read off the disk rather than written down again here, so a flag
     /// added in a file nobody thought of is still found, and only the half
     /// of each file that runs: an argument a test reads is not an argument
+    /// Spec 0147: the world's size stretches your pace, and not everywhere.
+    ///
+    /// **The default world moves nothing at all.** `stretches_to` is one
+    /// there, so every frame anybody has ever walked in this building is
+    /// walked at the pace it was.
+    #[test]
+    fn the_world_s_size_stretches_the_pace_and_not_everywhere() {
+        let reaches = reaches();
+        let far = vec3(9000.0, 0.0, 9000.0);
+
+        // the world this was built on stretches nothing, whatever is near
+        for &here in &[far, super::village::at(reaches)] {
+            assert_eq!(
+                super::stretched(1.0, reaches, here, false),
+                1.0,
+                "the arcade's own world stretches the pace"
+            );
+        }
+
+        // indoors is your own pace on any world
+        assert_eq!(
+            super::stretched(super::STRETCHES_MOST, reaches, far, true),
+            1.0,
+            "a big world stretches the pace indoors"
+        );
+
+        // and so is anything worth stopping at
+        for one in super::noticeable(reaches) {
+            let got = super::stretched(super::STRETCHES_MOST, reaches, one, false);
+
+            assert_eq!(
+                got, 1.0,
+                "standing at {:?} on a big world you move {} times your own pace",
+                one, got
+            );
+        }
+
+        // out in the open it is the whole stretch
+        assert_eq!(
+            super::stretched(super::STRETCHES_MOST, reaches, far, false),
+            super::STRETCHES_MOST,
+            "a big world does not stretch the pace out in the open"
+        );
+
+        // **How far you can see is what sets it**, per spec 0147. One at
+        // the arcade's own eye height on the arcade's own world, and more
+        // the further off what you are going to is.
+        let home = super::world::AROUND / std::f32::consts::TAU;
+
+        assert!(
+            (super::sees_out_to(home, super::EYE) - super::sees_out_to(home, super::EYE)).abs()
+                < 1e-6
+        );
+        assert!(
+            super::sees_out_to(home, super::EYE) > 30.0
+                && super::sees_out_to(home, super::EYE) < 36.0,
+            "the arcade's own horizon is {} metres",
+            super::sees_out_to(home, super::EYE)
+        );
+
+        // a bigger world, and height on it, are both further to see
+        let ground = super::sees_out_to(213_451.0, super::EYE);
+        let aloft = super::sees_out_to(213_451.0, 6564.0);
+
+        assert!(
+            ground > super::sees_out_to(home, super::EYE) * 20.0,
+            "standing on a world 213 km round you see {} metres",
+            ground
+        );
+        assert!(
+            aloft > ground * 50.0,
+            "six kilometres up you see {} metres against {} on the ground",
+            aloft,
+            ground
+        );
+
+        // and it never goes backwards with height
+        let mut was = 0.0f32;
+
+        for up in [0.0f32, 1.55, 10.0, 100.0, 1000.0, 6564.0, 50_000.0] {
+            let now = super::sees_out_to(home, up);
+
+            assert!(now >= was, "seeing less from {} up than from below it", up);
+
+            was = now;
+        }
+
+        // **And a ramp and not a wall.** Walking out of the village it has
+        // to come on, or there is a line you cross and double your speed.
+        let from = super::village::at(reaches);
+        let mut was = 0.0f32;
+
+        for step in 0..=40 {
+            let out = step as f32 / 40.0 * (super::NOTICES + super::NOTICES_OVER + 100.0);
+            let here = from + vec3(out, 0.0, 0.0);
+            let now = super::stretched(super::STRETCHES_MOST, reaches, here, false);
+
+            assert!(
+                now >= was - 1e-5,
+                "the stretch falls from {} to {} at {} metres out",
+                was,
+                now,
+                out
+            );
+            assert!(
+                (now - was) < super::STRETCHES_MOST * 0.1,
+                "the stretch jumps from {} to {} at {} metres out",
+                was,
+                now,
+                out
+            );
+
+            was = now;
+        }
+    }
+
     /// the game takes.
     #[test]
     fn the_help_names_every_option_the_arcade_takes() {
