@@ -1873,7 +1873,13 @@ pub const CLOUDS_READ_AT: f32 = 60.0;
 
 /// How fine a deck's own noise is, against [`ROLLS`].
 pub fn deck_cells(deck: &Deck) -> f32 {
-    let overhead = |up: f32| (crate::world::radius() + up) / up.max(f32::MIN_POSITIVE);
+    // **Asked of the arcade's own world and not of this one.** Spec 0148
+    // makes a deck's height a share of the radius, so a feature of a given
+    // angle on the shell is the same angle overhead whatever the world
+    // measures: read against this world's radius, both ends of the ratio
+    // scale and the answer is the same number reached the long way.
+    let home = crate::world::AROUND / std::f32::consts::TAU;
+    let overhead = |up: f32| (home + up) / up.max(f32::MIN_POSITIVE);
 
     overhead(deck.up) / overhead(CLOUDS_READ_AT)
 }
@@ -2052,6 +2058,14 @@ pub fn deck_spans(seed: u32, deck: &Deck, brewed: f32) -> (f32, f32) {
     (got[ASKED / 50], got[ASKED - ASKED / 50 - 1])
 }
 
+/// How far over the ground a deck hangs on this world. Spec 0148.
+///
+/// **[`Deck::up`] is metres on the arcade's own world**, which is where
+/// every height in this sky was chosen, and this is what it comes to here.
+pub fn deck_up(deck: &Deck) -> f32 {
+    crate::world::scaled(deck.up)
+}
+
 /// Where the air's column stops, which is over the highest deck.
 pub fn decks_top_out() -> f32 {
     let mut up = 0.0_f32;
@@ -2064,7 +2078,7 @@ pub fn decks_top_out() -> f32 {
         n += 1;
     }
 
-    up
+    crate::world::scaled(up)
 }
 
 /// How finely the shell is cut, round and from pole to pole.
@@ -2185,9 +2199,27 @@ pub const LAYERS: [Layer; 4] = [
     },
 ];
 
-/// Where a layer's own bottom is, which is the top of the one below it.
-pub fn stands_on(n: usize) -> f32 {
-    LAYERS.get(n + 1).map(|under| under.top).unwrap_or(0.0)
+/// Where a layer's own top is, as a share of the air's whole height. Spec
+/// 0148.
+///
+/// **A share and not a height, since the air's height is the world's.** The
+/// numbers in [`LAYERS`] are metres on the arcade's own world and
+/// [`air_up`] is what they come to here, so anything comparing a place in
+/// the column against a layer has to be asking in shares or it is comparing
+/// this world's metres against the arcade's.
+pub fn tops_at(n: usize) -> f32 {
+    LAYERS[n].top / LAYERS[0].top
+}
+
+/// And where its bottom is, which is the top of the one below it, as the
+/// same share.
+///
+/// **Named off [`tops_at`] and not `stands_on`**, which is what this was
+/// while it answered in metres. The unit changed and nothing about the type
+/// could say so: the one test reading it went on subtracting a share from a
+/// metre and comparing the answer to a colour.
+pub fn starts_at(n: usize) -> f32 {
+    LAYERS.get(n + 1).map(|_| tops_at(n + 1)).unwrap_or(0.0)
 }
 
 /// How much of itself a metre of air at the ground lends.
@@ -2236,7 +2268,21 @@ pub const THINS: f32 = 2.5;
 /// is one surface now and what each pixel asks for is the thickness at a
 /// height, which the engine's own integral walks along the ray.
 pub fn thick(up: f32) -> f32 {
-    DENSEST * (1.0 - up.clamp(0.0, 1.0)).powf(THINS)
+    // **Per metre, and the column is the world's.** Spec 0148 makes the
+    // air's height a share of the radius, so a world 670 times the arcade's
+    // has 670 times the column: at the same density per metre its air is
+    // opaque, and a frame from six kilometres up over one came back as flat
+    // haze with the ground nowhere in it. Divided by the same scale, the
+    // whole column comes to what it comes to on the arcade's own world, and
+    // the air reads the same from the ground of any of them.
+    //
+    // Which is also the only reading of it that keeps [`DENSEST`]'s own
+    // tuning meaning anything: it was tuned against a limb, and a limb is
+    // the whole column seen edge-on.
+    let home = crate::world::AROUND / std::f32::consts::TAU;
+    let densest = DENSEST * home / crate::world::radius();
+
+    densest * (1.0 - up.clamp(0.0, 1.0)).powf(THINS)
 }
 
 /// What [`air_tints`] multiplies its alpha by, and what the instance
@@ -2259,13 +2305,13 @@ pub fn gain() -> f32 {
 
 /// Which layer a height is in, where `up` is the share of [`air_up`].
 pub fn layer_of(up: f32) -> usize {
-    let over = up.clamp(0.0, 1.0) * air_up();
+    let over = up.clamp(0.0, 1.0);
 
     LAYERS
         .iter()
         .enumerate()
         .rev()
-        .find(|(_, layer)| over <= layer.top)
+        .find(|(which, _)| over <= tops_at(*which))
         .map(|(which, _)| which)
         .unwrap_or(0)
 }
@@ -2281,8 +2327,8 @@ pub fn layer_of(up: f32) -> usize {
 /// named colours.
 pub fn tints(up: f32) -> [f32; 3] {
     let which = layer_of(up);
-    let over = up.clamp(0.0, 1.0) * air_up();
-    let (bottom, top) = (stands_on(which), LAYERS[which].top);
+    let over = up.clamp(0.0, 1.0);
+    let (bottom, top) = (starts_at(which), tops_at(which));
     let through = ((over - bottom) / (top - bottom)).clamp(0.0, 1.0);
     let own = LAYERS[which].tint;
     let under = LAYERS.get(which + 1).map(|low| low.tint).unwrap_or(own);
@@ -2297,7 +2343,7 @@ pub fn tints(up: f32) -> [f32; 3] {
 /// to clear the air and the fade out of the day is timed against it, and a
 /// second number for the same height is how those come apart.
 pub fn air_up() -> f32 {
-    LAYERS[0].top
+    crate::world::scaled(LAYERS[0].top)
 }
 
 /// How far from `eye` the furthest thing hung in the sky stands.
@@ -2509,7 +2555,11 @@ pub fn aloft(eye: Vec3) -> f32 {
         return 0.0;
     }
 
-    smoothstep(air_up(), OUT_AT, crate::world::over_the_ground(eye))
+    smoothstep(
+        air_up(),
+        crate::world::scaled(OUT_AT),
+        crate::world::over_the_ground(eye),
+    )
 }
 
 /// Where the stars come up, and where they are all the way up.
@@ -2530,7 +2580,11 @@ pub fn starlit(eye: Vec3) -> f32 {
         return 0.0;
     }
 
-    smoothstep(OUT_AT, OUT_BY, crate::world::over_the_ground(eye))
+    smoothstep(
+        crate::world::scaled(OUT_AT),
+        crate::world::scaled(OUT_BY),
+        crate::world::over_the_ground(eye),
+    )
 }
 
 /// The sky itself, as a picture: white at the horizon and deepening toward
@@ -10911,11 +10965,11 @@ mod tests {
                 over
             );
             assert!(
-                layer.top > super::stands_on(n),
-                "{} tops out at {} and stands on {}",
+                super::tops_at(n) > super::starts_at(n),
+                "{} tops out at {} of the column and starts at {}",
                 layer.name,
-                layer.top,
-                super::stands_on(n)
+                super::tops_at(n),
+                super::starts_at(n)
             );
 
             over = layer.top;
@@ -10933,12 +10987,12 @@ mod tests {
         // picture: the steepest a layer runs its own tint, over the band
         // between them. A boundary that stepped would move it by a whole
         // layer's span at once, which is what this catches.
-        let band = super::air_up() / super::AIR_ROW as f32;
+        let band = 1.0 / super::AIR_ROW as f32;
         let hue = super::LAYERS
             .iter()
             .enumerate()
             .flat_map(|(n, layer)| {
-                let deep = layer.top - super::stands_on(n);
+                let deep = super::tops_at(n) - super::starts_at(n);
                 let under = super::LAYERS
                     .get(n + 1)
                     .map(|low| low.tint)

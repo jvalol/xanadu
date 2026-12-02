@@ -133,6 +133,23 @@ pub fn around() -> f32 {
     radius() * std::f32::consts::TAU
 }
 
+/// A height written for the arcade's own world, at this world's size. Spec
+/// 0148.
+///
+/// **Because a sky is a share of its world and not a number of metres.**
+/// Every height in the sky was written against a radius of 318: the cloud
+/// decks at 30, 55 and 100, the air's own top at 168, the stars coming up at
+/// 275. At `--radius 213451` that whole sky is a 168 metre skin on a world
+/// 213 kilometres across, so six kilometres up you are forty times above the
+/// top of it and what fills the screen is the air ball's own polyhedron.
+/// Jake, from there: *things get weird here.*
+///
+/// Multiplied by how much bigger this world is, so at the default radius it
+/// is the identity and not one height in the sky moves.
+pub fn scaled(metres: f32) -> f32 {
+    metres * radius() / (AROUND / std::f32::consts::TAU)
+}
+
 /// Where the middle of it is: a radius below the origin, so the surface is
 /// tangent to `y = 0` under the building.
 pub fn middle() -> Vec3 {

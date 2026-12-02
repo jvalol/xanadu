@@ -11705,7 +11705,7 @@ impl Game for Arcade {
                         // nothing at all, per spec 0018, so a radius
                         // between them would be a claim about which is in
                         // front that nothing keeps.
-                        renderer.add_shell_mesh(&garden::shell_mesh(deck.up)),
+                        renderer.add_shell_mesh(&garden::shell_mesh(garden::deck_up(deck))),
                         renderer.add_texture(&garden::shell_clouds(0x5704, deck, half)),
                     )
                 })
@@ -11719,7 +11719,7 @@ impl Game for Arcade {
         // that has no middle is nothing, and the dome is what every flat
         // picture in the suite was drawn under.
         self.cloud_deck = Some(renderer.add_sky_mesh(&if world::round() {
-            garden::shell_mesh(garden::DECK_UP)
+            garden::shell_mesh(world::scaled(garden::DECK_UP))
         } else {
             garden::dome_mesh(0.0)
         }));
