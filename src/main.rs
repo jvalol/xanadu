@@ -499,7 +499,7 @@ fn riding() -> Option<f32> {
         blitzkit::one_argument("--orbit")
             .and_then(|said| said.trim().parse().ok())
             .filter(|high: &f32| *high > world::radius())
-            .unwrap_or(RIDES_AT),
+            .unwrap_or(rides_at()),
     )
 }
 
@@ -509,7 +509,9 @@ fn riding() -> Option<f32> {
 /// already known to be worth standing: clear of the air, inside the far
 /// plane, and near enough that the planet fills a good part of the view
 /// rather than being a marble.
-const RIDES_AT: f32 = moon::ORBIT;
+fn rides_at() -> f32 {
+    moon::orbit()
+}
 
 /// How long a ride takes to get round, in the garden's own days.
 ///

@@ -2364,7 +2364,7 @@ pub fn air_up() -> f32 {
 pub fn sky_reaches(eye: Vec3) -> f32 {
     let out = (eye - crate::world::middle()).length();
 
-    (out + crate::world::radius() + air_up()).max(out + crate::moon::ORBIT + crate::moon::ball())
+    (out + crate::world::radius() + air_up()).max(out + crate::moon::orbit() + crate::moon::ball())
 }
 
 /// How big the star box is drawn, against [`sky_reaches`].

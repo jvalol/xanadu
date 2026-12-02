@@ -198,10 +198,25 @@ pub fn laps() -> f32 {
 /// What it costs is the far plane, which has to reach it: see [`needs`].
 pub const ORBIT: f32 = 760.0;
 
+/// How far out it actually rides on this world. Spec 0149.
+///
+/// **[`ORBIT`] is metres on the arcade's own world**, which is where it was
+/// chosen, and spec 0148 made every other height in the sky a share of the
+/// radius. Left alone, a world 213 kilometres across has its moon 760 metres
+/// up, which is inside its own troposphere.
+///
+/// Scaled, the moon keeps its place relative to the world it goes round, and
+/// [`ball`] follows it without being told: what that reads is the angular
+/// size [`ACROSS`] at whatever distance this is, so the moon is the same
+/// size in the sky of any world.
+pub fn orbit() -> f32 {
+    crate::world::scaled(ORBIT)
+}
+
 /// The ring it rides. Spec 0138.
 pub fn ring() -> crate::orbit::Orbit {
     crate::orbit::Orbit {
-        high: ORBIT,
+        high: orbit(),
         lean: lean(),
         laps: laps(),
         from: FROM,
@@ -221,7 +236,7 @@ pub fn stands_at(since: f32) -> Vec3 {
 /// `ACROSS` wide at the zenith from the arcade, and every other size it
 /// takes follows from where it is.
 pub fn ball() -> f32 {
-    wide(ORBIT - (crate::world::radius() + crate::EYE)) * 0.5
+    wide(orbit() - (crate::world::radius() + crate::EYE)) * 0.5
 }
 
 /// Which way it lies from `eye`.
@@ -1791,7 +1806,7 @@ mod tests {
     /// rather than chosen, and this is that arithmetic run the other way.
     #[test]
     fn the_moon_over_the_garden_is_the_size_it_was() {
-        let zenith = super::ORBIT - (crate::world::radius() + crate::EYE);
+        let zenith = super::orbit() - (crate::world::radius() + crate::EYE);
         let seen = 2.0 * (super::ball() / zenith).atan().to_degrees();
 
         assert!(
@@ -1811,7 +1826,7 @@ mod tests {
     /// and none over the far one.
     #[test]
     fn the_moon_orbits_outside_the_air() {
-        let over = super::ORBIT - super::ball() - crate::world::radius();
+        let over = super::orbit() - super::ball() - crate::world::radius();
 
         assert!(
             over > crate::garden::air_up() * 2.0,
