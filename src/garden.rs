@@ -1898,18 +1898,24 @@ pub fn shell_mesh(up: f32) -> blitzkit::mesh::MeshData {
     // `shell_at` gives, which is equal-area and takes its whole rim to the
     // one point under the arcade's feet: see `rolling` for what that drew.
     // This map has no such point, and the noise behind it is three
-    // dimensional, so the seam at a whole turn closes and each pole is a
-    // row of one value.
+    // dimensional, so each pole is a row of one value.
+    //
+    // **And the map is the one `surface` already laid down.** The position
+    // above is `u` round and `v` down, so reading the angles back off the
+    // vertex hands back the same two numbers everywhere but the seam, where
+    // it hands back the wrong one: `surface` closes a turn with a second
+    // column of vertices at `u = 1`, and an angle folded into nought and a
+    // turn puts that column at nought instead. One quad wide, running the
+    // whole picture backwards, which drew as a band of vertical streaks from
+    // pole to pole down every deck. Jake, from a ring: *what's that vertical
+    // striping*.
+    //
+    // What a vertex does need is its normal, which `surface` leaves at
+    // nought wherever `u` has collapsed, and that is both poles.
     for vertex in mesh.vertices.iter_mut() {
         let at = vec3(vertex.position[0], vertex.position[1], vertex.position[2]);
-        let round = at.z.atan2(at.x);
-        let down = (at.y / out).clamp(-1.0, 1.0).acos();
 
         vertex.normal = at.normalize_or(Vec3::Y).to_array();
-        vertex.uv = [
-            round.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU,
-            down / std::f32::consts::PI,
-        ];
     }
 
     mesh.two_sided()
@@ -9847,6 +9853,46 @@ mod tests {
             mesh.indices.len(),
             plain.indices.len()
         );
+    }
+
+    /// Spec 0138: and no triangle of it runs the picture backwards.
+    ///
+    /// **Because `surface` closes a turn with a second column.** It lays the
+    /// ring out from `u` nought to `u` one and the two ends stand at the same
+    /// place, which is what makes the seam close: the quad between them runs
+    /// its texture the last cell's width, like every other quad.
+    ///
+    /// Reading the longitude back off the vertex instead folds that last
+    /// column to nought, so the one quad between them runs the whole picture
+    /// backwards. One quad wide and the full height of the shell, which drew
+    /// as a band of vertical streaks pole to pole down every deck.
+    ///
+    /// A cell is a hundred and twenty-eighth of the turn, so two of them is
+    /// room for any rounding there is and a twentieth of what a wrapped quad
+    /// spans.
+    #[test]
+    fn no_triangle_of_a_shell_runs_its_picture_backwards() {
+        let mesh = super::shell_mesh(60.0);
+        let most = 2.0 / super::SHELL_ROUND as f32;
+
+        for (n, corners) in mesh.indices.chunks(3).enumerate() {
+            let across: Vec<f32> = corners
+                .iter()
+                .map(|&one| mesh.vertices[one as usize].uv[0])
+                .collect();
+
+            let wide = across.iter().cloned().fold(f32::MIN, f32::max)
+                - across.iter().cloned().fold(f32::MAX, f32::min);
+
+            assert!(
+                wide <= most,
+                "triangle {} spans {} of the turn where a cell is {}, at {:?}",
+                n,
+                wide,
+                1.0 / super::SHELL_ROUND as f32,
+                across
+            );
+        }
     }
 
     /// Spec 0139: a far crown is one blob a mass, and a small fraction of
