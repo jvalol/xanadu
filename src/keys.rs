@@ -216,7 +216,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "C",
         keys: &[K::C],
-        does: "[COPY - Jake] mark the start of a clip, and press it again to mark the end",
+        does: "mark the start of a clip, and press it again to mark the end",
         group: Looking,
         needs: Needs::Nothing,
     },

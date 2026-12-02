@@ -106,7 +106,7 @@ pub const OPTIONS: Options = Options {
             name: "--record",
             also: "",
             takes: "<path>",
-            says: "[COPY - Jake] write everything pressed to a file, so a run can be played back. ./stand and ./orbit do this for you",
+            says: "write everything pressed to a file, so a run can be played back. ./stand and ./orbit do this for you",
         },
         Asked {
             name: "--seed",
