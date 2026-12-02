@@ -1,0 +1,100 @@
+# 0140 Clouds by kind
+
+**Status:** implemented
+**Date:** 2026-12-01
+
+## Goal
+
+The sky has more than one deck of cloud, each at its own height and made
+of its own kind of cloud, so that looking up is looking into something
+with a depth to it rather than at a picture.
+
+## Why there is anything to fix
+
+Jake: *clouds have layers in the sky and types, cumulous, nimbus, etc*.
+
+**One deck is one picture.** Spec 0137 hung the cloud as a shell on the
+world at sixty metres, which fixed what it was for: the clouds lie on the
+planet from outside and drift with the weather from inside. What it left
+is a sky with exactly one height in it. Every cloud in it is the same
+distance away, turns at the same rate and is made of the same noise at the
+same threshold, so what changes across the sky is where the cloud is and
+nothing about what it is.
+
+**And a layer is the cheapest depth there is.** Two decks at different
+heights crossing at different rates is the one thing that says a sky is
+deep, and it says it the moment you look up and move.
+
+## Behavior
+
+**The sky is a list of decks**, each with a name, a height over the
+ground, and the kind of cloud it carries. Three: a low sheet, the lumpy
+middle one the sky has now, and a high wisp.
+
+**A kind is a weather of its own, read a particular way.**
+`garden::rolling_between` gives a cloud field over the whole ball,
+continuous and with no pole to drain at. Each deck mixes its own number
+into the sky's seed, so the three are three weathers and not one drawn
+three times: the coarse octaves carry seven eighths of the field between
+them, so a deck made of three octaves of six is the same weather as one
+made of all six with a little less detail on it, and the first build's
+sheet and lumps differed by one part in eighty-five. What the octaves say
+is what kind of cloud is in that weather:
+
+- **Stratus**, low and flat. The coarse octaves alone and nothing to tear
+  them, grey, and next to nothing until the day is dull. A sheet rather
+  than a shape.
+- **Cumulus**, the middle. What the sky has now, unmoved: every octave,
+  the sky's own seed, the weather's own cover.
+- **Cirrus**, high and thin. A big shape torn hard by the fine octaves,
+  pale, with a floor under its cover so there is some of it over a blue
+  sky and never a lid of it.
+
+**What comes out is stretched onto the whole field's range**, so that one
+cut serves every deck. `cuts_at` reads the weather's cover and hands the
+engine one threshold; a deck answering it on a range of its own would be
+a second weather with no name.
+
+**Each turns at its own rate**, faster the higher it is, which is what
+real weather does and what makes the layers cross.
+
+**The weather still drives all of them.** `Overhead::cover` is one number
+for the sky and each deck takes it with its own bias, so a fair day is
+wisps alone and an overcast one closes the sheet first.
+
+## Acceptance criteria
+
+- The decks are named, lowest first, and each hangs inside the air it is
+  drawn in. — `garden::tests::the_decks_are_layers_of_the_air`
+- No two of them are the same sky, and each is stretched onto the same
+  range. — `garden::tests::no_two_kinds_of_cloud_are_one_sky`
+- Each turns at its own rate, faster the higher it stands, and the one
+  that was the sky turns at the rate it
+  did. — `garden::tests::the_decks_cross_rather_than_keeping_station`
+
+**What each deck takes off the weather's cover**, which is the one number
+the sky has:
+
+| | clear | fair | storm | overcast |
+| --- | --- | --- | --- | --- |
+| stratus | 0.00 | 0.12 | 0.43 | 1.00 |
+| cumulus | 0.00 | 0.60 | 0.88 | 1.00 |
+| cirrus | 0.16 | 0.34 | 0.42 | 0.61 |
+
+### Verified by hand
+
+- **The globe from a thousand metres**, where the layers have to read as
+  weather and not as a smear.
+- **Looking up from the garden**, which is where the parallax is or is
+  not, and where the numbers above are a first build rather than an
+  answer: how much of each kind a day carries, and how grey a sheet is,
+  are Jake's.
+
+## Out of scope
+
+**Cloud that is a volume.** These are shells with a picture on them. A
+cumulus with a top and a base and a shadow on the deck below it is a
+different spec and a much bigger one.
+
+**Weather that differs across the world.** One cover for the whole sky, as
+spec 0137 left it.

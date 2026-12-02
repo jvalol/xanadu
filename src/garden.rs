@@ -1506,6 +1506,177 @@ pub fn deck_scale(at: Vec3) -> f32 {
 /// the sky. The octave sides under `clouds` are what answers that.
 pub const DECK_UP: f32 = 60.0;
 
+/// One deck of cloud: where it hangs, what kind of cloud it is, and how
+/// it answers the weather. Spec 0140.
+///
+/// **A kind is a reading of one noise field and not a picture of its
+/// own.** [`rolling`] gives a cloud field over the whole ball, continuous
+/// and with no pole to drain at; what a kind says is which octaves of it
+/// to take, where it cuts from clear to solid, how dark its own thickest
+/// part gets and how pale it is drawn.
+pub struct Deck {
+    /// **For reading the list and not for the program**, which is why
+    /// nothing outside a test asks for it. A list of three cloud decks
+    /// with no names on it is three sets of numbers.
+    #[allow(dead_code)]
+    pub name: &'static str,
+    /// How far over the ground it hangs.
+    pub up: f32,
+    /// What its own weather is, mixed into the sky's seed.
+    ///
+    /// **Because the octaves alone are not a different sky.** The coarse
+    /// ones carry seven eighths of the field between them, so a deck made
+    /// of three of six is the same weather as one made of all six with a
+    /// little less detail on it: measured over the whole ball, the first
+    /// build's sheet and lumps differed by one part in eighty-five, which
+    /// is two decks of one cloud at two heights. Layers of a real sky are
+    /// not the same weather drawn twice, so each gets a field of its own
+    /// and the octaves say what kind of cloud is in it.
+    pub own: u32,
+    /// How many of [`ROLLS`] decide where it is.
+    ///
+    /// **Where and not what.** A field of the fine octaves alone has no
+    /// large shape in it at all, so cutting one gives salt and pepper
+    /// from pole to pole however it is scaled: the first build of the
+    /// cirrus deck drew a planet speckled white. What the coarse octaves
+    /// give is the weather's own shape, which every kind of cloud shares
+    /// because they are all in the same weather.
+    pub coarse: usize,
+    /// And how much the fine octaves break it up, nought for none.
+    ///
+    /// This is what a wisp is: the same patch of weather, torn.
+    pub wisps: f32,
+    /// How dark its own thickest part is, against one for white.
+    pub deepest: f32,
+    /// What it multiplies the sky's own cloud colour by.
+    pub pale: f32,
+    /// What cover it reads off the weather's: a floor and a share of it.
+    ///
+    /// **A floor, because a fair day is not a clear one.** There is some
+    /// cirrus over a blue sky and no stratus at all, which one number
+    /// cannot say.
+    pub takes: (f32, f32),
+    /// How fast it goes round, against [`TURNS`].
+    pub turns: f32,
+}
+
+/// The sky's decks, lowest first. Spec 0140. Jake: *clouds have layers in
+/// the sky and types, cumulous, nimbus, etc*.
+///
+/// **Three heights and not three pictures at one height.** What a layer
+/// buys is depth, and depth is a thing you see by moving: two decks at
+/// one height are a busier picture and nothing else. The sheet hangs at
+/// half the lumpy one's height, which is the ratio that reads.
+///
+/// **The middle one is where the sky's only deck was**, at [`DECK_UP`],
+/// reading every octave on the weather's own cover, so the sky anybody
+/// has already stood under is unmoved and the other two are added under
+/// and over it.
+pub const DECKS: [Deck; 3] = [
+    Deck {
+        name: "stratus",
+        own: 0x51E7,
+        up: 30.0,
+        // the coarse octaves alone, which is a sheet rather than a shape
+        coarse: 3,
+        wisps: 0.0,
+        deepest: 0.72,
+        pale: 0.86,
+        // and next to nothing until the day is dull: the weathers run
+        // clear at nought, fair at 0.60, storm at 0.88 and overcast at
+        // 1.5, so this is a tenth of a sheet on a fair day and a lid on
+        // an overcast one
+        takes: (-0.54, 1.1),
+        turns: 0.6,
+    },
+    Deck {
+        name: "cumulus",
+        // nought, so the deck the sky already had is the sky it already
+        // had
+        own: 0,
+        up: DECK_UP,
+        coarse: ROLLS.len(),
+        wisps: 0.0,
+        deepest: 0.68,
+        pale: 1.0,
+        takes: (0.0, 1.0),
+        turns: 1.0,
+    },
+    Deck {
+        name: "cirrus",
+        own: 0xC19B,
+        // just under the troposphere's own top, which is where the
+        // highest cloud on a planet is
+        up: 68.0,
+        // a big shape torn into streaks, which is what a wisp is
+        coarse: 2,
+        wisps: 0.85,
+        deepest: 0.95,
+        pale: 0.92,
+        // a little of it over a blue sky and never a lid of it
+        takes: (0.16, 0.3),
+        turns: 1.9,
+    },
+];
+
+/// What cover a deck reads off the weather's own. Spec 0140.
+pub fn deck_cover(deck: &Deck, cover: f32) -> f32 {
+    (deck.takes.0 + deck.takes.1 * cover).clamp(0.0, 1.0)
+}
+
+/// What a deck's own cloud field is at a direction, before it is
+/// stretched. Spec 0140.
+///
+/// The coarse octaves say where the weather is and the fine ones tear it.
+pub fn deck_field(seed: u32, way: Vec3, deck: &Deck) -> f32 {
+    let seed = seed ^ deck.own;
+    let place = rolling_between(seed, way, (0, deck.coarse));
+
+    if deck.wisps <= 0.0 {
+        return place;
+    }
+
+    let torn = rolling_between(seed ^ 0x51A3, way, (3, ROLLS.len()));
+
+    place * (1.0 - deck.wisps + deck.wisps * torn * 2.0)
+}
+
+/// The range a deck's own field spans, as its fiftieth-part tails.
+pub fn deck_spans(seed: u32, deck: &Deck) -> (f32, f32) {
+    const ASKED: usize = 4096;
+    const TURN: f32 = 2.399_963_2;
+
+    let mut got: Vec<f32> = (0..ASKED)
+        .map(|n| {
+            // a spiral that spaces points evenly over a ball
+            let up = 1.0 - (2.0 * n as f32 + 1.0) / ASKED as f32;
+            let out = (1.0 - up * up).max(0.0).sqrt();
+            let round = n as f32 * TURN;
+
+            deck_field(seed, vec3(round.cos() * out, up, round.sin() * out), deck)
+        })
+        .collect();
+
+    got.sort_by(f32::total_cmp);
+
+    (got[ASKED / 50], got[ASKED - ASKED / 50 - 1])
+}
+
+/// Where the air's column stops, which is over the highest deck.
+pub fn decks_top_out() -> f32 {
+    let mut up = 0.0_f32;
+    let mut n = 0;
+
+    while n < DECKS.len() {
+        if DECKS[n].up > up {
+            up = DECKS[n].up;
+        }
+        n += 1;
+    }
+
+    up
+}
+
 /// How finely the shell is cut, round and from pole to pole.
 ///
 /// It is built once and never again, being a shell on the world rather
@@ -1523,8 +1694,8 @@ pub const SHELL_RINGS: u32 = 64;
 /// stretched end of it sits over the antipode: from the arcade that is
 /// through the planet and from above it is behind the planet. The drain
 /// has nowhere to be.
-pub fn shell_mesh() -> blitzkit::mesh::MeshData {
-    let out = crate::world::radius() + DECK_UP;
+pub fn shell_mesh(up: f32) -> blitzkit::mesh::MeshData {
+    let out = crate::world::radius() + up;
 
     let mut mesh = blitzkit::mesh::MeshData::surface(SHELL_ROUND, SHELL_RINGS, |u, v| {
         let round = u * std::f32::consts::TAU;
@@ -1857,7 +2028,7 @@ pub const AIR_RINGS: u32 = 32;
 /// under it. Six per cent of cover on ground seen through a gap is the
 /// price of weather you can see at all.
 pub fn air_stops_at() -> f32 {
-    DECK_UP / air_up()
+    decks_top_out() / air_up()
 }
 
 /// The air itself, as a sphere at `out`. Spec 0137 on the engine's spec
@@ -1920,10 +2091,10 @@ pub fn air_mesh(out: f32) -> blitzkit::mesh::MeshData {
 pub const TURNS: f32 = 0.0095;
 pub const TILTS: f32 = 20.0;
 
-pub fn shell_turn(since: f32) -> glam::Quat {
+pub fn shell_turn(since: f32, rate: f32) -> glam::Quat {
     let axis = glam::Quat::from_rotation_z(TILTS.to_radians()) * Vec3::Y;
 
-    glam::Quat::from_axis_angle(axis, since * TURNS)
+    glam::Quat::from_axis_angle(axis, since * TURNS * rate)
 }
 
 /// How far out of the air you are, nought on the ground and one past the
@@ -2212,19 +2383,43 @@ fn lumped(seed: u32, at: Vec3, cells: f32) -> f32 {
 /// Noise in three dimensions has no such point. It is continuous over the
 /// whole ball by construction, so a map of it closes at its own seam and
 /// its poles are a cap of one value rather than a scar.
-pub fn rolling(seed: u32, way: Vec3) -> f32 {
+/// The same, out of some of the octaves rather than all of them. Spec
+/// 0140.
+///
+/// **This is what a kind of cloud is.** The coarse octaves alone are a
+/// sheet, every octave is a lump with detail on it, and the fine ones
+/// alone are a wisp. One field read three ways, so no two decks are the
+/// same cloud in two places.
+///
+/// The share each octave carries is its own, counted from the coarsest of
+/// all and not from the coarsest taken, so the octaves a kind leaves out
+/// are left out rather than renumbered.
+pub fn rolling_between(seed: u32, way: Vec3, rolls: (usize, usize)) -> f32 {
     let way = way.normalize_or(Vec3::Y);
     let mut cloud = 0.0;
     let mut weight = 0.0;
 
-    for (n, cells) in ROLLS.iter().enumerate() {
+    for (n, cells) in ROLLS.iter().enumerate().take(rolls.1).skip(rolls.0) {
         let share = 1.0 / (1 << n) as f32;
 
         cloud += lumped(seed.wrapping_add(n as u32 * 0x9E37), way, *cells) * share;
         weight += share;
     }
 
-    cloud / weight
+    cloud / weight.max(f32::MIN_POSITIVE)
+}
+
+/// What a kind's field is stretched onto, which is the whole field's own
+/// range. Spec 0140.
+///
+/// **So that one cut serves every deck.** `cuts_at` reads the weather's
+/// cover and hands the engine one threshold, and the sky has one weather:
+/// a deck that answered it on a range of its own would be a second
+/// weather with no name.
+fn stretched(raw: f32, mine: (f32, f32), onto: (f32, f32)) -> f32 {
+    let through = (raw - mine.0) / (mine.1 - mine.0).max(f32::MIN_POSITIVE);
+
+    onto.0 + through * (onto.1 - onto.0)
 }
 
 /// The shell's own cover, as longitude against latitude. Spec 0138.
@@ -2236,8 +2431,16 @@ pub fn rolling(seed: u32, way: Vec3) -> f32 {
 /// The field and the shade are worked out exactly as [`clouds`] works them
 /// out, because what the engine is handed has to mean the same thing: spec
 /// 0119's cut reads the alpha and `aim` reads the colour.
-pub fn shell_clouds(seed: u32) -> blitzkit::texture::TextureData {
+pub fn shell_clouds(seed: u32, deck: &Deck) -> blitzkit::texture::TextureData {
     let mut pixels = Vec::with_capacity((SHELL_WIDE * SHELL_TALL * 4) as usize);
+    // this kind's own range, and the whole field's, which it is stretched
+    // onto so that one cut serves every deck
+    // this kind's own range and the whole field's, which it is stretched
+    // onto so that one cut serves every deck. **Once and not once a
+    // texel**: asked inside the loop it is four thousand noise lookups
+    // two million times over, and the game never finished starting.
+    let mine = deck_spans(seed, deck);
+    let onto = deck_spans(seed, &DECKS[1]);
 
     for row in 0..SHELL_TALL {
         let down = (row as f32 + 0.5) / SHELL_TALL as f32 * std::f32::consts::PI;
@@ -2249,14 +2452,13 @@ pub fn shell_clouds(seed: u32) -> blitzkit::texture::TextureData {
                 down.cos(),
                 down.sin() * round.sin(),
             );
-            let cloud = rolling(seed, way);
+            let cloud = stretched(deck_field(seed, way, deck), mine, onto);
             // how far up the sky this is, which here is the latitude itself
             // rather than something read back out of a radius
             let overhead = (1.0 - down / std::f32::consts::FRAC_PI_2).max(0.0);
             let field = (cloud + overhead * OVERHEAD_LIFT / RAMP_OVER) / FIELD_TOPS;
-            const DEEPEST: f32 = 0.68;
             let thick = smoothstep(0.30, 0.72, cloud);
-            let deep = ((1.0 + (DEEPEST - 1.0) * thick) * 255.0) as u8;
+            let deep = ((1.0 + (deck.deepest - 1.0) * thick) * 255.0) as u8;
 
             pixels.extend_from_slice(&[deep, deep, deep, (field.clamp(0.0, 1.0) * 255.0) as u8]);
         }
@@ -9316,8 +9518,9 @@ mod tests {
         // the seam at a whole turn, which the map's two ends meet at
         for step in 0..32 {
             let down = std::f32::consts::PI * (step as f32 + 0.5) / 32.0;
-            let before = super::rolling(seed, way(down, round - 1e-4));
-            let after = super::rolling(seed, way(down, 1e-4));
+            let before =
+                super::rolling_between(seed, way(down, round - 1e-4), (0, super::ROLLS.len()));
+            let after = super::rolling_between(seed, way(down, 1e-4), (0, super::ROLLS.len()));
 
             assert!(
                 (before - after).abs() < 1e-3,
@@ -9331,11 +9534,12 @@ mod tests {
         // and each pole, where a whole row of the picture is the one
         // direction and so has to hold the one value
         for down in [0.0f32, std::f32::consts::PI] {
-            let was = super::rolling(seed, way(down, 0.0));
+            let was = super::rolling_between(seed, way(down, 0.0), (0, super::ROLLS.len()));
 
             for step in 0..32 {
                 let turn = round * step as f32 / 32.0;
-                let now = super::rolling(seed, way(down + 1e-3, turn));
+                let now =
+                    super::rolling_between(seed, way(down + 1e-3, turn), (0, super::ROLLS.len()));
 
                 assert!(
                     (now - was).abs() < 1e-2,
@@ -9362,8 +9566,9 @@ mod tests {
             let turn = std::f32::consts::TAU * step as f32 * 0.37;
             let way = |d: f32| vec3(d.sin() * turn.cos(), d.cos(), d.sin() * turn.sin());
             let down = std::f32::consts::PI * (step as f32 + 0.5) / 400.0;
-            let by =
-                (super::rolling(seed, way(down + 1e-3)) - super::rolling(seed, way(down))).abs();
+            let by = (super::rolling_between(seed, way(down + 1e-3), (0, super::ROLLS.len()))
+                - super::rolling_between(seed, way(down), (0, super::ROLLS.len())))
+            .abs();
 
             most = most.max(by);
         }
@@ -9384,7 +9589,7 @@ mod tests {
     /// one side.
     #[test]
     fn the_shell_stands_over_the_ground_on_both_sides() {
-        let mesh = super::shell_mesh();
+        let mesh = super::shell_mesh(super::DECK_UP);
         let want = crate::world::radius() + super::DECK_UP;
 
         for one in mesh.vertices.iter() {
@@ -9639,6 +9844,141 @@ mod tests {
         }
     }
 
+    /// Spec 0140: the decks are named, lowest first, and each one hangs
+    /// inside the air it is drawn in.
+    #[test]
+    fn the_decks_are_layers_of_the_air() {
+        let mut under = 0.0_f32;
+
+        for deck in super::DECKS.iter() {
+            assert!(!deck.name.is_empty(), "a deck has no name");
+            assert!(
+                deck.up > under,
+                "{} hangs at {} where the one under it is at {}",
+                deck.name,
+                deck.up,
+                under
+            );
+            assert!(
+                deck.up < super::air_up(),
+                "{} hangs at {} where the air tops out at {}",
+                deck.name,
+                deck.up,
+                super::air_up()
+            );
+
+            under = deck.up;
+        }
+
+        // and the air stops at the highest of them, per `air_stops_at`
+        assert_eq!(super::decks_top_out(), under);
+
+        // the one the sky had is still where it was, so what anybody has
+        // stood under is unmoved
+        assert!(
+            super::DECKS.iter().any(|deck| deck.up == super::DECK_UP),
+            "no deck hangs where the sky's only one did"
+        );
+    }
+
+    /// Spec 0140: and no two of them are the same sky.
+    ///
+    /// **Which is the whole of what a kind is.** Three decks reading one
+    /// field the same way are one picture at three heights, which is a
+    /// busier sky and not a deeper one.
+    #[test]
+    fn no_two_kinds_of_cloud_are_one_sky() {
+        let seed = 0x5704;
+        let ways: Vec<Vec3> = (0..256)
+            .map(|n| {
+                let up = 1.0 - (2.0 * n as f32 + 1.0) / 256.0;
+                let out = (1.0 - up * up).max(0.0).sqrt();
+                let round = n as f32 * 2.399_963_2;
+
+                vec3(round.cos() * out, up, round.sin() * out)
+            })
+            .collect();
+        let onto = super::deck_spans(seed, &super::DECKS[1]);
+        let fields: Vec<Vec<f32>> = super::DECKS
+            .iter()
+            .map(|deck| {
+                let mine = super::deck_spans(seed, deck);
+
+                ways.iter()
+                    .map(|way| super::stretched(super::deck_field(seed, *way, deck), mine, onto))
+                    .collect()
+            })
+            .collect();
+
+        for (n, deck) in super::DECKS.iter().enumerate() {
+            for (m, other) in super::DECKS.iter().enumerate().skip(n + 1) {
+                let apart = fields[n]
+                    .iter()
+                    .zip(&fields[m])
+                    .map(|(one, two)| (one - two).abs())
+                    .sum::<f32>()
+                    / ways.len() as f32;
+
+                assert!(
+                    apart > 0.05,
+                    "{} and {} differ by {} over the whole ball",
+                    deck.name,
+                    other.name,
+                    apart
+                );
+            }
+
+            // and each is stretched onto the same range, so one cut
+            // serves all three
+            let span = super::deck_spans(seed, deck);
+            let low = super::stretched(span.0, span, onto);
+            let high = super::stretched(span.1, span, onto);
+
+            assert!(
+                (low - onto.0).abs() < 1e-3 && (high - onto.1).abs() < 1e-3,
+                "{} spans {} to {} where the field spans {:?}",
+                deck.name,
+                low,
+                high,
+                onto
+            );
+        }
+    }
+
+    /// Spec 0140: and they cross rather than keeping station, faster the
+    /// higher they stand.
+    ///
+    /// **Which is the half a height cannot give.** Three shells turning
+    /// as one are one shell with gaps in it however far apart they hang.
+    #[test]
+    fn the_decks_cross_rather_than_keeping_station() {
+        let mut was = 0.0_f32;
+
+        for deck in super::DECKS.iter() {
+            assert!(
+                deck.turns > was,
+                "{} turns at {} where the one under it turns at {}",
+                deck.name,
+                deck.turns,
+                was
+            );
+
+            was = deck.turns;
+        }
+
+        // and the rate is the one the sky had, at the deck that was the sky
+        let one = super::DECKS
+            .iter()
+            .find(|deck| deck.up == super::DECK_UP)
+            .expect("the sky's own deck");
+
+        assert_eq!(one.turns, 1.0);
+        assert_eq!(
+            super::shell_turn(10.0, one.turns),
+            super::shell_turn(10.0, 1.0)
+        );
+    }
+
     /// Spec 0137: the air is layers, named and in order, and what it has
     /// of itself at a height is one curve with no step anywhere in it.
     ///
@@ -9829,10 +10169,10 @@ mod tests {
         // of it laid on the cloud is the share that is in front of the
         // cloud. See `air_stops_at`.
         assert!(
-            (super::air_stops_at() - super::DECK_UP / super::air_up()).abs() < 1e-6,
-            "the air stops at {} where the deck is at {} of {}",
+            (super::air_stops_at() - super::decks_top_out() / super::air_up()).abs() < 1e-6,
+            "the air stops at {} where the highest deck is at {} of {}",
             super::air_stops_at(),
-            super::DECK_UP,
+            super::decks_top_out(),
             super::air_up()
         );
         assert!(

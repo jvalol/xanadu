@@ -1242,6 +1242,9 @@ struct Arcade {
     /// five hundred and forty, and swapping which one the backdrop is
     /// handed is free where rebaking one would be a hitch.
     sky_field: Option<TextureId>,
+    /// One mesh and one picture a deck, per spec 0140. Empty on a flat
+    /// world, which has a dome and one of them.
+    sky_decks: Vec<(MeshId, TextureId)>,
     /// And the sky's own colour behind them, which the backdrop wears.
     /// Spec 0099.
     wash: Option<TextureId>,
@@ -2094,6 +2097,7 @@ impl Arcade {
             boarding: Vec::new(),
             stonework: None,
             sky_field: None,
+            sky_decks: Vec::new(),
             wash: None,
             cloud_deck: None,
             carved_head: None,
@@ -9160,18 +9164,28 @@ impl Arcade {
             // inside it the moment you fly: Jake, from a thousand metres,
             // *at this distance the clouds should be a layer of atmosphere
             // over the globe, not a universal background*.
-            let hung = if world::round() {
-                Transform::at(world::middle()).with_rotation(garden::shell_turn(self.sky_clock()))
-            } else {
-                Transform::at(self.looking_from())
-                    .with_scale(Vec3::splat(garden::deck_scale(self.looking_from())))
-            };
-
-            if let Some(picture) = self.sky_field {
+            // **One deck a layer, once the world is round.** Spec 0140:
+            // each hangs at its own height, turns at its own rate and
+            // takes the weather's cover with its own eagerness, which is
+            // what makes looking up a thing with a depth to it.
+            if world::round() {
+                for (deck, (mesh, picture)) in garden::DECKS.iter().zip(&self.sky_decks) {
+                    scene.push_cut(
+                        *mesh,
+                        *picture,
+                        &Transform::at(world::middle())
+                            .with_rotation(garden::shell_turn(self.sky_clock(), deck.turns)),
+                        (lit * deck.pale).extend(1.0),
+                        aim::VOID,
+                        garden::cuts_at(garden::deck_cover(deck, overhead.cover)),
+                    );
+                }
+            } else if let Some(picture) = self.sky_field {
                 scene.push_cut(
                     mesh,
                     picture,
-                    &hung,
+                    &Transform::at(self.looking_from())
+                        .with_scale(Vec3::splat(garden::deck_scale(self.looking_from()))),
                     lit.extend(1.0),
                     aim::VOID,
                     garden::cuts_at(overhead.cover),
@@ -11486,17 +11500,33 @@ impl Game for Arcade {
         // arcade's feet. The shell's is longitude against latitude, off
         // noise in three dimensions, so it has no such point.
         self.sky_field = Some(renderer.add_texture(&if world::round() {
-            garden::shell_clouds(0x5704)
+            garden::shell_clouds(0x5704, &garden::DECKS[1])
         } else {
             garden::clouds(0x5704)
         }));
+        // **And one of these a deck, once the world is round.** Spec 0140:
+        // a kind of cloud is a reading of the same field, so the three are
+        // one noise at three octave ranges rather than three pictures.
+        self.sky_decks = if world::round() {
+            garden::DECKS
+                .iter()
+                .map(|deck| {
+                    (
+                        renderer.add_sky_mesh(&garden::shell_mesh(deck.up)),
+                        renderer.add_texture(&garden::shell_clouds(0x5704, deck)),
+                    )
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         self.wash = Some(renderer.add_texture(&garden::sky_wash()));
         // **A shell on the world once it is round, and a dome on the eye
         // while it is flat.** Spec 0137: a shell concentric with a world
         // that has no middle is nothing, and the dome is what every flat
         // picture in the suite was drawn under.
         self.cloud_deck = Some(renderer.add_sky_mesh(&if world::round() {
-            garden::shell_mesh()
+            garden::shell_mesh(garden::DECK_UP)
         } else {
             garden::dome_mesh(0.0)
         }));
