@@ -9175,7 +9175,16 @@ impl Arcade {
                     // so each reads the turn its own share of a day
                     // behind and carries that hour's cloud colour.
                     let its = garden::deck_overhead(deck, self.sky_clock());
-                    let shade = garden::gives_off(
+                    // **And the sun's own angle on it**, per spec 0123. A
+                    // deck over a globe stands somewhere, so the sun is on
+                    // one side of it and not the other: drawn flat it was
+                    // white from limb to limb while the ground under it
+                    // dimmed into the terminator, and the planet read as
+                    // wrapped in cloud with no day on it. `lit_as` and not
+                    // `gives_off`, because this is now a surface the engine
+                    // puts the sun on rather than a thing that is its own
+                    // light.
+                    let shade = garden::lit_as(
                         garden::skylit(self.sky_clock(), self.looking_from()).truncate()
                             * its.cloud
                             + self.flashed().truncate(),
@@ -9183,14 +9192,14 @@ impl Arcade {
                         self.looking_from(),
                     );
 
-                    scene.push_cut(
+                    scene.push_sunlit(
                         *mesh,
                         *picture,
                         &Transform::at(world::middle())
                             .with_rotation(garden::shell_turn(self.sky_clock(), deck.turns)),
                         (shade * deck.pale).extend(1.0),
-                        aim::VOID,
                         garden::cuts_at(garden::deck_cover(deck, its.cover)),
+                        garden::DECK_TAKES_THE_SUN,
                     );
                 }
             } else if let Some(picture) = self.sky_field {

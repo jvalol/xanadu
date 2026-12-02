@@ -686,6 +686,41 @@ pub fn gives_off(want: Vec3, since: f32, eye: Vec3) -> Vec3 {
     want / filled(since, eye).max(Vec3::splat(0.02))
 }
 
+/// How much of the sun a cloud deck takes, per spec 0123.
+///
+/// All of it. A cloud top is a diffuse surface in daylight, and what lights
+/// it besides the sun is the sky, which is the fill and arrives as the
+/// engine's ambient rather than through this.
+pub const DECK_TAKES_THE_SUN: f32 = 1.0;
+
+/// And what to hand a surface the sun is going to fall on, so it comes out
+/// at `want` where the sun is square on it. Spec 0123.
+///
+/// **Because `gives_off` is for a thing that is its own light.** That one
+/// divides the fill out and nothing else, which is right for a carving, a
+/// painted night or a sky the engine shades with the fill alone. A deck
+/// drawn under spec 0123 is a surface: the engine puts the fill *and* the
+/// sun's own angle on it, so handed a colour that only cancels the fill its
+/// lit face comes out four or five times brighter than it was and clips to
+/// white.
+///
+/// So the sun goes into the divisor too. The lit face lands on `want`, and
+/// what the lambert takes off is the terminator, which is the whole point of
+/// the field.
+///
+/// **Off `sunlit` and `filled`, which are the two the engine is handed.**
+/// Those are the numbers in `scene.light` and `scene.ambient` for this frame,
+/// so there is one place each and no second copy to drift. What this does not
+/// know about is the lightning, which main.rs adds to the light after this,
+/// and that is the right way round: a flash is brightest at night, when the
+/// sun's strength is nothing and this divisor is the fill, so a struck deck
+/// comes out where it always did.
+pub fn lit_as(want: Vec3, since: f32, eye: Vec3) -> Vec3 {
+    let (colour, strength) = sunlit(since, eye);
+
+    want / (filled(since, eye) + colour * strength).max(Vec3::splat(0.02))
+}
+
 /// What the sky's own picture is multiplied by, through the day.
 ///
 /// The storm is past one in every channel, per `aim::SKY`, which is this
