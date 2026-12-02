@@ -856,6 +856,19 @@ fn stretched(most: f32, reaches: f32, here: Vec3, indoors: bool) -> f32 {
     1.0 + (most - 1.0) * away
 }
 
+/// What this run was asked for, as it was typed. Spec 0151.
+///
+/// **Read once and kept**, like everything else that reads the command line
+/// here: it cannot change and the plate asks for it every frame it is up.
+///
+/// The binary's own path is dropped, since what is wanted is the part
+/// somebody would type again.
+fn asked_for() -> &'static str {
+    static IT_WAS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+    IT_WAS.get_or_init(|| std::env::args().skip(1).collect::<Vec<_>>().join(" "))
+}
+
 /// Where flight takes you: along `wish`, at `FLIES` times the pace, through
 /// whatever is in the way.
 ///
@@ -2461,7 +2474,7 @@ impl Arcade {
             passes: Vec::new(),
             ran: false,
             wants_planes: false,
-            showing_place: false,
+            showing_place: true,
             fighting: Vec::new(),
             walking: [false; 4],
             shifted: false,
@@ -10826,6 +10839,33 @@ impl Arcade {
     ///
     /// A string rather than a print, so a test can read it, and in the order
     /// and the units `read_pose` takes so it can be pasted straight back.
+    /// How high you are, and what this run was asked for. Spec 0151.
+    ///
+    /// **Because the pose alone does not say which world it is a pose in.**
+    /// Spec 0145 made the radius and the seed parameters, and a screenshot
+    /// of a planet is a screenshot of one of infinitely many. Four frames
+    /// were spent guessing a radius off one picture and none of them was
+    /// right. Jake: *the debug information should include altitude and
+    /// parameters used to start so a screenshot is more informational for
+    /// you and me.*
+    ///
+    /// **Bare again, for the reason [`Arcade::where_you_are`] is bare**: the
+    /// plate is user facing and the words on it are Jake's. The height is a
+    /// number and the rest is the command line exactly as it was typed,
+    /// which is nobody's copy because it is his own words coming back.
+    ///
+    /// Height over the ground and not `at.y`, which on a ball is how far the
+    /// ground has fallen away rather than how high you stand.
+    fn how_high_and_asked(&self) -> String {
+        let up = if world::round() {
+            world::over_the_ground(self.at)
+        } else {
+            self.at.y
+        };
+
+        format!("{:.1}   {}", up, asked_for())
+    }
+
     fn where_you_are(&self) -> String {
         format!(
             "{:.2} {:.2} {:.2}   {:.2}   {:.1} {:.1}   {:.1}",
@@ -13375,10 +13415,11 @@ impl Game for Arcade {
             }
         }
 
-        // and where you are standing, under the help and on the same plate,
-        // for the seconds after N. Spec 0045.
+        // and where you are standing, under the help and on the same plate.
+        // Spec 0045, and spec 0151 for the line under it.
         if self.showing_place {
             lines.push((self.where_you_are(), 0.0));
+            lines.push((self.how_high_and_asked(), 0.0));
         }
 
         // a plate under them first, because the text is drawn straight over
@@ -17173,7 +17214,12 @@ impl Game for Arcade {
                 // up: the log line is how a walk gets grepped afterwards, and
                 // a press that turned it off is still a press that was made
                 // somewhere.
-                eprintln!("{}  seeing {:?}", self.where_you_are(), self.what_i_see());
+                eprintln!(
+                    "{}  {}  seeing {:?}",
+                    self.where_you_are(),
+                    self.how_high_and_asked(),
+                    self.what_i_see()
+                );
             }
             // back to the door, when flying has lost you. Spec 0041.
             //
@@ -24466,7 +24512,12 @@ mod tests {
         let (mut geometry, mut text) = (Geometry::new(), TextRenderer::new());
         let sound = SoundSystem::new();
 
-        assert!(!one.showing_place, "it opened with the readout up");
+        // **Up when it opens**, since spec 0151: a screenshot that has to
+        // be asked for is a screenshot that arrives without its numbers.
+        assert!(one.showing_place, "it opened with the readout down");
+
+        press(&mut one, KeyboardKey::N);
+        assert!(!one.showing_place, "N left it up");
 
         press(&mut one, KeyboardKey::N);
         assert!(one.showing_place, "N showed nothing");
