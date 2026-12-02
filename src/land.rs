@@ -1,0 +1,484 @@
+//! What the ground is, place by place. Spec 0141.
+//!
+//! **One function and not a picture.** The world is read at two scales that
+//! have nothing in common: from a ring it is a map of continents, and under
+//! your feet it is four metres of grass. A picture that served both would be
+//! sixty thousand texels round the ball, so there are two draws of it and
+//! there always will be. What there is not is two answers: both read [`at`],
+//! so what you walk on is what you flew over by construction rather than by
+//! two pieces of arithmetic happening to agree.
+//!
+//! Jake, from a ring: *there's very little water so how could there be
+//! clouds. from this height it's obvious different terrains are missing.
+//! Oceans, deserts, etc.*
+
+use crate::garden;
+use crate::world;
+use glam::Vec3;
+
+/// The noise the land is cut from, and the damp laid over it.
+///
+/// **Two seeds rather than two readings of one.** Height and wet have to be
+/// able to disagree: a desert is high and dry, a marsh is low and wet, and
+/// one field read twice gives a world where every lowland is a swamp.
+const SHAPED: u32 = 0x1A7D;
+const DAMP: u32 = 0x6C09;
+
+/// How coarse the land is, as a span of [`garden::ROLLS`].
+///
+/// **The coarsest two and no finer.** The ball is two kilometres round, so
+/// the first octave's six cells is a feature a third of a kilometre across,
+/// which is a continent here. The third octave is twenty-four cells, eighty
+/// metres, and at a quarter of the weight it is still enough to chip every
+/// coast into islands: what that drew was scattered dark flecks rather than
+/// land with a shape to it.
+const LAND_ROLLS: (usize, usize) = (0, 2);
+/// And the damp, which is allowed one octave finer so that a desert has an
+/// edge rather than a gradient.
+const DAMP_ROLLS: (usize, usize) = (0, 4);
+
+/// Where the water stops, as a share of the height field's own range.
+///
+/// **A little over half, which is a little over half the world.** Earth is
+/// seven tenths water and reads as blue with land on it; a world that is
+/// mostly land reads as a rock. This is the one number that decides which of
+/// those xanadu is, so it is here and not inside [`at`].
+pub const SEA: f32 = 0.56;
+/// And where the sand stops. A shore is thin, because a wide one is a desert
+/// ringing every coast.
+pub const SHORE: f32 = SEA + 0.025;
+/// How dry a place has to be to be desert rather than grass.
+pub const DRY: f32 = 0.42;
+/// And how wet it has to be to carry forest.
+pub const LUSH: f32 = 0.58;
+/// How far down the far pole the ice reaches, as the sine of the latitude.
+///
+/// **The far pole and not both of them.** [`world::middle`] puts the origin
+/// on the axis, so the building stands at ninety degrees north: a cap
+/// measured off latitude alone puts the ice on the garden, and the first
+/// build of this did. The arcade's own pole is the garden and the other one
+/// is the ice, which is a place to go rather than a lid on the place you
+/// start.
+///
+/// Twenty-eight degrees of it, which is about what the home cap is, so the
+/// two poles of this world are the same size and one is green.
+pub const FROZEN: f32 = 0.88;
+
+/// What a place is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Kind {
+    Ocean,
+    Shore,
+    Grass,
+    Forest,
+    Desert,
+    Ice,
+}
+
+/// All of them, in the order the ground is drawn.
+pub const KINDS: [Kind; 6] = [
+    Kind::Ocean,
+    Kind::Shore,
+    Kind::Grass,
+    Kind::Forest,
+    Kind::Desert,
+    Kind::Ice,
+];
+
+/// How high the land stands at a place, nought to one, where [`SEA`] is the
+/// waterline.
+///
+/// `way` is the direction out from [`world::middle`], which is what makes
+/// this seamless: the noise is three dimensional, so it closes round the
+/// ball and each pole is a point of it rather than a scar. See
+/// [`garden::rolling_between`] for the whole of that argument, which the
+/// clouds found first.
+pub fn height(way: Vec3) -> f32 {
+    let raw = garden::rolling_between(SHAPED, way, LAND_ROLLS, 1.0);
+
+    // and the home cap is land, whatever the noise says
+    raw.max(homed(way) * (SHORE + 0.06))
+}
+
+/// How damp it is, nought to one.
+pub fn wet(way: Vec3) -> f32 {
+    let raw = garden::rolling_between(DAMP, way, DAMP_ROLLS, 1.0);
+
+    // the building stands in a garden, so the cap it stands on is neither
+    // desert nor rainforest
+    raw + homed(way) * (0.5 - raw)
+}
+
+/// How much of the home cap a direction is in, one at the building and
+/// nought outside the band.
+///
+/// **Because the building is a third of the way to the equator.** The field
+/// reaches [`crate::field::GROUND_REACH`] metres, which on a ball two
+/// kilometres round is a cap twenty-nine degrees across. Everything in
+/// xanadu that was ever built stands inside it, so it cannot be ocean and it
+/// cannot be desert, however the noise falls.
+///
+/// The band outside it is as wide again, so the garden runs out into
+/// whatever the world has rather than ending at a wall of sea.
+pub fn homed(way: Vec3) -> f32 {
+    let reach = crate::field::GROUND_REACH / world::radius();
+    let held = reach.cos();
+    let out = (reach * 2.0).cos();
+
+    let up = way.normalize_or(Vec3::Y).dot(Vec3::Y);
+    let through = ((up - out) / (held - out)).clamp(0.0, 1.0);
+
+    through * through * (3.0 - 2.0 * through)
+}
+
+/// What is at a place.
+///
+/// The one oracle. The ground you stand on and the world you see from a ring
+/// are two draws of this and not two ideas of it.
+pub fn at(way: Vec3) -> Kind {
+    let way = way.normalize_or(Vec3::Y);
+    // the far cap, which is the one thing latitude decides on its own, and
+    // which is asked first because a frozen sea is still ice: that is what
+    // the arctic is, and reading the water out from under it leaves a cap
+    // with holes of open ocean through it
+    if way.y <= -FROZEN {
+        return Kind::Ice;
+    }
+
+    let up = height(way);
+
+    if up < SEA {
+        return Kind::Ocean;
+    }
+
+    if up < SHORE {
+        return Kind::Shore;
+    }
+
+    let damp = wet(way);
+
+    if damp < DRY {
+        Kind::Desert
+    } else if damp > LUSH {
+        Kind::Forest
+    } else {
+        Kind::Grass
+    }
+}
+
+/// Which picture a kind wears.
+///
+/// **Four pictures for six kinds**, because a forest is grass in a darker
+/// green and a desert is a shore in a drier one. The grain is what the
+/// picture is for and the grain is the same; what tells them apart at a
+/// hundred metres is the colour, and the colour is per draw.
+pub fn grain(kind: Kind) -> Grain {
+    match kind {
+        Kind::Ocean => Grain::Sea,
+        Kind::Shore | Kind::Desert => Grain::Sand,
+        Kind::Grass | Kind::Forest => Grain::Turf,
+        Kind::Ice => Grain::Snow,
+    }
+}
+
+/// The pictures the ground is drawn with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Grain {
+    Sea,
+    Sand,
+    Turf,
+    Snow,
+}
+
+/// All of them.
+pub const GRAINS: [Grain; 4] = [Grain::Sea, Grain::Sand, Grain::Turf, Grain::Snow];
+
+/// What colour a kind's picture is drawn in.
+///
+/// **The grass is `aim::FIELD_GROUND` and not a colour of its own**, because
+/// the garden you stand in is grass and the world you fly over is the same
+/// ground. Two greens here is the world changing colour as you land.
+pub fn tone(kind: Kind) -> glam::Vec4 {
+    match kind {
+        Kind::Ocean => glam::vec4(0.055, 0.105, 0.20, 1.0),
+        Kind::Shore => glam::vec4(0.74, 0.69, 0.55, 1.0),
+        Kind::Grass => crate::aim::FIELD_GROUND,
+        // the same grass with the light taken out of it, which is what a
+        // canopy is from above
+        Kind::Forest => crate::aim::FIELD_GROUND * glam::vec4(0.52, 0.62, 0.70, 1.0),
+        Kind::Desert => glam::vec4(0.70, 0.56, 0.35, 1.0),
+        Kind::Ice => glam::vec4(0.86, 0.89, 0.95, 1.0),
+    }
+}
+
+/// How wide a ground picture is, and how many metres of world it covers.
+///
+/// **The same four metres `field::TILE` cuts the grass at**, because the
+/// ball's map is counted in tiles of that size and one count serves every
+/// picture on it. Two sizes here is grass at four metres beside sand at
+/// three on the same sphere.
+pub const GRAIN: u32 = 128;
+
+/// The sea's own grain: a swell, not a wave. What colour it is, is
+/// [`tone`]'s.
+///
+/// **Low contrast on purpose.** Water from a hundred metres is nearly flat
+/// and from a ring it is flat; what a picture is for here is keeping the
+/// surface from reading as paper when you are standing on the shore.
+pub fn sea(seed: u32) -> blitzkit::texture::TextureData {
+    rolled(seed, 0.86, 1.0, 3.0)
+}
+
+/// And the ice cap's, which is snow with the wind over it.
+pub fn snow(seed: u32) -> blitzkit::texture::TextureData {
+    rolled(seed, 0.88, 1.0, 7.0)
+}
+
+/// A tiling picture of one value, rolled between `low` and `high` at
+/// `cells` cells across.
+///
+/// **It wraps, which is the whole of why it is here and not noise taken
+/// straight.** A ground picture is laid thousands of times round the ball,
+/// so an edge that does not meet itself is a grid of seams you can count
+/// from orbit.
+fn rolled(seed: u32, low: f32, high: f32, cells: f32) -> blitzkit::texture::TextureData {
+    let mut pixels = Vec::with_capacity((GRAIN * GRAIN * 4) as usize);
+
+    for y in 0..GRAIN {
+        for x in 0..GRAIN {
+            // read off a ring in each direction, so the two ends of the
+            // picture are the same place rather than two places that happen
+            // to be near
+            let round = |n: u32| {
+                let turn = n as f32 / GRAIN as f32 * std::f32::consts::TAU;
+                (turn.cos(), turn.sin())
+            };
+            let (cx, sx) = round(x);
+            let (cy, sy) = round(y);
+            let raw = garden::rolling_between(
+                seed,
+                Vec3::new(cx + cy, sx + sy, cx - sy).normalize_or(Vec3::Y),
+                (2, 5),
+                cells,
+            );
+
+            let one = low + (high - low) * raw.clamp(0.0, 1.0);
+            let byte = (one * 255.0).clamp(0.0, 255.0) as u8;
+
+            pixels.extend([byte, byte, byte, 255]);
+        }
+    }
+
+    blitzkit::texture::TextureData::from_pixels(GRAIN, GRAIN, pixels)
+}
+
+/// The ball of the world, cut into one mesh a kind. Spec 0141.
+///
+/// **Cut and not tinted.** A kind needs its own picture as well as its own
+/// colour, and a picture is per draw, so the ball is as many draws as there
+/// are kinds on it. That is six rather than one, against a frame that
+/// already makes thirteen hundred.
+///
+/// **Which is also what makes the walked ground free.** The triangle under
+/// your feet is the triangle you saw from the ring, wearing the picture that
+/// kind wears, so there is no second map of the world to keep in step with
+/// the first.
+///
+/// A kind with nothing of it on the ball is left out rather than handed an
+/// empty mesh, which the engine draws as a run of no triangles.
+pub fn ground_meshes(tile: f32, below: f32) -> Vec<(Kind, blitzkit::mesh::MeshData)> {
+    let whole = world::ground_mesh(tile, below);
+    let mut cut: Vec<(Kind, Vec<blitzkit::mesh::Vertex>, Vec<u32>)> =
+        KINDS.iter().map(|&k| (k, Vec::new(), Vec::new())).collect();
+
+    for corners in whole.indices.chunks(3) {
+        let three: Vec<blitzkit::mesh::Vertex> = corners
+            .iter()
+            .map(|&one| whole.vertices[one as usize])
+            .collect();
+
+        // **The middle of the triangle and not any corner of it.** A corner
+        // is shared by six triangles and sits on whatever boundary runs
+        // through it, so reading the kind there puts half of a coastline on
+        // the wrong side of itself.
+        let middle: Vec3 = three
+            .iter()
+            .map(|one| Vec3::from(one.position))
+            .sum::<Vec3>()
+            / 3.0;
+
+        let kind = at(middle);
+        let into = cut
+            .iter_mut()
+            .find(|(one, _, _)| *one == kind)
+            .expect("a kind that is not one of them");
+
+        for vertex in three {
+            into.2.push(into.1.len() as u32);
+            into.1.push(vertex);
+        }
+    }
+
+    cut.into_iter()
+        .filter(|(_, vertices, _)| !vertices.is_empty())
+        .map(|(kind, vertices, indices)| (kind, blitzkit::mesh::MeshData::new(vertices, indices)))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Spec 0141: and the ice is at the other pole, not on the garden.
+    ///
+    /// **The first build read the cap off `way.y.abs()`**, which put a lid
+    /// of ice on the arcade and passed every test here, ice being ground you
+    /// can stand on.
+    #[test]
+    fn the_garden_s_own_pole_is_not_ice() {
+        assert_eq!(
+            at(Vec3::Y),
+            Kind::Grass,
+            "the arcade stands on {:?}",
+            at(Vec3::Y)
+        );
+        assert_eq!(
+            at(Vec3::NEG_Y),
+            Kind::Ice,
+            "the far pole is {:?}",
+            at(Vec3::NEG_Y)
+        );
+    }
+
+    /// Spec 0141: the building's own cap is ground you can stand on.
+    ///
+    /// **Every room in xanadu is inside it.** The field reaches a hundred and
+    /// sixty metres, which is twenty-nine degrees of this world, and a noise
+    /// that put the sea there would drown the arcade.
+    #[test]
+    fn the_building_stands_on_land() {
+        let reach = crate::field::GROUND_REACH / world::radius();
+
+        for ring in 0..=12 {
+            let down = reach * ring as f32 / 12.0;
+
+            for turn in 0..24 {
+                let round = turn as f32 / 24.0 * std::f32::consts::TAU;
+                let way = Vec3::new(
+                    down.sin() * round.cos(),
+                    down.cos(),
+                    down.sin() * round.sin(),
+                );
+
+                let kind = at(way);
+
+                assert!(
+                    kind != Kind::Ocean,
+                    "the ground {:.0} metres out at {:.2} radians round is {:?}",
+                    down * world::radius(),
+                    round,
+                    kind
+                );
+            }
+        }
+    }
+
+    /// And the world outside it is not all one thing.
+    ///
+    /// **A negative control for the home cap**, which forces its own answer:
+    /// without this the field could be flat everywhere and the test above
+    /// would still pass.
+    #[test]
+    fn the_world_has_more_than_one_ground_in_it() {
+        let mut seen = std::collections::BTreeSet::new();
+
+        for ring in 0..=40 {
+            let down = ring as f32 / 40.0 * std::f32::consts::PI;
+
+            for turn in 0..80 {
+                let round = turn as f32 / 80.0 * std::f32::consts::TAU;
+
+                seen.insert(at(Vec3::new(
+                    down.sin() * round.cos(),
+                    down.cos(),
+                    down.sin() * round.sin(),
+                )));
+            }
+        }
+
+        assert_eq!(
+            seen.len(),
+            KINDS.len(),
+            "the world has {:?} on it and not all six",
+            seen
+        );
+    }
+
+    /// And enough of it is water to make weather over.
+    ///
+    /// **Jake's own argument.** Cloud comes off the sea, so a world that is
+    /// mostly dry has no business being overcast. Earth is seven tenths
+    /// water; this holds the share to something that reads as a world rather
+    /// than pinning a number nobody measured.
+    #[test]
+    fn the_world_is_mostly_water() {
+        let mut wet = 0;
+        let mut all = 0;
+
+        for ring in 0..=60 {
+            let down = ring as f32 / 60.0 * std::f32::consts::PI;
+            // a ring near a pole stands for less of the ball than one at the
+            // waist, so each is counted by how much of it there is
+            let share = (down.sin() * 1000.0) as i32;
+
+            for turn in 0..120 {
+                let round = turn as f32 / 120.0 * std::f32::consts::TAU;
+                let way = Vec3::new(
+                    down.sin() * round.cos(),
+                    down.cos(),
+                    down.sin() * round.sin(),
+                );
+
+                all += share;
+
+                if at(way) == Kind::Ocean {
+                    wet += share;
+                }
+            }
+        }
+
+        let share = wet as f32 / all as f32;
+
+        assert!(
+            (0.45..=0.75).contains(&share),
+            "the world is {:.0}% water",
+            share * 100.0
+        );
+    }
+
+    /// Spec 0141: and the map closes on itself, having no seam to close.
+    ///
+    /// **The clouds found this first.** A picture laid on a ball as a disc
+    /// takes its whole rim to one point; noise in three dimensions has no
+    /// such point. Asking the same direction twice by two routes round the
+    /// turn has to give the same ground.
+    #[test]
+    fn the_map_has_no_seam() {
+        for ring in 1..20 {
+            let down = ring as f32 / 20.0 * std::f32::consts::PI;
+            let tau = std::f32::consts::TAU;
+
+            let one = Vec3::new(down.sin(), down.cos(), 0.0);
+            let same = Vec3::new(down.sin() * tau.cos(), down.cos(), down.sin() * tau.sin());
+
+            assert_eq!(
+                at(one),
+                at(same),
+                "the two sides of the turn at {:.2} down are {:?} and {:?}",
+                down,
+                at(one),
+                at(same)
+            );
+        }
+    }
+}

@@ -353,8 +353,17 @@ pub fn about(anchor: Vec3, flat: Vec3) -> Vec3 {
 /// kilometres round the horizon on foot is thirty one metres, which is a
 /// fiftieth of the way round, so a hundred and sixty segments puts three
 /// of them across everything you can see. The cost is one mesh built once.
-pub const SEGMENTS: u32 = 160;
-pub const RINGS: u32 = 80;
+///
+/// **And enough that a coastline is a line.** Spec 0141 cuts this ball into
+/// one mesh a kind of ground, so a triangle is the smallest piece of world
+/// there can be and the edge of the sea is a staircase of them. Those are
+/// two requirements, not one: the horizon wants three segments across thirty
+/// metres and the coast wants a cell small enough to disappear from a ring.
+/// Four hundred and eighty puts a cell at four metres, which from the moon's
+/// own distance is about a pixel, and the horizon gets nine segments it
+/// did not ask for.
+pub const SEGMENTS: u32 = 480;
+pub const RINGS: u32 = 240;
 
 /// The ground itself, as a ball of the world's own radius.
 ///

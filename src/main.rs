@@ -23,6 +23,7 @@ mod globe;
 mod gyro;
 mod kept;
 mod keys;
+mod land;
 mod layers;
 // **Allowed to be unused until the bench exists.** Spec 0050's cube is being
 // built state first: what a turn does to twenty pieces is provable without a
@@ -1330,6 +1331,10 @@ struct Arcade {
     /// stands. Spec 0040.
     sward: Option<MeshId>,
     turf: Option<TextureId>,
+    /// The ball of the world, one mesh a kind of ground, and the picture
+    /// each kind wears. Spec 0141. Empty while the world is flat.
+    swards: Vec<(land::Kind, MeshId)>,
+    grains: Vec<(land::Grain, TextureId)>,
     /// Spec 0133's sand, and a plane apiece for the two shores.
     ///
     /// **Two meshes because a tiled plane carries its counts in its
@@ -2150,6 +2155,8 @@ impl Arcade {
             trunks: Vec::new(),
             sward: None,
             turf: None,
+            swards: Vec::new(),
+            grains: Vec::new(),
             elysium_sand: None,
             elysium_shores: [None; 2],
             elysium_sea: elysium::sea(reaches),
@@ -4631,17 +4638,29 @@ impl Arcade {
 
         // the ground, snapped to its own grass so that walking moves the
         // ground under you rather than carrying it with you
-        if let (Some(sward), Some(turf)) = (self.sward, self.turf) {
+        if world::round() {
+            // **One draw a kind of ground**, per spec 0141. The ball is cut
+            // into six meshes by what is on it, so the triangle under your
+            // feet is the one you saw from the ring, wearing that kind's
+            // own picture and colour.
+            let stands = Transform::at(world::middle());
+
+            for (kind, mesh) in &self.swards {
+                let Some((_, picture)) = self
+                    .grains
+                    .iter()
+                    .find(|(grain, _)| *grain == land::grain(*kind))
+                else {
+                    continue;
+                };
+
+                scene.push_textured(*mesh, *picture, &stands, land::tone(*kind), aim::NO_SHINE);
+            }
+        } else if let (Some(sward), Some(turf)) = (self.sward, self.turf) {
             let lies = field::ground(self.at);
 
-            let stands = if world::round() {
-                // the mesh is the ball at its own size, so there is
-                // nothing to scale: see `world::ground_mesh`
-                Transform::at(world::middle())
-            } else {
-                Transform::at(vec3(lies.center().x, -field::DROP, lies.center().z))
-                    .with_scale(vec3(lies.size().x, 1.0, lies.size().z))
-            };
+            let stands = Transform::at(vec3(lies.center().x, -field::DROP, lies.center().z))
+                .with_scale(vec3(lies.size().x, 1.0, lies.size().z));
 
             scene.push_textured(
                 sward,
@@ -11628,6 +11647,33 @@ impl Game for Arcade {
             room::tiled_plane(glam::Vec2::splat(field::GROUND_REACH * 2.0 / field::TILE))
         }));
         self.turf = Some(renderer.add_texture(&field::turf(0x51E7)));
+        // **And on a ball, one of those a kind of ground.** Spec 0141: the
+        // whole planet was the garden's own grass tiled over it, which from
+        // a ring is a world with no ocean on it and no reason to have
+        // weather. Jake, from a ring: *there's very little water so how
+        // could there be clouds*.
+        if world::round() {
+            self.swards = land::ground_meshes(field::TILE, field::DROP)
+                .iter()
+                .map(|(kind, mesh)| (*kind, renderer.add_mesh(mesh)))
+                .collect();
+            self.grains = land::GRAINS
+                .iter()
+                .map(|&grain| {
+                    let picture = match grain {
+                        // the grass and the sand the building already
+                        // stands on, so the world you fly over wears the
+                        // ground you walk on rather than a copy of it
+                        land::Grain::Turf => field::turf(0x51E7),
+                        land::Grain::Sand => elysium::sand(0x5A4D),
+                        land::Grain::Sea => land::sea(0x2B11),
+                        land::Grain::Snow => land::snow(0x7F03),
+                    };
+
+                    (grain, renderer.add_texture(&picture))
+                })
+                .collect();
+        }
         // and spec 0133's shores, which were two untextured boxes
         self.elysium_sand = Some(renderer.add_texture(&elysium::sand(0x5A4D)));
 
