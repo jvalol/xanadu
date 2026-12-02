@@ -1492,19 +1492,35 @@ pub fn deck_scale(at: Vec3) -> f32 {
     crate::field::sees(at) * DECK_OUT / vault_rim(0.0)
 }
 
-/// How far over the ground the cloud shell hangs. Spec 0137.
+/// How far over the ground the lumpy deck hangs. Spec 0137.
 ///
-/// **Sixty metres, which is a fifth of the world's own radius.** The deck
-/// it replaces was about three hundred metres overhead, which on a world
-/// two kilometres round is a seventh of the way to the far side: from out
-/// here that is not an atmosphere, it is a second planet of cloud with the
-/// first one rattling about inside it. Sixty puts the shell at 1.19 times
-/// the radius, which from a thousand metres up reads as a skin.
+/// **It was three hundred metres overhead**, which on a world two
+/// kilometres round is a seventh of the way to the far side: from out
+/// here that is not an atmosphere, it is a second planet of cloud with
+/// the first one rattling about inside it. Sixty put the shell at 1.19
+/// times the radius, which from a thousand metres up reads as a skin.
 ///
-/// What it costs is that the clouds are five times nearer overhead than
-/// they were, so a cloud the same size on the shell is five times wider in
-/// the sky. The octave sides under `clouds` are what answers that.
-pub const DECK_UP: f32 = 60.0;
+/// **Thirty-two since spec 0140**, which put three decks in the sky.
+/// Jake, looking up: *the different cloud types appear to be at the same
+/// elevation*. They did. What says how high a deck is, standing under it,
+/// is how big its own features are and how near the horizon it ends, and
+/// both of those go by the height and not by the gap between two heights:
+/// a feature of one degree on the shell is 6.3 degrees overhead at sixty
+/// and 5.7 at sixty-eight, and the two decks meet the horizon two degrees
+/// apart. Three decks within a factor of two of each other are one deck
+/// with more in it.
+///
+/// At fourteen, thirty-two and sixty-six they are 23.7, 10.9 and 5.8
+/// degrees, and their horizons are 16.7, 24.7 and 34.1 degrees off. The
+/// lumpy one moved down because that is where a cumulus is: its base
+/// sits in the lowest tenth of a troposphere and this one was at
+/// six-sevenths of ours.
+///
+/// What it costs is that the clouds are nearly twice as near overhead as
+/// they were, so a cloud the same size on the shell is nearly twice as
+/// wide in the sky. The octave sides under `clouds` are what answers
+/// that.
+pub const DECK_UP: f32 = 32.0;
 
 /// One deck of cloud: where it hangs, what kind of cloud it is, and how
 /// it answers the weather. Spec 0140.
@@ -1564,19 +1580,20 @@ pub struct Deck {
 /// the sky and types, cumulous, nimbus, etc*.
 ///
 /// **Three heights and not three pictures at one height.** What a layer
-/// buys is depth, and depth is a thing you see by moving: two decks at
-/// one height are a busier picture and nothing else. The sheet hangs at
-/// half the lumpy one's height, which is the ratio that reads.
+/// buys is depth, and what says a deck's height from under it is how big
+/// its own features are and how near the horizon it ends. Both go by the
+/// height itself, so the heights have to differ by a factor and not by a
+/// margin: see [`DECK_UP`] for the first build, which put them at thirty,
+/// sixty and sixty-eight and drew one deck with more in it.
 ///
-/// **The middle one is where the sky's only deck was**, at [`DECK_UP`],
-/// reading every octave on the weather's own cover, so the sky anybody
-/// has already stood under is unmoved and the other two are added under
-/// and over it.
+/// Fourteen, thirty-two and sixty-six: a feature of one degree on the
+/// shell is 23.7, 10.9 and 5.8 degrees overhead, and the three meet the
+/// horizon 16.7, 24.7 and 34.1 degrees off.
 pub const DECKS: [Deck; 3] = [
     Deck {
         name: "stratus",
         own: 0x51E7,
-        up: 30.0,
+        up: 14.0,
         // the coarse octaves alone, which is a sheet rather than a shape
         coarse: 3,
         wisps: 0.0,
@@ -1607,7 +1624,7 @@ pub const DECKS: [Deck; 3] = [
         own: 0xC19B,
         // just under the troposphere's own top, which is where the
         // highest cloud on a planet is
-        up: 68.0,
+        up: 66.0,
         // a big shape torn into streaks, which is what a wisp is
         coarse: 2,
         wisps: 0.85,
@@ -1618,6 +1635,28 @@ pub const DECKS: [Deck; 3] = [
         turns: 1.9,
     },
 ];
+
+/// The height [`ROLLS`] was chosen against. Spec 0140.
+///
+/// **Because how big a cloud looks is not how big it is.** The noise is
+/// asked of a direction, so a feature of a given angle on the shell is
+/// `(radius + up) / up` times that angle overhead: 6.3 degrees for one
+/// degree at sixty, and 10.9 at thirty-two. The octave sides under
+/// [`ROLLS`] were picked by eye against a deck at sixty, so a deck at any
+/// other height has its noise scaled to keep that meaning and the sky
+/// keeps one size of cloud.
+///
+/// Moving the lumpy deck down to thirty-two without this made its clouds
+/// nearly twice as wide overhead, and at the weather's own fair cover of
+/// 0.60 what that draws is not clouds but one soft grey lid.
+pub const CLOUDS_READ_AT: f32 = 60.0;
+
+/// How fine a deck's own noise is, against [`ROLLS`].
+pub fn deck_cells(deck: &Deck) -> f32 {
+    let overhead = |up: f32| (crate::world::radius() + up) / up.max(f32::MIN_POSITIVE);
+
+    overhead(deck.up) / overhead(CLOUDS_READ_AT)
+}
 
 /// What cover a deck reads off the weather's own. Spec 0140.
 pub fn deck_cover(deck: &Deck, cover: f32) -> f32 {
@@ -1630,13 +1669,14 @@ pub fn deck_cover(deck: &Deck, cover: f32) -> f32 {
 /// The coarse octaves say where the weather is and the fine ones tear it.
 pub fn deck_field(seed: u32, way: Vec3, deck: &Deck) -> f32 {
     let seed = seed ^ deck.own;
-    let place = rolling_between(seed, way, (0, deck.coarse));
+    let fine = deck_cells(deck);
+    let place = rolling_between(seed, way, (0, deck.coarse), fine);
 
     if deck.wisps <= 0.0 {
         return place;
     }
 
-    let torn = rolling_between(seed ^ 0x51A3, way, (3, ROLLS.len()));
+    let torn = rolling_between(seed ^ 0x51A3, way, (3, ROLLS.len()), fine);
 
     place * (1.0 - deck.wisps + deck.wisps * torn * 2.0)
 }
@@ -2394,7 +2434,7 @@ fn lumped(seed: u32, at: Vec3, cells: f32) -> f32 {
 /// The share each octave carries is its own, counted from the coarsest of
 /// all and not from the coarsest taken, so the octaves a kind leaves out
 /// are left out rather than renumbered.
-pub fn rolling_between(seed: u32, way: Vec3, rolls: (usize, usize)) -> f32 {
+pub fn rolling_between(seed: u32, way: Vec3, rolls: (usize, usize), fine: f32) -> f32 {
     let way = way.normalize_or(Vec3::Y);
     let mut cloud = 0.0;
     let mut weight = 0.0;
@@ -2402,7 +2442,7 @@ pub fn rolling_between(seed: u32, way: Vec3, rolls: (usize, usize)) -> f32 {
     for (n, cells) in ROLLS.iter().enumerate().take(rolls.1).skip(rolls.0) {
         let share = 1.0 / (1 << n) as f32;
 
-        cloud += lumped(seed.wrapping_add(n as u32 * 0x9E37), way, *cells) * share;
+        cloud += lumped(seed.wrapping_add(n as u32 * 0x9E37), way, cells * fine) * share;
         weight += share;
     }
 
@@ -9519,8 +9559,8 @@ mod tests {
         for step in 0..32 {
             let down = std::f32::consts::PI * (step as f32 + 0.5) / 32.0;
             let before =
-                super::rolling_between(seed, way(down, round - 1e-4), (0, super::ROLLS.len()));
-            let after = super::rolling_between(seed, way(down, 1e-4), (0, super::ROLLS.len()));
+                super::rolling_between(seed, way(down, round - 1e-4), (0, super::ROLLS.len()), 1.0);
+            let after = super::rolling_between(seed, way(down, 1e-4), (0, super::ROLLS.len()), 1.0);
 
             assert!(
                 (before - after).abs() < 1e-3,
@@ -9534,12 +9574,16 @@ mod tests {
         // and each pole, where a whole row of the picture is the one
         // direction and so has to hold the one value
         for down in [0.0f32, std::f32::consts::PI] {
-            let was = super::rolling_between(seed, way(down, 0.0), (0, super::ROLLS.len()));
+            let was = super::rolling_between(seed, way(down, 0.0), (0, super::ROLLS.len()), 1.0);
 
             for step in 0..32 {
                 let turn = round * step as f32 / 32.0;
-                let now =
-                    super::rolling_between(seed, way(down + 1e-3, turn), (0, super::ROLLS.len()));
+                let now = super::rolling_between(
+                    seed,
+                    way(down + 1e-3, turn),
+                    (0, super::ROLLS.len()),
+                    1.0,
+                );
 
                 assert!(
                     (now - was).abs() < 1e-2,
@@ -9566,8 +9610,8 @@ mod tests {
             let turn = std::f32::consts::TAU * step as f32 * 0.37;
             let way = |d: f32| vec3(d.sin() * turn.cos(), d.cos(), d.sin() * turn.sin());
             let down = std::f32::consts::PI * (step as f32 + 0.5) / 400.0;
-            let by = (super::rolling_between(seed, way(down + 1e-3), (0, super::ROLLS.len()))
-                - super::rolling_between(seed, way(down), (0, super::ROLLS.len())))
+            let by = (super::rolling_between(seed, way(down + 1e-3), (0, super::ROLLS.len()), 1.0)
+                - super::rolling_between(seed, way(down), (0, super::ROLLS.len()), 1.0))
             .abs();
 
             most = most.max(by);
@@ -9872,6 +9916,23 @@ mod tests {
 
         // and the air stops at the highest of them, per `air_stops_at`
         assert_eq!(super::decks_top_out(), under);
+
+        // **And they differ by a factor and not by a margin.** What says
+        // a deck's height from under it is how big its own features are
+        // and how near the horizon it ends, both of which go by the
+        // height: the first build put two of them at sixty and sixty-
+        // eight, which meet the horizon two degrees apart and read as one
+        // deck. See `DECK_UP`.
+        for pair in super::DECKS.windows(2) {
+            assert!(
+                pair[1].up > pair[0].up * 1.8,
+                "{} at {} and {} at {} are within a factor of two",
+                pair[0].name,
+                pair[0].up,
+                pair[1].name,
+                pair[1].up
+            );
+        }
 
         // the one the sky had is still where it was, so what anybody has
         // stood under is unmoved

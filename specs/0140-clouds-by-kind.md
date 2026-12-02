@@ -28,8 +28,26 @@ deep, and it says it the moment you look up and move.
 ## Behavior
 
 **The sky is a list of decks**, each with a name, a height over the
-ground, and the kind of cloud it carries. Three: a low sheet, the lumpy
-middle one the sky has now, and a high wisp.
+ground, and the kind of cloud it carries. Three: a low sheet at fourteen
+metres, a lumpy one at thirty-two, and a high wisp at sixty-six.
+
+**The heights differ by a factor and not by a margin.** What says a
+deck's height, standing under it, is how big its own features are and how
+near the horizon it ends, and both go by the height itself. The first
+build put them at thirty, sixty and sixty-eight: at sixty and sixty-eight
+a feature of one degree on the shell is 6.3 and 5.7 degrees overhead and
+the two decks meet the horizon two degrees apart, which is one deck with
+more in it. Jake, looking up: *the different cloud types appear to be at
+the same elevation*. At fourteen, thirty-two and sixty-six they are 23.7,
+10.9 and 5.8 degrees overhead and their horizons are 16.7, 24.7 and 34.1
+degrees off.
+
+**And each deck's noise is scaled by its own height**, so that one size
+of cloud is drawn at every height. The noise is asked of a direction, so
+a feature of a given angle on the shell grows as the shell comes nearer:
+moving the lumpy deck from sixty to thirty-two without this made its
+clouds nearly twice as wide, and at the weather's own fair cover of 0.60
+what that draws is not clouds but one soft grey lid.
 
 **A kind is a weather of its own, read a particular way.**
 `garden::rolling_between` gives a cloud field over the whole ball,
@@ -71,6 +89,8 @@ wisps alone and an overcast one closes the sheet first.
 - Each turns at its own rate, faster the higher it stands, and the one
   that was the sky turns at the rate it
   did. — `garden::tests::the_decks_cross_rather_than_keeping_station`
+- And the heights differ by a factor, so no two decks read as one.
+  — `garden::tests::the_decks_are_layers_of_the_air`
 
 **What each deck takes off the weather's cover**, which is the one number
 the sky has:
