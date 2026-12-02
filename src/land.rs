@@ -94,20 +94,40 @@ pub const KINDS: [Kind; 6] = [
 /// [`garden::rolling_between`] for the whole of that argument, which the
 /// clouds found first.
 pub fn height(way: Vec3) -> f32 {
-    let raw = garden::rolling_between(SHAPED, way, LAND_ROLLS, 1.0);
+    height_read(way, SHARP)
+}
 
-    // and the home cap is land, whatever the noise says
+/// The same, read as finely or as broadly as asked. Spec 0144.
+///
+/// **A scale and not a smoothing pass.** [`garden::rolling_between`] takes
+/// how many cells each octave has, so asking for a fraction of them is the
+/// same field with its features made larger. There is nothing to blur and
+/// nothing to store: a broad reading costs exactly what a sharp one does.
+fn height_read(way: Vec3, reads: f32) -> f32 {
+    let raw = garden::rolling_between(SHAPED, way, LAND_ROLLS, reads);
+
+    // and the home cap is land, whatever the noise says, at every scale
+    // anybody reads it at
     raw.max(homed(way) * (SHORE + 0.06))
 }
 
 /// How damp it is, nought to one.
 pub fn wet(way: Vec3) -> f32 {
-    let raw = garden::rolling_between(DAMP, way, DAMP_ROLLS, 1.0);
+    wet_read(way, SHARP)
+}
+
+/// And the same at whatever scale is asked. Spec 0144.
+fn wet_read(way: Vec3, reads: f32) -> f32 {
+    let raw = garden::rolling_between(DAMP, way, DAMP_ROLLS, reads);
 
     // the building stands in a garden, so the cap it stands on is neither
     // desert nor rainforest
     raw + homed(way) * (0.5 - raw)
 }
+
+/// The ground read at its own size, which is how the terrain is cut from
+/// it. Spec 0144.
+pub const SHARP: f32 = 1.0;
 
 /// How much of the home cap a direction is in, one at the building and
 /// nought outside the band.
@@ -166,7 +186,19 @@ pub fn at(way: Vec3) -> Kind {
     }
 }
 
-/// How much cloud the ground at a place makes, nought to one. Spec 0142.
+/// How much cloud the ground at a place makes, nought to one, read at
+/// `reads` times the ground's own scale. Spec 0142, and spec 0144 for the
+/// scale.
+///
+/// **Read at three sizes, because one read three times is one cloud.** A
+/// deck tied hard to the ground is the ground's own shape, so three decks
+/// tied hard are the same shape at three heights and the sky has one layer
+/// in it. Reading the same ground more broadly for each deck up keeps them
+/// strongly tied and still different, which is also what a real sky does:
+/// a marine sheet follows a coastline and a cirrus band follows a climate.
+///
+/// [`SHARP`] is the ground at its own size, which is how the terrain is cut
+/// from it; under one is broader.
 ///
 /// **Because cloud comes off water.** Jake, from a ring: *there's very
 /// little water so how could there be clouds*. The sky's cover was rolled
@@ -177,16 +209,16 @@ pub fn at(way: Vec3) -> Kind {
 /// Read off the fields rather than off [`at`]'s kinds, because a kind has an
 /// edge and this must not: a cloud field that stepped at every coastline
 /// would be the continents stamped on the sky.
-pub fn brews(way: Vec3) -> f32 {
+pub fn brews(way: Vec3, reads: f32) -> f32 {
     let way = way.normalize_or(Vec3::Y);
-    let up = height(way);
+    let up = height_read(way, reads);
 
     // one over open water, nought well inland, and a coast's width of
     // weather in between
     let shelf = ((SHORE - up) / (SHORE - SEA + 0.05)).clamp(0.0, 1.0);
     let sea = shelf * shelf * (3.0 - 2.0 * shelf);
 
-    sea + (1.0 - sea) * (DRIEST + (1.0 - DRIEST) * wet(way))
+    sea + (1.0 - sea) * (DRIEST + (1.0 - DRIEST) * wet_read(way, reads))
 }
 
 /// What the driest ground on the world brews, as a share of what the sea

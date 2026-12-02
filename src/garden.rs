@@ -1637,6 +1637,15 @@ pub struct Deck {
     /// Not one for any of them. A layer with no weather in it at all is
     /// the coastline printed on the sky and never anything else.
     pub brewed: f32,
+    /// How finely its standing half reads the ground. Spec 0144.
+    ///
+    /// **One for the lowest and broader for each one up.** A deck tied hard
+    /// to the ground is the ground's own shape, so three tied hard are the
+    /// same shape at three heights. Reading it more broadly the higher the
+    /// deck keeps all three strongly tied and still different, and is what
+    /// a real sky does: a marine sheet follows a coastline and a band of
+    /// cirrus follows a climate.
+    pub reads: f32,
     /// And how much of its cover that standing half carries. Spec 0143.
     ///
     /// **Because a deck has to do both and one shell cannot.** What the
@@ -1708,7 +1717,9 @@ pub const DECKS: [Deck; 3] = [
         most: 0.80,
         // last to arrive and last to go, which is what a sheet does
         lags: 0.22,
-        brewed: 0.62,
+        brewed: 0.88,
+        // the coastline itself, which is what a marine layer sits on
+        reads: 1.0,
         // **Most of the sheet is the sea's own.** A marine layer is what
         // the water under it makes, and what crosses at this height is a
         // front's own low cloud rather than the sheet itself.
@@ -1730,7 +1741,9 @@ pub const DECKS: [Deck; 3] = [
         // nought, so the sky Jake has stood under turns on the hour it
         // always did
         lags: 0.0,
-        brewed: 0.52,
+        brewed: 0.84,
+        // a region rather than a coast
+        reads: 0.75,
         // half and half: a cumulus day over an ocean is the ocean's, and
         // what comes over a continent with a front is the front's
         stands: 0.65,
@@ -1756,7 +1769,9 @@ pub const DECKS: [Deck; 3] = [
         most: 0.72,
         // ahead of the weather, which is how a front shows itself first
         lags: -0.17,
-        brewed: 0.42,
+        brewed: 0.80,
+        // and a climate rather than a region
+        reads: 0.55,
         // mostly travelling, which is what high thin cloud is: it is the
         // front arriving and not the sea below it
         stands: 0.45,
@@ -2000,7 +2015,7 @@ pub fn deck_field(seed: u32, way: Vec3, deck: &Deck, brewed: f32) -> f32 {
     // deck onto the sky's own range the way it stretches every other, and
     // a field that is two thirds ocean comes out with a middle in it
     // instead of lifting the whole sky.
-    let place = rolled + brewed * (crate::land::brews(way) - rolled);
+    let place = rolled + brewed * (crate::land::brews(way, deck.reads) - rolled);
 
     if deck.wisps <= 0.0 {
         return place;
@@ -10724,6 +10739,9 @@ mod tests {
 
         let (mut sea, mut seas) = (0.0f32, 0.0f32);
         let (mut dry, mut drys) = (0.0f32, 0.0f32);
+        // and the sheet on its own, which is the shell that reads the
+        // coastline itself
+        let (mut sheet_sea, mut sheet_dry) = (0.0f32, 0.0f32);
 
         for n in 0..6000 {
             let up = 1.0 - (2.0 * n as f32 + 1.0) / 6000.0;
@@ -10733,15 +10751,24 @@ mod tests {
             let over = (1.0 - up.clamp(-1.0, 1.0).acos() / std::f32::consts::FRAC_PI_2).max(0.0);
 
             let mut left = 1.0f32;
+            let mut sheet = 0.0f32;
 
-            for (deck, seed, brewed, mine, cut) in &shells {
+            for (n, (deck, seed, brewed, mine, cut)) in shells.iter().enumerate() {
                 let cloud =
                     super::stretched(super::deck_field(*seed, way, deck, *brewed), *mine, onto)
                         + super::where_the_weather_is(plain, way, weather);
                 let field =
                     (cloud + over * super::OVERHEAD_LIFT / super::RAMP_OVER) / super::FIELD_TOPS;
 
-                left *= 1.0 - ((field - cut.at) / cut.over.max(1e-6)).clamp(0.0, 1.0);
+                let on = ((field - cut.at) / cut.over.max(1e-6)).clamp(0.0, 1.0);
+
+                left *= 1.0 - on;
+
+                // the first shell of the first deck, which is the sheet
+                // standing in what the sea brews
+                if n == 0 {
+                    sheet = on;
+                }
             }
 
             // **Lidded and not merely clouded.** What hides a continent
@@ -10754,10 +10781,12 @@ mod tests {
             match crate::land::at(way) {
                 crate::land::Kind::Ocean => {
                     sea += on;
+                    sheet_sea += sheet;
                     seas += 1.0;
                 }
                 crate::land::Kind::Desert => {
                     dry += on;
+                    sheet_dry += sheet;
                     drys += 1.0;
                 }
                 _ => {}
@@ -10766,22 +10795,39 @@ mod tests {
 
         let sea = sea / seas.max(1.0);
         let dry = dry / drys.max(1.0);
+        let sheet_sea = sheet_sea / seas.max(1.0);
+        let sheet_dry = sheet_dry / drys.max(1.0);
 
-        // **A band, and a modest one.** Measured: the sea is lidded over
-        // half of itself and the desert under a third, which is 1.7 to one
-        // where Earth's ocean against its Sahara is nearer five.
+        // **The sheet's own tie is the strong one.** It reads the coastline
+        // itself, so what it carries over the sea against what it carries
+        // over a desert is the tie at its tightest: 60% against 22%.
         //
-        // What holds it there is `Deck::brewed` and not `Deck::stands`:
-        // pushing the standing share from 0.85/0.65/0.45 to 0.92/0.88/0.72
-        // moved the ratio from 1.73 to 1.78 and took the travelling share
-        // of the sky from a third to a seventh. The desert's floor is the
-        // noise inside the standing halves themselves, and that noise is
-        // what keeps the three from being one cloud drawn at three
-        // heights, per `no_two_kinds_of_cloud_are_one_sky`. Raising the
-        // tie past this wants the three to read the ground differently
-        // rather than to read it harder.
+        // **What stops it being tighter is the weather's own swing**, and
+        // not the tie. `SYSTEMS` moves a deck's field by four fifths
+        // either way where the field itself spans about half that after
+        // stretching, so where the weather is thick it carries a desert
+        // over the cut whatever the ground says. Measured by taking
+        // `SYSTEMS` from 1.6 to 0.5: the whole sky's ratio went 1.50 to
+        // 2.7 and the sheet's with it. It is left alone because lowering
+        // it thins the sky everywhere rather than redistributing it, and
+        // because it is a number Jake set by eye against a complaint of
+        // his own.
         assert!(
-            (1.5..=10.0).contains(&(sea / dry.max(1e-4))),
+            sheet_sea / sheet_dry.max(1e-4) > 2.5,
+            "the sheet is {:.0}% over the sea and {:.0}% over the desert",
+            sheet_sea * 100.0,
+            sheet_dry * 100.0
+        );
+
+        // **And the whole sky's is the loose one, on purpose.** The decks
+        // above the sheet read the ground broadly, so their cloud crosses
+        // a coastline rather than stopping at it, which is what a broad
+        // reading means and what high cloud does. Measured, that takes the
+        // whole sky's ratio from 1.73 down to 1.50 while the sheet's own
+        // goes the other way. A planet whose every layer stopped at the
+        // shore would be a planet with one layer.
+        assert!(
+            (1.3..=10.0).contains(&(sea / dry.max(1e-4))),
             "the sea is {:.0}% covered and the desert {:.0}%",
             sea * 100.0,
             dry * 100.0
