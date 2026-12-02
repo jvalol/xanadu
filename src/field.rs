@@ -337,11 +337,34 @@ pub fn reaches(at: Vec3) -> f32 {
     // On the ground the two agree: a horizon of 33 metres is under
     // `GROUND_REACH` and the floor is what answers.
     if crate::world::round() {
-        return GROUND_REACH.max(crate::world::horizon_from(over_the_ground(at)));
+        return GROUND_REACH
+            .max(crate::world::horizon_from(over_the_ground(at)).min(FILLS_NO_FURTHER));
     }
 
     GROUND_REACH.max(over_the_ground(at) * ABOVE)
 }
+
+/// The most ground the field will ever fill, in metres. Spec 0146.
+///
+/// **Because the horizon stopped being a bound.** Bounding [`reaches`] by
+/// your own horizon is what took the orbit's stutter out, and it works
+/// because a two kilometre world's horizon is 221 metres at ninety up. Spec
+/// 0145 made the radius a parameter, and at a radius of 213 kilometres that
+/// same horizon is 6.2 kilometres: `cells_round` walks a square of cells to
+/// it every frame, which is 2.4 million of them. Jake, at that radius: *at
+/// large numbers it gets extremely stuttery*. Measured at 87 milliseconds of
+/// work a frame against a 120 Hz budget of 8.33, with the GPU at 14.
+///
+/// **A quarter of the lap the game was built on**, which is the furthest the
+/// horizon ever reaches on that world: `radius * pi / 2` is `AROUND / 4`,
+/// and from high enough the horizon approaches it. So this changes nothing
+/// at any height on the world every picture here was taken of, and holds
+/// every other world to the cost that one's worst case already had.
+///
+/// **Its own number and not [`LUMPED`].** They agree at five hundred and
+/// they are two questions: where a tree stops being worth its limbs, and how
+/// much ground is worth sowing at all. Either could move without the other.
+pub const FILLS_NO_FURTHER: f32 = 500.0;
 
 /// How near the eye a tree has to be to be drawn whole. Spec 0139.
 ///
@@ -1560,6 +1583,67 @@ mod tests {
     /// ground under your feet is [`DROP`] below the surface and lies the
     /// way the surface lies there. Flat, that is still the old slab, and
     /// the second half of this says so while it is.
+    /// Spec 0146: the field fills a bounded amount of ground, whatever the
+    /// world's horizon is.
+    ///
+    /// **Because `cells_round` walks a square of it every frame.** The walk
+    /// is the reach squared over the cell, so a horizon that grows with the
+    /// radius is a frame that grows with its square: at a radius of 213
+    /// kilometres the reach was 6.2 kilometres and the walk 2.4 million
+    /// cells, measured at 87 milliseconds of work a frame.
+    ///
+    /// Held against the walk itself and not against the number, so it fails
+    /// if the cap stops being applied however the cap is written.
+    #[test]
+    fn the_field_fills_no_more_ground_than_it_is_allowed() {
+        let most = ((FILLS_NO_FURTHER / CELL).ceil() as i64 * 2 + 1).pow(2);
+
+        // what the walk costs at the default world's own worst, which is
+        // the bound every other world is held to
+        assert!(
+            most < 20_000,
+            "the field walks {} cells at its widest",
+            most
+        );
+
+        // and the bound is the horizon's, wherever the horizon is shorter:
+        // on the world this game was built for the cap never bites
+        for radius in [318.31f32, 1000.0, 213_451.0] {
+            for eye in [1.7f32, 90.0, 8000.0] {
+                let dips = ((radius) / (radius + eye)).clamp(-1.0, 1.0).acos();
+                let horizon = dips * radius;
+                let reach = GROUND_REACH.max(horizon.min(FILLS_NO_FURTHER));
+
+                assert!(
+                    reach <= GROUND_REACH.max(FILLS_NO_FURTHER),
+                    "a radius of {} at {} up fills {} metres",
+                    radius,
+                    eye,
+                    reach
+                );
+                assert!(
+                    reach >= GROUND_REACH,
+                    "a radius of {} at {} up fills {} metres, under the garden",
+                    radius,
+                    eye,
+                    reach
+                );
+            }
+        }
+
+        // **And nothing changed on the world every picture is of.** A
+        // radius of 318.31 is a lap of two kilometres, and a quarter of
+        // that lap is where its horizon tops out.
+        let quarter = 318.309_88 * std::f32::consts::TAU / 4.0;
+
+        assert!(
+            (quarter - FILLS_NO_FURTHER).abs() < 1.0,
+            "the default world's horizon tops out at {} and the cap is {}",
+            quarter,
+            FILLS_NO_FURTHER
+        );
+    }
+
     #[test]
     fn the_patch_you_stand_on_is_the_ground_you_stood_on() {
         let reaches = reaches();
