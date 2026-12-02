@@ -173,13 +173,32 @@ off an overcast lid, and that is passed to every deck as it is.
 - **A whole turn from the garden** at a sixty second day, which is where
   the order a front arrives in is or is not.
 
+**Every level of the picture is drawn from the field** and not averaged
+down from the one above it. A mip of a cut-out is a thing that goes
+wrong quietly: halving a level averages four texels, and an average of a
+field is not the field. The holes in a broken sky average away toward the
+mean, the mean sits near the cut, and at the distance a planet is seen
+from, a scattered shell comes back as one sheet. Drawn at each size the
+field keeps its own spread, so a hole is still a hole three levels down.
+
 **A hemisphere mostly under cloud on a heavy day.** The systems field
 makes the weather vary across the world and move with the shell, which is
 why two storm days no longer look alike from a ring. It does not make a
 storm's own hemisphere read as scattered: from a thousand metres the disc
-is still mostly pale. What was tried and did not help was a sharper cut,
-which turns the veil into solid rather than into clear sky and from the
-ground draws flat grey cut-outs with hard edges.
+is still mostly pale. What was tried and did not help was a sharper
+cut, which turns the veil into solid rather than into clear sky and from
+the ground draws flat grey cut-outs with hard edges; lower ceilings, which
+moved the measurement and not the picture; and drawing the mips honestly,
+which is right and is in, and changed nothing anybody can see.
+
+**What it is, measured.** Sampled off a frame from a thousand metres, the
+cloud reads about white and the ground about 0.03 in linear light, where
+a sunlit field is nearer 0.15: the cloud is fifteen times the ground
+where a real cloud over a real field is four or five. At that ratio even
+a seventh of cover doubles the ground's brightness, so a disc that is
+half open by the picture's own arithmetic comes back 61 per cent pale
+grey and 7 per cent ground. The lever left is the planet's own surface
+and not its clouds.
 
 **A fair day draws a broad soft field over much of the sky**, which is
 not this spec's doing: the weather's own cover at fair is 0.60 and that

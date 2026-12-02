@@ -2618,9 +2618,6 @@ fn stretched(raw: f32, mine: (f32, f32), onto: (f32, f32)) -> f32 {
 /// out, because what the engine is handed has to mean the same thing: spec
 /// 0119's cut reads the alpha and `aim` reads the colour.
 pub fn shell_clouds(seed: u32, deck: &Deck) -> blitzkit::texture::TextureData {
-    let mut pixels = Vec::with_capacity((SHELL_WIDE * SHELL_TALL * 4) as usize);
-    // this kind's own range, and the whole field's, which it is stretched
-    // onto so that one cut serves every deck
     // this kind's own range and the whole field's, which it is stretched
     // onto so that one cut serves every deck. **Once and not once a
     // texel**: asked inside the loop it is four thousand noise lookups
@@ -2628,12 +2625,53 @@ pub fn shell_clouds(seed: u32, deck: &Deck) -> blitzkit::texture::TextureData {
     let mine = deck_spans(seed, deck);
     let onto = deck_spans(seed, &DECKS[1]);
     let weather = weather_spans(seed);
+    let (mut wide, mut tall) = (SHELL_WIDE, SHELL_TALL);
+    let mut levels = Vec::new();
 
-    for row in 0..SHELL_TALL {
-        let down = (row as f32 + 0.5) / SHELL_TALL as f32 * std::f32::consts::PI;
+    // **Every level drawn from the field and not averaged down from the
+    // one above it.** A mip of a cut-out is the fault this picture had
+    // from a ring: the engine halves a level by averaging four texels,
+    // and an average of a field is not the field. The holes in a broken
+    // sky average away into the mean, the mean sits near the cut, and at
+    // the distance a planet is seen from the whole shell came back as one
+    // pale sheet however scattered the cloud on it was. Drawn at each
+    // size the field keeps its own spread, so a hole is still a hole
+    // three levels down.
+    loop {
+        levels.push(blitzkit::texture::MipLevel {
+            width: wide,
+            height: tall,
+            pixels: shell_cover(seed, deck, (wide, tall), mine, onto, weather),
+        });
 
-        for column in 0..SHELL_WIDE {
-            let round = (column as f32 + 0.5) / SHELL_WIDE as f32 * std::f32::consts::TAU;
+        if wide.max(tall) == 1 {
+            break;
+        }
+
+        wide = (wide / 2).max(1);
+        tall = (tall / 2).max(1);
+    }
+
+    blitzkit::texture::TextureData { levels }
+}
+
+/// The shell's cover at one size, as rgba. Spec 0138.
+fn shell_cover(
+    seed: u32,
+    deck: &Deck,
+    size: (u32, u32),
+    mine: (f32, f32),
+    onto: (f32, f32),
+    weather: (f32, f32),
+) -> Vec<u8> {
+    let (wide, tall) = size;
+    let mut pixels = Vec::with_capacity((wide * tall * 4) as usize);
+
+    for row in 0..tall {
+        let down = (row as f32 + 0.5) / tall as f32 * std::f32::consts::PI;
+
+        for column in 0..wide {
+            let round = (column as f32 + 0.5) / wide as f32 * std::f32::consts::TAU;
             let way = vec3(
                 down.sin() * round.cos(),
                 down.cos(),
@@ -2654,7 +2692,7 @@ pub fn shell_clouds(seed: u32, deck: &Deck) -> blitzkit::texture::TextureData {
         }
     }
 
-    blitzkit::texture::TextureData::from_pixels(SHELL_WIDE, SHELL_TALL, pixels)
+    pixels
 }
 
 pub fn clouds(seed: u32) -> blitzkit::texture::TextureData {
