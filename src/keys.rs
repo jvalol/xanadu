@@ -214,6 +214,13 @@ pub const BOUND: &[Bound] = &[
         needs: Needs::Nothing,
     },
     Bound {
+        shown: "C",
+        keys: &[K::C],
+        does: "[COPY - Jake] mark the start of a clip, and press it again to mark the end",
+        group: Looking,
+        needs: Needs::Nothing,
+    },
+    Bound {
         shown: "G",
         keys: &[K::G],
         does: "fly, and walk again",
@@ -502,6 +509,7 @@ mod tests {
             "F",
             "P",
             "N",
+            "C",
             "G",
         ];
 

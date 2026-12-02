@@ -103,6 +103,12 @@ pub const OPTIONS: Options = Options {
             says: "how big the globe is, measured from its middle. The default is 318, which is a lap of two kilometres",
         },
         Asked {
+            name: "--record",
+            also: "",
+            takes: "<path>",
+            says: "[COPY - Jake] write everything pressed to a file, so a run can be played back. ./stand and ./orbit do this for you",
+        },
+        Asked {
             name: "--seed",
             also: "",
             takes: "<number, word or random>",

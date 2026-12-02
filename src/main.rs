@@ -1957,6 +1957,9 @@ struct Arcade {
     showing_keys: bool,
     /// Whether the readout of where you are standing is up, per spec 0045.
     showing_place: bool,
+    /// When a clip was opened and where you stood, if one is open. Spec
+    /// 0154.
+    clip_from: Option<(f32, String)>,
     /// How big the corner's text is set, which `+` and `-` move.
     ///
     /// Jake asked for the keys. State and not a constant because it is the
@@ -2478,6 +2481,7 @@ impl Arcade {
             ran: false,
             wants_planes: false,
             showing_place: true,
+            clip_from: None,
             fighting: Vec::new(),
             walking: [false; 4],
             shifted: false,
@@ -10850,6 +10854,59 @@ impl Arcade {
     ///
     /// A string rather than a print, so a test can read it, and in the order
     /// and the units `read_pose` takes so it can be pasted straight back.
+    /// Opens a clip, or closes the one that is open. Spec 0154.
+    ///
+    /// **Because a pose is not a movement.** Spec 0151 put the pose and the
+    /// command on the plate, which is enough to stand where Jake stood and
+    /// not enough for anything that only happens while he is going
+    /// somewhere. Jake: *can you add a way for when i run, to mark the
+    /// beginning and end of a clip from my session so i can give you better
+    /// reproducibility when I see something odd that only shows while i'm
+    /// moving.*
+    ///
+    /// The engine records the whole run under `--record`, per its spec 0125,
+    /// and a mark is a comment in that log: the replay is the run and the
+    /// marks say which seconds of it to watch.
+    ///
+    /// **It prints the command to replay, not the path.** A path is a thing
+    /// to look up and a command is a thing to run, and the difference is
+    /// whoever reads it going to find the rest of the line.
+    fn clipped(&mut self) {
+        let now = self.since;
+        let Some(into) = blitzkit::one_argument("--record") else {
+            eprintln!("clip: nothing is being recorded, so there is nothing to mark");
+
+            return;
+        };
+
+        match self.clip_from.take() {
+            None => {
+                blitzkit::mark(&format!("clip from {}", self.where_you_are()));
+                eprintln!("clip: from {}", self.where_you_are());
+
+                self.clip_from = Some((now, self.where_you_are()));
+            }
+            Some((then, there)) => {
+                blitzkit::mark(&format!("clip to {}", self.where_you_are()));
+                eprintln!(
+                    "clip: {:.1} to {:.1} seconds, from {}\nclip: {} --play {}",
+                    then,
+                    now,
+                    there,
+                    asked_for()
+                        .replace(&format!("--record {}", into), "")
+                        .trim(),
+                    into
+                );
+            }
+        }
+    }
+
+    /// Whether a clip is open, for the plate.
+    fn clipping(&self) -> bool {
+        self.clip_from.is_some()
+    }
+
     /// How high you are, and what this run was asked for. Spec 0151.
     ///
     /// **Because the pose alone does not say which world it is a pose in.**
@@ -13444,6 +13501,13 @@ impl Game for Arcade {
         if self.showing_place {
             lines.push((self.where_you_are(), 0.0));
             lines.push((self.how_high_and_asked(), 0.0));
+
+            // and a clip, so a picture taken inside one says so. Spec 0154.
+            // Three dots and not a word, because the plate's words are
+            // Jake's and three dots are nobody's.
+            if self.clipping() {
+                lines.push((String::from("..."), 0.0));
+            }
         }
 
         // a plate under them first, because the text is drawn straight over
@@ -17231,6 +17295,11 @@ impl Game for Arcade {
             // find. Spec 0045. On the screen, because the point of it is that
             // a screenshot carries its own pose, and in the log as well
             // because a log can be grepped.
+            // a clip of this run, for something that only shows while you
+            // are moving. Spec 0154.
+            KeyboardKey::C if held && !input.repeat => {
+                self.clipped();
+            }
             KeyboardKey::N if held && !input.repeat => {
                 self.showing_place = !self.showing_place;
 
