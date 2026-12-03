@@ -213,18 +213,31 @@ which is right and is in, and changed nothing anybody can see.
 
 Half answered since, by the field being shared across the column as this spec
 says it is: at a storm's cover 47 per cent of the globe is not lidded where
-18 was, because the gaps in six shells now fall in the same places. The
-measurement below was taken before that and the ratio it reports is the part
-that still stands.
+18 was, because the gaps in six shells now fall in the same places.
 
-**What it is, measured.** Sampled off a frame from a thousand metres, the
-cloud reads about white and the ground about 0.03 in linear light, where
-a sunlit field is nearer 0.15: the cloud is fifteen times the ground
-where a real cloud over a real field is four or five. At that ratio even
-a seventh of cover doubles the ground's brightness, so a disc that is
-half open by the picture's own arithmetic comes back 61 per cent pale
-grey and 7 per cent ground. The lever left is the planet's own surface
-and not its clouds.
+**What it is, measured.** Taken again on 2026-12-03 from the ride spec 0158
+names, a storm frame against a clear one at the same pose and the same hour,
+read pixel for pixel: a fifth of the disc is within a fifth of the brightness
+it has with no cloud over it at all, near half is no more than twice it, and
+37 per cent is over three times. This paragraph used to read 7 per cent ground
+and 61 per cent pale grey, which was before the column shared a weather.
+
+**And the ratio is not the fault it was taken for.** The cloud is about
+fifteen times the ground, which still measures: 0.43 against 0.031 over one
+patch at one hour. But that patch is half sea, and the sea is dark because
+the sea is dark. Split, the cloud is nineteen times the water and eleven
+times the land. Against published albedos, which is reading rather than
+anything measured here, a real cloud stands about that over water and four
+or five times over a field. The ground is not one number either: the same rectangle
+reads 0.022 at the hour sampled and 0.043 from another place on the ring, so
+a sentence about what the ground is worth has to say which frame it came
+from.
+
+The planet's surface was named here as the lever left. It is not one: spec
+0150 found the land from a height reading brighter than the ground anybody
+walks on, and matching the two took it down rather than up. What is left is
+the cloud's own thinness, which is this spec's first paragraph and not its
+last.
 
 **A fair day draws a broad soft field over much of the sky**, which is
 not this spec's doing: the weather's own cover at fair is 0.60 and that
