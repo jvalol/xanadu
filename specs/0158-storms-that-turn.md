@@ -155,9 +155,10 @@ than anything here. The polar front is where the bulk of the visible
 spiral weather is and is all this puts storms on.
 
 **`shell_bumps` and `shell_clouds` reading two weathers.** Found while
-reading for this and left alone: `shell_bumps` normalises the system field
+reading for this and left alone: `shell_bumps` normalised the system field
 with `weather_spans(sky)` while `shell_deep` samples it at the half seed,
-where `shell_clouds` uses the half seed for both. The relief is therefore
+where `shell_clouds` uses the half seed for both. The relief was therefore
 stretched against a field it does not sample. Both are spans of the same
-kind of noise so they sit close, which is why nothing has shown it. It is
-a fault of spec 0140's and wants its own change.
+kind of noise so they sit close, which is why nothing had shown it. Fixed
+since, under spec 0153, which is where the claim that the relief and the
+cover read one field lives.

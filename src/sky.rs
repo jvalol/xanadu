@@ -2931,7 +2931,15 @@ pub fn shell_bumps(sky: u32, deck: &Deck, half: Half) -> blitzkit::texture::Text
         plain(),
         half_brewed(plain(), Half::Turns),
     );
-    let weather = weather_spans(sky);
+    // **The seed the field is sampled at and not the sky's own.** Spec
+    // 0153: `shell_deep` asks `where_the_weather_is` for this shell, which
+    // reads the system field off the half seed, so a span taken at the sky
+    // stretches the relief by the range of a field nothing here samples.
+    // Found by reading for spec 0158 and listed in its out of scope. Both
+    // are spans of the same kind of value noise so they sit close, which is
+    // why nothing showed it, and at the cumulus deck's standing half it
+    // still moved a normal by 42 of 255.
+    let weather = weather_spans(seed);
     let size = (SHELL_WIDE / 2, SHELL_TALL / 2);
     let (wide, tall) = size;
     let mut pixels = Vec::with_capacity((wide * tall * 4) as usize);
@@ -3659,6 +3667,123 @@ mod tests {
                 onto
             );
         }
+    }
+
+    /// Spec 0153: the relief reads the weather the cover is cut from.
+    ///
+    /// **One field and not two spans of it.** `shell_deep` asks
+    /// `where_the_weather_is` about this shell, which reads the system
+    /// field off the half seed, so the span that field is stretched
+    /// against has to be taken at the same seed. `shell_bumps` took it at
+    /// the sky's own until this test, which is spec 0158's out of scope
+    /// come due: the relief was stretched by the range of a field nothing
+    /// in the picture sampled.
+    ///
+    /// Read through the bake itself rather than through a second copy of
+    /// its arithmetic, so what is held is the picture the game hands the
+    /// renderer. The longhand beside it takes its span off the seed it
+    /// samples, which is the whole claim.
+    ///
+    /// **With the mismatch put back as the control.** Both are spans of
+    /// the same kind of value noise so they sit within a fiftieth of each
+    /// other, and the question this answers is whether that is close
+    /// enough to not matter. It is not: `through` clamps at both ends, so
+    /// a texel between the two spans' ends has a slope under one and none
+    /// under the other, and the worst normal in the sky moves by a sixth
+    /// of its range.
+    ///
+    /// The cumulus deck's turning half is the one shell where the two
+    /// agree, since its `own` is nought and its half seed is the sky, so
+    /// the control is a claim about the sky and not about every shell.
+    #[test]
+    fn the_relief_reads_the_weather_the_cover_does() {
+        let sky = 0x5704;
+        let size = (SHELL_WIDE / 2, SHELL_TALL / 2);
+        // every eighth texel each way, which is 8192 of them a shell: the
+        // claim is about the whole picture and the fault is not a texel's
+        // own, so a walk of the lot buys nothing but startup
+        const EVERY: usize = 8;
+        let mut worst_control = 0i32;
+
+        for (deck, half) in shells() {
+            let seed = half_seed(sky, deck, half);
+            let brewed = half_brewed(deck, half);
+            let mine = deck_spans(seed, deck, brewed);
+            let onto = deck_spans(
+                half_seed(sky, super::plain(), Half::Turns),
+                super::plain(),
+                half_brewed(super::plain(), Half::Turns),
+            );
+            let baked = shell_bumps(sky, deck, half);
+            let pixels = &baked.levels[0].pixels;
+
+            // the relief the bake draws, longhand, at whichever span it is
+            // handed: spec 0153's own arithmetic, so the only thing that
+            // differs between the two readings below is the span
+            let lean = |weather: (f32, f32), column: i64, row: i64| {
+                let deep = |along: i64, down: i64| {
+                    super::shell_deep(
+                        sky,
+                        seed,
+                        deck,
+                        half,
+                        super::shell_at(size, column + along, row + down),
+                        mine,
+                        onto,
+                        weather,
+                        brewed,
+                    )
+                };
+                let along_u = (deep(1, 0) - deep(-1, 0)) * 0.5;
+                let along_v = (deep(0, 1) - deep(0, -1)) * 0.5;
+                let lean = vec3(-along_u * super::BUMPS, -along_v * super::BUMPS, 1.0)
+                    .normalize_or(Vec3::Z);
+
+                [
+                    ((lean.x * 0.5 + 0.5) * 255.0) as u8,
+                    ((lean.y * 0.5 + 0.5) * 255.0) as u8,
+                    ((lean.z * 0.5 + 0.5) * 255.0) as u8,
+                ]
+            };
+            let sampled = weather_spans(seed);
+            let whole_sky = weather_spans(sky);
+
+            for row in (0..size.1 as i64).step_by(EVERY) {
+                for column in (0..size.0 as i64).step_by(EVERY) {
+                    let at = ((row as u32 * size.0 + column as u32) * 4) as usize;
+                    let got = [pixels[at], pixels[at + 1], pixels[at + 2]];
+                    let reads = lean(sampled, column, row);
+
+                    // exactly, because the longhand is the bake's own
+                    // arithmetic over the bake's own numbers: anything but
+                    // nought here is the two reading different fields
+                    assert_eq!(
+                        got, reads,
+                        "{} {:?} at {}, {}: the picture says {:?} where the field it samples says \
+                         {:?}",
+                        deck.name, half, column, row, got, reads
+                    );
+
+                    let control = lean(whole_sky, column, row);
+
+                    for channel in 0..3 {
+                        worst_control = worst_control
+                            .max((i32::from(got[channel]) - i32::from(control[channel])).abs());
+                    }
+                }
+            }
+        }
+
+        // the control, which is the whole of why this is worth a test: the
+        // sky's own span drew a measurably different relief, so the two
+        // sitting close is not the same as the two agreeing. 42 of 255
+        // when this was written, at the cumulus deck's standing half
+        assert!(
+            worst_control >= 8,
+            "the sky's own span drew the same relief to within {} of 255, so this test would \
+             pass with the fault back in",
+            worst_control
+        );
     }
 
     /// Spec 0142 and spec 0143: the whole sky carries several times the
