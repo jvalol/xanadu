@@ -7421,9 +7421,9 @@ mod tests {
     /// against the sixteenth above, 44 per cent shut, and 60 per cent of
     /// what is open standing over land against the 57 in the table below.
     /// The tie held and the lid loosened, which is the half of this a
-    /// share cannot say either way. The 41 per cent the table calls the
-    /// negative control was measured before that change and has not been
-    /// taken again.
+    /// share cannot say either way. It held by less, though: the negative
+    /// control came up with it, 41 per cent to 50, so the tie is worth ten
+    /// points where the table below has it worth sixteen.
     #[test]
     fn an_overcast_world_is_not_a_closed_one() {
         // every shell in the sky, per spec 0143, and not one a deck
@@ -7493,7 +7493,7 @@ mod tests {
         // is the tie holding at the one cover where it is hardest to see.
         //
         // **What is held is the tie and not the number.** Measured four
-        // ways, as the share of open sky standing over land:
+        // ways then, as the share of open sky standing over land:
         //
         // |            | no bands | bands |
         // | ---        | ---      | ---   |
@@ -7507,11 +7507,19 @@ mod tests {
         // rows down together and left the tie worth 16 points where it had
         // been worth 19.
         //
-        // So the threshold sits between the two cells of the right-hand
-        // column, with seven points either side. The negative control is
-        // every deck's `brewed` at nought, which reads 41%.
+        // **The share moved both rows, and the control further.** Spec
+        // 0140 gives the whole column one weather: measured 2026-12-03,
+        // 60% with the tie and 50% without, against 58 and 43 taken from
+        // the same build reading a field per shell. Why one shared field
+        // should put half the open sky over a third of the world with no
+        // tie at all is not worked out here. What it costs is a margin of
+        // ten points where there were sixteen.
+        //
+        // So the threshold is 0.55, five points either side of the pair as
+        // it stands. At the 0.5 it was, this passes with the control in:
+        // every deck's `brewed` at nought reads 49.98%.
         assert!(
-            ashore > 0.5,
+            ashore > 0.55,
             "{:.0}% of what is open at the worst stands over the sea",
             (1.0 - ashore) * 100.0
         );

@@ -92,6 +92,14 @@ shared one?* It is, and what shows it is a continent that clears.
 
 Nothing held the claim up, which is how it drifted. It has a test now.
 
+**And it moved the one test that reads where the open sky is.** With the
+ground tie in, the share of what is open standing over land went 58 per cent
+to 60, and with the tie out it went 43 to 50, so
+`an_overcast_world_is_not_a_closed_one` holds a margin of ten points where
+spec 0157 left it holding sixteen. Its threshold is 0.55 rather than the 0.5
+that spec set, because at 0.5 it passed with the tie taken out, which is the
+control it is measured against.
+
 **It shifts and does not scale.** Scaled, a deck's whole field came down
 with it and a fair day lost its clouds everywhere rather than keeping
 them in one place. Shifted, the clear side falls away and the busy side
