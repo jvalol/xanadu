@@ -12001,19 +12001,7 @@ impl Game for Arcade {
             self.world_face = Some(renderer.add_texture(&land::face()));
             self.grains = land::GRAINS
                 .iter()
-                .map(|&grain| {
-                    let picture = match grain {
-                        // the grass and the sand the building already
-                        // stands on, so the world you fly over wears the
-                        // ground you walk on rather than a copy of it
-                        land::Grain::Turf => field::turf(0x51E7),
-                        land::Grain::Sand => elysium::sand(0x5A4D),
-                        land::Grain::Sea => land::sea(0x2B11),
-                        land::Grain::Snow => land::snow(0x7F03),
-                    };
-
-                    (grain, renderer.add_texture(&picture))
-                })
+                .map(|&grain| (grain, renderer.add_texture(land::grained(grain))))
                 .collect();
         }
         // and spec 0133's shores, which were two untextured boxes

@@ -323,6 +323,112 @@ pub enum Grain {
 /// All of them.
 pub const GRAINS: [Grain; 4] = [Grain::Sea, Grain::Sand, Grain::Turf, Grain::Snow];
 
+/// The picture a grain is, built once and lent out.
+///
+/// **Here rather than where they are uploaded**, for the reason this module
+/// opens with: the map the world is seen by from a height has to be made of
+/// the same four pictures the ground is, and a seed written in two files is
+/// two grounds the day one of them changes.
+pub fn grained(grain: Grain) -> &'static blitzkit::texture::TextureData {
+    static THEY_ARE: std::sync::OnceLock<Vec<blitzkit::texture::TextureData>> =
+        std::sync::OnceLock::new();
+
+    let all = THEY_ARE.get_or_init(|| {
+        GRAINS
+            .iter()
+            .map(|grain| match grain {
+                // the grass and the sand the building already stands on, so
+                // the world you fly over wears the ground you walk on rather
+                // than a copy of it
+                Grain::Turf => crate::field::turf(0x51E7),
+                Grain::Sand => crate::elysium::sand(0x5A4D),
+                Grain::Sea => sea(0x2B11),
+                Grain::Snow => snow(0x7F03),
+            })
+            .collect()
+    });
+
+    &all[GRAINS
+        .iter()
+        .position(|one| *one == grain)
+        .expect("every grain is in GRAINS")]
+}
+
+/// What a grain's picture comes to in light, which is what it does to the
+/// colour under it once it is too small to see.
+///
+/// **In light and not in code values**, because that is where the hardware
+/// averages a texture down. The turf's bytes come to 0.42 and its light to
+/// 0.15, so a mean taken the easy way is a ground nearly three times the
+/// one it stands for.
+fn worn(grain: Grain) -> Vec3 {
+    static THEY_COME_TO: std::sync::OnceLock<Vec<Vec3>> = std::sync::OnceLock::new();
+
+    THEY_COME_TO.get_or_init(|| {
+        GRAINS
+            .iter()
+            .map(|grain| {
+                let level = &grained(*grain).levels[0];
+                let mut sum = Vec3::ZERO;
+
+                for texel in level.pixels.as_chunks::<4>().0 {
+                    sum += Vec3::new(
+                        straight(texel[0] as f32 / 255.0),
+                        straight(texel[1] as f32 / 255.0),
+                        straight(texel[2] as f32 / 255.0),
+                    );
+                }
+
+                sum / (level.pixels.len() / 4) as f32
+            })
+            .collect()
+    })[GRAINS
+        .iter()
+        .position(|one| *one == grain)
+        .expect("every grain is in GRAINS")]
+}
+
+/// What a kind of ground looks like from far enough off that its grain is
+/// under a pixel: its own colour with the average of its picture in it.
+///
+/// **Because near and far are two draws of one ground.** Under your feet a
+/// kind is [`tone`] times its picture; from a height spec 0150 draws the map
+/// instead, and the map carried [`tone`] alone. Measured at one pose a
+/// hundred metres either side of [`MAPS_FROM`], the land went from 0.032 to
+/// 0.057 in linear light as you climbed through it while the sea, which is
+/// the ball either way, did not move. A world should not change colour at a
+/// height.
+pub fn far_tone(kind: Kind) -> Vec3 {
+    tone(kind).truncate() * worn(grain(kind))
+}
+
+/// Out of a picture into light, and back again, which is the trip every
+/// colour in a texture makes.
+///
+/// **A texture is read as sRGB**, per `blitzkit::texture::FORMAT`, so a
+/// linear colour written straight into one is read back darker than it was:
+/// the grass's 0.47 comes out of the picture at 0.185. Everything in this
+/// module that writes a colour into a picture goes through [`shown`], and
+/// everything that reads one back through [`straight`].
+fn straight(code: f32) -> f32 {
+    if code <= 0.040_45 {
+        code / 12.92
+    } else {
+        ((code + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// And the way back.
+fn shown(light: f32) -> u8 {
+    let code = if light <= 0.003_130_8 {
+        light * 12.92
+    } else {
+        1.055 * light.powf(1.0 / 2.4) - 0.055
+    };
+
+    (code.clamp(0.0, 1.0) * 255.0) as u8
+}
+
 /// What colour a kind's picture is drawn in.
 ///
 /// **The grass is `aim::FIELD_GROUND` and not a colour of its own**, because
@@ -523,7 +629,7 @@ fn faced(size: (u32, u32)) -> Vec<u8> {
             let kind = at(way);
             // the sea is the ball underneath, so a texel of it carries
             // whatever the shore beside it would, and the cut takes it out
-            let tone = tone(if kind == Kind::Ocean {
+            let tone = far_tone(if kind == Kind::Ocean {
                 Kind::Shore
             } else {
                 kind
@@ -547,9 +653,9 @@ fn faced(size: (u32, u32)) -> Vec<u8> {
             let land = land / (COUNTED * COUNTED) as f32;
 
             pixels.extend([
-                (tone.x.clamp(0.0, 1.0) * 255.0) as u8,
-                (tone.y.clamp(0.0, 1.0) * 255.0) as u8,
-                (tone.z.clamp(0.0, 1.0) * 255.0) as u8,
+                shown(tone.x),
+                shown(tone.y),
+                shown(tone.z),
                 (land * 255.0) as u8,
             ]);
         }
@@ -812,6 +918,70 @@ mod tests {
             (0.45..=0.75).contains(&share),
             "the world is {:.0}% water",
             share * 100.0
+        );
+    }
+
+    /// Spec 0150: and the map is the ground's own colour, picture and all.
+    ///
+    /// **Two draws of one ground, which is this module's whole claim.**
+    /// Under `MAPS_FROM` a kind is `tone` times its grain; over it the map
+    /// is drawn instead, and it carried `tone` written into an sRGB picture
+    /// with no picture in it, so the land brightened by four fifths as you
+    /// climbed through twelve hundred metres while the sea stood still.
+    /// What holds it is the colour being read back out of the picture the
+    /// game is given, and the control is the colour written straight.
+    #[test]
+    fn the_map_carries_what_the_ground_wears() {
+        let (wide, tall) = (64u32, 32u32);
+        let pixels = faced((wide, tall));
+        let mut kinds = std::collections::BTreeSet::new();
+        let mut straight_off = 0i32;
+
+        for row in 0..tall {
+            for column in 0..wide {
+                let way = world::maps_at(
+                    (column as f32 + 0.5) / wide as f32,
+                    (row as f32 + 0.5) / tall as f32,
+                );
+                // the sea's texel is the shore beside it, per `faced`
+                let kind = match at(way) {
+                    Kind::Ocean => Kind::Shore,
+                    one => one,
+                };
+                let at_texel = ((row * wide + column) * 4) as usize;
+                let worn = far_tone(kind);
+                let tone = tone(kind);
+
+                kinds.insert(kind);
+
+                for (n, light) in [worn.x, worn.y, worn.z].iter().copied().enumerate() {
+                    assert_eq!(
+                        pixels[at_texel + n],
+                        shown(light),
+                        "{:?} at {}, {} is not the ground's own colour",
+                        kind,
+                        column,
+                        row
+                    );
+
+                    straight_off = straight_off.max(
+                        (pixels[at_texel + n] as i32 - (tone[n].clamp(0.0, 1.0) * 255.0) as i32)
+                            .abs(),
+                    );
+                }
+            }
+        }
+
+        assert!(
+            kinds.len() >= 3,
+            "the map at this size holds only {:?}, which is too few to say anything",
+            kinds
+        );
+        assert!(
+            straight_off > 8,
+            "the colour written straight into the picture is within {} of this one, so this \
+             test would pass with the fault back in",
+            straight_off
         );
     }
 

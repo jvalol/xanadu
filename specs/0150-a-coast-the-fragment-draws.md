@@ -74,6 +74,25 @@ every size, which is what the cut needs, and it is a half rather than `SEA`.
 depth decides which is in front rather than whichever run the engine batched
 first.
 
+**And the map carries the ground's own colour, picture and all.** Under
+`MAPS_FROM` a kind is `land::tone` times its grain picture; the map carried
+`tone` alone, written into a picture the hardware reads as sRGB, so it was
+neither the colour the ground is nor the number it was written as. Measured at
+one pose a hundred metres either side of the switch, the land went from 0.032
+to 0.057 in linear light as you climbed through it, while the sea, which is the
+ball either way, did not move at all. A world that changes colour at a height
+is the one thing this module says it will not do: `land::at` was made the only
+answer to where a kind is, and this makes `land::far_tone` the only answer to
+what it looks like.
+
+Two things were wrong and they pulled opposite ways. A linear colour written
+straight into an sRGB picture comes back darker, the grass's 0.47 reading
+0.185; the grain's own average, 0.15 in light for the turf, was missing
+altogether. Together they left the grass nearly two and a half times too
+bright. The byte written now is the colour encoded, and the mean is taken in
+light rather than in code values, which is where the hardware averages a
+texture down.
+
 **`MAPS_FROM` is a plain height and not a share of the radius**, which is the
 opposite of what spec 0148 did and took a frame to learn. The first build made
 it ten metres of the arcade's own world, on the argument that the comb's
@@ -97,6 +116,8 @@ frame's work from 9.12 ms to 5.63.
   wound. — `world::tests::a_map_on_the_far_ball_reads_the_way_the_ball_is_wound`
 - And the far ball is the ball, at the world's own size, keeping the map
   `ground_mesh` spends. — `world::tests::the_far_ball_is_the_ball`
+- And the map is the ground's own colour, picture and
+  all. — `land::tests::the_map_carries_what_the_ground_wears`
 
 ### Verified by hand
 
@@ -104,6 +125,8 @@ frame's work from 9.12 ms to 5.63.
   coast is now a curve with a shore along it.
 - **The arcade's own world from 120 metres**, which is below `MAPS_FROM` and is
   the same draw it always was.
+- **The arcade's own world from 1150 and 1250 metres**, which is the switch
+  itself, and where the step was found.
 
 ## Out of scope
 
