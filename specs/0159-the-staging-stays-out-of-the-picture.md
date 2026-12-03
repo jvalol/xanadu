@@ -77,13 +77,21 @@ The plate is still up for every run Jake makes, which is the whole of what spec
 `blitzkit::one_of` a list it wrote itself asserts the flag's own spelling and
 nothing else. What holds this is looking at the frames.
 
-**And no byte comparison either, because the orbit does not reproduce.** Two
-renders with nothing changed between them, same binary and same table, came
-back 302 frames of 302 differing, worst 0.03132. It joins the two spec 0084
-already names. So the refresh's own frame count says nothing about this change
-or any other made to the orbit, and the four renders made while finding that
-out, differing by 0.13121, 0.19113, 0.09210 and 0.03132, are four samples of
-the noise rather than a measurement of anything.
+**The orbit reproduces, and the keypress was what stopped it.** Two renders
+under the rule, same binary and the tree held still, came back 302 frames of
+302 matching. Two under the keypress came back 302 of 302 differing, worst
+3.13 per cent of a frame's pixels, which is about what two lines of text cover,
+and the poster of one of those two carried the plate. Whether the plate was up
+on a given frame was a race, so the clip was a different clip every time it was
+made.
+
+**Written here the other way round first, and wrongly**: that the orbit does
+not reproduce and joins the two spec 0084 names. Three renders had gone by and
+`d56f633` had landed in the middle of them, so 0.13121, 0.19113 and 0.09210
+each span a change to the clouds and measure nothing about this. Only a pair
+with the tree held still says anything, and the pair that says it says the
+opposite. The number that mattered all along was the 3.13 per cent, which is
+one plate's worth and was sitting there being read as noise.
 
 ### Verified by hand
 
