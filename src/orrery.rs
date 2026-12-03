@@ -2165,7 +2165,7 @@ mod tests {
     fn seen_from(eye: Vec3) -> glam::Mat4 {
         let mut camera = blitzkit::camera::Camera::new();
         camera.position = eye;
-        camera.target = eye - Vec3::Z;
+        camera.look_along(-Vec3::Z);
         camera.fov_y = 60f32.to_radians();
 
         camera.view_projection()

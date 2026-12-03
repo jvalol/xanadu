@@ -1307,7 +1307,7 @@ mod tests {
                     let yaw = turn as f32 / 8.0 * std::f32::consts::TAU;
                     let mut camera = blitzkit::camera::Camera::new();
                     camera.position = eye;
-                    camera.target = eye + vec3(yaw.sin(), 0.0, -yaw.cos());
+                    camera.look_along(vec3(yaw.sin(), 0.0, -yaw.cos()));
                     let seen = camera.frustum();
                     let kept = lamps
                         .iter()

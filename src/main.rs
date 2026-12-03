@@ -9912,7 +9912,7 @@ impl Arcade {
         };
         let inside = *inside;
 
-        let ahead = (camera.target - camera.position).normalize_or(Vec3::Z);
+        let ahead = camera.aim();
         let right = ahead.cross(camera.up).normalize_or(Vec3::X);
         let up = right.cross(ahead);
 
@@ -10095,11 +10095,11 @@ impl Arcade {
                 let (axis, by) = tesseract::rolled(turn.step, turn.through);
                 let round = glam::Quat::from_axis_angle(axis, by);
 
-                camera.target = camera.position + round * self.facing();
+                camera.look_along(round * self.facing());
                 camera.up = round * Vec3::Y;
             }
             None => {
-                camera.target = camera.position + self.facing();
+                camera.look_along(self.facing());
                 camera.up = Vec3::Y;
             }
         }
@@ -13636,7 +13636,7 @@ impl Game for Arcade {
         }
 
         camera.position = self.looking_from();
-        camera.target = camera.position + self.facing();
+        camera.look_along(self.facing());
         // **And which way is up, which is yours and not the world's.** Spec
         // 0047. It eases rather than snapping: gravity and the walking
         // change the instant you are through an aperture, because a frame

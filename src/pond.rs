@@ -1766,7 +1766,7 @@ mod tests {
         let mut camera = blitzkit::camera::Camera::new();
 
         camera.position = bank + Vec3::Y * crate::EYE;
-        camera.target = middle;
+        camera.look_at(middle);
 
         assert!(
             gives_back(REACHES, &camera),
@@ -1774,7 +1774,7 @@ mod tests {
         );
 
         // the same spot, turned round
-        camera.target = camera.position + (camera.position - middle);
+        camera.look_along(camera.position - middle);
 
         assert!(
             !gives_back(REACHES, &camera),
@@ -1783,7 +1783,7 @@ mod tests {
 
         // and from the far side of the field
         camera.position = middle + vec3(0.0, crate::EYE, 300.0);
-        camera.target = middle;
+        camera.look_at(middle);
 
         assert!(
             !gives_back(REACHES, &camera),
