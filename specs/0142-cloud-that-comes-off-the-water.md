@@ -65,9 +65,9 @@ it and 9% of the desert.
 
 - The sea's own deck carries several times the cloud over water that it
   carries over
-  desert. — `garden::tests::the_sea_carries_the_cloud_and_the_desert_does_not`
+  desert. — `sky::tests::the_sea_carries_the_cloud_and_the_desert_does_not`
 - And it carries at least the cover it was asked
-  for. — `garden::tests::the_sea_carries_the_cloud_and_the_desert_does_not`
+  for. — `sky::tests::the_sea_carries_the_cloud_and_the_desert_does_not`
 - The decks that carry weather cross, and a deck that stands still is one the
   ground
   decides. — `garden::tests::the_decks_cross_rather_than_keeping_station`

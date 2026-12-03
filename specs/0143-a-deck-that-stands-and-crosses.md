@@ -74,14 +74,14 @@ metres out.
 
 - The whole sky carries several times the cloud over water that it carries
   over
-  desert. — `garden::tests::the_sea_carries_the_cloud_and_the_desert_does_not`
+  desert. — `sky::tests::the_sea_carries_the_cloud_and_the_desert_does_not`
 - An overcast world is not a closed one, and what is open stands over its
   ground. — `garden::tests::an_overcast_world_is_not_a_closed_one`
 - A deck's halves divide its share, its ceiling and its push, so the sky's
   total is what it
   was. — `garden::tests::the_decks_divide_the_sky_s_cover`
 - No two shells in the sky are one
-  field. — `garden::tests::no_two_kinds_of_cloud_are_one_sky`
+  field. — `sky::tests::no_two_kinds_of_cloud_are_one_sky`
 - The decks that carry weather cross, and a deck that stands still is one the
   ground
   decides. — `garden::tests::the_decks_cross_rather_than_keeping_station`

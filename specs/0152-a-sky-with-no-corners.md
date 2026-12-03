@@ -9,7 +9,7 @@ The backdrop covers every direction on a round world, with no hole in it.
 
 ## Why there is anything to fix
 
-`garden::dome_mesh`'s rim traces the garden's own square rather than a circle
+`sky::dome_mesh`'s rim traces the garden's own square rather than a circle
 round it, for a reason its own comment gives: a round dome over a square garden
 has to overhang the sides to reach the corners, and that overhang was once a
 pale arc cutting across the sky. The square is given up as the dome rises, by
@@ -22,7 +22,7 @@ dark triangle here.*
 
 **Five things it is not**, each ruled out by switching it off and looking:
 spec 0121's planet shadow, the ball of air, all six cloud shells, the horizon's
-hills, and the star box, which `garden::starlit` does not even draw at that
+hills, and the star box, which `sky::starlit` does not even draw at that
 height. With the backdrop itself off, the sky is black everywhere and no
 distinct wedge remains, so it is a direction the dome does not cover. With the
 backdrop's picture replaced by a flat white, the wedge is unchanged, so it is

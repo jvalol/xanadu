@@ -220,7 +220,7 @@ const BODY_UNBUILT: Vec4 = vec4(0.13, 0.13, 0.14, 1.0);
 /// Warm from above and cool in what it does not reach, which is how a room
 /// with a light in it looks and is why a shadow reads as blue.
 /// What the lit part of the moon comes to on screen, through
-/// `garden::gives_off`. Cool, because the one thing everybody knows
+/// `sky::gives_off`. Cool, because the one thing everybody knows
 /// about moonlight is that it is not warm.
 ///
 /// **It was a multiplier of 28 and that threw the face away.** A colour
@@ -393,7 +393,7 @@ pub const SUN: Vec3 = glam::vec3(1.0, 0.88, 0.72);
 ///
 /// **Past one by a long way, because a sun is the brightest thing there
 /// is.** Like `MOON` it is what lands rather than what multiplies, so it
-/// goes through `garden::gives_off`. Where the moon asks for 0.95 this
+/// goes through `sky::gives_off`. Where the moon asks for 0.95 this
 /// asks for eleven: it clips to white through the middle and keeps a warm
 /// edge where the picture falls off, which is what looking at one does.
 /// Warmer than `SUN` by a little, because the disc is the hot body and
@@ -1577,7 +1577,7 @@ pub const HALL_TIMBER: Vec4 = vec4(0.215, 0.158, 0.105, 1.0);
 /// The kerb round the fire, which is the one cold thing in here.
 pub const HEARTH_STONE: Vec4 = vec4(0.30, 0.295, 0.285, 1.0);
 /// What the fire itself comes to on screen at the bottom of the night,
-/// before `garden::gives_off` divides the fill back out of it.
+/// before `sky::gives_off` divides the fill back out of it.
 ///
 /// Past one in red and green and under it in blue, which clips to a
 /// white-gold core with its own colour at the edge. The same
@@ -1588,7 +1588,7 @@ pub const HEARTH_FIRE: Vec3 = glam::vec3(3.6, 1.65, 0.42);
 ///
 /// **A surface the fire lights and not a thing that is lit.** Coals
 /// written past one came out white and sixteen metres long, which is a
-/// lightbox with a hall round it, and `garden::gives_off` could not
+/// lightbox with a hall round it, and `sky::gives_off` could not
 /// save it: that divides out the ambient and the three lamps a hand
 /// above the bed are not the ambient. A dark red that the fire falls on
 /// is what coals are anyway.
@@ -1612,7 +1612,7 @@ pub const HEARTH_LIT: f32 = 0.62;
 pub const HEARTH_REACH: f32 = 9.5;
 /// The painted night through the hole in the ridge, per spec 0060.
 ///
-/// What it comes to on screen, through `garden::gives_off`, so the
+/// What it comes to on screen, through `sky::gives_off`, so the
 /// panel is the same picture at every hour. Over one in every channel:
 /// the star cores in the picture are white and clip, the cobalt round
 /// What stands on the field's horizon, per spec 0040.

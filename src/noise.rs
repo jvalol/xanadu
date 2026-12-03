@@ -998,7 +998,7 @@ pub fn claps(band: Rolled) -> &'static [&'static [u8]] {
 /// exponent softens it, because a rumble that is honestly a fiftieth of a near
 /// clap is a rumble nobody hears over an arcade.
 pub fn carries(away: f32) -> f32 {
-    (crate::garden::NEAR / away.max(1.0)).powf(0.7)
+    (crate::sky::NEAR / away.max(1.0)).powf(0.7)
 }
 
 /// Where the leaves sit in the ear, and how fast one leaf lets go of another.
@@ -1696,12 +1696,12 @@ mod tests {
                 );
                 // and not so long that one is still going two strikes later
                 assert!(
-                    got.seconds() < crate::garden::STRIKES,
+                    got.seconds() < crate::sky::STRIKES,
                     "{:?} clap {} lasts {:.2}s against {:.2}s between strikes",
                     band,
                     n,
                     got.seconds(),
-                    crate::garden::STRIKES
+                    crate::sky::STRIKES
                 );
             }
         }
@@ -1718,8 +1718,8 @@ mod tests {
         let mut seen = Vec::new();
 
         for step in 0..=200 {
-            let away = crate::garden::NEAR
-                + (crate::garden::FAR - crate::garden::NEAR) * step as f32 / 200.0;
+            let away =
+                crate::sky::NEAR + (crate::sky::FAR - crate::sky::NEAR) * step as f32 / 200.0;
             let band = rolled(away);
 
             if seen.last() != Some(&band) {

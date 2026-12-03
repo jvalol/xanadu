@@ -45,13 +45,13 @@ across a third of the frame, and the picture's job is the street.
 building that is out of doors; every other one is in the hall or behind its
 wall, where the hour decides nothing. Mid-morning, so the fronts down one
 side are lit and the other side is in shade, under a fair sky, found with
-`garden::under` the way every outdoor picture test finds one. That function
+`sky::under` the way every outdoor picture test finds one. That function
 was `cfg(test)` on the grounds that nothing which runs wants it. Something
 does now: the first day this building ever has is a storm, and the first
 three takes of this shot were that storm.
 
 **And a long day while it is taken.** The photographer runs a game for five
-seconds before it draws, which at `garden::DAY` is a quarter of a day: the
+seconds before it draws, which at `sky::DAY` is a quarter of a day: the
 first take asked for mid-morning and got the middle of the night. A day of
 twenty minutes makes those five seconds a two-hundredth of a day. The film
 solves the same problem the same way with `tour::FILM_DAY`, and this has its

@@ -26,8 +26,8 @@ bands. Jake, from there: *things get weird here.*
 own world, multiplied by how much bigger this world is. At the default radius
 it is the identity and not one height in the sky moves.
 
-**Everything hung over the ground goes through it**: `garden::air_up`,
-`garden::deck_up`, `decks_top_out`, and the two heights the stars come up
+**Everything hung over the ground goes through it**: `sky::air_up`,
+`sky::deck_up`, `decks_top_out`, and the two heights the stars come up
 between.
 
 **And the air's density goes through it the other way.** `DENSEST` is per

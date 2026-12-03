@@ -65,7 +65,7 @@ pub const SHOT: &str = "village";
 /// **A shot of this place is a shot of a sky**, which no other staged shot
 /// in this building is: the rest are in the hall or behind its wall. The
 /// first day the building ever has is a storm, so the hour is not enough on
-/// its own and `garden::under` is what finds a day that is both.
+/// its own and `sky::under` is what finds a day that is both.
 ///
 /// Mid-morning, with the sun off the street's own line, so the fronts down
 /// one side are lit and the other side is in shade. Noon down a street that
@@ -79,7 +79,7 @@ pub const SHOT_SKY: &str = "fair";
 /// are not the same question: that one is how long a fifty-eight second film
 /// may take to cross one evening, this one is how little five seconds of
 /// staging may move the sky. The photographer runs a game for five seconds
-/// before it draws, which at `garden::DAY` is a quarter of a day: the first
+/// before it draws, which at `sky::DAY` is a quarter of a day: the first
 /// take of this shot asked for mid-morning and got the middle of the night.
 pub const SHOT_DAY: f32 = 20.0 * 60.0;
 
@@ -1649,7 +1649,7 @@ pub const WINDOW_HIGH: f32 = 0.95;
 /// the wall each of the three layers sits.
 ///
 /// **A pane alone is invisible in daylight.** It is drawn through
-/// `garden::gives_off`, which is never under one, so by day it is a pale
+/// `sky::gives_off`, which is never under one, so by day it is a pale
 /// warm patch on a pale warm render and by night it is a lit window. The
 /// surround is what gives it an edge at noon, which is what every Altstadt
 /// facade has in white against its colour.
@@ -2591,24 +2591,24 @@ mod tests {
     /// the thing that moves the sun can say.
     #[test]
     fn the_shot_is_taken_in_daylight() {
-        let shot = crate::garden::when(SHOT_AT);
+        let shot = crate::sky::when(SHOT_AT);
 
         assert!(
-            crate::garden::sun_up(shot) > 0.5,
+            crate::sky::sun_up(shot) > 0.5,
             "the sun stands at {:.2} at the hour of the shot, which is not \
              a street anybody can see",
-            crate::garden::sun_up(shot)
+            crate::sky::sun_up(shot)
         );
 
         // and the five seconds the photographer runs for have to leave it
         // there, which is the whole of why `SHOT_DAY` exists: at
-        // `garden::DAY` those five seconds are a quarter of a day.
-        let drawn = crate::garden::when(SHOT_AT + 5.0 / SHOT_DAY);
+        // `sky::DAY` those five seconds are a quarter of a day.
+        let drawn = crate::sky::when(SHOT_AT + 5.0 / SHOT_DAY);
 
         assert!(
-            crate::garden::sun_up(drawn) > 0.5,
+            crate::sky::sun_up(drawn) > 0.5,
             "the sun has fallen to {:.2} by the time the picture is drawn",
-            crate::garden::sun_up(drawn)
+            crate::sky::sun_up(drawn)
         );
     }
 

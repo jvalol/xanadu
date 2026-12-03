@@ -130,7 +130,7 @@ whichever sky its second falls on. Staging anything by the clock would mean
 pinning a number that every edit to the route re-rolls.
 
 So a run with `--film=` takes `tour::FILM_DAY` and `tour::FILM_AT` instead
-of `garden::DAY` and the door's hour, and the whole film sits in one night.
+of `sky::DAY` and the door's hour, and the whole film sits in one night.
 `DAY=<seconds>` does the same by hand for anybody looking at something.
 
 **The hour is chosen by what the route looks at**, which is why it lives

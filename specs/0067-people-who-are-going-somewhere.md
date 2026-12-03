@@ -244,7 +244,7 @@ the dark that reads as a fire because nothing near it is bright. At noon it is
 a hole in the lane, and nobody had taken a picture at that hour, which is why
 it sat in Out of scope.
 
-`garden::firelight` brings the want down as the sun comes up and the two yard
+`sky::firelight` brings the want down as the sun comes up and the two yard
 fires multiply it in. The hall's long fire does not: indoors it is against the
 dark whichever hour it is.
 

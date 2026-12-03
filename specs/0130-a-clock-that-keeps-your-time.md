@@ -41,7 +41,7 @@ clock that matches the real time of day, and that is what this is: the hands
 are at the hour the player's own machine says it is, down to the second.
 
 **And the building's own time could not be read off a clock anyway.** A day
-in the garden is `garden::DAY`, twenty seconds since 2026-11-12, per spec
+in the garden is `sky::DAY`, twenty seconds since 2026-11-12, per spec
 0019. A minute hand on that would go round three times a second, an hour
 hand twice every twenty seconds, and the escapement, whose whole point is
 one tick a second, would beat a hundred and eighty times in one. Even at the

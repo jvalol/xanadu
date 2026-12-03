@@ -1,0 +1,3494 @@
+//! The sky over all of it: the day and the hour, the sun, the weather and
+//! its lightning, the cloud decks, the air, the stars and the dome.
+//!
+//! **Split out of `garden` on 2026-12-03, and the name was the whole of the
+//! reason.** Jake, looking at `sky::sky_corner`: *why is sky corner or the
+//! star box's corner namespaced under garden?* It was there because the three
+//! numbers it is made of were there, which is an argument for keeping a
+//! calculation together and not an argument for the name. `garden.rs` was
+//! 11,407 lines and about 3,100 of them were this, from `DAY` to
+//! `dome_mesh`, under a name that stopped being true when spec 0136 put the
+//! world on a ball: the sky is on the world now and the garden is a walled
+//! room in it.
+//!
+//! What stayed behind is the garden itself: its walls and ground, the beds,
+//! the rocks, the path, the pond, the trees and the koi.
+//!
+//! Nothing here changed in the move. It is the same code under a name that
+//! says what it is.
+
+use glam::{vec3, Vec3};
+
+/// How big the sky's picture is, and how high the dome stands over the garden.
+///
+/// The dome springs from below the top of the walls and is half as wide again
+/// as the garden, so the walls hide its rim and every way you can look up from
+/// inside lands on cloud. Sprung level with the wall tops and only as wide as
+/// the room, there was a wedge of black over one corner where the sky ran out
+/// and the roof of the hall showed behind it.
+/// **A thousand and twenty-four since spec 0099.** At 512 over a whole sky a
+/// texel is the better part of a degree, and once the breaks between the
+/// cloud became real breaks rather than a change of shade, every edge in the
+/// picture was a coastline you could count the steps of. Jake: the sky reads
+/// like an atlas of continents.
+///
+/// Four of them at this size is fifty milliseconds at load, against the
+/// moon's five hundred and forty.
+///
+pub const SKY: u32 = 4096;
+pub const DOME: f32 = 19.0;
+/// How high the vault goes at its middle.
+///
+/// Twelve, which is what it has always been. It went to twenty four for an
+/// afternoon, to clear an eight metre room next door, and that did not work
+/// and could not: a vault's edge is at no height at all, so anything standing
+/// outside the rim and taller than the springing pokes past the sky whatever
+/// the middle of it does. The room next door came down instead. See
+/// `the_sky_clears_the_room_next_door`.
+pub const DOME_UP: f32 = 12.0;
+
+/// How long a day in the garden lasts, in seconds, and where in one the
+/// building opens.
+///
+/// Twenty minutes, per spec 0019. The rule there is that the second minute
+/// has to differ from the first, and the measure of it is whether you can tell
+/// how long you have been in the room by looking at it. Twenty is long against
+/// any one visit and short enough that a change is plain inside a minute: the
+/// sun moves eighteen degrees a minute, which is a shadow you can see swing.
+///
+/// A day is a loop, and spec 0019 as first drafted ruled loops out. That was
+/// wrong and is corrected there: a flicker and a day are not the same kind of
+/// thing, and what separates them is the period against the length of a visit.
+/// Anything that truly never repeats eventually stops changing, which fails
+/// the next person through the door.
+///
+/// **The building opens in the late afternoon**, and the hour matters as much
+/// as the length. It opened at a fifth past dawn, which is just short of noon,
+/// and Jake could not tell the garden was doing anything: that is the flattest
+/// part of the whole day. Two minutes there takes the sun from 0.95 of its
+/// height to 0.95 of its height on the other side, and the brightness does not
+/// move at all.
+///
+/// At four tenths the sun is low and falling, which is the stretch of the day
+/// that shows the room is alive soonest.
+///
+/// **Twenty seconds, cut from twenty minutes on 2026-11-12.** Jake: twenty
+/// minutes is too long for a day, for now it is more important to be able to
+/// see the changes quickly. Then, having watched a moonset at two minutes:
+/// maybe even twenty seconds, it took about two minutes to see.
+///
+/// That trades away the half of this the old number was chosen for, which was
+/// a day long enough that nobody watched it loop, and it is the right trade
+/// while the sky, the weather and the moon are all being built and every one
+/// of them has to be waited for. Midnight was seven minutes from a standing
+/// start and is seven seconds.
+///
+/// **It is a working setting and it makes some things here untestable.** Any
+/// claim of the form "a person can see this happen" is about seconds, and at
+/// this length everything in the sky happens faster than anybody would call
+/// gradual. The lantern fade's own test says what that cost. Put a longer one
+/// back when the building is being played rather than worked on.
+pub const DAY: f32 = 20.0;
+pub const OPENS_AT: f32 = 0.4;
+
+/// What a run is actually using, which is `DAY` unless it has been told
+/// otherwise before it started.
+///
+/// **Because a film is not a session.** A day this short is for watching the
+/// sky change while working on it, and a clip of the building is fifty-six
+/// seconds long, so at `DAY` it crosses nearly three days: every shot gets
+/// whichever sky its second lands on, the garden is a different hour each
+/// time the route passes it, and staging anything by the clock means pinning
+/// a number that every edit to the route re-rolls. A film wants one evening.
+///
+/// Set once, before the first frame and before anything has read it. Unset
+/// it cannot be, which is the point: a length that changed halfway through
+/// would move every hour that had already happened.
+pub fn day() -> f32 {
+    *RUNS_FOR.get().unwrap_or(&DAY)
+}
+
+/// Says how long a day is for this run. Later calls do nothing, so the
+/// first caller wins and there is no way to change it under something that
+/// has already asked.
+pub fn runs_for(seconds: f32) {
+    let _ = RUNS_FOR.set(seconds);
+}
+
+static RUNS_FOR: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+
+/// What `--sky` names, if it names one of `SKIES`.
+/// Which of `SKIES` goes by this name, for anything that wants to hold one.
+pub fn named(sky: &str) -> Option<usize> {
+    SKIES.iter().position(|one| one.name == sky)
+}
+
+fn pinned_sky() -> Option<usize> {
+    let said = blitzkit::one_argument("--sky")?;
+    named(said.trim().to_lowercase().as_str())
+}
+
+/// And held, because it cannot change under a running game. Spec 0066.
+static PINNED: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
+
+#[cfg(test)]
+thread_local! {
+    static HELD: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// Holds the sky at one of `SKIES` while `look` runs, on this thread.
+///
+/// **Because the weather no longer stops anywhere.** `TURNS_OVER` is the
+/// whole day, so the cover is always between two named skies and asking for
+/// a day that *is* fair is asking for a moment that does not come. Anything
+/// that wants to photograph one weather says which, rather than searching
+/// for it.
+///
+/// A thread local and not another `OnceLock`, because `the_skies_are_drawn`
+/// wants all four inside one test and a lock that can only be set once can
+/// only answer the first of them. `--sky` is the same idea from the command
+/// line and is process wide, since a running game has one sky.
+/// Nothing that runs wants this, `--sky` being the running game's way to
+/// say the same thing, so it is not built into one.
+#[cfg(test)]
+pub fn holding<T>(sky: usize, look: impl FnOnce() -> T) -> T {
+    let was = HELD.with(|held| held.replace(Some(sky)));
+    let out = look();
+    HELD.with(|held| held.set(was));
+
+    out
+}
+
+/// How far through a day it is, nought at dawn and a half at dusk.
+pub fn hour(since: f32) -> f32 {
+    (since / day() + OPENS_AT).rem_euclid(1.0)
+}
+
+/// And back: how long the building has been open at a given hour.
+///
+/// Its own function because the two are `OPENS_AT` apart and doing that sum
+/// by hand is a trap I fell into three times in one sitting, each time asking
+/// for noon and measuring mid-afternoon.
+///
+/// Nothing that runs used to want it: the game asks what the light is
+/// doing, which is `sunlit` and its neighbours, rather than what time it
+/// is. `--at` wants it, because the one place the hour itself is the
+/// question is in setting the clock before a picture.
+pub fn when(hour: f32) -> f32 {
+    (hour - OPENS_AT).rem_euclid(1.0) * day()
+}
+
+/// How high the sun stands, one overhead and negative when it is down.
+///
+/// A plain sine, so the two twilights take as long as each other and the night
+/// is as long as the day. A garden is not a planet and nothing here is worth
+/// an axial tilt.
+pub fn sun_up(since: f32) -> f32 {
+    (hour(since) * std::f32::consts::TAU).sin()
+}
+
+/// Which way the light comes from: round the sky once a day, east to west, and
+/// leaning a little so it is never straight down the dome's axis.
+///
+/// Pointing the way the light travels, which is what `Light::direction` holds,
+/// so this is the sun's own place negated.
+pub fn sunlight(since: f32) -> Vec3 {
+    let turn = hour(since) * std::f32::consts::TAU;
+
+    -vec3(turn.cos(), turn.sin(), LEAN).normalize()
+}
+
+/// How far the sun's line leans off the dome's axis.
+///
+/// Named rather than written into `sunlight`, because [`sun_up_at`] has to
+/// take it back out again: `sun_up` is the plain sine of the hour and the
+/// sun's own height is that sine shortened by this.
+pub const LEAN: f32 = 0.22;
+
+/// How high the sun stands over the horizon you have, one overhead and
+/// negative when it is down.
+///
+/// **The hour belongs to where you are, since spec 0136.** `sun_up` is the
+/// sun over the middle of the world, which on a flat earth is the sun over
+/// everywhere. On a ball the ground has turned under you and your own
+/// height has dropped your horizon, and either one is a sun that is up for
+/// you while the middle of the world is still in the dark. Jake, with the
+/// disc up over a black field: the globe doesn't light up in sync.
+///
+/// **Both halves of it, which took two goes.** The first answer counted
+/// the turn of the ground and not the drop from your height, on the
+/// reasoning that the ground below a flyer is genuinely still in its own
+/// night and should not be lit by his horizon. True, and it leaves a sun
+/// in a blue sky over a black world, which is what he said again and what
+/// the thing is called in the first place. The dip counts.
+///
+/// What that costs is the far side: from four hundred metres up, ground a
+/// kilometre away is lit by your hour rather than its own. The normals
+/// hold the worst of it, a surface facing away from the sun taking none of
+/// it whatever the hour says, so what is wrong out there is the fill and
+/// not the light.
+pub fn sun_up_at(since: f32, eye: Vec3) -> f32 {
+    if !crate::world::round() {
+        return sun_up(since);
+    }
+
+    crate::world::over_the_horizon(eye, sun_at(since)) * straightened()
+}
+
+/// What takes the lean back out, so both of the above are in `sun_up`'s own
+/// units and the numbers written against it all still mean what they meant.
+pub(crate) fn straightened() -> f32 {
+    vec3(1.0, 0.0, LEAN).length()
+}
+
+/// How bright the sun is and what colour, through the day.
+///
+/// Zero while it is down, and the last of it is warm: the low sun is reddened
+/// because its light is coming the long way through the storm, which is the
+/// one piece of this that is a reason rather than a taste.
+pub fn sunlit(since: f32, eye: Vec3) -> (Vec3, f32) {
+    let up = sun_up_at(since, eye).max(0.0);
+    // the edge of the day, where the light is lowest and reddest
+    let low = (1.0 - up).powi(3);
+    // off `aim::SUN` rather than repeating its numbers, so noon is the colour
+    // the garden has always had by construction and not by my arithmetic
+    // happening to match it
+    let colour = crate::aim::SUN - vec3(0.0, low * 0.30, low * 0.42);
+
+    (colour, burns(up))
+}
+
+/// How hard the sun burns, for a sun `up` over your own horizon.
+///
+/// **Flat, that is the whole of what makes night.** A plane has no geometry
+/// to be night with, so night is the light being turned down, and the
+/// number is worked out at your eye. It is right for the ground under your
+/// feet and wrong about everything else: a wall at midnight is dark because
+/// the number is nought rather than because anything is in the way, and
+/// anything not near the eye gets your night instead of its own. A moon in
+/// orbit is the case that found it, going out when you walk into the shade.
+///
+/// **Round, the world is in the way and the sun stays on.** The engine's
+/// spec 0121 is told where the ball is, and the same test runs at every
+/// point rather than one number standing for all of them. It gives night on
+/// the ground, night on a wall however it is turned, the dip that lets a
+/// tower catch the sun first, and an eclipse out on a ring.
+///
+/// The colour still runs with the hour either way, that being the air and
+/// not the sun.
+pub fn burns(up: f32) -> f32 {
+    if crate::world::round() {
+        return crate::aim::SUN_STRENGTH;
+    }
+
+    up.powf(0.7) * crate::aim::SUN_STRENGTH
+}
+
+/// How much of a flame's colour shows, against how light it is out.
+///
+/// **Multiplied into what a flame wants to be**, which [`gives_off`] then
+/// divides the ambient out of. That one makes a colour land on screen as
+/// written whatever the hour; this one says what it should be asking for in
+/// the first place.
+///
+/// `aim::HEARTH_FIRE` asks for 3.6 in red and 1.65 in green, and two
+/// channels past one is white. Against the dark that reads as a fire,
+/// because nothing near it is bright. At noon it is a white blob in a lane,
+/// which is what spec 0067 wrote down as out of scope and is the only hour
+/// nobody had taken a picture at.
+///
+/// So the want comes down as the sun goes up, until the red still clips and
+/// the green is well under it: a flame that is still alight and is orange
+/// again. Nothing about a fire actually dims at noon. What changes is that
+/// there is no exposure here to do it for us, and that a real fire at
+/// midday is pale and hard to pick out, which is the same picture by
+/// another route.
+///
+/// Spec 0067.
+pub fn firelight(since: f32, eye: Vec3) -> f32 {
+    const AT_NOON: f32 = 0.10;
+
+    let up = sun_up_at(since, eye).max(0.0);
+
+    1.0 - (1.0 - AT_NOON) * up.powf(0.6)
+}
+
+/// What fills the shade, which is the sky rather than the sun.
+///
+/// Never nought: a storm at midnight is still a lid over the garden and a
+/// garden with no fill at all is a black rectangle. It goes from deep blue to
+/// the daylight fill of `aim::FILL`.
+/// What fills a room the sky cannot reach. Spec 0095.
+///
+/// **The same two colours as the sky's own fill, at the hour it is level.**
+/// Jake: if the light cannot reach a room, it should not make it to that
+/// room. A roofed room was taking `filled` whole, so the gallery ran a
+/// complete day every twenty seconds with no window to run it through, and
+/// standing still you watched the pool on the floor swell and fade.
+///
+/// A number of its own was the other way to write this and would have been
+/// a second palette: this is `filled` at `sun_up` nought, which is the hour
+/// every indoor picture in the suite was blessed under, so the rooms look
+/// like they already did rather than like somebody picked a grey.
+pub fn indoors() -> Vec3 {
+    let night = vec3(0.03, 0.04, 0.09);
+
+    night + (crate::aim::FILL - night) * 0.5f32.powf(1.4)
+}
+
+pub fn filled(since: f32, eye: Vec3) -> Vec3 {
+    let up = (sun_up_at(since, eye) * 0.5 + 0.5).clamp(0.0, 1.0);
+    let night = vec3(0.03, 0.04, 0.09);
+
+    night + (crate::aim::FILL - night) * up.powf(1.4)
+}
+
+/// What to hand the engine so a surface comes out at `want` whatever the
+/// hour.
+///
+/// **Because the shader multiplies a colour by the light on it.** A colour
+/// past one is called a thing lit with nothing lighting it, and that is
+/// true of the intent and not of the arithmetic: what is worked out is the
+/// colour times the ambient plus the sun. The fill over this field runs
+/// from a third of white at noon to three hundredths at the bottom of the
+/// night, so a fixed multiplier is a thing that goes out as the world
+/// does, which is backwards for anything that is its own light.
+///
+/// So the fill is divided out, and `want` is what lands on screen. Past
+/// one in a channel is a channel that clips, which on an eight bit canvas
+/// is the whole of what a glow is.
+///
+/// **One place, because two would drift.** The runestone's carving found
+/// this and the painted night under Valhalla's ridge needs the same thing,
+/// and a second copy of these three lines is how the two come apart.
+pub fn gives_off(want: Vec3, since: f32, eye: Vec3) -> Vec3 {
+    // a black sky is not a division by nothing
+    want / filled(since, eye).max(Vec3::splat(0.02))
+}
+
+/// How much of the sun a cloud deck takes, per spec 0123.
+///
+/// All of it. A cloud top is a diffuse surface in daylight, and what lights
+/// it besides the sun is the sky, which is the fill and arrives as the
+/// engine's ambient rather than through this.
+pub const DECK_TAKES_THE_SUN: f32 = 1.0;
+
+/// And what to hand a surface the sun is going to fall on, so it comes out
+/// at `want` where the sun is square on it. Spec 0123.
+///
+/// **Because `gives_off` is for a thing that is its own light.** That one
+/// divides the fill out and nothing else, which is right for a carving, a
+/// painted night or a sky the engine shades with the fill alone. A deck
+/// drawn under spec 0123 is a surface: the engine puts the fill *and* the
+/// sun's own angle on it, so handed a colour that only cancels the fill its
+/// lit face comes out four or five times brighter than it was and clips to
+/// white.
+///
+/// So the sun goes into the divisor too. The lit face lands on `want`, and
+/// what the lambert takes off is the terminator, which is the whole point of
+/// the field.
+///
+/// **Off `sunlit` and `filled`, which are the two the engine is handed.**
+/// Those are the numbers in `scene.light` and `scene.ambient` for this frame,
+/// so there is one place each and no second copy to drift. What this does not
+/// know about is the lightning, which main.rs adds to the light after this,
+/// and that is the right way round: a flash is brightest at night, when the
+/// sun's strength is nothing and this divisor is the fill, so a struck deck
+/// comes out where it always did.
+pub fn lit_as(want: Vec3, since: f32, eye: Vec3) -> Vec3 {
+    let (colour, strength) = sunlit(since, eye);
+
+    want / (filled(since, eye) + colour * strength).max(Vec3::splat(0.02))
+}
+
+/// What the sky's own picture is multiplied by, through the day.
+///
+/// The storm is past one in every channel, per `aim::SKY`, which is this
+/// engine's way of saying a thing is lit rather than being lit. At night it
+/// has nothing lighting it either, so the multiplier comes down rather than
+/// the picture changing: the same cloud, with no day behind it.
+pub fn skylit(since: f32, eye: Vec3) -> glam::Vec4 {
+    let up = (sun_up_at(since, eye) * 0.5 + 0.5).clamp(0.0, 1.0);
+    let day = crate::aim::SKY;
+    // not nought at midnight. A sky you cannot see at all is a ceiling, and
+    // what is overhead at night still has to read as weather.
+    let night = glam::vec4(0.055, 0.062, 0.085, 1.0);
+    let share = up.powf(1.6);
+
+    night + (day - night) * share
+}
+
+// The moon is in `moon.rs`, which owns where it stands, how big it is drawn,
+// which way it faces and what is written on it. It reads this file's clock,
+// its `gives_off` and its `smoothstep`.
+//
+// The sun below is here and not beside it, because where the sun is, is
+// `sunlight` negated and that is already in this file. The two things this
+// side reads back are `moon::off`, which is the shell both bodies hang on,
+// and `moon::dir`, which is a unit sphere and nothing about the moon.
+
+/// Where the sun stands, as a direction from the eye.
+///
+/// Off `sunlight`, which is the direction the light travels, so this is
+/// that negated. One account of where the sun is: the thing you can see and
+/// the thing that casts the shadows are the same thing, which is the whole
+/// reason this is here and not a second angle of its own.
+pub fn sun_at(since: f32) -> Vec3 {
+    -sunlight(since)
+}
+
+/// How wide the sun is drawn, as an angle across the sky.
+///
+/// It hangs on the moon's own shell, `moon::off`, so the two share a sky,
+/// and like the moon it is an angle rather than a width because that shell
+/// moves with where you stand. Spec 0099.
+///
+/// **Six degrees, which is eleven times life.** The real sun is half a
+/// degree, which on this shell is two metres and reads as a bright speck.
+/// The moon next to it is drawn at twenty, forty times life, because its
+/// craters do not read otherwise and spec 0065 writes that down as a lie
+/// told on purpose. A sun has nothing on it to read, so it needs far less
+/// of a lie: this is the smallest size that is a disc rather than a dot,
+/// and it is the number to turn.
+pub const SUN_ACROSS: f32 = 5.97;
+
+/// What that comes to in metres, at a given distance.
+pub fn sun_wide(off: f32) -> f32 {
+    2.0 * off * (SUN_ACROSS.to_radians() * 0.5).tan()
+}
+
+/// How far under the horizon the disc is gone, and over how much of a drop
+/// it goes.
+///
+/// **Its own pair rather than the moon's, which these happen to agree
+/// with.** `moon::SETS_AT` is reasoned from a disc ten degrees of radius;
+/// this one is three. The two numbers are near enough today to look like
+/// one, and they are answers to different questions: a change to either
+/// body's drawn size moves one of them and not the other.
+///
+/// The land does the hiding, as it does for the moon. The disc is whole
+/// until its middle is three degrees under, which is the bottom of it on
+/// the horizon, and out by nine, and the field's hills stand about five, so
+/// nothing of it is ever cut off in open sky.
+pub const SUN_SETS_AT: f32 = -0.05;
+pub const SUN_SETS_OVER: f32 = 0.10;
+
+/// How much of it there is to see.
+///
+/// Read off the height of the thing being drawn rather than off `sun_up`,
+/// which is the plain sine before the lean in `sunlight` shortens it.
+///
+/// **And over the horizon rather than over `y` nought, since spec 0136.**
+/// See [`crate::world::over_the_horizon`]: on the ball the horizon dips
+/// with how high you stand and turns with where you stand, and a sun that
+/// fades at `y` nought goes out in open sky.
+pub fn sun_showing(since: f32, eye: Vec3) -> f32 {
+    let over = crate::world::over_the_horizon(eye, sun_at(since));
+    let up = ((over - SUN_SETS_AT) / SUN_SETS_OVER + 1.0).clamp(0.0, 1.0);
+
+    // and what the weather leaves of it, per spec 0066
+    up * weather(since).sun_through()
+}
+
+/// The ball it is drawn as.
+///
+/// **A ball and not a billboard**, so it sits in the depth buffer and the
+/// hills in front of it cut it off the way they cut off the moon. Thirty-two
+/// round and sixteen up, against the moon's sixty-four and thirty-two: the
+/// moon is drawn three times wider with craters on it, where this is a flat
+/// disc whose limb at `SUN_WIDE` is already smooth at a quarter of that.
+pub fn sun_mesh() -> blitzkit::mesh::MeshData {
+    let mut mesh = blitzkit::mesh::MeshData::surface(32, 16, |u, v| crate::moon::dir(u, v) * 0.5);
+    mesh.compute_normals();
+
+    mesh
+}
+
+/// What the disc comes to, whatever the hour.
+///
+/// The moon's own shape, in `moon::lit`: the fade rides on the colour and
+/// not on the alpha, because taking the fourth channel with it puts a half
+/// transparent sun in the sky with the storm showing through it.
+pub fn sunlit_disc(since: f32, eye: Vec3) -> glam::Vec4 {
+    gives_off(crate::aim::SUN_DISC * sun_showing(since, eye), since, eye).extend(1.0)
+}
+
+/// How much of their light the lanterns are giving.
+///
+/// On through the night and out through the day, and they take a while over
+/// both: a lamp that snaps on is a switch, and nothing in this garden is
+/// switched. They are already lit by the time the sun is on the horizon, which
+/// is when a garden's lanterns are lit.
+pub fn lanterns_lit(since: f32, eye: Vec3) -> f32 {
+    let up = sun_up_at(since, eye);
+    let out = ((up - 0.06) / 0.22).clamp(0.0, 1.0);
+
+    1.0 - out * out * (3.0 - 2.0 * out)
+}
+
+/// How fast the weather goes over, as a share of the picture a second, and in
+/// which two directions.
+///
+/// **Fast enough to watch.** It was slow enough that nothing was seen to move,
+/// on the reasoning that a sky is different when you look up again. Jake's
+/// answer to that is the one that matters: nobody is in the garden long enough
+/// to look up again. A pondoria is a room you stay in, per spec 0019, and a
+/// sky that only moves while you are not watching gives you no reason to.
+///
+/// At these rates a cloud crosses the whole sky in about a minute, which is
+/// weather you can see going over rather than weather you can catch moving if
+/// you stare.
+///
+/// **Two directions, at rates that do not divide.** One alone is the picture
+/// sliding past, and you see the same cloud again as soon as it has gone by.
+/// Crossways as well, the disc walks about the square picture and never takes
+/// the same path twice, so the shapes themselves keep changing. The noise
+/// `storm` lays down wraps in both axes, which is what lets this run for ever
+/// without a seam.
+pub const WEATHER: f32 = 0.0110;
+pub const DRIFT: f32 = 0.0067;
+
+/// How fast sound goes, in metres a second.
+///
+/// The whole exhibit rests on this one number being the real one. Everybody
+/// knows you count the seconds between the flash and the bang and almost
+/// nobody has watched a thing demonstrate it, so a storm that fudged it would
+/// be worth nothing at all.
+pub const SOUND: f32 = 343.0;
+
+/// How near and how far a strike may be, and how long between them on average.
+///
+/// 250 to 2,800 metres, which is three quarters of a second to eight. Short
+/// enough at one end that the bang is nearly on the flash, long enough at the
+/// other that you can count to eight, and a spread between so that no two
+/// strikes running teach the same lesson.
+///
+/// Not further. At eleven seconds between strikes a delay longer than that
+/// puts a flash before the last thunder has arrived, which is true of real
+/// storms and is a muddle in an exhibit about one flash and one bang.
+pub const NEAR: f32 = 250.0;
+pub const FAR: f32 = 2_800.0;
+pub const STRIKES: f32 = 11.0;
+
+/// One strike: when it flashes, how far off it is, and where on the dome.
+///
+/// **How far off is the only number in it that matters.** Everything else
+/// comes out of that one: when the thunder arrives, how bright the flash is,
+/// how much of the garden it lights, how loud the bang is and what it sounds
+/// like. One number into five, all moving together, which is what makes it
+/// worth building rather than a light that blinks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Strike {
+    /// When the flash is, in seconds since the building opened.
+    pub at: f32,
+    /// How far off, in metres.
+    pub away: f32,
+    /// And where on the dome: round it, and how far up it.
+    pub bearing: f32,
+    pub high: f32,
+}
+
+impl Strike {
+    /// How long after the flash the thunder arrives.
+    pub fn late(&self) -> f32 {
+        self.away / SOUND
+    }
+
+    /// When it arrives.
+    pub fn heard(&self) -> f32 {
+        self.at + self.late()
+    }
+}
+
+/// The `n`th strike of the storm.
+///
+/// Worked out from its number rather than rolled and remembered, so there is
+/// no state to keep and a test can ask about the four hundredth strike without
+/// waiting an hour for it. The storm is the same storm every time the building
+/// opens, which nobody can tell and every check can rely on.
+pub fn strike(n: u32) -> Strike {
+    // mixed first and then kept off nought, rather than the other way about.
+    // `n | 1` before the multiply is what every other seed in this building
+    // does and it is wrong here, because those seeds are constants chosen to
+    // differ and these are 0, 1, 2, 3: it sends 0 and 1 to the same number,
+    // and 2 and 3, so the storm struck twice from one place at one distance
+    // and then twice from another.
+    let mut rng = (n.wrapping_mul(0x9E37_79B9) ^ 0x5706_0016) | 1;
+    let mut roll = move || {
+        rng ^= rng << 13;
+        rng ^= rng >> 17;
+        rng ^= rng << 5;
+
+        (rng >> 8) as f32 / 16_777_216.0
+    };
+
+    // spread about its own slot rather than stacked on the beat. Four tenths
+    // either way, so two strikes can come close together and never in the same
+    // instant.
+    let when = (n as f32 + 0.5 + (roll() - 0.5) * 0.8) * STRIKES;
+
+    Strike {
+        at: when,
+        away: NEAR + (FAR - NEAR) * roll(),
+        bearing: roll() * std::f32::consts::TAU,
+        // between a quarter and three quarters of the way up the dome. On the
+        // horizon it is behind the garden's own walls and at the top it is
+        // over your head, and a storm is neither.
+        high: 0.25 + roll() * 0.5,
+    }
+}
+
+/// Whether a strike happens at all, which is whether its own hour thunders.
+/// Spec 0066.
+///
+/// **Asked of the strike's hour and not of now.** A strike eight seconds off
+/// flashes in one hour and is heard in the next, and the weather can turn
+/// between them: taken off `since` the thunder of a strike you saw would go
+/// missing because the sky had cleared since.
+pub(crate) fn lands(n: u32) -> bool {
+    weather(strike(n).at).thunders
+}
+
+/// Which strike is the latest to have flashed by `since`, if any has.
+///
+/// The strikes run in order of their slot, and the jitter is under half a slot
+/// either way, so a strike never overtakes its neighbour and a walk outward
+/// from the slot `since` falls in finds it.
+///
+/// **One filter for the whole storm.** Everything downstream of this and
+/// `heard` is the flash on the dome, the light thrown into the garden, the
+/// thunder and its delay, and none of them has to be told about the weather.
+pub fn struck(since: f32) -> Option<u32> {
+    let slot = (since / STRIKES).floor().max(0.0) as u32;
+
+    (slot.saturating_sub(1)..=slot + 1).rfind(|n| strike(*n).at <= since && lands(*n))
+}
+
+/// Which strike is the latest whose thunder has had time to reach you.
+///
+/// Its own walk rather than `struck`'s, because a strike eight seconds off
+/// flashes in one slot and is heard in the next, so the one you can see and
+/// the one you can hear are not the same strike.
+pub fn heard(since: f32) -> Option<u32> {
+    let slot = (since / STRIKES).floor().max(0.0) as u32;
+
+    (slot.saturating_sub(2)..=slot + 1).rfind(|n| strike(*n).heard() <= since && lands(*n))
+}
+
+/// How far a strike's light leans toward the strike, against coming straight
+/// down.
+///
+/// **Mostly down**, which follows from what is glowing. If the flash were the
+/// bolt then its light would come from wherever the bolt was, and a bolt low
+/// on the horizon would light nothing in a walled garden at all: that was
+/// measured, with a strike 297 metres off lifting the sky eight times over and
+/// the ground under it by nothing whatever, because the garden's own west wall
+/// stood in the way of a light coming in at twenty degrees.
+///
+/// What is glowing is the whole cloud deck, and a deck is overhead. So the
+/// light comes down out of it and leans toward the strike by about half, which
+/// is enough to throw the shadows one way and not enough to put them flat
+/// along the ground.
+pub const FLASH_LEANS: f32 = 0.55;
+
+/// Which way the light of a strike travels.
+///
+/// Down out of the lit deck, leaning toward the strike, so the shadows a near
+/// one throws fall away from the part of the sky that lit up. Getting that
+/// wrong is the sort of thing nobody can name and everybody feels.
+pub fn flashlight(strike: &Strike) -> Vec3 {
+    let out = (strike.high * std::f32::consts::FRAC_PI_2).cos();
+
+    vec3(
+        -strike.bearing.cos() * out * FLASH_LEANS,
+        -1.0,
+        -strike.bearing.sin() * out * FLASH_LEANS,
+    )
+    .normalize()
+}
+
+/// How much of itself the flash is giving, `after` seconds in.
+///
+/// Three strokes rather than one. A single rise and fall is a light being
+/// switched on, and what tells an eye it is lightning is that it comes back:
+/// a flash flickers because a bolt is several strokes down one channel, a
+/// few hundredths of a second apart.
+pub fn flashing(after: f32) -> f32 {
+    if after < 0.0 {
+        return 0.0;
+    }
+
+    // when each stroke is and how much of the first it carries
+    const STROKES: [(f32, f32); 3] = [(0.0, 1.0), (0.085, 0.62), (0.20, 0.34)];
+    const FADES: f32 = 0.055;
+
+    STROKES
+        .iter()
+        .copied()
+        .map(|(at, much)| {
+            let since = after - at;
+
+            if since < 0.0 {
+                0.0
+            } else {
+                much * (-since / FADES).exp()
+            }
+        })
+        .sum::<f32>()
+        .min(1.0)
+}
+
+/// How long a flash is worth drawing for.
+pub const FLASHES: f32 = 0.55;
+
+/// How much the whole cloud deck lights up, for a strike this far off.
+///
+/// **The whole deck and not a patch of it**, which is not what this spec first
+/// said and is what the engine allows. A soft bright patch wants a picture
+/// whose alpha fades, and in this engine a texture's alpha is a stencil rather
+/// than a blend: `CUTOUT` in the shader throws away every texel under 0.35,
+/// and the one blend the translucent pass has is alpha over rather than
+/// additive. A patch drawn that way is a disc with a rim you can point at,
+/// which is a moon. It was built and photographed before this was written.
+///
+/// Lighting the whole deck loses little. Ninety-nine strikes in a hundred are
+/// a flash behind cloud rather than a bolt, the cloud's own shape is a better
+/// picture of it than any patch, and the direction still arrives: `flashlight`
+/// throws the garden's shadows from the strike, which is the half of the
+/// direction you can read without being told.
+///
+/// It falls off slowly, because what lights up is not the bolt but a mile of
+/// cloud lit from inside.
+pub fn flash_lit(away: f32) -> f32 {
+    (away / NEAR).max(1.0).powf(-0.6)
+}
+
+/// And how much of it reaches the garden itself.
+///
+/// This one does fall off hard. A near strike lights the walls and the gravel
+/// and throws the trees against them; a far one lights the cloud and nothing
+/// else, and that difference at a glance is how far away it was.
+pub fn flash_fills(away: f32) -> f32 {
+    (away / NEAR).max(1.0).powi(-2)
+}
+
+/// The ramp everything here softens with.
+///
+/// **One account of it**, in the file the rest of the building's shared
+/// arithmetic is in. It was private in `moon.rs` and wanted here too, and a
+/// second copy of three lines is how two curves come apart.
+pub fn smoothstep(low: f32, high: f32, x: f32) -> f32 {
+    let t = ((x - low) / (high - low)).clamp(0.0, 1.0);
+
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// What the sky is doing on a given day. Spec 0066.
+///
+/// **One knob and two colours**, which is what the bake already had buried in
+/// it as constants. Everything else about a sky, the noise, the octaves, the
+/// lean toward the apex, is the same under all four: weather here is a curve
+/// over one field rather than four fields.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Weather {
+    /// What to call it, for `--sky` and for a failing test's message.
+    pub name: &'static str,
+    /// How much of the dome is cloud, nought to one.
+    ///
+    /// **Not a share, not linear, and not capped at one.** One is the storm
+    /// that has been here since spec 0019, which comes to 66 per cent of the
+    /// dome. Measured in twentieths: everything up to 0.20 is bit-for-bit
+    /// clear, the first cloud appears at 0.55, and it is 0.5 per cent at
+    /// 0.62, 4 at 0.70 and 16 at 0.80. The useful range is the top half and
+    /// the numbers below are chosen off that table rather than off the word.
+    ///
+    /// Past one the bias clears the noise outright and the deck is solid,
+    /// with no break anywhere, which is the only way to get a lid out of a
+    /// field that has holes in it.
+    pub cover: f32,
+    /// The sky itself at the horizon, and the cloud over it. Nought to one,
+    /// before `skylit` multiplies them.
+    ///
+    /// **Two layers now and not two ends of one gradient.** Spec 0099. The
+    /// sky is the backdrop's tint and the cloud is the deck's, so the two
+    /// are drawn at different distances with the sun and the moon between
+    /// them, and both lerp from one weather to the next because a colour
+    /// is a number and a baked picture is not.
+    ///
+    /// At the horizon, because `sky_wash` deepens it toward the apex and
+    /// what is written here is the pale end of that.
+    ///
+    /// **Measured on screen rather than chosen on paper.** What goes in
+    /// here is multiplied by `skylit`, which is 1.35, 1.40, 1.52 at noon,
+    /// and the result is written to an sRGB target, so a value lands a good
+    /// deal paler than it reads here. The first set were picked as colours
+    /// and came back as a washed-out overcast and a blue clipped flat at
+    /// 255: these were read back off the blessed pictures a pixel at a
+    /// time and worked backwards.
+    pub sky: [f32; 3],
+    pub cloud: [f32; 3],
+    /// And whether it thunders. Spec 0019's strikes ran under every sky.
+    pub thunders: bool,
+}
+
+impl Weather {
+    /// How much of the sun's own disc gets through, nought to one.
+    ///
+    /// **A step and not a fade.** Under broken cloud the sun is out or
+    /// behind a cloud, and which one depends on where the breaks are
+    /// rather than on how many there are, so fading it by `1 - cover`
+    /// would give a fair-weather day a permanently weak sun.
+    ///
+    /// The step sits above fair's 0.60 and below the storm's 0.88, so the
+    /// sun survives a fair day whole and is gone under storm and overcast.
+    /// It is a step between two numbers rather than a match on the name
+    /// because the name is a label and the cover is the fact.
+    pub fn sun_through(&self) -> f32 {
+        1.0 - smoothstep(0.68, 0.82, self.cover)
+    }
+}
+
+/// The skies there are.
+///
+/// **Four and not a continuum.** Each one is a baked picture, so the set is
+/// the set; three point one milliseconds apiece, measured, which is why
+/// having four of them costs nothing worth naming at load.
+///
+/// Clear and fair share a blue, because they are the same day with a
+/// different amount of cloud in it. Overcast's two colours sit close
+/// together, so there is nothing to read in it, which is what overcast is.
+/// Storm is what has always been here, to the byte.
+pub const SKIES: [Weather; 4] = [
+    Weather {
+        name: "clear",
+        cover: 0.0,
+        sky: [0.17, 0.32, 0.54],
+        cloud: [0.94, 0.95, 0.97],
+        thunders: false,
+    },
+    Weather {
+        name: "fair",
+        // **Down from 0.78 when the alpha ramp got its slope.** Nearly
+        // twice as much of the dome arrives as cloud now, so the number
+        // that was a fair day became a broken overcast. The table in
+        // `cover` above is the old ramp's and reads low against this one.
+        cover: 0.60,
+        sky: [0.17, 0.32, 0.54],
+        cloud: [0.94, 0.95, 0.97],
+        thunders: false,
+    },
+    Weather {
+        name: "overcast",
+        // **Past one, which is what makes it a lid.** At a cover of one the
+        // dome is two thirds cloud and a third break, which is the storm,
+        // and overcast drawn that way was the storm in a lighter grey with
+        // the same holes in the same places. Here the bias clears the noise
+        // outright and there is no break anywhere.
+        cover: 1.5,
+        // close together on purpose: a deck over a sky of nearly its own
+        // colour is a flat lid, which is what overcast is, and a shade
+        // under it rather than over so what little shows through reads as
+        // a break and not a hole
+        sky: [0.40, 0.42, 0.46],
+        cloud: [0.35, 0.36, 0.39],
+        thunders: false,
+    },
+    Weather {
+        name: "storm",
+        // **Down from one, for the same reason fair came down.** With the
+        // ramp's new slope a cover of one closed every break and the storm
+        // became the lid overcast is. What tells a storm from a lid is
+        // that you can see sky through it.
+        cover: 0.88,
+        // **Dark cloud over a pale break, which it could not be before.**
+        // Spec 0019 wrote the opposite down and gave its reason: a storm is
+        // dark for a sky and bright for a room, a slate chosen against
+        // daylight is the only light this garden has, and those pull
+        // opposite ways. They do not pull on each other any more. What
+        // fills the shade is `filled`, which reads the hour and not the
+        // weather, so the deck can be as dark as a storm wants and the
+        // garden under it is lit exactly as it was.
+        //
+        // Drawn with the old numbers against the new layers it came back a
+        // bright white overcast with blue holes in it, which is what a
+        // cloud painted pale looks like once the breaks are really breaks.
+        sky: [0.50, 0.54, 0.62],
+        cloud: [0.26, 0.28, 0.34],
+        thunders: true,
+    },
+];
+
+/// Where in the day the sky is swapped, as an hour.
+///
+/// **Midnight, because that is where it cannot be seen.** `skylit` takes the
+/// picture down to 0.055, 0.062, 0.085 there, so a sky changed on this hour
+/// is changed in the dark. The boundary `hour` already has is at dawn, which
+/// is the one hour of the night this could not use, so the weather counts its
+/// own days from here instead.
+pub const MIDNIGHT: f32 = 0.75;
+
+/// Which night-to-night day `since` falls in.
+///
+/// Signed, because `since` before the building opened is a day before the
+/// first one and `floor` on a negative is not a cast to an unsigned.
+pub fn nightfall(since: f32) -> i32 {
+    (since / day() + OPENS_AT - MIDNIGHT).floor() as i32
+}
+
+/// And what the sky is doing in it.
+///
+/// Rolled per day and not carried over: clear can follow storm, which real
+/// weather does not do and nothing here is asking for a model of.
+///
+/// `--sky` pins one by name, for looking at a particular sky without waiting
+/// for it to come round.
+/// How much of a day the sky takes to turn, as a share of one. Spec 0066.
+///
+/// **Because it was a swap and Jake saw it.** The first build changed the
+/// picture on the dome at midnight, on the argument that `skylit` is at its
+/// floor there and nobody could see it. They can: at a day of twenty seconds
+/// you are looking at the sky for a good share of every night, and an
+/// instant is an instant whatever the multiplier is.
+///
+/// **The whole day, since 2026-11-30.** It was an eighth of one, placed so
+/// that the whole turn fell between midnight and hour 0.87 and none of it
+/// was in the light. That was right while a turn was a dissolve between two
+/// baked pictures, which looks like a dissolve and had to be hidden.
+///
+/// It is not one any more. Spec 0066's one field and a cut made the turn a
+/// cover sweep: the same cloud thickening and thinning, which is what
+/// weather does and is the thing to be looking at rather than the thing to
+/// hide. Jake, with a photograph of a real sky: *in general be more dynamic,
+/// it doesn't always have to be stormy, sunny, cloudy, clear blue, randomly
+/// transitioning to each on a period that makes sense, maybe twice a day, or
+/// once a day.*
+///
+/// At one the sky is always on its way somewhere and never sits on a named
+/// weather for more than the instant it passes through it, which is the
+/// whole of what he asked for. The roll is still once a day, so the period
+/// is the one he named.
+pub const TURNS_OVER: f32 = 1.0;
+
+/// How far through its turn the sky is: nought while a weather holds, one
+/// once the next has fully arrived.
+///
+/// Straight to one under `--sky`, which pins a weather: a pinned sky has
+/// nothing to turn from.
+pub fn turning(since: f32) -> f32 {
+    if held_sky().is_some() {
+        return 1.0;
+    }
+
+    let at = since / day() + OPENS_AT - MIDNIGHT;
+
+    smoothstep(0.0, TURNS_OVER, at - at.floor())
+}
+
+/// What is overhead at this moment: one colour for the sky, one for the
+/// cloud, and the one or two decks that cloud is drawn as. Spec 0099.
+///
+/// **Two decks only while it is turning.** The old sky dissolves into the
+/// new one, which is what makes the change smooth, and the share of each is
+/// that deck's own alpha. Outside a turn the second share is nought and
+/// nothing is drawn for it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Overhead {
+    /// The sky's own colour at the horizon, lerped between the two.
+    pub sky: Vec3,
+    /// And the cloud's. One tint for both decks, because a tint apiece is
+    /// the dissolve tinting itself twice.
+    pub cloud: Vec3,
+    /// How much cloud there is, on `Weather::cover`'s scale.
+    ///
+    /// **A number and not a choice of picture, since engine spec 0119.** It
+    /// was the one or two baked skies to draw and the share of each, because
+    /// the cover was baked in and the only way from one to the next was to
+    /// dissolve between them. That does not work and the pictures say so: a
+    /// lid at half strength is a grey veil and not a broken sky. Now the
+    /// cover is carried here and the engine cuts one field with it, so every
+    /// value between two weathers is a sky that can be drawn.
+    pub cover: f32,
+}
+
+/// The four named skies in order of how much cloud they carry.
+///
+/// **Because the list is in the order they were written and that is not the
+/// order they stand in.** Clear is nought, fair 0.60, storm 0.88 and
+/// overcast 1.5, so storm comes between the other two and `SKIES` has it
+/// last. A cover now has to be placed between two of them to be given a
+/// colour, which is a question about the order and not about the list. —
+/// `tests::the_skies_are_in_order_by_cover`
+pub const BY_COVER: [usize; SKIES.len()] = [0, 1, 3, 2];
+
+/// The cover a day settles toward.
+///
+/// **Rolled from the whole range and not from the four names**, which is
+/// what Jake asked for: *it doesn't always have to be stormy, sunny,
+/// cloudy, clear blue.* Four names is four destinations, and with four of
+/// them one day in four rolls the one before it and goes nowhere at all. A
+/// cover repeating is a thing that does not happen.
+///
+/// Rolled per day and not carried over, as this spec has always said: clear
+/// can follow storm, which real weather does not do and nothing here is
+/// asking for a model of.
+fn rolled(night: i32) -> f32 {
+    let mut rng = (night as u32).wrapping_mul(0x9E37_79B9) ^ 0x5706_0066 | 1;
+    rng ^= rng << 13;
+    rng ^= rng >> 17;
+    rng ^= rng << 5;
+
+    let share = (rng >> 8) as f32 / (1u32 << 24) as f32;
+    let (clearest, stormiest) = (
+        SKIES[BY_COVER[0]].cover,
+        SKIES[BY_COVER[SKIES.len() - 1]].cover,
+    );
+
+    clearest + share * (stormiest - clearest)
+}
+
+/// What colour a sky and its cloud are at a given cover.
+///
+/// Between the two named skies it falls between, so the four of them are
+/// still the whole of what the weather looks like and everything in between
+/// is on the line from one to the next.
+fn tinted(cover: f32) -> (Vec3, Vec3) {
+    let last = BY_COVER.len() - 1;
+    let mut n = 0;
+    while n < last && cover > SKIES[BY_COVER[n + 1]].cover {
+        n += 1;
+    }
+
+    let (low, high) = (&SKIES[BY_COVER[n]], &SKIES[BY_COVER[n + 1]]);
+    let span = high.cover - low.cover;
+    let t = if span > f32::EPSILON {
+        ((cover - low.cover) / span).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let between = |a: [f32; 3], b: [f32; 3]| Vec3::from(a) + (Vec3::from(b) - Vec3::from(a)) * t;
+
+    (between(low.sky, high.sky), between(low.cloud, high.cloud))
+}
+
+pub fn overhead(since: f32) -> Overhead {
+    // a held or pinned sky is that sky exactly, with nothing to turn from
+    if let Some(one) = held_sky() {
+        let sky = &SKIES[one];
+        let (tint, cloud) = tinted(sky.cover);
+
+        return Overhead {
+            sky: tint,
+            cloud,
+            cover: sky.cover,
+        };
+    }
+
+    let night = nightfall(since);
+    let (was, now) = (rolled(night - 1), rolled(night));
+    let cover = was + (now - was) * turning(since);
+    let (sky, cloud) = tinted(cover);
+
+    Overhead { sky, cloud, cover }
+}
+
+/// Which weather it mostly is, for the things a blend does not help.
+///
+/// **A step where `overhead` is a fade.** Whether it thunders and whether
+/// the sun is out are yes or no, and the whole of the turn is in the dark
+/// anyway: the sun is down for every second of it, and a storm whose first
+/// strike lands halfway through its own arrival is a storm starting.
+pub fn weather(since: f32) -> &'static Weather {
+    &SKIES[which_sky(since)]
+}
+
+/// The same as an index into `SKIES`, which is what the game holds its
+/// pictures in.
+///
+/// Its own function so nothing has to find a weather in the list again by
+/// its name. The order of `SKIES` is the order of the baked pictures and
+/// nothing re-sorts either.
+pub fn which_sky(since: f32) -> usize {
+    // read once rather than once a frame. This is asked several times a
+    // frame, by the backdrop, by the sun and by every strike within two
+    // slots, and reading the command line allocates on each of them.
+    if let Some(one) = held_sky() {
+        return one;
+    }
+
+    // **Whichever of the four the cover is nearest**, since the weather is
+    // a cover now and not a choice between them. What is left asking this
+    // are the yes or no questions a blend does not help: whether it
+    // thunders and whether the sun is out.
+    let cover = overhead(since).cover;
+
+    (0..SKIES.len())
+        .min_by(|a, b| {
+            (SKIES[*a].cover - cover)
+                .abs()
+                .total_cmp(&(SKIES[*b].cover - cover).abs())
+        })
+        .unwrap_or(0)
+}
+
+/// The sky something has asked to look at, from `--sky` or from `holding`.
+fn held_sky() -> Option<usize> {
+    #[cfg(test)]
+    {
+        if let Some(held) = HELD.with(|held| held.get()) {
+            return Some(held);
+        }
+    }
+
+    *PINNED.get_or_init(pinned_sky)
+}
+
+/// The first hour of the building's life that is both this hour and this
+/// sky. Spec 0066.
+///
+/// **For the pictures.** A blessed picture pins an hour, and with four skies
+/// an hour is no longer a frame: whichever sky the first day happens to roll
+/// is the one every outdoor reference gets, and the four of them would all
+/// be the same weather by accident. Nothing that runs wants this.
+///
+/// `None` if the sky is not one of `SKIES`, or if the weather never comes
+/// nearest it inside the search.
+///
+/// **Two hundred days and not a fortnight, since the roll became a cover.**
+/// A day used to be one of four names, so any of them came up inside a
+/// fortnight almost surely. It is now a number rolled across the whole
+/// range and the name is whichever of the four it is nearest, so a given
+/// name at a given hour is a fifth of the days rather than a quarter, and a
+/// fortnight that misses is a four per cent chance rather than a tenth of
+/// one. It missed: elysium asks for a clear morning and got a fair one, and
+/// since the seed is fixed it would have got one every run.
+///
+/// This is a search over a hash and not a wait, so the days cost nothing.
+///
+/// **And for the staged shot of the village**, which is the one picture this
+/// building publishes with a sky in it. It was `cfg(test)` on the grounds
+/// that nothing which runs wants it, which was true until spec 0071: the
+/// first day this building ever has is a storm, so a shot that takes
+/// whatever the clock starts on takes that storm.
+pub fn under(hour: f32, sky: &str) -> Option<f32> {
+    (0..200)
+        .map(|n| when(hour) + day() * n as f32)
+        .find(|since| weather(*since).name == sky)
+}
+
+/// How far off the cloud deck's nearest point stands, as a share of what the
+/// camera sees there. Spec 0099.
+///
+/// **Between the field and the bodies**, which is the whole point of it
+/// being its own layer. Everything hung off the eye takes a share of
+/// `field::sees`: the horizon at `field::HORIZON_OUT`, 0.35; this; the moon
+/// and the sun at `moon::OUT`, 0.80; and the backdrop at `BEHIND_IT_ALL`,
+/// 0.9. Shares rather than metres because that number grows with the room,
+/// from 420 in the garden to 682 out on the bridge.
+///
+/// **Four tenths, and the dome's own shape is what pins it.** The mesh
+/// reaches 8 at the middle of an edge and 12 at the apex, so whatever its
+/// nearest point is, its furthest is half as much again: at 0.40 the deck
+/// runs from 0.40 to 0.60 and sits clear of the horizon below it and of the
+/// moon's near limb at 0.66 above.
+///
+/// It was 160 metres, worked out as `160 / DOME`, and `DOME` is 19 where the
+/// mesh's own furthest point is 12. The deck came out at 101 metres rather
+/// than 160, which is nearer than the horizon: Jake, from the top of the
+/// bridge, the clouds look like they cover the floor at Valhalla and
+/// Heimdall. They did, and everything else past a hundred metres with them.
+pub const DECK_OUT: f32 = 0.40;
+
+/// What the deck's mesh is scaled by, for a view from `at`.
+///
+/// **Off `vault_rim`, which is the thing that says how far the mesh reaches
+/// sideways**, rather than off a constant that happens to be near it. That
+/// substitution is the whole of the fault above.
+pub fn deck_scale(at: Vec3) -> f32 {
+    crate::field::sees(at) * DECK_OUT / vault_rim(0.0)
+}
+
+/// How far over the ground the lumpy deck hangs. Spec 0137.
+///
+/// **It was three hundred metres overhead**, which on a world two
+/// kilometres round is a seventh of the way to the far side: from out
+/// here that is not an atmosphere, it is a second planet of cloud with
+/// the first one rattling about inside it. Sixty put the shell at 1.19
+/// times the radius, which from a thousand metres up reads as a skin.
+///
+/// **Fifty-five since spec 0140**, which put three decks in the sky.
+/// Jake, looking up: *the different cloud types appear to be at the same
+/// elevation*. They did. What says how high a deck is, standing under it,
+/// is how big its own features are and how near the horizon it ends, and
+/// both of those go by the height and not by the gap between two heights:
+/// a feature of one degree on the shell is 6.3 degrees overhead at sixty
+/// and 5.7 at sixty-eight, and those two decks meet the horizon two
+/// degrees apart. Three decks within a factor of two of each other are
+/// one deck with more in it.
+///
+/// **And the spread goes up and not down.** The first attempt at it put
+/// them at fourteen, thirty-two and sixty-six, which separates them and
+/// drops the sheet to three tree-heights over the ground. Jake, flying at
+/// sixty: *from here clouds look like snow*. Seen from above, a deck that
+/// close to the ground has no parallax against it left to show, so it
+/// lies on the landscape rather than over it.
+///
+/// Thirty, fifty-five and a hundred: 11.6, 6.8 and 4.2 degrees overhead,
+/// horizons 24.0, 31.5 and 40.5 degrees off, and the lowest is seven
+/// tree-heights up. The top one is at the stratosphere's own top rather
+/// than the troposphere's, which is where a nacreous cloud is and is what
+/// the range costs: three decks each a factor apart want a threefold
+/// spread of height, and `LAYERS` gives the troposphere seventy metres.
+pub const DECK_UP: f32 = 55.0;
+
+/// One deck of cloud: where it hangs, what kind of cloud it is, and how
+/// it answers the weather. Spec 0140.
+///
+/// **A kind is a reading of one noise field and not a picture of its
+/// own.** [`rolling`] gives a cloud field over the whole ball, continuous
+/// and with no pole to drain at; what a kind says is which octaves of it
+/// to take, where it cuts from clear to solid, how dark its own thickest
+/// part gets and how pale it is drawn.
+pub struct Deck {
+    /// **For reading the list and not for the program**, which is why
+    /// nothing outside a test asks for it. A list of three cloud decks
+    /// with no names on it is three sets of numbers.
+    #[allow(dead_code)]
+    pub name: &'static str,
+    /// How far over the ground it hangs.
+    pub up: f32,
+    /// What its own weather is, mixed into the sky's seed.
+    ///
+    /// **Because the octaves alone are not a different sky.** The coarse
+    /// ones carry seven eighths of the field between them, so a deck made
+    /// of three of six is the same weather as one made of all six with a
+    /// little less detail on it: measured over the whole ball, the first
+    /// build's sheet and lumps differed by one part in eighty-five, which
+    /// is two decks of one cloud at two heights. Layers of a real sky are
+    /// not the same weather drawn twice, so each gets a field of its own
+    /// and the octaves say what kind of cloud is in it.
+    pub own: u32,
+    /// How many of [`ROLLS`] decide where it is.
+    ///
+    /// **Where and not what.** A field of the fine octaves alone has no
+    /// large shape in it at all, so cutting one gives salt and pepper
+    /// from pole to pole however it is scaled: the first build of the
+    /// cirrus deck drew a planet speckled white. What the coarse octaves
+    /// give is the weather's own shape, which every kind of cloud shares
+    /// because they are all in the same weather.
+    pub coarse: usize,
+    /// And how much the fine octaves break it up, nought for none.
+    ///
+    /// This is what a wisp is: the same patch of weather, torn.
+    pub wisps: f32,
+    /// How dark its own thickest part is, against one for white.
+    pub deepest: f32,
+    /// What it multiplies the sky's own cloud colour by.
+    pub pale: f32,
+    /// Its share of the sky's own cover. The three sum to one.
+    ///
+    /// **A share and not a reading of it.** Each deck used to take the
+    /// weather's cover with a floor and a scale of its own, so three
+    /// decks on a fair day came to more cloud than the sky was ever
+    /// asked for: 0.12, 0.60 and 0.34 lying over each other is nine
+    /// tenths of the sky covered where the weather said six. From under
+    /// it that is a busier sky; from over it, flying at ninety metres
+    /// with two of them between you and the ground, it is a white sheet
+    /// laid over the field. Jake: *the ground looks like snow*.
+    ///
+    /// What the weather says is how much of the sky has cloud in it, and
+    /// that is one number for the sky and not one a deck.
+    pub share: f32,
+    /// How fast it goes round, against [`TURNS`]. Nought stands still.
+    ///
+    /// **A deck tied to the ground cannot turn.** Spec 0142: what the sea
+    /// brews sits over the sea, and a shell that goes round carries it off
+    /// its own water inside a minute. The decks that carry weather turn;
+    /// the one that is the ground's own cloud does not.
+    pub turns: f32,
+    /// How much of its **standing** half's field the ground decides, nought
+    /// to one. Spec 0142, and spec 0143 for which half.
+    ///
+    /// **Because cloud comes off water.** Jake, from a ring: *there's very
+    /// little water so how could there be clouds*. At nought that half is
+    /// weather, which is noise with nothing underneath it to answer to; at
+    /// one it is what the ground brews, which is an ocean's sky and a
+    /// desert's lack of one.
+    ///
+    /// Not one for any of them. A layer with no weather in it at all is
+    /// the coastline printed on the sky and never anything else.
+    pub brewed: f32,
+    /// How finely its standing half reads the ground. Spec 0144.
+    ///
+    /// **One for the lowest and broader for each one up.** A deck tied hard
+    /// to the ground is the ground's own shape, so three tied hard are the
+    /// same shape at three heights. Reading it more broadly the higher the
+    /// deck keeps all three strongly tied and still different, and is what
+    /// a real sky does: a marine sheet follows a coastline and a band of
+    /// cirrus follows a climate.
+    pub reads: f32,
+    /// And how much of its cover that standing half carries. Spec 0143.
+    ///
+    /// **Because a deck has to do both and one shell cannot.** What the
+    /// sea brews stands over the sea; what the weather brings crosses the
+    /// world. Spec 0142 gave the whole of the lowest deck to the first of
+    /// those and the two above it to the second, so a desert was clear of
+    /// the sheet and as overcast as anywhere in everything above it.
+    ///
+    /// So each deck is two shells at its own height, and this is how its
+    /// cover divides between them. Shares are exponents, per
+    /// [`half_cover`], so a share split in two leaves exactly what the one
+    /// share left: the sky's total is untouched by where this sits.
+    pub stands: f32,
+    /// The most of the sky this one ever takes.
+    ///
+    /// **Because no single layer closes a world.** Jake, from a ring:
+    /// *the globe is almost entirely covered with that layer, that would
+    /// really only happen on venus or a gas giant*. An overcast sky is
+    /// layers of cloud over each other, and each of them still has holes
+    /// in it: a sheet that closes from pole to pole is not weather, it is
+    /// an atmosphere made of cloud.
+    pub most: f32,
+    /// How far behind the sky's own turn it is, as a share of a day.
+    ///
+    /// **Because a weather does not arrive on every deck at once.** Jake:
+    /// *clouds don't naturally all form at the same time*. The sky turns
+    /// over a whole day, per `TURNS_OVER`, and all three decks were
+    /// reading that one curve at the same instant: every cloud in the sky
+    /// thickened and cleared together, which is one weather drawn three
+    /// times rather than three layers of one.
+    ///
+    /// A deck reads the sky at its own hour instead. Under nought is
+    /// ahead of it, which is what the high thin cloud does: a front shows
+    /// itself in the cirrus long before the sheet closes under it.
+    pub lags: f32,
+}
+
+/// The sky's decks, lowest first. Spec 0140. Jake: *clouds have layers in
+/// the sky and types, cumulous, nimbus, etc*.
+///
+/// **Three heights and not three pictures at one height.** What a layer
+/// buys is depth, and what says a deck's height from under it is how big
+/// its own features are and how near the horizon it ends. Both go by the
+/// height itself, so the heights have to differ by a factor and not by a
+/// margin: see [`DECK_UP`] for the first build, which put them at thirty,
+/// sixty and sixty-eight and drew one deck with more in it.
+///
+/// Thirty, fifty-five and a hundred: a feature of one degree on the shell
+/// is 11.6, 6.8 and 4.2 degrees overhead, and the three meet the horizon
+/// 24.0, 31.5 and 40.5 degrees off.
+///
+/// **And the lowest of them is not weather**, per spec 0142. The sheet is
+/// the marine layer: it is the cloud the sea makes, it stands where the sea
+/// is, and it does not turn. Its share of the sky's cover is larger than it
+/// was and the two above it are smaller, so a world's total cloud is still
+/// what the weather asked for and two fifths of it now has a reason.
+pub const DECKS: [Deck; 3] = [
+    Deck {
+        name: "stratus",
+        own: 0x51E7,
+        up: 30.0,
+        // the coarse octaves alone, which is a sheet rather than a shape
+        coarse: 3,
+        wisps: 0.0,
+        deepest: 0.72,
+        pale: 0.86,
+        share: 0.30,
+        turns: 0.6,
+        most: 0.80,
+        // last to arrive and last to go, which is what a sheet does
+        lags: 0.22,
+        brewed: 0.88,
+        // the coastline itself, which is what a marine layer sits on
+        reads: 1.0,
+        // **Most of the sheet is the sea's own.** A marine layer is what
+        // the water under it makes, and what crosses at this height is a
+        // front's own low cloud rather than the sheet itself.
+        stands: 0.85,
+    },
+    Deck {
+        name: "cumulus",
+        // nought, so the deck the sky already had is the sky it already
+        // had
+        own: 0,
+        up: DECK_UP,
+        coarse: ROLLS.len(),
+        wisps: 0.0,
+        deepest: 0.68,
+        pale: 1.0,
+        share: 0.45,
+        turns: 1.0,
+        most: 0.82,
+        // nought, so the sky Jake has stood under turns on the hour it
+        // always did
+        lags: 0.0,
+        brewed: 0.84,
+        // a region rather than a coast
+        reads: 0.75,
+        // half and half: a cumulus day over an ocean is the ocean's, and
+        // what comes over a continent with a front is the front's
+        stands: 0.65,
+    },
+    Deck {
+        name: "cirrus",
+        own: 0xC19B,
+        // at the stratosphere's own top, which is where a nacreous cloud
+        // is and is as high as this sky can put one
+        up: 100.0,
+        // a patch torn into streaks, which is what a wisp is. Four and
+        // not two, since two octaves at this deck's own scale is a shape
+        // a third of the sky across and a wisp is smaller than the
+        // weather it is in. Changing it did not move the broad soft field
+        // a fair day has, so whatever draws that is not this deck's own
+        // shape.
+        coarse: 4,
+        wisps: 0.85,
+        deepest: 0.95,
+        pale: 0.92,
+        share: 0.25,
+        turns: 1.9,
+        most: 0.72,
+        // ahead of the weather, which is how a front shows itself first
+        lags: -0.17,
+        brewed: 0.80,
+        // and a climate rather than a region
+        reads: 0.55,
+        // mostly travelling, which is what high thin cloud is: it is the
+        // front arriving and not the sea below it
+        stands: 0.45,
+    },
+];
+
+/// Which of a deck's two shells this is. Spec 0143.
+///
+/// **A deck is a height and two fields, not a height and one.** The cloud a
+/// sea brews sits over that sea, so the shell carrying it cannot turn; the
+/// cloud a front brings crosses the world, so the shell carrying that one
+/// must. Both hang at the deck's own height and the engine orders two sky
+/// runs against each other by nothing at all, per spec 0018, so they share
+/// a radius and nothing is pretended about which is in front.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Half {
+    /// What the ground under it brews. Stands still.
+    Stands,
+    /// What the weather brings. Crosses the world at the deck's own rate.
+    Turns,
+}
+
+/// Both of them, in the order a deck is drawn.
+pub const HALVES: [Half; 2] = [Half::Stands, Half::Turns];
+
+/// Every shell in the sky, as the deck it belongs to and which half it is.
+pub fn shells() -> impl Iterator<Item = (&'static Deck, Half)> {
+    DECKS
+        .iter()
+        .flat_map(|deck| HALVES.iter().map(move |half| (deck, *half)))
+}
+
+/// How much of a half's field the ground decides.
+pub fn half_brewed(deck: &Deck, half: Half) -> f32 {
+    match half {
+        Half::Stands => deck.brewed,
+        Half::Turns => 0.0,
+    }
+}
+
+/// Its own seed, so the two halves of a deck are not one field drawn twice.
+pub fn half_seed(seed: u32, deck: &Deck, half: Half) -> u32 {
+    match half {
+        // nought for the turning half, so the deck that was the sky's own
+        // weather is still exactly the weather it was
+        Half::Turns => seed ^ deck.own,
+        Half::Stands => seed ^ deck.own ^ 0x5A14_0C2B,
+    }
+}
+
+/// And how fast it goes round. The ground's own half does not.
+pub fn half_turns(deck: &Deck, half: Half) -> f32 {
+    match half {
+        Half::Stands => 0.0,
+        Half::Turns => deck.turns,
+    }
+}
+
+/// What share of the sky's cover this half takes. Spec 0143.
+///
+/// **The deck's share, divided.** Shares are exponents, per [`half_cover`],
+/// so `s * t` and `s * (1 - t)` together leave exactly what `s` left: the
+/// sky's total cover does not move when a deck is cut in two.
+pub fn half_share(deck: &Deck, half: Half) -> f32 {
+    match half {
+        Half::Stands => deck.share * deck.stands,
+        Half::Turns => deck.share * (1.0 - deck.stands),
+    }
+}
+
+/// Which of them is the sky as it was before it had layers in it.
+///
+/// **Named once, because three places mean this deck and not the third
+/// one.** It is the range every other deck's field is stretched onto, and
+/// it is the picture the flat world draws its one dome with. Spec 0142
+/// put a share of the sky in the ground's hands and all three were still
+/// reading an index into a list that had just changed meaning.
+pub const PLAIN: usize = 1;
+
+/// And the deck itself.
+pub fn plain() -> &'static Deck {
+    &DECKS[PLAIN]
+}
+
+/// The height [`ROLLS`] was chosen against. Spec 0140.
+///
+/// **Because how big a cloud looks is not how big it is.** The noise is
+/// asked of a direction, so a feature of a given angle on the shell is
+/// `(radius + up) / up` times that angle overhead: 6.3 degrees for one
+/// degree at sixty, and 10.9 at thirty-two. The octave sides under
+/// [`ROLLS`] were picked by eye against a deck at sixty, so a deck at any
+/// other height has its noise scaled to keep that meaning and the sky
+/// keeps one size of cloud.
+///
+/// Moving the lumpy deck down to thirty-two without this made its clouds
+/// nearly twice as wide overhead, and at the weather's own fair cover of
+/// 0.60 what that draws is not clouds but one soft grey lid.
+pub const CLOUDS_READ_AT: f32 = 60.0;
+
+/// How fine a deck's own noise is, against [`ROLLS`].
+pub fn deck_cells(deck: &Deck) -> f32 {
+    // **Asked of the arcade's own world and not of this one.** Spec 0148
+    // makes a deck's height a share of the radius, so a feature of a given
+    // angle on the shell is the same angle overhead whatever the world
+    // measures: read against this world's radius, both ends of the ratio
+    // scale and the answer is the same number reached the long way.
+    let home = crate::world::AROUND / std::f32::consts::TAU;
+    let overhead = |up: f32| (home + up) / up.max(f32::MIN_POSITIVE);
+
+    overhead(deck.up) / overhead(CLOUDS_READ_AT)
+}
+
+/// How much the weather varies from one side of the world to the other.
+/// Spec 0140.
+///
+/// **Because a planet is not Venus.** `Overhead::cover` is one number for
+/// the whole sky, which spec 0137 left that way on purpose: from the
+/// ground you only ever see your own weather. From a ring you see all of
+/// it at once, and one number closed the whole globe at the same moment.
+/// Jake: *the globe is almost entirely covered with that layer, that
+/// would really only happen on venus or a gas giant*.
+///
+/// So the cover is a share of what it is here and not everywhere. Nought
+/// would be the old sky, one would be a world that is either clear or
+/// solid with nothing between.
+pub const SYSTEMS: f32 = 1.6;
+
+/// How coarse that variation is: the first two octaves of [`ROLLS`],
+/// which is a handful of weather systems over a whole world and not a
+/// patchwork.
+pub const SYSTEM_ROLLS: (usize, usize) = (1, 3);
+
+/// Where the weather is, as a share of what the sky says it is. Spec
+/// 0140.
+///
+/// **One field for every deck**, off the sky's own seed rather than a
+/// deck's, because a front is a thing the whole column does: the layers
+/// have to agree about where the weather is and differ about what kind of
+/// cloud they put there.
+pub fn where_the_weather_is(seed: u32, way: Vec3, span: (f32, f32)) -> f32 {
+    let here = rolling_between(seed ^ 0x5157_0066, way, SYSTEM_ROLLS, 1.0);
+    let through = ((here - span.0) / (span.1 - span.0).max(f32::MIN_POSITIVE)).clamp(0.0, 1.0);
+
+    SYSTEMS * (through - 0.5)
+}
+
+/// The range that field spans over the whole world.
+///
+/// **Stretched, for the reason every kind of cloud is.** Two octaves of
+/// value noise cluster hard about a half: unstretched, this field ran
+/// 0.4 to 0.6 and multiplied the weather by nine tenths to eleven tenths,
+/// which is not a weather system, it is a rounding error.
+pub fn weather_spans(seed: u32) -> (f32, f32) {
+    const ASKED: usize = 4096;
+    const TURN: f32 = 2.399_963_2;
+
+    let mut got: Vec<f32> = (0..ASKED)
+        .map(|n| {
+            let up = 1.0 - (2.0 * n as f32 + 1.0) / ASKED as f32;
+            let out = (1.0 - up * up).max(0.0).sqrt();
+            let round = n as f32 * TURN;
+
+            rolling_between(
+                seed ^ 0x5157_0066,
+                vec3(round.cos() * out, up, round.sin() * out),
+                SYSTEM_ROLLS,
+                1.0,
+            )
+        })
+        .collect();
+
+    got.sort_by(f32::total_cmp);
+
+    (got[ASKED / 50], got[ASKED - ASKED / 50 - 1])
+}
+
+/// The lowest the cut may fall, which is what keeps a hole in the world.
+///
+/// **Because under the clearest texel there is no weather left.**
+/// `cuts_at` lays its threshold at `(RAMP_FROM / RAMP_OVER + 1 - cover) /
+/// FIELD_TOPS`, so a cover past about 1.16 puts it under nought and every
+/// texel on the shell is solid however clear its own sky was. The
+/// weathers run to 1.5, and what that drew was a planet closed from pole
+/// to pole.
+pub const KEEPS_A_HOLE: f32 = 0.14;
+
+/// The most cover a deck takes, which is the cover that cut is.
+pub fn closes_at() -> f32 {
+    1.0 + RAMP_FROM / RAMP_OVER - KEEPS_A_HOLE * FIELD_TOPS
+}
+
+/// What the sky is doing at a deck's own hour. Spec 0140.
+///
+/// **Not at yours.** A deck reads the weather [`Deck::lags`] of a day
+/// behind the sky's own turn, so the three do not thicken and clear
+/// together. It takes its own cloud colour from that hour too: a deck
+/// still carrying yesterday's weather is yesterday's colour.
+pub fn deck_overhead(deck: &Deck, since: f32) -> Overhead {
+    overhead(since - deck.lags * day())
+}
+
+/// What cover a deck takes off the sky's own. Spec 0140.
+///
+/// **Three decks divide the sky's cover rather than each taking it.**
+/// What is left clear through all of them is the product of what each
+/// leaves, so a deck's share is an exponent and not a factor: at a share
+/// `s` it leaves `(1 - cover)^s` clear, and the three together leave
+/// `1 - cover`, which is what the weather asked for.
+///
+/// Past one the weather is pushing the cut past solid to take the soft
+/// edges off an overcast lid, and that is passed to every deck as it is.
+pub fn half_cover(deck: &Deck, half: Half, cover: f32) -> f32 {
+    let share = half_share(deck, half);
+    let clear = (1.0 - cover).max(0.0);
+    // **And the push past solid divides with the share.** Spec 0143: it
+    // was handed to every deck whole, which was right while a deck was one
+    // shell. Handed whole to six it is twice the push the weather asked
+    // for. On its own it moved nothing measurable at the sky's worst,
+    // where the ceilings below are what bind; it is here because the
+    // weather asking for one push and getting two is wrong wherever the
+    // ceilings happen not to hide it.
+    let mine = share / deck.share.max(f32::MIN_POSITIVE);
+    let over = (cover - 1.0).max(0.0) * mine;
+    // **And the most a deck ever takes is the most its halves take
+    // between them.** Spec 0143: `most` is what one layer may close, and
+    // it was a cap on one shell while a deck was one shell. Capping both
+    // halves at it lets a deck close twice what it is allowed: measured at
+    // the sky's own worst, six shells each at their deck's ceiling left
+    // 0.4% of the world open, and sharing the ceiling took it back to
+    // 5.7%. An exponent again, for the reason the share is one: what the
+    // pair leaves clear is the product of what each leaves.
+    let most = 1.0 - (1.0 - deck.most).powf(mine);
+
+    (1.0 - clear.powf(share) + over).min(most).min(closes_at())
+}
+
+/// What a deck's own cloud field is at a direction, before it is
+/// stretched. Spec 0140.
+///
+/// The coarse octaves say where the weather is and the fine ones tear it.
+pub fn deck_field(seed: u32, way: Vec3, deck: &Deck, brewed: f32) -> f32 {
+    let fine = deck_cells(deck);
+    let rolled = rolling_between(seed, way, (0, deck.coarse), fine);
+    // **And what the ground under it brews**, per spec 0142. Mixed into
+    // the field itself rather than added to the cover, so everything
+    // downstream reads it without being told: `deck_spans` stretches this
+    // deck onto the sky's own range the way it stretches every other, and
+    // a field that is two thirds ocean comes out with a middle in it
+    // instead of lifting the whole sky.
+    let place = rolled + brewed * (crate::land::brews(way, deck.reads) - rolled);
+
+    if deck.wisps <= 0.0 {
+        return place;
+    }
+
+    let torn = rolling_between(seed ^ 0x51A3, way, (3, ROLLS.len()), fine);
+
+    place * (1.0 - deck.wisps + deck.wisps * torn * 2.0)
+}
+
+/// The range a deck's own field spans, as its fiftieth-part tails.
+pub fn deck_spans(seed: u32, deck: &Deck, brewed: f32) -> (f32, f32) {
+    const ASKED: usize = 4096;
+    const TURN: f32 = 2.399_963_2;
+
+    let mut got: Vec<f32> = (0..ASKED)
+        .map(|n| {
+            // a spiral that spaces points evenly over a ball
+            let up = 1.0 - (2.0 * n as f32 + 1.0) / ASKED as f32;
+            let out = (1.0 - up * up).max(0.0).sqrt();
+            let round = n as f32 * TURN;
+
+            deck_field(
+                seed,
+                vec3(round.cos() * out, up, round.sin() * out),
+                deck,
+                brewed,
+            )
+        })
+        .collect();
+
+    got.sort_by(f32::total_cmp);
+
+    (got[ASKED / 50], got[ASKED - ASKED / 50 - 1])
+}
+
+/// How far over the ground a deck hangs on this world. Spec 0148.
+///
+/// **[`Deck::up`] is metres on the arcade's own world**, which is where
+/// every height in this sky was chosen, and this is what it comes to here.
+pub fn deck_up(deck: &Deck) -> f32 {
+    crate::world::scaled(deck.up)
+}
+
+/// Where the air's column stops, which is over the highest deck.
+pub fn decks_top_out() -> f32 {
+    let mut up = 0.0_f32;
+    let mut n = 0;
+
+    while n < DECKS.len() {
+        if DECKS[n].up > up {
+            up = DECKS[n].up;
+        }
+        n += 1;
+    }
+
+    crate::world::scaled(up)
+}
+
+/// How finely the shell is cut, round and from pole to pole.
+///
+/// It is built once and never again, being a shell on the world rather
+/// than a dome scaled to your eye, so this is as fine as the picture
+/// wants rather than as coarse as a frame can afford.
+pub const SHELL_ROUND: u32 = 128;
+pub const SHELL_RINGS: u32 = 64;
+
+/// The clouds as a shell on the world. Spec 0137.
+///
+/// **Two sided**, since you are under it on the ground and over it from
+/// the air, and the engine culls back faces.
+///
+/// The picture goes on by `shell_at`, about the world's own pole, so the
+/// stretched end of it sits over the antipode: from the arcade that is
+/// through the planet and from above it is behind the planet. The drain
+/// has nowhere to be.
+pub fn shell_mesh(up: f32) -> blitzkit::mesh::MeshData {
+    let out = crate::world::radius() + up;
+
+    let mut mesh = blitzkit::mesh::MeshData::surface(SHELL_ROUND, SHELL_RINGS, |u, v| {
+        let round = u * std::f32::consts::TAU;
+        let down = v * std::f32::consts::PI;
+
+        vec3(
+            down.sin() * round.cos(),
+            down.cos(),
+            down.sin() * round.sin(),
+        ) * out
+    });
+
+    // **Longitude against latitude, since spec 0138.** It was the disc
+    // `shell_at` gives, which is equal-area and takes its whole rim to the
+    // one point under the arcade's feet: see `rolling` for what that drew.
+    // This map has no such point, and the noise behind it is three
+    // dimensional, so each pole is a row of one value.
+    //
+    // **And the map is the one `surface` already laid down.** The position
+    // above is `u` round and `v` down, so reading the angles back off the
+    // vertex hands back the same two numbers everywhere but the seam, where
+    // it hands back the wrong one: `surface` closes a turn with a second
+    // column of vertices at `u = 1`, and an angle folded into nought and a
+    // turn puts that column at nought instead. One quad wide, running the
+    // whole picture backwards, which drew as a band of vertical streaks from
+    // pole to pole down every deck. Jake, from a ring: *what's that vertical
+    // striping*.
+    //
+    // What a vertex does need is its normal, which `surface` leaves at
+    // nought wherever `u` has collapsed, and that is both poles.
+    for vertex in mesh.vertices.iter_mut() {
+        let at = vec3(vertex.position[0], vertex.position[1], vertex.position[2]);
+
+        vertex.normal = at.normalize_or(Vec3::Y).to_array();
+    }
+
+    mesh.two_sided()
+}
+
+/// One layer of air: how far over the ground its top is, and what colour
+/// it lends the sky there. Spec 0137.
+///
+/// **A layer is a colour and a height and not a thickness.** It had one,
+/// and four thicknesses meeting at three heights is four rings painted
+/// round the planet: each layer began at its full share and ended at
+/// nothing, so every boundary was a step. How much air there is at a
+/// height is one curve over the whole column, written once in [`fades`],
+/// and what a layer says is what colour that air is.
+pub struct Layer {
+    pub name: &'static str,
+    pub top: f32,
+    pub tint: [f32; 3],
+}
+
+/// The air, in layers, outermost first. Jake: there should be a
+/// stratosphere, a lithosphere, all the layers of atmosphere.
+///
+/// **Outermost first, which is the order a sounding reads coming down and
+/// the order [`air_mesh`] builds its shells in.** The engine's spec 0018
+/// draws a shape's far side and then its near side, and these are one
+/// shape, so the far pass walks them in the order they are built:
+/// furthest first, which is what blending wants. The near pass walks the
+/// same way, which is the wrong way round for the near side and is a
+/// tenth of a tenth of an error at this thinness.
+///
+/// **The heights are a lie, like the moon's size.** Earth's layers against
+/// its radius are 0.002, 0.008, 0.013 and 0.094, which on a world 318
+/// metres through would be half a metre, two, four and thirty: an
+/// atmosphere you could not see from outside and could not stand in. These
+/// are spread so that each reads as its own band at the limb, and the
+/// lowest is the one the cloud shell sits in.
+///
+/// So is the falloff: see [`THINS`].
+///
+/// **The lithosphere is the ground**, which is drawn already and is the
+/// thing all of this is wrapped round.
+pub const LAYERS: [Layer; 4] = [
+    Layer {
+        name: "thermosphere",
+        top: 168.0,
+        tint: [0.30, 0.26, 0.62],
+    },
+    Layer {
+        name: "mesosphere",
+        top: 132.0,
+        tint: [0.26, 0.34, 0.76],
+    },
+    Layer {
+        name: "stratosphere",
+        top: 100.0,
+        tint: [0.42, 0.60, 0.94],
+    },
+    Layer {
+        name: "troposphere",
+        top: 70.0,
+        tint: [0.74, 0.86, 1.0],
+    },
+];
+
+/// Where a layer's own top is, as a share of the air's whole height. Spec
+/// 0148.
+///
+/// **A share and not a height, since the air's height is the world's.** The
+/// numbers in [`LAYERS`] are metres on the arcade's own world and
+/// [`air_up`] is what they come to here, so anything comparing a place in
+/// the column against a layer has to be asking in shares or it is comparing
+/// this world's metres against the arcade's.
+pub fn tops_at(n: usize) -> f32 {
+    LAYERS[n].top / LAYERS[0].top
+}
+
+/// And where its bottom is, which is the top of the one below it, as the
+/// same share.
+///
+/// **Named off [`tops_at`] and not `stands_on`**, which is what this was
+/// while it answered in metres. The unit changed and nothing about the type
+/// could say so: the one test reading it went on subtracting a share from a
+/// metre and comparing the answer to a colour.
+pub fn starts_at(n: usize) -> f32 {
+    LAYERS.get(n + 1).map(|_| tops_at(n + 1)).unwrap_or(0.0)
+}
+
+/// How much of itself a metre of air at the ground lends.
+///
+/// **Tuned against the limb and not against the column.** It was 0.0012,
+/// which came from a stack of shells whose alpha the engine's spec 0120
+/// multiplied by up to eight where a ray caught one edge on: the limb was
+/// opaque because of that term rather than because of any depth. Spec 0122
+/// took the term out and integrates the real column, and at 0.0012 the
+/// brightest part of the limb covered four tenths, so the stars behind the
+/// planet's rim shone through the air. Jake: make the limb drown them.
+pub const DENSEST: f32 = 0.0069;
+
+/// How fast it thins going up.
+///
+/// **Two and a half, where the limb and the picture meet.** The limb and
+/// the face of the planet are one ray at two slants, so how much thicker
+/// one is than the other is geometry and the only lever on it is this: a
+/// steeper curve puts the air in a shallow band, which drowns the stars at
+/// the rim without hazing the face. The ceiling is the picture. The row is
+/// eight bits, and the air halfway up writes `(1/2)^THINS` of its 255: at
+/// two and a half that is 45, at four it is 15 and at nine it rounds away
+/// to nothing, so the middle of the column would be quantised out.
+/// `tests::the_air_is_layers_with_no_step_between_them` holds the floor of
+/// that.
+///
+/// **Not an exponential, because this air has a top and that one does
+/// not.** Earth's falls off by a factor of e every eight and a half
+/// kilometres and is still there at a hundred; the star box stands just
+/// past [`air_up`] and air with anything left in it against that is a hard
+/// edge painted round the planet. A power of the height left ends at
+/// nothing exactly where the air does.
+pub const THINS: f32 = 2.5;
+
+/// How much of itself a metre of air lends at a height, where `up` is the
+/// share of [`air_up`] that height is.
+///
+/// **One curve for the whole column and not one a layer.** Each layer used
+/// to begin at its own thickness and fade to nothing at its own top, which
+/// put a step at every boundary: what that drew was a target with four
+/// rings in it, the outermost a dark band with an edge against space. What
+/// a layer says is its colour. How much air there is is this, and it is
+/// the same function from the ground to the top.
+///
+/// **Per metre and not per shell**, since the engine's spec 0122. The air
+/// is one surface now and what each pixel asks for is the thickness at a
+/// height, which the engine's own integral walks along the ray.
+pub fn thick(up: f32) -> f32 {
+    // **Per metre, and the column is the world's.** Spec 0148 makes the
+    // air's height a share of the radius, so a world 670 times the arcade's
+    // has 670 times the column: at the same density per metre its air is
+    // opaque, and a frame from six kilometres up over one came back as flat
+    // haze with the ground nowhere in it. Divided by the same scale, the
+    // whole column comes to what it comes to on the arcade's own world, and
+    // the air reads the same from the ground of any of them.
+    //
+    // Which is also the only reading of it that keeps [`DENSEST`]'s own
+    // tuning meaning anything: it was tuned against a limb, and a limb is
+    // the whole column seen edge-on.
+    let home = crate::world::AROUND / std::f32::consts::TAU;
+    let densest = DENSEST * home / crate::world::radius();
+
+    densest * (1.0 - up.clamp(0.0, 1.0)).powf(THINS)
+}
+
+/// What [`air_tints`] multiplies its alpha by, and what the instance
+/// divides its own by to put back.
+///
+/// **Because the picture is eight bits and this air is thinner than one
+/// of them.** A metre of air lends a thousandth of itself at the ground
+/// and a millionth at the top; written straight that is a 1 and a 0 out of
+/// 255, so nearly all of the column rounded away to nothing and what was
+/// left was a handful of hard steps. Written against the air at the ground
+/// the texel halfway up is a 94 and only the top two or three round away,
+/// which are the ones that should be nothing anyway.
+/// `tests::the_air_is_layers_with_no_step_between_them` holds it.
+///
+/// Off `thick` rather than a number beside it, so that moving [`DENSEST`]
+/// or [`THINS`] cannot leave this behind.
+pub fn gain() -> f32 {
+    1.0 / thick(0.0).max(f32::MIN_POSITIVE)
+}
+
+/// Which layer a height is in, where `up` is the share of [`air_up`].
+pub fn layer_of(up: f32) -> usize {
+    let over = up.clamp(0.0, 1.0);
+
+    LAYERS
+        .iter()
+        .enumerate()
+        .rev()
+        .find(|(which, _)| over <= tops_at(*which))
+        .map(|(which, _)| which)
+        .unwrap_or(0)
+}
+
+/// What colour the air lends at a height, where `up` is the share of
+/// [`air_up`].
+///
+/// **A layer's own tint at its top, and the one under it at its bottom.**
+/// A colour that held across a layer and changed at its edge is the same
+/// ring the thickness used to paint, in hue rather than in weight. Run
+/// this way the two sides of a boundary agree on the colour there, and
+/// what the whole column comes to is one gradient whose landmarks are the
+/// named colours.
+pub fn tints(up: f32) -> [f32; 3] {
+    let which = layer_of(up);
+    let over = up.clamp(0.0, 1.0);
+    let (bottom, top) = (starts_at(which), tops_at(which));
+    let through = ((over - bottom) / (top - bottom)).clamp(0.0, 1.0);
+    let own = LAYERS[which].tint;
+    let under = LAYERS.get(which + 1).map(|low| low.tint).unwrap_or(own);
+
+    [0, 1, 2].map(|channel| under[channel] + (own[channel] - under[channel]) * through)
+}
+
+/// How far over the ground the air goes at all, which is its outermost
+/// layer's own top.
+///
+/// **Read off `LAYERS` rather than written again.** The star box is sized
+/// to clear the air and the fade out of the day is timed against it, and a
+/// second number for the same height is how those come apart.
+pub fn air_up() -> f32 {
+    crate::world::scaled(LAYERS[0].top)
+}
+
+/// How far from `eye` the furthest thing hung in the sky stands.
+///
+/// **One number, because three things read it.** The star box has to stand
+/// past everything so that nothing is outside the stars; the sun has to
+/// hang inside the star box for the same reason; and the camera has to see
+/// past the box's own corners or they clip and leave black wedges. Three
+/// accounts of how far out the sky goes is how the sun came to be hung at
+/// eight tenths of `field::sees`, which from orbit is sixteen thousand
+/// metres, while the stars stood at seventeen hundred. Jake, after a lap:
+/// *i was there for a while and couldn't find the sun*. It was behind
+/// them.
+///
+/// Both terms are named even though the moon's is always the larger, since
+/// which of them wins is a fact about two numbers that have nothing to do
+/// with each other.
+pub fn sky_reaches(eye: Vec3) -> f32 {
+    let out = (eye - crate::world::middle()).length();
+
+    (out + crate::world::radius() + air_up()).max(out + crate::moon::orbit() + crate::moon::ball())
+}
+
+/// How big the star box is drawn, against [`sky_reaches`].
+///
+/// Twice over, a cube's own half being half its scale, and a tenth again
+/// so that its faces clear the furthest thing rather than cutting through
+/// it.
+pub const STARS_OUT: f32 = 2.2;
+
+/// How far out the sun hangs on a world with a middle, against the same.
+///
+/// Inside the box, which is the whole of the number: a cube's nearest face
+/// stands at half its scale and every other direction is further, so a
+/// twentieth under that is in front of the stars whichever way you look.
+pub const SUN_HANGS: f32 = 1.05;
+
+/// How much further the camera sees than the star box reaches. Spec 0156.
+///
+/// **A far plane exactly on the box's corner takes the whole sky away.**
+/// This was `sky_needs` itself until 2026-12-03: the box's corner and the
+/// camera's reach were the same expression, so every vertex of the box sat
+/// on the plane and rounding decided whether it was inside. Riding the
+/// moon's ring at radius 213451, where the eye moves 2,668 m a frame and
+/// lands somewhere new each time, the box was dropped whole in most frames
+/// and drawn whole in the rest. Counted over twelve frames in a patch of
+/// sky away from the planet, the stars came to 78, 132, 146, 0, 0, 0, 0,
+/// 0, 0, 0, 321, 337 bright pixels. Jake: *the stars and sun and moon
+/// flash*.
+///
+/// Measured rather than chosen. At a ten-thousandth of clearance the box is
+/// there or gone frame by frame with nothing in between, at a thousandth it
+/// is nearly always there, and from a twentieth on it never goes. A tenth
+/// is the first round number past that, and it is the one `STARS_OUT`
+/// already uses for the same job one layer down.
+///
+/// The box and the camera are two questions that only happen to have
+/// similar answers, which is why this is a number of its own rather than a
+/// factor folded into either.
+pub const SKY_CLEARS: f32 = 1.1;
+
+/// How far the camera has to see for all of that to be drawn.
+///
+/// The box's own corner, which is its half extent through three, and
+/// [`SKY_CLEARS`] past it so that the corner is inside what the camera
+/// sees rather than on the edge of it.
+pub fn sky_needs(eye: Vec3) -> f32 {
+    if !crate::world::round() {
+        return 0.0;
+    }
+
+    sky_corner(eye) * SKY_CLEARS
+}
+
+/// How far the star box's own corner stands from the eye. Spec 0156.
+///
+/// **Named because two things ask it**: what the camera has to see, above,
+/// and the test that the one clears the other.
+pub fn sky_corner(eye: Vec3) -> f32 {
+    sky_reaches(eye) * STARS_OUT * 0.5 * 3.0f32.sqrt()
+}
+
+/// Which layer of the air you are standing in, or what is past the last
+/// of them. Spec 0137.
+///
+/// **So the names are load bearing.** A run of heights with a word beside
+/// each is a table nobody checks; a readout that says which one you are in
+/// is read every time somebody flies, and `--where` says it.
+pub fn air_at(eye: Vec3) -> &'static str {
+    if !crate::world::round() {
+        return "sky";
+    }
+
+    let up = crate::world::over_the_ground(eye);
+
+    LAYERS
+        .iter()
+        .rev()
+        .find(|layer| up <= layer.top)
+        .map(|layer| layer.name)
+        .unwrap_or("space")
+}
+
+/// How many texels the air's own picture has from the ground to its top.
+///
+/// Sixty-four, read with filtering on, so what the engine's integral sees
+/// is a line between two of them rather than a step at each. It was one
+/// texel a shell when the air was shells and the shells read one each; now
+/// a pixel's ray crosses as much of the row as its own slant gives it.
+pub const AIR_ROW: usize = 64;
+
+/// The air's own picture: a row from the ground to the top of the air,
+/// carrying what colour that air lends and how much of it there is per
+/// metre. Spec 0137 on the engine's spec 0122.
+///
+/// **A row and not a stack.** The engine draws the air as one surface and
+/// walks the column itself, so what it wants is the air at a height rather
+/// than a shell's share of it.
+pub fn air_tints() -> blitzkit::texture::TextureData {
+    let mut pixels = Vec::with_capacity(AIR_ROW * 4);
+
+    for n in 0..AIR_ROW {
+        // the middle of this texel's own band, so the row stands for the
+        // whole of the air rather than for its two ends
+        let up = (n as f32 + 0.5) / AIR_ROW as f32;
+
+        for channel in tints(up) {
+            pixels.push((channel.clamp(0.0, 1.0) * 255.0) as u8);
+        }
+
+        pixels.push(((thick(up) * gain()).clamp(0.0, 1.0) * 255.0) as u8);
+    }
+
+    blitzkit::texture::TextureData::from_pixels(AIR_ROW as u32, 1, pixels)
+}
+
+/// How finely the air's own sphere is cut. Coarser than the cloud's, there
+/// being no picture laid on it: what it is for is a silhouette.
+pub const AIR_ROUND: u32 = 64;
+pub const AIR_RINGS: u32 = 32;
+
+/// Where the air's column stops, as a share of [`air_up`]. Spec 0137 on
+/// the engine's spec 0122.
+///
+/// **The cloud deck, because the deck is inside the air and the air is
+/// one surface in front of everything.** Run to the ground, the whole
+/// column lands on the cloud where only the part above it is actually in
+/// front of it: at `DECK_UP` of `air_up` that is 28 per cent of cover
+/// laid on a deck that should have 7, and what it draws is a planet with
+/// its weather washed out of it. Jake, from a ring: *from orbit, clouds
+/// aren't visible*.
+///
+/// **What is given up is the air under the deck**, which is what you
+/// would see through a hole in the cloud from above. It was drawn as a
+/// second shell under the deck and it cannot be: the engine orders a
+/// translucent surface against its own two sides and not against another
+/// mesh, so a shell at the deck's own radius is drawn over it as often as
+/// under it. Six per cent of cover on ground seen through a gap is the
+/// price of weather you can see at all.
+pub fn air_stops_at() -> f32 {
+    decks_top_out() / air_up()
+}
+
+/// The air itself, as a sphere at `out`. Spec 0137 on the engine's spec
+/// 0122.
+///
+/// **One surface, where this was thirty-six.** A shell contributes nothing
+/// outside the radius where a ray grazes it and its whole depth just
+/// inside, so each one drew its own arc and you could count them at the
+/// limb. The engine works the column out from the ray instead, and what
+/// the geometry has to do is say where the air is.
+///
+/// **And one side of it, where every shell carried both.** What a fragment
+/// returns is the whole column on its own ray, so a sphere drawn two sided
+/// lays the whole column down twice: the first build of this read as an
+/// opaque blue shroud over the planet, and the planet's own face through
+/// it. One side is the near hemisphere, which is in front of the ground
+/// and covers the whole of the disc.
+///
+/// The eye is never inside it. [`aloft`] is nothing until the eye is over
+/// [`air_up`], which is this sphere's own radius, so the air is only ever
+/// drawn from outside and the near face is the one there is.
+/// `tests::the_air_is_one_sphere_at_its_own_top` holds both halves.
+pub fn air_mesh(out: f32) -> blitzkit::mesh::MeshData {
+    let mut shell = blitzkit::mesh::MeshData::surface(AIR_ROUND, AIR_RINGS, |u, v| {
+        let round = u * std::f32::consts::TAU;
+        let down = v * std::f32::consts::PI;
+
+        vec3(
+            down.sin() * round.cos(),
+            down.cos(),
+            down.sin() * round.sin(),
+        ) * out
+    });
+
+    for vertex in shell.vertices.iter_mut() {
+        let way = vec3(vertex.position[0], vertex.position[1], vertex.position[2]);
+
+        vertex.normal = way.normalize_or(Vec3::Y).to_array();
+    }
+
+    shell
+}
+
+/// How fast the shell turns and about what. Spec 0137.
+///
+/// **The weather turns with the world rather than sliding across a
+/// picture**, which is what weather does on a planet and what keeps the
+/// disc's own stretched end pinned over the antipode.
+///
+/// The rate is the old drift's: standing at the pole the sky from the
+/// zenith to the horizon is 32.7 degrees of shell, and `WEATHER` crossed
+/// the whole of it in about a minute, which is this.
+///
+/// **Tilted off the pole, because the arcade stands on it.** A shell
+/// turning about the world's own axis spins the cloud round your zenith
+/// where you live and moves it nowhere. Twenty degrees gives the zenith a
+/// third of the rate the rest of the sky has, and keeps the stretched cap
+/// within forty-six degrees of the antipode, which is further than anybody
+/// standing on this side can see.
+pub const TURNS: f32 = 0.0095;
+pub const TILTS: f32 = 20.0;
+
+pub fn shell_turn(since: f32, rate: f32) -> glam::Quat {
+    let axis = glam::Quat::from_rotation_z(TILTS.to_radians()) * Vec3::Y;
+
+    glam::Quat::from_axis_angle(axis, since * TURNS * rate)
+}
+
+/// How far out of the air you are, nought on the ground and one past the
+/// top of it. Spec 0137.
+///
+/// **What decides whether the sky is a sky or a space.** The day's own
+/// colour is right under the clouds and wrong above them: the planet has a
+/// skin of weather and nothing beyond it, so what is behind the globe from
+/// out there is black with stars in it. Jake's call.
+///
+/// It opens at the air's own top and is done where the stars begin, so the
+/// day's colour has gone out before one of them is lit. That is what makes
+/// the two a crossing rather than a swap: see `starlit`.
+pub fn aloft(eye: Vec3) -> f32 {
+    if !crate::world::round() {
+        return 0.0;
+    }
+
+    smoothstep(
+        air_up(),
+        crate::world::scaled(OUT_AT),
+        crate::world::over_the_ground(eye),
+    )
+}
+
+/// Where the stars come up, and where they are all the way up.
+///
+/// **They begin where the day's colour has already gone**, which is what
+/// `aloft` is done at. Two bands back to back meeting at black, so there is
+/// no height at which a blue sky is replaced by a field of stars: it goes
+/// dark first and then they are there.
+///
+/// This is not an elegance. The stars have to be opaque to be drawn before
+/// anything see-through is, which is the whole of the restructure below,
+/// and an opaque thing cannot cross-fade with what is behind it.
+pub const OUT_AT: f32 = 275.0;
+pub const OUT_BY: f32 = 450.0;
+
+pub fn starlit(eye: Vec3) -> f32 {
+    if !crate::world::round() {
+        return 0.0;
+    }
+
+    smoothstep(
+        crate::world::scaled(OUT_AT),
+        crate::world::scaled(OUT_BY),
+        crate::world::over_the_ground(eye),
+    )
+}
+
+/// The sky itself, as a picture: white at the horizon and deepening toward
+/// the apex. Spec 0099.
+///
+/// **A gradient and not a flat colour**, because a flat dome reads as a lid
+/// and the one thing everybody knows about a sky is that it is deeper
+/// overhead. The weather's own `sky` is the pale end, at the horizon, and
+/// this darkens away from it: a multiply can take a channel down and not
+/// up, so what is written here has to be the brightest the sky ever is and
+/// the lean has to go the other way.
+///
+/// Laid on as a disc seen from below, like the cloud, so the middle of the
+/// picture is the apex. Small, because there is nothing in it to resolve.
+pub fn sky_wash() -> blitzkit::texture::TextureData {
+    const WIDE: u32 = 128;
+    // what the apex comes to against the horizon, per channel. Blue holds
+    // and the other two fall, which is what deepens it rather than simply
+    // darkening it.
+    const APEX: [f32; 3] = [0.62, 0.76, 1.0];
+
+    let mut pixels = Vec::with_capacity((WIDE * WIDE * 4) as usize);
+    for y in 0..WIDE {
+        for x in 0..WIDE {
+            let (u, v) = (x as f32 / WIDE as f32, y as f32 / WIDE as f32);
+            let out = ((u - 0.5) * (u - 0.5) + (v - 0.5) * (v - 0.5)).sqrt();
+            // **How far down the sky this pixel is, and not how far out the
+            // picture it is.** The two were one number while `disc_at`
+            // spent its radius evenly. It does not: at level a pixel is
+            // under a quarter of the way out now, so read off the radius
+            // this band of sky was the whole of the deepening and the sky
+            // was one blue from the apex to the ground.
+            let from_middle = (down_at(out) / std::f32::consts::PI).min(1.0);
+            // eased, so the band at the horizon is wide and the deepening
+            // happens over the part of the sky anybody is looking at
+            let overhead = 1.0 - smoothstep(0.0, 1.0, from_middle);
+
+            for apex in APEX {
+                pixels.push(((1.0 + (apex - 1.0) * overhead) * 255.0) as u8);
+            }
+            pixels.push(255);
+        }
+    }
+
+    blitzkit::texture::TextureData::from_pixels(WIDE, WIDE, pixels)
+}
+
+/// A cloud deck, as a picture to wrap round the inside of a dome. Spec 0099.
+///
+/// Value noise over a few octaves, wrapped the way round the dome so the seam
+/// does not show, and taken through a hard curve: a soft gradient of grey is
+/// haze, and what this wants is cloud with edges and breaks between.
+///
+/// **White, with the cloud in its alpha.** Where the whole sky was one
+/// opaque picture this carried both colours and the breaks were painted in;
+/// now the breaks are see-through and what shows through them is the sky
+/// itself, one layer back, with the sun and the moon in between. That also
+/// puts the cloud's colour on the instance rather than in the texture, so it
+/// lerps from one weather to the next instead of popping.
+/// How fast the picture spreads with the angle down from straight up.
+///
+/// The picture goes on as a disc seen from below: straight up is the middle
+/// of it and a direction's angle from there is a radius. What is left to
+/// choose is how fast that radius grows, and the choice is the whole of
+/// whether a cloud comes out round.
+///
+/// **It was the angle itself, and that stretches.** A ring of sky a degree
+/// wide at `down` is `sin(down)` of a circle round, and a ring of picture
+/// at `out` is `out` round, so spending the radius evenly gives the two
+/// directions different scales: `down / sin(down)`, which is 1.57 at level
+/// and 6.13 at the limb from four hundred metres. Read off the dome's own
+/// parameter rather than off the angle, as it was, that came to 2.36 and
+/// 4.73. Low cloud was drawn taller than it was wide, combed along a line
+/// out of the apex, and the weather drifting through that comb is what
+/// reads as a turn. Jake: the clouds seem to rotate around an axis.
+///
+/// **`SPREADS * tan(down / 2)` has no stretch in it at all**, being the
+/// stereographic projection. Its price is that the radius grows as
+/// `sec(down / 2)` squared, so how far down it can be told the truth is
+/// set by how much radius there is, and past `TRUE_TO` it is a straight
+/// run to the edge that stretches badly. Told the truth only as far as
+/// thirty degrees under level, that run was seven to fifteen times and
+/// worse than what it replaced: Jake, from two hundred metres, the clouds
+/// have some serious defects.
+///
+/// So it is told as far as the limb from four hundred metres up, which is
+/// as high as anybody flies, and the sixty-four degrees past that are
+/// behind the world. An eighth, which is what that costs, and the bill for
+/// it is in `SKY` and the octaves under it.
+pub const SPREADS: f32 = 0.1149;
+
+/// How far down it is told, as the angle from straight up.
+///
+/// A hundred and fifty-four degrees, which is the limb from four hundred
+/// metres up: `world::dips_by` of that, under level. Everything past it is
+/// the far side of the world's own edge from any height anybody flies at.
+///
+/// **It is what `SPREADS` is for.** The two are one choice and they have
+/// to agree: `SPREADS` times `tan` of half of this is `told_out`, which
+/// has to land just under the half a radius the picture has. A wider
+/// `SPREADS` stops short of here and a narrower one wastes the picture. —
+/// `tests::the_picture_has_no_stretch_in_it_where_it_is_told`
+const TRUE_TO: f32 = 2.687_807;
+
+/// And how far out the told part reaches, which is where the rest starts.
+fn told_out() -> f32 {
+    SPREADS * (TRUE_TO * 0.5).tan()
+}
+
+pub fn disc_at(down: f32) -> f32 {
+    if down <= TRUE_TO {
+        return SPREADS * (down * 0.5).tan();
+    }
+
+    let told = told_out();
+
+    told + (0.5 - told) * (down - TRUE_TO) / (std::f32::consts::PI - TRUE_TO)
+}
+
+/// And backwards, for the picture, which has to know how far up the sky
+/// each of its pixels will land to know what weather to paint there.
+///
+/// **The inverse and not a second opinion.** The two are one question
+/// asked from either end: a disc that reached the rim at its edge and a
+/// picture whose heaviest cloud sat at its edge agreed only because both
+/// said a fifth, and moving one of them is what this file is for. —
+/// `tests::the_picture_and_the_dome_read_the_same_sky`
+pub fn down_at(out: f32) -> f32 {
+    let told = told_out();
+
+    if out <= told {
+        return 2.0 * (out / SPREADS).atan();
+    }
+
+    TRUE_TO + (out - told) / (0.5 - told) * (std::f32::consts::PI - TRUE_TO)
+}
+
+/// Spec 0099's ramp, as the four numbers it is actually made of.
+///
+/// **Written down because the picture and the cut both run it**, one
+/// forwards when the field is baked and one backwards when a cover is turned
+/// into where the engine cuts that field. Two places meaning one thing, so
+/// it is named once: the ramp lives here and neither of them writes 1.6 or
+/// 0.25 again.
+const RAMP_OVER: f32 = 1.6;
+const RAMP_FROM: f32 = 0.25;
+const RAMP_ARRIVES: f32 = 1.9;
+const OVERHEAD_LIFT: f32 = 0.18;
+
+/// The most the field can come to: the noise at one, plus the overhead term
+/// at its own most.
+///
+/// The picture's alpha is eight bits between nought and one, so the field is
+/// stored divided by this and the cut is scaled to match. Nothing else needs
+/// to know.
+const FIELD_TOPS: f32 = 1.0 + OVERHEAD_LIFT / RAMP_OVER;
+
+/// Where the engine cuts the field for a given cover, per engine spec 0119.
+///
+/// **This is the whole of what a weather is now.** It used to be a choice
+/// between four baked pictures, and a cover between two of them was a sky
+/// that could not be drawn. Here it is a number: the field is one picture
+/// and the cover says how far down it the cloud begins.
+///
+/// Exactly spec 0099's ramp rearranged, which is what lets one picture draw
+/// what four used to. `alpha` was
+/// `min(clamp(cloud * 1.6 - 0.25 - (1 - cover) * 1.6 + overhead * 0.18, 0, 1) * 1.9, 1)`,
+/// and with the field holding `cloud + overhead * 0.18 / 1.6` that is
+/// `clamp((field - at) / over, 0, 1)` for the two below. The inner clamp
+/// falls out: where it would bite, the outer one is already at one. —
+/// `tests::the_cut_draws_what_the_bake_drew`
+pub fn cuts_at(cover: f32) -> blitzkit::renderer::scene::Cut {
+    blitzkit::renderer::scene::Cut {
+        at: (RAMP_FROM / RAMP_OVER + (1.0 - cover)) / FIELD_TOPS,
+        over: 1.0 / (RAMP_OVER * RAMP_ARRIVES) / FIELD_TOPS,
+    }
+}
+
+/// How wide the shell's own picture is, and how tall. Spec 0138.
+///
+/// **Two across for one down**, which is what a map of longitude against
+/// latitude wants: 360 degrees one way and 180 the other.
+///
+/// Half the dome's width, and it loses nothing by it. The sky anybody
+/// stands under is the inner 32.7 degrees of down angle from the arcade,
+/// which here is the top eighteen per cent of the rows and every column,
+/// and a map like this crowds its texels toward the poles rather than
+/// spending them there. The arcade stands on one of those poles.
+pub const SHELL_WIDE: u32 = 2048;
+pub const SHELL_TALL: u32 = 1024;
+
+/// How many cells a side the cloud's own noise has, coarsest first. Spec
+/// 0138.
+///
+/// **Measured against the sphere and not against a picture.** The finest
+/// is a cell every 1/96th of the way across the ball, which is about six
+/// tenths of a degree and three texels of [`SHELL_WIDE`].
+pub const ROLLS: [f32; 6] = [6.0, 12.0, 24.0, 48.0, 96.0, 192.0];
+
+/// One lattice point of the cloud's noise, hashed rather than stored.
+///
+/// **No grid, because a grid in three dimensions is 28 megabytes at the
+/// finest octave** where the flat one's was two. A hash gives the same
+/// value for the same point every time it is asked, which is all a grid
+/// was for.
+fn jumbled(seed: u32, x: i32, y: i32, z: i32) -> f32 {
+    let mut hash = seed
+        ^ (x as u32).wrapping_mul(0x9E37_79B1)
+        ^ (y as u32).wrapping_mul(0x85EB_CA77)
+        ^ (z as u32).wrapping_mul(0xC2B2_AE3D);
+
+    hash ^= hash >> 15;
+    hash = hash.wrapping_mul(0x2545_F491);
+    hash ^= hash >> 13;
+    hash = hash.wrapping_mul(0x27D4_EB2F);
+    hash ^= hash >> 16;
+
+    hash as f32 / u32::MAX as f32
+}
+
+/// Value noise in three dimensions, at `at`, on a lattice `cells` across.
+fn lumped(seed: u32, at: Vec3, cells: f32) -> f32 {
+    let on = at * cells;
+    let (fx, fy, fz) = (on.x.floor(), on.y.floor(), on.z.floor());
+    let (ix, iy, iz) = (fx as i32, fy as i32, fz as i32);
+    let ease = |t: f32| t * t * (3.0 - 2.0 * t);
+    let (sx, sy, sz) = (ease(on.x - fx), ease(on.y - fy), ease(on.z - fz));
+    let mix = |a: f32, b: f32, t: f32| a + (b - a) * t;
+    let corner = |dx, dy, dz| jumbled(seed, ix + dx, iy + dy, iz + dz);
+    let along = |dy, dz| mix(corner(0, dy, dz), corner(1, dy, dz), sx);
+    let across = |dz| mix(along(0, dz), along(1, dz), sy);
+
+    mix(across(0), across(1), sz)
+}
+
+/// How much cloud there is in a given direction. Spec 0138.
+///
+/// **Asked of the direction and not of a place on a picture**, which is the
+/// whole of why it exists. A picture laid on a sphere as a disc takes its
+/// entire rim to one point, and every meridian brings a different texel to
+/// that point: spec 0137 called it a comb and named it the price of equal
+/// area, written when nobody could get far enough out to look at it. Jake,
+/// from a ring: *the clouds on the planet look like they're draining at the
+/// south pole*.
+///
+/// Noise in three dimensions has no such point. It is continuous over the
+/// whole ball by construction, so a map of it closes at its own seam and
+/// its poles are a cap of one value rather than a scar.
+/// The same, out of some of the octaves rather than all of them. Spec
+/// 0140.
+///
+/// **This is what a kind of cloud is.** The coarse octaves alone are a
+/// sheet, every octave is a lump with detail on it, and the fine ones
+/// alone are a wisp. One field read three ways, so no two decks are the
+/// same cloud in two places.
+///
+/// The share each octave carries is its own, counted from the coarsest of
+/// all and not from the coarsest taken, so the octaves a kind leaves out
+/// are left out rather than renumbered.
+pub fn rolling_between(seed: u32, way: Vec3, rolls: (usize, usize), fine: f32) -> f32 {
+    let way = way.normalize_or(Vec3::Y);
+    let mut cloud = 0.0;
+    let mut weight = 0.0;
+
+    for (n, cells) in ROLLS.iter().enumerate().take(rolls.1).skip(rolls.0) {
+        let share = 1.0 / (1 << n) as f32;
+
+        cloud += lumped(seed.wrapping_add(n as u32 * 0x9E37), way, cells * fine) * share;
+        weight += share;
+    }
+
+    cloud / weight.max(f32::MIN_POSITIVE)
+}
+
+/// What a kind's field is stretched onto, which is the whole field's own
+/// range. Spec 0140.
+///
+/// **So that one cut serves every deck.** `cuts_at` reads the weather's
+/// cover and hands the engine one threshold, and the sky has one weather:
+/// a deck that answered it on a range of its own would be a second
+/// weather with no name.
+fn stretched(raw: f32, mine: (f32, f32), onto: (f32, f32)) -> f32 {
+    let through = (raw - mine.0) / (mine.1 - mine.0).max(f32::MIN_POSITIVE);
+
+    onto.0 + through * (onto.1 - onto.0)
+}
+
+/// The shell's own cover, as longitude against latitude. Spec 0138.
+///
+/// **Its own picture and not the dome's**, which is what dropping the disc
+/// costs. The dome stands in the middle of its own sky and a disc is the
+/// right map for that; the shell is a ball you can get outside of.
+///
+/// The field and the shade are worked out exactly as [`clouds`] works them
+/// out, because what the engine is handed has to mean the same thing: spec
+/// 0119's cut reads the alpha and `aim` reads the colour.
+/// Which of the sky's shells a deck's half is, in the order [`DECKS`] and
+/// [`HALVES`] put them. Spec 0153.
+///
+/// **One place says the order**, because a game building a list of pictures
+/// and a game reading it are two places, and an index is exactly the thing
+/// that comes apart between them.
+pub fn faced_at(deck: &Deck, half: Half) -> usize {
+    let which = DECKS
+        .iter()
+        .position(|one| one.name == deck.name)
+        .unwrap_or(0);
+    let side = HALVES.iter().position(|one| *one == half).unwrap_or(0);
+
+    which * HALVES.len() + side
+}
+
+/// How steeply a cloud's own field is read as relief. Spec 0153.
+///
+/// **Because a cut-out has no thickness and a field has a slope.** A deck is
+/// one surface with a hole in it, so however deep the field runs under a
+/// cloud the cloud is flat: from under it, a ceiling with a pattern. Jake:
+/// *clouds should grow and shrink, they should have thickness. cumulous
+/// clouds should look fluffy for instance.*
+///
+/// A stack of slices was the first answer and the wrong one. From above it
+/// reads as a mound; from underneath, which is where anybody stands, you see
+/// the slices edge-on and it reads as a stack of plates, and five of them
+/// took the frame's work from 7.5 ms to 9.46 against a budget of 8.33.
+/// Relief costs no geometry and no fill at all: one picture a half, and the
+/// sun does the rest.
+pub const BUMPS: f32 = 16.0;
+
+/// The relief a deck's own field gives it. Spec 0153.
+///
+/// **Off the same field the cover is cut from**, through `shell_deep`, or
+/// the light falls on a cloud that is not where the cloud is.
+///
+/// Half the cover's own size, because what this carries is the field's slope
+/// and the slope of a thing is smoother than the thing.
+pub fn shell_bumps(sky: u32, deck: &Deck, half: Half) -> blitzkit::texture::TextureData {
+    let brewed = half_brewed(deck, half);
+    let seed = half_seed(sky, deck, half);
+    let mine = deck_spans(seed, deck, brewed);
+    let onto = deck_spans(
+        half_seed(sky, plain(), Half::Turns),
+        plain(),
+        half_brewed(plain(), Half::Turns),
+    );
+    let weather = weather_spans(sky);
+    let size = (SHELL_WIDE / 2, SHELL_TALL / 2);
+    let (wide, tall) = size;
+    let mut pixels = Vec::with_capacity((wide * tall * 4) as usize);
+
+    for row in 0..tall as i64 {
+        for column in 0..wide as i64 {
+            let deep = |along: i64, down: i64| {
+                shell_deep(
+                    seed,
+                    deck,
+                    shell_at(size, column + along, row + down),
+                    mine,
+                    onto,
+                    weather,
+                    brewed,
+                )
+            };
+
+            // the slope either way, over two texels, which is the same
+            // difference a fragment's own derivative would take
+            let along_u = (deep(1, 0) - deep(-1, 0)) * 0.5;
+            let along_v = (deep(0, 1) - deep(0, -1)) * 0.5;
+            let lean = vec3(-along_u * BUMPS, -along_v * BUMPS, 1.0).normalize_or(Vec3::Z);
+
+            pixels.extend_from_slice(&[
+                ((lean.x * 0.5 + 0.5) * 255.0) as u8,
+                ((lean.y * 0.5 + 0.5) * 255.0) as u8,
+                ((lean.z * 0.5 + 0.5) * 255.0) as u8,
+                255,
+            ]);
+        }
+    }
+
+    blitzkit::texture::TextureData::from_pixels(wide, tall, pixels)
+}
+
+pub fn shell_clouds(sky: u32, deck: &Deck, half: Half) -> blitzkit::texture::TextureData {
+    let brewed = half_brewed(deck, half);
+    let seed = half_seed(sky, deck, half);
+    // this kind's own range and the whole field's, which it is stretched
+    // onto so that one cut serves every deck. **Once and not once a
+    // texel**: asked inside the loop it is four thousand noise lookups
+    // two million times over, and the game never finished starting.
+    let mine = deck_spans(seed, deck, brewed);
+    // **The plain deck's turning half**, which is the field every other is
+    // stretched onto and is the sky as it was before any of this.
+    let onto = deck_spans(
+        half_seed(sky, plain(), Half::Turns),
+        plain(),
+        half_brewed(plain(), Half::Turns),
+    );
+    let weather = weather_spans(seed);
+    // **And the ground's own half is drawn smaller.** Spec 0143: most of
+    // that field is `land::brews`, whose finest octave is twelve cells over
+    // the whole ball, so a picture four times the area of what it carries
+    // is four times the work at startup for nothing.
+    let (mut wide, mut tall) = match half {
+        Half::Turns => (SHELL_WIDE, SHELL_TALL),
+        Half::Stands => (SHELL_WIDE / 2, SHELL_TALL / 2),
+    };
+    let mut levels = Vec::new();
+
+    // **Every level drawn from the field and not averaged down from the
+    // one above it.** A mip of a cut-out is the fault this picture had
+    // from a ring: the engine halves a level by averaging four texels,
+    // and an average of a field is not the field. The holes in a broken
+    // sky average away into the mean, the mean sits near the cut, and at
+    // the distance a planet is seen from the whole shell came back as one
+    // pale sheet however scattered the cloud on it was. Drawn at each
+    // size the field keeps its own spread, so a hole is still a hole
+    // three levels down.
+    loop {
+        levels.push(blitzkit::texture::MipLevel {
+            width: wide,
+            height: tall,
+            pixels: shell_cover(seed, deck, (wide, tall), mine, onto, weather, brewed),
+        });
+
+        if wide.max(tall) == 1 {
+            break;
+        }
+
+        wide = (wide / 2).max(1);
+        tall = (tall / 2).max(1);
+    }
+
+    blitzkit::texture::TextureData { levels }
+}
+
+/// The shell's cover at one size, as rgba. Spec 0138.
+/// Which way a texel of a shell's picture looks, for a column and a row of a
+/// picture that size.
+///
+/// **One place, because the cover and the relief read the same field.** Spec
+/// 0153 draws a bump map off this field's own gradient, and a second copy of
+/// the mapping is a relief that lights a cloud which is not there.
+fn shell_at(size: (u32, u32), column: i64, row: i64) -> Vec3 {
+    let (wide, tall) = size;
+    let down = (row.rem_euclid(tall as i64) as f32 + 0.5) / tall as f32 * std::f32::consts::PI;
+    let round = (column.rem_euclid(wide as i64) as f32 + 0.5) / wide as f32 * std::f32::consts::TAU;
+
+    vec3(
+        down.sin() * round.cos(),
+        down.cos(),
+        down.sin() * round.sin(),
+    )
+}
+
+/// And how deep the field is at a direction, before the cut reads it. Spec
+/// 0153 asks this of a texel's neighbours; [`shell_cover`] asks it of the
+/// texel itself.
+fn shell_deep(
+    seed: u32,
+    deck: &Deck,
+    way: Vec3,
+    mine: (f32, f32),
+    onto: (f32, f32),
+    weather: (f32, f32),
+    brewed: f32,
+) -> f32 {
+    let cloud = stretched(deck_field(seed, way, deck, brewed), mine, onto)
+        + where_the_weather_is(seed, way, weather);
+    // how far up the sky this is, which here is the latitude itself rather
+    // than something read back out of a radius
+    let down = way.y.clamp(-1.0, 1.0).acos();
+    let overhead = (1.0 - down / std::f32::consts::FRAC_PI_2).max(0.0);
+
+    (cloud + overhead * OVERHEAD_LIFT / RAMP_OVER) / FIELD_TOPS
+}
+
+fn shell_cover(
+    seed: u32,
+    deck: &Deck,
+    size: (u32, u32),
+    mine: (f32, f32),
+    onto: (f32, f32),
+    weather: (f32, f32),
+    brewed: f32,
+) -> Vec<u8> {
+    let (wide, tall) = size;
+    let mut pixels = Vec::with_capacity((wide * tall * 4) as usize);
+
+    for row in 0..tall {
+        let down = (row as f32 + 0.5) / tall as f32 * std::f32::consts::PI;
+
+        for column in 0..wide {
+            let round = (column as f32 + 0.5) / wide as f32 * std::f32::consts::TAU;
+            let way = vec3(
+                down.sin() * round.cos(),
+                down.cos(),
+                down.sin() * round.sin(),
+            );
+            // **And where the weather is**, per `where_the_weather_is`:
+            // the sky's cover is what it is here and not everywhere.
+            let cloud = stretched(deck_field(seed, way, deck, brewed), mine, onto)
+                + where_the_weather_is(seed, way, weather);
+            // how far up the sky this is, which here is the latitude itself
+            // rather than something read back out of a radius
+            let overhead = (1.0 - down / std::f32::consts::FRAC_PI_2).max(0.0);
+            let field = (cloud + overhead * OVERHEAD_LIFT / RAMP_OVER) / FIELD_TOPS;
+            let thick = smoothstep(0.30, 0.72, cloud);
+            let deep = ((1.0 + (deck.deepest - 1.0) * thick) * 255.0) as u8;
+
+            pixels.extend_from_slice(&[deep, deep, deep, (field.clamp(0.0, 1.0) * 255.0) as u8]);
+        }
+    }
+
+    pixels
+}
+
+pub fn clouds(seed: u32) -> blitzkit::texture::TextureData {
+    let mut rng = seed | 1;
+    let mut next = move || {
+        rng ^= rng << 13;
+        rng ^= rng >> 17;
+        rng ^= rng << 5;
+        rng
+    };
+
+    // the grid each octave is smoothed from, wrapping in u so the two edges of
+    // the picture meet round the back of the dome
+    // **Six octaves and not four**, per spec 0099. A coastline is smooth and
+    // a cloud edge is not: the finest octave was 96 cells over the whole sky,
+    // so the outline of every break was a curve a few cells long with nothing
+    // ragged about it. The two added here are what fur it up, and they carry
+    // a sixteenth and a thirty-second of the weight between them, so the
+    // shape of the weather is unchanged and only its edges move.
+    let octaves: Vec<(usize, Vec<f32>)> = [48usize, 96, 192, 384, 768, 1536]
+        .iter()
+        .map(|side| {
+            let side = *side;
+            let cells = (0..side * side)
+                .map(|_| (next() % 1024) as f32 / 1024.0)
+                .collect::<Vec<_>>();
+
+            (side, cells)
+        })
+        .collect();
+
+    let at = |cells: &[f32], side: usize, u: f32, v: f32| {
+        let (x, y) = (u * side as f32, v * side as f32);
+        let (ix, iy) = (x.floor() as usize, y.floor() as usize);
+        let (fx, fy) = (x - x.floor(), y - y.floor());
+        // smoothstep, so the grid does not show as diamonds
+        let (sx, sy) = (fx * fx * (3.0 - 2.0 * fx), fy * fy * (3.0 - 2.0 * fy));
+        let get = |gx: usize, gy: usize| cells[(gy % side) * side + (gx % side)];
+        let (a, b) = (get(ix, iy), get(ix + 1, iy));
+        let (c, d) = (get(ix, iy + 1), get(ix + 1, iy + 1));
+
+        (a + (b - a) * sx) * (1.0 - sy) + (c + (d - c) * sx) * sy
+    };
+
+    let mut pixels = Vec::with_capacity((SKY * SKY * 4) as usize);
+    for y in 0..SKY {
+        for x in 0..SKY {
+            let (u, v) = (x as f32 / SKY as f32, y as f32 / SKY as f32);
+            // The picture goes on the dome as a disc seen from below, so the
+            // apex is the middle of it and the rim is a circle round it.
+            // This is how far out from that middle a pixel sits.
+            let out = ((u - 0.5) * (u - 0.5) + (v - 0.5) * (v - 0.5)).sqrt();
+
+            // **Every texel, corners and all.** `disc_at` never goes past a
+            // half, so the four corners looked like a fifth of the picture
+            // nobody could sample. They are: the weather goes over by
+            // sliding the disc across the picture, so within a minute the
+            // disc is nowhere near the middle and its edge is out in them.
+            // Left out, that was a black wedge the size of the sky.
+
+            let mut cloud = 0.0;
+            let mut weight = 0.0;
+            for (n, (side, cells)) in octaves.iter().enumerate() {
+                let share = 1.0 / (1 << n) as f32;
+                cloud += at(cells, *side, u, v) * share;
+                weight += share;
+            }
+            cloud /= weight;
+
+            // How far up the sky this pixel lands, which is not the way up
+            // the picture it looks.
+            //
+            // Taken the other way the heaviest cloud was round the horizon
+            // and the darkest slate was directly overhead, which is a storm
+            // seen from above.
+            let overhead = (1.0 - down_at(out) / std::f32::consts::FRAC_PI_2).max(0.0);
+
+            // **The field, and no weather in it.** Engine spec 0119: what
+            // the picture holds is how much cloud there is to be had at this
+            // texel, and where the cloud begins in that is the cut the sky
+            // is drawn with. Everything that used to be baked four times is
+            // baked once.
+            let field = (cloud + overhead * OVERHEAD_LIFT / RAMP_OVER) / FIELD_TOPS;
+            // **How much cloud, which is the whole of the weather.**
+            //
+            // Written as the storm's own `- 0.25` with a term that is
+            // nothing at a cover of one, rather than as a bias worked out
+            // from the cover. The two are the same number in arithmetic and
+            // not in f32: `- 1.85 + 1.6` is a hair off `- 0.25`, and that
+            // hair moved a few hundred pixels of three blessed pictures
+            // under a sky nobody had changed.
+            //
+            // At nought the term cannot reach the clamp from any value
+            // `cloud` takes, since the noise is at most one and `overhead`
+            // at most 0.18, so a clear sky is clear everywhere rather than
+            // nearly clear.
+            // **And the ramp itself is no longer here.** It was
+            // `heavy` then `alpha`, two slopes and a bias applied to the
+            // noise with the weather's cover in the middle of them, and
+            // that is exactly what `cuts_at` hands the engine instead. The
+            // reasoning that chose those numbers is still worth having and
+            // is kept where they are named.
+
+            // **And how dark the cloud is, off the noise and not off the
+            // alpha.** Spec 0099.
+            //
+            // The picture was flat white with the whole of the weather in
+            // its alpha, and a flat tint behind a clean outline against a
+            // flat sky is a map: Jake read it as an atlas of continents,
+            // and that is what it was. What the old opaque picture had and
+            // this had lost is shading inside the cloud, which came for
+            // free while the colour ramped from the sky's to the cloud's.
+            //
+            // Off `cloud` rather than off `alpha`, because `alpha`
+            // saturates: under a deck at full cover it is one almost
+            // everywhere, so a shade read from it is flat exactly where
+            // there is most cloud to shade. The noise underneath has its
+            // range back.
+            //
+            // Thickness doing both jobs is also what it does in the air. A
+            // thin edge passes light and reads bright; a deep belly stops
+            // it and reads dark from underneath. `DEEPEST` is what the
+            // thickest comes to against the thinnest, and it is the number
+            // to turn if the cloud reads flat or reads sooty.
+            const DEEPEST: f32 = 0.68;
+            let thick = smoothstep(0.30, 0.72, cloud);
+            let deep = ((1.0 + (DEEPEST - 1.0) * thick) * 255.0) as u8;
+
+            pixels.extend_from_slice(&[deep, deep, deep, (field * 255.0) as u8]);
+        }
+    }
+
+    blitzkit::texture::TextureData::from_pixels(SKY, SKY, pixels)
+}
+
+/// The dome the sky is painted on: a half sphere seen from inside.
+///
+/// Wound the opposite way round to everything else this building turns, which
+/// is what puts its faces towards the middle. `turned` winds for a barrel,
+/// seen from outside, and a sky is the one surface here that is only ever seen
+/// from within.
+///
+/// Not two sided. That was the first answer and it is the fault this building
+/// has fought four times: two surfaces in one plane, both on show. Every
+/// triangle had a twin a hair away facing the other way, the depth test picked
+/// between them by rounding, and the sky came out in patches of cloud and
+/// patches of unlit dark.
+/// How far out the vault's rim is at a given angle round.
+///
+/// The square the garden is, and not a circle round it: a round dome over a
+/// square garden has to overhang the sides to reach the corners.
+///
+/// Named because the mesh is built from it and the tests measure against it,
+/// and a test that works the shape out for itself is a second account of the
+/// shape.
+pub fn vault_rim(round: f32) -> f32 {
+    (crate::garden::DEEP * 0.5 / round.cos().abs().max(1e-3))
+        .min(crate::garden::SPAN * 0.5 / round.sin().abs().max(1e-3))
+}
+
+/// How much the sky is scaled by from where you stand.
+///
+/// **Asked of the engine, because the engine decides it.** The sky is
+/// handed over as a backdrop now and the renderer sizes it to sit inside
+/// the far plane, per the engine's spec 0086. This file used to choose
+/// 22 and the two
+/// tests that matter, that the sky never ends inside the ground and that
+/// it clears every wall round the garden, measured that 22. Once the
+/// renderer took the decision those tests went on passing and neither was
+/// about the sky any more.
+///
+/// Only the tests want it, the same as `when` above: nothing that runs
+/// asks how big the sky is, because nothing that runs decides.
+#[cfg(test)]
+pub fn sky_scale(at: Vec3) -> f32 {
+    blitzkit::renderer::backdrop_scale(&dome_mesh(0.0).bounds(), crate::field::sees(at))
+}
+
+/// The sky, turned `by` radians.
+///
+/// The turn is in the picture and not in the transform, which it was until
+/// the rim became a square. A circle does not care how far round it is
+/// turned; a square swings its corners out, and this one swung them eleven
+/// metres into the room behind the wall, where a pale blue panel hung in the
+/// middle of the solar system. The test for the rim passed throughout,
+/// because it measured the mesh and the rotation was not in the mesh.
+///
+/// So the mesh stands still and the clouds go round it. Spec 0042 is what
+/// makes that cheap: the water next door is written over every frame and this
+/// is a thousand vertices against its six thousand.
+/// How far below the rim the sky carries on, as a share of the quarter
+/// turn from rim to apex.
+///
+/// **All of it, so the sky is a sphere and not a dome.** It was a fifth,
+/// which puts the lip 18 degrees under level: plenty while the ground is
+/// flat, because ground fills every direction below you and the lip is
+/// never reached.
+///
+/// A round world has a limb, and you see past it. The angle down to it is
+/// `acos(R / (R + h))`, so at 120 metres up it is already 43 degrees and at
+/// 400 it is 64, and every direction past it had nothing drawn in it at
+/// all: Jake flew over the village and found a black wedge the size of the
+/// sky, which was the clear colour showing through the gap between the
+/// dome's rim and the world's edge. Spec 0136.
+///
+/// One is the whole quarter turn, so `v` runs from straight down to the
+/// apex and there is no direction left over. A number that merely grew
+/// would be wrong again at the next height.
+pub const SKIRT: f32 = 1.0;
+
+/// How far up the dome the rim's square has become a circle.
+///
+/// Low, because the creases are worst overhead and the only thing the
+/// square buys is the overhang at the rim.
+pub const ROUNDS_BY: f32 = 0.34;
+
+pub fn dome_mesh(by: f32) -> blitzkit::mesh::MeshData {
+    // Forty rings rather than twenty four, because `SKIRT` took the span
+    // from 1.2 quarter turns to 2.0 and the same count over a longer run is
+    // a coarser sky overhead, which is the half anybody looks at.
+    let mut mesh = blitzkit::mesh::MeshData::surface(48, 40, |u, v| {
+        let round = u * std::f32::consts::TAU;
+        // **It carries on under the horizon.** v nought used to be the rim,
+        // which is a sky that stops at your eye level: from a doorway with
+        // the garden beyond it there was a black strip along the horizon,
+        // under the rim and over nothing, because the field's ground is
+        // only drawn while you stand out in it. A backdrop that covers
+        // half the view is not a backdrop. The engine's spec 0086.
+        //
+        // v nought is `SKIRT` below the rim now and v one is still the top.
+        // Taken the other way round the apex came out at the bottom and the
+        // whole sky was a bowl hanging over the garden with black between it
+        // and the walls.
+        let v = v * (1.0 + SKIRT) - SKIRT;
+        let up = (v * std::f32::consts::FRAC_PI_2).sin();
+        let out = (v * std::f32::consts::FRAC_PI_2).cos();
+        // and the rim traces the garden's own square rather than a circle
+        // round it, because a round dome over a square garden has to overhang
+        // the sides to reach the corners. Nineteen across against a garden of
+        // sixteen, it reached eleven metres east, which was invisible while
+        // the room through there had a ceiling at 2.7 and was a sail hanging
+        // in the middle of the solar system the day that ceiling went to
+        // eight. Spec 0015 did not break this; it uncovered it.
+        // **Square at the rim and round overhead.** Carried all the way
+        // to the apex, that square puts four creases up the sky, one
+        // from each corner, and the shading jumps across every one of
+        // them because the surface genuinely folds there. Jake, from out
+        // on the bridge at dusk: it has angles, it should be smooth.
+        //
+        // The square is only needed where the dome has to reach the
+        // garden's corners, which is at the rim. It is given up as the
+        // dome rises, and by `ROUNDS_BY` the cross section is a circle
+        // and there is nothing left to crease.
+        //
+        // **To the circle inside the square, not the one round it.**
+        // The circle through the corners is wider than the square's own
+        // sides, so easing to it made the dome broader at head height
+        // than at its rim: an overhang, whose underside you could see
+        // from the field as a great pale arc cutting across the sky.
+        // Jake's two pictures of it. Easing inward instead, the radius
+        // only ever falls going up, which is what a dome is.
+        // **Spec 0152 rounded this on a ball and spec 0155 took the mesh
+        // away from the ball entirely**, so the branch is gone again: the
+        // round world's backdrop is a plain sphere now and nothing on a ball
+        // reads this.
+        let rounds = (v / ROUNDS_BY).clamp(0.0, 1.0);
+        let rounds = rounds * rounds * (3.0 - 2.0 * rounds);
+        let inside = crate::garden::DEEP.min(crate::garden::SPAN) * 0.5;
+        let wide = vault_rim(round) * (1.0 - rounds) + inside * rounds;
+
+        vec3(
+            round.cos() * wide * out,
+            DOME_UP * up,
+            round.sin() * wide * out,
+        )
+    });
+
+    // The normals off the shape itself rather than averaged off the faces.
+    //
+    // The forty-nine vertices at the apex are all in one place, so the
+    // triangles between them have no area and every normal there came out of
+    // a cross product made of rounding. Forty-eight of them pointed down and
+    // the one at the seam pointed up, which drew a dark spoke out of the top
+    // of the sky.
+    //
+    // A half ellipsoid of DOME by DOME_UP by DOME has its outward normal at
+    // a point along that point over the square of each axis, and this is the
+    // one surface here only ever seen from within, so it is the other way
+    // about. At the apex that is straight down, with no special case for it
+    // and nothing left to round.
+    for vertex in mesh.vertices.iter_mut() {
+        let [x, y, z] = vertex.position;
+        let out = vec3(
+            x / (DOME * DOME),
+            y / (DOME_UP * DOME_UP),
+            z / (DOME * DOME),
+        );
+
+        vertex.normal = (-out).normalize_or_zero().to_array();
+
+        // and the picture laid on as a disc seen from below rather than
+        // wrapped round like a map of the world.
+        //
+        // Wrapped, every one of the forty-eight columns ran into the apex and
+        // the whole top edge of the picture was wedged into one point: it
+        // drew a dark star over the middle of the sky, which is the part of
+        // it you lie in the garden and look at. The middle of a disc is a
+        // point to begin with, so there is nothing there to pinch, and the
+        // seam goes with it: the two sides of the picture that used to meet
+        // round the back now fall on the same line of texels.
+        //
+        // The angle down from the apex gives the radius, so the scale is even
+        // from the middle out. Only the circle inside the picture is used and
+        // the four corners are not, which is a fifth of it spent on having no
+        // pole.
+        let round = z.atan2(x);
+        // **The angle this ring stands at, and not the direction of this
+        // vertex.** `disc_at` is written about the angle down from
+        // straight up, which is not how far up a vertex sits in the mesh:
+        // the dome is twelve tall and eight wide. So the ellipsoid is
+        // undone here.
+        //
+        // **Round and not square.** Below the rim the cross section is
+        // `vault_rim`'s square, so a vertex at a corner is further out and
+        // lower in the sky than one on a side at the same ring. Read off
+        // the vertex, that puts a different radius on every one of the
+        // forty-eight columns and draws a crease up each: Jake, from two
+        // hundred metres with an overcast on, *the clouds have some
+        // serious defects*. Taken off `y` alone it is one radius a ring,
+        // which is what it was before any of this and what the square was
+        // always left out of.
+        let up = (y / DOME_UP).clamp(-1.0, 1.0);
+        let along = (1.0 - up * up).max(0.0).sqrt();
+        let out = disc_at(
+            (crate::garden::DEEP.min(crate::garden::SPAN) * 0.5 * along).atan2(DOME_UP * up),
+        );
+
+        vertex.uv = [0.5 + out * round.cos(), 0.5 + out * round.sin()];
+    }
+
+    // and the weather goes over by moving the picture across it, in both
+    // directions. `by` is the time, and the two rates are `WEATHER` and
+    // `DRIFT`.
+    for vertex in mesh.vertices.iter_mut() {
+        vertex.uv[0] += by * WEATHER;
+        vertex.uv[1] += by * DRIFT;
+    }
+
+    mesh
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Engine spec 0119: the cut draws what the bake drew.
+    ///
+    /// **The claim that lets one picture replace four.** Spec 0099's ramp
+    /// used to run at bake time with the weather's cover inside it; it now
+    /// runs in the engine, as a place to cut a field that has no weather in
+    /// it. The two are the same arithmetic rearranged, and this is that
+    /// said out loud: for every weather and across the whole of the noise
+    /// and the overhead lift, the alpha the old ramp produced is the alpha
+    /// the engine's cut produces.
+    ///
+    /// Written out longhand rather than calling the code under test, since
+    /// the old formula is the thing being preserved and it no longer exists
+    /// anywhere else.
+    #[test]
+    fn the_cut_draws_what_the_bake_drew() {
+        let instance = |cover: f32| {
+            let mut one = blitzkit::renderer::scene::Instance::new(
+                &blitzkit::mesh::Transform::at(Vec3::ZERO),
+                glam::Vec4::ONE,
+                1.0,
+            );
+            one.cut = cuts_at(cover);
+
+            one
+        };
+
+        for sky in SKIES.iter() {
+            let one = instance(sky.cover);
+
+            for a in 0..=40 {
+                for b in 0..=8 {
+                    let cloud = a as f32 / 40.0;
+                    let overhead = b as f32 / 8.0;
+
+                    let heavy = (cloud * 1.6 - 0.25 - (1.0 - sky.cover) * 1.6 + overhead * 0.18)
+                        .clamp(0.0, 1.0);
+                    let baked = (heavy * 1.9).min(1.0);
+
+                    let field = (cloud + overhead * super::OVERHEAD_LIFT / super::RAMP_OVER)
+                        / super::FIELD_TOPS;
+                    let cut = one.cuts(field);
+
+                    assert!(
+                        (baked - cut).abs() < 1e-5,
+                        "{} at cloud {:.3} overhead {:.3} baked {:.4} and cuts to {:.4}",
+                        sky.name,
+                        cloud,
+                        overhead,
+                        baked,
+                        cut
+                    );
+                }
+            }
+        }
+    }
+
+    /// Spec 0136: a round cloud in the picture is a round cloud in the sky,
+    /// as far down as the picture is told, and that reaches past the
+    /// world's own edge from as high as anybody flies.
+    ///
+    /// **A disc cannot be a sphere.** A ring of sky a degree wide at
+    /// `down` is `sin(down)` of a circle round and a ring of picture at
+    /// `out` is `out` round, so the two scales are `out / sin(down)` and
+    /// `d out / d down`, and anywhere they disagree a cloud comes out
+    /// combed. Spending the radius evenly gives `down / sin(down)`, which
+    /// is 1.57 at level and 6.13 at the limb; read off the dome's own
+    /// parameter, as it was all day, 2.36 and 4.73.
+    ///
+    /// The second half is the one that matters and is the one that was
+    /// wrong when this was first written: a map can be conformal over any
+    /// span you like and the only question is whether the span covers what
+    /// you can see.
+    #[test]
+    fn the_picture_has_no_stretch_in_it_where_it_is_told() {
+        // short of the join, where a difference straddling it reads the
+        // tail's slope against the told part's circumference
+        for step in 1..24 {
+            let down = super::TRUE_TO * step as f32 / 24.0;
+            let by = 1e-3;
+            let along = (disc_at(down + by) - disc_at(down - by)) / (2.0 * by);
+            let round = disc_at(down) / down.sin();
+
+            assert!(
+                (round / along - 1.0).abs() < 0.01,
+                "{:.1} degrees down the picture runs {:.4} across and {:.4} \
+                 round, which is {:.2} times stretched",
+                down.to_degrees(),
+                along,
+                round,
+                round / along
+            );
+        }
+
+        // and what it is told reaches past the world's own edge from four
+        // hundred metres up, which is the height this was sized for
+        let limb = std::f32::consts::FRAC_PI_2 + crate::world::dips_by(400.0);
+
+        assert!(
+            limb <= super::TRUE_TO + 1e-4,
+            "the limb from four hundred metres up is {:.1} degrees down and \
+             the picture is only told to {:.1}",
+            limb.to_degrees(),
+            super::TRUE_TO.to_degrees()
+        );
+
+        // and there is no room to tell it further: the told part already
+        // spends all but a fiftieth of the radius there is
+        assert!(
+            super::told_out() > 0.49 && super::told_out() < 0.5,
+            "the told part reaches {:.4} of the half a radius there is",
+            super::told_out()
+        );
+    }
+
+    /// Spec 0140: and no two of them are the same sky.
+    ///
+    /// **Which is the whole of what a kind is.** Three decks reading one
+    /// field the same way are one picture at three heights, which is a
+    /// busier sky and not a deeper one.
+    #[test]
+    fn no_two_kinds_of_cloud_are_one_sky() {
+        let seed = 0x5704;
+        let ways: Vec<Vec3> = (0..256)
+            .map(|n| {
+                let up = 1.0 - (2.0 * n as f32 + 1.0) / 256.0;
+                let out = (1.0 - up * up).max(0.0).sqrt();
+                let round = n as f32 * 2.399_963_2;
+
+                vec3(round.cos() * out, up, round.sin() * out)
+            })
+            .collect();
+        let plain = half_seed(seed, super::plain(), Half::Turns);
+        let onto = deck_spans(
+            plain,
+            super::plain(),
+            half_brewed(super::plain(), Half::Turns),
+        );
+        let shells: Vec<_> = shells().collect();
+        let fields: Vec<Vec<f32>> = shells
+            .iter()
+            .map(|(deck, half)| {
+                let own = half_seed(seed, deck, *half);
+                let brewed = half_brewed(deck, *half);
+                let mine = deck_spans(own, deck, brewed);
+
+                ways.iter()
+                    .map(|way| super::stretched(deck_field(own, *way, deck, brewed), mine, onto))
+                    .collect()
+            })
+            .collect();
+
+        for (n, (deck, half)) in shells.iter().enumerate() {
+            for (m, (other, _)) in shells.iter().enumerate().skip(n + 1) {
+                let apart = fields[n]
+                    .iter()
+                    .zip(&fields[m])
+                    .map(|(one, two)| (one - two).abs())
+                    .sum::<f32>()
+                    / ways.len() as f32;
+
+                assert!(
+                    apart > 0.05,
+                    "{} and {} differ by {} over the whole ball",
+                    deck.name,
+                    other.name,
+                    apart
+                );
+            }
+
+            // and each is stretched onto the same range, so one cut
+            // serves every shell in the sky
+            let span = deck_spans(half_seed(seed, deck, *half), deck, half_brewed(deck, *half));
+            let low = super::stretched(span.0, span, onto);
+            let high = super::stretched(span.1, span, onto);
+
+            assert!(
+                (low - onto.0).abs() < 1e-3 && (high - onto.1).abs() < 1e-3,
+                "{} spans {} to {} where the field spans {:?}",
+                deck.name,
+                low,
+                high,
+                onto
+            );
+        }
+    }
+
+    /// Spec 0142 and spec 0143: the whole sky carries several times the
+    /// cloud over water that it carries over desert.
+    ///
+    /// **This is what Jake asked for**, from a ring: *there's very little
+    /// water so how could there be clouds.* Spec 0142 held this of the
+    /// lowest deck alone, which left a desert clear of the sheet and as
+    /// overcast as anywhere in the two layers above it. Spec 0143 gives
+    /// every deck a standing half, so the claim is about the sky.
+    ///
+    /// Measured through all six shells at the weather's own fair cover,
+    /// the way `an_overcast_world_is_not_a_closed_one` measures what is
+    /// left clear: the product of what each shell leaves.
+    ///
+    /// A band and not a number, because what is held is that the sea
+    /// decides the sky and the desert mostly clears it. Several times is a
+    /// world with a reason in its weather; thirty times is a coastline
+    /// printed on the sky.
+    #[test]
+    fn the_sea_carries_the_cloud_and_the_desert_does_not() {
+        let sky = 0x5704;
+        let plain = half_seed(sky, super::plain(), Half::Turns);
+        let onto = deck_spans(
+            plain,
+            super::plain(),
+            half_brewed(super::plain(), Half::Turns),
+        );
+        let weather = weather_spans(plain);
+
+        let shells: Vec<_> = shells()
+            .map(|(deck, half)| {
+                let seed = half_seed(sky, deck, half);
+                let brewed = half_brewed(deck, half);
+
+                (
+                    deck,
+                    seed,
+                    brewed,
+                    deck_spans(seed, deck, brewed),
+                    cuts_at(half_cover(deck, half, 1.5)),
+                )
+            })
+            .collect();
+
+        let (mut sea, mut seas) = (0.0f32, 0.0f32);
+        let (mut dry, mut drys) = (0.0f32, 0.0f32);
+        // and the sheet on its own, which is the shell that reads the
+        // coastline itself
+        let (mut sheet_sea, mut sheet_dry) = (0.0f32, 0.0f32);
+
+        for n in 0..6000 {
+            let up = 1.0 - (2.0 * n as f32 + 1.0) / 6000.0;
+            let out = (1.0 - up * up).max(0.0).sqrt();
+            let round = n as f32 * 2.399_963_2;
+            let way = vec3(round.cos() * out, up, round.sin() * out);
+            let over = (1.0 - up.clamp(-1.0, 1.0).acos() / std::f32::consts::FRAC_PI_2).max(0.0);
+
+            let mut left = 1.0f32;
+            let mut sheet = 0.0f32;
+
+            for (n, (deck, seed, brewed, mine, cut)) in shells.iter().enumerate() {
+                let cloud = super::stretched(deck_field(*seed, way, deck, *brewed), *mine, onto)
+                    + where_the_weather_is(plain, way, weather);
+                let field =
+                    (cloud + over * super::OVERHEAD_LIFT / super::RAMP_OVER) / super::FIELD_TOPS;
+
+                let on = ((field - cut.at) / cut.over.max(1e-6)).clamp(0.0, 1.0);
+
+                left *= 1.0 - on;
+
+                // the first shell of the first deck, which is the sheet
+                // standing in what the sea brews
+                if n == 0 {
+                    sheet = on;
+                }
+            }
+
+            // **Lidded and not merely clouded.** What hides a continent
+            // from a ring is cloud you cannot see through, and thin cloud
+            // over a desert is still a desert you can see. Counting any
+            // cloud at all puts the sea at 55% against the desert's 34%,
+            // which is a real difference reported as nearly none.
+            let on = f32::from(left < 0.30);
+
+            match crate::land::at(way) {
+                crate::land::Kind::Ocean => {
+                    sea += on;
+                    sheet_sea += sheet;
+                    seas += 1.0;
+                }
+                crate::land::Kind::Desert => {
+                    dry += on;
+                    sheet_dry += sheet;
+                    drys += 1.0;
+                }
+                _ => {}
+            }
+        }
+
+        let sea = sea / seas.max(1.0);
+        let dry = dry / drys.max(1.0);
+        let sheet_sea = sheet_sea / seas.max(1.0);
+        let sheet_dry = sheet_dry / drys.max(1.0);
+
+        // **The sheet's own tie is the strong one.** It reads the coastline
+        // itself, so what it carries over the sea against what it carries
+        // over a desert is the tie at its tightest: 60% against 22%.
+        //
+        // **What stops it being tighter is the weather's own swing**, and
+        // not the tie. `SYSTEMS` moves a deck's field by four fifths
+        // either way where the field itself spans about half that after
+        // stretching, so where the weather is thick it carries a desert
+        // over the cut whatever the ground says. Measured by taking
+        // `SYSTEMS` from 1.6 to 0.5: the whole sky's ratio went 1.50 to
+        // 2.7 and the sheet's with it. It is left alone because lowering
+        // it thins the sky everywhere rather than redistributing it, and
+        // because it is a number Jake set by eye against a complaint of
+        // his own.
+        assert!(
+            sheet_sea / sheet_dry.max(1e-4) > 2.5,
+            "the sheet is {:.0}% over the sea and {:.0}% over the desert",
+            sheet_sea * 100.0,
+            sheet_dry * 100.0
+        );
+
+        // **And the whole sky's is the loose one, on purpose.** The decks
+        // above the sheet read the ground broadly, so their cloud crosses
+        // a coastline rather than stopping at it, which is what a broad
+        // reading means and what high cloud does. Measured, that takes the
+        // whole sky's ratio from 1.73 down to 1.50 while the sheet's own
+        // goes the other way. A planet whose every layer stopped at the
+        // shore would be a planet with one layer.
+        assert!(
+            (1.3..=10.0).contains(&(sea / dry.max(1e-4))),
+            "the sea is {:.0}% covered and the desert {:.0}%",
+            sea * 100.0,
+            dry * 100.0
+        );
+    }
+}

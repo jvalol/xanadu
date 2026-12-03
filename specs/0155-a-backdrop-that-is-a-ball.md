@@ -10,7 +10,7 @@ anywhere you can get to.
 
 ## Why there is anything to fix
 
-Spec 0152 found a hole in `garden::dome_mesh` and took the square off its rim,
+Spec 0152 found a hole in `sky::dome_mesh` and took the square off its rim,
 which closed that one. From twenty-five kilometres up over a world 213
 kilometres round there is another, in a different place. Jake: *there's
 another black glitch.*

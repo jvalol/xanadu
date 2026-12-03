@@ -20,7 +20,7 @@ use std::f32::consts::{PI, TAU};
 
 use glam::{vec3, Quat, Vec3, Vec4};
 
-use crate::garden::smoothstep;
+use crate::sky::smoothstep;
 
 /// How far off it hangs, as a share of what the camera sees there.
 ///
@@ -33,7 +33,7 @@ use crate::garden::smoothstep;
 ///
 /// Everything hung off the eye now takes a share of the same number, so the
 /// order holds wherever you stand: the horizon at 0.35, the cloud deck from
-/// `garden::DECK_OUT`, the bodies here, and a backdrop at `BEHIND_IT_ALL`,
+/// `sky::DECK_OUT`, the bodies here, and a backdrop at `BEHIND_IT_ALL`,
 /// which is 0.9. `garden::tests::the_sky_is_layered_in_order` holds it,
 /// measured off the deck's own vertices.
 ///
@@ -161,7 +161,7 @@ pub fn lean() -> f32 {
 ///
 /// Twenty-nine and a half, which is the real synodic month, and it is the
 /// number a watcher sees rather than the orbit underneath it. At
-/// `garden::DAY` that is a cycle every ten minutes, and a moon up tonight
+/// `sky::DAY` that is a cycle every ten minutes, and a moon up tonight
 /// rises about fifty minutes later tomorrow.
 ///
 /// **A flat world keeps its full moon**, per [`lean`].
@@ -184,7 +184,7 @@ pub fn laps() -> f32 {
 /// How far out it goes, from [`crate::world::middle`].
 ///
 /// **Clear of the air with room to spare.** Spec 0137's atmosphere tops out
-/// at `garden::air_up` over the ground, which is 168 on a world 318 through,
+/// at `sky::air_up` over the ground, which is 168 on a world 318 through,
 /// and a moon skimming that is drawn through every shell of it. This puts
 /// its near limb 365 over the ground, which is more than twice the air's own
 /// height, and leaves it near enough that one lap is something you watch
@@ -334,7 +334,7 @@ pub fn showing(since: f32, eye: Vec3) -> f32 {
 /// channel with it put a half transparent moon in the sky with the storm
 /// showing through it.
 pub fn lit(since: f32, eye: Vec3) -> Vec4 {
-    crate::garden::gives_off(crate::aim::MOON * showing(since, eye), since, eye).extend(1.0)
+    crate::sky::gives_off(crate::aim::MOON * showing(since, eye), since, eye).extend(1.0)
 }
 
 /// Which way the near side should look, from where the moon is. Spec 0138.
@@ -1544,7 +1544,7 @@ mod tests {
         }
 
         for hour in 0..24 {
-            let since = crate::garden::when(hour as f32 / 24.0);
+            let since = crate::sky::when(hour as f32 / 24.0);
             let hung = at(since);
             // the eye is at the origin and the moon is out along `hung`, so
             // the face has to look back down it
@@ -1575,7 +1575,7 @@ mod tests {
         }
 
         for hour in 0..24 {
-            let since = crate::garden::when(hour as f32 / 24.0);
+            let since = crate::sky::when(hour as f32 / 24.0);
             let stands = stands_at(since);
             let planet = (crate::world::middle() - stands).normalize();
 
@@ -1650,7 +1650,7 @@ mod tests {
     /// eight could not do.
     #[test]
     fn the_face_lands_at_what_it_is_asked_for() {
-        let since = crate::garden::when(0.75);
+        let since = crate::sky::when(0.75);
         let showing = showing(since, crate::world::standing());
 
         assert!(
@@ -1660,7 +1660,7 @@ mod tests {
         );
 
         let lands = lit(since, crate::world::standing()).truncate()
-            * crate::garden::filled(since, crate::world::standing());
+            * crate::sky::filled(since, crate::world::standing());
 
         assert!(
             lands.distance(crate::aim::MOON) < 1e-3,
@@ -1695,7 +1695,7 @@ mod tests {
         // takes the moon through both of them.
         if crate::world::round() {
             let (mut over, mut under) = (false, false);
-            let month = crate::garden::day() * MONTH;
+            let month = crate::sky::day() * MONTH;
 
             for n in 0..2000 {
                 let high = at(month * n as f32 / 2000.0).y;
@@ -1718,7 +1718,7 @@ mod tests {
         // branch of it the moon sets on
         for (sun, want) in [(-0.05f32, DAWNS_FROM), (0.25, DAWNS_OUT)] {
             let hour = (sun.asin() / TAU).rem_euclid(1.0);
-            let high = at(crate::garden::when(hour)).y;
+            let high = at(crate::sky::when(hour)).y;
 
             assert!(
                 (high - want).abs() < 1e-5,
@@ -1734,11 +1734,11 @@ mod tests {
     #[test]
     fn it_is_a_night_thing() {
         assert!(
-            showing(crate::garden::when(0.25), crate::world::standing()) < 0.01,
+            showing(crate::sky::when(0.25), crate::world::standing()) < 0.01,
             "up at noon"
         );
         assert!(
-            showing(crate::garden::when(0.75), crate::world::standing()) > 0.9,
+            showing(crate::sky::when(0.75), crate::world::standing()) > 0.9,
             "down at midnight"
         );
     }
@@ -1766,7 +1766,7 @@ mod tests {
         let mut out_under = false;
 
         for n in 0..4000 {
-            let since = crate::garden::when(n as f32 / 4000.0);
+            let since = crate::sky::when(n as f32 / 4000.0);
             // **The line from the eye and not from the middle**, since
             // spec 0138. The moon is somewhere now, and from the ground
             // of a world 318 through a body 760 out is up to twenty-five
@@ -1829,10 +1829,10 @@ mod tests {
         let over = super::orbit() - super::ball() - crate::world::radius();
 
         assert!(
-            over > crate::garden::air_up() * 2.0,
+            over > crate::sky::air_up() * 2.0,
             "the moon's near limb stands {} over the ground, where the air tops out at {}",
             over,
-            crate::garden::air_up()
+            crate::sky::air_up()
         );
     }
 
@@ -1847,21 +1847,21 @@ mod tests {
     #[test]
     fn the_far_plane_reaches_the_moon() {
         if !crate::world::round() {
-            assert_eq!(crate::garden::sky_needs(crate::world::standing()), 0.0);
+            assert_eq!(crate::sky::sky_needs(crate::world::standing()), 0.0);
 
             return;
         }
 
         for up in [0.0, 60.0, 400.0, 1026.0] {
             let eye = crate::world::placed(vec3(0.0, up + crate::EYE, 0.0));
-            let far = crate::field::sees(eye).max(crate::garden::sky_needs(eye));
+            let far = crate::field::sees(eye).max(crate::sky::sky_needs(eye));
             let behind = blitzkit::renderer::scene::backdrop_reach(far);
             // the star box's own nearest face, which the moon and the sun
             // both have to be inside
-            let stars = crate::garden::sky_reaches(eye) * crate::garden::STARS_OUT * 0.5;
+            let stars = crate::sky::sky_reaches(eye) * crate::sky::STARS_OUT * 0.5;
 
             for step in 0..32 {
-                let since = step as f32 / 32.0 * crate::garden::day();
+                let since = step as f32 / 32.0 * crate::sky::day();
                 let out = eye.distance(super::stands_at(since)) + super::ball();
 
                 assert!(
@@ -1880,10 +1880,10 @@ mod tests {
                 );
                 // and the sun, hung off the eye rather than placed
                 assert!(
-                    crate::garden::sky_reaches(eye) * crate::garden::SUN_HANGS < stars,
+                    crate::sky::sky_reaches(eye) * crate::sky::SUN_HANGS < stars,
                     "from {} up the sun hangs at {} where the stars stand at {}",
                     up,
-                    crate::garden::sky_reaches(eye) * crate::garden::SUN_HANGS,
+                    crate::sky::sky_reaches(eye) * crate::sky::SUN_HANGS,
                     stars
                 );
             }
@@ -1913,8 +1913,8 @@ mod tests {
             crate::world::placed(vec3(0.0, 1026.0, 0.0)),
             crate::world::middle() + vec3(0.0, super::orbit(), 0.0),
         ] {
-            let corner = crate::garden::sky_corner(eye);
-            let far = crate::field::sees(eye).max(crate::garden::sky_needs(eye));
+            let corner = crate::sky::sky_corner(eye);
+            let far = crate::field::sees(eye).max(crate::sky::sky_needs(eye));
 
             assert!(
                 far > corner * 1.05,
@@ -1946,7 +1946,7 @@ mod tests {
         let mut light = blitzkit::lighting::Light::new();
         light.blocked_by = Some((crate::world::middle(), crate::world::radius()));
 
-        let month = crate::garden::day() * MONTH;
+        let month = crate::sky::day() * MONTH;
         let steps = 4000;
         let (mut dark, mut lit) = (0, 0);
         // the phase angle is sun to moon to planet, so nought is full and a
@@ -1955,7 +1955,7 @@ mod tests {
 
         for n in 0..steps {
             let since = month * n as f32 / steps as f32;
-            light.direction = crate::garden::sunlight(since);
+            light.direction = crate::sky::sunlight(since);
             let at = stands_at(since);
             // the sun to the moon to the middle of the world, which is the
             // phase somebody on the ground sees

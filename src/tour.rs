@@ -961,7 +961,7 @@ pub fn read(tour: &str) -> Result<Vec<Step>, String> {
 /// opens at.
 ///
 /// **A film wants one evening, not three days.** The clip runs fifty-six
-/// seconds and `garden::DAY` is twenty, so filmed at the working length the
+/// seconds and `sky::DAY` is twenty, so filmed at the working length the
 /// sky would go round nearly three times: the garden would be a different
 /// hour each time the route passes it, and the one outdoor shot would get
 /// whichever sky its second happened to fall on. At twenty minutes the whole
@@ -1136,7 +1136,7 @@ pub fn clip(room: &crate::room::Room, done: bool) -> Vec<Step> {
         // last thing to see of the field than a turn that ends looking along
         // it.
         let eye = vec3(stand.x, stand.y + crate::EYE, stand.z);
-        let moon = crate::moon::at(crate::garden::when(FILM_AT));
+        let moon = crate::moon::at(crate::sky::when(FILM_AT));
 
         route.push(Step::Look(eye + moon * crate::moon::off(eye)));
         route.push(Step::Stand(2.0));
@@ -1543,7 +1543,7 @@ mod tests {
     #[test]
     fn the_clip_looks_at_the_moon() {
         let room = crate::room::Room::of(crate::games());
-        let since = crate::garden::when(FILM_AT);
+        let since = crate::sky::when(FILM_AT);
 
         // where the route stands for its one outdoor shot, and the three
         // things it looks at from there
@@ -1610,16 +1610,16 @@ mod tests {
         // the whole span rather than a moment in it: the moon has to be lit
         // and in the west from the first frame to the last.
         //
-        // **Asked as hours and not as seconds.** `garden::day` is whatever
+        // **Asked as hours and not as seconds.** `sky::day` is whatever
         // this run is using and a test is not a film, so 58 seconds here is
-        // nearly three days at `garden::DAY`. What the film gets is 58
+        // nearly three days at `sky::DAY`. What the film gets is 58
         // seconds of `FILM_DAY`, and `when` then `at` cancel the length out
         // between them.
         let film = 58.0 / FILM_DAY;
 
         for n in 0..=20 {
             let hour = FILM_AT + film * n as f32 / 20.0;
-            let then = crate::garden::when(hour);
+            let then = crate::sky::when(hour);
             let lit = crate::moon::showing(then, eye);
             let where_ = crate::moon::at(then);
 

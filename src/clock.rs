@@ -246,7 +246,7 @@ pub fn pendulum_at() -> Vec2 {
 /// midnight.
 ///
 /// **The player's own clock and not the building's.** The arcade's sky runs
-/// a day in `garden::DAY`, which is twenty seconds, and this room ignores
+/// a day in `sky::DAY`, which is twenty seconds, and this room ignores
 /// it: the one thing a clock on a wall is for is agreeing with the watch on
 /// your wrist. There is no readable alternative at that length anyway. A
 /// minute hand on the building's own time would go round three times a

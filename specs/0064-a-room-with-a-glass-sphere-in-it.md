@@ -506,10 +506,10 @@ is true and it reads as a smear of bands.
 **The blue was the tint, and the tint was a flat multiplier.** `GLOW` was
 3.5 of white, standing in for the point lights the tracer has not got. What
 it could not stand in for is the colour of the ambient it was multiplying:
-that ambient is `garden::filled`, which is the sky's, and at night the sky
+that ambient is `sky::filled`, which is the sky's, and at night the sky
 is three hundredths red against nine hundredths blue. Every surface the ball
 showed came back blue over a room of warm stone. It goes through
-`garden::gives_off` now, which is the move the sky, the moon, the runestone
+`sky::gives_off` now, which is the move the sky, the moon, the runestone
 and this room's own bays all make, and what lands is the room's colours at
 `SILVER` of them whatever hour it is outside.
 

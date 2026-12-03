@@ -683,15 +683,15 @@ pub fn frames(reaches: f32) -> Vec<(Vec3, Vec3)> {
 /// is the opposite of what a lit room looks like from outside.
 ///
 /// The same answer `aim::MOON`, the runestone and Valhalla's hearth all
-/// reached. See `garden::gives_off`.
+/// reached. See `sky::gives_off`.
 /// What a sconce bowl on the flight comes to, which is what lands and not
-/// what it is multiplied by: `garden::gives_off` again.
+/// what it is multiplied by: `sky::gives_off` again.
 pub fn lit_sconce(since: f32, eye: Vec3) -> glam::Vec4 {
-    crate::garden::gives_off(crate::aim::GLASS_SCONCE.truncate(), since, eye).extend(1.0)
+    crate::sky::gives_off(crate::aim::GLASS_SCONCE.truncate(), since, eye).extend(1.0)
 }
 
 pub fn lit(since: f32, eye: Vec3) -> glam::Vec4 {
-    crate::garden::gives_off(crate::aim::GLASS_LAMP.truncate(), since, eye).extend(1.0)
+    crate::sky::gives_off(crate::aim::GLASS_LAMP.truncate(), since, eye).extend(1.0)
 }
 
 pub const LAMP: Vec3 = vec3(0.1, 2.3, 0.75);
@@ -2196,12 +2196,12 @@ pub fn draw(
 /// rim and nothing in it.
 ///
 /// **A flat multiplier was a fudge and it carried the world's own colour
-/// with it.** The ambient the tracer shades by is `garden::filled`, which
+/// with it.** The ambient the tracer shades by is `sky::filled`, which
 /// is the sky's: at night it is three hundredths red against nine
 /// hundredths blue, so everything the ball showed came back blue over a
 /// room of warm stone. Jake saw that before he saw anything else about it.
 ///
-/// It was divided out through `garden::gives_off` for an afternoon, which
+/// It was divided out through `sky::gives_off` for an afternoon, which
 /// is the move the sky, the moon and this room's own bays all make and was
 /// the wrong one here. Dividing the fill out was standing in for the lamps,
 /// and the tracer has the lamps now, per the engine's spec 0098: the room
@@ -2366,18 +2366,18 @@ mod tests {
     /// **Which is a question about the light and not about the shader.**
     /// Spec 0098's `shade` returns `tracing.ambient` on a miss, so what
     /// decides whether a miss is a hole is whether this room is ever handed
-    /// a black ambient. `garden::filled` is never nought, for spec 0019's
+    /// a black ambient. `sky::filled` is never nought, for spec 0019's
     /// own reason, and this holds that where the glass depends on it.
     #[test]
     fn a_ray_that_hits_nothing_is_not_a_hole() {
         for n in 0..24 {
-            let since = crate::garden::when(n as f32 / 24.0);
-            let fill = crate::garden::filled(since, crate::world::standing());
+            let since = crate::sky::when(n as f32 / 24.0);
+            let fill = crate::sky::filled(since, crate::world::standing());
 
             assert!(
                 fill.min_element() > 0.01,
                 "at hour {:.2} the fill is {:?}, which is a hole in the glass",
-                crate::garden::hour(since),
+                crate::sky::hour(since),
                 fill
             );
         }

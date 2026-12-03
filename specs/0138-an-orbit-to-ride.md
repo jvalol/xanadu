@@ -118,7 +118,7 @@ the whole of how it gets behind the air. So the sun was ten times outside an
 opaque sky.
 
 **Three things read how far out the sky goes and each worked it out its own
-way.** `garden::sky_reaches` says it once: the furthest of the air's far side
+way.** `sky::sky_reaches` says it once: the furthest of the air's far side
 and the moon's far side, measured from your eye. The star box stands past
 it, the sun hangs just inside the box, and the camera's far plane clears the
 box's own corner, which is the thing that leaves black wedges when it does
@@ -148,7 +148,7 @@ moon's rising is its own lap and nothing else: it has to lap about once a day
 or it would hang in the sky for days at a time. What makes the phases is the
 little it laps slower than the sun, and `MONTH` is that difference said as
 the thing a watcher sees. Twenty-nine and a half days, the real synodic
-month, which at `garden::DAY` is a cycle every ten minutes.
+month, which at `sky::DAY` is a cycle every ten minutes.
 
 Jake asked whether the sun should be the middle of all this if the orbits are
 getting real. Nothing you can see tells the two apart: the engine's light
@@ -240,7 +240,7 @@ sources*. It was. Its face was baked with the light already on it, per
 `moon::face`, and pushed with `push_textured`, which is a lit draw: the
 shader works out `base * (glow + ambient + diffuse * lit)`, so the engine's
 own sun landed on a surface that had a terminator painted into it.
-`garden::gives_off` divides the ambient out and has nothing to say about
+`sky::gives_off` divides the ambient out and has nothing to say about
 `diffuse * lit`. On the plane it never showed, the moon being a night thing
 there and the sun under the horizon when it is up.
 

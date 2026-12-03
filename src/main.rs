@@ -50,6 +50,7 @@ mod room;
 mod rooms;
 mod says;
 mod sign;
+mod sky;
 mod spa;
 mod standing;
 mod study;
@@ -517,7 +518,7 @@ fn rides_at() -> f32 {
 ///
 /// **Four laps a day and not one.** The moon's rate is a day a lap because
 /// a moon should take a night to cross the sky. A tool for looking wants
-/// the lap to be a thing you watch happen, and at `garden::DAY` that is
+/// the lap to be a thing you watch happen, and at `sky::DAY` that is
 /// five seconds; anybody who wants the moon's own pace can say `--day`.
 const RIDE_LAPS: f32 = 0.25;
 
@@ -541,7 +542,7 @@ fn ridden(high: f32) -> orbit::Orbit {
 
 /// How long a day lasts this run, in seconds. `--day 120`.
 ///
-/// **Because a film is not a session.** `garden::DAY` is twenty seconds, set
+/// **Because a film is not a session.** `sky::DAY` is twenty seconds, set
 /// there so the sky can be watched while it is being worked on. The clip of
 /// this building is fifty-six seconds, which at that length crosses nearly
 /// three days: every shot gets whichever sky its second falls on, and
@@ -549,7 +550,7 @@ fn ridden(high: f32) -> orbit::Orbit {
 /// the route re-rolls. So a film gets `tour::FILM_DAY` and sits inside one
 /// evening, and `--day` is here for the same job by hand.
 ///
-/// Said once, before the first frame, because `garden::runs_for` takes the
+/// Said once, before the first frame, because `sky::runs_for` takes the
 /// first answer and keeps it.
 fn how_long_a_day_is() -> f32 {
     blitzkit::one_argument("--day")
@@ -564,7 +565,7 @@ fn how_long_a_day_is() -> f32 {
             (_, true) => village::SHOT_DAY,
             _ => match staged_room(room::Room::of(games()).reaches).and_then(|shot| shot.when) {
                 Some(_) => village::SHOT_DAY,
-                None => garden::DAY,
+                None => sky::DAY,
             },
         })
 }
@@ -580,7 +581,7 @@ fn filming() -> bool {
 ///
 /// **The third of the set, after `--fly` and `--pose`.** Those two get the
 /// camera to the thing; this one gets the thing to the hour it is worth
-/// looking at. A day here is `garden::DAY` and a run begins at 0.4,
+/// looking at. A day here is `sky::DAY` and a run begins at 0.4,
 /// mid-afternoon, so photographing anything the night does means sitting
 /// in front of it first, once per picture. The moon and the runestone's
 /// glow are both night things and neither could be looked at without
@@ -590,10 +591,10 @@ fn starting_hour() -> Option<f32> {
     let said = blitzkit::one_argument("--at");
 
     match said {
-        Some(said) => said.trim().parse().ok().map(garden::when),
+        Some(said) => said.trim().parse().ok().map(sky::when),
         // and a film opens at its own hour, which is the one its one
         // outdoor shot is staged for. See `tour::FILM_AT`.
-        None if filming() => Some(garden::when(tour::FILM_AT)),
+        None if filming() => Some(sky::when(tour::FILM_AT)),
         // **The village's shot names a sky as well as an hour**, because
         // the first day this building has is a storm and a published
         // picture of a street should not be whichever weather day nought
@@ -601,8 +602,8 @@ fn starting_hour() -> Option<f32> {
         // fortnight holds no such day, which with four skies a day it
         // does not.
         None if staged_in_the_village() => Some(
-            garden::under(village::SHOT_AT, village::SHOT_SKY)
-                .unwrap_or_else(|| garden::when(village::SHOT_AT)),
+            sky::under(village::SHOT_AT, village::SHOT_SKY)
+                .unwrap_or_else(|| sky::when(village::SHOT_AT)),
         ),
         // **And the same for a room with a sky in it.** Spec 0135. The
         // garden and the pond are open to it, and a run that names no
@@ -610,7 +611,7 @@ fn starting_hour() -> Option<f32> {
         // a storm: both came out as dark pictures of a wet morning.
         None => staged_room(room::Room::of(games()).reaches)
             .and_then(|shot| shot.when)
-            .map(|(at, sky)| garden::under(at, sky).unwrap_or_else(|| garden::when(at))),
+            .map(|(at, sky)| sky::under(at, sky).unwrap_or_else(|| sky::when(at))),
     }
 }
 
@@ -695,7 +696,7 @@ fn showing_cost() -> bool {
 /// Everything a frame of this building needs to be stood up again.
 ///
 /// **The clock is in here because a pose on its own is not a picture.** The
-/// day is `garden::DAY`, the sun swings through it, the sky's picture slides
+/// day is `sky::DAY`, the sun swings through it, the sky's picture slides
 /// by `since` at 0.011 of itself a second and the moon rises and sets. On
 /// 2026-11-12 a screenshot of the field came back with a pale shape in the
 /// sky nobody could name, and the hunt for it drew that exact spot at every
@@ -5834,9 +5835,9 @@ impl Arcade {
             // is. Drawn through `gives_off` alone it is never under one, so
             // at noon every house on the street had its lamps blazing and
             // the picture read as dusk with a blue sky over it.
-            let night = (1.0 - garden::sun_up(self.since)).clamp(0.0, 1.0);
+            let night = (1.0 - sky::sun_up(self.since)).clamp(0.0, 1.0);
             let pane = aim::VILLAGE_GLASS.truncate().lerp(
-                garden::gives_off(
+                sky::gives_off(
                     aim::VALHALLA_LIT.truncate(),
                     self.since,
                     self.looking_from(),
@@ -5932,7 +5933,7 @@ impl Arcade {
                     village::RING_WIDE * 0.46,
                 )),
             ),
-            garden::gives_off(
+            sky::gives_off(
                 aim::HEARTH_COALS.truncate(),
                 self.since,
                 self.looking_from(),
@@ -5968,8 +5969,8 @@ impl Arcade {
                             valhalla::FLAME_WIDE * 0.8,
                         )),
                     ),
-                    garden::gives_off(
-                        aim::HEARTH_FIRE * own * garden::firelight(self.since, self.looking_from()),
+                    sky::gives_off(
+                        aim::HEARTH_FIRE * own * sky::firelight(self.since, self.looking_from()),
                         self.since,
                         self.looking_from(),
                     )
@@ -6659,7 +6660,7 @@ impl Arcade {
                         valhalla::RING_WIDE * 0.46,
                     )),
                 ),
-                garden::gives_off(
+                sky::gives_off(
                     aim::HEARTH_COALS.truncate(),
                     self.since,
                     self.looking_from(),
@@ -6693,8 +6694,8 @@ impl Arcade {
                             valhalla::FLAME_WIDE * size,
                         )),
                     ),
-                    garden::gives_off(
-                        aim::HEARTH_FIRE * own * garden::firelight(self.since, self.looking_from()),
+                    sky::gives_off(
+                        aim::HEARTH_FIRE * own * sky::firelight(self.since, self.looking_from()),
                         self.since,
                         self.looking_from(),
                     )
@@ -7047,7 +7048,7 @@ impl Arcade {
         // **The fire's own body, which is not the same thing as its
         // light.** A lamp with nothing where it stands is a room lit by
         // nobody. The flames are divided by the fill, per
-        // `garden::gives_off`, so the fire is the same fire at noon as at
+        // `sky::gives_off`, so the fire is the same fire at noon as at
         // midnight: the carving was built the other way round and came
         // out dimmest at the hour it was for.
         let bed = valhalla::coals(reaches);
@@ -7088,7 +7089,7 @@ impl Arcade {
                                 valhalla::FLAME_WIDE * size,
                             )),
                     ),
-                    garden::gives_off(aim::HEARTH_FIRE * own, self.since, self.looking_from())
+                    sky::gives_off(aim::HEARTH_FIRE * own, self.since, self.looking_from())
                         .extend(1.0),
                 );
             }
@@ -7179,8 +7180,7 @@ impl Arcade {
                             )
                             .with_scale(size),
                     ),
-                    garden::gives_off(aim::NIGHT_BURNS, self.since, self.looking_from())
-                        .extend(1.0),
+                    sky::gives_off(aim::NIGHT_BURNS, self.since, self.looking_from()).extend(1.0),
                     aim::MATTE,
                 );
             }
@@ -8917,7 +8917,7 @@ impl Arcade {
         // of minutes rather than at a stroke: nothing in this garden is
         // switched.
         {
-            let lit = garden::lanterns_lit(self.since, self.looking_from());
+            let lit = sky::lanterns_lit(self.since, self.looking_from());
 
             for lamp in garden::lamps(self.room.reaches) {
                 shades.push((
@@ -9147,18 +9147,17 @@ impl Arcade {
         if let (Some(dome), Some(wash)) = (self.dome, self.wash) {
             if self.sees_outdoors {
                 let clock = self.sky_clock();
-                let sky = garden::overhead(clock).sky;
+                let sky = sky::overhead(clock).sky;
                 let eye = self.looking_from();
                 // **And it goes out as you leave the air**, per spec 0137.
                 // The day's colour is what the air does with the sun, so
                 // past the top of it there is none to do anything.
-                let air = 1.0 - garden::aloft(eye);
+                let air = 1.0 - sky::aloft(eye);
 
                 scene.backdrop(
                     dome,
                     wash,
-                    (garden::gives_off(garden::skylit(clock, eye).truncate() * sky, clock, eye)
-                        * air)
+                    (sky::gives_off(sky::skylit(clock, eye).truncate() * sky, clock, eye) * air)
                         .extend(1.0),
                     900.0,
                 );
@@ -9197,18 +9196,18 @@ impl Arcade {
         if let (Some(box_), Some(stars), true) = (self.star_box, self.star_sky, self.sees_outdoors)
         {
             let eye = self.looking_from();
-            let lit = garden::starlit(eye);
+            let lit = sky::starlit(eye);
 
             if lit > 0.01 {
                 scene.push_glowing_textured(
                     box_,
                     stars,
                     // **Past everything hung in the sky and not past the
-                    // air alone**, per `garden::sky_reaches`. It cleared
+                    // air alone**, per `sky::sky_reaches`. It cleared
                     // the air's far side and the moon's ring stands well
                     // outside that.
                     &Transform::at(eye)
-                        .with_scale(Vec3::splat(garden::sky_reaches(eye) * garden::STARS_OUT)),
+                        .with_scale(Vec3::splat(sky::sky_reaches(eye) * sky::STARS_OUT)),
                     glam::vec4(lit, lit, lit, 1.0),
                     aim::NO_SHINE,
                     aim::GLOWS,
@@ -9225,30 +9224,30 @@ impl Arcade {
         if let (Some(air), Some(tints), true) = (self.air, self.air_tints, self.sees_outdoors) {
             let clock = self.sky_clock();
             let eye = self.looking_from();
-            let aloft = garden::aloft(eye);
+            let aloft = sky::aloft(eye);
 
             if aloft > 0.01 {
-                let lit = garden::gives_off(
-                    garden::skylit(clock, eye).truncate() * garden::overhead(clock).sky,
+                let lit = sky::gives_off(
+                    sky::skylit(clock, eye).truncate() * sky::overhead(clock).sky,
                     clock,
                     eye,
                 );
 
                 // **Over the gain the picture carries**, per
-                // `garden::gain`: the air is thinner than one of the
+                // `sky::gain`: the air is thinner than one of the
                 // picture's own 255 steps, so it is written large there
                 // and put back here.
-                let shade = lit.extend(aloft / garden::gain());
+                let shade = lit.extend(aloft / sky::gain());
                 let ball = blitzkit::renderer::scene::Air {
                     middle: world::middle(),
                     ground: world::radius(),
-                    top: garden::air_up(),
+                    top: sky::air_up(),
                     // **And it stops at the cloud deck**, per
-                    // `garden::air_stops_at`: the deck is inside the air
+                    // `sky::air_stops_at`: the deck is inside the air
                     // and the air is one surface in front of everything,
                     // so a column run to the ground is laid whole on a
                     // cloud that only a fifth of it is in front of.
-                    floor: garden::air_stops_at(),
+                    floor: sky::air_stops_at(),
                 };
 
                 scene.air(air, tints, &Transform::at(world::middle()), shade, ball);
@@ -9316,17 +9315,17 @@ impl Arcade {
         // sky but the moon does, i think it'd be interesting to put a
         // real sun in the sky.
         //
-        // Where it is comes off `garden::sun_at`, which is the
+        // Where it is comes off `sky::sun_at`, which is the
         // direction the light already travels, negated. The thing you
         // can see and the thing that casts the shadows are one thing:
         // there is no second angle here to drift from the first.
         //
         // No texture and no highlight. A sun has no features and
         // nothing lights it, so what is wanted is a flat disc past one
-        // in every channel, which `garden::sunlit_disc` is.
+        // in every channel, which `sky::sunlit_disc` is.
         if let Some(ball) = self.sun {
             let eye = self.looking_from();
-            let showing = garden::sun_showing(self.sky_clock(), eye);
+            let showing = sky::sun_showing(self.sky_clock(), eye);
 
             if showing > 0.01 && self.in_the_open() {
                 // **Inside the stars, on a world with a middle.** Spec
@@ -9336,16 +9335,16 @@ impl Arcade {
                 // opaque sky and could not be found. Jake, after a lap: *i
                 // was there for a while and couldn't find the sun*.
                 let off = if world::round() {
-                    garden::sky_reaches(eye) * garden::SUN_HANGS
+                    sky::sky_reaches(eye) * sky::SUN_HANGS
                 } else {
                     moon::off(eye)
                 };
-                let hung = eye + garden::sun_at(self.sky_clock()) * off;
+                let hung = eye + sky::sun_at(self.sky_clock()) * off;
 
                 scene.push_plain(
                     ball,
-                    &Transform::at(hung).with_scale(Vec3::splat(garden::sun_wide(off))),
-                    garden::sunlit_disc(self.sky_clock(), eye),
+                    &Transform::at(hung).with_scale(Vec3::splat(sky::sun_wide(off))),
+                    sky::sunlit_disc(self.sky_clock(), eye),
                 );
             }
         }
@@ -9366,13 +9365,13 @@ impl Arcade {
         // of cloud lit from inside. On the backdrop it lit a clear
         // night sky, which is a flash with nothing to flash in.
         if let (Some(mesh), true) = (self.cloud_deck, self.sees_outdoors) {
-            let overhead = garden::overhead(self.sky_clock());
+            let overhead = sky::overhead(self.sky_clock());
             // **The flash added after the tint and not before it.**
             // It is its own light on the cloud rather than a share of
             // the cloud's colour: multiplied in, a storm's dark deck
             // put out its own lightning.
-            let lit = garden::gives_off(
-                garden::skylit(self.sky_clock(), self.looking_from()).truncate() * overhead.cloud
+            let lit = sky::gives_off(
+                sky::skylit(self.sky_clock(), self.looking_from()).truncate() * overhead.cloud
                     + self.flashed().truncate(),
                 self.sky_clock(),
                 self.looking_from(),
@@ -9387,12 +9386,12 @@ impl Arcade {
             // takes the weather's cover with its own eagerness, which is
             // what makes looking up a thing with a depth to it.
             if world::round() {
-                for ((deck, half), (mesh, picture)) in garden::shells().zip(&self.sky_decks) {
+                for ((deck, half), (mesh, picture)) in sky::shells().zip(&self.sky_decks) {
                     // **The sky at this deck's own hour**, per spec 0140:
                     // a weather does not arrive on every layer at once,
                     // so each reads the turn its own share of a day
                     // behind and carries that hour's cloud colour.
-                    let its = garden::deck_overhead(deck, self.sky_clock());
+                    let its = sky::deck_overhead(deck, self.sky_clock());
                     // **And the sun's own angle on it**, per spec 0123. A
                     // deck over a globe stands somewhere, so the sun is on
                     // one side of it and not the other: drawn flat it was
@@ -9402,9 +9401,8 @@ impl Arcade {
                     // `gives_off`, because this is now a surface the engine
                     // puts the sun on rather than a thing that is its own
                     // light.
-                    let shade = garden::lit_as(
-                        garden::skylit(self.sky_clock(), self.looking_from()).truncate()
-                            * its.cloud
+                    let shade = sky::lit_as(
+                        sky::skylit(self.sky_clock(), self.looking_from()).truncate() * its.cloud
                             + self.flashed().truncate(),
                         self.sky_clock(),
                         self.looking_from(),
@@ -9418,16 +9416,16 @@ impl Arcade {
                         // what the sun needs to make a cloud anything but
                         // flat.
                         self.sky_reliefs
-                            .get(garden::faced_at(deck, half))
+                            .get(sky::faced_at(deck, half))
                             .copied()
                             .unwrap_or(TextureId::FLAT),
-                        &Transform::at(world::middle()).with_rotation(garden::shell_turn(
+                        &Transform::at(world::middle()).with_rotation(sky::shell_turn(
                             self.sky_clock(),
-                            garden::half_turns(deck, half),
+                            sky::half_turns(deck, half),
                         )),
                         (shade * deck.pale).extend(1.0),
-                        garden::cuts_at(garden::half_cover(deck, half, its.cover)),
-                        garden::DECK_TAKES_THE_SUN,
+                        sky::cuts_at(sky::half_cover(deck, half, its.cover)),
+                        sky::DECK_TAKES_THE_SUN,
                     );
                 }
             } else if let Some(picture) = self.sky_field {
@@ -9435,10 +9433,10 @@ impl Arcade {
                     mesh,
                     picture,
                     &Transform::at(self.looking_from())
-                        .with_scale(Vec3::splat(garden::deck_scale(self.looking_from()))),
+                        .with_scale(Vec3::splat(sky::deck_scale(self.looking_from()))),
                     lit.extend(1.0),
                     aim::VOID,
-                    garden::cuts_at(overhead.cover),
+                    sky::cuts_at(overhead.cover),
                 );
             }
         }
@@ -10788,17 +10786,17 @@ impl Arcade {
     ///
     /// One at a time. Two flashes at once is a thing that happens in a storm
     /// and is a muddle in an exhibit about one flash and one bang, and
-    /// `garden::STRIKES` is eleven seconds against a flash that lasts half of
+    /// `sky::STRIKES` is eleven seconds against a flash that lasts half of
     /// one, so the case is arithmetic rather than taste.
-    fn flashing(&self) -> Option<(garden::Strike, f32)> {
-        let strike = garden::strike(garden::struck(self.since)?);
+    fn flashing(&self) -> Option<(sky::Strike, f32)> {
+        let strike = sky::strike(sky::struck(self.since)?);
         let after = self.since - strike.at;
 
-        if after > garden::FLASHES {
+        if after > sky::FLASHES {
             return None;
         }
 
-        match garden::flashing(after) {
+        match sky::flashing(after) {
             fade if fade > 0.004 => Some((strike, fade)),
             _ => None,
         }
@@ -10815,7 +10813,7 @@ impl Arcade {
     fn flashed(&self) -> glam::Vec4 {
         match self.flashing() {
             Some((strike, fade)) => {
-                (aim::FLASH_SKY * fade * garden::flash_lit(strike.away)).extend(0.0)
+                (aim::FLASH_SKY * fade * sky::flash_lit(strike.away)).extend(0.0)
             }
             None => glam::Vec4::ZERO,
         }
@@ -11011,7 +11009,7 @@ impl Arcade {
     /// arcade that is, and spec 0133's place stands on the arcade's own x
     /// and z: asked where Elysium's stair comes down it answers with the
     /// storey under spec 0114's wing, which is roofed, so the sun was given
-    /// nothing and the fill was wound to `garden::indoors`. A shore in
+    /// nothing and the fill was wound to `sky::indoors`. A shore in
     /// morning daylight was lit as though it were under a lid.
     ///
     /// The same shape as the sky above it, which was `can_see_outdoors`
@@ -11569,7 +11567,7 @@ impl Game for Arcade {
         }
 
         // and the cloud, whose weather goes round by its picture moving
-        // rather than by the dome turning. See `garden::dome_mesh`.
+        // rather than by the dome turning. See `sky::dome_mesh`.
         //
         // The deck and not the backdrop, per spec 0099. The backdrop is a
         // radial wash now, and a wash whose picture slides is a wash whose
@@ -11580,7 +11578,7 @@ impl Game for Arcade {
         // there is nothing to write every frame and the biggest mesh this
         // game rebuilds stops being rebuilt.
         if let (Some(mesh), false) = (self.cloud_deck, world::round()) {
-            renderer.update_mesh(mesh, &garden::dome_mesh(self.since));
+            renderer.update_mesh(mesh, &sky::dome_mesh(self.since));
         }
 
         // the coplanar check, per spec 0048 of the engine. Asked here because
@@ -11830,9 +11828,9 @@ impl Game for Arcade {
         // arcade's feet. The shell's is longitude against latitude, off
         // noise in three dimensions, so it has no such point.
         self.sky_field = Some(renderer.add_texture(&if world::round() {
-            garden::shell_clouds(0x5704, garden::plain(), garden::Half::Turns)
+            sky::shell_clouds(0x5704, sky::plain(), sky::Half::Turns)
         } else {
-            garden::clouds(0x5704)
+            sky::clouds(0x5704)
         }));
         // **And one of these a deck, once the world is round.** Spec 0140:
         // a kind of cloud is a reading of the same field, so the three are
@@ -11842,8 +11840,8 @@ impl Game for Arcade {
         // **And the relief each half wears**, per spec 0153, off the same
         // field its cover is cut from.
         self.sky_reliefs = if world::round() {
-            garden::shells()
-                .map(|(deck, half)| garden::shell_bumps(0x5704, deck, half))
+            sky::shells()
+                .map(|(deck, half)| sky::shell_bumps(0x5704, deck, half))
                 .collect::<Vec<_>>()
                 .iter()
                 .map(|picture| renderer.add_texture(picture))
@@ -11853,7 +11851,7 @@ impl Game for Arcade {
         };
 
         self.sky_decks = if world::round() {
-            garden::shells()
+            sky::shells()
                 .map(|(deck, half)| {
                     (
                         // **A shell and not a backdrop**, per the
@@ -11868,23 +11866,23 @@ impl Game for Arcade {
                         // nothing at all, per spec 0018, so a radius
                         // between them would be a claim about which is in
                         // front that nothing keeps.
-                        renderer.add_shell_mesh(&garden::shell_mesh(garden::deck_up(deck))),
-                        renderer.add_texture(&garden::shell_clouds(0x5704, deck, half)),
+                        renderer.add_shell_mesh(&sky::shell_mesh(sky::deck_up(deck))),
+                        renderer.add_texture(&sky::shell_clouds(0x5704, deck, half)),
                     )
                 })
                 .collect()
         } else {
             Vec::new()
         };
-        self.wash = Some(renderer.add_texture(&garden::sky_wash()));
+        self.wash = Some(renderer.add_texture(&sky::sky_wash()));
         // **A shell on the world once it is round, and a dome on the eye
         // while it is flat.** Spec 0137: a shell concentric with a world
         // that has no middle is nothing, and the dome is what every flat
         // picture in the suite was drawn under.
         self.cloud_deck = Some(renderer.add_sky_mesh(&if world::round() {
-            garden::shell_mesh(world::scaled(garden::DECK_UP))
+            sky::shell_mesh(world::scaled(sky::DECK_UP))
         } else {
-            garden::dome_mesh(0.0)
+            sky::dome_mesh(0.0)
         }));
         self.carved_head =
             Some(renderer.add_mesh(&cellar::turned(people::CUT_SIDES, 14, people::carved_head)));
@@ -11924,13 +11922,13 @@ impl Game for Arcade {
         self.dome = Some(renderer.add_mesh(&if world::round() {
             blitzkit::mesh::MeshData::sphere(48, 40).two_sided()
         } else {
-            garden::dome_mesh(0.0)
+            sky::dome_mesh(0.0)
         }));
         self.moon = Some(renderer.add_mesh(&moon::mesh()));
         // **Two moons, because two worlds light it.** Spec 0138: on the
         // ball the engine lights the body and what it wants is a colour
         // and a shape. On the plane the sun is turned down for the hour,
-        // per `garden::burns`, so a moon the engine lights is a moon with
+        // per `sky::burns`, so a moon the engine lights is a moon with
         // no light on it at night: that one keeps the face spec 0065
         // baked, with `moon::SUN_OFF`'s sun already on it.
         self.moon_face = Some(renderer.add_texture(&if world::round() {
@@ -11946,7 +11944,7 @@ impl Game for Arcade {
         // first thing anybody sees. The sun is drawn at a third of that
         // with nothing on it at all, and at 32 by 16 its limb is already
         // under a pixel of round.
-        self.sun = Some(renderer.add_mesh(&garden::sun_mesh()));
+        self.sun = Some(renderer.add_mesh(&sky::sun_mesh()));
         // the field: one quad for the ground, counted so a tile of grass is a
         // tile wherever the slab has slid to, and a trunk for each kind of
         // tree it stands. Spec 0040.
@@ -12367,7 +12365,7 @@ impl Game for Arcade {
         // Spec 0137. The same maker as the room's walls, which is the one
         // account of what a star looks like in this building.
         self.air = world::round()
-            .then(|| renderer.add_sky_mesh(&garden::air_mesh(world::radius() + garden::air_up())));
+            .then(|| renderer.add_sky_mesh(&sky::air_mesh(world::radius() + sky::air_up())));
 
         // **An ordinary mesh and not a sky one.** A sky mesh goes in the
         // sky's own pass whether it is see-through or not, so being opaque
@@ -12376,7 +12374,7 @@ impl Game for Arcade {
         // and it gives off its own colour so that no lamp and no
         // terminator reaches a star.
         self.star_box = Some(renderer.add_mesh(&blitzkit::mesh::MeshData::cube().two_sided()));
-        self.air_tints = Some(renderer.add_texture(&garden::air_tints()));
+        self.air_tints = Some(renderer.add_texture(&sky::air_tints()));
         self.star_sky = Some(renderer.add_texture(&orrery::starred(
             orrery::STAR_SEED ^ 0x5C1E,
             glam::vec2(2048.0, 2048.0),
@@ -12767,7 +12765,7 @@ impl Game for Arcade {
                     "WHERE {}  room {:?}  air {}  frame {}",
                     self.where_you_are(),
                     self.my_room(),
-                    garden::air_at(self.looking_from()),
+                    sky::air_at(self.looking_from()),
                     self.standing_in
                 );
 
@@ -12991,12 +12989,12 @@ impl Game for Arcade {
         // whose bang falls due while you are indoors is a strike you missed,
         // so it is marked heard either way and walking out afterwards does not
         // set off a bang that should already have gone.
-        if let Some(n) = garden::heard(self.since) {
+        if let Some(n) = sky::heard(self.since) {
             if self.thundered != Some(n) {
                 self.thundered = Some(n);
 
                 if garden::under_the_sky(self.room.reaches, self.at) {
-                    let strike = garden::strike(n);
+                    let strike = sky::strike(n);
                     let band = noise::rolled(strike.away);
 
                     if let Some((_, heard)) = self.claps.iter().find(|(one, _)| *one == band) {
@@ -13673,7 +13671,7 @@ impl Game for Arcade {
             // further off than `field::sees`'s 420 from anybody standing
             // on it. Growing `sees` instead would walk the horizon forms
             // away with it, they standing at a share of the same number.
-            field::sees(self.at).max(garden::sky_needs(self.looking_from()))
+            field::sees(self.at).max(sky::sky_needs(self.looking_from()))
         } else {
             Camera::new().far
         };
@@ -13683,19 +13681,19 @@ impl Game for Arcade {
         // and cool in what it misses, because a white sun over a neutral fill
         // is what made every surface in here grey.
         //
-        // and it moves, per spec 0019. A day in the garden is `garden::DAY`
+        // and it moves, per spec 0019. A day in the garden is `sky::DAY`
         // and this is the one light in the building that keeps it: the hall,
         // the nook, the cellar and the baths are roofed and the sun reaches
         // none of them, which `room::outline` records as measured, so a sun
         // that swings and reddens and goes out changes the garden and nothing
         // else.
         let clock = self.sky_clock();
-        let (colour, strength) = garden::sunlit(clock, self.looking_from());
+        let (colour, strength) = sky::sunlit(clock, self.looking_from());
 
-        scene.light.direction = garden::sunlight(clock);
+        scene.light.direction = sky::sunlight(clock);
         scene.light.color = colour;
         // **And the world itself stands in its way**, per the engine's spec
-        // 0121. On a ball that is what night is, and `garden::burns` stops
+        // 0121. On a ball that is what night is, and `sky::burns` stops
         // standing in for it. A world with no middle has nothing to put
         // there.
         scene.light.blocked_by = world::round().then(|| (world::middle(), world::radius()));
@@ -13726,8 +13724,7 @@ impl Game for Arcade {
         // there that the sun does not reach directly was lit by nothing.
         // Its copy of the glass room has a lid, so the room you land in
         // was a black box with the joinery drawn correctly inside it.
-        scene.light.ambient =
-            garden::indoors().lerp(garden::filled(clock, self.looking_from()), share);
+        scene.light.ambient = sky::indoors().lerp(sky::filled(clock, self.looking_from()), share);
 
         // and the baths keep less of it than the rest, so that the pool is
         // the light in the room rather than a bright patch in a lit one.
@@ -13755,13 +13752,13 @@ impl Game for Arcade {
             // from inside. What reaches the garden falls off the way light
             // falls off, so a near strike throws the trees against the walls
             // and a far one lights nothing but the sky.
-            let flash = aim::FLASH_STRENGTH * fade * garden::flash_fills(strike.away);
+            let flash = aim::FLASH_STRENGTH * fade * sky::flash_fills(strike.away);
             let share = flash / (flash + strength).max(1e-4);
 
             scene.light.direction = scene
                 .light
                 .direction
-                .lerp(garden::flashlight(&strike), share)
+                .lerp(sky::flashlight(&strike), share)
                 .normalize_or(scene.light.direction);
             scene.light.color = colour.lerp(aim::FLASH_LIGHT, share);
             scene.light.intensity = strength + flash;
@@ -14959,7 +14956,7 @@ impl Game for Arcade {
             if let Some(lantern) = self.lantern {
                 // and how hard its window is burning, which is the same
                 // number the lamp inside it uses rather than a second one
-                let lit = garden::lanterns_lit(self.since, self.looking_from());
+                let lit = sky::lanterns_lit(self.since, self.looking_from());
                 let glow = aim::LANTERN_LIT * (0.35 + lit * 2.2);
 
                 for (stands, tall) in garden::lanterns(self.room.reaches) {
@@ -17955,7 +17952,7 @@ fn main() {
         return;
     }
 
-    garden::runs_for(how_long_a_day_is());
+    sky::runs_for(how_long_a_day_is());
 
     let mut arcade = Arcade::new();
 
@@ -18391,7 +18388,7 @@ mod tests {
     /// fresh game opens on.
     ///
     /// **Because the only picture of the moon is at night.** A day here is
-    /// `garden::DAY` and a game starts mid-afternoon, which is the same
+    /// `sky::DAY` and a game starts mid-afternoon, which is the same
     /// reason `AT` exists for the window.
     fn standing_at(
         at: Vec3,
@@ -18399,14 +18396,14 @@ mod tests {
         done: bool,
         hour: Option<f32>,
     ) -> impl FnOnce(&mut blitzkit::renderer::Renderer) -> (Scene, Camera) {
-        standing_when(at, looking_at, done, hour.map(garden::when))
+        standing_when(at, looking_at, done, hour.map(sky::when))
     }
 
     /// And the same at a given second rather than a given hour.
     ///
     /// **Because an hour is no longer a frame.** Spec 0066 gives the sky
     /// four weathers and rolls one per day, so a picture that wants a
-    /// particular sky has to say which day as well, and `garden::under`
+    /// particular sky has to say which day as well, and `sky::under`
     /// is what finds one.
     fn standing_when(
         at: Vec3,
@@ -22063,7 +22060,7 @@ mod tests {
     /// **And the same map decides the sun and the fill**, which is where
     /// the rest of it was. `noise::room_at` answered with the roofed storey
     /// under spec 0114's wing, so the sun's strength was nought and the
-    /// ambient was wound to `garden::indoors`: a shore in morning daylight
+    /// ambient was wound to `sky::indoors`: a shore in morning daylight
     /// lit as though it were under a lid.
     ///
     /// The control is the same spot on the arcade's own layer, where both
@@ -22256,7 +22253,7 @@ mod tests {
     /// the thing that does not matter.
     ///
     /// **The hour and not the `since`, since the weather is pinned too.**
-    /// This held `sky_clock` against `garden::when(MORNING)`, which is one
+    /// This held `sky_clock` against `sky::when(MORNING)`, which is one
     /// particular morning. `elysium::moment` walks the fortnight for the
     /// first morning whose weather is `elysium::SKY`, so the number is a
     /// later day at the same hour: what the claim was always about is the
@@ -22280,21 +22277,18 @@ mod tests {
         let over_there = game.sky_clock();
 
         assert!(
-            (garden::hour(over_there) - elysium::MORNING).abs() < 1e-4,
+            (sky::hour(over_there) - elysium::MORNING).abs() < 1e-4,
             "spec 0133's hour is {} rather than its morning at {}",
-            garden::hour(over_there),
+            sky::hour(over_there),
             elysium::MORNING
         );
-        assert!(
-            garden::sun_up(over_there) > 0.8,
-            "and the sun is not up at it"
-        );
+        assert!(sky::sun_up(over_there) > 0.8, "and the sun is not up at it");
 
         // and the weather with it, which the hour alone never pinned: this
         // read whichever day the building was on, so Jake found the place
         // under a storm
         assert_eq!(
-            garden::weather(over_there).name,
+            sky::weather(over_there).name,
             elysium::SKY,
             "spec 0133's weather is the building's"
         );
@@ -23290,7 +23284,7 @@ mod tests {
     fn the_moon_is_drawn() {
         let reaches = reaches();
         let at = garden::at(reaches);
-        let since = garden::under(0.75, "clear").expect("no clear midnight in a fortnight");
+        let since = sky::under(0.75, "clear").expect("no clear midnight in a fortnight");
         let look = vec3(at.x, at.y + EYE, at.z) + moon::at(since) * 60.0;
 
         blitzkit::picture::drawn_looks_right(
@@ -23302,7 +23296,7 @@ mod tests {
 
     /// Spec 0065: the sun over the garden, in the middle of the morning.
     ///
-    /// **Looking along `garden::sun_at` rather than at a pitch of its
+    /// **Looking along `sky::sun_at` rather than at a pitch of its
     /// own**, which is the moon's picture's trick and for the same reason:
     /// the disc is small and the only reliable way to have it in frame is
     /// to ask the thing that knows where it is.
@@ -23319,8 +23313,8 @@ mod tests {
     fn the_sun_is_drawn() {
         let reaches = reaches();
         let at = garden::at(reaches);
-        let since = garden::under(0.15, "clear").expect("no clear morning in a fortnight");
-        let look = vec3(at.x, at.y + EYE, at.z) + garden::sun_at(since) * 60.0;
+        let since = sky::under(0.15, "clear").expect("no clear morning in a fortnight");
+        let look = vec3(at.x, at.y + EYE, at.z) + sky::sun_at(since) * 60.0;
 
         blitzkit::picture::drawn_looks_right(
             &reference("sun"),
@@ -23351,10 +23345,10 @@ mod tests {
         // *nearest* fair, which is any cover from a third to one and a
         // fifth. The thin end of that is a clear night with a moon in it
         // and a test that has quietly stopped asking anything.
-        let since = garden::when(0.75);
+        let since = sky::when(0.75);
         let look = vec3(at.x, at.y + EYE, at.z) + moon::at(since) * 60.0;
 
-        garden::holding(garden::named("fair").expect("fair is a sky"), || {
+        sky::holding(sky::named("fair").expect("fair is a sky"), || {
             blitzkit::picture::drawn_looks_right(
                 &reference("moon-behind-cloud"),
                 (WIDE, TALL),
@@ -23383,14 +23377,14 @@ mod tests {
         // fortnight for one found whichever day came nearest. Saying which
         // sky is also what these four pictures are: one of each weather,
         // and not four samples of the weather wandering.
-        for (which, sky) in garden::SKIES.iter().enumerate() {
+        for (which, sky) in sky::SKIES.iter().enumerate() {
             let look = vec3(at.x - 30.0, at.y + EYE + 16.0, at.z);
 
-            garden::holding(which, || {
+            sky::holding(which, || {
                 blitzkit::picture::drawn_looks_right(
                     &reference(&format!("sky-{}", sky.name)),
                     (WIDE, TALL),
-                    standing_when(at, look, false, Some(garden::when(0.25))),
+                    standing_when(at, look, false, Some(sky::when(0.25))),
                 );
             });
         }
@@ -23405,7 +23399,7 @@ mod tests {
     fn the_village_is_drawn() {
         let reaches = reaches();
         let middle = village::at(reaches);
-        let since = garden::under(0.28, "fair").expect("no fair afternoon in a fortnight");
+        let since = sky::under(0.28, "fair").expect("no fair afternoon in a fortnight");
 
         blitzkit::picture::drawn_looks_right(
             &reference("village"),
@@ -23439,8 +23433,8 @@ mod tests {
                 let doing = people::doing(&rounds[0], *since);
 
                 matches!(doing.stopped, Some((gesture::Errand::Stir, stood, _)) if stood > 2.5)
-                    && garden::weather(*since).name == "fair"
-                    && (0.2..0.45).contains(&garden::hour(*since))
+                    && sky::weather(*since).name == "fair"
+                    && (0.2..0.45).contains(&sky::hour(*since))
             })
             .expect("a cook at the fire under a fair sky");
 
@@ -23461,7 +23455,7 @@ mod tests {
     fn the_village_common_is_drawn() {
         let reaches = reaches();
         let fire = village::ring(reaches);
-        let since = garden::under(0.42, "fair").expect("no fair evening in a fortnight");
+        let since = sky::under(0.42, "fair").expect("no fair evening in a fortnight");
 
         blitzkit::picture::drawn_looks_right(
             &reference("village-common"),
@@ -23502,8 +23496,8 @@ mod tests {
 
                 doing.left.is_some()
                     && matches!(doing.stopped, Some((_, stood, _)) if stood > 0.72)
-                    && garden::weather(*since).name == "fair"
-                    && (0.2..0.45).contains(&garden::hour(*since))
+                    && sky::weather(*since).name == "fair"
+                    && (0.2..0.45).contains(&sky::hour(*since))
             })
             .expect("nobody stoops to a pail under a fair sky");
 
@@ -23541,7 +23535,7 @@ mod tests {
     fn the_village_horses_are_drawn() {
         let reaches = reaches();
         let rail = village::rail(reaches);
-        let since = garden::under(0.3, "fair").expect("no fair afternoon in a fortnight");
+        let since = sky::under(0.3, "fair").expect("no fair afternoon in a fortnight");
 
         blitzkit::picture::drawn_looks_right(
             &reference("village-horses"),
@@ -23574,10 +23568,10 @@ mod tests {
         let since = (0..20_000)
             .map(|n| n as f32 * 0.05)
             .find(|since| {
-                let hour = garden::hour(*since);
+                let hour = sky::hour(*since);
 
                 (0.2..0.4).contains(&hour)
-                    && garden::weather(*since).name == "fair"
+                    && sky::weather(*since).name == "fair"
                     && rounds.iter().enumerate().any(|(n, round)| {
                         let doing = people::doing(round, since + n as f32 * 4.3);
 

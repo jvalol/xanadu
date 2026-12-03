@@ -523,21 +523,21 @@ pub fn swelling(through: f32) -> f32 {
 /// The hour it is here, always.
 ///
 /// **Morning, and it does not move.** The building runs a day in
-/// `garden::DAY`, twenty seconds, and whatever hour you arrive at is
+/// `sky::DAY`, twenty seconds, and whatever hour you arrive at is
 /// whatever hour it is. Here it is one hour for ever, which is half of what
 /// makes this somewhere else: spec 0133 wants three differences visible in
 /// the first frame and this is the one you cannot miss.
 ///
-/// **An hour, not a `since`.** `garden::hour` is a `since` divided by the
-/// day and offset by `garden::OPENS_AT`, so the two are not the same number
-/// and `garden::when` is the one function that turns this one into the
+/// **An hour, not a `since`.** `sky::hour` is a `since` divided by the
+/// day and offset by `sky::OPENS_AT`, so the two are not the same number
+/// and `sky::when` is the one function that turns this one into the
 /// other. Written as a `since` instead, this read 0.95 of a day, which is
 /// the small hours: Elysium was lit by nothing at all and the first three
 /// faults reported off it were a dark sky, flat grey water and an unlit
 /// room, all of them this. Dividing by `DAY` was wrong a second way, since
 /// a run under `--film` or `--shot` sets its own day length.
 ///
-/// 0.17 is morning. `garden::sun_up` is a plain sine of the hour, so it
+/// 0.17 is morning. `sky::sun_up` is a plain sine of the hour, so it
 /// rises from nothing at 0.0 and stands highest at 0.25: this is well up,
 /// with the shadows still long enough to have a direction, and short of the
 /// hour with no shape to it.
@@ -548,7 +548,7 @@ pub const MORNING: f32 = 0.17;
 /// **An hour pinned with the weather left running is half a pin.** The hour
 /// here is the layer's and the building's clock does not move it, which is
 /// what `the_hour_is_the_layers_and_not_the_buildings` holds. The weather
-/// was not: `garden::which_sky` reads whichever day the building is on, so
+/// was not: `sky::which_sky` reads whichever day the building is on, so
 /// morning here was a clear morning, or an overcast one, or a storm,
 /// depending on nothing anybody here can see. Jake, looking at the near
 /// shore under a black streaked deck: *elysium looks really bare.*
@@ -564,14 +564,14 @@ pub const SKY: &str = "clear";
 
 /// The moment this place is always at: that hour, under that sky.
 ///
-/// `garden::under` walks a fortnight for the first day whose weather at the
+/// `sky::under` walks a fortnight for the first day whose weather at the
 /// hour is this one, which is what every picture test in the building
 /// already does to get a sky it can hold against a file. Falling back on
 /// the plain hour rather than panicking, because a sky that never comes
 /// round in fourteen days is a thing to fix in `SKIES` and not a reason for
 /// the place to stop existing.
 pub fn moment() -> f32 {
-    crate::garden::under(MORNING, SKY).unwrap_or_else(|| crate::garden::when(MORNING))
+    crate::sky::under(MORNING, SKY).unwrap_or_else(|| crate::sky::when(MORNING))
 }
 
 /// The sand and the planes it is laid on, where the renderer has them.
@@ -1942,8 +1942,8 @@ mod tests {
         // question it was always asking is asked of the thing it was
         // standing in: the dome's nearest point, which is the middle of an
         // edge and not a corner.
-        let scale = crate::garden::sky_scale(eye);
-        let dome = crate::garden::dome_mesh(0.0);
+        let scale = crate::sky::sky_scale(eye);
+        let dome = crate::sky::dome_mesh(0.0);
         let nearest = dome
             .vertices
             .iter()
@@ -2025,14 +2025,14 @@ mod tests {
 
     /// The sun is up over this place, and it is morning rather than evening.
     ///
-    /// This asks `garden::sun_up`, which is the thing that was wrong, rather
+    /// This asks `sky::sun_up`, which is the thing that was wrong, rather
     /// than asking `MORNING` what it says. Written as a `since` the constant
     /// read 0.95 of a day and the sun stood at -0.31: three faults reported
     /// off that one line, all of them a dark world.
     #[test]
     fn the_sun_stands_well_up_over_elysium() {
-        let hour = crate::garden::when(MORNING);
-        let up = crate::garden::sun_up(hour);
+        let hour = crate::sky::when(MORNING);
+        let up = crate::sky::sun_up(hour);
 
         // Only that the sun is up, which is the thing that was wrong.
         // Morning against afternoon wants the hour rather than the

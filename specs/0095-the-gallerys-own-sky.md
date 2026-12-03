@@ -13,7 +13,7 @@ cannot reach a room, it shouldn't make it to that room.
 ## Behavior
 
 **A whole day was crossing the floor of a room with no window.**
-`garden::DAY` is twenty seconds, which its own comment calls a working
+`sky::DAY` is twenty seconds, which its own comment calls a working
 setting and says to put a longer one back when the building is being played.
 Jake wants it kept. The sun was already shut out of a roofed room, three
 lines above where the ambient was handed to every room alike, so the fill
@@ -32,7 +32,7 @@ So the gallery is a room. Everything about it is the hall's deliberately, the
 carpet underfoot and what it hears, and the only question it answers
 differently is the sky.
 
-**`garden::indoors` is `filled` at the hour the sky is level**, and not a
+**`sky::indoors` is `filled` at the hour the sky is level**, and not a
 grey somebody picked. It is built from the same two colours, so it cannot
 drift from the sky's palette, and it is the hour every indoor picture in the
 suite was blessed under, so the rooms look like they already did. Twelve

@@ -9,7 +9,7 @@ The stars are there in every frame, rather than in some of them.
 
 ## Why there is anything to fix
 
-`garden::sky_needs` said how far the camera has to see, and what it said was
+`sky::sky_needs` said how far the camera has to see, and what it said was
 the star box's own corner: `sky_reaches * STARS_OUT * 0.5 * sqrt(3)`, which is
 the box's half extent through three. The box is drawn at that scale. So the far
 plane stood exactly on the box's eight vertices, to the last digit a readout
@@ -40,7 +40,7 @@ mark of a shape dropped whole rather than trimmed at an edge.
 
 **Three things it is not**, each ruled out by reading the same 3,402 frames
 rather than by argument. The star box is never culled: `holds_sphere` kept it
-on every frame. The gates never flicker: `garden::starlit` sat at 0.9935 all
+on every frame. The gates never flicker: `sky::starlit` sat at 0.9935 all
 run and both `showing` values at 1.0000. And it is not the sun's or the moon's
 light drowning them, since the two runs above differ in the far plane alone,
 carry the same hour and the same bodies in the same places, and light the
@@ -54,10 +54,10 @@ never got the same treatment.
 
 ## Behavior
 
-**`garden::sky_corner` is how far the box's corner stands**, which is what
+**`sky::sky_corner` is how far the box's corner stands**, which is what
 `sky_needs` used to be.
 
-**`garden::sky_needs` is that, `SKY_CLEARS` past it.** A tenth, which is the
+**`sky::sky_needs` is that, `SKY_CLEARS` past it.** A tenth, which is the
 first round number past where the measurement settles and the share
 `STARS_OUT` already uses one layer down for the same job.
 

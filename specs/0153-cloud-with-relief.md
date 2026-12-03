@@ -27,7 +27,7 @@ the cloud is cut from has a slope, and a slope is a surface.
 
 ## Behavior
 
-**`garden::shell_bumps` draws a deck's relief off its own field's gradient**,
+**`sky::shell_bumps` draws a deck's relief off its own field's gradient**,
 through `shell_deep`, which is the same reading `shell_cover` cuts the cloud
 from. One place, because a relief off a second copy of the field lights a
 cloud that is not where the cloud is.
@@ -50,7 +50,7 @@ two places and an index is exactly the thing that comes apart between them.
 ## Acceptance criteria
 
 - The decks are three skies and not one, which the relief reads the same field
-  as. — `garden::tests::no_two_kinds_of_cloud_are_one_sky`
+  as. — `sky::tests::no_two_kinds_of_cloud_are_one_sky`
 - An overcast world is not a closed
   one. — `garden::tests::an_overcast_world_is_not_a_closed_one`
 

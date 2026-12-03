@@ -57,7 +57,7 @@ its cloud.
 gave its reason for: a storm is dark for a sky and bright for a room, a slate
 chosen against daylight is the only light this garden has, and those pull
 opposite ways. They do not pull on each other any more. What fills the shade
-is `garden::filled`, which reads the hour and not the weather, so the deck can
+is `sky::filled`, which reads the hour and not the weather, so the deck can
 be as dark as a storm wants and the garden under it is lit exactly as it was.
 Drawn with the old numbers against the new layers it came back a bright white
 overcast with blue holes in it.
@@ -182,31 +182,31 @@ Over the first eighth of a day that runs from midnight, one weather
 dissolving into the next.
 
 **The first build swapped it, and that was wrong.** It changed the picture on
-the dome in one frame at midnight, on the argument that `garden::skylit` is at
+the dome in one frame at midnight, on the argument that `sky::skylit` is at
 its floor there and nobody could see it. Jake, straight away: the sky changes
 abruptly, and not smoothly. They can see it. At a day of twenty seconds you
 are looking at the sky for a good share of every night, and an instant is an
 instant whatever the multiplier is.
 
-`garden::TURNS_OVER` is 0.12, two and a half seconds at `garden::DAY`, and the
+`sky::TURNS_OVER` is 0.12, two and a half seconds at `sky::DAY`, and the
 whole of the turn is between midnight and hour 0.87, so none of it is in the
-light. `garden::overhead` gives back one sky colour, one cloud colour and the
+light. `sky::overhead` gives back one sky colour, one cloud colour and the
 one or two decks to draw: the colours lerp, and the decks are the old picture
 and the new one with the share of each as its own alpha. Outside a turn the
 second share is nought and nothing is drawn for it.
 
-The day boundary `garden::hour` already has is at dawn, which is the one hour
+The day boundary `sky::hour` already has is at dawn, which is the one hour
 of the night this could not use, so the weather counts its own days midnight
 to midnight.
 
-A day is `garden::DAY`, twenty seconds, so this is a new sky every twenty
+A day is `sky::DAY`, twenty seconds, so this is a new sky every twenty
 seconds. That is a lot of weather and the day length is the lever, not this.
 
 ## Thunder belongs to the storm
 
-`garden::strike` has run every eleven seconds since spec 0019 whatever the sky
+`sky::strike` has run every eleven seconds since spec 0019 whatever the sky
 was doing. A strike now happens only if the weather at its own hour thunders,
-which is one filter in `garden::struck` and `garden::heard`: everything
+which is one filter in `sky::struck` and `sky::heard`: everything
 downstream of those, the flash on the dome, the light thrown into the garden,
 the thunder and its delay, follows without being told.
 
@@ -267,7 +267,7 @@ quantisation of the field included.
 
 - The cut draws exactly what the bake drew, for every weather across the
   whole of the noise and the overhead lift. —
-  `garden::tests::the_cut_draws_what_the_bake_drew`
+  `sky::tests::the_cut_draws_what_the_bake_drew`
 - `BY_COVER` is the four skies in order of how much cloud they carry, and
   all four of them. — `garden::tests::the_skies_are_in_order_by_cover`
 - And a cover between two weathers is a sky of its own rather than one of
@@ -351,7 +351,7 @@ the roll is ever retuned they change again, and they should.
 rather than reblessing, and for one reason between them. It
 pinned an hour, and an hour is no longer a frame: it landed on a storm, the
 sun was correctly not drawn, and the picture of the sun with no sun in it
-passed. It names a day as well now, through `garden::under`, and
+passed. It names a day as well now, through `sky::under`, and
 `standing_when` is the hook that lets a picture ask for a second rather than
 an hour.
 
@@ -362,7 +362,7 @@ night and the cloud has its own picture.
 
 ## Out of scope
 
-- **The light following the weather.** `garden::sunlit` is full sun at every
+- **The light following the weather.** `sky::sunlit` is full sun at every
   hour and under every sky, which it already was: the storm has never dimmed
   it. Making an overcast day's light flat and grey is the obvious next thing
   and it reblesses every outdoor picture in the repo, so it is its own change.

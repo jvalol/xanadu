@@ -210,7 +210,7 @@ the room feels, which is settled above and is rest.
 
 **What the aurora will actually cost, which is more than was claimed.** It
 was offered in conversation as cheap, on the grounds that the sky is a
-picture on a dome and this would be paint. Two things in `garden::dome_mesh`
+picture on a dome and this would be paint. Two things in `sky::dome_mesh`
 say otherwise and both were found by reading it rather than by guessing.
 
 The weather moves by sliding the picture's own `uv` across the dome, at

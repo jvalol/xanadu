@@ -12,7 +12,7 @@
 //! clouds. from this height it's obvious different terrains are missing.
 //! Oceans, deserts, etc.*
 
-use crate::garden;
+use crate::sky;
 use crate::world;
 use glam::Vec3;
 
@@ -82,7 +82,7 @@ fn damp() -> u32 {
     seed() ^ 0x7674
 }
 
-/// How coarse the land is, as a span of [`garden::ROLLS`].
+/// How coarse the land is, as a span of [`sky::ROLLS`].
 ///
 /// **The coarsest two and no finer.** The ball is two kilometres round, so
 /// the first octave's six cells is a feature a third of a kilometre across,
@@ -149,7 +149,7 @@ pub const KINDS: [Kind; 6] = [
 /// `way` is the direction out from [`world::middle`], which is what makes
 /// this seamless: the noise is three dimensional, so it closes round the
 /// ball and each pole is a point of it rather than a scar. See
-/// [`garden::rolling_between`] for the whole of that argument, which the
+/// [`sky::rolling_between`] for the whole of that argument, which the
 /// clouds found first.
 pub fn height(way: Vec3) -> f32 {
     height_read(way, SHARP)
@@ -157,12 +157,12 @@ pub fn height(way: Vec3) -> f32 {
 
 /// The same, read as finely or as broadly as asked. Spec 0144.
 ///
-/// **A scale and not a smoothing pass.** [`garden::rolling_between`] takes
+/// **A scale and not a smoothing pass.** [`sky::rolling_between`] takes
 /// how many cells each octave has, so asking for a fraction of them is the
 /// same field with its features made larger. There is nothing to blur and
 /// nothing to store: a broad reading costs exactly what a sharp one does.
 fn height_read(way: Vec3, reads: f32) -> f32 {
-    let raw = garden::rolling_between(shaped(), way, LAND_ROLLS, reads);
+    let raw = sky::rolling_between(shaped(), way, LAND_ROLLS, reads);
 
     // and the home cap is land, whatever the noise says, at every scale
     // anybody reads it at
@@ -176,7 +176,7 @@ pub fn wet(way: Vec3) -> f32 {
 
 /// And the same at whatever scale is asked. Spec 0144.
 fn wet_read(way: Vec3, reads: f32) -> f32 {
-    let raw = garden::rolling_between(damp(), way, DAMP_ROLLS, reads);
+    let raw = sky::rolling_between(damp(), way, DAMP_ROLLS, reads);
 
     // the building stands in a garden, so the cap it stands on is neither
     // desert nor rainforest
@@ -385,7 +385,7 @@ fn rolled(seed: u32, low: f32, high: f32, cells: f32) -> blitzkit::texture::Text
             };
             let (cx, sx) = round(x);
             let (cy, sy) = round(y);
-            let raw = garden::rolling_between(
+            let raw = sky::rolling_between(
                 seed,
                 Vec3::new(cx + cy, sx + sy, cx - sy).normalize_or(Vec3::Y),
                 (2, 5),
@@ -636,7 +636,7 @@ mod tests {
             .collect();
 
         let cut = |seed: u32, way: Vec3| {
-            garden::rolling_between(seed, way, LAND_ROLLS, SHARP).max(homed(way) * (SHORE + 0.06))
+            sky::rolling_between(seed, way, LAND_ROLLS, SHARP).max(homed(way) * (SHORE + 0.06))
         };
 
         for other in [SOWN ^ 1, SOWN.wrapping_add(0x51A3), 7, u32::MAX] {

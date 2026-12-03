@@ -1265,7 +1265,7 @@ mod tests {
     /// `SUN_SETS_AT` less `SUN_SETS_OVER` as a height.
     #[test]
     fn a_body_the_flat_sky_has_put_out_is_still_up_on_the_ball() {
-        let gone = crate::garden::SUN_SETS_AT - crate::garden::SUN_SETS_OVER;
+        let gone = crate::sky::SUN_SETS_AT - crate::sky::SUN_SETS_OVER;
         let west = vec3(-(1.0 - gone * gone).sqrt(), gone, 0.0);
 
         // flying over the middle, where the whole of it is the dip

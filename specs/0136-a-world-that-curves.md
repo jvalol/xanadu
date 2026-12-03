@@ -371,7 +371,7 @@ up and 64 at 400. Jake flew over the village and found a black wedge the
 size of the sky, which was the clear colour showing through the gap between
 the dome's rim and the world's edge.
 
-So it is a sphere. `garden::SKIRT` is the whole way round and
+So it is a sphere. `sky::SKIRT` is the whole way round and
 `garden::QUARTERS` is two, which gives every direction from the apex to the
 nadir a radius of its own on the picture. Both of the cheaper answers are
 visible from the air and Jake named each of them in turn: held at the rim,
@@ -952,7 +952,7 @@ by a texel. On the ball it is the body's angle over local level plus the dip,
 summed as angles and not as sines, because twenty-seven degrees is not a
 small angle.
 
-`moon::showing`, `moon::lit`, `garden::sun_showing` and `garden::sunlit_disc`
+`moon::showing`, `moon::lit`, `sky::sun_showing` and `sky::sunlit_disc`
 all take the eye now, the way `moon::off` already did. Where a body hangs was
 always a question about where you stand, per spec 0099; how much of it there
 is to see turns out to be the same question.
@@ -965,7 +965,7 @@ metres that left it fourteen degrees over the land with a whole descent still
 to make.
 
 Those were never two numbers. `moon::at` hangs the moon opposite the sun, so
-`garden::sun_up` is the moon's own height times the lean's length and
+`sky::sun_up` is the moon's own height times the lean's length and
 negated, exactly, every hour of every day. The dawn fade was a fade on the
 moon's height all along, wearing the sun's clothes, and the clothes are what
 tied it to a horizon at `y` nought. Put back in the moon's own terms it is
@@ -983,14 +983,14 @@ Jake, with the disc up over a black field: towards the end when the sun moves
 past the planet, the globe doesn't light up in sync.
 
 Moving the bodies onto the eye's horizon left everything else on the middle
-of the world's. `garden::sun_up` is the plain sine of the clock, which on a
+of the world's. `sky::sun_up` is the plain sine of the clock, which on a
 flat earth is the sun over everywhere, and on a ball it is the sun over one
 spot. From a stand out on the lean, or from the air, that is a sun you can
 see over a world that is still in the dark.
 
 **Two readings, because there are two questions.**
 
-`garden::sun_up_at` is the sun over the ground where you stand. It reads
+`sky::sun_up_at` is the sun over the ground where you stand. It reads
 `world::up_at`, so it turns with your longitude and not with your height.
 This is what lights the world: `sunlit`, `filled`, `firelight`,
 `lanterns_lit`, `gives_off` and the runestone's `nightly` all take it, and
@@ -1215,7 +1215,7 @@ The map exists and these hold now:
 - A round cloud in the picture is a round cloud in the sky as far down as
   it is told, what it is told reaches past the world's own edge from four
   hundred metres up, and there is no room in the picture to tell it
-  further. — `garden::tests::the_picture_has_no_stretch_in_it_where_it_is_told`
+  further. — `sky::tests::the_picture_has_no_stretch_in_it_where_it_is_told`
 - Nothing in the module is a second radius, so the one number is cheap to
   change. — `world::tests::the_only_measurement_in_here_is_how_far_it_is_round`
 - Walking does not depend on where the scene stands, which is what lets it

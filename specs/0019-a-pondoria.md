@@ -65,7 +65,7 @@ they were real and may be again.
 
 **A day in the garden lasts twenty seconds**, cut from twenty minutes on
 2026-11-12 so that the sky, the weather and the moon can be looked at
-without waiting for them. It is a working setting: see `garden::DAY` for
+without waiting for them. It is a working setting: see `sky::DAY` for
 the trade, for what the twenty minutes bought, and for what it costs to
 test at this length.
 The rest of this section is the reasoning that chose the hour it opens at,
@@ -105,7 +105,7 @@ out to reach: the baths were lit through their walls by a shadow map stretched
 over the solar system, which is spec 0016's note and took an afternoon to
 find.
 
-And the day moves far more than the sun. `garden::filled` drives the scene's
+And the day moves far more than the sun. `sky::filled` drives the scene's
 ambient, which is added everywhere by definition, and it runs from (0.03,
 0.04, 0.09) at night to (0.15, 0.18, 0.29) at noon, three to five times. The
 cellar is three storeys from any sky and its median brightness moves 23 per
@@ -179,7 +179,7 @@ hunted through the storm's own picture four times before anybody turned the
 sun off.
 
 The engine draws a backdrop unlit now, per its spec 0086. So the colour this
-file hands over is what lands, and `garden::gives_off` divides the fill out
+file hands over is what lands, and `sky::gives_off` divides the fill out
 of it, which is the same move `aim::MOON`, the runestone and Valhalla's
 painted night already make. `skylit` is unchanged and still says what the sky
 comes to at a given hour, which is what `noon_is_the_garden_as_it_was` has

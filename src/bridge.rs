@@ -322,7 +322,7 @@ pub fn glows(since: f32, eye: Vec3) -> f32 {
 /// bottom of it, and squared so the two twilights are the day's side of
 /// halfway rather than the night's.
 pub fn nightly(since: f32, eye: Vec3) -> f32 {
-    let dark = 1.0 - (crate::garden::sun_up_at(since, eye) * 0.5 + 0.5).clamp(0.0, 1.0);
+    let dark = 1.0 - (crate::sky::sun_up_at(since, eye) * 0.5 + 0.5).clamp(0.0, 1.0);
 
     dark * dark
 }
@@ -344,7 +344,7 @@ pub fn nightly(since: f32, eye: Vec3) -> f32 {
 /// one hour it was dimmest.
 ///
 /// So `aim::RUNE_CUT` is now what the carving comes to on screen rather
-/// than what it is multiplied by, and `garden::gives_off` divides it by
+/// than what it is multiplied by, and `sky::gives_off` divides it by
 /// the fill the engine is about to multiply it back by. That is the same
 /// function `main` hands the scene, so the two cannot drift, and it is
 /// shared with the painted night under Valhalla's ridge.
@@ -355,7 +355,7 @@ pub fn nightly(since: f32, eye: Vec3) -> f32 {
 /// **Alpha held under one on purpose**, per `aim::RUNE_GLAZE`: at one
 /// the face goes through the engine opaque and is not drawn at all.
 pub fn alight(since: f32, eye: Vec3) -> glam::Vec4 {
-    let lit = crate::garden::gives_off(
+    let lit = crate::sky::gives_off(
         crate::aim::RUNE_CUT.truncate() * glows(since, eye),
         since,
         eye,
@@ -6452,10 +6452,10 @@ mod chisel_tests {
     /// What the carving comes to on screen at an hour, which is the
     /// colour times the fill the engine multiplies it by.
     fn on_screen(share: f32) -> glam::Vec3 {
-        let since = crate::garden::when(share);
+        let since = crate::sky::when(share);
 
         alight(since, crate::world::standing()).truncate()
-            * crate::garden::filled(since, crate::world::standing())
+            * crate::sky::filled(since, crate::world::standing())
     }
 
     /// Spec 0054: and it burns hardest in the dark.

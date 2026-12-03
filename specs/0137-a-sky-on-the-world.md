@@ -21,7 +21,7 @@ Jake, from 1283 metres up with the whole globe in frame, which is
 
 Two faults and they are one fault.
 
-**The deck is hung on your eye.** `garden::deck_scale` scales it by
+**The deck is hung on your eye.** `sky::deck_scale` scales it by
 `field::sees`, so the further you can see the bigger it is, and at this
 height it is a sphere with the whole planet inside it. Everything you can
 see is inside the weather. There is no outside.

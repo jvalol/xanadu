@@ -19,7 +19,7 @@ a mean difference of 0.035 against the 0.05 it wants.
 ## Behavior
 
 **The ground is read at a scale.** `land::brews` takes how finely to read it.
-`garden::rolling_between` already takes how many cells each octave has, so
+`sky::rolling_between` already takes how many cells each octave has, so
 asking for a fraction of them is the same field with its features made larger.
 There is nothing to blur and nothing to store: a broad reading costs what a
 sharp one does.
@@ -57,9 +57,9 @@ Jake set by eye against a complaint of his own.
 
 - The sheet carries several times the cloud over water that it carries over
   desert, and the whole sky still carries
-  more. — `garden::tests::the_sea_carries_the_cloud_and_the_desert_does_not`
+  more. — `sky::tests::the_sea_carries_the_cloud_and_the_desert_does_not`
 - No two shells in the sky are one
-  field. — `garden::tests::no_two_kinds_of_cloud_are_one_sky`
+  field. — `sky::tests::no_two_kinds_of_cloud_are_one_sky`
 - The building's cap is land at every scale anybody reads it
   at. — `land::tests::the_building_stands_on_land`
 

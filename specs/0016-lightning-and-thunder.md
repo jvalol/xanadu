@@ -29,7 +29,7 @@ See the thunder below.
 
 ## Behavior
 
-**A strike is its own number and nothing is remembered.** `garden::strike(n)`
+**A strike is its own number and nothing is remembered.** `sky::strike(n)`
 works the nth one out from its index, so there is no state to keep and a check
 can ask about the four hundredth strike without waiting an hour for it. The
 storm is the same storm every time the building opens, which nobody can tell

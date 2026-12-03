@@ -44,7 +44,7 @@ pub const COVER_REACH: f32 = 22.0;
 /// And it follows you, so the nine pixels never become ten.
 ///
 /// What stops it being larger is the sky, which has to clear it: see
-/// `garden::sky_scale`, which asks the engine how big a backdrop it will
+/// `sky::sky_scale`, which asks the engine how big a backdrop it will
 /// draw. This file chose that number itself until the engine's spec
 /// 0086.
 pub const GROUND_REACH: f32 = 160.0;
@@ -1747,8 +1747,8 @@ mod tests {
 
         for up in [0.0f32, 12.0, 60.0] {
             let at = vec3(0.0, up, 0.0);
-            let scale = crate::garden::sky_scale(at);
-            let dome = crate::garden::dome_mesh(0.0);
+            let scale = crate::sky::sky_scale(at);
+            let dome = crate::sky::dome_mesh(0.0);
             // the rim, which is the band that stands between the eye and
             // anything on the ground. Higher up the dome closes in over
             // your head and its radius means nothing to a hill.
@@ -2167,7 +2167,7 @@ mod tests {
 
             for round in 0..64 {
                 let round = round as f32 / 64.0 * std::f32::consts::TAU;
-                let sky = crate::garden::vault_rim(round) * crate::garden::sky_scale(at);
+                let sky = crate::sky::vault_rim(round) * crate::sky::sky_scale(at);
                 // how far the square slab reaches on that bearing
                 let (c, s) = (round.cos().abs(), round.sin().abs());
                 let ground = super::reaches(at) / c.max(s);
@@ -2282,11 +2282,11 @@ mod tests {
     }
 
     fn you_can_see_as_far_as_the_sky_from(at: Vec3) {
-        let by = crate::garden::sky_scale(at);
+        let by = crate::sky::sky_scale(at);
         let corner = (0..64)
-            .map(|n| crate::garden::vault_rim(n as f32 / 64.0 * std::f32::consts::TAU) * by)
+            .map(|n| crate::sky::vault_rim(n as f32 / 64.0 * std::f32::consts::TAU) * by)
             .fold(0.0f32, f32::max);
-        let top = crate::garden::DOME_UP * by;
+        let top = crate::sky::DOME_UP * by;
         let far = sees(at);
 
         assert!(

@@ -101,9 +101,9 @@ picture whether a thing it names is in it. The panes are on the wall's face
 now with a painted surround round them.
 
 **And then they blazed at noon.** A pane is drawn through
-`garden::gives_off`, which is never under one, so once they could be seen
+`sky::gives_off`, which is never under one, so once they could be seen
 every house on the street had its lamps lit under a blue sky. Dark glass by
-day and lit by night, on `garden::sun_up`.
+day and lit by night, on `sky::sun_up`.
 
 **One cabin was two storeys and nobody had counted.** Written later, by
 the test above on the day it was written: the smallest of the six stood 8.4

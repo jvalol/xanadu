@@ -82,7 +82,7 @@ full moon a disc rather than a ball and keeps Lambert's dark ring off the
 limb.
 
 **What lands on screen.** `aim::MOON` is now what the lit face comes to rather
-than what it is multiplied by, through `garden::gives_off`, so all three
+than what it is multiplied by, through `sky::gives_off`, so all three
 channels have their range.
 
 ## The three lies
@@ -155,13 +155,13 @@ does. i think it'd be interesting to put a real sun in the sky. And, when
 asked how big: start smaller on the sun, i'll tell you if it's too small.
 
 It is the moon's own shape with three of its four lies taken out, and it
-cost about forty lines because of that. `garden::sun_mesh` is a ball,
-`garden::sunlit_disc` is a colour past one through `gives_off`, and
-`garden::sun_showing` fades it as it goes under. No picture, no phase and
+cost about forty lines because of that. `sky::sun_mesh` is a ball,
+`sky::sunlit_disc` is a colour past one through `gives_off`, and
+`sky::sun_showing` fades it as it goes under. No picture, no phase and
 no turn: a sun has no features, so there is nothing to bake and nothing to
 keep facing the eye.
 
-**Where it is, is not a new number.** `garden::sun_at` is `garden::sunlight`
+**Where it is, is not a new number.** `sky::sun_at` is `sky::sunlight`
 negated, which is the direction the light already travels. The thing you can
 see and the thing that casts the shadows are one thing, so there is no second
 angle here to come apart from the first. This is the half of the moon's

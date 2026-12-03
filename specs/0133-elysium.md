@@ -74,7 +74,7 @@ room whose whole point is other people using it. Valhalla has figures in it,
 none of them fighting. This has none at all, and the emptiness is the thing
 it is saying.
 
-**In daylight.** The building runs a day in `garden::DAY`, twenty seconds,
+**In daylight.** The building runs a day in `sky::DAY`, twenty seconds,
 and whatever hour you arrive at is whatever hour it is. Here it is morning
 and stays morning.
 
@@ -266,7 +266,7 @@ the building stops.
 
 **The weather was the building's.** The hour was already the layer's, which
 is what `the_hour_is_the_layers_and_not_the_buildings` holds, but
-`garden::which_sky` reads whichever day the building is on. So morning here
+`sky::which_sky` reads whichever day the building is on. So morning here
 was clear, or overcast, or a storm, depending on nothing anybody standing in
 it can see. He got the storm, and the control for the fix names it: with the
 pin taken out the weather at that hour comes back `"storm"`.
@@ -280,7 +280,7 @@ this building already finds a sky it can hold against a file.
 **And the sun did not reach him.** `noise::room_at` is the same building map
 and has no fourth coordinate either, so asked where this stair comes down it
 answered with that roofed storey: the sun's strength was nought and the
-ambient was wound to `garden::indoors`. A shore in morning daylight lit as
+ambient was wound to `sky::indoors`. A shore in morning daylight lit as
 though it were under a lid.
 
 That one is fixed with a method here rather than by teaching `room_at` a

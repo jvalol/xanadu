@@ -50,7 +50,7 @@ wide, and at the weather's own fair cover of 0.60 what that draws is not
 clouds but one soft grey lid.
 
 **A kind is a weather of its own, read a particular way.**
-`garden::rolling_between` gives a cloud field over the whole ball,
+`sky::rolling_between` gives a cloud field over the whole ball,
 continuous and with no pole to drain at. Each deck mixes its own number
 into the sky's seed, so the three are three weathers and not one drawn
 three times: the coarse octaves carry seven eighths of the field between
@@ -134,7 +134,7 @@ being the sky's main cloud.
 - The decks are named, lowest first, and each hangs inside the air it is
   drawn in. — `garden::tests::the_decks_are_layers_of_the_air`
 - No two of them are the same sky, and each is stretched onto the same
-  range. — `garden::tests::no_two_kinds_of_cloud_are_one_sky`
+  range. — `sky::tests::no_two_kinds_of_cloud_are_one_sky`
 - Each turns at its own rate, faster the higher it stands, and the one
   that was the sky turns at the rate it
   did. — `garden::tests::the_decks_cross_rather_than_keeping_station`
