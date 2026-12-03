@@ -32,15 +32,15 @@ through `shell_deep`, which is the same reading `shell_cover` cuts the cloud
 from. One place, because a relief off a second copy of the field lights a
 cloud that is not where the cloud is.
 
-**And the same span, read off the seed the field is sampled at.** The system
-field spec 0140 puts the weather in is read off a shell's half seed, so the
-range it is stretched against has to be taken there too. `shell_bumps` took
-it at the sky's own seed, which is the range of a field nothing in the
-picture samples: five of the six shells were lit by a relief stretched by
-somebody else's weather, and at the cumulus deck's standing half the worst
+**And the same span, read where the field is.** The system field spec 0140
+puts the weather in is the sky's own, so the range it is stretched against is
+taken there as well, in both bakes. `shell_bumps` took it at the sky while
+`shell_deep` sampled a shell's half seed, which is the range of a field
+nothing in the picture sampled: at the cumulus deck's standing half the worst
 normal was out by 42 of 255. Both are spans of the same kind of value noise
-so they sit within a fiftieth of each other, which is why nothing showed
-it.
+so they sit within a fiftieth of each other, which is why nothing showed it.
+Spec 0140 then put the sample at the sky to match, so there is one field and
+one span of it.
 
 **Half the cover's own size**, because what it carries is the field's slope
 and the slope of a thing is smoother than the thing.
@@ -64,7 +64,7 @@ two places and an index is exactly the thing that comes apart between them.
 - An overcast world is not a closed
   one. — `garden::tests::an_overcast_world_is_not_a_closed_one`
 - The relief reads the weather the cover is cut
-  from. — `sky::tests::the_relief_reads_the_weather_the_cover_does`
+  from. — `sky::tests::the_relief_and_the_cover_read_one_weather`
 
 ### Verified by hand
 

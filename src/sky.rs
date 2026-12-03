@@ -1866,8 +1866,17 @@ pub fn banded(way: Vec3) -> f32 {
 /// deck's, because a front is a thing the whole column does: the layers
 /// have to agree about where the weather is and differ about what kind of
 /// cloud they put there.
-pub fn where_the_weather_is(seed: u32, way: Vec3, asked: Vec3, span: (f32, f32)) -> f32 {
-    let here = rolling_between(seed ^ 0x5157_0066, asked, SYSTEM_ROLLS, 1.0);
+///
+/// **Which is why the seed it takes is named for the sky**, here and in
+/// [`weather_spans`]. Both bakes handed it a shell's own half seed for
+/// three weeks, so every shell had its own weather and the column agreed
+/// about nothing: a gap in one deck sat under another deck's cloud and the
+/// world never opened. At the weather's fair cover that was 71 per cent of
+/// the globe not lidded where the shared field gives 84, and at a storm's
+/// 18 against 47. A parameter called `seed` takes whatever seed is to hand
+/// and reads as though it meant to.
+pub fn where_the_weather_is(sky: u32, way: Vec3, asked: Vec3, span: (f32, f32)) -> f32 {
+    let here = rolling_between(sky ^ 0x5157_0066, asked, SYSTEM_ROLLS, 1.0);
     let through = ((here - span.0) / (span.1 - span.0).max(f32::MIN_POSITIVE)).clamp(0.0, 1.0);
 
     // **And the standing half of the same question**, per spec 0157. The
@@ -1892,7 +1901,7 @@ pub fn where_the_weather_is(seed: u32, way: Vec3, asked: Vec3, span: (f32, f32))
 /// value noise cluster hard about a half: unstretched, this field ran
 /// 0.4 to 0.6 and multiplied the weather by nine tenths to eleven tenths,
 /// which is not a weather system, it is a rounding error.
-pub fn weather_spans(seed: u32) -> (f32, f32) {
+pub fn weather_spans(sky: u32) -> (f32, f32) {
     const ASKED: usize = 4096;
     const TURN: f32 = 2.399_963_2;
 
@@ -1903,7 +1912,7 @@ pub fn weather_spans(seed: u32) -> (f32, f32) {
             let round = n as f32 * TURN;
 
             rolling_between(
-                seed ^ 0x5157_0066,
+                sky ^ 0x5157_0066,
                 vec3(round.cos() * out, up, round.sin() * out),
                 SYSTEM_ROLLS,
                 1.0,
@@ -2931,15 +2940,11 @@ pub fn shell_bumps(sky: u32, deck: &Deck, half: Half) -> blitzkit::texture::Text
         plain(),
         half_brewed(plain(), Half::Turns),
     );
-    // **The seed the field is sampled at and not the sky's own.** Spec
-    // 0153: `shell_deep` asks `where_the_weather_is` for this shell, which
-    // reads the system field off the half seed, so a span taken at the sky
-    // stretches the relief by the range of a field nothing here samples.
-    // Found by reading for spec 0158 and listed in its out of scope. Both
-    // are spans of the same kind of value noise so they sit close, which is
-    // why nothing showed it, and at the cumulus deck's standing half it
-    // still moved a normal by 42 of 255.
-    let weather = weather_spans(seed);
+    // **The sky's own, which is the field every shell reads.** Spec 0140,
+    // and the same span `shell_clouds` cuts the cover against: a relief
+    // stretched by a range the picture does not sample lights a cloud that
+    // is not where the cloud is.
+    let weather = weather_spans(sky);
     let size = (SHELL_WIDE / 2, SHELL_TALL / 2);
     let (wide, tall) = size;
     let mut pixels = Vec::with_capacity((wide * tall * 4) as usize);
@@ -2993,7 +2998,9 @@ pub fn shell_clouds(sky: u32, deck: &Deck, half: Half) -> blitzkit::texture::Tex
         plain(),
         half_brewed(plain(), Half::Turns),
     );
-    let weather = weather_spans(seed);
+    // **The sky's own and not this shell's**, per spec 0140: one field for
+    // every deck, so the column agrees about where the weather is.
+    let weather = weather_spans(sky);
     // **And the ground's own half is drawn smaller.** Spec 0143: most of
     // that field is `land::brews`, whose finest octave is twelve cells over
     // the whole ball, so a picture four times the area of what it carries
@@ -3077,7 +3084,7 @@ fn shell_deep(
 ) -> f32 {
     let asked = asked_about(sky, half, way);
     let cloud = stretched(deck_field(seed, asked, deck, brewed), mine, onto)
-        + where_the_weather_is(seed, way, asked, weather);
+        + where_the_weather_is(sky, way, asked, weather);
     // how far up the sky this is, which here is the latitude itself rather
     // than something read back out of a radius
     let down = way.y.clamp(-1.0, 1.0).acos();
@@ -3115,7 +3122,7 @@ fn shell_cover(
             // the sky's cover is what it is here and not everywhere.
             let asked = asked_about(sky, half, way);
             let cloud = stretched(deck_field(seed, asked, deck, brewed), mine, onto)
-                + where_the_weather_is(seed, way, asked, weather);
+                + where_the_weather_is(sky, way, asked, weather);
             // how far up the sky this is, which here is the latitude itself
             // rather than something read back out of a radius
             let overhead = (1.0 - down / std::f32::consts::FRAC_PI_2).max(0.0);
@@ -3669,41 +3676,48 @@ mod tests {
         }
     }
 
-    /// Spec 0153: the relief reads the weather the cover is cut from.
+    /// Spec 0140 and spec 0153: every picture in the sky reads one
+    /// weather, and it is the sky's own.
     ///
-    /// **One field and not two spans of it.** `shell_deep` asks
-    /// `where_the_weather_is` about this shell, which reads the system
-    /// field off the half seed, so the span that field is stretched
-    /// against has to be taken at the same seed. `shell_bumps` took it at
-    /// the sky's own until this test, which is spec 0158's out of scope
-    /// come due: the relief was stretched by the range of a field nothing
-    /// in the picture sampled.
+    /// **One field for every deck, which is what a front is.** The layers
+    /// have to agree about where the weather is and differ about what kind
+    /// of cloud they put there. Both bakes handed `where_the_weather_is` a
+    /// shell's own half seed instead, so each of the six had its own blobs:
+    /// a gap in one deck sat under another deck's cloud and the world never
+    /// opened. 71 per cent of the globe not lidded at the weather's fair
+    /// cover where one field gives 84, and 18 against 47 at a storm's.
     ///
-    /// Read through the bake itself rather than through a second copy of
-    /// its arithmetic, so what is held is the picture the game hands the
-    /// renderer. The longhand beside it takes its span off the seed it
-    /// samples, which is the whole claim.
+    /// **And `shell_bumps` took its span at a third place again**, the sky
+    /// while `shell_deep` sampled the half seed, which is spec 0158's out
+    /// of scope come due. That one was a relief stretched by the range of a
+    /// field nothing in the picture sampled.
     ///
-    /// **With the mismatch put back as the control.** Both are spans of
-    /// the same kind of value noise so they sit within a fiftieth of each
-    /// other, and the question this answers is whether that is close
-    /// enough to not matter. It is not: `through` clamps at both ends, so
-    /// a texel between the two spans' ends has a slope under one and none
-    /// under the other, and the worst normal in the sky moves by a sixth
-    /// of its range.
+    /// Read through the two bakes themselves rather than through a second
+    /// copy of their arithmetic, so what is held is the pictures the game
+    /// hands the renderer: the cover's own field is the alpha it writes,
+    /// and the relief is the gradient of the same field. The longhand
+    /// beside them takes its weather at the sky.
+    ///
+    /// **With a shell's own seed put back as the control.** Both are spans
+    /// of the same kind of value noise and they sit within a fiftieth of
+    /// each other, so the question this answers is whether that is close
+    /// enough to not matter. It is not: `through` clamps at both ends, so a
+    /// texel between the two spans' ends has a slope under one reading and
+    /// none under the other.
     ///
     /// The cumulus deck's turning half is the one shell where the two
     /// agree, since its `own` is nought and its half seed is the sky, so
     /// the control is a claim about the sky and not about every shell.
     #[test]
-    fn the_relief_reads_the_weather_the_cover_does() {
+    fn the_relief_and_the_cover_read_one_weather() {
         let sky = 0x5704;
-        let size = (SHELL_WIDE / 2, SHELL_TALL / 2);
+        let relief = (SHELL_WIDE / 2, SHELL_TALL / 2);
         // every eighth texel each way, which is 8192 of them a shell: the
         // claim is about the whole picture and the fault is not a texel's
         // own, so a walk of the lot buys nothing but startup
         const EVERY: usize = 8;
-        let mut worst_control = 0i32;
+        let weather = weather_spans(sky);
+        let (mut worst_relief, mut worst_cover) = (0i32, 0i32);
 
         for (deck, half) in shells() {
             let seed = half_seed(sky, deck, half);
@@ -3714,28 +3728,29 @@ mod tests {
                 super::plain(),
                 half_brewed(super::plain(), Half::Turns),
             );
-            let baked = shell_bumps(sky, deck, half);
-            let pixels = &baked.levels[0].pixels;
-
-            // the relief the bake draws, longhand, at whichever span it is
-            // handed: spec 0153's own arithmetic, so the only thing that
-            // differs between the two readings below is the span
+            // the field both pictures are drawn from, longhand, at
+            // whichever weather it is handed: the only thing that differs
+            // between the two readings below is the span
+            let deep = |weather: (f32, f32), size: (u32, u32), column: i64, row: i64| {
+                super::shell_deep(
+                    sky,
+                    seed,
+                    deck,
+                    half,
+                    super::shell_at(size, column, row),
+                    mine,
+                    onto,
+                    weather,
+                    brewed,
+                )
+            };
             let lean = |weather: (f32, f32), column: i64, row: i64| {
-                let deep = |along: i64, down: i64| {
-                    super::shell_deep(
-                        sky,
-                        seed,
-                        deck,
-                        half,
-                        super::shell_at(size, column + along, row + down),
-                        mine,
-                        onto,
-                        weather,
-                        brewed,
-                    )
-                };
-                let along_u = (deep(1, 0) - deep(-1, 0)) * 0.5;
-                let along_v = (deep(0, 1) - deep(0, -1)) * 0.5;
+                let along_u = (deep(weather, relief, column + 1, row)
+                    - deep(weather, relief, column - 1, row))
+                    * 0.5;
+                let along_v = (deep(weather, relief, column, row + 1)
+                    - deep(weather, relief, column, row - 1))
+                    * 0.5;
                 let lean = vec3(-along_u * super::BUMPS, -along_v * super::BUMPS, 1.0)
                     .normalize_or(Vec3::Z);
 
@@ -3745,44 +3760,78 @@ mod tests {
                     ((lean.z * 0.5 + 0.5) * 255.0) as u8,
                 ]
             };
-            let sampled = weather_spans(seed);
-            let whole_sky = weather_spans(sky);
+            // a shell's own weather, which is what both bakes used to read
+            let mine_alone = weather_spans(seed);
+            let bumps = shell_bumps(sky, deck, half);
+            let clouds = shell_clouds(sky, deck, half);
+            let cover = (clouds.levels[0].width, clouds.levels[0].height);
 
-            for row in (0..size.1 as i64).step_by(EVERY) {
-                for column in (0..size.0 as i64).step_by(EVERY) {
-                    let at = ((row as u32 * size.0 + column as u32) * 4) as usize;
-                    let got = [pixels[at], pixels[at + 1], pixels[at + 2]];
-                    let reads = lean(sampled, column, row);
+            for row in (0..relief.1 as i64).step_by(EVERY) {
+                for column in (0..relief.0 as i64).step_by(EVERY) {
+                    let at = ((row as u32 * relief.0 + column as u32) * 4) as usize;
+                    let got = [
+                        bumps.levels[0].pixels[at],
+                        bumps.levels[0].pixels[at + 1],
+                        bumps.levels[0].pixels[at + 2],
+                    ];
 
                     // exactly, because the longhand is the bake's own
                     // arithmetic over the bake's own numbers: anything but
                     // nought here is the two reading different fields
                     assert_eq!(
-                        got, reads,
-                        "{} {:?} at {}, {}: the picture says {:?} where the field it samples says \
-                         {:?}",
-                        deck.name, half, column, row, got, reads
+                        got,
+                        lean(weather, column, row),
+                        "{} {:?} relief at {}, {}: the picture does not read the sky's weather",
+                        deck.name,
+                        half,
+                        column,
+                        row
                     );
 
-                    let control = lean(whole_sky, column, row);
+                    let control = lean(mine_alone, column, row);
 
                     for channel in 0..3 {
-                        worst_control = worst_control
+                        worst_relief = worst_relief
                             .max((i32::from(got[channel]) - i32::from(control[channel])).abs());
                     }
                 }
             }
+
+            // and the cover's own field, which is the alpha it writes: the
+            // picture is the full size for a turning half and half of it
+            // for a standing one, so it is walked at its own
+            for row in (0..cover.1 as i64).step_by(EVERY) {
+                for column in (0..cover.0 as i64).step_by(EVERY) {
+                    let at = ((row as u32 * cover.0 + column as u32) * 4 + 3) as usize;
+                    let got = clouds.levels[0].pixels[at];
+                    let alpha =
+                        |weather| (deep(weather, cover, column, row).clamp(0.0, 1.0) * 255.0) as u8;
+
+                    assert_eq!(
+                        got,
+                        alpha(weather),
+                        "{} {:?} cover at {}, {}: the picture does not read the sky's weather",
+                        deck.name,
+                        half,
+                        column,
+                        row
+                    );
+
+                    worst_cover =
+                        worst_cover.max((i32::from(got) - i32::from(alpha(mine_alone))).abs());
+                }
+            }
         }
 
-        // the control, which is the whole of why this is worth a test: the
-        // sky's own span drew a measurably different relief, so the two
-        // sitting close is not the same as the two agreeing. 42 of 255
-        // when this was written, at the cumulus deck's standing half
+        // the control, which is the whole of why this is worth a test: a
+        // shell's own span draws a measurably different sky, so the spans
+        // sitting close is not the same as the sky agreeing with itself
         assert!(
-            worst_control >= 8,
-            "the sky's own span drew the same relief to within {} of 255, so this test would \
-             pass with the fault back in",
-            worst_control
+            worst_relief >= 8 && worst_cover >= 8,
+            "a shell's own weather drew the same relief to within {} of 255 and the same cover to \
+             within {}, so this test would pass with the fault back in",
+            worst_relief,
+            worst_cover
         );
     }
 
@@ -3812,7 +3861,12 @@ mod tests {
             super::plain(),
             half_brewed(super::plain(), Half::Turns),
         );
-        let weather = weather_spans(plain);
+        // **The sky's own and not `plain`**, though the two are the same
+        // number. The stretch target is the plain deck's turning half and
+        // the weather is the sky's: they agree only because that deck's
+        // `own` is nought, and written once the next change to either
+        // moves both.
+        let weather = weather_spans(sky);
 
         let shells: Vec<_> = shells()
             .map(|(deck, half)| {
@@ -3853,7 +3907,7 @@ mod tests {
                 // test's own claim true through a storm
                 let asked = super::asked_about(sky, *half, way);
                 let cloud = super::stretched(deck_field(*seed, asked, deck, *brewed), *mine, onto)
-                    + where_the_weather_is(plain, way, asked, weather);
+                    + where_the_weather_is(sky, way, asked, weather);
                 let field =
                     (cloud + over * super::OVERHEAD_LIFT / super::RAMP_OVER) / super::FIELD_TOPS;
 
@@ -3944,7 +3998,12 @@ mod tests {
             super::plain(),
             half_brewed(super::plain(), Half::Turns),
         );
-        let weather = weather_spans(plain);
+        // **The sky's own and not `plain`**, though the two are the same
+        // number. The stretch target is the plain deck's turning half and
+        // the weather is the sky's: they agree only because that deck's
+        // `own` is nought, and written once the next change to either
+        // moves both.
+        let weather = weather_spans(sky);
 
         let shells: Vec<_> = shells()
             .map(|(deck, half)| {
@@ -3981,7 +4040,7 @@ mod tests {
                     };
                     let cloud =
                         super::stretched(deck_field(*seed, turned, deck, *brewed), *mine, onto)
-                            + where_the_weather_is(plain, way, turned, weather);
+                            + where_the_weather_is(sky, way, turned, weather);
                     let field = (cloud + over * super::OVERHEAD_LIFT / super::RAMP_OVER)
                         / super::FIELD_TOPS;
 

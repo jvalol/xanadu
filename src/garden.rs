@@ -7407,12 +7407,23 @@ mod tests {
     /// **And since spec 0143 it matters where the open sky is.** Six
     /// shells and three of them standing in what the ground brews is a
     /// world whose clear sky is over its dry ground rather than scattered
-    /// through its weather. At the sky's own worst that is a sixteenth of
+    /// through its weather. At the sky's own worst that was a sixteenth of
     /// the globe open and nearly all of it over land, where a world with
     /// no tie at all had a sixth of it open anywhere. The share came down
     /// and the claim got stronger: a lid over an ocean with its continents
     /// showing is not a gas giant, and a number alone could not tell the
     /// two apart.
+    ///
+    /// **A sixteenth is a third since the weather was shared.** Spec 0140
+    /// gives the whole column one field, so the gaps in six shells fall in
+    /// the same places rather than under each other's cloud: measured
+    /// 2026-12-03, 34 per cent of the globe open at the worst weather
+    /// against the sixteenth above, 44 per cent shut, and 60 per cent of
+    /// what is open standing over land against the 57 in the table below.
+    /// The tie held and the lid loosened, which is the half of this a
+    /// share cannot say either way. The 41 per cent the table calls the
+    /// negative control was measured before that change and has not been
+    /// taken again.
     #[test]
     fn an_overcast_world_is_not_a_closed_one() {
         // every shell in the sky, per spec 0143, and not one a deck

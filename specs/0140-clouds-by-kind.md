@@ -82,6 +82,16 @@ sky's own seed rather than a deck's, because a front is a thing the whole
 column does: the layers agree about where the weather is and differ about
 what kind of cloud they put there.
 
+**Which the code did not do until 2026-12-03.** Both bakes handed
+`where_the_weather_is` a shell's own half seed, so each of the six had its
+own blobs and the column agreed about nothing: a gap in one deck sat under
+another deck's cloud and the world never opened. At the weather's fair cover
+71 per cent of the globe was not lidded where one field gives 84, and at a
+storm's 18 against 47. Jake, on the two pictures: *the right image is the
+shared one?* It is, and what shows it is a continent that clears.
+
+Nothing held the claim up, which is how it drifted. It has a test now.
+
 **It shifts and does not scale.** Scaled, a deck's whole field came down
 with it and a fair day lost its clouds everywhere rather than keeping
 them in one place. Shifted, the clear side falls away and the busy side
@@ -146,6 +156,8 @@ being the sky's main cloud.
   once. — `garden::tests::the_decks_do_not_all_turn_at_once`
 - And even at the worst weather the world keeps a hole in
   it. — `garden::tests::an_overcast_world_is_not_a_closed_one`
+- One field for every deck, which both pictures of every shell read.
+  — `sky::tests::the_relief_and_the_cover_read_one_weather`
 
 **What each deck takes off the weather's cover**, which is the one number
 the sky has, and what the three come to together:
@@ -190,6 +202,12 @@ cut, which turns the veil into solid rather than into clear sky and from
 the ground draws flat grey cut-outs with hard edges; lower ceilings, which
 moved the measurement and not the picture; and drawing the mips honestly,
 which is right and is in, and changed nothing anybody can see.
+
+Half answered since, by the field being shared across the column as this spec
+says it is: at a storm's cover 47 per cent of the globe is not lidded where
+18 was, because the gaps in six shells now fall in the same places. The
+measurement below was taken before that and the ratio it reports is the part
+that still stands.
 
 **What it is, measured.** Sampled off a frame from a thousand metres, the
 cloud reads about white and the ground about 0.03 in linear light, where

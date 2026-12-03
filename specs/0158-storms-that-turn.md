@@ -160,5 +160,6 @@ with `weather_spans(sky)` while `shell_deep` samples it at the half seed,
 where `shell_clouds` uses the half seed for both. The relief was therefore
 stretched against a field it does not sample. Both are spans of the same
 kind of noise so they sit close, which is why nothing had shown it. Fixed
-since, under spec 0153, which is where the claim that the relief and the
-cover read one field lives.
+since, under spec 0153, and reading for it turned up the larger fault
+underneath: the sample itself was at the half seed where spec 0140 says the
+field is the sky's, so every shell had its own weather.
