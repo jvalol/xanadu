@@ -2030,7 +2030,12 @@ mod tests {
         for bigger in [1.0f32, 2.0, 670.0] {
             let tiles = super::wall_tiles_for(bigger);
 
-            assert_eq!(tiles, tiles.round(), "{} tiles is not a whole number", bigger);
+            assert_eq!(
+                tiles,
+                tiles.round(),
+                "{} tiles is not a whole number",
+                bigger
+            );
             assert!(tiles >= 1.0, "a piece ran {} tiles", tiles);
         }
     }
