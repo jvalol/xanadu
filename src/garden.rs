@@ -2381,14 +2381,48 @@ pub const STARS_OUT: f32 = 2.2;
 /// twentieth under that is in front of the stars whichever way you look.
 pub const SUN_HANGS: f32 = 1.05;
 
+/// How much further the camera sees than the star box reaches. Spec 0156.
+///
+/// **A far plane exactly on the box's corner takes the whole sky away.**
+/// This was `sky_needs` itself until 2026-12-03: the box's corner and the
+/// camera's reach were the same expression, so every vertex of the box sat
+/// on the plane and rounding decided whether it was inside. Riding the
+/// moon's ring at radius 213451, where the eye moves 2,668 m a frame and
+/// lands somewhere new each time, the box was dropped whole in most frames
+/// and drawn whole in the rest. Counted over twelve frames in a patch of
+/// sky away from the planet, the stars came to 78, 132, 146, 0, 0, 0, 0,
+/// 0, 0, 0, 321, 337 bright pixels. Jake: *the stars and sun and moon
+/// flash*.
+///
+/// Measured rather than chosen. At a ten-thousandth of clearance the box is
+/// there or gone frame by frame with nothing in between, at a thousandth it
+/// is nearly always there, and from a twentieth on it never goes. A tenth
+/// is the first round number past that, and it is the one `STARS_OUT`
+/// already uses for the same job one layer down.
+///
+/// The box and the camera are two questions that only happen to have
+/// similar answers, which is why this is a number of its own rather than a
+/// factor folded into either.
+pub const SKY_CLEARS: f32 = 1.1;
+
 /// How far the camera has to see for all of that to be drawn.
 ///
-/// The box's own corner, which is its half extent through three.
+/// The box's own corner, which is its half extent through three, and
+/// [`SKY_CLEARS`] past it so that the corner is inside what the camera
+/// sees rather than on the edge of it.
 pub fn sky_needs(eye: Vec3) -> f32 {
     if !crate::world::round() {
         return 0.0;
     }
 
+    sky_corner(eye) * SKY_CLEARS
+}
+
+/// How far the star box's own corner stands from the eye. Spec 0156.
+///
+/// **Named because two things ask it**: what the camera has to see, above,
+/// and the test that the one clears the other.
+pub fn sky_corner(eye: Vec3) -> f32 {
     sky_reaches(eye) * STARS_OUT * 0.5 * 3.0f32.sqrt()
 }
 

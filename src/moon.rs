@@ -1889,6 +1889,42 @@ mod tests {
             }
         }
     }
+
+    /// Spec 0156: the camera sees past the star box's corner and not to it.
+    ///
+    /// **A plane exactly on a vertex is a plane rounding decides.** The box
+    /// is one shape, so what rounding decides is the whole sky: on the
+    /// moon's ring at radius 213451 it was dropped in most frames and drawn
+    /// in the rest, which is what Jake saw flashing.
+    ///
+    /// The clearance is asked for as a share rather than as metres, since
+    /// the two numbers grow together with the world and a fixed gap would
+    /// be nothing at one size and everything at another.
+    #[test]
+    fn the_camera_sees_past_the_star_box() {
+        if !crate::world::round() {
+            return;
+        }
+
+        // from the ground, from the air, and from the ring itself, which is
+        // where it was found
+        for eye in [
+            crate::world::placed(vec3(0.0, crate::EYE, 0.0)),
+            crate::world::placed(vec3(0.0, 1026.0, 0.0)),
+            crate::world::middle() + vec3(0.0, super::orbit(), 0.0),
+        ] {
+            let corner = crate::garden::sky_corner(eye);
+            let far = crate::field::sees(eye).max(crate::garden::sky_needs(eye));
+
+            assert!(
+                far > corner * 1.05,
+                "the camera sees {} where the star box's corner stands at {}",
+                far,
+                corner
+            );
+        }
+    }
+
     /// Spec 0138: a month takes the moon through its phases, and the
     /// planet's shadow is something it meets now and then rather than
     /// sits in.
