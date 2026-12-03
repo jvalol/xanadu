@@ -1671,6 +1671,178 @@ pub fn cells_mean() -> f32 {
     })
 }
 
+/// How many lows turn over the world at once. Spec 0158.
+///
+/// **Because nothing in this sky turned.** Jake: *do the swirls.* Every
+/// field here is value noise asked of a direction, and value noise is
+/// isotropic: a lump is round, the lump beside it is round, and no feature
+/// has an orientation at all. Spec 0157 put the cloud in the right
+/// latitudes and gave it no shape.
+///
+/// Eight, which is four to a hemisphere. Earth carries a handful of
+/// mid-latitude lows at a time and they are the thing you see from orbit.
+pub const STORMS: usize = 8;
+
+/// How far a low reaches, in degrees of arc from its middle. Spec 0158.
+///
+/// **Measured off a real one.** A mid-latitude cyclone runs one to two
+/// thousand kilometres across, which on a planet of Earth's radius is ten
+/// to twenty degrees of arc from the middle. In degrees and not in metres,
+/// so a world of any size carries storms that look the same size from
+/// above it.
+pub const STORM_REACH: f32 = 22.0;
+
+/// How far round the field turns at a low's middle, in turns. Spec 0158.
+///
+/// **This is the spiral, and it is the only place one comes from.** There
+/// is no second field of arms and nothing anywhere that says comma. The
+/// outside of a low turns less than the middle, so a feature lying across
+/// it is drawn out into an arc.
+///
+/// **Half a turn, because past that it stops being cloud and becomes a
+/// record.** What the warp does to a field is shear it: a point at distance
+/// `d` and azimuth `a` is read at `a + turn(d)`, so the field varies as it
+/// always did around the low and `turn'(d)` times faster across it. Wind
+/// that up far enough and every cloud in the storm is cut into thin rings
+/// about the middle, which is what the first build drew at 1.15 turns and
+/// what nothing about it reads as weather.
+///
+/// So the number to pick is the one that moves a feature about half its own
+/// width. Halfway out, the turn is half of this and the arc a point travels
+/// is `d` times it: at half a turn that is 11 degrees by 1.57, or 17
+/// degrees of arc, against the 60 and 30 degree features the first two of
+/// [`ROLLS`] carry and which hold seven eighths of the field.
+///
+/// The sweep agrees with the arithmetic. At 0.20 nothing is visible, 0.35
+/// draws sweeping arcs, 0.55 draws a hook you would call a storm, 0.70
+/// shows the first repeated rings and 0.85 is ringed throughout. Half is
+/// the round number inside that, with the ringing three tenths away.
+pub const STORM_TWIST: f32 = 0.50;
+
+/// How far a low wanders off the track, in degrees. Spec 0158.
+///
+/// **Or eight storms at one latitude is the fault this is fixing, in a
+/// smaller place.** A ring of lows is as even a distribution as the one
+/// spec 0157 was written against.
+pub const STORM_WANDER: f32 = 14.0;
+
+/// Where the lows sit, which is the polar front. Spec 0158.
+///
+/// **Read off [`CELLS`] rather than written again**, because a cyclone
+/// forming on the polar front is one fact and not two that happen to
+/// agree. Move the front in the table and the storms follow it.
+pub fn storm_track() -> f32 {
+    CELLS[2].0
+}
+
+/// The middles of this world's lows. Spec 0158.
+///
+/// **Off the sky's own seed and not a shell's**, because a cyclone is a
+/// thing the whole sky does at once: the sheet, the lumps and the wisps
+/// all wrap the same low, and three columns of weather turning about three
+/// different middles is three skies.
+///
+/// Held on the thread, for the reason [`holding`] is: a bake asks this
+/// once a texel and twelve million lookups of eight middles is work for
+/// nothing, while a `OnceLock` can only answer the first seed and the
+/// tests want several. The seed is kept beside them so a second sky
+/// recomputes rather than reading the first one's storms.
+pub fn storm_middles(seed: u32) -> [Vec3; STORMS] {
+    thread_local! {
+        static HELD: std::cell::RefCell<Option<(u32, [Vec3; STORMS])>> =
+            const { std::cell::RefCell::new(None) };
+    }
+
+    HELD.with(|held| {
+        let mut held = held.borrow_mut();
+
+        if let Some((was, middles)) = held.as_ref() {
+            if *was == seed {
+                return *middles;
+            }
+        }
+
+        let mut middles = [Vec3::Y; STORMS];
+
+        for (n, middle) in middles.iter_mut().enumerate() {
+            let turn = jumbled(seed ^ 0x5706_0001, n as i32, 0, 0);
+            let wander = jumbled(seed ^ 0x5706_0002, n as i32, 0, 0);
+            // north and south in turn, so neither hemisphere is left bare
+            let side = if n % 2 == 0 { 1.0 } else { -1.0 };
+            let round = (n as f32 + turn) / STORMS as f32 * std::f32::consts::TAU;
+            let up = (side * (storm_track() + (wander - 0.5) * 2.0 * STORM_WANDER)).to_radians();
+            let out = up.cos();
+
+            *middle = vec3(out * round.cos(), up.sin(), out * round.sin());
+        }
+
+        *held = Some((seed, middles));
+
+        middles
+    })
+}
+
+/// Which direction a half's own fields read, against the one its texel
+/// stands in. Spec 0158.
+///
+/// **Only the halves that turn.** Spec 0143 splits each deck into what the
+/// sea brews, which stands over the sea, and what the weather brings, which
+/// crosses the world. A low is weather, so it warps the second and leaves
+/// the first where it is: a storm cannot wrap a coastline round itself, and
+/// spec 0142's whole claim is that the cloud over water is over the water.
+///
+/// Which also means a turned direction never reaches `land::brews`.
+/// `half_brewed` gives a turning half nought, so `deck_field`'s ground term
+/// falls out of it entirely and the only thing the turn can reach there is
+/// the noise.
+pub fn asked_about(sky: u32, half: Half, way: Vec3) -> Vec3 {
+    match half {
+        Half::Turns => turned_by_storms(sky, way),
+        Half::Stands => way,
+    }
+}
+
+/// The direction to ask the sky about, which is not quite the direction
+/// asked. Spec 0158.
+///
+/// **A warp and never an addition.** A low puts no cloud anywhere: it turns
+/// the cloud spec 0157 already put in that latitude. So this takes no share
+/// of the cover and needs no mean taken off it, where the bands needed
+/// both. A rotation moves the question and not the answer.
+///
+/// The falloff is level at both ends, because the edge of a storm is where
+/// its wind runs out rather than a line the weather crosses. A turn that
+/// stopped dead at the reach would print the reach on the sky as a circle.
+///
+/// **How far off the middle is asked of the direction given and not of the
+/// one being turned**, or a storm would decide its own strength from where
+/// it had already moved the sky to, and two storms would answer in whichever
+/// order they were read.
+pub fn turned_by_storms(seed: u32, way: Vec3) -> Vec3 {
+    let way = way.normalize_or(Vec3::Y);
+    let mut turned = way;
+
+    for middle in storm_middles(seed) {
+        let apart = way.dot(middle).clamp(-1.0, 1.0).acos().to_degrees();
+
+        if apart >= STORM_REACH {
+            continue;
+        }
+
+        // **Counter-clockwise in the north seen from outside, and the other
+        // way in the south**, which is Coriolis. The middle points out of
+        // the ball, so a right-handed turn about it is counter-clockwise to
+        // anybody looking down at it.
+        let hard = 1.0 - smoothstep(0.0, STORM_REACH, apart);
+        let turn =
+            STORM_TWIST * std::f32::consts::TAU * hard * if middle.y >= 0.0 { 1.0 } else { -1.0 };
+
+        turned = glam::Quat::from_axis_angle(middle, turn) * turned;
+    }
+
+    turned
+}
+
 /// Where the circulation puts the cover, as a share of what the sky says
 /// it is. Spec 0157.
 ///
@@ -1694,8 +1866,8 @@ pub fn banded(way: Vec3) -> f32 {
 /// deck's, because a front is a thing the whole column does: the layers
 /// have to agree about where the weather is and differ about what kind of
 /// cloud they put there.
-pub fn where_the_weather_is(seed: u32, way: Vec3, span: (f32, f32)) -> f32 {
-    let here = rolling_between(seed ^ 0x5157_0066, way, SYSTEM_ROLLS, 1.0);
+pub fn where_the_weather_is(seed: u32, way: Vec3, asked: Vec3, span: (f32, f32)) -> f32 {
+    let here = rolling_between(seed ^ 0x5157_0066, asked, SYSTEM_ROLLS, 1.0);
     let through = ((here - span.0) / (span.1 - span.0).max(f32::MIN_POSITIVE)).clamp(0.0, 1.0);
 
     // **And the standing half of the same question**, per spec 0157. The
@@ -1704,6 +1876,13 @@ pub fn where_the_weather_is(seed: u32, way: Vec3, span: (f32, f32)) -> f32 {
     // lands in this direction. Added here because this is the one place
     // that question is asked: every shell, every bake and every test reads
     // it through this, so there is no list of call sites to keep in step.
+    //
+    // **The bands read the direction given and the blobs the one turned**,
+    // per spec 0158. A low warps the weather about itself, and a band is
+    // not weather: it is what the latitude is, and a storm cannot move a
+    // latitude. Handed the turned direction it would read the band at
+    // wherever the turn had taken the point, which smears every band edge
+    // inside a storm by up to the storm's own reach.
     SYSTEMS * (through - 0.5) + banded(way)
 }
 
@@ -2761,8 +2940,10 @@ pub fn shell_bumps(sky: u32, deck: &Deck, half: Half) -> blitzkit::texture::Text
         for column in 0..wide as i64 {
             let deep = |along: i64, down: i64| {
                 shell_deep(
+                    sky,
                     seed,
                     deck,
+                    half,
                     shell_at(size, column + along, row + down),
                     mine,
                     onto,
@@ -2828,7 +3009,17 @@ pub fn shell_clouds(sky: u32, deck: &Deck, half: Half) -> blitzkit::texture::Tex
         levels.push(blitzkit::texture::MipLevel {
             width: wide,
             height: tall,
-            pixels: shell_cover(seed, deck, (wide, tall), mine, onto, weather, brewed),
+            pixels: shell_cover(
+                sky,
+                seed,
+                deck,
+                half,
+                (wide, tall),
+                mine,
+                onto,
+                weather,
+                brewed,
+            ),
         });
 
         if wide.max(tall) == 1 {
@@ -2864,17 +3055,21 @@ fn shell_at(size: (u32, u32), column: i64, row: i64) -> Vec3 {
 /// And how deep the field is at a direction, before the cut reads it. Spec
 /// 0153 asks this of a texel's neighbours; [`shell_cover`] asks it of the
 /// texel itself.
+#[allow(clippy::too_many_arguments)]
 fn shell_deep(
+    sky: u32,
     seed: u32,
     deck: &Deck,
+    half: Half,
     way: Vec3,
     mine: (f32, f32),
     onto: (f32, f32),
     weather: (f32, f32),
     brewed: f32,
 ) -> f32 {
-    let cloud = stretched(deck_field(seed, way, deck, brewed), mine, onto)
-        + where_the_weather_is(seed, way, weather);
+    let asked = asked_about(sky, half, way);
+    let cloud = stretched(deck_field(seed, asked, deck, brewed), mine, onto)
+        + where_the_weather_is(seed, way, asked, weather);
     // how far up the sky this is, which here is the latitude itself rather
     // than something read back out of a radius
     let down = way.y.clamp(-1.0, 1.0).acos();
@@ -2883,9 +3078,12 @@ fn shell_deep(
     (cloud + overhead * OVERHEAD_LIFT / RAMP_OVER) / FIELD_TOPS
 }
 
+#[allow(clippy::too_many_arguments)]
 fn shell_cover(
+    sky: u32,
     seed: u32,
     deck: &Deck,
+    half: Half,
     size: (u32, u32),
     mine: (f32, f32),
     onto: (f32, f32),
@@ -2907,8 +3105,9 @@ fn shell_cover(
             );
             // **And where the weather is**, per `where_the_weather_is`:
             // the sky's cover is what it is here and not everywhere.
-            let cloud = stretched(deck_field(seed, way, deck, brewed), mine, onto)
-                + where_the_weather_is(seed, way, weather);
+            let asked = asked_about(sky, half, way);
+            let cloud = stretched(deck_field(seed, asked, deck, brewed), mine, onto)
+                + where_the_weather_is(seed, way, asked, weather);
             // how far up the sky this is, which here is the latitude itself
             // rather than something read back out of a radius
             let overhead = (1.0 - down / std::f32::consts::FRAC_PI_2).max(0.0);
@@ -3497,6 +3696,7 @@ mod tests {
 
                 (
                     deck,
+                    half,
                     seed,
                     brewed,
                     deck_spans(seed, deck, brewed),
@@ -3521,9 +3721,14 @@ mod tests {
             let mut left = 1.0f32;
             let mut sheet = 0.0f32;
 
-            for (n, (deck, seed, brewed, mine, cut)) in shells.iter().enumerate() {
-                let cloud = super::stretched(deck_field(*seed, way, deck, *brewed), *mine, onto)
-                    + where_the_weather_is(plain, way, weather);
+            for (n, (deck, half, seed, brewed, mine, cut)) in shells.iter().enumerate() {
+                // the same direction the bake reads, per spec 0158: a half
+                // that carries weather turns with its low and one that
+                // stands over the sea does not, which is what keeps this
+                // test's own claim true through a storm
+                let asked = super::asked_about(sky, *half, way);
+                let cloud = super::stretched(deck_field(*seed, asked, deck, *brewed), *mine, onto)
+                    + where_the_weather_is(plain, way, asked, weather);
                 let field =
                     (cloud + over * super::OVERHEAD_LIFT / super::RAMP_OVER) / super::FIELD_TOPS;
 
@@ -3607,7 +3812,7 @@ mod tests {
     /// **The same reading `the_sea_carries_the_cloud_and_the_desert_does
     /// _not` takes**, because the two ask one question of two things: that
     /// one measures by what is under the sky and this by where on it.
-    fn lidded_over(sky: u32, cover: f32, asked: usize) -> Vec<(f32, f32)> {
+    fn lidded_over(sky: u32, cover: f32, asked: usize, lows: bool) -> Vec<(f32, f32)> {
         let plain = half_seed(sky, super::plain(), Half::Turns);
         let onto = deck_spans(
             plain,
@@ -3623,6 +3828,7 @@ mod tests {
 
                 (
                     deck,
+                    half,
                     seed,
                     brewed,
                     deck_spans(seed, deck, brewed),
@@ -3642,10 +3848,15 @@ mod tests {
 
                 let mut left = 1.0f32;
 
-                for (deck, seed, brewed, mine, cut) in shells.iter() {
+                for (deck, half, seed, brewed, mine, cut) in shells.iter() {
+                    let turned = if lows {
+                        super::asked_about(sky, *half, way)
+                    } else {
+                        way
+                    };
                     let cloud =
-                        super::stretched(deck_field(*seed, way, deck, *brewed), *mine, onto)
-                            + where_the_weather_is(plain, way, weather);
+                        super::stretched(deck_field(*seed, turned, deck, *brewed), *mine, onto)
+                            + where_the_weather_is(plain, way, turned, weather);
                     let field = (cloud + over * super::OVERHEAD_LIFT / super::RAMP_OVER)
                         / super::FIELD_TOPS;
 
@@ -3691,7 +3902,7 @@ mod tests {
     /// set to. Jake sets that by eye.
     #[test]
     fn the_circulation_bands_the_cloud() {
-        let got = lidded_over(0x5704, 0.60, 20000);
+        let got = lidded_over(0x5704, 0.60, 20000, true);
         let doldrums = between(&got, 0.0, 10.0);
         let horse = between(&got, 20.0, 40.0);
         let front = between(&got, 50.0, 60.0);
@@ -3720,7 +3931,7 @@ mod tests {
     /// `CELLS` ends at -0.35 rather than -1.
     #[test]
     fn the_pole_is_not_a_desert() {
-        let got = lidded_over(0x5704, 0.60, 20000);
+        let got = lidded_over(0x5704, 0.60, 20000, true);
         let pole = between(&got, 80.0, 90.1);
         let horse = between(&got, 20.0, 40.0);
         let front = between(&got, 50.0, 60.0);
@@ -3781,6 +3992,272 @@ mod tests {
             mean.abs() < 0.001,
             "the bands come to {} over the ball where they should come to nought",
             mean
+        );
+    }
+
+    /// The direction of this sky furthest from every low, found rather
+    /// than picked. The lows wander, so no fixed point of the ball is
+    /// reliably clear of them: the pole is 19 degrees off one of this sky's
+    /// own and well inside its reach.
+    fn clear_of_every_low(sky: u32) -> Vec3 {
+        let off = |way: &Vec3| {
+            super::storm_middles(sky)
+                .iter()
+                .map(|one| way.dot(*one).clamp(-1.0, 1.0).acos())
+                .fold(f32::MAX, f32::min)
+        };
+
+        (0..4000)
+            .map(|n| {
+                let up = 1.0 - (2.0 * n as f32 + 1.0) / 4000.0;
+                let out = (1.0 - up * up).max(0.0).sqrt();
+                let round = n as f32 * 2.399_963_2;
+
+                vec3(round.cos() * out, up, round.sin() * out)
+            })
+            .max_by(|a, b| off(a).total_cmp(&off(b)))
+            .unwrap()
+    }
+
+    /// Two directions a given arc apart from a low's middle, one way round
+    /// from the other, for reading what the turn does to a shape.
+    fn off_a_low(middle: Vec3, apart: f32, round: f32) -> Vec3 {
+        let east = middle.cross(Vec3::Y).normalize_or(Vec3::X);
+        let north = middle.cross(east).normalize_or(Vec3::Z);
+        let apart = apart.to_radians();
+
+        (middle * apart.cos() + (east * round.cos() + north * round.sin()) * apart.sin())
+            .normalize_or(middle)
+    }
+
+    /// Spec 0158: a low turns the sky inside its reach and leaves it alone
+    /// outside.
+    ///
+    /// **The outside half is the one worth having.** A warp that never quite
+    /// stops is a warp over the whole world, and what says it stops is that
+    /// the direction comes back untouched rather than nearly so.
+    ///
+    /// **The control had to break the falloff itself.** Outside the reach
+    /// the sky is held twice over: `turned_by_storms` skips a low that far
+    /// off, and `smoothstep` is flat at one there in any case, so flooring
+    /// the falloff or doubling `STORM_REACH` leaves this green and says
+    /// nothing. Both were tried. What does break it is the falloff a
+    /// careless hand would write, `1 - apart / STORM_REACH` with no clamp
+    /// and no skip, which runs negative past the reach and turns the whole
+    /// sky the other way: the far reading then moves 126.6 degrees.
+    #[test]
+    fn a_low_turns_the_sky_about_itself() {
+        let sky = 0x5704;
+        let middles = super::storm_middles(sky);
+        let middle = middles[0];
+
+        let near = off_a_low(middle, super::STORM_REACH * 0.5, 0.7);
+        let moved = super::turned_by_storms(sky, near)
+            .dot(near)
+            // clamped, or a direction that did not move at all reads NaN
+            // off the end of acos and the assertion below passes by
+            // accident rather than failing by measurement
+            .clamp(-1.0, 1.0)
+            .acos()
+            .to_degrees();
+
+        assert!(
+            moved > 5.0,
+            "halfway into a low the sky moved {} degrees",
+            moved
+        );
+
+        let far = clear_of_every_low(sky);
+        let held = super::turned_by_storms(sky, far);
+
+        assert!(
+            (held - far).length() < 1e-6,
+            "outside every low the sky moved from {:?} to {:?}",
+            far,
+            held
+        );
+    }
+
+    /// Spec 0158: and it turns the way its hemisphere turns.
+    ///
+    /// **Counter-clockwise in the north seen from outside, clockwise in the
+    /// south**, which is Coriolis. Read near the reach rather than near the
+    /// middle, where half a turn is 180 degrees and a sense of rotation
+    /// stops meaning anything.
+    ///
+    /// Both hemispheres, because one sign test passes on a sky that turns
+    /// every low the same way, which is the fault worth catching.
+    #[test]
+    fn a_low_turns_with_its_hemisphere() {
+        let sky = 0x5704;
+        let middles = super::storm_middles(sky);
+        let mut north = 0;
+        let mut south = 0;
+
+        for middle in middles {
+            let at = off_a_low(middle, super::STORM_REACH * 0.8, 1.3);
+
+            // **Read only where one low reaches.** The two closest middles
+            // of this sky stand 29.9 degrees apart against a reach of 22,
+            // so their edges overlap and a point in the lap is turned twice
+            // about two different axes. What that comes to is a composition
+            // and not a rotation, and neither claim below is about one.
+            let reaching = middles
+                .iter()
+                .filter(|one| {
+                    at.dot(**one).clamp(-1.0, 1.0).acos().to_degrees() < super::STORM_REACH
+                })
+                .count();
+
+            if reaching != 1 {
+                continue;
+            }
+
+            let turned = super::turned_by_storms(sky, at);
+            let sense = at.cross(turned).dot(middle);
+
+            // the turn keeps a point on its own ring about the middle,
+            // which is what a rotation about that axis means
+            let was = at.dot(middle).acos().to_degrees();
+            let now = turned.dot(middle).acos().to_degrees();
+
+            assert!(
+                (was - now).abs() < 0.01,
+                "the turn moved a point from {} degrees off the middle to {}",
+                was,
+                now
+            );
+
+            if middle.y >= 0.0 {
+                assert!(sense > 0.0, "a northern low turns the wrong way");
+                north += 1;
+            } else {
+                assert!(sense < 0.0, "a southern low turns the wrong way");
+                south += 1;
+            }
+        }
+
+        assert!(
+            north > 0 && south > 0,
+            "{} north and {} south",
+            north,
+            south
+        );
+    }
+
+    /// Spec 0158: the cloud near a low lies along its turn rather than
+    /// across it.
+    ///
+    /// **Which is the whole claim, and the one the picture is judged on.**
+    /// The warp shears the field: around the low it varies as it always
+    /// did, and across the low it varies faster by the rate the turn falls
+    /// off. A feature therefore lies along the turn, which is what an arm
+    /// is.
+    ///
+    /// Read as the field's change over the same arc either way, averaged
+    /// over the ring halfway out. Outside a low the two are the same within
+    /// a tenth, which is the other half of the claim and the control for
+    /// this one: set `STORM_TWIST` to nought and the ratio inside falls from
+    /// 4.9 to 1.0.
+    #[test]
+    fn a_low_draws_the_cloud_into_arcs() {
+        let sky = 0x5704;
+        let deck = super::plain();
+        let seed = half_seed(sky, deck, Half::Turns);
+        let brewed = half_brewed(deck, Half::Turns);
+        let step = 1.5f32;
+
+        let reading = |at: Vec3| deck_field(seed, super::turned_by_storms(sky, at), deck, brewed);
+
+        let spread = |middle: Vec3, apart: f32| {
+            let mut along = 0.0f32;
+            let mut across = 0.0f32;
+
+            for n in 0..64 {
+                let round = n as f32 / 64.0 * std::f32::consts::TAU;
+                let here = reading(off_a_low(middle, apart, round));
+                // the same arc either way: round the low, and out from it
+                let turn = step.to_radians() / apart.to_radians();
+
+                along += (reading(off_a_low(middle, apart, round + turn)) - here).abs();
+                across += (reading(off_a_low(middle, apart + step, round)) - here).abs();
+            }
+
+            (along / 64.0, across / 64.0)
+        };
+
+        let middle = super::storm_middles(sky)[0];
+        let (along, across) = spread(middle, super::STORM_REACH * 0.5);
+
+        assert!(
+            across > along * 2.0,
+            "inside a low the field moves {:.4} along the turn and {:.4} across it",
+            along,
+            across
+        );
+
+        // **And somewhere clear of every low the two are the same**, or
+        // the shear is not the storm's doing. Found rather than picked: the
+        // lows wander, so the pole is not reliably clear of them and the
+        // first build read a shear of 2.1 there.
+        let (along, across) = spread(clear_of_every_low(sky), super::STORM_REACH * 0.5);
+
+        assert!(
+            (across / along.max(1e-9) - 1.0).abs() < 0.5,
+            "away from any low the field moves {:.4} along and {:.4} across",
+            along,
+            across
+        );
+    }
+
+    /// Spec 0158: the lows turn the cloud and add none.
+    ///
+    /// **Because a rotation moves the question and not the answer.** Spec
+    /// 0157's bands had to be centred on their own mean, since they say how
+    /// much cover a latitude takes. A warp says nothing about how much: it
+    /// says where the field is read, and the field is the same field.
+    ///
+    /// **Not exactly nothing, and what moves is not the warp.** Measured,
+    /// the whole sky comes to 15.85% lidded with the lows and 14.28%
+    /// without, which is 1.57 points on fourteen.
+    ///
+    /// The warp itself adds none of that. Read over the ball, one turning
+    /// half's own field has a mean of 0.51254 warped against 0.51250
+    /// unwarped and the same range to four digits, which is what being a
+    /// shear of a sphere about an axis means: each ring about the middle
+    /// maps onto itself, so the field's own distribution is untouched.
+    ///
+    /// What moves is everything in the sky that does not turn with it: the
+    /// standing halves, spec 0157's bands and the overhead lift are all
+    /// read at the direction given, and the lidded share is a threshold on
+    /// what six shells leave between them. Turning one of them away from
+    /// the others decorrelates the product, and a threshold of a sum is not
+    /// linear in how its parts agree. Taking the bands out entirely leaves
+    /// 1.24 of the 1.57, so they are a third of it and the halves are the
+    /// rest.
+    ///
+    /// **The control here is weak and this says so rather than pretending.**
+    /// The shift saturates: `STORM_TWIST` at 8.0 reaches 2.11 points and
+    /// `STORMS` at 40 reaches 2.35, because each low only decorrelates its
+    /// own patch however hard it turns. What this bar would catch is a low
+    /// that *adds* cloud, which is the thing spec 0158 says it must not do
+    /// and which would move the share by a share and not by a point.
+    #[test]
+    fn the_lows_turn_the_cloud_and_do_not_add_any() {
+        let share = |lows: bool| {
+            let got = lidded_over(0x5704, 0.60, 20000, lows);
+
+            got.iter().map(|(_, on)| on).sum::<f32>() / got.len() as f32
+        };
+
+        let with = share(true);
+        let without = share(false);
+
+        assert!(
+            (with - without).abs() < 0.025,
+            "the sky is {:.1}% lidded with the lows and {:.1}% without",
+            with * 100.0,
+            without * 100.0
         );
     }
 }
