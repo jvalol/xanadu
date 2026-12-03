@@ -86,6 +86,22 @@ larger of what the sky stack needs and what the moon needs, and `field::sees`
 itself does not move: the horizon forms stand at a share of it and growing it
 would walk the hills away.
 
+**A piece of that wall is as long as its curve allows.** `field::RENDER` is
+how big one tile of the plaster is, six metres on any world. How long a
+piece may run is a different question, about how far its straight middle
+stands off the arc it stands in for, which is its own length squared over
+eight radii. The two agreed at a radius of 318 and were written as one
+number, so a world 670 times bigger was cut into 670 times as many pieces
+while its flatter curve needed fewer: 53,606 of them at `--radius 213451`,
+four instances of each pushed every frame, 215,000 of the scene's 231,000,
+from an orbit where the whole building is under a pixel. Jake, playing it:
+*the framerate is very jerky*. `field::wall_tiles` gives the piece its own
+length, a whole number of tiles so its quad lines up with its neighbour's,
+growing with the root of the radius so the standoff stays the centimetre and
+a half it has always been. The fold between two pieces does not pick this;
+`wall_laps` covers that at any length. Measured after: the frame's work went
+from 16.78 ms to 8.04 ms against a GPU that was doing 2.4 either way.
+
 **The flat world keeps the moon it has.** A ring round a world with no middle
 is nothing, the same way spec 0137's shell was.
 
@@ -193,6 +209,9 @@ neither reaches the plane, so not one blessed picture of it changed.
 - The field's wall is drawn in pieces that lie on the curve and overlap by
   more than the fold between them
   opens. — `field::tests::the_wall_is_drawn_in_pieces_that_overlap`
+- And a piece stands the same distance off the arc on any world, so a bigger
+  one is cut into longer pieces rather than into more of
+  them. — `field::tests::a_piece_of_wall_stands_the_same_off_the_arc`
 - A flight is stopped by what it meets and still goes wherever it is
   pointed. — `walk::tests::a_flight_is_stopped_by_what_it_meets`
 - The field is the field however far out you walk, the sky reaches it, and

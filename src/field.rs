@@ -1045,12 +1045,11 @@ pub fn wall(reaches: f32, flat: Vec3) -> Vec<Aabb> {
 /// Spec 0136 cut the wall's own collider to the patch you stand on, per
 /// `walling`, and the drawing never got the same treatment.
 ///
-/// **One plaster tile a piece**, which is `RENDER`. Said that way rather
-/// than as a length of its own because the plaster is tiled at exactly that
-/// and a piece of any other length wants a quad of its own: at one tile,
-/// every piece on the wall is the same quad. What it costs is the curve
-/// inside a piece, six metres of straight on a radius of 318, which stands
-/// a centimetre and a half off the arc at its middle.
+/// **A whole number of plaster tiles a piece**, per [`wall_tiles`], because
+/// the plaster is tiled at `RENDER` and a piece that ends mid-tile is a
+/// piece whose quad does not line up with its neighbour's. What it costs is
+/// the curve inside a piece, which stands a centimetre and a half off the
+/// arc at its middle on any world.
 ///
 /// Flat, the boxes are handed back whole: a plane has no curve to follow
 /// and a wall in pieces there would be a wall with seams in it.
@@ -1065,7 +1064,7 @@ pub fn wall_pieces(reaches: f32, flat: Vec3) -> Vec<Aabb> {
 
     for box_ in whole {
         let run = box_.max.z - box_.min.z;
-        let many = (run / RENDER).ceil().max(1.0);
+        let many = (run / (RENDER * wall_tiles())).ceil().max(1.0);
         let each = run / many;
         let laps = wall_laps(each);
 
@@ -1080,6 +1079,35 @@ pub fn wall_pieces(reaches: f32, flat: Vec3) -> Vec<Aabb> {
     }
 
     out
+}
+
+/// How many plaster tiles one piece of the field's wall runs.
+///
+/// **`RENDER` answers a different question.** It is how big one tile of the
+/// plaster is, which is six metres on any world. How long a piece may run
+/// is about how far its straight middle stands off the arc it stands in
+/// for, which is its own length squared over eight radii. The two numbers
+/// agreed at a radius of 318 and were written as one, so a world 670 times
+/// bigger was cut into 670 times as many pieces while its flatter curve
+/// needed fewer.
+///
+/// At `--radius 213451` that is 53,606 pieces, four instances of each
+/// pushed every frame, from an orbit where the whole building is under a
+/// pixel: 215,000 of the scene's 231,000 instances, and 16 ms of frame work
+/// against 2.6 on the GPU. Jake, playing it: *the framerate is very jerky*.
+///
+/// **The same standoff on any world**, which is the centimetre and a half
+/// this has always cost, so a piece grows with the square root of the
+/// radius and not with it. The fold between two pieces is not what picks
+/// this: that is covered at any length by [`wall_laps`].
+pub fn wall_tiles() -> f32 {
+    wall_tiles_for(crate::world::scaled(1.0))
+}
+
+/// The same, for a world `bigger` times the arcade's own, so the shape of
+/// it can be tested without a radius the process can only set once.
+pub fn wall_tiles_for(bigger: f32) -> f32 {
+    bigger.sqrt().round().max(1.0)
 }
 
 /// How far a piece of the wall runs past its own share of it. Spec 0138.
@@ -1966,6 +1994,47 @@ mod tests {
         }
     }
 
+    /// Spec 0138: a piece of the wall stands the same distance off the arc
+    /// it stands in for, whatever the world's radius, so a bigger world is
+    /// cut into longer pieces rather than into more of them.
+    ///
+    /// **Arithmetic and not a picture**, because `world::radius` is settled
+    /// once in a process and this is a claim about every radius. The
+    /// standoff of a chord is its length squared over eight radii, and what
+    /// is asserted is that it does not wander far from what the arcade's own
+    /// world has always paid.
+    #[test]
+    fn a_piece_of_wall_stands_the_same_off_the_arc() {
+        let standoff = |bigger: f32| {
+            let each = super::RENDER * super::wall_tiles_for(bigger);
+
+            each * each / (8.0 * (crate::world::AROUND / std::f32::consts::TAU) * bigger)
+        };
+
+        let on_the_arcade = standoff(1.0);
+
+        for bigger in [1.0f32, 1.5, 2.0, 7.0, 40.0, 670.0, 5000.0] {
+            let paid = standoff(bigger) / on_the_arcade;
+
+            assert!(
+                (0.4..=2.0).contains(&paid),
+                "a world {} times over pays {} times the standoff, which is {} metres",
+                bigger,
+                paid,
+                standoff(bigger)
+            );
+        }
+
+        // and a piece is always a whole number of tiles, so its quad lines
+        // up with its neighbour's
+        for bigger in [1.0f32, 2.0, 670.0] {
+            let tiles = super::wall_tiles_for(bigger);
+
+            assert_eq!(tiles, tiles.round(), "{} tiles is not a whole number", bigger);
+            assert!(tiles >= 1.0, "a piece ran {} tiles", tiles);
+        }
+    }
+
     /// Spec 0138: the wall is drawn in pieces that lie on the curve, and
     /// they overlap by more than the fold between them opens.
     ///
@@ -1995,6 +2064,33 @@ mod tests {
             return;
         }
 
+        // **Only where a run is longer than a piece.** A piece is a whole
+        // number of plaster tiles and grows with the root of the radius,
+        // per `wall_tiles`, so on a world big enough a short run is already
+        // straight enough to draw whole: its own standoff is under the
+        // centimetre and a half a piece is allowed anywhere. This used to
+        // assert that a ball always splits the wall, which was true while a
+        // piece was six metres on every world and is a count standing in
+        // for the geometry under it.
+        let each = super::RENDER * super::wall_tiles();
+        let longest = whole
+            .iter()
+            .map(|run| run.max.z - run.min.z)
+            .fold(0.0f32, f32::max);
+
+        if longest <= each {
+            assert_eq!(
+                pieces.len(),
+                whole.len(),
+                "a run of {} inside a piece of {} came back in {} pieces",
+                longest,
+                each,
+                pieces.len()
+            );
+
+            return;
+        }
+
         assert!(
             pieces.len() > whole.len(),
             "the wall came back in {} pieces, which is what it was",
@@ -2002,6 +2098,10 @@ mod tests {
         );
 
         for run in whole.iter() {
+            if run.max.z - run.min.z <= each {
+                continue;
+            }
+
             let mut mine: Vec<&Aabb> = pieces
                 .iter()
                 .filter(|one| one.center().z > run.min.z && one.center().z < run.max.z)
