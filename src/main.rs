@@ -575,6 +575,26 @@ fn filming() -> bool {
     blitzkit::one_argument("--film").is_some()
 }
 
+/// Whether this run's frames are being written out for somebody else to
+/// watch. Spec 0159.
+///
+/// **A separate question from [`filming`], which only looks the same.**
+/// `filming` asks whether this is xanadu's own staged clip, and decides the
+/// day and the hour for it. This asks whether the engine is writing the
+/// frames out at all, which `./refresh-examples` does for the orbit as well
+/// and `./refresh-screenshots` does for the staged stills, and the orbit is
+/// not that clip and carries its own `--day`. Written once each because a
+/// change to either would otherwise move the other.
+///
+/// **The engine is asked rather than the command line.** Which flag writes a
+/// frame out is the engine's own question and it already answers it; naming
+/// the flags here would be that answer written twice, and the arcade's option
+/// list would then have to carry them, which is what
+/// `the_help_names_every_option_the_arcade_takes` says when it fails.
+fn for_the_public() -> bool {
+    blitzkit::writing_frames()
+}
+
 /// What time it is when this run starts, as a share of a day: nought is
 /// dawn, a quarter noon, a half dusk, three quarters midnight.
 /// `--at 0.8`.
@@ -2481,7 +2501,11 @@ impl Arcade {
             passes: Vec::new(),
             ran: false,
             wants_planes: false,
-            showing_place: true,
+            // Down for a run that is being filmed, per spec 0159. The plate
+            // carries the command this run was asked for, which for a filmed
+            // run is the staging: a temp path on this machine, printed across
+            // the top of a clip that goes on the site and on YouTube.
+            showing_place: !for_the_public(),
             clip_from: None,
             fighting: Vec::new(),
             walking: [false; 4],
