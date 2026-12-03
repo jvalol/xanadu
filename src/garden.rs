@@ -7478,13 +7478,29 @@ mod tests {
             open
         );
         // **And open over its ground.** A third of this world is not
-        // ocean, so clear sky falling there two times in three is the tie
-        // holding at the one cover where it is hardest to see. Measured:
-        // 68% of the open sky stands over land with the tie in, and 49%
-        // with every deck's `brewed` set to nought, which is the share
-        // that falls there by the area alone.
+        // ocean, so clear sky falling there well past its share of the area
+        // is the tie holding at the one cover where it is hardest to see.
+        //
+        // **What is held is the tie and not the number.** Measured four
+        // ways, as the share of open sky standing over land:
+        //
+        // |            | no bands | bands |
+        // | ---        | ---      | ---   |
+        // | tie in     | 68%      | 57%   |
+        // | tie out    | 49%      | 41%   |
+        //
+        // Spec 0157 bands the cloud by latitude, and it is ground-blind on
+        // purpose: the horse latitudes clear whatever is under them, and
+        // they are mostly ocean, so a hole over subtropical water is the
+        // sky being right rather than the tie slipping. That moved both
+        // rows down together and left the tie worth 16 points where it had
+        // been worth 19.
+        //
+        // So the threshold sits between the two cells of the right-hand
+        // column, with seven points either side. The negative control is
+        // every deck's `brewed` at nought, which reads 41%.
         assert!(
-            ashore > 0.6,
+            ashore > 0.5,
             "{:.0}% of what is open at the worst stands over the sea",
             (1.0 - ashore) * 100.0
         );

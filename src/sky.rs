@@ -1584,6 +1584,109 @@ pub const SYSTEMS: f32 = 1.6;
 /// patchwork.
 pub const SYSTEM_ROLLS: (usize, usize) = (1, 3);
 
+/// How hard the circulation bands the cloud, against [`SYSTEMS`] for how
+/// hard the weather blobs. Spec 0157.
+///
+/// **Because a turning planet does not scatter its weather evenly.** Jake,
+/// from a clip of the ride: *the distribution is too equal across the
+/// planet, like the globe's weather system is uniform. that's not how
+/// weather systems work.* Every field in this sky is noise asked of a
+/// direction, which is isotropic by construction, so no belt of the world
+/// was drier than any other: measured per ten degrees of latitude, the
+/// lidded cover ran 8.7% to 16.2% with its peak at 20 to 30 degrees, which
+/// is the belt every desert on Earth sits in.
+///
+/// Stronger than `SYSTEMS` by a little, because the circulation is the
+/// climate and the blobs are the weather. The weather still crosses it: a
+/// storm track with no storms in it is a stripe and not a latitude.
+pub const BANDS: f32 = 0.20;
+
+/// The turning points of the circulation, as latitude against how much
+/// cloud rises there. Spec 0157.
+///
+/// **Three cells to a hemisphere**, named where the air turns over: the
+/// doldrums on the equator, the horse latitudes where it sinks and the
+/// deserts are, the polar front where it rises again, and the polar high
+/// over the ice.
+///
+/// The pole is not as clear as the horse latitudes. Cold air over ice
+/// carries a low sheet, so it is drier than the storm track and nothing
+/// like a desert.
+pub const CELLS: [(f32, f32); 4] = [(0.0, 1.0), (28.0, -1.0), (57.0, 1.0), (90.0, -0.35)];
+
+/// How much cloud the circulation puts at a latitude, before its own mean
+/// is taken off. Spec 0157.
+///
+/// **Level at each named latitude**, because a cell's edge is where the air
+/// turns over rather than a place the weather crosses. `smoothstep` between
+/// neighbours gives that for nothing.
+pub fn celled(off_the_equator: f32) -> f32 {
+    let lat = off_the_equator.abs();
+    let mut n = 1;
+
+    while n < CELLS.len() {
+        let (to, high) = CELLS[n];
+
+        if lat <= to || n == CELLS.len() - 1 {
+            let (from, low) = CELLS[n - 1];
+
+            return low + (high - low) * smoothstep(from, to, lat);
+        }
+
+        n += 1;
+    }
+
+    CELLS[0].1
+}
+
+/// What [`celled`] comes to over the whole ball, area weighted. Spec 0157.
+///
+/// **Worked out from the table rather than written beside it.** [`CELLS`]
+/// is four numbers that will move the first time Jake looks at a ride, and
+/// a mean written down next to them is the second list that drifts. The
+/// cost is one sweep of a thousand rows, once.
+///
+/// Area weighted, because a band of latitude near the pole is a smaller
+/// part of a ball than one on the equator: unweighted, the two polar bands
+/// would count for as much as the doldrums and the tropics together.
+pub fn cells_mean() -> f32 {
+    static MEAN: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+
+    *MEAN.get_or_init(|| {
+        const ROWS: usize = 1024;
+        let mut sum = 0.0;
+        let mut weight = 0.0;
+
+        for n in 0..ROWS {
+            // by sine of latitude, which is what spaces rows evenly over a
+            // ball: equal steps in sin(lat) are equal areas
+            let up = -1.0 + 2.0 * (n as f32 + 0.5) / ROWS as f32;
+            let lat = up.clamp(-1.0, 1.0).asin().to_degrees();
+
+            sum += celled(lat);
+            weight += 1.0;
+        }
+
+        sum / weight
+    })
+}
+
+/// Where the circulation puts the cover, as a share of what the sky says
+/// it is. Spec 0157.
+///
+/// **A redistribution and never an addition.** Taken against its own mean,
+/// so what it does is move cover from one latitude to another and the sky's
+/// own cover is untouched. Every number above this obeys that: spec 0143's
+/// shares are exponents so a deck split in two leaves what the one deck
+/// left, and spec 0140 divides the cover between decks rather than handing
+/// it to each. A term that lifted the equator without clearing the
+/// subtropics would be the weather asking for six tenths and getting seven.
+pub fn banded(way: Vec3) -> f32 {
+    let up = way.normalize_or(Vec3::Y).y.clamp(-1.0, 1.0);
+
+    BANDS * (celled(up.asin().to_degrees()) - cells_mean())
+}
+
 /// Where the weather is, as a share of what the sky says it is. Spec
 /// 0140.
 ///
@@ -1595,7 +1698,13 @@ pub fn where_the_weather_is(seed: u32, way: Vec3, span: (f32, f32)) -> f32 {
     let here = rolling_between(seed ^ 0x5157_0066, way, SYSTEM_ROLLS, 1.0);
     let through = ((here - span.0) / (span.1 - span.0).max(f32::MIN_POSITIVE)).clamp(0.0, 1.0);
 
-    SYSTEMS * (through - 0.5)
+    // **And the standing half of the same question**, per spec 0157. The
+    // blobs above are the weather passing and the cells are the weather
+    // that is always there, and both answer how much of the sky's cover
+    // lands in this direction. Added here because this is the one place
+    // that question is asked: every shell, every bake and every test reads
+    // it through this, so there is no list of call sites to keep in step.
+    SYSTEMS * (through - 0.5) + banded(way)
 }
 
 /// The range that field spans over the whole world.
@@ -3489,6 +3598,189 @@ mod tests {
             "the sea is {:.0}% covered and the desert {:.0}%",
             sea * 100.0,
             dry * 100.0
+        );
+    }
+
+    /// How much cloud a direction carries, through every shell, as the
+    /// product of what each leaves clear. Spec 0157.
+    ///
+    /// **The same reading `the_sea_carries_the_cloud_and_the_desert_does
+    /// _not` takes**, because the two ask one question of two things: that
+    /// one measures by what is under the sky and this by where on it.
+    fn lidded_over(sky: u32, cover: f32, asked: usize) -> Vec<(f32, f32)> {
+        let plain = half_seed(sky, super::plain(), Half::Turns);
+        let onto = deck_spans(
+            plain,
+            super::plain(),
+            half_brewed(super::plain(), Half::Turns),
+        );
+        let weather = weather_spans(plain);
+
+        let shells: Vec<_> = shells()
+            .map(|(deck, half)| {
+                let seed = half_seed(sky, deck, half);
+                let brewed = half_brewed(deck, half);
+
+                (
+                    deck,
+                    seed,
+                    brewed,
+                    deck_spans(seed, deck, brewed),
+                    cuts_at(half_cover(deck, half, cover)),
+                )
+            })
+            .collect();
+
+        (0..asked)
+            .map(|n| {
+                let up = 1.0 - (2.0 * n as f32 + 1.0) / asked as f32;
+                let out = (1.0 - up * up).max(0.0).sqrt();
+                let round = n as f32 * 2.399_963_2;
+                let way = vec3(round.cos() * out, up, round.sin() * out);
+                let over =
+                    (1.0 - up.clamp(-1.0, 1.0).acos() / std::f32::consts::FRAC_PI_2).max(0.0);
+
+                let mut left = 1.0f32;
+
+                for (deck, seed, brewed, mine, cut) in shells.iter() {
+                    let cloud =
+                        super::stretched(deck_field(*seed, way, deck, *brewed), *mine, onto)
+                            + where_the_weather_is(plain, way, weather);
+                    let field = (cloud + over * super::OVERHEAD_LIFT / super::RAMP_OVER)
+                        / super::FIELD_TOPS;
+
+                    left *= 1.0 - ((field - cut.at) / cut.over.max(1e-6)).clamp(0.0, 1.0);
+                }
+
+                // **A spiral over a ball samples it evenly**, so every
+                // reading here already carries its own share of the area
+                // and a mean of them needs no weight of its own.
+                (
+                    up.clamp(-1.0, 1.0).asin().to_degrees(),
+                    f32::from(left < 0.30),
+                )
+            })
+            .collect()
+    }
+
+    /// The mean of those readings whose latitude falls in a band.
+    fn between(got: &[(f32, f32)], low: f32, high: f32) -> f32 {
+        let mut sum = 0.0f32;
+        let mut counted = 0.0f32;
+
+        for (lat, on) in got {
+            if lat.abs() >= low && lat.abs() < high {
+                sum += on;
+                counted += 1.0;
+            }
+        }
+
+        sum / counted.max(1.0)
+    }
+
+    /// Spec 0157: the doldrums and the polar front carry half again the
+    /// cloud of the horse latitudes.
+    ///
+    /// **Which is what Jake asked for**, from a clip of the ride: *the
+    /// distribution is too equal across the planet.* Before this the nine
+    /// ten-degree bands ran 8.7% to 16.2% lidded with the peak at 20 to 30
+    /// degrees, which is the belt every desert on Earth sits in.
+    ///
+    /// Half again, where what is measured is nearer three times, because
+    /// what is held is that the bands are there and not what `BANDS` is
+    /// set to. Jake sets that by eye.
+    #[test]
+    fn the_circulation_bands_the_cloud() {
+        let got = lidded_over(0x5704, 0.60, 20000);
+        let doldrums = between(&got, 0.0, 10.0);
+        let horse = between(&got, 20.0, 40.0);
+        let front = between(&got, 50.0, 60.0);
+
+        assert!(
+            doldrums > horse * 1.5,
+            "the doldrums are {:.1}% lidded and the horse latitudes {:.1}%",
+            doldrums * 100.0,
+            horse * 100.0
+        );
+        assert!(
+            front > horse * 1.5,
+            "the polar front is {:.1}% lidded and the horse latitudes {:.1}%",
+            front * 100.0,
+            horse * 100.0
+        );
+    }
+
+    /// Spec 0157: the pole is drier than the storm track and wetter than
+    /// the horse latitudes.
+    ///
+    /// **Because it is the one band with a player standing on it.** The
+    /// arcade is at the top of the ball, so a polar high as dry as the
+    /// subtropics takes the weather out of the only sky anybody walks
+    /// under. Cold air over ice carries a low sheet, which is the reason
+    /// `CELLS` ends at -0.35 rather than -1.
+    #[test]
+    fn the_pole_is_not_a_desert() {
+        let got = lidded_over(0x5704, 0.60, 20000);
+        let pole = between(&got, 80.0, 90.1);
+        let horse = between(&got, 20.0, 40.0);
+        let front = between(&got, 50.0, 60.0);
+
+        assert!(
+            pole > horse,
+            "the pole is {:.1}% lidded and the horse latitudes {:.1}%",
+            pole * 100.0,
+            horse * 100.0
+        );
+        assert!(
+            pole < front,
+            "the pole is {:.1}% lidded and the polar front {:.1}%",
+            pole * 100.0,
+            front * 100.0
+        );
+    }
+
+    /// Spec 0157: the bands move cover about and never add any.
+    ///
+    /// **Asked of the term and not of the sky it lands in.** What the sky
+    /// comes to downstream of this runs through six cuts, three ceilings
+    /// and a ramp, and every one of them is non-linear: a mean measured
+    /// there would hold `BANDS` to whatever those happened to make of it.
+    /// What the spec claims is that the term itself is centred, so that is
+    /// what is read, straight off `celled` against `cells_mean`.
+    ///
+    /// Area weighted by sampling in the sine of latitude, which is what
+    /// makes equal steps equal areas. Unweighted, the two polar bands
+    /// would count for as much as the doldrums and the tropics together.
+    ///
+    /// **A tenth of a per cent, which is tight on purpose.** [`CELLS`] as it
+    /// stands is nearly centred by accident: its own area-weighted mean is
+    /// 0.072, so the uncentred term would add 0.014 to a sky whose cover
+    /// runs to one. A threshold loose enough to let that through would pass
+    /// an uncentred sky and hold nothing. The negative control is
+    /// `cells_mean` itself: return nought from it and this reads 0.0144
+    /// against the 0.001 it reads centred.
+    ///
+    /// Which is also why the centring is worth having at a table where it
+    /// changes little. The next table Jake asks for moves that 0.072: a
+    /// wetter equator or a drier pole is a hand on one end of a curve whose
+    /// mean nobody is watching.
+    #[test]
+    fn the_bands_only_move_cover_about() {
+        const ROWS: usize = 4001;
+        let mut sum = 0.0;
+
+        for n in 0..ROWS {
+            let up = -1.0 + 2.0 * (n as f32 + 0.5) / ROWS as f32;
+
+            sum += super::banded(vec3(0.0, up, (1.0 - up * up).max(0.0).sqrt()));
+        }
+
+        let mean = sum / ROWS as f32;
+
+        assert!(
+            mean.abs() < 0.001,
+            "the bands come to {} over the ball where they should come to nought",
+            mean
         );
     }
 }
