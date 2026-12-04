@@ -3,6 +3,7 @@
 mod aim;
 mod art;
 mod back;
+mod bands;
 mod base;
 mod behind;
 mod bridge;

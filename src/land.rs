@@ -1362,7 +1362,6 @@ fn from_the_coast(way: Vec3, step: f32) -> f32 {
 /// One level of it.
 fn faced(size: (u32, u32)) -> Vec<u8> {
     let (wide, tall) = size;
-    let mut pixels = Vec::with_capacity((wide * tall * 4) as usize);
 
     // **This level's own texel, measured down a meridian.** A row is the
     // same height everywhere and a column is not: near a pole the columns
@@ -1372,7 +1371,8 @@ fn faced(size: (u32, u32)) -> Vec<u8> {
     // texels without the picture having to carry which level it is.
     let across = std::f32::consts::PI * world::radius() / tall as f32;
 
-    for row in 0..tall {
+    crate::bands::by_row(tall, |row| {
+        let mut pixels = Vec::with_capacity((wide * 4) as usize);
         let v = (row as f32 + 0.5) / tall as f32;
 
         for column in 0..wide {
@@ -1395,9 +1395,9 @@ fn faced(size: (u32, u32)) -> Vec<u8> {
                 ((0.5 + 0.5 * away.clamp(-1.0, 1.0)) * 255.0) as u8,
             ]);
         }
-    }
 
-    pixels
+        pixels
+    })
 }
 
 /// A mesh's vertices lifted onto the relief and facing the way it faces.

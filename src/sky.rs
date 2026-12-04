@@ -3007,9 +3007,11 @@ pub fn shell_bumps(sky: u32, deck: &Deck, half: Half) -> blitzkit::texture::Text
     let weather = weather_spans(sky);
     let size = (SHELL_WIDE / 2, SHELL_TALL / 2);
     let (wide, tall) = size;
-    let mut pixels = Vec::with_capacity((wide * tall * 4) as usize);
 
-    for row in 0..tall as i64 {
+    let pixels = crate::bands::by_row(tall, |row| {
+        let row = row as i64;
+        let mut pixels = Vec::with_capacity((wide * 4) as usize);
+
         for column in 0..wide as i64 {
             let deep = |along: i64, down: i64| {
                 shell_deep(
@@ -3039,7 +3041,9 @@ pub fn shell_bumps(sky: u32, deck: &Deck, half: Half) -> blitzkit::texture::Text
                 255,
             ]);
         }
-    }
+
+        pixels
+    });
 
     blitzkit::texture::TextureData::from_pixels(wide, tall, pixels)
 }
@@ -3574,9 +3578,10 @@ fn shell_cover(
     brewed: f32,
 ) -> Vec<u8> {
     let (wide, tall) = size;
-    let mut pixels = Vec::with_capacity((wide * tall * 4) as usize);
 
-    for row in 0..tall {
+    crate::bands::by_row(tall, |row| {
+        let mut pixels = Vec::with_capacity((wide * 4) as usize);
+
         for column in 0..wide {
             // **Where the weather is too**, per `where_the_weather_is`: the
             // sky's cover is what it is here and not everywhere. Both that
@@ -3598,9 +3603,9 @@ fn shell_cover(
 
             pixels.extend_from_slice(&[deep, deep, deep, (field.clamp(0.0, 1.0) * 255.0) as u8]);
         }
-    }
 
-    pixels
+        pixels
+    })
 }
 
 pub fn clouds(seed: u32) -> blitzkit::texture::TextureData {
