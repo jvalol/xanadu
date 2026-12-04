@@ -97,6 +97,40 @@ in a way that changing that value is cheap.* So the horizon on foot is
 thirty one metres, the ground falls forty centimetres across the garden, and
 a lap is four minutes at a run.
 
+**Twenty kilometres, 2026-12-04.** Jake, having read a table measured
+against this building rather than against the arithmetic: *20km it is.* The
+horizon on foot is ninety nine metres, the ground falls four centimetres
+across the garden, and a lap is forty minutes at a run.
+
+**The village is what set the floor.** Its street is eighty one metres out
+and flat on the ground, so under a thirteen kilometre lap its feet are
+below the horizon from the door and what you see is roofs standing on
+nothing. The pond went under at four kilometres and the bridge's foot at
+three. At the two kilometres this spec started on, every one of them was
+under: the close horizon was a feature of a world with nothing in it, and
+by the time anything had been built around the building it had become a
+wall. The bridge's top and Valhalla are twenty six metres up and clear any
+world there is.
+
+**And the forty centimetres that were the reason are gone either way.** The
+drop across the garden is under five centimetres at any lap that lets the
+village stand up, so feeling the curve underfoot and seeing your own
+neighbours on it were never both on offer. What replaces the feature is the
+horizon itself, which at ninety nine metres covers `bridge::RUN` almost
+exactly: the bridge is now the thing the horizon is fitted to.
+
+**What it cost, said plainly.** Spec 0166's land scales with the world, so
+the tallest ground on this seed is 105 metres and a range runs 1.7
+kilometres: hills, not the Rockies that spec's own numbers were tuned for
+at `--radius 213451`. Spec 0157's tie between cloud and land lost half its
+margin, 49 per cent of open sky over land against a control of 41 where it
+had been 57 against 41, because `land::homed` covered close to a quarter of
+the two kilometre world and covers a quarter of a per cent of this one. And
+`world::RINGS_LEAST` now sits exactly at its own ask of two to three
+segments across the horizon rather than comfortably above it, since the
+horizon grows as the root of the radius and a segment grows straight with
+it. A longer lap than this wants more rings than the floor gives.
+
 **Cheap is not the same as held in one place.** `world::AROUND` is the only
 measurement in that module and everything else is asked of it, which a test
 holds by reading the module's own source. On its own that is a constant

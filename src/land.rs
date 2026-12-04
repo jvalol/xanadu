@@ -84,12 +84,14 @@ fn damp() -> u32 {
 
 /// How coarse the land is, as a span of [`sky::ROLLS`].
 ///
-/// **The coarsest two and no finer.** The ball is two kilometres round, so
-/// the first octave's six cells is a feature a third of a kilometre across,
-/// which is a continent here. The third octave is twenty-four cells, eighty
-/// metres, and at a quarter of the weight it is still enough to chip every
-/// coast into islands: what that drew was scattered dark flecks rather than
-/// land with a shape to it.
+/// **The coarsest two and no finer.** A cell is a share of the way round
+/// and not a distance, so this holds at any size: the first octave's six
+/// cells is a sixth of the world, which is a continent, and the third's
+/// twenty-four is a twenty-fourth. At the twenty kilometre lap those are
+/// 3.3 kilometres and 830 metres, and on the two kilometre one this was
+/// written for they were 330 metres and 83. At a quarter of the weight the
+/// third was still enough to chip every coast into islands: what that drew
+/// was scattered dark flecks rather than land with a shape to it.
 const LAND_ROLLS: (usize, usize) = (0, 2);
 /// And the damp, which is allowed one octave finer so that a desert has an
 /// edge rather than a gradient.
@@ -281,11 +283,20 @@ pub const SHARP: f32 = 1.0;
 /// How much of the home cap a direction is in, one at the building and
 /// nought outside the band.
 ///
-/// **Because the building is a third of the way to the equator.** The field
-/// reaches [`crate::field::GROUND_REACH`] metres, which on a ball two
-/// kilometres round is a cap twenty-nine degrees across. Everything in
-/// xanadu that was ever built stands inside it, so it cannot be ocean and it
-/// cannot be desert, however the noise falls.
+/// **A cap as wide as the field, in metres.** The field reaches
+/// [`crate::field::GROUND_REACH`] metres whatever size the world is, so
+/// this cap narrows as the world grows: twenty-nine degrees across on the
+/// two kilometre lap it was written for, and 2.9 on the twenty kilometre
+/// one. Everything in xanadu that was ever built stands inside it either
+/// way, so it cannot be ocean and it cannot be desert, however the noise
+/// falls.
+///
+/// **What narrowed with it was its hold on the whole world**, and that is
+/// not a side effect, it is the cap doing less of what it was never for.
+/// With its band it covered close to a quarter of the two kilometre world
+/// and a quarter of a per cent of this one, and spec 0157's tie between
+/// cloud and land lost half its margin when that prop came out. See
+/// `garden::tests::an_overcast_world_is_not_a_closed_one`.
 ///
 /// The band outside it is as wide again, so the garden runs out into
 /// whatever the world has rather than ending at a wall of sea.

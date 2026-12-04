@@ -24050,9 +24050,13 @@ mod tests {
         );
 
         // **How far you can see is what sets it**, per spec 0147. One at
-        // the arcade's own eye height on the arcade's own world, and more
-        // the further off what you are going to is.
-        let home = super::world::AROUND / std::f32::consts::TAU;
+        // the arcade's own eye height on the world spec 0147 was written
+        // on, and more the further off what you are going to is.
+        //
+        // **`WRITTEN_ON` and not `AROUND`**, since 2026-12-04 those are
+        // two numbers: this checks the function against a world whose
+        // answer is written down, and the default lap is free to move.
+        let home = super::world::WRITTEN_ON / std::f32::consts::TAU;
 
         assert!(
             (super::sees_out_to(home, super::EYE) - super::sees_out_to(home, super::EYE)).abs()

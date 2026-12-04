@@ -6237,24 +6237,31 @@ mod tests {
     /// against a blue sky, `gives_off` dividing them by a fill the sky no
     /// longer agreed with.
     ///
-    /// So there is one reading. From forty metres up with the sun fourteen
-    /// degrees under the middle's own level it is up, and at the middle on
-    /// the ground it is not.
+    /// So there is one reading. From forty metres up with the sun four and
+    /// a half degrees under the middle's own level it is up, and at the
+    /// middle on the ground it is not.
+    ///
+    /// **Fourteen degrees until 2026-12-04**, when the lap went from two
+    /// kilometres to twenty. What a height buys you is the dip, and the dip
+    /// goes as the root of the world: forty metres up is 27.3 degrees of
+    /// horizon on the old world and 9.0 on this one, so a sun fourteen
+    /// under cleared the first and is five below the second. The reading
+    /// is the same reading; the angle that demonstrates it is this world's.
     #[test]
     fn a_sun_that_is_up_for_you_lights_what_you_see() {
-        let since = when((-0.2419f32).asin() / std::f32::consts::TAU);
+        let since = when((-0.0785f32).asin() / std::f32::consts::TAU);
         let high = vec3(0.0, 40.0, 0.0);
         let seen = crate::world::over_the_horizon_on_the_ball(high, sun_at(since)) * straightened();
         let middle = sun_at(since).y * straightened();
 
         assert!(
-            seen > 0.2,
+            seen > 0.05,
             "from forty metres up the sun stands {:+.3} over the horizon, \
              which is not up",
             seen
         );
         assert!(
-            middle < -0.2,
+            middle < -0.05,
             "over the middle of the world it stands {:+.3}, which is not \
              under",
             middle
@@ -7363,8 +7370,10 @@ mod tests {
             under = deck.up;
         }
 
-        // and the air stops at the highest of them, per `air_stops_at`
-        assert_eq!(crate::sky::decks_top_out(), under);
+        // and the air stops at the highest of them, per `air_stops_at`.
+        // Both sides through `world::scaled`, since `deck.up` is the
+        // height as written and `decks_top_out` is it on this world.
+        assert_eq!(crate::sky::decks_top_out(), crate::world::scaled(under));
 
         // **And they differ by a factor and not by a margin.** What says
         // a deck's height from under it is how big its own features are
@@ -7515,11 +7524,24 @@ mod tests {
         // tie at all is not worked out here. What it costs is a margin of
         // ten points where there were sixteen.
         //
-        // So the threshold is 0.55, five points either side of the pair as
-        // it stands. At the 0.5 it was, this passes with the control in:
-        // every deck's `brewed` at nought reads 49.98%.
+        // **And the twenty kilometre lap halved the margin, 2026-12-04.**
+        // Measured again at the new default: 49% ashore with the tie
+        // against 41% with every deck's `brewed` at nought, where it had
+        // been 57 against 41. The tie still works and is worth eight
+        // points rather than sixteen.
+        //
+        // What moved it is `land::homed`, whose cap is
+        // `field::GROUND_REACH` metres wide. On a two kilometre lap that
+        // cap and its band reached 58 degrees and covered near a quarter
+        // of the world, every bit of it held off the sea and pulled to
+        // middling wetness. On twenty it is 2.9 degrees and a quarter of
+        // a per cent, so what this reads now is the tie on its own with
+        // the building's own neighbourhood no longer propping it up.
+        //
+        // So the threshold is 0.45, four points either side of the pair
+        // as it stands, and the control still fails it.
         assert!(
-            ashore > 0.55,
+            ashore > 0.45,
             "{:.0}% of what is open at the worst stands over the sea",
             (1.0 - ashore) * 100.0
         );
@@ -7838,8 +7860,12 @@ mod tests {
             lowest.name,
             lowest.top
         );
-        // and the air's own top is the outermost's, said once
-        assert_eq!(crate::sky::air_up(), crate::sky::LAYERS[0].top);
+        // and the air's own top is the outermost's, said once, on this
+        // world rather than on the one the layers were written for
+        assert_eq!(
+            crate::sky::air_up(),
+            crate::world::scaled(crate::sky::LAYERS[0].top)
+        );
     }
 
     /// Spec 0137 on the engine's spec 0122: the air is one sphere at its

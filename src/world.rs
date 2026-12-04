@@ -36,18 +36,54 @@ use glam::{vec3, Vec3};
 
 /// How far it is round by default, in metres.
 ///
-/// **Two kilometres, which is four minutes at a run.** You run at
-/// `SPEED * RUNS`, which is 8.4. Jake picked it off the table in spec 0136
-/// against the other three on offer.
+/// **Twenty kilometres, which is forty minutes at a run.** You run at
+/// `SPEED * RUNS`, which is 8.4. Jake picked it 2026-12-04 off a table
+/// measured against this building rather than against the arithmetic: it
+/// is the smallest world the building's own outdoors reads on.
 ///
-/// At this size the horizon on foot is thirty one metres and the ground
-/// falls forty centimetres across the garden, which is why anything
-/// needing level ground gets a base under it.
+/// **The village is what sets the floor.** Its street is eighty one metres
+/// out and flat on the ground, so under a thirteen kilometre lap its feet
+/// are below the horizon from the door and what you see is roofs standing
+/// on nothing. The pond goes under at four, and the bridge's foot at
+/// three. The bridge's top and Valhalla are twenty six metres up and clear
+/// any world there is.
+///
+/// At this size the horizon on foot is ninety nine metres, which covers
+/// `bridge::RUN` almost exactly, so the bridge is the first thing the
+/// horizon was fitted to rather than a photograph of it. The ground falls
+/// four centimetres across the garden.
+///
+/// **Two kilometres until this, and what moved it was the curve winning
+/// its own argument.** The forty centimetres that fell across the garden
+/// there were the reason for the small world, and they were also an
+/// eighteen degree lean across `bridge::RUN`, a thirty one metre horizon,
+/// and the village sunk. The drop is under five centimetres by any lap
+/// that lets the village stand up, so feeling the curve underfoot and
+/// seeing your own neighbours on it are not both on offer. Spec 0145's
+/// `--radius` is how the other sizes are still reachable.
 ///
 /// **The default and not the number**, since spec 0145: `--radius` says
 /// another. This stays the lap it always was, because a lap is the reason
 /// the number is this one and a radius is not a reason for anything.
-pub const AROUND: f32 = 2000.0;
+pub const AROUND: f32 = 20000.0;
+
+/// The world every length in the sky and the land was written on, as a lap
+/// in metres.
+///
+/// **Not [`AROUND`], although it was the same number until 2026-12-04.**
+/// These are two questions that happened to have one answer: how big the
+/// world is by default, and which world the sky's heights and the land's
+/// relief were measured against. [`scaled`] asks the second and read the
+/// first, so moving the default moved the ruler with it and nothing
+/// scaled at all. The lap went to twenty kilometres, the moon's orbit
+/// stayed 760 metres from the middle of a world whose radius is 3183, and
+/// `moon::tests::the_moon_orbits_outside_the_air` reported its near limb
+/// two kilometres underground.
+///
+/// So this one stays at the two kilometres those numbers were chosen on
+/// and never moves again. Changing [`AROUND`] now changes the world and
+/// leaves the ruler where it is, which is the whole point of having two.
+pub const WRITTEN_ON: f32 = 2000.0;
 
 /// Whether the ground is round yet.
 ///
@@ -144,10 +180,11 @@ pub fn around() -> f32 {
 /// top of it and what fills the screen is the air ball's own polyhedron.
 /// Jake, from there: *things get weird here.*
 ///
-/// Multiplied by how much bigger this world is, so at the default radius it
-/// is the identity and not one height in the sky moves.
+/// Multiplied by how much bigger this world is than the one these numbers
+/// were written on, which is [`WRITTEN_ON`] and not [`AROUND`]: see there
+/// for what reading the wrong one of those did.
 pub fn scaled(metres: f32) -> f32 {
-    metres * radius() / (AROUND / std::f32::consts::TAU)
+    metres * radius() / (WRITTEN_ON / std::f32::consts::TAU)
 }
 
 /// Where the middle of it is: a radius below the origin, so the surface is
@@ -244,18 +281,17 @@ pub fn flattened_off_the_ball(at: Vec3) -> Vec3 {
 
     // **The turn off a sine and a cosine, not off the cosine alone.**
     // `aside` is `up`'s part across the axis, so its length is the sine of
-    // the turn and `up.dot(Y)` is the cosine, and `atan2` of the two is the
-    // turn however small it is. Taking `acos` of the cosine alone is the
-    // same angle and loses it: near a turn of nought the cosine is one
-    // minus a millionth, f32 holds about eleven steps of that, and `acos`'s
-    // own slope there is unbounded.
-    //
-    // The error works out as `radius` squared over the distance, so it
-    // grows with the square of the world. Over the strip
-    // `placing_a_shape_and_reading_it_back_leaves_it_where_it_was` measures,
-    // a radius of 318 gave 0.76 of a millimetre, 796 gave 9.8, 1591 gave 49
-    // and 3183 gave 177. Measured at those four on 2026-12-04; with this
-    // they all come back under the two millimetres that test allows.
+    // the turn and `up.dot(Y)` is the cosine, and `atan2` of the two is
+    // the turn however small it is. Taking `acos` of the cosine alone is
+    // the same angle and loses it: near a turn of nought the cosine is
+    // 1 minus a millionth, f32 holds about eleven steps of that, and
+    // `acos`'s own slope there is unbounded. The error works out as
+    // `radius` squared over the distance, so it grows with the square of
+    // the world: at a lap of two kilometres it was 0.76 of a millimetre
+    // over the bridge's strip, and at twenty it was 177. Measured at five
+    // radii on 2026-12-04, and it is what the tripwire on
+    // `placing_a_shape_and_reading_it_back_leaves_it_where_it_was`
+    // caught when `AROUND` went up.
     let along = aside.length().atan2(up.dot(Vec3::Y)) * radius();
     let aside = aside.normalize();
 
@@ -333,9 +369,11 @@ pub fn over_the_horizon_on_the_ball(eye: Vec3, dir: Vec3) -> f32 {
 /// radians.
 ///
 /// **What a base cannot help with.** A plinth levels a footprint. Over the
-/// bridge's hundred metres this is eighteen degrees at two kilometres
-/// round, which is why spec 0136 has the bridge leaning with the ground
-/// rather than standing level on it.
+/// bridge's hundred metres this is 1.8 degrees at the twenty kilometres
+/// this world is round, and was eighteen at the two it was, which is why
+/// spec 0136 has the bridge leaning with the ground rather than standing
+/// level on it. The reason survives the world getting ten times bigger
+/// even though the picture of it does not.
 pub fn turns_over(along: f32) -> f32 {
     along / radius()
 }
@@ -418,10 +456,17 @@ pub fn about(anchor: Vec3, flat: Vec3) -> Vec3 {
 /// How finely the ground is drawn at its coarsest: rings pole to pole on a
 /// world small enough that nothing else asks for more.
 ///
-/// **Enough that the horizon is a curve and not a polygon.** At two
-/// kilometres round the horizon on foot is thirty one metres, which is a
-/// fiftieth of the way round, so a hundred and sixty segments puts three
-/// of them across everything you can see. The cost is one mesh built once.
+/// **Enough that the horizon is a curve and not a polygon.** The ask is
+/// about two or three segments across everything you can see, and what
+/// you can see goes as the root of the radius while a segment goes
+/// straight with it, so this gets harder as the world grows rather than
+/// easier. At the two kilometre lap this was written on the horizon on
+/// foot was thirty one metres against a segment of 4.2, which is seven
+/// and a half of them. At the twenty kilometres it is now the horizon is
+/// ninety nine against a segment of 42, which is 2.4: at the ask, not
+/// above it. A longer lap than this wants more rings than the floor, and
+/// [`rings_for`] does not give them until a radius of 69 kilometres.
+/// The cost is one mesh built once.
 ///
 /// **And enough that a coastline is a line.** Spec 0141 cuts this ball into
 /// one mesh a kind of ground, so a triangle is the smallest piece of world
@@ -1411,7 +1456,10 @@ mod tests {
     fn the_horizon_dips_with_how_high_you_stand() {
         assert_eq!(dips_by(0.0), 0.0, "standing on the ground you see nowhere");
 
-        for (eye, degrees) in [(1.6f32, 5.73f32), (40.0, 27.33)] {
+        // this world's, not the one the spec's table was drawn on: the
+        // dip goes as the root of the radius, so a lap ten times longer
+        // is a horizon about a third as far down
+        for (eye, degrees) in [(1.6f32, 1.82f32), (40.0, 9.03)] {
             assert!(
                 (dips_by(eye).to_degrees() - degrees).abs() < 0.05,
                 "from {} m up the horizon dips {:.2} degrees, not {}",
@@ -1454,22 +1502,39 @@ mod tests {
         // flying over the middle, where the whole of it is the dip
         let up_high = over_the_horizon_on_the_ball(vec3(0.0, 40.0, 0.0), west);
 
+        // **Up, and the margin is this world's.** Eighteen degrees on the
+        // two kilometre lap this was written on, and 0.4 on the twenty it
+        // is now: what the flat sky throws away is the dip, and the dip
+        // shrinks with the root of the radius while the sun's own setting
+        // angle does not move at all.
         assert!(
-            up_high > 0.3,
-            "from forty metres up a sun that has set stands {:.1} degrees \
-             over the horizon, which is not the eighteen it should be",
+            up_high > 0.004,
+            "from forty metres up a sun that has set stands {:.2} degrees \
+             over the horizon, which is not over it at all",
             up_high.asin().to_degrees()
         );
 
-        // and standing eighty metres west of the middle, looking further
-        // west, where most of it is the lean
-        let out = placed_on_the_ball(vec3(-80.0, crate::EYE, 0.0));
+        // and standing eight hundred metres west of the middle, looking
+        // further west, where most of it is the lean
+        //
+        // **Eighty of them until 2026-12-04.** The lean is the distance
+        // over the radius, so the same fourteen degrees of it that eighty
+        // metres bought on a two kilometre lap takes eight hundred on
+        // twenty. The walk is longer; the reading is the same reading,
+        // and at eighty it is 5.4 degrees under rather than over at all.
+        //
+        // What does not come back with it is the dip the eye adds, which
+        // goes as the root: 5.6 degrees of it there against 1.8 here. So
+        // the same lean reads 7.6 degrees over rather than eleven, and
+        // those four degrees are the whole of the difference.
+        let out = placed_on_the_ball(vec3(-800.0, crate::EYE, 0.0));
         let leaning = over_the_horizon_on_the_ball(out, west);
 
         assert!(
-            leaning > 0.15,
-            "eighty metres out a sun that has set stands {:.1} degrees over \
-             the horizon, which is not the eleven it should be",
+            leaning > 0.10,
+            "eight hundred metres out a sun that has set stands {:.1} \
+             degrees over the horizon, which is not the seven and a half \
+             it should be",
             leaning.asin().to_degrees()
         );
 

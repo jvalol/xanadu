@@ -336,8 +336,9 @@ pub fn reaches(at: Vec3) -> f32 {
     // What it was costing was the whole of the stutter. `cells_round` walks
     // a square of cells to this reach every frame, and at 1600 metres up
     // that is a reach of sixteen kilometres and sixteen million cells, over
-    // a world two kilometres round. Bounded by the horizon it is 447 metres
-    // and twelve thousand, which is a factor of twelve hundred and fifty.
+    // the two kilometre world this was measured on. Bounded by the horizon
+    // it is 447 metres and twelve thousand, which is a factor of twelve
+    // hundred and fifty.
     // Jake, from a ring: *the orbit looks stuttery*. Measured at 25
     // milliseconds of work a frame against 8.9 on the GPU.
     //
@@ -552,11 +553,14 @@ pub struct Far {
 pub fn horizon(at: Vec3) -> Vec<Far> {
     // **A round world has no distance for a far range to stand in.** Spec
     // 0136. These are a device for a plane that goes on for ever: it has
-    // to end somewhere and a ring of hills is what hides the edge. On a
-    // world two kilometres round the horizon on foot is thirty one metres
-    // and this ring stands at a hundred and forty seven, which is twenty
-    // six degrees of the planet: hills that size would loom over the curve
-    // from a quarter of the way round it.
+    // to end somewhere and a ring of hills is what hides the edge. This
+    // ring stands at a hundred and forty seven metres, and on no round
+    // world is that a place for it: at the two kilometre lap this was
+    // written on the horizon was thirty one metres and the ring was
+    // twenty six degrees of the planet, hills looming over the curve from
+    // a quarter of the way round. At the twenty kilometres it is now the
+    // horizon is ninety nine and the ring is past it, so the hills are
+    // under the curve instead. Too near or too far, never in front.
     //
     // So the curve is the horizon, which is what a small planet looks
     // like. What a world this size might want in the distance instead is
