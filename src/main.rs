@@ -903,10 +903,30 @@ fn stretched(most: f32, reaches: f32, here: Vec3, indoors: bool) -> f32 {
         return 1.0;
     }
 
-    let near = noticeable(reaches)
-        .iter()
-        .map(|one| (one.x - here.x).hypot(one.z - here.z))
-        .fold(f32::MAX, f32::min);
+    let (beside, top) =
+        noticeable(reaches)
+            .iter()
+            .fold((f32::MAX, f32::MIN), |(beside, top), one| {
+                (
+                    beside.min((one.x - here.x).hypot(one.z - here.z)),
+                    top.max(one.y),
+                )
+            });
+
+    // **And how far over the top of all of it you are.** Horizontal
+    // distance alone means a flight straight up over the garden never gets
+    // any further from it: Jake, with a clip, *i seem to have gotten
+    // stuck*, and the measurement is 33.6 metres a second at thirteen
+    // kilometres up and 125 metres from the garden, against 13,440 four
+    // kilometres away at the same height. Thirteen kilometres over a thing
+    // is not standing in it.
+    //
+    // **Over the top of it and not over the ground**, which is what keeps
+    // the reason above true. Bifröst's `RISE` is 26 metres and the hall at
+    // the end of it sits under that, so everything this building has is
+    // inside the first 26 metres and nothing that walks or climbs any of it
+    // reads a height at all. What this adds is the air above the lot.
+    let near = beside.hypot((here.y - top).max(0.0));
 
     let out = ((near - NOTICES) / NOTICES_OVER).clamp(0.0, 1.0);
     let away = out * out * (3.0 - 2.0 * out);
@@ -23892,6 +23912,52 @@ mod tests {
                 true,
                 Some(since),
             ),
+        );
+    }
+
+    /// Spec 0147: and the air over the building is not the building.
+    ///
+    /// **Jake, with a clip: *i seem to have gotten stuck*.** Measured by
+    /// replaying it: thirteen kilometres up and 125 metres from the garden
+    /// the pace was 33.6 metres a second, where four kilometres away at
+    /// the same height it was 13,440. `stretched` took the horizontal
+    /// distance alone, so a flight straight up never got any further from
+    /// what it took off over, and climbing out took ten seconds of walking
+    /// pace.
+    ///
+    /// The control is the height itself: at the top of Bifröst, which is
+    /// the highest thing in the list, this still has to be one.
+    #[test]
+    fn the_air_over_the_building_is_not_the_building() {
+        let reaches = reaches();
+        let garden = super::garden::at(reaches);
+        let aloft = vec3(garden.x, 13_000.0, garden.z);
+
+        assert_eq!(
+            super::stretched(super::STRETCHES_MOST, reaches, aloft, false),
+            super::STRETCHES_MOST,
+            "thirteen kilometres over the garden is still the garden"
+        );
+
+        // and the first few hundred metres of that climb are not, which is
+        // the ramp doing what it does on the ground
+        let low = vec3(garden.x, 100.0, garden.z);
+
+        assert_eq!(
+            super::stretched(super::STRETCHES_MOST, reaches, low, false),
+            1.0,
+            "a hundred metres over the garden is already out in the open"
+        );
+
+        // the control: standing on the highest thing there is, which is a
+        // height and not air over one
+        let top = super::bridge::top(reaches);
+
+        assert!(top.y > 20.0, "the bridge only rises {} metres", top.y);
+        assert_eq!(
+            super::stretched(super::STRETCHES_MOST, reaches, top, false),
+            1.0,
+            "standing at the top of the bridge is standing in the air over it"
         );
     }
 

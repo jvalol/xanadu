@@ -66,6 +66,21 @@ swept sphere rather than a stepped point.
 `sees_outdoors` is true in any room with a window, so the question asked is
 `the_sky_reaches_me`.
 
+**And the air over it all is not it.** The distance to a noticeable thing is
+horizontal, because the bridge goes up and Valhalla stands at the top of it;
+taken alone that means a flight straight up over the garden never gets any
+further from the garden. Jake, with a clip: *i seem to have gotten stuck.*
+Replaying it: 33.6 metres a second at thirteen kilometres up and 125 metres
+from the garden, against 13,440 four kilometres away at the same height, and
+ten seconds of walking pace to climb out of it sideways.
+
+So the horizontal distance is taken against the height over the top of
+everything in the list rather than over the ground. Bifröst's `RISE` is 26
+metres and the hall at the end of it sits under that, so everything this
+building has is inside the first 26 metres and nothing that walks or climbs
+any of it reads a height at all. What it adds is the air above the lot, where
+a climb is as much a way out as a walk is.
+
 **And one near anything worth stopping at.** `noticeable` is the garden, the
 pond, the village, the steading, both ends of heimdall's bridge, and spec
 0133's shore. Each from that module's own account of where it stands, because
@@ -99,6 +114,9 @@ world for its whole life and could otherwise only ever check this at one size.
   as a ramp. — `tests::the_world_s_size_stretches_the_pace_and_not_everywhere`
 - A dive at the pace the cap allows, 112 metres a frame, still stops at the
   ground. — `tests::a_dive_at_the_capped_pace_still_stops_at_the_ground`
+- Thirteen kilometres over the garden stretches fully, a hundred metres over
+  it already does, and the top of the bridge does not. —
+  `tests::the_air_over_the_building_is_not_the_building`
 
 ### Verified by hand
 
