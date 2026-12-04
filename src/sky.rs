@@ -2984,6 +2984,376 @@ pub fn shell_bumps(sky: u32, deck: &Deck, half: Half) -> blitzkit::texture::Text
     blitzkit::texture::TextureData::from_pixels(wide, tall, pixels)
 }
 
+/// A sketch, behind `PUFFS`, and not committed: cloud as objects standing on
+/// the deck rather than as a pattern painted on it.
+///
+/// A deck is one shell with a relief, which gives shading and no edge. What
+/// a cumulus is from outside is its outline, so this stands a solid where
+/// the field is thick and lets the engine's own sun do the rest.
+pub struct Puff {
+    /// which way its own body's middle lies, in the shell's own frame
+    pub at: Vec3,
+    /// and where it stands inside that body, in the body's own radius: x
+    /// and z across the shell, y up off it
+    pub off: Vec3,
+    /// how wide it is, in the same units
+    pub wide: f32,
+    /// how high it stands in its body, nought at the base and one at the
+    /// crown, which is what it is shaded by
+    pub up: f32,
+    /// how thick the field is under its body, nought to one
+    pub thick: f32,
+    /// its body's alpha, against `cuts_at`, so a whole cloud comes and goes
+    /// with the cover rather than its lumps one at a time
+    pub field: f32,
+    /// which of [`PUFF_FACES`] outlines it wears
+    pub face: usize,
+}
+
+/// How many places on the shell are asked whether a cloud stands there.
+///
+/// **Spread by the golden angle and not on a grid.** The first draft asked
+/// `shell_at` for a column and a row, which is the picture's own mapping and
+/// bunches at the poles: the arcade stands on the north pole, so standing in
+/// the garden drew 62,000 of these at once and cost 9.47 ms on the worst
+/// frame. A spiral has no rows to count either, which was the other thing
+/// wrong with that draft.
+pub const PUFF_BODIES: u32 = 4_200;
+
+/// How many lumps a body is built of, thinnest to thickest field.
+///
+/// **A body and not a sprinkle.** Jake, of five drafts that each spread
+/// lumps over the field one at a time: *looks like nuggets still*, after the
+/// blend had already taken their edges off. An edge was never what made them
+/// nuggets. What did was that each one stood in its own gap with its own
+/// shading, so the eye counted them. These overlap inside a body that has a
+/// base and a crown, and the body is what has an outline.
+pub const PUFFS_A_BODY: (usize, usize) = (10, 30);
+
+/// How tall a body is, against how wide it is.
+///
+/// A cumulus is wider than it is tall and sits on a flat base, which is the
+/// one thing about the shape of one that everybody can draw.
+pub const PUFF_TALL: f32 = 0.74;
+
+/// How the lumps are shared out up the body, as a power on an even roll.
+///
+/// **Over one, so they pile at the base.** Jake: *the fluffy clouds should
+/// have roughly flat bottoms, that matches how those clouds float above a
+/// layer in the real world atmosphere.* He is describing the lifting
+/// condensation level, which is one height for the whole sky because it is
+/// where the air that rose into it reached its dew point. A body whose lumps
+/// are spread evenly up it has a thin, ragged raft at the bottom and no base
+/// to speak of.
+pub const PUFF_PILE: f32 = 1.55;
+
+/// How far up a lump is lifted off the base, in its own width.
+///
+/// **Its visible bottom and not its quad's.** The face's alpha is gone well
+/// before the quad's rim, so lifting by half a width leaves daylight under
+/// every lump, and the gap is a different size for every lump because every
+/// lump is a different width. That is what makes a ragged base out of what
+/// is arithmetically a flat one.
+pub const PUFF_FOOT: f32 = 0.42;
+
+/// How wide one lump is, in its body's radius, at the base and at the crown.
+///
+/// **Wide enough to lap at the base.** A body of lumps that do not touch is
+/// the same sprinkle at a smaller scale.
+pub const PUFF_LUMPS: (f32, f32) = (0.80, 0.38);
+
+/// How dark the base of a body is and how bright its crown, against the
+/// light the deck is given.
+///
+/// **One gradient across a body, not one across every lump.** This is the
+/// other half of the nugget: the faces used to carry their own round
+/// shading, lit from the picture's own right, so each lump read as a ball
+/// whatever it stood next to. Now the picture is near flat and where a lump
+/// stands in its body decides what it is given.
+pub const PUFF_BASE: f32 = 0.60;
+pub const PUFF_CROWN: f32 = 1.72;
+
+/// And how much of it is the sun's side against its shaded side.
+pub const PUFF_SUNNY: f32 = 0.34;
+
+/// How much thinner a lump is at its body's rim than at its stem, and how
+/// much thinner a body over thin field is than one over thick.
+///
+/// **Thin where a cloud is thin.** A body whose every lump hides the same
+/// share of the sky behind it has one density and a hard silhouette, which
+/// is a solid. What wisps is the outside of it.
+pub const PUFF_WISP: f32 = 0.34;
+pub const PUFF_THIN: f32 = 0.20;
+
+/// Under how many radians across a puff is not drawn at all.
+///
+/// About a pixel and a half at this window, which is what keeps the small
+/// ones from being the whole cost at a distance where they cannot be seen.
+pub const PUFF_UNDER: f32 = 0.0013;
+
+/// How many times that it is at full size, shrinking to nothing over the
+/// band between.
+///
+/// A puff that stops the frame it falls under `PUFF_UNDER` pops, and Jake
+/// can see it from the ground: *bits of the cloud disappearing is jarring,
+/// they should at least fade out.* So it shrinks away over a band instead,
+/// and the last thing it is before it is nothing is under a pixel.
+pub const PUFF_OVER: f32 = 3.0;
+
+/// And how much of the field above the frame's own threshold it comes in
+/// over.
+///
+/// The cover moves with the weather, so this edge sweeps across the sky on
+/// its own with nobody flying anywhere. Same fade, same reason.
+pub const PUFF_EDGE: f32 = 0.08;
+
+/// How far from the eye they are stood, past which the painted sheet is the
+/// whole of the deck. The same shape as `land::MAPS_FROM` and for the same
+/// reason.
+pub const PUFFS_REACH: f32 = 120_000.0;
+
+/// How much of that reach they shrink over, so the edge of the field is not
+/// a ring drawn round you.
+pub const PUFFS_TAPER: f32 = 0.78;
+
+/// Where a deck's cloud actually stands, read once at startup.
+pub fn puffs(sky: u32, deck: &Deck, half: Half) -> Vec<Puff> {
+    let brewed = half_brewed(deck, half);
+    let seed = half_seed(sky, deck, half);
+    let mine = deck_spans(seed, deck, brewed);
+    let onto = deck_spans(
+        half_seed(sky, plain(), Half::Turns),
+        plain(),
+        half_brewed(plain(), Half::Turns),
+    );
+    let weather = weather_spans(sky);
+    // the golden angle, which is what spreads a spiral evenly
+    let turn = std::f32::consts::PI * (3.0 - 5.0f32.sqrt());
+    let mut found = Vec::new();
+
+    for one in 0..PUFF_BODIES {
+        let down = 1.0 - 2.0 * (one as f32 + 0.5) / PUFF_BODIES as f32;
+        let out = (1.0 - down * down).max(0.0).sqrt();
+        let round = turn * one as f32;
+        let at = vec3(out * round.cos(), down, out * round.sin());
+        let (cloud, field) = shell_deep(sky, seed, deck, half, at, mine, onto, weather, brewed);
+        let thick = smoothstep(0.30, 0.72, cloud);
+
+        // **Kept by the field and not by the cut**, because the cut moves
+        // with the weather and this list does not. The bound is under the
+        // thinnest cover `cuts_at` ever asks for, so what comes and goes is
+        // decided every frame.
+        if field < 0.40 || thick <= 0.0 {
+            continue;
+        }
+
+        // two hashes off its own place in the spiral, so one body is not
+        // its neighbour at a different angle
+        let mut roll = (one.wrapping_mul(0x9E37_79B9) ^ seed) | 1;
+        let mut next = move || {
+            roll ^= roll << 13;
+            roll ^= roll >> 17;
+            roll ^= roll << 5;
+            (roll >> 8) as f32 / 16_777_216.0
+        };
+        let (fewest, most) = PUFFS_A_BODY;
+        let lumps = fewest + ((most - fewest) as f32 * thick) as usize;
+
+        for _ in 0..lumps {
+            // **Thrown at a height first and then out from the stem.** A
+            // body filled by throwing points into a ball is a ball; a
+            // cumulus is a flat base with less and less above it, which is
+            // what the ring below narrows for.
+            let tall = next().powf(PUFF_PILE);
+            let ring = (1.0 - tall * tall * 0.82).max(0.06).sqrt();
+            let round = next() * std::f32::consts::TAU;
+            let far = ring * next().sqrt();
+            let (small, big) = PUFF_LUMPS;
+
+            found.push(Puff {
+                at,
+                off: vec3(far * round.cos(), tall * PUFF_TALL, far * round.sin()),
+                // and the crown is built of smaller ones than the base,
+                // which is the whole of the fractal: a body built of lumps
+                // its own size is a lump
+                wide: (small + (big - small) * tall) * (0.78 + 0.44 * next()),
+                up: tall,
+                thick,
+                field,
+                face: (next() * PUFF_FACES as f32) as usize % PUFF_FACES,
+            });
+        }
+    }
+
+    found
+}
+
+/// How many faces a puff can wear, so a field of them is not one outline
+/// repeated.
+pub const PUFF_FACES: usize = 8;
+
+/// How wide a puff's picture is.
+pub const PUFF_FACE: u32 = 128;
+
+/// How much of what is behind it one puff hides at full size.
+pub const PUFF_ALPHA: f32 = 0.96;
+
+/// Where its outline is cut, against the picture's own alpha.
+///
+/// **Cut as well as blended, and cut low.** `Cut::WHOLE` is the picture's
+/// alpha exactly as written, and `over` there is a width in the units the
+/// picture is written in: a wide one is a soft edge, which is what makes one
+/// lump run into the next instead of sitting on it. What the `at` is for is
+/// the corners. The face's own window settles those now, so this could be
+/// nought; it is not, because a threshold that drops the faintest tail of
+/// every lump is most of what the blend would otherwise spend its time on.
+///
+/// **And blended at all**, which the note here used to say was ruled out.
+/// What spec 0018 rules out is sorting, not blending: `add_shell_mesh` puts
+/// a draw in the cloud deck's own pass, depth tested with the write off and
+/// after everything else see-through. The order among a deck's own lumps is
+/// whatever the batch hands over, and that holds up because they all carry
+/// one colour, which blended over itself gives the same answer in any order.
+pub fn puff_blur() -> blitzkit::renderer::scene::Cut {
+    blitzkit::renderer::scene::Cut {
+        at: 0.08,
+        over: 0.70,
+    }
+}
+
+/// One puff's own face: a lump with a ragged outline, shaded as if it were
+/// round and lit from its own right.
+///
+/// **A quad and not a ball**, per the third draft. A solid sphere reads as a
+/// balloon at every size, because what says cloud is the edge and a sphere's
+/// edge is a clean curve. Jake, at the second draft: *it looks like balls or
+/// balloons in the sky pretending to be clouds.*
+///
+/// The outline is a sum of angular harmonics rather than a circle, so the
+/// cut falls on something lumpy. The shading is a dome over that outline,
+/// lit from local `+x`, and the draw turns each quad so its `+x` points at
+/// the sun.
+pub fn puff_face(seed: u32) -> blitzkit::texture::TextureData {
+    let mut roll = seed | 1;
+    let mut next = move || {
+        roll ^= roll << 13;
+        roll ^= roll >> 17;
+        roll ^= roll << 5;
+        (roll >> 8) as f32 / 16_777_216.0
+    };
+    // **Noise in two dimensions and not harmonics round the rim.** The
+    // first face summed sines of the angle, which draws a sunburst: from
+    // 50 km up it was a field of identical flowers. Jake has not seen
+    // this one yet.
+    // **Coarser, and leaning on the coarse.** Jake: *they're very bumpy and
+    // not fluffy enough.* These were 4, 8, 16 and 32 cells at 0.46, 0.27,
+    // 0.17 and 0.10, which crinkles an outline at a scale the eye reads as
+    // grit. Dropping the fine octave outright went too far the other way and
+    // drew soft balls, so it is still here and worth a third of what it was.
+    let octaves: Vec<(usize, Vec<f32>)> = [3usize, 6, 12, 24]
+        .iter()
+        .map(|cells| {
+            (
+                *cells,
+                (0..(cells + 1) * (cells + 1)).map(|_| next()).collect(),
+            )
+        })
+        .collect();
+    let weights = [0.50f32, 0.27, 0.16, 0.07];
+    let field = |x: f32, y: f32| -> f32 {
+        octaves
+            .iter()
+            .zip(weights)
+            .map(|((cells, grid), weight)| {
+                let span = *cells as f32;
+                let (at_x, at_y) = (x.clamp(0.0, 1.0) * span, y.clamp(0.0, 1.0) * span);
+                let (low_x, low_y) = (at_x.floor() as usize, at_y.floor() as usize);
+                let (low_x, low_y) = (low_x.min(*cells - 1), low_y.min(*cells - 1));
+                let (in_x, in_y) = (at_x - low_x as f32, at_y - low_y as f32);
+                let ease = |one: f32| one * one * (3.0 - 2.0 * one);
+                let (ease_x, ease_y) = (ease(in_x), ease(in_y));
+                let one = |x: usize, y: usize| grid[y * (cells + 1) + x];
+                let top = one(low_x, low_y) + (one(low_x + 1, low_y) - one(low_x, low_y)) * ease_x;
+                let base = one(low_x, low_y + 1)
+                    + (one(low_x + 1, low_y + 1) - one(low_x, low_y + 1)) * ease_x;
+
+                (top + (base - top) * ease_y) * weight
+            })
+            .sum()
+    };
+    // the body: round in the middle, ragged where the noise eats the rim
+    //
+    // **And nothing at all outside its own circle.** The noise alone reaches
+    // 0.52 at the edge midpoints of the quad, which the old cut at 0.5 threw
+    // away and nobody saw. Soften the cut to make an edge fluffy and that
+    // comes back as a faint square hanging round every lump, which is what
+    // the first blended frame drew. The window settles it at the source, so
+    // the cut is free to be as soft as it likes.
+    let body = |x: f32, y: f32| -> f32 {
+        let out = (x * x + y * y).sqrt();
+        let shape = (1.0 - out) * 1.30 + (field(x * 0.5 + 0.5, y * 0.5 + 0.5) - 0.5) * 1.02;
+
+        shape * smoothstep(1.0, 0.90, out)
+    };
+    let light = vec3(0.78, 0.34, 0.52).normalize();
+    let wide = PUFF_FACE;
+    let step = 2.0 / wide as f32;
+    let mut pixels = Vec::with_capacity((wide * wide * 4) as usize);
+
+    for row in 0..wide {
+        for column in 0..wide {
+            let x = (column as f32 + 0.5) / wide as f32 * 2.0 - 1.0;
+            let y = 1.0 - (row as f32 + 0.5) / wide as f32 * 2.0;
+            let here = body(x, y);
+            // **A long ramp and not a step.** Jake again: *softening of the
+            // alpha around the edges and thin areas.* Blended, this width is
+            // how far a lump's edge takes to go, and the thin parts of one
+            // are the parts that read as cloud rather than as a solid.
+            let alpha = smoothstep(0.18, 0.52, here);
+            // the same field read as a height, so what is lit is the shape
+            // the outline is cut from
+            let along_x = (body(x + step, y).max(0.0) - body(x - step, y).max(0.0)) / (2.0 * step);
+            let along_y = (body(x, y + step).max(0.0) - body(x, y - step).max(0.0)) / (2.0 * step);
+            let lean = vec3(-along_x * 0.32, -along_y * 0.32, 1.0).normalize_or(Vec3::Z);
+            // **Lit, and not rounded.** It is the rim term that made a
+            // nugget, not the light: `0.55 + 0.45 * tall.powf(0.45)` drew
+            // a dark skirt round every lump, which is an outline, and a
+            // hundred outlines are a hundred things. The light is the same
+            // direction in every face and the roll points it at the sun, so
+            // what it draws across a heap of them runs the one way. Without
+            // it they are flat discs and the sky is a paper collage, which
+            // is what the draft before this one came back as.
+            let shade = 0.42 + 0.58 * lean.dot(light).max(0.0);
+            let code = if shade <= 0.003_130_8 {
+                shade * 12.92
+            } else {
+                1.055 * shade.max(0.0).powf(1.0 / 2.4) - 0.055
+            };
+            let lit = (code.clamp(0.0, 1.0) * 255.0) as u8;
+
+            pixels.extend_from_slice(&[lit, lit, lit, (alpha.clamp(0.0, 1.0) * 255.0) as u8]);
+        }
+    }
+
+    blitzkit::texture::TextureData::from_pixels(wide, wide, pixels)
+}
+
+/// How far apart two bodies stand, on a shell this far out, which is what
+/// one body's radius is measured in.
+pub fn puff_across(out: f32) -> f32 {
+    (2.0 * std::f32::consts::TAU * out * out / PUFF_BODIES as f32).sqrt()
+}
+
+/// And how big one body is in metres, which is its spacing and how thick
+/// the field is under it.
+///
+/// **Under its own spacing, so two bodies have sky between them.** Past it
+/// they merge into one overcast, which the painted sheet underneath already
+/// draws and draws better.
+pub fn puff_body(across: f32, thick: f32) -> f32 {
+    across * (0.34 + 0.52 * thick)
+}
+
 pub fn shell_clouds(sky: u32, deck: &Deck, half: Half) -> blitzkit::texture::TextureData {
     let brewed = half_brewed(deck, half);
     let seed = half_seed(sky, deck, half);
