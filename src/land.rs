@@ -112,22 +112,32 @@ pub const LUSH: f32 = 0.58;
 /// How steep the ground has to be to be bare stone rather than whatever
 /// grows on it, as a rise over a run. Spec 0166.
 ///
-/// **A tenth, which is six degrees, and that is steep for this ball.** The
-/// mesh is [`world::SEGMENTS`] by [`world::RINGS`] whatever size the world
-/// is, so a quad on `--radius 213451` is 2.8 kilometres and the steepest
-/// slope anything here can draw is what the relief can change over one of
-/// them. Measured over 7,533 land samples of this world: a median of 0.032,
-/// a ninetieth of 0.106 and a steepest of 0.362. So this puts rock on about
-/// the steepest tenth of the land, which is the flanks of the ranges and
-/// nothing else.
+/// **Nine twentieths, which is twenty-four degrees.** The mesh is
+/// [`world::SEGMENTS`] by [`world::RINGS`] whatever size the world is, so
+/// a quad on `--radius 213451` is 2.8 kilometres and the steepest slope
+/// anything here can draw is what the relief can change over one of them.
+/// Measured with [`steep_on_the_ball`] over 33,812 land samples of this
+/// world: a median of 0.109, a ninetieth of 0.517 and a steepest of 1.454.
+/// So this puts rock on 13 per cent of the land, which is the flanks and
+/// the summits of the belts and nothing on the plains.
+///
+/// **A tenth of this before the belts went in, for the same 13 per cent.**
+/// The relief was six sevenths shorter then, so every number above it is
+/// too: left at a tenth, half the land on this world would be bare stone.
+/// It is read off the distribution rather than chosen, which is why it
+/// moved by a factor of four and a half when the distribution did.
 ///
 /// A real cliff is vertical and no ball of this resolution has one. What
 /// this draws is the colour of one on the steepest ground there is: see the
 /// spec's out of scope.
-pub const CLIFF: f32 = 0.11;
+pub const CLIFF: f32 = 0.45;
 /// And how wide the band either side of it is, so a crag has a foot rather
 /// than an outline.
-pub const CLIFF_SOFT: f32 = 0.05;
+///
+/// **A third of the threshold, which is what it was before.** It is a
+/// share of the slope it softens and not a slope of its own, so it moved
+/// with [`CLIFF`].
+pub const CLIFF_SOFT: f32 = 0.15;
 /// How wet a cliff has to be to carry growth.
 ///
 /// **Under [`DRY`], because a cliff holds less than flat ground does.**
@@ -257,17 +267,61 @@ pub fn homed(way: Vec3) -> f32 {
 /// distance in this building is metres on the home-sized world, and a
 /// relief written as a share would be the one that is not.
 ///
-/// Four metres there is 2.7 kilometres here, and nowhere reaches it: it is
-/// the product of three fields and the tallest place measured on this seed
-/// comes to about a third of it.
+/// Twelve metres there is eight kilometres here, and the tallest place
+/// measured on this seed comes to 7.2 of them: this is close to a ceiling
+/// rather than far above one, which it was not before the belts. The
+/// product has to clear four fields to get here, so what reaches it is a
+/// summit on the crest of a belt in a dramatic region well inland.
 pub const RELIEF_TALL: f32 = 12.0;
 
-/// The octaves the ranges are cut from, as a span of [`sky::ROLLS`].
+/// The one octave the belts are folded out of, as an index into
+/// [`sky::ROLLS`].
 ///
-/// **Twelve, twenty-four and forty-eight cells**, which on a world 1,341
-/// kilometres round is a feature 112, 56 and 28 kilometres across. A range
-/// is a continental thing and these are continental numbers.
-const RANGE_ROLLS: (usize, usize) = (2, 6);
+/// **One octave and not a span of them, which is the whole of why a range
+/// runs.** A fold is nought along the field's own middle contour, and a
+/// contour is a closed curve: it has a length and no width, so folding one
+/// octave draws lines over the whole world by construction. Average two
+/// folds and the lines are gone. Where one contour is high the other is
+/// low, the mean of them is neither, and what is left is a plaid of
+/// patches, which is what the first build of this drew and what the map of
+/// it showed: high ground in blobs twenty to forty kilometres across with
+/// nothing joining them.
+///
+/// **Twelve cells**, so the contours are about 112 kilometres apart and a
+/// belt is 50 to 100 wide. Those are the Rockies' numbers.
+const BELT_ROLL: usize = 1;
+/// Where a belt starts and how fast it climbs off the plain.
+///
+/// **A floor under the fold and not the fold itself.** The fold's own mean
+/// is about a half, so read straight it is high nearly everywhere and the
+/// world is a plateau with lines scratched on it. Cut at a half and
+/// squared, 47 per cent of the land is under a hundred metres and 13 per
+/// cent is over two kilometres, which is a continent of plains with ranges
+/// standing on it. Earth's own figure for the second is about ten.
+const BELT_FROM: f32 = 0.50;
+const BELT_SHARP: f32 = 2.0;
+/// The octaves the ridges inside a belt are folded out of.
+///
+/// **Twenty-four, forty-eight and ninety-six cells**: 56, 28 and 14
+/// kilometres. These are summed, so they are the plaid, and inside a belt
+/// a plaid is what is wanted: spurs and side valleys crossing the run of
+/// it. They are not allowed to decide whether there is a belt at all,
+/// which is [`ROUGH_LOW`]'s job.
+const RIDGE_ROLLS: (usize, usize) = (2, 5);
+/// How much of a ridge's own height survives where the ridges say nothing.
+///
+/// **Most of it, because a belt with a hole in it is not a belt.** The
+/// ridges multiply the belt rather than averaging with it, so without a
+/// floor every place the finer folds happen to cross low would cut the
+/// range through. That is the fault the first build had under another
+/// name.
+const ROUGH_LOW: f32 = 0.45;
+/// And how much of the relief is lumps rather than ridges.
+///
+/// **A fifth, and gated by the belt like everything else.** Hills off the
+/// end of a range are hills; hills in the middle of a plain, at this
+/// mesh's resolution, are noise on the corners of a triangle.
+const LUMP_SHARE: f32 = 0.18;
 /// And the octaves the hills are, finer by two and weighted far less.
 ///
 /// **Ending at 192 cells, which is seven kilometres, because the mesh ends
@@ -282,16 +336,17 @@ const HILL_ROLLS: (usize, usize) = (4, 6);
 /// **Six and twelve cells**, 223 and 112 kilometres, so a whole region is
 /// gentle or dramatic together rather than each peak deciding for itself.
 const DRAMA_ROLLS: (usize, usize) = (0, 2);
-
-/// How much of the relief is ridges rather than lumps.
+/// And read wider still, at half the cells it names.
 ///
-/// **Most of it, because a lump field has no ranges in it.** Value noise is
-/// isotropic: a high place is round, the high place beside it is round, and
-/// nothing has a direction. A range is the one landform that is mostly
-/// direction, and ridged noise is where it comes from: the field folded at
-/// its own middle, so what was a contour becomes a crest and the crest runs
-/// as far as the contour did.
-const RIDGE_SHARE: f32 = 0.72;
+/// **Because three fields at one size multiply to blobs.** The temperament
+/// was read at the same 112 kilometres the belts are folded at, so the
+/// belt ran and the mask it was multiplied by did not, and the mask won:
+/// a continuous crest came out as a row of separate massifs. Halving the
+/// cells puts the temperament at 223 and 447 kilometres, which is a whole
+/// continent being gentle or dramatic, and leaves the belt as the only
+/// thing with belt-sized structure in it.
+const DRAMA_WIDE: f32 = 0.5;
+
 /// How narrow a crest is.
 ///
 /// **A power on the fold, over one.** Folded and left alone, a ridge is a
@@ -312,6 +367,17 @@ const DRAMA_FROM: f32 = 0.34;
 const DRAMA_TO: f32 = 0.78;
 /// And nowhere is a table: the gentlest region still rolls.
 const DRAMA_LOW: f32 = 0.18;
+
+/// How much of the base field the coastal ramp is spread over.
+///
+/// **Eight hundredths, which is a median of 8.4 kilometres of ground and
+/// 16.8 at the ninetieth.** Measured by walking inland from every coastal
+/// sample on this seed and taking the nearest place the field is this much
+/// above [`SEA`]. That is a mountain front: sea to the full relief over
+/// three to six quads, which is what a coast with a range behind it looks
+/// like. A gentle shore is still gentle, because [`drama`] decides that
+/// and it is read over whole continents.
+const ASHORE: f32 = 0.08;
 
 /// How far from the building the ground stays level, and how far it takes
 /// the relief to come up in full, as an angle from the pole.
@@ -361,53 +427,85 @@ fn settled(way: Vec3) -> f32 {
     sky::smoothstep(RELIEF_FROM, RELIEF_FROM + RELIEF_OVER, off)
 }
 
-/// How far above the waterline the continental field stands here, nought at
-/// a shore and one at the highest the field goes.
+/// How far ashore this place is, nought at a waterline and one once the
+/// coastal ramp is done with.
 ///
 /// **This is the whole of Jake's *land should slope up from the shores*.**
 /// [`height`] is the field the coastline is a contour of, so its own
-/// distance above that contour is already the ramp, and it is a ramp
-/// hundreds of kilometres long because the field is cut from two octaves.
-/// Nothing else has to know where a coast is.
+/// distance above that contour is already the ramp, and nothing else has
+/// to know where a coast is.
 ///
 /// And it is why displacing the land moves no coastline: this is nought
 /// where [`height`] is [`SEA`], which is exactly where the cut puts the
 /// water's edge.
-fn rise(way: Vec3) -> f32 {
-    ((height(way) - SEA) / (1.0 - SEA)).clamp(0.0, 1.0)
+///
+/// **A ramp over a band and not over the field's whole range**, which is
+/// what it was and what kept the world flat. Divided by `1.0 - SEA` this
+/// read a median of 0.141 over the land and a maximum of 0.809: it took
+/// six sevenths off the relief everywhere, and the ceiling it divided by
+/// was one the field never reaches, since nowhere on this seed gets more
+/// than 0.36 above [`SEA`]. The ramp only has to be nought *at* the
+/// water's edge. Staying small for a hundred kilometres inland is a second
+/// claim, that a mountain needs high ground under it, and it is false:
+/// the Himalayas stand on a foreland a couple of hundred metres above the
+/// sea.
+fn ashore(way: Vec3) -> f32 {
+    sky::smoothstep(SEA, SEA + ASHORE, height(way))
 }
 
 /// How dramatic this region is, [`DRAMA_LOW`] to one.
 fn drama(way: Vec3) -> f32 {
-    let raw = sky::rolling_between(tempered(), way, DRAMA_ROLLS, SHARP);
+    let raw = sky::rolling_between(tempered(), way, DRAMA_ROLLS, DRAMA_WIDE);
     let through = sky::smoothstep(DRAMA_FROM, DRAMA_TO, raw);
 
     DRAMA_LOW + (1.0 - DRAMA_LOW) * through
 }
 
-/// The shape of the relief, nought to one: ridges with lumps on them.
-fn heaped(way: Vec3) -> f32 {
-    let mut crest = 0.0;
+/// A field folded at its own middle: nought along its middle contour, one
+/// at its highs and its lows alike.
+///
+/// **One octave, because a fold is only a line while it is one.** See
+/// [`BELT_ROLL`], which is where the whole of this lives.
+fn folded(seed: u32, way: Vec3, n: usize) -> f32 {
+    let one = sky::rolling_between(seed, way, (n, n + 1), SHARP);
+
+    1.0 - (2.0 * one - 1.0).abs()
+}
+
+/// Whether there is a range system here at all, nought on a plain and one
+/// along the spine of a belt.
+fn belt(way: Vec3) -> f32 {
+    sky::smoothstep(BELT_FROM, 1.0, folded(crested(), way, BELT_ROLL)).powf(BELT_SHARP)
+}
+
+/// The ridges inside a belt, nought to one.
+fn ridges(way: Vec3) -> f32 {
+    let mut sum = 0.0;
     let mut weight = 0.0;
 
-    // **Folded one octave at a time and not over the sum.** A sum of
-    // octaves is a hump about its own middle, so folding it leaves a field
-    // that is near one nearly everywhere: a plateau with cracks in it,
-    // which is what the first build drew. Folding each octave puts a crest
-    // in each, and the crests of different sizes crossing is what a range
-    // with spurs off it is made of.
-    for n in RANGE_ROLLS.0..RANGE_ROLLS.1 {
-        let share = 1.0 / (1 << (n - RANGE_ROLLS.0)) as f32;
-        let one = sky::rolling_between(crested(), way, (n, n + 1), SHARP);
+    for n in RIDGE_ROLLS.0..RIDGE_ROLLS.1 {
+        let share = 1.0 / (1 << (n - RIDGE_ROLLS.0)) as f32;
 
-        crest += (1.0 - (2.0 * one - 1.0).abs()).powf(RIDGE_SHARP) * share;
+        sum += folded(tempered().wrapping_add(0x3B07), way, n) * share;
         weight += share;
     }
 
-    let crest = crest / weight.max(f32::MIN_POSITIVE);
+    (sum / weight.max(f32::MIN_POSITIVE)).powf(RIDGE_SHARP)
+}
+
+/// The shape of the relief, nought to one: a belt, with ridges and hills
+/// standing on it and nothing standing anywhere else.
+///
+/// **Multiplied by the belt and not averaged with it.** Averaged, the
+/// finer folds are a vote on whether there is a range here, and three
+/// finer folds outvote the one that knows. Multiplied, they can only say
+/// how a range is shaped, which is the thing they are good for.
+fn heaped(way: Vec3) -> f32 {
+    let belt = belt(way);
+    let rough = ROUGH_LOW + (1.0 - ROUGH_LOW) * ridges(way);
     let lumps = sky::rolling_between(heaved(), way, HILL_ROLLS, SHARP);
 
-    (RIDGE_SHARE * crest + (1.0 - RIDGE_SHARE) * lumps).clamp(0.0, 1.0)
+    (belt * (rough * (1.0 - LUMP_SHARE) + lumps * LUMP_SHARE)).clamp(0.0, 1.0)
 }
 
 /// How high the land stands over the waterline at a place, in metres.
@@ -449,7 +547,7 @@ pub fn relief_on_the_ball(way: Vec3) -> f32 {
     world::scaled(RELIEF_TALL)
         * (1.0 - homed(way))
         * settled(way)
-        * rise(way)
+        * ashore(way)
         * drama(way)
         * heaped(way)
 }
@@ -1528,6 +1626,108 @@ mod tests {
             worst < world::scaled(RELIEF_TALL) * 0.01,
             "the land stands {:.1} m over the waterline at a shore",
             worst
+        );
+    }
+
+    /// How far a shape's own crest runs, and how wide it is across, both
+    /// as an angle, so this says nothing about how big the world is.
+    ///
+    /// **Greedy, and allowed to turn.** A belt is a contour and contours
+    /// bend, so a walk that may only go straight measures the bend and not
+    /// the belt. What it may not do is turn back: without that the walk
+    /// sits on one summit and reports the world.
+    fn runs_for(shape: &dyn Fn(Vec3) -> f32, from: Vec3, best: f32) -> (f32, f32) {
+        let step = 0.002;
+        let (mut at, mut went) = (from, Vec3::ZERO);
+        let mut gone = 0.0;
+
+        for _ in 0..400 {
+            let (one, two) = aside_from(at);
+            let (mut pick, mut high) = (Vec3::ZERO, -1.0);
+
+            for k in 0..24 {
+                let turn = k as f32 / 24.0 * std::f32::consts::TAU;
+                let go = one * turn.cos() + two * turn.sin();
+
+                if went != Vec3::ZERO && go.dot(went) < 0.2 {
+                    continue;
+                }
+
+                let next = (at + go * step).normalize();
+                let read = shape(next);
+
+                if read > high {
+                    high = read;
+                    pick = go;
+                }
+            }
+
+            if high < best * 0.8 {
+                break;
+            }
+
+            at = (at + pick * step).normalize();
+            went = pick;
+            gone += step;
+        }
+
+        let (one, two) = aside_from(from);
+        let across = (one * went.dot(one) + two * went.dot(two))
+            .cross(from)
+            .normalize_or(one);
+        let mut wide = 0.0;
+
+        for side in [-1.0, 1.0] {
+            for k in 1..400 {
+                let out = (from + across * side * (k as f32 * step)).normalize();
+
+                if shape(out) < best * 0.8 {
+                    wide += k as f32 * step;
+                    break;
+                }
+            }
+        }
+
+        (gone, wide.max(f32::MIN_POSITIVE))
+    }
+
+    /// The highest place a shape reaches over a spiral of the whole ball.
+    fn highest(shape: &dyn Fn(Vec3) -> f32) -> (Vec3, f32) {
+        let (mut top, mut best) = (Vec3::Y, 0.0);
+
+        for n in 0..20_000 {
+            let up = 1.0 - (2.0 * n as f32 + 1.0) / 20_000.0;
+            let out = (1.0 - up * up).max(0.0).sqrt();
+            let round = n as f32 * 2.399_963_2;
+            let way = Vec3::new(round.cos() * out, up, round.sin() * out);
+            let read = shape(way);
+
+            if read > best {
+                best = read;
+                top = way;
+            }
+        }
+
+        (top, best)
+    }
+
+    /// Spec 0166: a range runs, which is the whole of why it is one fold
+    /// and not a sum of them.
+    ///
+    /// **Long over wide, because either alone is passed by the wrong
+    /// thing.** A plateau walks as far as a belt does and is not a range;
+    /// a lone summit is as narrow as a belt and is not one either.
+    #[test]
+    fn a_range_is_longer_than_it_is_wide() {
+        let (top, best) = highest(&belt);
+        let (long, wide) = runs_for(&belt, top, best);
+
+        assert!(
+            long / wide > 20.0,
+            "the belt walks {:.4} rad and is {:.4} across, which is {:.0}              times and not a range",
+            long,
+            wide,
+            long / wide
         );
     }
 

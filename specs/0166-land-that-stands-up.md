@@ -35,50 +35,96 @@ with texture on it.
 
 **The ramp from the shore is the continental field's own height.** `land::height`
 is the field the coastline is a contour of, so its distance above that contour
-is already the ramp, and it is a ramp hundreds of kilometres long because the
-field is cut from two octaves at 6 and 12 cells. Nothing else has to know
-where a coast is.
+is already the ramp, and nothing else has to know where a coast is.
+
+`ASHORE` is how much of that field the ramp is spread over: 0.08, which is a
+median of 8.4 kilometres of ground and 16.8 at the ninetieth, measured by
+walking inland from every coastal sample on this seed. That is a mountain
+front, three to six quads from sea to the full relief.
+
+**Over a band and not over the field's whole range**, which is what it was and
+what kept the world flat. Divided by `1.0 - SEA` the ramp read a median of
+0.141 over the land and a maximum of 0.809: it took six sevenths off the
+relief everywhere, and the ceiling it divided by is one the field never
+reaches, since nowhere on this seed gets more than 0.357 above `SEA`. The ramp
+only has to be nought *at* the water's edge. Staying small for a hundred
+kilometres inland is a second claim, that a mountain needs high ground under
+it, and it is false: the Himalayas stand on a foreland a couple of hundred
+metres above the sea.
 
 And it is why displacing the land moves no coastline. The ramp is nought where
 `height` is `SEA`, which is exactly where spec 0161's cut puts the water's
 edge, so every vertex at the shore stays where spec 0160 left it.
 
 **The spectrum is a field of its own, coarser than anything it multiplies.**
-`DRAMA_ROLLS` is 6 and 12 cells, 223 and 112 kilometres on this world, so a
-whole region is gentle or dramatic together rather than each peak deciding for
-itself. Stretched over the middle of the field rather than read straight:
-a sum of octaves sits in a hump about its own middle, so a straight reading
-gives middling drama nearly everywhere and neither end of what Jake asked for.
-Measured over 7,533 land samples of this world, the tenth percentile sits at
-the floor of 0.18 and the ninetieth at 0.87.
+`DRAMA_ROLLS` is 6 and 12 cells, read at `DRAMA_WIDE` of 0.5, so 223 and 447
+kilometres on this world: a whole continent is gentle or dramatic together
+rather than each peak deciding for itself. Stretched over the middle of the
+field rather than read straight, because a sum of octaves sits in a hump about
+its own middle and a straight reading gives middling drama nearly everywhere.
 
-**The shape is ridged noise, folded one octave at a time.** Value noise is
-isotropic: a high place is round, the high place beside it is round, and
-nothing has a direction. A range is the one landform that is mostly
-direction. Folding the field at its own middle turns a contour into a crest,
-and the crest runs as far as the contour did.
+**Coarser than the belts, and that is a requirement and not a preference.**
+Read at the same 112 kilometres the belts are folded at, it is a mask with
+belt-sized structure of its own, and three fields at one size multiply to
+blobs: the belt ran, the mask did not, and the mask won. A continuous crest
+came out as a row of separate massifs.
 
-One octave at a time and not over the sum, because a sum of octaves is a hump
-about its middle and folding that leaves a field near one nearly everywhere: a
-plateau with cracks in it, which is what the first build drew. A crest in each
-octave, and the crests of different sizes crossing, is what a range with spurs
-off it is made of. `RIDGE_SHARP` is 1.6, a power over one, because a fold left
-alone is a roof with as much ground going up as coming down; past one the
-crest draws in and the valley floor spreads.
+**The shape is a belt with ridges standing on it.** A fold is nought along a
+field's own middle contour, and a contour is a closed curve: it has a length
+and no width. So folding one octave draws lines over the whole world by
+construction, and that is the whole of how a range runs.
 
-`RANGE_ROLLS` is 24 to 192 cells, which here is 56 down to 7 kilometres. A
-quarter of the field is lumps rather than crests, at the two finest of those,
-so a range is not every hill on the world.
+**One octave and not a sum of them.** Average two folds and the lines are
+gone: where one contour is high the other is low, the mean is neither, and
+what is left is a plaid of patches. That is what the first build of this drew.
+Jake, of the best spot it could offer: *the range you showed me is nothing
+like the appalachians, himalayans, rocky mountains.* The map of it said the
+same thing in numbers, high ground in blobs twenty to forty kilometres across
+with nothing joining them, and so does the control under the criteria below.
+
+`BELT_ROLL` is 12 cells, so the contours are about 112 kilometres apart and a
+belt is 50 to 100 wide. Those are the Rockies' numbers. `BELT_FROM` is a floor
+of 0.5 under the fold and `BELT_SHARP` squares what is left, because the
+fold's own mean is about a half and read straight it is high nearly
+everywhere: a plateau with lines scratched on it. Cut and squared, 47 per cent
+of the land is under a hundred metres and 13 per cent is over two kilometres.
+Earth's own figure for the second is about ten.
+
+**The ridges multiply the belt rather than averaging with it.** `RIDGE_ROLLS`
+is 24, 48 and 96 cells, 56 down to 14 kilometres, summed, so they are the
+plaid, and inside a belt a plaid is what is wanted: spurs and side valleys
+crossing the run of it. Averaged, they would be a vote on whether there is a
+range here at all, and three finer folds outvote the one that knows.
+`ROUGH_LOW` is 0.45, the share of a ridge that survives where they say
+nothing, because a belt with a hole cut through it is not a belt.
+
+`RIDGE_SHARP` is 1.6, a power over one, because a fold left alone is a roof
+with as much ground going up as coming down; past one the crest draws in and
+the valley floor spreads. `LUMP_SHARE` is 0.18 of hills rather than ridges,
+gated by the belt like everything else: hills off the end of a range are
+hills, and hills in the middle of a plain, at this mesh's resolution, are
+noise on the corners of a triangle.
+
+**Nothing finer than 192 cells, which here is seven kilometres.** The ball is
+`world::SEGMENTS` by `world::RINGS` whatever size the world is, so a quad on
+`--radius 213451` is 2.8 kilometres and a feature under three quads is a
+feature it cannot draw. Asking for finer octaves does not give smaller hills,
+it gives the same hills with noise on their corners. What that costs is in the
+out of scope: at this quad a mountain is ten triangles across and reads as a
+dune however the field is shaped.
 
 **Nought inside the home cap.** `land::homed` is one where the building stands
 and the band outside it is as wide again, so the garden runs out onto level
 ground and the relief begins past it. Everything in xanadu that was ever built
 stands in there, and a mountain through the baths is not a landform.
 
-**A cliff is the steepest tenth of the land, and it is a colour.**
-`land::CLIFF` is a rise over a run of 0.11, six degrees, which on this ball is
-steep: a quad is 2.8 kilometres, and over 7,533 land samples the median slope
-is 0.032, the ninetieth 0.106 and the steepest 0.362. Above it the ground is
+**A cliff is the steepest eighth of the land, and it is a colour.**
+`land::CLIFF` is a rise over a run of 0.45, twenty-four degrees, which on this
+ball is steep: a quad is 2.8 kilometres, and over 33,812 land samples the
+median slope is 0.109, the ninetieth 0.517 and the steepest 1.454. It was
+0.11 for the same 13 per cent before the belts went in, and moved by a factor
+of four and a half when the distribution under it did, because it is read off
+that distribution rather than chosen. Above it the ground is
 `Kind::Rock` or `Kind::Vine`, by whether the weather will keep a plant alive
 on stone. `CLIFF_LUSH` is 0.34, under `DRY`, because rain runs off a crag and
 the wetness that keeps a meadow green leaves one bare.
@@ -128,11 +174,15 @@ have, and the two cliff kinds therefore do not exist there either.
   `land::tests::the_lifted_ball_stands_on_the_flat_one`
 - Every ground this world can hold is on it, which is six flat and eight
   round. — `land::tests::the_world_has_more_than_one_ground_in_it`
+- A range runs: the belt's own crest walks at least fifty times the width of
+  it. — `land::tests::a_range_is_longer_than_it_is_wide`
 
-Each of the three has had its control run: the ramp taken out puts 9.4 metres
+Each of the four has had its control run: the ramp taken out puts 9.4 metres
 of land at a shore cut for 0.12, the home cap taken out puts the ground 14
-metres proud at the middle of the field, and the ball's own normal in place of
-the field's leaves nought of 115,921 leaning.
+metres proud at the middle of the field, the ball's own normal in place of the
+field's leaves nought of 115,921 leaning, and the four folds averaged that the
+belt replaced walk two times their width where the belt walks fifty. Fifty is
+a floor: the walk stops at 0.8 radians and the belt is still going.
 
 ### Verified by hand
 
@@ -143,12 +193,22 @@ the field's leaves nought of 115,921 leaning.
 
 ## Out of scope
 
-**A cliff is not vertical and cannot be.** The ball is `world::SEGMENTS` by
-`world::RINGS` whatever size the world is, so a quad on `--radius 213451` is
-2.8 kilometres: the steepest face the geometry can carry is one quad's rise,
-and what `CLIFF` draws is the colour of a cliff on the steepest ground there
-is. A real face, and a hill under a kilometre, want a mesh near the eye at its
-own resolution, which is its own spec.
+**The mesh is the wall, and the field cannot climb it.** The ball is
+`world::SEGMENTS` by `world::RINGS` whatever size the world is, so a quad on
+`--radius 213451` is 2.8 kilometres. A 30 kilometre massif is ten triangles
+across and shades as a smooth dome whatever the field under it says, which is
+what the first shot of the belts showed: the right height, the right plan, and
+a sand dune. A cliff cannot be vertical for the same reason, and what `CLIFF`
+draws is the colour of one on the steepest ground there is.
+
+Raising the tessellation was tried on this world, at 1440 by 720, and the
+numbers are in the next spec's favour: a ridgeline and spurs where there was a
+dome, 10.4 million triangles at 4.79 milliseconds of work and 7.25 at the
+ninety-fifth against spec 0153's 8.33, and 443 megabytes of resident memory
+against 389. What it cannot be is a constant: 480 was reasoned for a world two
+kilometres round, where it is a cell four metres across, and 1440 there is
+detail nobody can reach. The tessellation has to come off the size of the
+world, which is its own spec.
 
 **Snow on the tops.** `Kind::Ice` is cut from latitude alone, so a 3,000 metre
 peak at the equator is as green as the valley under it.
