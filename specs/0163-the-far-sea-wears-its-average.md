@@ -26,7 +26,8 @@ meeting under the arcade and running out across the ocean.
 
 Jake, from 30 km up: *there's a whitish dot in the lower middle left from
 which radial lines seem to extend in the water*. The streaks are this. The
-dot beside them is something else and is not this: it survives the fix.
+dot beside them is something else and is not this: it survives the fix,
+and spec 0164 is what it was.
 
 ## Behavior
 
@@ -58,7 +59,7 @@ count and so lays the grain at the size it was cut for all the way to a pole.
 
 **The pale disc at the pole.** A disc about 660 metres across, centred on
 the origin, which is Jake's *whitish dot*. It is not this draw: it is older
-than this, and shot after this fix it is still there. It wants its own spec.
+than this, and shot after this fix it is still there. Spec 0164 has it.
 
 **The near ground's seam.** `world::ground_mesh` rounds each ring's tile count
 so the grain meets itself where `u` comes back to nought, and the rounding

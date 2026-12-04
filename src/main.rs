@@ -12044,7 +12044,7 @@ impl Game for Arcade {
             // coast is a staircase of triangles, which no triangle count
             // fixes. The map's alpha is the height field and spec 0119's
             // cut thresholds it per fragment, so the coast is a contour.
-            self.far_ball = Some(renderer.add_mesh(&world::far_ball(field::DROP)));
+            self.far_ball = Some(renderer.add_mesh(&world::far_ball(field::DROP, land::MAP_TALL)));
             self.world_face = Some(renderer.add_texture(&land::face()));
             self.grains = land::GRAINS
                 .iter()

@@ -457,14 +457,37 @@ pub const RINGS: u32 = 240;
 ///
 /// So this is the ball a world map goes on, and nothing else about it
 /// differs.
-pub fn far_ball(below: f32) -> blitzkit::mesh::MeshData {
+///
+/// **Except that `v` is held off both poles**, per spec 0164. `rows` is how
+/// many rows the map has, and `v` is laid between the first row's middle and
+/// the last one's rather than nought to one, so the ball never reads past
+/// either end of the map.
+///
+/// Because the engine samples with `Repeat` on every axis, which is one
+/// sampler for every picture it draws and is right for all of them but this.
+/// A grain tiles, so wrapping is the point; a world map does not, and `v` is
+/// latitude. A read at `v` of nought sits exactly on the seam between the
+/// first row and the last, so bilinear hands back half of each: the north
+/// pole came out half the south pole's ice, a pale blue-white disc one texel
+/// row across sitting on the ground the arcade stands on. Jake, from 30 km
+/// up: *there's a whitish dot in the lower middle left.* Measured on this
+/// world's map, row 0 is 145,136,104 and row 1023 is 223,227,233.
+///
+/// Held off rather than clamped in the sampler, because the sampler is one
+/// the whole engine shares and this is the only mesh in the building that
+/// wears a map. What it costs is half a row of latitude at each pole, which
+/// on a world 213 kilometres in radius is 328 metres, and what the pole then
+/// reads is the nearest row the map actually holds.
+pub fn far_ball(below: f32, rows: u32) -> blitzkit::mesh::MeshData {
     let mut mesh = blitzkit::mesh::MeshData::sphere(SEGMENTS, RINGS);
     let out = radius() - below;
+    let rows = rows.max(1) as f32;
 
     for vertex in &mut mesh.vertices {
         let at = Vec3::from(vertex.position).normalize_or_zero() * out;
 
         vertex.position = at.to_array();
+        vertex.uv[1] = (0.5 + vertex.uv[1] * (rows - 1.0)) / rows;
     }
 
     mesh
@@ -784,7 +807,7 @@ mod tests {
     /// Spec 0150: and the far ball is the ball, at the world's own size.
     #[test]
     fn the_far_ball_is_the_ball() {
-        let mesh = super::far_ball(crate::field::DROP);
+        let mesh = super::far_ball(crate::field::DROP, crate::land::MAP_TALL);
         let want = super::radius() - crate::field::DROP;
 
         for vertex in &mesh.vertices {
@@ -810,6 +833,47 @@ mod tests {
         assert!(
             tiled.vertices.iter().any(|one| one.uv[0] > 1.0),
             "the near ball is not tiled, so these two are the same mesh"
+        );
+    }
+
+    /// Spec 0164: and it never reads past either end of the map.
+    ///
+    /// **Because the engine's one sampler repeats on every axis.** A `v` of
+    /// nought is the seam between the map's first row and its last, and the
+    /// first row is a pole while the last is the other one, so a bilinear
+    /// read there hands back half of each. The bound is the first and last
+    /// rows' own middles, which is as far as a map of this many rows can
+    /// honestly be asked.
+    #[test]
+    fn the_far_ball_never_reads_past_the_map() {
+        let mesh = super::far_ball(crate::field::DROP, crate::land::MAP_TALL);
+        let half = 0.5 / crate::land::MAP_TALL as f32;
+
+        let low = mesh
+            .vertices
+            .iter()
+            .fold(f32::INFINITY, |so_far, one| so_far.min(one.uv[1]));
+        let high = mesh
+            .vertices
+            .iter()
+            .fold(f32::NEG_INFINITY, |so_far, one| so_far.max(one.uv[1]));
+
+        assert!(
+            low >= half - 1e-6,
+            "the ball reads v {low}, which wraps on to the far pole's row"
+        );
+        assert!(
+            high <= 1.0 - half + 1e-6,
+            "the ball reads v {high}, which wraps on to the near pole's row"
+        );
+
+        // and it still spans the map rather than sitting in the middle of
+        // it, which a clamp written the wrong way round would also pass
+        assert!(
+            (low - half).abs() < 1e-6 && (high - (1.0 - half)).abs() < 1e-6,
+            "the ball reads v {low} to {high} where the map's rows run {half} \
+             to {}",
+            1.0 - half
         );
     }
 
