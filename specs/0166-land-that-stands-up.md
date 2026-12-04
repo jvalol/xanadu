@@ -210,8 +210,7 @@ kilometres round, where it is a cell four metres across, and 1440 there is
 detail nobody can reach. The tessellation has to come off the size of the
 world, which is spec 0167.
 
-**Snow on the tops.** `Kind::Ice` is cut from latitude alone, so a 3,000 metre
-peak at the equator is as green as the valley under it.
+**Snow on the tops**, which was out of scope here and is spec 0168.
 
 **Nothing follows the relief but the ground.** The trees, the horizon and the
 field's own scatter are all placed on the ball.

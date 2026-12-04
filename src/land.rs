@@ -109,23 +109,70 @@ pub const SHORE: f32 = SEA + 0.025;
 pub const DRY: f32 = 0.42;
 /// And how wet it has to be to carry forest.
 pub const LUSH: f32 = 0.58;
+/// How high the land has to stand before nothing grows on it, and before
+/// it is under snow, at the warmest latitude this world has. Spec 0168.
+///
+/// **Lengths through [`world::scaled`], like [`RELIEF_TALL`] and for the
+/// same reason.** Five metres on the home-sized world is 3,353 here and
+/// seven and a half is 5,029, against a relief whose ninetieth is 2,394
+/// and whose ninety-ninth is 4,977.
+///
+/// **Read against what a belt reaches and not against what the land
+/// does.** Set at the land's own ninetieth and its ninety-ninth, 2,347 and
+/// 4,023, a tenth of the world is bare and a fiftieth is snow, which
+/// sounds right and is not: all of it is inside the belts, so every
+/// mountain in the world was white to the valley floor and the only green
+/// left was the plain. A line has to clear the thing it is drawn on.
+///
+/// **Because a mountain is bare for being high and not for being steep.**
+/// [`CLIFF`] reads a slope, so a summit that happens to be rounded wore
+/// whatever the rainfall said, and a 6,698 metre peak measured on this seed
+/// came out `Kind::Grass` to the top. Nothing in [`at`] knew how high it
+/// was. Spec 0166 wrote this down as out of scope under the name snow on
+/// the tops; this is that.
+pub const BARE_TALL: f32 = 5.0;
+pub const SNOW_TALL: f32 = 7.5;
+/// And the band each line is soft over, in metres on the home-sized world,
+/// so 402 here.
+///
+/// **A width and not a share of the line's own height.** A share goes to
+/// nothing where the line does, which is at the edge of the ice cap, and a
+/// band of no width is a hard line: the map stepped 82 of 255 between
+/// texels there whatever the share was set to, which is how this was
+/// found. The width is the same wherever the line is.
+pub const TREELINE_SOFT: f32 = 0.6;
+/// And how much latitude the two lines take to come down to nothing, above
+/// the cap.
+///
+/// **Not a ramp over the whole hemisphere.** Read as a straight share of
+/// the latitude between the cap and the green pole, the treeline at the
+/// waist comes out at 1,099 metres, where Earth's own is nearer four
+/// thousand through the tropics. What a treeline actually does is sit
+/// about level through most of the world and fall away near the ice.
+const WARMS_OVER: f32 = 0.6;
+
 /// How steep the ground has to be to be bare stone rather than whatever
 /// grows on it, as a rise over a run. Spec 0166.
 ///
 /// **Nine twentieths, which is twenty-four degrees.** The mesh is
-/// [`world::segments`] by [`world::rings`], which comes off the size of the world, so
-/// a quad on `--radius 213451` is 2.8 kilometres and the steepest slope
-/// anything here can draw is what the relief can change over one of them.
-/// Measured with [`steep_on_the_ball`] over 33,812 land samples of this
-/// world: a median of 0.109, a ninetieth of 0.517 and a steepest of 1.454.
-/// So this puts rock on 13 per cent of the land, which is the flanks and
-/// the summits of the belts and nothing on the plains.
+/// [`world::segments`] by [`world::rings`], which comes off the size of
+/// the world, so a quad on `--radius 213451` is 931 metres and the
+/// steepest slope anything here can draw is what the relief can change
+/// over one of them. Measured with [`steep_on_the_ball`] over 33,812 land
+/// samples of this world: a median of 0.105, a ninetieth of 0.679 and a
+/// steepest of 2.522.
 ///
-/// **A tenth of this before the belts went in, for the same 13 per cent.**
-/// The relief was six sevenths shorter then, so every number above it is
-/// too: left at a tenth, half the land on this world would be bare stone.
-/// It is read off the distribution rather than chosen, which is why it
-/// moved by a factor of four and a half when the distribution did.
+/// **It is read off that distribution rather than chosen**, which is why
+/// it has moved twice. It was a tenth before spec 0166's belts, when the
+/// relief was six sevenths shorter; left there, half this world would be
+/// bare stone. The quad then moved under it as well, spec 0167 taking it
+/// from 2.8 kilometres to 931 metres, and a shorter run over the same
+/// ground reads a steeper slope: the ninetieth went 0.517 to 0.679 with no
+/// change to the land at all.
+///
+/// Nineteen per cent of the land is over this, and a tenth of it ends up
+/// wearing a crag's colour, spec 0168's treeline having already taken the
+/// steep ground that is also high.
 ///
 /// A real cliff is vertical and no ball of this resolution has one. What
 /// this draws is the colour of one on the steepest ground there is: see the
@@ -636,6 +683,29 @@ pub fn quad() -> f32 {
     std::f32::consts::PI * world::radius() / world::rings() as f32
 }
 
+/// How warm a latitude is, one at the green pole and nought where the ice
+/// cap begins.
+///
+/// **Off the same latitude the cap is cut from.** This world has one ice
+/// pole, per [`FROZEN`], and a treeline that fell toward both of them would
+/// disagree with the cap it runs into.
+fn warmth(way: Vec3) -> f32 {
+    sky::smoothstep(-FROZEN, -FROZEN + WARMS_OVER, way.y)
+}
+
+/// How high the treeline stands here, in metres, and the snowline over it.
+///
+/// **Named once each and called twice**, by [`at`] which cuts at them and
+/// by [`blended`] which has to soften the same two lines or the map draws
+/// its own grid across them, per spec 0162.
+pub fn treeline(way: Vec3) -> f32 {
+    world::scaled(BARE_TALL) * warmth(way)
+}
+
+pub fn snowline(way: Vec3) -> f32 {
+    world::scaled(SNOW_TALL) * warmth(way)
+}
+
 /// What is at a place.
 ///
 /// The one oracle. The ground you stand on and the world you see from a ring
@@ -661,6 +731,20 @@ pub fn at(way: Vec3) -> Kind {
     }
 
     let damp = wet(way);
+
+    // **How high it stands, asked before how steep it is**, per spec 0168.
+    // A summit is bare for being a summit: above the snowline it is snow
+    // whatever the slope, and above the treeline it is stone whatever the
+    // rain. Both are nought on a flat world, `relief` being nought there.
+    let tall = relief(way);
+
+    if tall > snowline(way) {
+        return Kind::Ice;
+    }
+
+    if tall > treeline(way) {
+        return Kind::Rock;
+    }
 
     // **The ground's own steepness, asked before what grows on it**, per
     // spec 0166. Nothing holds on a slope this steep: a desert cliff and a
@@ -891,6 +975,21 @@ pub fn blended(way: Vec3) -> Vec3 {
         sky::smoothstep(CLIFF - CLIFF_SOFT, CLIFF + CLIFF_SOFT, steep(way, quad())),
     );
 
+    // and the treeline and the snowline over that, in the order [`at`]
+    // asks them, each soft over a width per spec 0162
+    let tall = relief(way);
+    let tree = treeline(way);
+    let snow = snowline(way);
+    let soft = world::scaled(TREELINE_SOFT);
+    let land = land.lerp(
+        far_tone(Kind::Rock),
+        sky::smoothstep(tree - soft, tree + soft, tall),
+    );
+    let land = land.lerp(
+        far_tone(Kind::Ice),
+        sky::smoothstep(snow - soft, snow + soft, tall),
+    );
+
     // the shore, which is already a band of height rather than a line: at
     // and under the waterline this is the shore's own colour, which is what
     // a texel of sea carries
@@ -959,8 +1058,11 @@ pub fn tone(kind: Kind) -> glam::Vec4 {
         Kind::Forest => crate::aim::FIELD_GROUND * glam::vec4(0.52, 0.62, 0.70, 1.0),
         Kind::Desert => glam::vec4(0.70, 0.56, 0.35, 1.0),
         // grey with a little warmth in it, which is what weathered stone
-        // is: a neutral grey reads as concrete
-        Kind::Rock => glam::vec4(0.52, 0.49, 0.46, 1.0),
+        // is: a neutral grey reads as concrete. Dark, because a light grey
+        // beside snow is snow: spec 0168 put bare stone under the snowline
+        // on every summit in the world and at 0.52 the two read as one
+        // thing.
+        Kind::Rock => glam::vec4(0.31, 0.28, 0.26, 1.0),
         // and the same stone under growth, which is darker than a meadow
         // and greyer than a wood, the rock showing through
         Kind::Vine => glam::vec4(0.30, 0.37, 0.24, 1.0),
@@ -1691,24 +1793,35 @@ mod tests {
         (gone, wide.max(f32::MIN_POSITIVE))
     }
 
-    /// The highest place a shape reaches over a spiral of the whole ball.
-    fn highest(shape: &dyn Fn(Vec3) -> f32) -> (Vec3, f32) {
-        let (mut top, mut best) = (Vec3::Y, 0.0);
-
-        for n in 0..20_000 {
+    /// Places a shape is at its own highest, spread over the whole ball.
+    ///
+    /// **Many and not the one highest.** The single highest place a belt
+    /// field reaches is as likely as not where two of them cross, which is
+    /// the one place a belt is as wide as it is long. Asked of one point
+    /// this measure read 50 on one seed and 12 on another, which is a
+    /// measure of where the maximum landed and not of the field.
+    fn on_the_crests(shape: &dyn Fn(Vec3) -> f32) -> (Vec<Vec3>, f32) {
+        let spiral = |n: usize| {
             let up = 1.0 - (2.0 * n as f32 + 1.0) / 20_000.0;
             let out = (1.0 - up * up).max(0.0).sqrt();
             let round = n as f32 * 2.399_963_2;
-            let way = Vec3::new(round.cos() * out, up, round.sin() * out);
-            let read = shape(way);
 
-            if read > best {
-                best = read;
-                top = way;
-            }
+            Vec3::new(round.cos() * out, up, round.sin() * out)
+        };
+        // against the field's own top and not against one, so a shape that
+        // never reaches one can be asked the same question
+        let mut best: f32 = 0.0;
+
+        for n in 0..20_000 {
+            best = best.max(shape(spiral(n)));
         }
 
-        (top, best)
+        let found = (0..20_000)
+            .map(spiral)
+            .filter(|&way| shape(way) > best * 0.98)
+            .collect();
+
+        (found, best)
     }
 
     /// Spec 0166: a range runs, which is the whole of why it is one fold
@@ -1719,15 +1832,34 @@ mod tests {
     /// a lone summit is as narrow as a belt and is not one either.
     #[test]
     fn a_range_is_longer_than_it_is_wide() {
-        let (top, best) = highest(&belt);
-        let (long, wide) = runs_for(&belt, top, best);
+        let (crests, best) = on_the_crests(&belt);
 
         assert!(
-            long / wide > 20.0,
-            "the belt walks {:.4} rad and is {:.4} across, which is {:.0}              times and not a range",
-            long,
-            wide,
-            long / wide
+            crests.len() > 200,
+            "only {} of 20,000 directions are on a crest, which is too few \
+             to say anything",
+            crests.len()
+        );
+
+        let mut ratios: Vec<f32> = crests
+            .iter()
+            .step_by(crests.len() / 40)
+            .map(|&from| {
+                let (long, wide) = runs_for(&belt, from, best);
+
+                long / wide
+            })
+            .collect();
+
+        ratios.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let middle = ratios[ratios.len() / 2];
+
+        assert!(
+            middle > 8.0,
+            "the middling belt walks {:.0} times its own width, over {} of \
+             them, which is a patch and not a range",
+            middle,
+            ratios.len()
         );
     }
 
@@ -1939,7 +2071,10 @@ mod tests {
                     // and the cliffs, which are spec 0166's line and are
                     // cut at a steepness rather than at a field
                     && (steep(way, quad()) - CLIFF).abs() > CLIFF_SOFT
-                    && (damp - CLIFF_LUSH).abs() > SOFT;
+                    && (damp - CLIFF_LUSH).abs() > SOFT
+                    // and spec 0168's two, which are cut at a height
+                    && (relief(way) - treeline(way)).abs() > world::scaled(TREELINE_SOFT)
+                    && (relief(way) - snowline(way)).abs() > world::scaled(TREELINE_SOFT);
 
                 if !inside {
                     continue;
