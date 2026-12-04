@@ -4843,15 +4843,24 @@ impl Arcade {
                 // the sea is the ball itself and the land is cut over it, a
                 // hair further out so depth decides which is in front and
                 // not whichever run the engine batched first
+                //
+                // **And it wears its grain's average and not its grain**,
+                // per spec 0163. Spec 0150 made `land::far_tone` the only
+                // answer to what the ground looks like out here, and the
+                // land went over to it while the sea kept the picture it
+                // had. The far ball's `uv` is the map's, nought to one over
+                // the whole world, so a grain cut for four metres was laid
+                // once across a planet: at the waist that is a smear and at
+                // a pole it is the whole picture squeezed into a point, so
+                // the sea carried a fan of pale streaks meeting under the
+                // building. Jake, from 30 km: *there's a whitish dot in the
+                // lower middle left from which radial lines seem to extend
+                // in the water.*
                 scene.push_textured(
                     ball,
-                    self.grains
-                        .iter()
-                        .find(|(grain, _)| *grain == land::Grain::Sea)
-                        .map(|(_, picture)| *picture)
-                        .unwrap_or(TextureId::WHITE),
+                    TextureId::WHITE,
                     &stands,
-                    land::tone(land::Kind::Ocean),
+                    land::far_tone(land::Kind::Ocean).extend(1.0),
                     aim::NO_SHINE,
                 );
                 scene.push_cut(
@@ -4866,7 +4875,7 @@ impl Arcade {
 
             // **The sea under the land here too**, per spec 0160. The ball
             // is cut into one mesh a kind and a kind's edge is a triangle's
-            // edge, which on a world 213 km in radius is 2.8 km of coast in one
+            // edge, which on a world 213 km round is 2.8 km of coast in one
             // step: from a few hundred metres up that reads as a comb of sea
             // running into the land, which is what Jake saw. So the sea is
             // the whole ball, sunk by [`land::apart`], and every land is cut
