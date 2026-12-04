@@ -1531,7 +1531,11 @@ struct Arcade {
     /// The rock the building stands on, per spec 0136 and `base`. Cut
     /// once: it is a frame of courses round the whole footprint and
     /// nothing about it moves.
+    ///
+    /// Two meshes, because the steps wear the bridge's stone and the
+    /// terrace on top wears the field's turf. See `base::level`.
     rock: Option<MeshId>,
+    terrace: Option<MeshId>,
     /// The floor and the lid of the space beyond the door, as sheets laid
     /// on the ground. Spec 0136: that room is a hundred and fifty nine
     /// metres across and follows the curve, so its floor is a surface
@@ -2376,6 +2380,7 @@ impl Arcade {
             hands: Vec::new(),
             bob: None,
             rock: None,
+            terrace: None,
             far_floor: None,
             far_lid: None,
             pond_bank: None,
@@ -4564,10 +4569,10 @@ impl Arcade {
             );
         }
 
-        // the rock the building stands on, in the same stone the bridge is
-        // founded on: Jake asked for a base like the rainbow bridge's, and
-        // a second gravel would be a second account of what gravel is.
-        // Spec 0136.
+        // the steps of the rock the building stands on, in the same stone
+        // the bridge is founded on: Jake asked for a base like the rainbow
+        // bridge's, and a second gravel would be a second account of what
+        // gravel is. Spec 0136.
         if let (Some(rock), Some(stone), Some(bump)) = (self.rock, self.ballast, self.ballast_bump)
         {
             scene.push_bumped(
@@ -4577,6 +4582,22 @@ impl Arcade {
                 &Transform::at(Vec3::ZERO),
                 aim::BALLAST,
                 aim::MATTE,
+            );
+        }
+
+        // and the terrace on top of them, in the field's own turf and its
+        // own colour, because it is the ground the west side stands on
+        // rather than a face of the rock. `base::level` says why.
+        if let (Some(terrace), Some(turf)) = (self.terrace, self.turf) {
+            scene.push_textured(
+                terrace,
+                turf,
+                &Transform::at(Vec3::ZERO),
+                aim::FIELD_GROUND,
+                // the same nothing the field's own ground takes, since a
+                // glint on one of them and not the other is a seam down
+                // the line where they meet.
+                aim::NO_SHINE,
             );
         }
 
@@ -12487,12 +12508,14 @@ impl Game for Arcade {
             .map(|hand| renderer.add_mesh(&clock::hand_mesh(hand.cut)))
             .collect();
         self.bob = Some(renderer.add_mesh(&clock::lens_mesh(clock::BOB, clock::BOB_THICK)));
-        // **Only where there is any.** `base::mesh` is empty while the
+        // **Only where there is any.** Both of these are empty while the
         // world is flat, since there is no gap to fill then, and a mesh
         // with no vertices in it is a thing the renderer has no use for.
-        let rock = base::mesh(&self.room);
+        let rock = base::steps(&self.room);
+        let terrace = base::level(&self.room);
 
         self.rock = (!rock.vertices.is_empty()).then(|| renderer.add_mesh(&rock));
+        self.terrace = (!terrace.vertices.is_empty()).then(|| renderer.add_mesh(&terrace));
         self.far_floor = Some(renderer.add_mesh(&behind::floor_mesh(self.room.reaches)));
         self.far_lid = Some(renderer.add_mesh(&behind::lid_mesh(self.room.reaches)));
         self.pond_bank = Some(renderer.add_mesh(&pond::bank_mesh(self.room.reaches)));

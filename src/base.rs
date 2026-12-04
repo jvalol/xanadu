@@ -142,9 +142,14 @@ pub const SHELF: f32 = crate::room::THICK;
 /// and wandered under the garden. `field::tests::a_body_let_loose_outdoors_
 /// stays_in_the_world` caught it.
 ///
-/// **Stone and not grass**, which is Jake's call: the field has plenty of
-/// grass. So the building stands on a low stone terrace out there rather
-/// than on turf, and what it is is visible from the field.
+/// **Turf on the top of it, and stone on the steps**, which is Jake's
+/// call, 2026-12-04. It replaces an earlier one of his, that this be stone
+/// throughout because the field has plenty of grass, and what moved it is
+/// what the stone turned out to cover: the top of this is not an edge seen
+/// from the field, it is the ground the whole west side stands on, so in
+/// stone it laid a grey floor where the garden's grass, its reeds and its
+/// lily pads are, in every outdoor picture of that side. The steps keep
+/// the stone, and they are where the rock reads as a rock.
 ///
 /// Laid `field::DROP` under the garden's own floor, the same two
 /// centimetres and for the same reason that number already exists: where
@@ -324,8 +329,8 @@ pub fn solid(room: &crate::room::Room) -> Vec<Aabb> {
         .collect()
 }
 
-/// The faces of it anybody can see: the top of each piece and the face it
-/// drops over.
+/// The faces of the steps anybody can see: the top of each piece and the
+/// face it drops over.
 ///
 /// **Only those two.** A piece is a box and a box has six faces, four of
 /// which are buried: the inner one is inside the course above it, the two
@@ -337,25 +342,17 @@ pub fn solid(room: &crate::room::Room) -> Vec<Aabb> {
 /// Laid in the world's own metres rather than nought to one over each
 /// face, since a face here is six metres long and one tile stretched over
 /// that is a grey wall.
-pub fn mesh(room: &crate::room::Room) -> blitzkit::mesh::MeshData {
+///
+/// The terrace is not in here; it is `level`, and it is turf.
+pub fn steps(room: &crate::room::Room) -> blitzkit::mesh::MeshData {
     let mut out = blitzkit::mesh::MeshData::default();
-
-    // its own floor first, and only its top: every side of it abuts either
-    // the first course of the skirt or the garden's own ground, so a face
-    // drawn on one would be a face inside rock. See `shelf`.
-    if let Some(shelf) = shelf(room) {
-        lay(
-            &mut out,
-            vec3(shelf.min.x, shelf.max.y, shelf.min.z),
-            vec3(shelf.max.x, shelf.max.y, shelf.max.z),
-        );
-    }
 
     for (piece, way) in pieces(room) {
         lay(
             &mut out,
             vec3(piece.min.x, piece.max.y, piece.min.z),
             vec3(piece.max.x, piece.max.y, piece.max.z),
+            TILE,
         );
 
         // and the face it drops over, which is the outward one.
@@ -394,14 +391,40 @@ pub fn mesh(room: &crate::room::Room) -> blitzkit::mesh::MeshData {
             )
         };
 
-        stand(&mut out, one, two, way);
+        stand(&mut out, one, two, way, TILE);
+    }
+
+    out
+}
+
+/// And the terrace, which is one face: its top, and nothing else.
+///
+/// **Its own mesh and not part of `steps`.** Turf on the level and stone
+/// on the steps is Jake's call, 2026-12-04, and a draw carries one
+/// picture, so two pictures are two meshes.
+///
+/// Laid in the field's own tile rather than the rock's, since what it
+/// continues is the ground either side of it.
+pub fn level(room: &crate::room::Room) -> blitzkit::mesh::MeshData {
+    let mut out = blitzkit::mesh::MeshData::default();
+
+    // only its top: every side of it abuts either the first course of the
+    // skirt or the garden's own ground, so a face drawn on one would be a
+    // face inside rock. See `shelf`.
+    if let Some(shelf) = shelf(room) {
+        lay(
+            &mut out,
+            vec3(shelf.min.x, shelf.max.y, shelf.min.z),
+            vec3(shelf.max.x, shelf.max.y, shelf.max.z),
+            crate::field::TILE,
+        );
     }
 
     out
 }
 
 /// A level strip of it, face up.
-fn lay(out: &mut blitzkit::mesh::MeshData, one: glam::Vec3, two: glam::Vec3) {
+fn lay(out: &mut blitzkit::mesh::MeshData, one: glam::Vec3, two: glam::Vec3, tile: f32) {
     let (lo, hi) = (one.min(two), one.max(two));
 
     quad(
@@ -413,11 +436,18 @@ fn lay(out: &mut blitzkit::mesh::MeshData, one: glam::Vec3, two: glam::Vec3) {
             vec3(lo.x, one.y, lo.z),
         ],
         Vec3::Y,
+        tile,
     );
 }
 
 /// And an upright one, facing `way`.
-fn stand(out: &mut blitzkit::mesh::MeshData, one: glam::Vec3, two: glam::Vec3, way: glam::Vec3) {
+fn stand(
+    out: &mut blitzkit::mesh::MeshData,
+    one: glam::Vec3,
+    two: glam::Vec3,
+    way: glam::Vec3,
+    tile: f32,
+) {
     let (lo, hi) = (one.min(two), one.max(two));
     let across = if way.x.abs() > 0.5 {
         [
@@ -435,11 +465,20 @@ fn stand(out: &mut blitzkit::mesh::MeshData, one: glam::Vec3, two: glam::Vec3, w
         ]
     };
 
-    quad(out, across, way);
+    quad(out, across, way, tile);
 }
 
 /// One face, with its picture laid in the world's own metres.
-fn quad(out: &mut blitzkit::mesh::MeshData, corners: [glam::Vec3; 4], normal: glam::Vec3) {
+///
+/// `tile` is how many metres one tile of that picture covers, which is a
+/// parameter and not `TILE` because the steps wear stone and the terrace
+/// wears the field's own turf, cut at different sizes.
+fn quad(
+    out: &mut blitzkit::mesh::MeshData,
+    corners: [glam::Vec3; 4],
+    normal: glam::Vec3,
+    tile: f32,
+) {
     let first = out.vertices.len() as u32;
     // the two ways across the face, whichever two of the three axes they
     // happen to be
@@ -452,8 +491,8 @@ fn quad(out: &mut blitzkit::mesh::MeshData, corners: [glam::Vec3; 4], normal: gl
             position: [at.x, at.y, at.z],
             normal: [normal.x, normal.y, normal.z],
             uv: [
-                from.dot(along.normalize_or_zero()) / TILE,
-                from.dot(down.normalize_or_zero()) / TILE,
+                from.dot(along.normalize_or_zero()) / tile,
+                from.dot(down.normalize_or_zero()) / tile,
             ],
         });
 
@@ -531,17 +570,24 @@ mod tests {
     #[test]
     fn nothing_drawn_of_the_rock_hangs_below_the_ground() {
         let room = building();
-        let drawn = mesh(&room);
+        // both meshes of it, the steps and the terrace on top: the fault
+        // this guards is about where a corner is, and either could put one
+        // under the ground.
+        let drawn: Vec<blitzkit::mesh::Vertex> = steps(&room)
+            .vertices
+            .into_iter()
+            .chain(level(&room).vertices)
+            .collect();
 
         if !crate::world::round() {
-            assert!(drawn.vertices.is_empty(), "a flat world drew a rock");
+            assert!(drawn.is_empty(), "a flat world drew a rock");
 
             return;
         }
 
-        assert!(!drawn.vertices.is_empty(), "the rock is not drawn at all");
+        assert!(!drawn.is_empty(), "the rock is not drawn at all");
 
-        for vertex in drawn.vertices.iter() {
+        for vertex in drawn.iter() {
             let at = vertex.position;
             let away = glam::vec2(at[0], at[2]).length();
             let ground = -crate::world::drops_over(away);
