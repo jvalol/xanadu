@@ -552,22 +552,42 @@ fn ridden(high: f32) -> orbit::Orbit {
 ///
 /// Said once, before the first frame, because `sky::runs_for` takes the
 /// first answer and keeps it.
+///
+/// **And a number it cannot use is a line and not a shrug.** `--day banana`
+/// and `--day -5` both fell through to the default without saying so, and a
+/// nought divides the clock by itself: every hour in this sky is `since` over
+/// this. A switch that looks like it works is worse than one that plainly
+/// does not, which is what `--clouds` is written to and what this now is too.
 fn how_long_a_day_is() -> f32 {
-    blitzkit::one_argument("--day")
-        .and_then(|said| said.trim().parse().ok())
-        .unwrap_or(match (filming(), staged_in_the_village()) {
-            (true, _) => tour::FILM_DAY,
-            // and the same job for a staged shot with a sky in it,
-            // which is five seconds of staging rather than a minute of
-            // film. Spec 0071, and spec 0135 for the rooms that are open
-            // to the sky: at twenty seconds a day the sun moves while the
-            // photographer is standing there.
-            (_, true) => village::SHOT_DAY,
-            _ => match staged_room(room::Room::of(games()).reaches).and_then(|shot| shot.when) {
-                Some(_) => village::SHOT_DAY,
-                None => sky::DAY,
-            },
-        })
+    let otherwise = match (filming(), staged_in_the_village()) {
+        (true, _) => tour::FILM_DAY,
+        // and the same job for a staged shot with a sky in it,
+        // which is five seconds of staging rather than a minute of
+        // film. Spec 0071, and spec 0135 for the rooms that are open
+        // to the sky: at twenty seconds a day the sun moves while the
+        // photographer is standing there.
+        (_, true) => village::SHOT_DAY,
+        _ => match staged_room(room::Room::of(games()).reaches).and_then(|shot| shot.when) {
+            Some(_) => village::SHOT_DAY,
+            None => sky::DAY,
+        },
+    };
+    let Some(said) = blitzkit::one_argument("--day") else {
+        return otherwise;
+    };
+
+    match said.trim().parse::<f32>() {
+        Ok(seconds) if seconds > 0.0 => seconds,
+        _ => {
+            eprintln!(
+                "--day: {} is not a length of day. It takes seconds, over nought. Using {}.",
+                said.trim(),
+                otherwise
+            );
+
+            otherwise
+        }
+    }
 }
 
 /// Whether this run is the clip being filmed.
