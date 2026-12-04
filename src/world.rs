@@ -860,11 +860,13 @@ mod tests {
 
         assert!(
             low >= half - 1e-6,
-            "the ball reads v {low}, which wraps on to the far pole's row"
+            "the ball reads v {}, which wraps on to the far pole's row",
+            low
         );
         assert!(
             high <= 1.0 - half + 1e-6,
-            "the ball reads v {high}, which wraps on to the near pole's row"
+            "the ball reads v {}, which wraps on to the near pole's row",
+            high
         );
 
         // and it still spans the map rather than sitting in the middle of
