@@ -2963,6 +2963,7 @@ pub fn shell_bumps(sky: u32, deck: &Deck, half: Half) -> blitzkit::texture::Text
                     weather,
                     brewed,
                 )
+                .1
             };
 
             // the slope either way, over two texels, which is the same
@@ -3067,9 +3068,24 @@ fn shell_at(size: (u32, u32), column: i64, row: i64) -> Vec3 {
     )
 }
 
-/// And how deep the field is at a direction, before the cut reads it. Spec
-/// 0153 asks this of a texel's neighbours; [`shell_cover`] asks it of the
-/// texel itself.
+/// And how deep the field is at a direction, before the cut reads it, with
+/// the cloud it was made from. Spec 0153 asks this of a texel's neighbours;
+/// [`shell_cover`] asks it of the texel itself and wants both halves.
+///
+/// **Both at once, and from one place.** The cover wants the cloud for its
+/// thickness and the field for its alpha, and asking for them separately
+/// reads the noise twice a texel, which is the cost `shell_clouds` says the
+/// game never finished starting under.
+///
+/// It kept its own copy of this arithmetic until 2026-12-03, and the copy
+/// took the latitude from the row it was drawing rather than from the
+/// direction. Those two agree down the middle of the picture and come apart
+/// at its ends: `cos` is flat at a pole, so reading the angle back out of
+/// `y` up there stretches what rounding took off it. Twenty-four rows down
+/// a thousand they differ in the seventh decimal place, forty-nine steps of
+/// a float's last bit, measured 2026-12-03. That is nothing to look at and
+/// `as u8` turns it into a whole texel wherever the alpha sits on a
+/// boundary, which at one texel of one shell it did.
 #[allow(clippy::too_many_arguments)]
 fn shell_deep(
     sky: u32,
@@ -3081,7 +3097,7 @@ fn shell_deep(
     onto: (f32, f32),
     weather: (f32, f32),
     brewed: f32,
-) -> f32 {
+) -> (f32, f32) {
     let asked = asked_about(sky, half, way);
     let cloud = stretched(deck_field(seed, asked, deck, brewed), mine, onto)
         + where_the_weather_is(sky, way, asked, weather);
@@ -3090,7 +3106,10 @@ fn shell_deep(
     let down = way.y.clamp(-1.0, 1.0).acos();
     let overhead = (1.0 - down / std::f32::consts::FRAC_PI_2).max(0.0);
 
-    (cloud + overhead * OVERHEAD_LIFT / RAMP_OVER) / FIELD_TOPS
+    (
+        cloud,
+        (cloud + overhead * OVERHEAD_LIFT / RAMP_OVER) / FIELD_TOPS,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3109,24 +3128,22 @@ fn shell_cover(
     let mut pixels = Vec::with_capacity((wide * tall * 4) as usize);
 
     for row in 0..tall {
-        let down = (row as f32 + 0.5) / tall as f32 * std::f32::consts::PI;
-
         for column in 0..wide {
-            let round = (column as f32 + 0.5) / wide as f32 * std::f32::consts::TAU;
-            let way = vec3(
-                down.sin() * round.cos(),
-                down.cos(),
-                down.sin() * round.sin(),
+            // **Where the weather is too**, per `where_the_weather_is`: the
+            // sky's cover is what it is here and not everywhere. Both that
+            // and the lift overhead are `shell_deep`'s to work out, so the
+            // relief this cover is lit by cannot read a different field.
+            let (cloud, field) = shell_deep(
+                sky,
+                seed,
+                deck,
+                half,
+                shell_at(size, column as i64, row as i64),
+                mine,
+                onto,
+                weather,
+                brewed,
             );
-            // **And where the weather is**, per `where_the_weather_is`:
-            // the sky's cover is what it is here and not everywhere.
-            let asked = asked_about(sky, half, way);
-            let cloud = stretched(deck_field(seed, asked, deck, brewed), mine, onto)
-                + where_the_weather_is(sky, way, asked, weather);
-            // how far up the sky this is, which here is the latitude itself
-            // rather than something read back out of a radius
-            let overhead = (1.0 - down / std::f32::consts::FRAC_PI_2).max(0.0);
-            let field = (cloud + overhead * OVERHEAD_LIFT / RAMP_OVER) / FIELD_TOPS;
             let thick = smoothstep(0.30, 0.72, cloud);
             let deep = ((1.0 + (deck.deepest - 1.0) * thick) * 255.0) as u8;
 
@@ -3743,6 +3760,7 @@ mod tests {
                     weather,
                     brewed,
                 )
+                .1
             };
             let lean = |weather: (f32, f32), column: i64, row: i64| {
                 let along_u = (deep(weather, relief, column + 1, row)
