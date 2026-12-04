@@ -388,15 +388,6 @@ fn worn(grain: Grain) -> Vec3 {
         .expect("every grain is in GRAINS")]
 }
 
-/// What a kind of ground looks like from far enough off that its grain is
-/// under a pixel: its own colour with the average of its picture in it.
-///
-/// **Because near and far are two draws of one ground.** Under your feet a
-/// kind is [`tone`] times its picture; from a height spec 0150 draws the map
-/// instead, and the map carried [`tone`] alone. Measured at one pose a
-/// hundred metres either side of [`MAPS_FROM`], the land went from 0.032 to
-/// 0.057 in linear light as you climbed through it while the sea, which is
-/// the ball either way, did not move. A world should not change colour at a
 /// How wide a kind's edge is in the wetness it is read from. Spec 0162.
 ///
 /// **A quarter of the span the three land kinds share.** [`DRY`] and
@@ -457,6 +448,15 @@ pub fn blended(way: Vec3) -> Vec3 {
     )
 }
 
+/// What a kind of ground looks like from far enough off that its grain is
+/// under a pixel: its own colour with the average of its picture in it.
+///
+/// **Because near and far are two draws of one ground.** Under your feet a
+/// kind is [`tone`] times its picture; from a height spec 0150 draws the map
+/// instead, and the map carried [`tone`] alone. Measured at one pose a
+/// hundred metres either side of [`MAPS_FROM`], the land went from 0.032 to
+/// 0.057 in linear light as you climbed through it while the sea, which is
+/// the ball either way, did not move. A world should not change colour at a
 /// height.
 pub fn far_tone(kind: Kind) -> Vec3 {
     tone(kind).truncate() * worn(grain(kind))
