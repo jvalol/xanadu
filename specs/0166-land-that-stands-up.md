@@ -208,7 +208,7 @@ ninety-fifth against spec 0153's 8.33, and 443 megabytes of resident memory
 against 389. What it cannot be is a constant: 480 was reasoned for a world two
 kilometres round, where it is a cell four metres across, and 1440 there is
 detail nobody can reach. The tessellation has to come off the size of the
-world, which is its own spec.
+world, which is spec 0167.
 
 **Snow on the tops.** `Kind::Ice` is cut from latitude alone, so a 3,000 metre
 peak at the equator is as green as the valley under it.

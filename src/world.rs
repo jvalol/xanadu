@@ -401,8 +401,8 @@ pub fn about(anchor: Vec3, flat: Vec3) -> Vec3 {
     at + turn * (flat - anchor)
 }
 
-/// How finely the ground is drawn: segments round it and rings pole to
-/// pole.
+/// How finely the ground is drawn at its coarsest: rings pole to pole on a
+/// world small enough that nothing else asks for more.
 ///
 /// **Enough that the horizon is a curve and not a polygon.** At two
 /// kilometres round the horizon on foot is thirty one metres, which is a
@@ -417,8 +417,61 @@ pub fn about(anchor: Vec3, flat: Vec3) -> Vec3 {
 /// Four hundred and eighty puts a cell at four metres, which from the moon's
 /// own distance is about a pixel, and the horizon gets nine segments it
 /// did not ask for.
-pub const SEGMENTS: u32 = 480;
-pub const RINGS: u32 = 240;
+pub const RINGS_LEAST: u32 = 240;
+/// And at its finest, which is what the frame can pay for.
+///
+/// **Measured and not reasoned.** On `--radius 213451` this is 10.4 million
+/// triangles: 4.79 milliseconds of work, 7.25 at the ninety-fifth against
+/// spec 0153's budget of 8.33, and 443 megabytes resident against 389 at
+/// [`RINGS_LEAST`]. Three times again would be nine times that and is not
+/// affordable, which is why the ceiling is here rather than wherever
+/// [`QUAD_WANTS`] happens to land.
+pub const RINGS_MOST: u32 = 720;
+/// How many metres of ground one quad should cover, where the ceiling
+/// allows it.
+///
+/// **Because a landform has to be more than a few triangles across.** Spec
+/// 0166 draws belts about 30 kilometres wide, and at 2.8 kilometres a quad
+/// that is ten triangles: a smooth dome however the field under it is
+/// shaped, which is what the first shot of the belts showed. Thirty
+/// triangles across a massif is a ridgeline with spurs on it, and thirty
+/// into thirty kilometres is this.
+///
+/// **A second number and not [`RINGS_MOST`] written another way.** They
+/// agree on Jake's world and they are answers to different questions: this
+/// is how fine the ground wants to be, that is how fine the frame can pay
+/// for. A world between 69 and 213 kilometres in radius is where they come
+/// apart, and either one changing must not move the other.
+pub const QUAD_WANTS: f32 = 900.0;
+
+/// Rings pole to pole on this world.
+///
+/// **Off the size of the world and not a constant.** [`RINGS_LEAST`] was
+/// reasoned for a world [`AROUND`] metres round, where it is a cell four
+/// metres across. The same count on a world 1,341 kilometres round is a
+/// quad of 2.8 kilometres, which is the resolution of a continent being
+/// asked to draw a mountain.
+pub fn rings() -> u32 {
+    rings_for(radius())
+}
+
+/// The same off a radius rather than off this world's, so it can be asked
+/// about a world the test process is not running.
+///
+/// **Because `radius` is read once off the command line.** A test has no
+/// command line, so a rule that only ever sees one world is a rule nothing
+/// can check at either end of its own clamp.
+pub fn rings_for(radius: f32) -> u32 {
+    let wants = (std::f32::consts::PI * radius / QUAD_WANTS).ceil() as u32;
+
+    wants.clamp(RINGS_LEAST, RINGS_MOST)
+}
+
+/// And segments round it, which is twice the rings, so a quad near the
+/// waist is about square.
+pub fn segments() -> u32 {
+    rings() * 2
+}
 
 /// The ground itself, as a ball of the world's own radius.
 ///
@@ -479,7 +532,7 @@ pub const RINGS: u32 = 240;
 /// on a world 213 kilometres in radius is 328 metres, and what the pole then
 /// reads is the nearest row the map actually holds.
 pub fn far_ball(below: f32, rows: u32) -> blitzkit::mesh::MeshData {
-    let mut mesh = blitzkit::mesh::MeshData::sphere(SEGMENTS, RINGS);
+    let mut mesh = blitzkit::mesh::MeshData::sphere(segments(), rings());
     let out = radius() - below;
     let rows = rows.max(1) as f32;
 
@@ -512,7 +565,7 @@ pub fn maps_at(u: f32, v: f32) -> Vec3 {
 }
 
 pub fn ground_mesh(tile: f32, below: f32) -> blitzkit::mesh::MeshData {
-    let mut mesh = blitzkit::mesh::MeshData::sphere(SEGMENTS, RINGS);
+    let mut mesh = blitzkit::mesh::MeshData::sphere(segments(), rings());
     let out = radius() - below;
     // pole to pole, which is half the way round and is the same length
     // on every meridian
@@ -1125,6 +1178,56 @@ mod tests {
         }
     }
 
+    /// Spec 0167: the ground is drawn as finely as the world is big.
+    ///
+    /// **Both ends of the clamp and the rule between them.** A rule that
+    /// is only ever asked about one world is a constant with arithmetic in
+    /// front of it.
+    #[test]
+    fn a_bigger_world_is_drawn_more_finely() {
+        let home = AROUND / std::f32::consts::TAU;
+
+        assert_eq!(
+            rings_for(home),
+            RINGS_LEAST,
+            "a world {:.0} metres round asks for more than it was given",
+            AROUND
+        );
+        assert_eq!(
+            rings_for(213_451.0),
+            RINGS_MOST,
+            "the world Jake plays is not at the ceiling"
+        );
+
+        // between the two, the quad is the one that was asked for
+        let middling = 100_000.0;
+        let quad = std::f32::consts::PI * middling / rings_for(middling) as f32;
+
+        assert!(
+            rings_for(middling) > RINGS_LEAST && rings_for(middling) < RINGS_MOST,
+            "a world of {:.0} metres is not between the two ends",
+            middling
+        );
+        assert!(
+            (quad - QUAD_WANTS).abs() < QUAD_WANTS * 0.02,
+            "a quad off the clamp is {:.0} metres where {:.0} was asked for",
+            quad,
+            QUAD_WANTS
+        );
+
+        for n in 0..200 {
+            let radius = 100.0 * 1.1f32.powi(n);
+            let rings = rings_for(radius);
+
+            assert!(
+                (RINGS_LEAST..=RINGS_MOST).contains(&rings),
+                "a world {:.0} metres in radius asks for {} rings",
+                radius,
+                rings
+            );
+        }
+    }
+
     /// Spec 0136: the grass is cut to the same size wherever you stand.
     ///
     /// **Because a ring near a pole is shorter than one at the waist.**
@@ -1141,9 +1244,9 @@ mod tests {
     fn the_grass_is_cut_to_the_same_size_everywhere() {
         let tile = 2.0;
         let mesh = ground_mesh(tile, 0.02);
-        let stride = (SEGMENTS + 1) as usize;
+        let stride = (segments() + 1) as usize;
 
-        for ring in 1..RINGS as usize {
+        for ring in 1..rings() as usize {
             // a pair of neighbours a good way round from the seam, where
             // the rounding that makes the seam meet is not what is being
             // measured

@@ -113,7 +113,7 @@ pub const LUSH: f32 = 0.58;
 /// grows on it, as a rise over a run. Spec 0166.
 ///
 /// **Nine twentieths, which is twenty-four degrees.** The mesh is
-/// [`world::SEGMENTS`] by [`world::RINGS`] whatever size the world is, so
+/// [`world::segments`] by [`world::rings`], which comes off the size of the world, so
 /// a quad on `--radius 213451` is 2.8 kilometres and the steepest slope
 /// anything here can draw is what the relief can change over one of them.
 /// Measured with [`steep_on_the_ball`] over 33,812 land samples of this
@@ -633,7 +633,7 @@ pub fn relief_up(way: Vec3) -> Vec3 {
 /// always the rows. The same reasoning and the same arithmetic as the map's
 /// own texel in [`faced`].
 pub fn quad() -> f32 {
-    std::f32::consts::PI * world::radius() / world::RINGS as f32
+    std::f32::consts::PI * world::radius() / world::rings() as f32
 }
 
 /// What is at a place.
