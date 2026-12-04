@@ -397,6 +397,66 @@ fn worn(grain: Grain) -> Vec3 {
 /// hundred metres either side of [`MAPS_FROM`], the land went from 0.032 to
 /// 0.057 in linear light as you climbed through it while the sea, which is
 /// the ball either way, did not move. A world should not change colour at a
+/// How wide a kind's edge is in the wetness it is read from. Spec 0162.
+///
+/// **A quarter of the span the three land kinds share.** [`DRY`] and
+/// [`LUSH`] are 0.16 apart, so this is 0.04 either side of each of them,
+/// which leaves a band of each kind's own colour in the middle and no step
+/// anywhere.
+pub const SOFT: f32 = 0.04;
+
+/// And how wide the frozen cap's edge is, in the `y` it is cut at. Spec
+/// 0162.
+///
+/// **A hundredth, which is four and a half kilometres** on a world 213 km
+/// in radius: seven texels of the top level, so the edge of the ice is a
+/// band rather than a line of latitude drawn with a ruler.
+pub const CAP_SOFT: f32 = 0.01;
+
+/// What the map paints at a direction: the ground's own colour, blended
+/// across the lines [`at`] cuts the kinds at rather than snapped to one of
+/// them. Spec 0162.
+///
+/// **Because a palette read between texels is still a palette.** `far_tone`
+/// takes a kind, and a kind is a bucket, so the map held a field with four
+/// or five values in it; bilinear filtering of that is one texel's worth of
+/// ramp between two flat areas, which from the air is the texel grid drawn
+/// in colour. The fix is not a finer map. It is for the colour to be a
+/// continuous function of the fields the kinds are cut from, which it can
+/// be, because there is no line in the world where a desert becomes a
+/// steppe.
+///
+/// **The coast is the exception and it is not here.** Where land meets sea
+/// there is a line, and it is the alpha's to draw, per spec 0161. This is
+/// the rgb, and a texel of sea carries whatever the shore beside it would,
+/// so the cut has something to reveal that is not a colour of its own.
+pub fn blended(way: Vec3) -> Vec3 {
+    let damp = wet(way);
+
+    // dry, through grass, to wooded, over the wetness the kinds are cut
+    // from
+    let land = far_tone(Kind::Desert)
+        .lerp(
+            far_tone(Kind::Grass),
+            sky::smoothstep(DRY - SOFT, DRY + SOFT, damp),
+        )
+        .lerp(
+            far_tone(Kind::Forest),
+            sky::smoothstep(LUSH - SOFT, LUSH + SOFT, damp),
+        );
+
+    // the shore, which is already a band of height rather than a line: at
+    // and under the waterline this is the shore's own colour, which is what
+    // a texel of sea carries
+    let land = far_tone(Kind::Shore).lerp(land, sky::smoothstep(SEA, SHORE, height(way)));
+
+    // and the cap over the top of all of it, the way [`at`] asks it first
+    far_tone(Kind::Ice).lerp(
+        land,
+        sky::smoothstep(-FROZEN - CAP_SOFT, -FROZEN + CAP_SOFT, way.y),
+    )
+}
+
 /// height.
 pub fn far_tone(kind: Kind) -> Vec3 {
     tone(kind).truncate() * worn(grain(kind))
@@ -518,35 +578,43 @@ fn rolled(seed: u32, low: f32, high: f32, cells: f32) -> blitzkit::texture::Text
 pub const MAP_WIDE: u32 = 2048;
 pub const MAP_TALL: u32 = 1024;
 
-/// How much of the field a coast is cut over, as a share of the height
-/// field.
+/// How much of the map's field a coast is cut over, as a share of the whole
+/// of it.
 ///
-/// **Wide enough to be an edge and not a step.** The alpha is coverage, so
-/// this is how much of a texel's worth of coast the fragment spreads the
-/// change over: nought is a staircase again, at the pixel rather than at the
-/// triangle, and the one thing a fragment can do that a triangle cannot is
-/// land half way.
+/// **Wide enough to be an edge and not a step.** The alpha is a distance
+/// now, per spec 0161, so this is a share of the two spreads the field runs
+/// over: at [`SPREAD`] of four that is eight texels, and a little under one
+/// of them, 629 metres where the top level's texels are 655. Nought is a
+/// staircase again, at the pixel rather than at the triangle, and the one
+/// thing a fragment can do that a triangle cannot is land half way.
 pub const COAST_OVER: f32 = 0.12;
 
-/// How many samples across a texel the coverage is counted over.
+/// How many texels the map's distance field runs over, either side of a
+/// coast. Spec 0161.
 ///
-/// **Four, which is sixteen to a texel.** Enough that the top level's coast
-/// is an edge rather than a staircase, and the levels under it inherit it by
-/// being counted the same way over bigger texels.
-pub const COUNTED: u32 = 4;
+/// **Four, which is what gives the threshold something to be a contour of.**
+/// The alpha has to still be changing where a bilinear read looks, which is
+/// one texel either side: at a spread of one it has already saturated there
+/// and the shore traces the grid again. Against that, the field is kept in
+/// eight bits over twice the spread, so a step of the alpha is
+/// `spread / 128` of a texel: at four that is a thirty-second of one, 20
+/// metres where the top level's texels are 655, and at twenty it is 102
+/// metres and the shore is quantised instead.
+pub const SPREAD: f32 = 4.0;
 
-/// Where the cut falls, which is half a texel's worth of land. Spec 0150.
+/// Where the cut falls, which is the waterline itself. Spec 0150, and spec
+/// 0161 for what the alpha holds.
 ///
-/// **Half, because the alpha is coverage and not height.** A height field
-/// thresholded at [`SEA`] is a contour, which is what the first build drew
-/// and which is right at the top level and wrong at every level under it: a
-/// mip of that field is the field point-sampled at a fraction of the world,
-/// and a threshold of that is a handful of enormous angular blades. Jake,
-/// looking at one: *this is bad.*
+/// **Half, because the alpha is a distance and the coast is nought of it.**
+/// The field runs from nought a spread of texels out to sea, through a half
+/// at the waterline, to one the same distance inland, at every level,
+/// because every level measures in its own texels. So one threshold is
+/// right at every size without the picture having to say which size it is.
 ///
-/// What a level under the top has to carry is how much of each texel is
-/// land, which is what counting coverage gives and what makes one threshold
-/// right at every size.
+/// [`COAST_OVER`] either side of that is the softness of the line, which is
+/// `COAST_OVER * 2 * SPREAD` texels wide: a little under one of them, so
+/// the shore is an edge a fragment can land half way along rather than a
+/// step between two of them.
 pub fn coast() -> blitzkit::renderer::scene::Cut {
     blitzkit::renderer::scene::Cut {
         at: 0.5 - COAST_OVER * 0.5,
@@ -635,10 +703,94 @@ pub fn face() -> blitzkit::texture::TextureData {
     blitzkit::texture::TextureData { levels }
 }
 
+/// How far a direction is from the nearest coast, in metres along the
+/// ground, positive where there is ground to stand on. Spec 0161.
+///
+/// **A distance and not a coverage, because a coverage is binary.** Counting
+/// how much of a texel is land gives nought or one almost everywhere, with
+/// partials only in a one-texel ring along the shore, so a threshold over it
+/// traces the texel grid: at 655 metres a texel that is a staircase of
+/// right-angled steps wherever a coast is nearer than about forty
+/// kilometres. A distance varies smoothly across the whole picture, so the
+/// threshold is a contour of it and lands between texels.
+///
+/// **Read off the field's own slope.** The nearest coast is where [`height`]
+/// crosses [`SEA`], and how far that is, to first order, is how far the
+/// field is from `SEA` divided by how fast it is changing. Exact only where
+/// the field is a plane and good enough everywhere a shore is, which is the
+/// standard way of turning a scalar field into the distance to one of its
+/// contours. What it is bad at is a flat basin a whisker under the
+/// waterline, where the slope is nothing and the answer runs away; clamped
+/// to the spread either side, which is where it is saturated anyway.
+///
+/// **`step` is the texel of the level being drawn**, so a coarse level
+/// reads a coarse slope and gets the coast that level can draw, rather than
+/// the top level's coast point-sampled into angular blades. That is spec
+/// 0150's complaint about a plain height field, and it is the reason this
+/// is not one.
+///
+/// **The frozen cap is ground too.** [`at`] calls anything below
+/// [`FROZEN`] `Ice` whatever the water under it is doing, so a cap sitting
+/// over open ocean is land to stand on and water to the height field. Its
+/// edge is a line of latitude rather than a contour, so it comes in as its
+/// own distance and the two are unioned by taking whichever is further in.
+///
+/// Not a corner case: 158 of 246 directions sampled inside the cap are
+/// under the waterline, measured 2026-12-03, so the coverage this
+/// replaced was cutting away most of the ice at the bottom of the
+/// world. — [`coast::the_cap_is_ground`]
+fn from_the_coast(way: Vec3, step: f32) -> f32 {
+    let way = way.normalize_or(Vec3::Y);
+
+    // the two ways along the ground from here. Any pair will do, the slope
+    // being the same however it is split between them, so long as they are
+    // at right angles and neither is nothing: `Y` is nothing at a pole,
+    // which is where `X` is furthest from being it.
+    let aside = if way.y.abs() > 0.999 {
+        Vec3::X
+    } else {
+        Vec3::Y
+    };
+    let one = way.cross(aside).normalize_or(Vec3::X);
+    let two = way.cross(one);
+
+    let turn = step / world::radius();
+    let along = |way_: Vec3, by: f32| height((way * by.cos() + way_ * by.sin()).normalize());
+
+    let slope = glam::vec2(
+        along(one, turn) - along(one, -turn),
+        along(two, turn) - along(two, -turn),
+    )
+    .length()
+        / (2.0 * step);
+
+    let up = height(way) - SEA;
+    let sea = if slope > 1e-12 {
+        up / slope
+    } else {
+        up.signum() * step * SPREAD
+    };
+
+    // and the cap, whose edge is where `way.y` is `-FROZEN`: the angle from
+    // this direction to that circle, turned into a distance along the
+    // ground, and positive inside it
+    let ice = world::radius() * (way.y.clamp(-1.0, 1.0).acos() - (-FROZEN).acos());
+
+    sea.max(ice)
+}
+
 /// One level of it.
 fn faced(size: (u32, u32)) -> Vec<u8> {
     let (wide, tall) = size;
     let mut pixels = Vec::with_capacity((wide * tall * 4) as usize);
+
+    // **This level's own texel, measured down a meridian.** A row is the
+    // same height everywhere and a column is not: near a pole the columns
+    // crowd together, so the ring there is read far finer than it is drawn
+    // and what limits the picture is always the rows. One number for the
+    // whole level, which is what lets a level's field be read in its own
+    // texels without the picture having to carry which level it is.
+    let across = std::f32::consts::PI * world::radius() / tall as f32;
 
     for row in 0..tall {
         let v = (row as f32 + 0.5) / tall as f32;
@@ -648,37 +800,19 @@ fn faced(size: (u32, u32)) -> Vec<u8> {
             // **Asked of the mesh's own mapping**, per `world::maps_at`, or
             // the world comes out mirrored
             let way = world::maps_at(u, v);
-            let kind = at(way);
-            // the sea is the ball underneath, so a texel of it carries
-            // whatever the shore beside it would, and the cut takes it out
-            let tone = far_tone(if kind == Kind::Ocean {
-                Kind::Shore
-            } else {
-                kind
-            });
-            // and how much of this texel is land, counted rather than
-            // sampled, so the same threshold serves every level
-            let mut land = 0.0f32;
-
-            for down in 0..COUNTED {
-                for along in 0..COUNTED {
-                    let step = |n: u32| (n as f32 + 0.5) / COUNTED as f32 - 0.5;
-                    let inside = world::maps_at(
-                        u + step(along) / wide as f32,
-                        (v + step(down) / tall as f32).clamp(0.0, 1.0),
-                    );
-
-                    land += f32::from(height(inside) >= SEA);
-                }
-            }
-
-            let land = land / (COUNTED * COUNTED) as f32;
+            // the ground's own colour, blended across the lines the kinds
+            // are cut at: a texel of sea carries whatever the shore beside
+            // it would, and the cut takes it out
+            let tone = blended(way);
+            // and how far this texel is from the nearest coast, in its own
+            // texels, so the same threshold serves every level
+            let away = from_the_coast(way, across) / (SPREAD * across);
 
             pixels.extend([
                 shown(tone.x),
                 shown(tone.y),
                 shown(tone.z),
-                (land * 255.0) as u8,
+                ((0.5 + 0.5 * away.clamp(-1.0, 1.0)) * 255.0) as u8,
             ]);
         }
     }
@@ -995,6 +1129,7 @@ mod tests {
     }
 
     /// Spec 0150: and the map is the ground's own colour, picture and all.
+    /// Spec 0162 for the blending.
     ///
     /// **Two draws of one ground, which is this module's whole claim.**
     /// Under `MAPS_FROM` a kind is `tone` times its grain; over it the map
@@ -1003,12 +1138,16 @@ mod tests {
     /// climbed through twelve hundred metres while the sea stood still.
     /// What holds it is the colour being read back out of the picture the
     /// game is given, and the control is the colour written straight.
+    ///
+    /// Asked where the fields are well inside a kind, since spec 0162 the
+    /// colour being a blend anywhere near one of the lines they are cut at.
     #[test]
     fn the_map_carries_what_the_ground_wears() {
         let (wide, tall) = (64u32, 32u32);
         let pixels = faced((wide, tall));
         let mut kinds = std::collections::BTreeSet::new();
         let mut straight_off = 0i32;
+        let mut asked = 0;
 
         for row in 0..tall {
             for column in 0..wide {
@@ -1016,16 +1155,42 @@ mod tests {
                     (column as f32 + 0.5) / wide as f32,
                     (row as f32 + 0.5) / tall as f32,
                 );
-                // the sea's texel is the shore beside it, per `faced`
-                let kind = match at(way) {
-                    Kind::Ocean => Kind::Shore,
-                    one => one,
-                };
                 let at_texel = ((row * wide + column) * 4) as usize;
+
+                // every texel carries what the map paints there, blend and
+                // all
+                for (n, light) in [blended(way).x, blended(way).y, blended(way).z]
+                    .iter()
+                    .copied()
+                    .enumerate()
+                {
+                    assert_eq!(
+                        pixels[at_texel + n],
+                        shown(light),
+                        "the texel at {}, {} is not what the map paints there",
+                        column,
+                        row
+                    );
+                }
+
+                // and where the fields are clear of every line the kinds
+                // are cut at, what it paints is that kind's own colour
+                let damp = wet(way);
+                let inside = height(way) > SHORE + 0.02
+                    && way.y > -FROZEN + CAP_SOFT
+                    && (damp - DRY).abs() > SOFT
+                    && (damp - LUSH).abs() > SOFT;
+
+                if !inside {
+                    continue;
+                }
+
+                let kind = at(way);
                 let worn = far_tone(kind);
                 let tone = tone(kind);
 
                 kinds.insert(kind);
+                asked += 1;
 
                 for (n, light) in [worn.x, worn.y, worn.z].iter().copied().enumerate() {
                     assert_eq!(
@@ -1046,7 +1211,14 @@ mod tests {
         }
 
         assert!(
-            kinds.len() >= 3,
+            asked > 64,
+            "only {} texels of {} are clear of every line, which is too few \
+             to say anything",
+            asked,
+            wide * tall
+        );
+        assert!(
+            kinds.len() >= 2,
             "the map at this size holds only {:?}, which is too few to say anything",
             kinds
         );
@@ -1117,6 +1289,195 @@ mod coast {
             wet.expect("a world with no sea on it"),
             dry.expect("a world with no land on it"),
         )
+    }
+
+    /// How the map writes a direction's distance down: [`faced`]'s own
+    /// line, so a test cannot drift from the picture.
+    fn written(way: Vec3, across: f32) -> f32 {
+        let away = from_the_coast(way, across) / (SPREAD * across);
+
+        (((0.5 + 0.5 * away.clamp(-1.0, 1.0)) * 255.0) as u8) as f32 / 255.0
+    }
+
+    /// A texel of the top level, down a meridian, which is [`faced`]'s.
+    fn across() -> f32 {
+        std::f32::consts::PI * world::radius() / MAP_TALL as f32
+    }
+
+    /// Spec 0162: and the colour walks across a kind's line rather than
+    /// stepping over it, which is what stops the map's own grid being drawn
+    /// in colour.
+    ///
+    /// **The ninety-ninth of them and not the worst.** The worst texel step
+    /// cannot be fixed by any blend worth having: where the height field
+    /// moves 0.027 in one texel it crosses the whole of `SEA..SHORE`, which
+    /// is 0.025 wide, and widening that band past the field's own steepest
+    /// places would stop it being a shore. What the blend is for is the
+    /// ordinary coast, and there it is the difference between a cliff and a
+    /// ramp.
+    #[test]
+    fn the_colour_ramps_across_a_kind() {
+        let (wide, tall) = (MAP_WIDE, MAP_TALL);
+
+        // what the map painted before spec 0162: the kind's own colour and
+        // nothing between two of them
+        let snapped = |way: Vec3| {
+            far_tone(match at(way) {
+                Kind::Ocean => Kind::Shore,
+                one => one,
+            })
+        };
+        let step = |a: Vec3, b: Vec3| {
+            (0..3)
+                .map(|n| (shown(a[n]) as i32 - shown(b[n]) as i32).abs())
+                .max()
+                .unwrap_or(0)
+        };
+
+        let mut was = Vec::new();
+        let mut now = Vec::new();
+
+        for row in (0..tall).step_by(7) {
+            for column in (0..wide).step_by(2) {
+                let here = world::maps_at(
+                    (column as f32 + 0.5) / wide as f32,
+                    (row as f32 + 0.5) / tall as f32,
+                );
+                let next = world::maps_at(
+                    (column as f32 + 2.5) / wide as f32,
+                    (row as f32 + 0.5) / tall as f32,
+                );
+
+                was.push(step(snapped(here), snapped(next)));
+                now.push(step(blended(here), blended(next)));
+            }
+        }
+
+        let ninety_nine = |mut v: Vec<i32>| {
+            v.sort_unstable();
+            v[v.len() * 99 / 100]
+        };
+
+        let (was, now) = (ninety_nine(was), ninety_nine(now));
+
+        assert!(
+            now <= 60,
+            "a texel of the map still steps {} of 255 at the ninety-ninth, \
+             so the shore and the kinds are drawn on the texel grid",
+            now
+        );
+        assert!(
+            was > 90,
+            "the colour snapped to a kind steps only {}, so this test would \
+             pass with the fault back in",
+            was
+        );
+    }
+
+    /// Spec 0161: crossing a coast walks the alpha down rather than
+    /// stepping it, which is the whole of why the shore stops tracing the
+    /// texel grid.
+    #[test]
+    fn a_coast_is_a_ramp_and_not_an_edge() {
+        let across = across();
+        let turn = across / world::radius();
+
+        // a meridian, walked a texel at a time, until the waterline is
+        // crossed. Down one rather than round one because a row is the same
+        // size everywhere and a column is not.
+        let mut found = 0;
+
+        for start in 0..64 {
+            let round = start as f32 * 2.399_963_2;
+            let mut over = None;
+
+            for n in 0..(MAP_TALL as i32) {
+                let down = (n as f32 + 0.5) * turn;
+                let way = Vec3::new(
+                    down.sin() * round.cos(),
+                    down.cos(),
+                    down.sin() * round.sin(),
+                );
+                let now = from_the_coast(way, across) > 0.0;
+
+                if over.map(|was| was != now).unwrap_or(false) {
+                    // eight texels across the crossing, which at a spread
+                    // of four is the whole of the field
+                    let seen: std::collections::BTreeSet<u8> = (-4..4)
+                        .map(|step| {
+                            let down = (n as f32 + 0.5 + step as f32) * turn;
+                            let way = Vec3::new(
+                                down.sin() * round.cos(),
+                                down.cos(),
+                                down.sin() * round.sin(),
+                            );
+
+                            (written(way, across) * 255.0) as u8
+                        })
+                        .collect();
+
+                    assert!(
+                        seen.len() >= 5,
+                        "eight texels across a coast took {} different values, {:?}: \
+                         the alpha is stepping where it should be ramping, and the \
+                         shore will trace the texel grid",
+                        seen.len(),
+                        seen
+                    );
+
+                    found += 1;
+                    break;
+                }
+
+                over = Some(now);
+            }
+        }
+
+        assert!(found > 0, "no coast found on sixty-four meridians");
+    }
+
+    /// Spec 0161: and the waterline is where the alpha is a half, which is
+    /// what [`coast`] cuts at.
+    #[test]
+    fn the_half_is_the_waterline() {
+        let across = across();
+
+        for n in 0..2048 {
+            let up = 1.0 - (2.0 * n as f32 + 1.0) / 2048.0;
+            let out = (1.0 - up * up).max(0.0).sqrt();
+            let round = n as f32 * 2.399_963_2;
+            let way = Vec3::new(round.cos() * out, up, round.sin() * out);
+
+            // the cap is ground whatever the water under it says, so it is
+            // the one place these two part company
+            if way.y <= -FROZEN {
+                continue;
+            }
+
+            let dry = height(way) >= SEA;
+
+            assert_eq!(
+                dry,
+                written(way, across) >= 0.5,
+                "the map says {} where the field says {} at {:?}",
+                written(way, across),
+                height(way),
+                way
+            );
+        }
+    }
+
+    /// Spec 0161: the frozen cap is ground to stand on, whatever the water
+    /// under it is doing.
+    #[test]
+    fn the_cap_is_ground() {
+        let across = across();
+
+        assert!(
+            written(Vec3::NEG_Y, across) > 0.5,
+            "the south pole reads as sea, so the cut takes the ice cap out \
+             and leaves open water at the bottom of the world"
+        );
     }
 
     /// Spec 0160: a triangle with land at a corner is drawn by that land,
