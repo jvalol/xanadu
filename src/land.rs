@@ -658,7 +658,7 @@ pub fn apart() -> f32 {
 ///
 /// Twelve hundred metres, which on the arcade's own world is nearly four
 /// radii out and in orbit, where the grain has been under a pixel for a long
-/// while and the two draws look alike. On a world 213 kilometres round it is
+/// while and the two draws look alike. On a world 213 kilometres in radius it is
 /// low enough to catch the comb, which Jake found at 6.5 kilometres.
 ///
 /// **What it does not do is answer the question properly.** The comb is

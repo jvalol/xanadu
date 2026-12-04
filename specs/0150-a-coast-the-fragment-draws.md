@@ -14,7 +14,7 @@ piece of world there can be and the edge of the sea is a staircase of them.
 Spec 0146 raised the ball to 480 by 240 and said that put a cell under two
 pixels from the moon's own ring, which is true of that world and of no other.
 
-On a world 213 kilometres round a cell is 2794 metres. Seen from 27 kilometres
+On a world 213 kilometres in radius a cell is 2794 metres. Seen from 27 kilometres
 up, each step of that staircase projects edge-on to a long thin sliver and the
 coast wears a comb of them. Jake, from there: *looks weird.*
 

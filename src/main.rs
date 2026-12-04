@@ -764,7 +764,7 @@ fn read_pose(said: &str) -> Option<Pose> {
 ///
 /// **A hundred and fifty, and the stretch has to earn it.** The first build
 /// capped at twelve against the world's radius alone, which left six
-/// kilometres up over a world 213 kilometres round still crawling: from
+/// kilometres up over a world 213 kilometres in radius still crawling: from
 /// there you can see fifty-two kilometres and twelve times a walk crosses it
 /// in two minutes. Jake, from that height: *at that elevation i'm not moving
 /// fast enough.*
@@ -806,7 +806,7 @@ fn sees_out_to(radius: f32, up: f32) -> f32 {
 /// is and nothing about how much of it is in front of you, so it stretched a
 /// walk on the ground and a flight six kilometres up by the same twelve. How
 /// far away the thing you are going to is, is how far you can see, and that
-/// answers both at once: on the ground of a world 213 kilometres round you
+/// answers both at once: on the ground of a world 213 kilometres in radius you
 /// see 851 metres against the arcade's 33, and from six kilometres up you
 /// see fifty-two kilometres.
 ///
@@ -4875,7 +4875,7 @@ impl Arcade {
 
             // **The sea under the land here too**, per spec 0160. The ball
             // is cut into one mesh a kind and a kind's edge is a triangle's
-            // edge, which on a world 213 km round is 2.8 km of coast in one
+            // edge, which on a world 213 km in radius is 2.8 km of coast in one
             // step: from a few hundred metres up that reads as a comb of sea
             // running into the land, which is what Jake saw. So the sea is
             // the whole ball, sunk by [`land::apart`], and every land is cut
@@ -23739,7 +23739,7 @@ mod tests {
 
         assert!(
             ground > super::sees_out_to(home, super::EYE) * 20.0,
-            "standing on a world 213 km round you see {} metres",
+            "standing on a world 213 km in radius you see {} metres",
             ground
         );
         assert!(

@@ -29,7 +29,7 @@ held at one from below and `STRETCHES_MOST` from above.
 **The horizon and not the radius.** The first build took the radius alone,
 which says how big the world is and nothing about how much of it is in front
 of you: it stretched a walk on the ground and a flight six kilometres up by
-the same twelve, and from six kilometres up over a world 213 kilometres round
+the same twelve, and from six kilometres up over a world 213 kilometres in radius
 you can see fifty-two of them. Jake, from that height: *at that elevation i'm
 not moving fast enough.*
 
@@ -89,7 +89,7 @@ world for its whole life and could otherwise only ever check this at one size.
 
 **A stretch that knows what you are doing.** Walking, running and flying all
 take the same multiplier, since flight already multiplies by `FLIES` on top of
-it. Running on the ground of a world 213 kilometres round is 26 times the
+it. Running on the ground of a world 213 kilometres in radius is 26 times the
 arcade's own run, which is what asking for that world asks for.
 
 **Anything indoors on a large world.** The arcade is the size it was whatever

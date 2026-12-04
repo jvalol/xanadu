@@ -16,7 +16,7 @@ pale arc cutting across the sky. The square is given up as the dome rises, by
 `ROUNDS_BY`, because carried to the apex it puts four creases up the sky.
 
 What the square leaves at the rim is a fold, and a fold can turn a triangle
-over. Seen from a hundred kilometres up over a world 213 kilometres round, one
+over. Seen from a hundred kilometres up over a world 213 kilometres in radius, one
 of its corners was a black triangle through the sky. Jake: *there's a strange
 dark triangle here.*
 
