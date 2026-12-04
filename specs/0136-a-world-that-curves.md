@@ -581,6 +581,23 @@ laid in the world's own metres rather than nought to one over each face,
 since a face here is forty metres long. — `base::tests::the_rock_is_walked_down_and_back_up`,
 `base::tests::the_rock_reaches_the_ground`
 
+**Except the top of its terrace, which is turf, 2026-12-04.** Where the
+pad reaches past the building's own floors, west of the garden's west
+wall, the rock lays a floor for itself. The plan out there is the cellar
+and the baths, four metres down, and with nothing at the pad's level a
+body let loose a metre west of the way out fell through it to the
+cellar's roof and wandered under the garden. —
+`field::tests::a_body_let_loose_outdoors_stays_in_the_world`
+
+That floor is not an edge seen from the field, it is the ground the whole
+west side stands on, so cut in the bridge's stone with the rest of the
+rock it laid a grey floor over the garden's grass, its reeds and its lily
+pads in every outdoor picture of that side. Jake: *turf on the level,
+stone on the steps.* It wears the field's own turf at the field's own
+tile, which is two meshes and not one, because a draw carries one
+picture. The steps keep the stone, and they are where the rock reads as a
+rock.
+
 **And nothing at all while the flag is false**, since flat there is no gap:
 the field's ground is two centimetres under the pad everywhere and the
 rock would be a flush face in the plane of it, which is the one thing this
