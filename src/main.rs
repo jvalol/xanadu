@@ -12161,7 +12161,12 @@ impl Game for Arcade {
         // field its cover is cut from.
         self.sky_reliefs = if world::round() {
             sky::shells()
-                .map(|(deck, half)| sky::shell_bumps(0x5704, deck, half))
+                // and a deck `--clouds` left out keeps its place and
+                // builds nothing. `sky::no_shell`.
+                .map(|(deck, half)| match sky::deck_shown(deck) {
+                    true => sky::shell_bumps(0x5704, deck, half),
+                    false => sky::no_shell(),
+                })
                 .collect::<Vec<_>>()
                 .iter()
                 .map(|picture| renderer.add_texture(picture))
@@ -12210,7 +12215,12 @@ impl Game for Arcade {
                         // between them would be a claim about which is in
                         // front that nothing keeps.
                         renderer.add_shell_mesh(&sky::shell_mesh(sky::deck_up(deck))),
-                        renderer.add_texture(&sky::shell_clouds(0x5704, deck, half)),
+                        renderer.add_texture(&match sky::deck_shown(deck) {
+                            true => sky::shell_clouds(0x5704, deck, half),
+                            // and a deck `--clouds` left out keeps its
+                            // place and builds nothing. `sky::no_shell`.
+                            false => sky::no_shell(),
+                        }),
                     )
                 })
                 .collect()

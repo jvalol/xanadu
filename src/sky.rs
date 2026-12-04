@@ -1523,6 +1523,21 @@ pub fn decks_shown() -> &'static [bool; DECKS.len()] {
     })
 }
 
+/// What a deck `--clouds` left out carries in place of a shell.
+///
+/// **One texel and not nothing at all**, because these lists are read by
+/// position: the draw zips [`shells`] against them and skips the deck
+/// there, so a shorter list would hand the next deck this one's picture.
+/// Nothing ever samples it. The same shape `sky_puffs` already uses.
+///
+/// What it saves is the only reason it exists. A shell is two million
+/// texels of summed octaves, and before this the flag decided what was
+/// drawn and not what was built: `--clouds none` cost 13.8 seconds against
+/// 13.4 for all of them, measured 2026-12-04.
+pub fn no_shell() -> blitzkit::texture::TextureData {
+    blitzkit::texture::TextureData::from_pixels(1, 1, vec![0, 0, 0, 0])
+}
+
 /// Whether this one is drawn.
 pub fn deck_shown(deck: &Deck) -> bool {
     DECKS
