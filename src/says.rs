@@ -154,8 +154,8 @@ pub const OPTIONS: Options = Options {
             name: "--clouds",
             also: "",
             takes: "<names>",
-            says: "[COPY - Jake] which cloud layers are drawn: stratus, cumulus, cirrus, any of them \
-                   by name and comma separated, or none. All three, if this is not said",
+            says: "which cloud layers are drawn: stratus, cumulus, cirrus, any of them \
+                   by name and comma separated, or none. it defaults to all of them.",
         },
         Asked {
             name: "--fly",
