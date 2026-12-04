@@ -3058,9 +3058,6 @@ pub struct Puff {
     pub off: Vec3,
     /// how wide it is, in the same units
     pub wide: f32,
-    /// how high it stands in its body, nought at the base and one at the
-    /// crown, which is what it is shaded by
-    pub up: f32,
     /// how thick the field is under its body, nought to one
     pub thick: f32,
     /// its body's alpha, against `cuts_at`, so a whole cloud comes and goes
@@ -3122,19 +3119,42 @@ pub const PUFF_FOOT: f32 = 0.42;
 /// the same sprinkle at a smaller scale.
 pub const PUFF_LUMPS: (f32, f32) = (0.80, 0.38);
 
-/// How dark the base of a body is and how bright its crown, against the
-/// light the deck is given.
+/// How a body is lit: what is left on the side facing away from the sun,
+/// how much darker again its underside is, and what the sunward side gets.
 ///
-/// **One gradient across a body, not one across every lump.** This is the
-/// other half of the nugget: the faces used to carry their own round
-/// shading, lit from the picture's own right, so each lump read as a ball
-/// whatever it stood next to. Now the picture is near flat and where a lump
-/// stands in its body decides what it is given.
-pub const PUFF_BASE: f32 = 0.60;
-pub const PUFF_CROWN: f32 = 1.72;
+/// **One gradient across a body, not one across every lump.** This is half
+/// of what made a nugget: the faces used to carry their own round shading,
+/// lit from the picture's own right, so each lump read as a ball whatever it
+/// stood next to. Now where a lump stands in its body decides what it is
+/// given.
+///
+/// **And decided by the sun and not by height.** Jake: *a contrast between
+/// light and dark is a nice effect. it must be realistic though.* The first
+/// build of this read the lump's height in its body, dark at the base and
+/// bright at the crown, which is only the sun's own answer when the sun is
+/// overhead: at six in the evening it still lit the tops and shaded the
+/// bases of clouds whose sunward flanks were in full light. So the term is
+/// the body's own outward direction against the sun, which is what a lit
+/// ball does and gives the height answer for free at noon.
+///
+/// `PUFF_SHADE` is not nought because a cloud's shaded side is not black.
+/// What reaches it is the sky's own light and the light that came through
+/// the cloud, and a third is about what a photograph of one shows.
+///
+/// `PUFF_UNDER_SIDE` is on top of that, and it is the one term here that
+/// Lambert does not give: a cumulus base is darker than its own geometry
+/// says because the light that would reach it entered the top and was
+/// scattered away before it got there. That is what makes the flat bottom
+/// of one read as flat.
+pub const PUFF_SHADE: f32 = 0.34;
+pub const PUFF_UNDER_SIDE: f32 = 0.30;
+pub const PUFF_SUNLIT: f32 = 1.62;
 
-/// And how much of it is the sun's side against its shaded side.
-pub const PUFF_SUNNY: f32 = 0.34;
+/// Where a body's own middle is, up its height, which is what a lump's
+/// outward direction is measured from.
+///
+/// Under half, the lumps being piled toward the base by [`PUFF_PILE`].
+pub const PUFF_MIDDLE: f32 = 0.42;
 
 /// How much thinner a lump is at its body's rim than at its stem, and how
 /// much thinner a body over thin field is than one over thick.
@@ -3237,7 +3257,6 @@ pub fn puffs(sky: u32, deck: &Deck, half: Half) -> Vec<Puff> {
                 // which is the whole of the fractal: a body built of lumps
                 // its own size is a lump
                 wide: (small + (big - small) * tall) * (0.78 + 0.44 * next()),
-                up: tall,
                 thick,
                 field,
                 face: (next() * PUFF_FACES as f32) as usize % PUFF_FACES,

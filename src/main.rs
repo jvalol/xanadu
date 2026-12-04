@@ -9630,18 +9630,26 @@ impl Arcade {
                             * (1.0 - sky::PUFF_THIN * (1.0 - puff.thick));
                         let alpha = sky::PUFF_ALPHA * wisp * fade;
 
-                        // **Lit by where it stands in its body.** The dark
-                        // base and the bright crown belong to the cloud and
-                        // not to the lump, which is what makes a heap of
-                        // these one thing. The second term is the body's own
-                        // sunny side against its shaded one, off which way
-                        // the lump sits from the stem.
-                        let crown = sky::PUFF_BASE + (sky::PUFF_CROWN - sky::PUFF_BASE) * puff.up;
-                        let sunny = 1.0
-                            + sky::PUFF_SUNNY
-                                * beside
-                                    .normalize_or_zero()
-                                    .dot((sunward - way * sunward.dot(way)).normalize_or_zero());
+                        // **Lit by where it stands in its body, against the
+                        // sun.** The light and the dark belong to the cloud
+                        // and not to the lump, which is what makes a heap of
+                        // these one thing. Which way a lump faces is the way
+                        // out of its own body's middle, so a body is lit the
+                        // way a ball is: the sunward flank bright, the far
+                        // one down to `PUFF_SHADE`, the terminator between
+                        // them wherever the hour puts it.
+                        let outward = (beside
+                            + way * (puff.off.y - sky::PUFF_TALL * sky::PUFF_MIDDLE))
+                            .normalize_or(way);
+                        let lit = 0.5 + 0.5 * outward.dot(sunward);
+                        // and its underside is darker than that, which is
+                        // the one term the geometry does not give: the light
+                        // that would reach a cumulus base went in at the top
+                        // and was scattered away before it got down there
+                        let under = (-outward.dot(way)).max(0.0);
+                        let shade = (sky::PUFF_SHADE + (1.0 - sky::PUFF_SHADE) * lit)
+                            * sky::PUFF_SUNLIT
+                            * (1.0 - sky::PUFF_UNDER_SIDE * under);
 
                         scene.push_cut(
                             ball,
@@ -9649,7 +9657,7 @@ impl Arcade {
                             &Transform::at(at)
                                 .with_rotation(facing)
                                 .with_scale(vec3(wide, 1.0, wide) * near),
-                            (colour * crown * sunny).extend(alpha),
+                            (colour * shade).extend(alpha),
                             aim::NO_SHINE,
                             sky::puff_blur(),
                         );
