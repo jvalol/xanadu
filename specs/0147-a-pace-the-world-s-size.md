@@ -37,12 +37,30 @@ How far away the thing you are going to is, is how far you can see, and one
 ratio answers the radius and the height together. On the ground of that world
 you see 851 metres against the arcade's 33; from six kilometres up, 52,082.
 
-**A hundred and fifty, and the stretch has to earn it.** A stretch of a
-hundred and fifty moves 42 metres between frames at 120 Hz, and nothing in
-this building is 42 metres from anything else. What makes a cap that high
-safe is that the only way to reach it is to be kilometres up, which is where
-the building is not, and that the stretch falls back to one near anything
-worth stopping at.
+**Four hundred, and the stretch has to earn it.** A hundred and fifty was
+the first answer to that, and spec 0166 gave the ground something to fly to.
+Jake, with a clip of it: *the velocity is too slow.*
+
+**In the air this number is the speed, and the horizon is not.** The cap
+binds where you can see it times as far as you can standing in the arcade,
+which on a world 213 kilometres in radius is 52 metres up at a hundred and
+fifty and 369 at four hundred. Everything above that is one pace, so
+`stretches_to` is a ramp for the ground and the first few hundred metres and
+the cap is flight. Written down because the name says otherwise.
+
+So it is set by what flight should feel like, and what it should feel like
+is crossing what you can see in a few seconds. Running, through `RUNS` and
+`FLIES`, four hundred is 13,440 metres a second: the 46 kilometres you see
+from five kilometres up in three and a half, a world's lap in a hundred, and
+the garden to spec 0166's nearest range at 37 kilometres in under three. A
+hundred and fifty was nine seconds to that horizon and four and a half
+minutes round.
+
+What makes a cap this high safe is that the only way to reach it is to be
+hundreds of metres up, which is where the building is not; that the stretch
+falls back to one near anything worth stopping at; and that a dive is
+stopped by what it meets rather than passing through it, the move being a
+swept sphere rather than a stepped point.
 
 **One indoors**, which is a roof over you and not a wall in sight.
 `sees_outdoors` is true in any room with a window, so the question asked is
@@ -79,6 +97,8 @@ world for its whole life and could otherwise only ever check this at one size.
 - The default world stretches nothing, indoors stretches nothing, every
   noticeable thing stretches nothing, the open stretches fully, and it arrives
   as a ramp. — `tests::the_world_s_size_stretches_the_pace_and_not_everywhere`
+- A dive at the pace the cap allows, 112 metres a frame, still stops at the
+  ground. — `tests::a_dive_at_the_capped_pace_still_stops_at_the_ground`
 
 ### Verified by hand
 

@@ -782,20 +782,37 @@ fn read_pose(said: &str) -> Option<Pose> {
 /// flight is nine and a half hours. Jake: *the running speed should scale
 /// with the radius.*
 ///
-/// **A hundred and fifty, and the stretch has to earn it.** The first build
-/// capped at twelve against the world's radius alone, which left six
-/// kilometres up over a world 213 kilometres in radius still crawling: from
-/// there you can see fifty-two kilometres and twelve times a walk crosses it
-/// in two minutes. Jake, from that height: *at that elevation i'm not moving
-/// fast enough.*
+/// **Four hundred, and the stretch has to earn it.** The first build capped
+/// at twelve against the world's radius alone, which left six kilometres up
+/// over a world 213 kilometres in radius still crawling: from there you can
+/// see fifty-two kilometres and twelve times a walk crosses it in two
+/// minutes. Jake, from that height: *at that elevation i'm not moving fast
+/// enough.* A hundred and fifty answered that and spec 0166 gave the ground
+/// something to fly to. Jake, with a clip of it: *the velocity is too
+/// slow.*
 ///
-/// What makes a cap this high safe is that it is reached only where there is
-/// nothing to hit. A stretch of a hundred and fifty moves 42 metres between
-/// frames at 120 Hz, and nothing in this building is 42 metres from anything
-/// else; what gets you there is being six kilometres up, which is where the
-/// building is not. Nearer the ground, and near anything worth stopping at,
-/// the stretch falls back to one.
-pub const STRETCHES_MOST: f32 = 150.0;
+/// **In the air this number is the speed, and the horizon is not.** The cap
+/// binds where you can see it times as far as you can standing in the
+/// arcade, which on a world 213 kilometres in radius is 52 metres up at a
+/// hundred and fifty and 369 at four hundred. Everything above
+/// that is one pace, so [`stretches_to`] is a ramp for the ground and the
+/// first few hundred metres and the cap is flight. Worth writing down
+/// because the name says otherwise.
+///
+/// So it is set by what flight should feel like, and what it should feel
+/// like is crossing what you can see in a few seconds. Running, through
+/// [`RUNS`] and [`FLIES`], four hundred is 13,440 metres a second: the
+/// 46 kilometres you see from five kilometres up in three and a half,
+/// a world's lap in a hundred, and the garden to spec 0166's nearest range
+/// at 37 kilometres in under three. A hundred and fifty was nine seconds to
+/// that horizon and four and a half minutes round.
+///
+/// What makes a cap this high safe is that it is reached only where there
+/// is nothing to hit. Nearer the ground, and near anything worth stopping
+/// at, the stretch falls back to one, and `world::flies` stops a dive at
+/// what it meets rather than letting it through: see
+/// [`tests::a_flight_stops_at_the_ground_and_god_mode_does_not`].
+pub const STRETCHES_MOST: f32 = 400.0;
 
 /// How near a thing worth looking at your pace is your own. Spec 0147.
 ///
@@ -26016,6 +26033,58 @@ mod tests {
             one.pitch
         );
     }
+
+    /// Spec 0147: and it stops at the ground at the pace the cap allows.
+    ///
+    /// **Because the cap went up and the cap is the flight speed.** At
+    /// [`STRETCHES_MOST`] a frame at 120 Hz is 112 metres, which is further
+    /// than anything in this building is thick, so whether a dive stops is
+    /// a question about the sweep and not about the number.
+    /// `collision::move_and_slide_turned` sweeps a sphere rather than
+    /// stepping a point, so it should hold at any speed, and this is that
+    /// claim rather than that reasoning.
+    ///
+    /// Asked of `walk::flies` with a slab, because the test process has no
+    /// world: `Arcade::new` builds the flat one, where the stretch is one
+    /// whatever this constant says.
+    #[test]
+    fn a_dive_at_the_capped_pace_still_stops_at_the_ground() {
+        let ground = blitzkit::collision::Obb::new(
+            vec3(0.0, -2_000.0, 0.0),
+            glam::Quat::IDENTITY,
+            vec3(400_000.0, 2_000.0, 400_000.0),
+        );
+        let pace = SPEED * RUNS * STRETCHES_MOST * FLIES;
+        let dt = 1.0 / 120.0;
+        let mut at = vec3(0.0, 5_000.0, 0.0);
+
+        assert!(
+            pace * dt > 100.0,
+            "a frame moves {:.0} m, which is not the case this is about",
+            pace * dt
+        );
+
+        for _ in 0..240 {
+            at = walk::flies(at, Vec3::NEG_Y * pace, RADIUS, dt, &[ground]);
+        }
+
+        assert!(
+            at.y > -0.5,
+            "two seconds of diving at {:.0} m a second left the feet {:.1} m \
+             under the ground",
+            pace,
+            -at.y
+        );
+        // and it is the ground that stopped it and not the test running
+        // out of frames before the dive began
+        assert!(
+            at.y < 1.0,
+            "the dive ended {:.0} m up, so nothing here was stopped by \
+             anything",
+            at.y
+        );
+    }
+
     /// Spec 0138: a flight is stopped by the ground and god mode is not.
     ///
     /// **Driven rather than reasoned about**, which is what this building
