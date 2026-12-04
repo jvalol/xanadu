@@ -242,7 +242,21 @@ pub fn flattened_off_the_ball(at: Vec3) -> Vec3 {
         return vec3(0.0, over, 0.0);
     }
 
-    let along = up.dot(Vec3::Y).clamp(-1.0, 1.0).acos() * radius();
+    // **The turn off a sine and a cosine, not off the cosine alone.**
+    // `aside` is `up`'s part across the axis, so its length is the sine of
+    // the turn and `up.dot(Y)` is the cosine, and `atan2` of the two is the
+    // turn however small it is. Taking `acos` of the cosine alone is the
+    // same angle and loses it: near a turn of nought the cosine is one
+    // minus a millionth, f32 holds about eleven steps of that, and `acos`'s
+    // own slope there is unbounded.
+    //
+    // The error works out as `radius` squared over the distance, so it
+    // grows with the square of the world. Over the strip
+    // `placing_a_shape_and_reading_it_back_leaves_it_where_it_was` measures,
+    // a radius of 318 gave 0.76 of a millimetre, 796 gave 9.8, 1591 gave 49
+    // and 3183 gave 177. Measured at those four on 2026-12-04; with this
+    // they all come back under the two millimetres that test allows.
+    let along = aside.length().atan2(up.dot(Vec3::Y)) * radius();
     let aside = aside.normalize();
 
     vec3(aside.x * along, over, aside.z * along)
