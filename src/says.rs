@@ -151,6 +151,13 @@ pub const OPTIONS: Options = Options {
             says: "hold the weather: clear, fair, overcast or storm",
         },
         Asked {
+            name: "--clouds",
+            also: "",
+            takes: "<names>",
+            says: "[COPY - Jake] which cloud layers are drawn: stratus, cumulus, cirrus, any of them \
+                   by name and comma separated, or none. All three, if this is not said",
+        },
+        Asked {
             name: "--fly",
             also: "",
             takes: "",

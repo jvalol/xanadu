@@ -9465,6 +9465,12 @@ impl Arcade {
             // what makes looking up a thing with a depth to it.
             if world::round() {
                 for ((deck, half), (mesh, picture)) in sky::shells().zip(&self.sky_decks) {
+                    // what `--clouds` left out, which is the one place a
+                    // deck is skipped
+                    if !sky::deck_shown(deck) {
+                        continue;
+                    }
+
                     // **The sky at this deck's own hour**, per spec 0140:
                     // a weather does not arrive on every layer at once,
                     // so each reads the turn its own share of a day
@@ -12073,7 +12079,12 @@ impl Game for Arcade {
 
         if world::round() && std::env::var("PUFFS").is_ok() {
             self.sky_puffs = sky::shells()
-                .map(|(deck, half)| sky::puffs(0x5704, deck, half))
+                .map(|(deck, half)| match sky::deck_shown(deck) {
+                    true => sky::puffs(0x5704, deck, half),
+                    // and a deck `--clouds` left out keeps its place in the
+                    // list and stands nothing
+                    false => Vec::new(),
+                })
                 .collect();
             // **A quad and not a ball**, per the third draft: a cut-out
             // outline is what reads as cloud and a sphere's edge never

@@ -1249,10 +1249,9 @@ pub const DECK_UP: f32 = 55.0;
 /// to take, where it cuts from clear to solid, how dark its own thickest
 /// part gets and how pale it is drawn.
 pub struct Deck {
-    /// **For reading the list and not for the program**, which is why
-    /// nothing outside a test asks for it. A list of three cloud decks
-    /// with no names on it is three sets of numbers.
-    #[allow(dead_code)]
+    /// A list of three cloud decks with no names on it is three sets of
+    /// numbers, which is why this was here before anything read it.
+    /// `--clouds` reads it now.
     pub name: &'static str,
     /// How far over the ground it hangs.
     pub up: f32,
@@ -1477,7 +1476,68 @@ pub enum Half {
 /// Both of them, in the order a deck is drawn.
 pub const HALVES: [Half; 2] = [Half::Stands, Half::Turns];
 
+/// Which decks are drawn. All of them, unless `--clouds` names fewer.
+///
+/// `--clouds cumulus` is that one alone, `--clouds stratus,cirrus` is two of
+/// them, and `--clouds none` is a clear sky.
+///
+/// **Said once, and said about once.** A name that is not a deck's is a
+/// line on stderr rather than a silence: a misspelt one that quietly drew
+/// every deck is a switch that looks like it works, which is worse than one
+/// that plainly does not.
+///
+/// **And it is the whole deck, sheet and lumps both.** Half a deck is not a
+/// layer anybody wants to switch off, and two switches where one will do is
+/// the thing this file already has too much of.
+pub fn decks_shown() -> &'static [bool; DECKS.len()] {
+    static SHOWN: std::sync::OnceLock<[bool; DECKS.len()]> = std::sync::OnceLock::new();
+
+    SHOWN.get_or_init(|| {
+        let Some(said) = blitzkit::one_argument("--clouds") else {
+            return [true; DECKS.len()];
+        };
+        let said = said.trim().to_lowercase();
+
+        if said == "none" {
+            return [false; DECKS.len()];
+        }
+
+        let mut shown = [false; DECKS.len()];
+
+        for one in said.split(',').map(str::trim).filter(|one| !one.is_empty()) {
+            match DECKS.iter().position(|deck| deck.name == one) {
+                Some(which) => shown[which] = true,
+                None => eprintln!(
+                    "--clouds: no deck is called {}. They are {}, or none.",
+                    one,
+                    DECKS
+                        .iter()
+                        .map(|deck| deck.name)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            }
+        }
+
+        shown
+    })
+}
+
+/// Whether this one is drawn.
+pub fn deck_shown(deck: &Deck) -> bool {
+    DECKS
+        .iter()
+        .position(|one| one.name == deck.name)
+        .map(|which| decks_shown()[which])
+        .unwrap_or(true)
+}
+
 /// Every shell in the sky, as the deck it belongs to and which half it is.
+///
+/// **Every one, whether or not it is drawn.** What `--clouds` leaves out is
+/// skipped where it would be drawn and nowhere else, because the lists this
+/// walks are indexed by where a shell falls in it and a shorter walk moves
+/// every index after the gap.
 pub fn shells() -> impl Iterator<Item = (&'static Deck, Half)> {
     DECKS
         .iter()
