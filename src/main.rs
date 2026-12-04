@@ -4857,13 +4857,24 @@ impl Arcade {
                 scene.push_cut(
                     ball,
                     face,
-                    &Transform::at(world::middle())
-                        .with_scale(Vec3::splat(1.0 + world::scaled(0.02) / world::radius())),
+                    &Transform::at(world::middle()).with_scale(Vec3::splat(1.0 + land::apart())),
                     glam::Vec4::ONE,
                     aim::NO_SHINE,
                     land::coast(),
                 );
             }
+
+            // **The sea under the land here too**, per spec 0160. The ball
+            // is cut into one mesh a kind and a kind's edge is a triangle's
+            // edge, which on a world 213 km in radius is 2.8 km of coast in one
+            // step: from a few hundred metres up that reads as a comb of sea
+            // running into the land, which is what Jake saw. So the sea is
+            // the whole ball, sunk by [`land::apart`], and every land is cut
+            // over it by the same map and the same threshold the draw out
+            // past [`land::MAPS_FROM`] uses. The coastline is then the same
+            // line at both heights and the handover between them moves it
+            // nowhere.
+            let sunk = Transform::at(world::middle()).with_scale(Vec3::splat(1.0 - land::apart()));
 
             for (kind, mesh) in &self.swards {
                 if mapped {
@@ -4878,7 +4889,34 @@ impl Arcade {
                     continue;
                 };
 
-                scene.push_textured(*mesh, *picture, &stands, land::tone(*kind), aim::NO_SHINE);
+                match (*kind, self.world_face) {
+                    (land::Kind::Ocean, _) => scene.push_textured(
+                        *mesh,
+                        *picture,
+                        &sunk,
+                        land::tone(*kind),
+                        aim::NO_SHINE,
+                    ),
+                    // and with no map there is nothing to cut with, so the
+                    // ground is drawn the way it was before this: the comb
+                    // is worse than no ground at all
+                    (_, None) => scene.push_textured(
+                        *mesh,
+                        *picture,
+                        &stands,
+                        land::tone(*kind),
+                        aim::NO_SHINE,
+                    ),
+                    (_, Some(face)) => scene.push_cut_wrapped(
+                        *mesh,
+                        *picture,
+                        face,
+                        &stands,
+                        land::tone(*kind),
+                        aim::NO_SHINE,
+                        land::coast(),
+                    ),
+                }
             }
         } else if let (Some(sward), Some(turf)) = (self.sward, self.turf) {
             let lies = field::ground(self.at);

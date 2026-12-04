@@ -554,6 +554,28 @@ pub fn coast() -> blitzkit::renderer::scene::Cut {
     }
 }
 
+/// How far apart two balls of the same world stand, as a share of the
+/// radius, so that depth decides which of them is in front. Spec 0160.
+///
+/// **Because the engine batches by key and not by the order things were
+/// pushed.** The sea is one draw of the ball and the land is another over
+/// the top of it, and at identical depth both compare functions this engine
+/// uses are inclusive, so whichever run came out of the map last would win
+/// and the ground would flicker between the two.
+///
+/// Two centimetres of the arcade's own world, scaled to whatever world this
+/// is: enough for the depth buffer to tell two balls apart out at the
+/// horizon, and far under a pixel at a shore you are standing on.
+///
+/// One number because it is one question, asked by the two draws that put a
+/// land over a sea: the map's ball out past [`MAPS_FROM`], and the grain's
+/// ball in under it. They move different balls, the land out in the one and
+/// the sea in in the other, because the near ground is the thing you are
+/// standing on and must not move.
+pub fn apart() -> f32 {
+    world::scaled(0.02) / world::radius()
+}
+
 /// How high over the ground the map takes over from the grain. Spec 0150.
 ///
 /// **A height and not a share of the radius**, which is the opposite of
@@ -664,7 +686,33 @@ fn faced(size: (u32, u32)) -> Vec<u8> {
     pixels
 }
 
-/// The ball of the world, cut into one mesh a kind. Spec 0141.
+/// Which land a triangle of the ball is drawn by, or `None` where the whole
+/// of it is sea. Spec 0160.
+///
+/// **A corner's kind only where the middle is at sea.** Every land is cut by
+/// the map now, so a triangle with any land in it has to be drawn by that
+/// land's own mesh for the cut to have anything to work on, and a triangle
+/// whose middle is water still has land in it all along a coastline. Where
+/// the middle is dry this is [`at`] and nothing more, which is the rule spec
+/// 0141 wrote and every triangle away from a coast still takes.
+///
+/// **What it cannot see is a patch of land smaller than a triangle** that
+/// none of the four samples falls on, which on a world 213 km in radius,
+/// 1,341 km round, is a patch under 2.8 km. That is drawn from out past
+/// [`MAPS_FROM`], where the map is the whole of the ground, and not from
+/// close up.
+fn land_over(middle: Vec3, corners: &[Vec3]) -> Option<Kind> {
+    match at(middle) {
+        Kind::Ocean => corners
+            .iter()
+            .map(|&corner| at(corner))
+            .find(|&kind| kind != Kind::Ocean),
+        dry => Some(dry),
+    }
+}
+
+/// The ball of the world, cut into one mesh a kind. Spec 0141, and spec
+/// 0160 for the sea.
 ///
 /// **Cut and not tinted.** A kind needs its own picture as well as its own
 /// colour, and a picture is per draw, so the ball is as many draws as there
@@ -678,10 +726,23 @@ fn faced(size: (u32, u32)) -> Vec<u8> {
 ///
 /// A kind with nothing of it on the ball is left out rather than handed an
 /// empty mesh, which the engine draws as a run of no triangles.
+///
+/// **[`Kind::Ocean`] is the whole ball**, per spec 0160, because the land is
+/// cut over it by the map rather than meeting it at a triangle's edge, and
+/// what the cut takes away has to have the sea behind it. Only the triangles
+/// with any sea in them would do for that and it is not worth the risk: a
+/// lake smaller than a triangle, which on a world 213 km in radius is 2.8 km, is
+/// a lake all four of a triangle's samples can miss, and a hole the cut
+/// opens with no sea behind it is a hole through the world. 230,400
+/// triangles to close that off, drawn once, against a frame that already
+/// makes 1,300 draws. — [`coast::the_sea_is_the_whole_ball`]
 pub fn ground_meshes(tile: f32, below: f32) -> Vec<(Kind, blitzkit::mesh::MeshData)> {
     let whole = world::ground_mesh(tile, below);
-    let mut cut: Vec<(Kind, Vec<blitzkit::mesh::Vertex>, Vec<u32>)> =
-        KINDS.iter().map(|&k| (k, Vec::new(), Vec::new())).collect();
+    let mut cut: Vec<(Kind, Vec<blitzkit::mesh::Vertex>, Vec<u32>)> = KINDS
+        .iter()
+        .filter(|&&kind| kind != Kind::Ocean)
+        .map(|&k| (k, Vec::new(), Vec::new()))
+        .collect();
 
     for corners in whole.indices.chunks(3) {
         let three: Vec<blitzkit::mesh::Vertex> = corners
@@ -699,7 +760,12 @@ pub fn ground_meshes(tile: f32, below: f32) -> Vec<(Kind, blitzkit::mesh::MeshDa
             .sum::<Vec3>()
             / 3.0;
 
-        let kind = at(middle);
+        let corners: Vec<Vec3> = three.iter().map(|one| Vec3::from(one.position)).collect();
+
+        let Some(kind) = land_over(middle, &corners) else {
+            continue;
+        };
+
         let into = cut
             .iter_mut()
             .find(|(one, _, _)| *one == kind)
@@ -711,10 +777,17 @@ pub fn ground_meshes(tile: f32, below: f32) -> Vec<(Kind, blitzkit::mesh::MeshDa
         }
     }
 
-    cut.into_iter()
-        .filter(|(_, vertices, _)| !vertices.is_empty())
-        .map(|(kind, vertices, indices)| (kind, blitzkit::mesh::MeshData::new(vertices, indices)))
-        .collect()
+    let mut meshes = vec![(Kind::Ocean, whole)];
+
+    meshes.extend(
+        cut.into_iter()
+            .filter(|(_, vertices, _)| !vertices.is_empty())
+            .map(|(kind, vertices, indices)| {
+                (kind, blitzkit::mesh::MeshData::new(vertices, indices))
+            }),
+    );
+
+    meshes
 }
 
 #[cfg(test)]
@@ -1009,5 +1082,93 @@ mod tests {
                 at(same)
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod coast {
+    use super::*;
+
+    /// A direction that is sea, and one that is not, found by looking
+    /// rather than by being written down: which way is wet depends on the
+    /// seed, and a test that named a direction would be a test of this
+    /// seed.
+    fn one_of_each() -> (Vec3, Vec3) {
+        let mut wet = None;
+        let mut dry = None;
+
+        for n in 0..4096 {
+            let up = 1.0 - (2.0 * n as f32 + 1.0) / 4096.0;
+            let out = (1.0 - up * up).max(0.0).sqrt();
+            let round = n as f32 * 2.399_963_2;
+            let way = Vec3::new(round.cos() * out, up, round.sin() * out);
+
+            match at(way) {
+                Kind::Ocean => wet = wet.or(Some(way)),
+                _ => dry = dry.or(Some(way)),
+            }
+
+            if wet.is_some() && dry.is_some() {
+                break;
+            }
+        }
+
+        (
+            wet.expect("a world with no sea on it"),
+            dry.expect("a world with no land on it"),
+        )
+    }
+
+    /// Spec 0160: a triangle with land at a corner is drawn by that land,
+    /// so the map has something to cut.
+    #[test]
+    fn a_triangle_the_coast_runs_through_is_drawn_by_its_land() {
+        let (wet, dry) = one_of_each();
+
+        assert_eq!(
+            land_over(wet, &[wet, wet, wet]),
+            None,
+            "a triangle that is sea through and through was given a land to \
+             draw it, which is the sea drawn twice"
+        );
+
+        assert_eq!(
+            land_over(wet, &[dry, wet, wet]),
+            Some(at(dry)),
+            "a triangle with land at a corner and water at its middle was \
+             drawn by nothing, so the cut has nothing to work on and the \
+             coast is the triangle's own edge again"
+        );
+    }
+
+    /// Spec 0160: and away from a coast the rule is spec 0141's, unchanged.
+    #[test]
+    fn a_triangle_that_is_all_land_is_drawn_by_what_its_middle_says() {
+        let (wet, dry) = one_of_each();
+
+        assert_eq!(land_over(dry, &[dry, dry, dry]), Some(at(dry)));
+
+        // and a corner at sea does not move it, the middle being dry
+        assert_eq!(land_over(dry, &[wet, wet, wet]), Some(at(dry)));
+    }
+
+    /// Spec 0160: the sea is the whole ball, so whatever the cut takes
+    /// away has sea behind it rather than a hole through the world.
+    #[test]
+    fn the_sea_is_the_whole_ball() {
+        let whole = world::ground_mesh(crate::field::TILE, crate::field::DROP);
+        let meshes = ground_meshes(crate::field::TILE, crate::field::DROP);
+
+        let (kind, sea) = meshes.first().expect("a ball with nothing on it");
+
+        assert_eq!(*kind, Kind::Ocean);
+        assert_eq!(
+            sea.indices.len(),
+            whole.indices.len(),
+            "the sea is {} triangles of a ball that has {}, so the cut can \
+             open a hole through the world",
+            sea.indices.len() / 3,
+            whole.indices.len() / 3
+        );
     }
 }
