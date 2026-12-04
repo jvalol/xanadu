@@ -244,7 +244,14 @@ pub const PATCH: f32 = 12.0;
 /// The ground under you, as the piece of it you are standing on.
 fn patch_at(at: Vec3) -> blitzkit::collision::Obb {
     let up = crate::world::up_at(at);
-    let top = crate::world::radius() - DROP;
+    // **And lifted onto the relief**, per spec 0166. The drawn ground
+    // stands at `land::relief` out here and a patch left at the waterline
+    // is a patch inside a mountain or a long way under one. Level and not
+    // tilted: the patch is 12 metres across against a quad of 2.8
+    // kilometres, so the steepest ground the ball can draw falls about a
+    // metre across it, and tilting it would mean every walk out here
+    // running in a frame of its own.
+    let top = crate::world::radius() - DROP + crate::land::relief(up);
     let middle = crate::world::middle() + up * (top - crate::room::THICK * 0.5);
 
     blitzkit::collision::Obb::new(

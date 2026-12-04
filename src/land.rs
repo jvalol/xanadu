@@ -109,6 +109,33 @@ pub const SHORE: f32 = SEA + 0.025;
 pub const DRY: f32 = 0.42;
 /// And how wet it has to be to carry forest.
 pub const LUSH: f32 = 0.58;
+/// How steep the ground has to be to be bare stone rather than whatever
+/// grows on it, as a rise over a run. Spec 0166.
+///
+/// **A tenth, which is six degrees, and that is steep for this ball.** The
+/// mesh is [`world::SEGMENTS`] by [`world::RINGS`] whatever size the world
+/// is, so a quad on `--radius 213451` is 2.8 kilometres and the steepest
+/// slope anything here can draw is what the relief can change over one of
+/// them. Measured over 7,533 land samples of this world: a median of 0.032,
+/// a ninetieth of 0.106 and a steepest of 0.362. So this puts rock on about
+/// the steepest tenth of the land, which is the flanks of the ranges and
+/// nothing else.
+///
+/// A real cliff is vertical and no ball of this resolution has one. What
+/// this draws is the colour of one on the steepest ground there is: see the
+/// spec's out of scope.
+pub const CLIFF: f32 = 0.11;
+/// And how wide the band either side of it is, so a crag has a foot rather
+/// than an outline.
+pub const CLIFF_SOFT: f32 = 0.05;
+/// How wet a cliff has to be to carry growth.
+///
+/// **Under [`DRY`], because a cliff holds less than flat ground does.**
+/// Rain runs off stone, so the wetness that keeps a meadow green leaves a
+/// crag bare, and a threshold at the desert's own line would make every
+/// cliff outside a desert green.
+pub const CLIFF_LUSH: f32 = 0.34;
+
 /// How far down the far pole the ice reaches, as the sine of the latitude.
 ///
 /// **The far pole and not both of them.** [`world::middle`] puts the origin
@@ -130,16 +157,23 @@ pub enum Kind {
     Grass,
     Forest,
     Desert,
+    /// Bare stone, where the ground is too steep to hold anything.
+    Rock,
+    /// And stone with growth over it, which is the same cliff in weather
+    /// that will keep a plant alive.
+    Vine,
     Ice,
 }
 
 /// All of them, in the order the ground is drawn.
-pub const KINDS: [Kind; 6] = [
+pub const KINDS: [Kind; 8] = [
     Kind::Ocean,
     Kind::Shore,
     Kind::Grass,
     Kind::Forest,
     Kind::Desert,
+    Kind::Rock,
+    Kind::Vine,
     Kind::Ice,
 ];
 
@@ -215,6 +249,295 @@ pub fn homed(way: Vec3) -> f32 {
     through * through * (3.0 - 2.0 * through)
 }
 
+/// How tall the land stands where everything about it agrees, as metres on
+/// a world the size [`world::AROUND`] names. Spec 0166.
+///
+/// **A length through [`world::scaled`] and not a share of the radius**,
+/// which is the same arithmetic and reads as what it is: every other
+/// distance in this building is metres on the home-sized world, and a
+/// relief written as a share would be the one that is not.
+///
+/// Four metres there is 2.7 kilometres here, and nowhere reaches it: it is
+/// the product of three fields and the tallest place measured on this seed
+/// comes to about a third of it.
+pub const RELIEF_TALL: f32 = 12.0;
+
+/// The octaves the ranges are cut from, as a span of [`sky::ROLLS`].
+///
+/// **Twelve, twenty-four and forty-eight cells**, which on a world 1,341
+/// kilometres round is a feature 112, 56 and 28 kilometres across. A range
+/// is a continental thing and these are continental numbers.
+const RANGE_ROLLS: (usize, usize) = (2, 6);
+/// And the octaves the hills are, finer by two and weighted far less.
+///
+/// **Ending at 192 cells, which is seven kilometres, because the mesh ends
+/// there.** The ball is [`world::SEGMENTS`] by [`world::RINGS`] whatever
+/// size the world is, so a quad here is 2.8 kilometres and a feature under
+/// three quads is a feature it cannot draw. Asking for finer octaves does
+/// not give smaller hills, it gives the same hills with noise on their
+/// corners.
+const HILL_ROLLS: (usize, usize) = (4, 6);
+/// And the octaves the temperament is, coarser than anything it multiplies.
+///
+/// **Six and twelve cells**, 223 and 112 kilometres, so a whole region is
+/// gentle or dramatic together rather than each peak deciding for itself.
+const DRAMA_ROLLS: (usize, usize) = (0, 2);
+
+/// How much of the relief is ridges rather than lumps.
+///
+/// **Most of it, because a lump field has no ranges in it.** Value noise is
+/// isotropic: a high place is round, the high place beside it is round, and
+/// nothing has a direction. A range is the one landform that is mostly
+/// direction, and ridged noise is where it comes from: the field folded at
+/// its own middle, so what was a contour becomes a crest and the crest runs
+/// as far as the contour did.
+const RIDGE_SHARE: f32 = 0.72;
+/// How narrow a crest is.
+///
+/// **A power on the fold, over one.** Folded and left alone, a ridge is a
+/// roof: two even slopes meeting at a line, with as much ground going up as
+/// coming down. Past one the crest draws in and the valley floor spreads,
+/// which is what a range looks like from above.
+const RIDGE_SHARP: f32 = 1.6;
+
+/// The band of the temperament field that the spectrum is stretched over,
+/// and how gentle the gentlest place still is.
+///
+/// **A band inside the field and not the whole of it.** The field is a sum
+/// of octaves and sits in a hump about its middle, so a straight reading
+/// gives middling drama nearly everywhere and neither end of what Jake
+/// asked for. Stretched over the middle of it there are real plains and
+/// real mountains, each over a region of its own.
+const DRAMA_FROM: f32 = 0.34;
+const DRAMA_TO: f32 = 0.78;
+/// And nowhere is a table: the gentlest region still rolls.
+const DRAMA_LOW: f32 = 0.18;
+
+/// How far from the building the ground stays level, and how far it takes
+/// the relief to come up in full, as an angle from the pole.
+///
+/// **A second cap, and not [`homed`] widened.** They answer two questions
+/// that happen to both be about the ground near the building, and the test
+/// is whether they would still agree if one of them changed. `homed` is the
+/// guarantee that everything xanadu has ever built stands on land: it is
+/// the field's own reach, in metres, so it is the same 160 metres on every
+/// world. This is how far away the horizon has to be before it is allowed
+/// to be a mountain, which is a question about the size of the world and
+/// is answered as a share of it. On `--radius 213451` that is eight and a
+/// half kilometres of level ground and the full relief by fifty; on a world
+/// the size [`world::AROUND`] names, both fall inside the field and `homed`
+/// is the one doing the work.
+const RELIEF_FROM: f32 = 0.04;
+const RELIEF_OVER: f32 = 0.16;
+
+/// The noise the ranges are folded from, the hills are lumped from, and the
+/// temperament is read off.
+///
+/// **Three seeds and not three readings of one**, for the reason
+/// [`shaped`] and [`damp`] are two: a range that is always on a high place
+/// and a dramatic region that is always where the ranges are give a world
+/// with one landform in it, drawn at three sizes.
+fn heaved() -> u32 {
+    seed() ^ 0x2C1B
+}
+
+fn crested() -> u32 {
+    seed() ^ 0x5D09
+}
+
+fn tempered() -> u32 {
+    seed() ^ 0x13F4
+}
+
+/// How much of the relief has come up by here, nought at the building and
+/// one past [`RELIEF_OVER`].
+fn settled(way: Vec3) -> f32 {
+    let off = way
+        .normalize_or(Vec3::Y)
+        .dot(Vec3::Y)
+        .clamp(-1.0, 1.0)
+        .acos();
+
+    sky::smoothstep(RELIEF_FROM, RELIEF_FROM + RELIEF_OVER, off)
+}
+
+/// How far above the waterline the continental field stands here, nought at
+/// a shore and one at the highest the field goes.
+///
+/// **This is the whole of Jake's *land should slope up from the shores*.**
+/// [`height`] is the field the coastline is a contour of, so its own
+/// distance above that contour is already the ramp, and it is a ramp
+/// hundreds of kilometres long because the field is cut from two octaves.
+/// Nothing else has to know where a coast is.
+///
+/// And it is why displacing the land moves no coastline: this is nought
+/// where [`height`] is [`SEA`], which is exactly where the cut puts the
+/// water's edge.
+fn rise(way: Vec3) -> f32 {
+    ((height(way) - SEA) / (1.0 - SEA)).clamp(0.0, 1.0)
+}
+
+/// How dramatic this region is, [`DRAMA_LOW`] to one.
+fn drama(way: Vec3) -> f32 {
+    let raw = sky::rolling_between(tempered(), way, DRAMA_ROLLS, SHARP);
+    let through = sky::smoothstep(DRAMA_FROM, DRAMA_TO, raw);
+
+    DRAMA_LOW + (1.0 - DRAMA_LOW) * through
+}
+
+/// The shape of the relief, nought to one: ridges with lumps on them.
+fn heaped(way: Vec3) -> f32 {
+    let mut crest = 0.0;
+    let mut weight = 0.0;
+
+    // **Folded one octave at a time and not over the sum.** A sum of
+    // octaves is a hump about its own middle, so folding it leaves a field
+    // that is near one nearly everywhere: a plateau with cracks in it,
+    // which is what the first build drew. Folding each octave puts a crest
+    // in each, and the crests of different sizes crossing is what a range
+    // with spurs off it is made of.
+    for n in RANGE_ROLLS.0..RANGE_ROLLS.1 {
+        let share = 1.0 / (1 << (n - RANGE_ROLLS.0)) as f32;
+        let one = sky::rolling_between(crested(), way, (n, n + 1), SHARP);
+
+        crest += (1.0 - (2.0 * one - 1.0).abs()).powf(RIDGE_SHARP) * share;
+        weight += share;
+    }
+
+    let crest = crest / weight.max(f32::MIN_POSITIVE);
+    let lumps = sky::rolling_between(heaved(), way, HILL_ROLLS, SHARP);
+
+    (RIDGE_SHARE * crest + (1.0 - RIDGE_SHARE) * lumps).clamp(0.0, 1.0)
+}
+
+/// How high the land stands over the waterline at a place, in metres.
+/// Spec 0166.
+///
+/// **A product of three and not a sum.** The ramp from the shore, the
+/// region's temperament and the shape, each of which has to be able to say
+/// no: a shore is low whatever shape is over it, a plain is a plain however
+/// the ridges fall, and a valley floor is low in the middle of the alps.
+/// Summed, every term is a floor under the other two and the world is one
+/// height with texture on it.
+///
+/// **Nought inside the home cap, and still coming up well past it.**
+/// [`homed`] is one where the building stands and the band outside it is as
+/// wide again, so the garden runs out onto level ground: everything in
+/// xanadu that was ever built stands in there, and a mountain through the
+/// baths is not a landform. [`settled`] is the other one, and it is a
+/// share of the world rather than a reach in metres: on a large world the
+/// home cap is a few hundred metres across and the relief coming up at its
+/// edge is a wall round the garden.
+///
+/// Zero on a flat world, there being no ball to displace.
+pub fn relief(way: Vec3) -> f32 {
+    if !world::round() {
+        return 0.0;
+    }
+
+    relief_on_the_ball(way)
+}
+
+/// The same with the flag not asked.
+///
+/// **Because tests run flat.** `world::round` is read once off the command
+/// line and a test process has no command line, so everything this module
+/// claims about the relief would pass against a function that returns
+/// nought. The split is `world::up_on_the_ball`'s and it is here for the
+/// same reason, which that module writes out in full.
+pub fn relief_on_the_ball(way: Vec3) -> f32 {
+    world::scaled(RELIEF_TALL)
+        * (1.0 - homed(way))
+        * settled(way)
+        * rise(way)
+        * drama(way)
+        * heaped(way)
+}
+
+/// Two ways along the ground from a direction, at right angles.
+///
+/// **Written once because three things ask it.** [`from_the_coast`] reads a
+/// slope, [`relief_up`] reads two, and [`steep`] reads the length of them.
+/// `Y` is nothing at a pole, which is where `X` is furthest from being it.
+fn aside_from(way: Vec3) -> (Vec3, Vec3) {
+    let aside = if way.y.abs() > 0.999 {
+        Vec3::X
+    } else {
+        Vec3::Y
+    };
+    let one = way.cross(aside).normalize_or(Vec3::X);
+
+    (one, way.cross(one))
+}
+
+/// How fast the relief is changing here, as a rise over a run, measured
+/// over `step` metres of ground either side.
+///
+/// **Measured over a step rather than differentiated.** The step is what
+/// decides the answer: a slope read over a metre on a field whose finest
+/// feature is seven kilometres is nought, and the slope that matters is the
+/// one the thing asking can draw. So the caller says.
+fn slopes(way: Vec3, step: f32) -> (f32, f32) {
+    let way = way.normalize_or(Vec3::Y);
+    let (one, two) = aside_from(way);
+    let turn = step / world::radius();
+    let along =
+        |side: Vec3, by: f32| relief_on_the_ball((way * by.cos() + side * by.sin()).normalize());
+
+    (
+        (along(one, turn) - along(one, -turn)) / (2.0 * step),
+        (along(two, turn) - along(two, -turn)) / (2.0 * step),
+    )
+}
+
+/// How steep the ground is here, as a rise over a run.
+///
+/// Nought on a flat world, where the ground is a plane.
+pub fn steep(way: Vec3, step: f32) -> f32 {
+    if !world::round() {
+        return 0.0;
+    }
+
+    steep_on_the_ball(way, step)
+}
+
+/// The same with the flag not asked. See [`relief_on_the_ball`].
+pub fn steep_on_the_ball(way: Vec3, step: f32) -> f32 {
+    let (one, two) = slopes(way, step);
+
+    glam::vec2(one, two).length()
+}
+
+/// Which way the relieved ground faces here.
+///
+/// **Because a displaced vertex with the ball's own normal is flat.** All
+/// the shading would say is which way round the planet the vertex is, so
+/// the relief would be visible in a silhouette and nowhere else, and from
+/// above there is no silhouette. This is the surface normal of the field,
+/// which is what puts light on one side of a range and not the other.
+///
+/// **And measured over a quad and not over a metre.** The mesh cannot hold
+/// a slope finer than its own quad, so a normal read finer than that is
+/// shading the field rather than the triangles, and what that draws is
+/// light that does not sit on the shape under it.
+pub fn relief_up(way: Vec3) -> Vec3 {
+    let way = way.normalize_or(Vec3::Y);
+    let (one, two) = aside_from(way);
+    let (down_one, down_two) = slopes(way, quad());
+
+    (way - one * down_one - two * down_two).normalize_or(way)
+}
+
+/// How much ground one quad of the ball covers, in metres.
+///
+/// **Measured down a meridian**, which is the one direction every quad is
+/// the same size in: the rings crowd at a pole, so what limits the ball is
+/// always the rows. The same reasoning and the same arithmetic as the map's
+/// own texel in [`faced`].
+pub fn quad() -> f32 {
+    std::f32::consts::PI * world::radius() / world::RINGS as f32
+}
+
 /// What is at a place.
 ///
 /// The one oracle. The ground you stand on and the world you see from a ring
@@ -240,6 +563,18 @@ pub fn at(way: Vec3) -> Kind {
     }
 
     let damp = wet(way);
+
+    // **The ground's own steepness, asked before what grows on it**, per
+    // spec 0166. Nothing holds on a slope this steep: a desert cliff and a
+    // forest cliff are both stone, and the only thing the weather decides
+    // is whether anything has got a grip on it.
+    if steep(way, quad()) > CLIFF {
+        return if damp > CLIFF_LUSH {
+            Kind::Vine
+        } else {
+            Kind::Rock
+        };
+    }
 
     if damp < DRY {
         Kind::Desert
@@ -298,15 +633,17 @@ pub const DRIEST: f32 = 0.38;
 
 /// Which picture a kind wears.
 ///
-/// **Four pictures for six kinds**, because a forest is grass in a darker
-/// green and a desert is a shore in a drier one. The grain is what the
-/// picture is for and the grain is the same; what tells them apart at a
-/// hundred metres is the colour, and the colour is per draw.
+/// **Five pictures for eight kinds**, because a forest is grass in a darker
+/// green, a desert is a shore in a drier one, and a vined cliff is a naked
+/// one with something growing on it. The grain is what the picture is for
+/// and the grain is the same; what tells them apart at a hundred metres is
+/// the colour, and the colour is per draw.
 pub fn grain(kind: Kind) -> Grain {
     match kind {
         Kind::Ocean => Grain::Sea,
         Kind::Shore | Kind::Desert => Grain::Sand,
         Kind::Grass | Kind::Forest => Grain::Turf,
+        Kind::Rock | Kind::Vine => Grain::Stone,
         Kind::Ice => Grain::Snow,
     }
 }
@@ -317,11 +654,18 @@ pub enum Grain {
     Sea,
     Sand,
     Turf,
+    Stone,
     Snow,
 }
 
 /// All of them.
-pub const GRAINS: [Grain; 4] = [Grain::Sea, Grain::Sand, Grain::Turf, Grain::Snow];
+pub const GRAINS: [Grain; 5] = [
+    Grain::Sea,
+    Grain::Sand,
+    Grain::Turf,
+    Grain::Stone,
+    Grain::Snow,
+];
 
 /// The picture a grain is, built once and lent out.
 ///
@@ -343,6 +687,7 @@ pub fn grained(grain: Grain) -> &'static blitzkit::texture::TextureData {
                 Grain::Turf => crate::field::turf(0x51E7),
                 Grain::Sand => crate::elysium::sand(0x5A4D),
                 Grain::Sea => sea(0x2B11),
+                Grain::Stone => stone(0x6E22),
                 Grain::Snow => snow(0x7F03),
             })
             .collect()
@@ -436,6 +781,18 @@ pub fn blended(way: Vec3) -> Vec3 {
             sky::smoothstep(LUSH - SOFT, LUSH + SOFT, damp),
         );
 
+    // and the cliffs over the top of that, the way [`at`] asks them before
+    // the wetness: bare where the weather will not keep a plant alive and
+    // under growth where it will
+    let crag = far_tone(Kind::Rock).lerp(
+        far_tone(Kind::Vine),
+        sky::smoothstep(CLIFF_LUSH - SOFT, CLIFF_LUSH + SOFT, damp),
+    );
+    let land = land.lerp(
+        crag,
+        sky::smoothstep(CLIFF - CLIFF_SOFT, CLIFF + CLIFF_SOFT, steep(way, quad())),
+    );
+
     // the shore, which is already a band of height rather than a line: at
     // and under the waterline this is the shore's own colour, which is what
     // a texel of sea carries
@@ -503,6 +860,12 @@ pub fn tone(kind: Kind) -> glam::Vec4 {
         // canopy is from above
         Kind::Forest => crate::aim::FIELD_GROUND * glam::vec4(0.52, 0.62, 0.70, 1.0),
         Kind::Desert => glam::vec4(0.70, 0.56, 0.35, 1.0),
+        // grey with a little warmth in it, which is what weathered stone
+        // is: a neutral grey reads as concrete
+        Kind::Rock => glam::vec4(0.52, 0.49, 0.46, 1.0),
+        // and the same stone under growth, which is darker than a meadow
+        // and greyer than a wood, the rock showing through
+        Kind::Vine => glam::vec4(0.30, 0.37, 0.24, 1.0),
         Kind::Ice => glam::vec4(0.86, 0.89, 0.95, 1.0),
     }
 }
@@ -528,6 +891,16 @@ pub fn sea(seed: u32) -> blitzkit::texture::TextureData {
 /// And the ice cap's, which is snow with the wind over it.
 pub fn snow(seed: u32) -> blitzkit::texture::TextureData {
     rolled(seed, 0.88, 1.0, 7.0)
+}
+
+/// And a cliff's: broken stone.
+///
+/// **The widest range of the four and the finest cells.** Water and snow
+/// are nearly flat and a cliff is the opposite: what reads as rock rather
+/// than as a painted slope is a picture with real dark in it, at a size you
+/// can see the grain of from a few hundred metres.
+pub fn stone(seed: u32) -> blitzkit::texture::TextureData {
+    rolled(seed, 0.42, 1.0, 11.0)
 }
 
 /// A tiling picture of one value, rolled between `low` and `high` at
@@ -667,6 +1040,20 @@ pub fn apart() -> f32 {
 /// still have the ground close in angle.
 pub const MAPS_FROM: f32 = 1200.0;
 
+/// How far above the land a point is, rather than above the waterline.
+/// Spec 0166.
+///
+/// **Because [`MAPS_FROM`] is a height and the ground moved.**
+/// `world::over_the_ground` measures from the ball, which is the sea, so
+/// standing on a 1,700 metre mountain reads as 1,700 metres up: over the
+/// line, and the ground under your boots would be drawn as the world map
+/// instead of the grain it is made of. The handover is about how big a
+/// texel of ground is on the screen, which is about how far your eye is
+/// from it.
+pub fn over_the_land(at: Vec3) -> f32 {
+    world::over_the_ground(at) - relief(world::up_at(at))
+}
+
 /// The world as one picture: what colour the land is, and where it is.
 /// Spec 0150.
 ///
@@ -744,15 +1131,8 @@ fn from_the_coast(way: Vec3, step: f32) -> f32 {
 
     // the two ways along the ground from here. Any pair will do, the slope
     // being the same however it is split between them, so long as they are
-    // at right angles and neither is nothing: `Y` is nothing at a pole,
-    // which is where `X` is furthest from being it.
-    let aside = if way.y.abs() > 0.999 {
-        Vec3::X
-    } else {
-        Vec3::Y
-    };
-    let one = way.cross(aside).normalize_or(Vec3::X);
-    let two = way.cross(one);
+    // at right angles and neither is nothing.
+    let (one, two) = aside_from(way);
 
     let turn = step / world::radius();
     let along = |way_: Vec3, by: f32| height((way * by.cos() + way_ * by.sin()).normalize());
@@ -820,6 +1200,46 @@ fn faced(size: (u32, u32)) -> Vec<u8> {
     pixels
 }
 
+/// A mesh's vertices lifted onto the relief and facing the way it faces.
+///
+/// **Here and not in [`world`], because the sea is the same ball.** Spec
+/// 0160 draws the sea as the whole of it and cuts every land over the top,
+/// so one mesh cannot carry both: the water has to stay at the waterline.
+/// What this makes is the land's copy of it.
+///
+/// **Asked of [`relief_on_the_ball`] and not of [`relief`].** Both callers
+/// are inside `world::round`'s own branch in the one place the balls are
+/// built, so the flag is answered once there rather than once a vertex, and
+/// what this leaves is a function a test can drive.
+fn relieved(mesh: &blitzkit::mesh::MeshData) -> Vec<blitzkit::mesh::Vertex> {
+    mesh.vertices
+        .iter()
+        .map(|one| {
+            let at = Vec3::from(one.position);
+            let way = at.normalize_or(Vec3::Y);
+            let mut lifted = *one;
+
+            lifted.position = (way * (at.length() + relief_on_the_ball(way))).to_array();
+            lifted.normal = relief_up(way).to_array();
+
+            lifted
+        })
+        .collect()
+}
+
+/// The far ball with the land's relief on it. Spec 0166.
+///
+/// **A second ball and not the same one.** Past [`MAPS_FROM`] the ground is
+/// two draws of one mesh, the sea at the waterline and the map's land cut
+/// over it a hair further out, and the relief has to move one of those and
+/// not the other.
+pub fn far_relief(below: f32, rows: u32) -> blitzkit::mesh::MeshData {
+    let flat = world::far_ball(below, rows);
+    let vertices = relieved(&flat);
+
+    blitzkit::mesh::MeshData::new(vertices, flat.indices)
+}
+
 /// Which land a triangle of the ball is drawn by, or `None` where the whole
 /// of it is sea. Spec 0160.
 ///
@@ -872,6 +1292,11 @@ fn land_over(middle: Vec3, corners: &[Vec3]) -> Option<Kind> {
 /// makes 1,300 draws. — [`coast::the_sea_is_the_whole_ball`]
 pub fn ground_meshes(tile: f32, below: f32) -> Vec<(Kind, blitzkit::mesh::MeshData)> {
     let whole = world::ground_mesh(tile, below);
+    // **The relief read once a vertex and not once a corner.** The cut
+    // hands every triangle its own three, so a vertex of the ball is pushed
+    // up to six times, and the relief is a few dozen reads of the noise:
+    // asked at the corner it is six times the work for the same answer.
+    let relieved = relieved(&whole);
     let mut cut: Vec<(Kind, Vec<blitzkit::mesh::Vertex>, Vec<u32>)> = KINDS
         .iter()
         .filter(|&&kind| kind != Kind::Ocean)
@@ -879,7 +1304,12 @@ pub fn ground_meshes(tile: f32, below: f32) -> Vec<(Kind, blitzkit::mesh::MeshDa
         .collect();
 
     for corners in whole.indices.chunks(3) {
-        let three: Vec<blitzkit::mesh::Vertex> = corners
+        let three: Vec<blitzkit::mesh::Vertex> =
+            corners.iter().map(|&one| relieved[one as usize]).collect();
+        // **The kind read off the ball and not off the relief.** The map
+        // decides what is where, and the map is drawn from the fields at a
+        // direction; a triangle lifted two kilometres is the same place.
+        let flat: Vec<blitzkit::mesh::Vertex> = corners
             .iter()
             .map(|&one| whole.vertices[one as usize])
             .collect();
@@ -888,13 +1318,13 @@ pub fn ground_meshes(tile: f32, below: f32) -> Vec<(Kind, blitzkit::mesh::MeshDa
         // is shared by six triangles and sits on whatever boundary runs
         // through it, so reading the kind there puts half of a coastline on
         // the wrong side of itself.
-        let middle: Vec3 = three
+        let middle: Vec3 = flat
             .iter()
             .map(|one| Vec3::from(one.position))
             .sum::<Vec3>()
             / 3.0;
 
-        let corners: Vec<Vec3> = three.iter().map(|one| Vec3::from(one.position)).collect();
+        let corners: Vec<Vec3> = flat.iter().map(|one| Vec3::from(one.position)).collect();
 
         let Some(kind) = land_over(middle, &corners) else {
             continue;
@@ -1055,11 +1485,132 @@ mod tests {
         }
     }
 
+    /// Spec 0166: the relief is nought at the waterline, so displacing the
+    /// land moves no coastline.
+    ///
+    /// **The one property the coast work depends on.** Specs 0160, 0161
+    /// and 0163 put the shoreline on a contour of [`height`] at [`SEA`],
+    /// and the land mesh is now lifted off that same field: if the lift
+    /// were anything but nought there, every coast in the world would step
+    /// away from the water it was cut against.
+    ///
+    /// Asked of [`relief_on_the_ball`], because tests run flat and
+    /// [`relief`] is nought there whatever the fields say.
+    #[test]
+    fn the_shore_is_where_the_relief_begins() {
+        let mut shores = 0;
+        let mut worst: f32 = 0.0;
+
+        for n in 0..20_000 {
+            let up = 1.0 - (2.0 * n as f32 + 1.0) / 20_000.0;
+            let out = (1.0 - up * up).max(0.0).sqrt();
+            let round = n as f32 * 2.399_963_2;
+            let way = Vec3::new(round.cos() * out, up, round.sin() * out);
+
+            if (height(way) - SEA).abs() > 0.002 {
+                continue;
+            }
+
+            shores += 1;
+            worst = worst.max(relief_on_the_ball(way));
+        }
+
+        assert!(
+            shores > 50,
+            "only {} of 20,000 samples are at the waterline, which is too \
+             few to say anything",
+            shores
+        );
+        // a whisker either side of the line, read through a field whose
+        // own range is nought to one, so this is the lift the 0.002 band
+        // itself buys and not a tolerance on the claim
+        assert!(
+            worst < world::scaled(RELIEF_TALL) * 0.01,
+            "the land stands {:.1} m over the waterline at a shore",
+            worst
+        );
+    }
+
+    /// Spec 0166: and nought over everything the building stands on.
+    ///
+    /// **A mountain through the baths is not a landform.** The field
+    /// reaches [`crate::field::GROUND_REACH`] metres and everything xanadu
+    /// has ever built is inside it.
+    #[test]
+    fn the_ground_the_building_stands_on_is_level() {
+        let reach = crate::field::GROUND_REACH;
+
+        for n in 0..400 {
+            let out = (n as f32 / 400.0).sqrt() * reach;
+            let round = n as f32 * 2.399_963_2;
+            let flat = Vec3::new(round.cos() * out, 0.0, round.sin() * out);
+            let way = world::up_on_the_ball(world::placed_on_the_ball(flat));
+
+            assert_eq!(
+                relief_on_the_ball(way),
+                0.0,
+                "the ground stands proud {:.0} m from the middle of the field",
+                out
+            );
+        }
+    }
+
+    /// Spec 0166: and the lifted ball is the ball, lifted.
+    ///
+    /// **A negative control for the normals as much as the positions.**
+    /// Every vertex has to stay on its own ray, or the relief is a shear
+    /// rather than a height, and every normal has to have turned, or the
+    /// shading is the sphere's and the relief shows in nothing but a
+    /// silhouette.
+    #[test]
+    fn the_lifted_ball_stands_on_the_flat_one() {
+        let flat = world::far_ball(crate::field::DROP, MAP_TALL);
+        let up = relieved(&flat);
+        let mut turned = 0;
+
+        assert_eq!(up.len(), flat.vertices.len());
+
+        for (one, other) in flat.vertices.iter().zip(&up) {
+            let was = Vec3::from(one.position);
+            let now = Vec3::from(other.position);
+
+            assert!(
+                now.length() >= was.length() - 1e-3,
+                "a vertex came down from {:.1} to {:.1}",
+                was.length(),
+                now.length()
+            );
+            assert!(
+                was.normalize_or(Vec3::Y).dot(now.normalize_or(Vec3::Y)) > 0.999_999,
+                "a vertex came off its own ray"
+            );
+
+            if Vec3::from(other.normal).dot(was.normalize_or(Vec3::Y)) < 0.999 {
+                turned += 1;
+            }
+        }
+
+        assert!(
+            turned > up.len() / 100,
+            "only {} of {} normals lean off the ball, so the relief is \
+             drawn flat",
+            turned,
+            up.len()
+        );
+    }
+
     /// And the world outside it is not all one thing.
     ///
     /// **A negative control for the home cap**, which forces its own answer:
     /// without this the field could be flat everywhere and the test above
     /// would still pass.
+    ///
+    /// **Two of the eight need a ball to stand on.** The cliffs are cut
+    /// from the relief, per spec 0166, and the relief displaces the ground
+    /// mesh, which a flat world does not have: [`relief`] is nought there
+    /// and [`at`] can no more call a place a cliff than it can call a plane
+    /// a mountain. Tests run flat unless `ROUND` says otherwise, so what is
+    /// asked for is whichever set this world can hold.
     #[test]
     fn the_world_has_more_than_one_ground_in_it() {
         let mut seen = std::collections::BTreeSet::new();
@@ -1078,11 +1629,16 @@ mod tests {
             }
         }
 
+        let wanted: std::collections::BTreeSet<Kind> = KINDS
+            .iter()
+            .copied()
+            .filter(|&kind| world::round() || !matches!(kind, Kind::Rock | Kind::Vine))
+            .collect();
+
         assert_eq!(
-            seen.len(),
-            KINDS.len(),
-            "the world has {:?} on it and not all six",
-            seen
+            seen, wanted,
+            "this world has {:?} on it and not {:?}",
+            seen, wanted
         );
     }
 
@@ -1179,7 +1735,11 @@ mod tests {
                 let inside = height(way) > SHORE + 0.02
                     && way.y > -FROZEN + CAP_SOFT
                     && (damp - DRY).abs() > SOFT
-                    && (damp - LUSH).abs() > SOFT;
+                    && (damp - LUSH).abs() > SOFT
+                    // and the cliffs, which are spec 0166's line and are
+                    // cut at a steepness rather than at a field
+                    && (steep(way, quad()) - CLIFF).abs() > CLIFF_SOFT
+                    && (damp - CLIFF_LUSH).abs() > SOFT;
 
                 if !inside {
                     continue;

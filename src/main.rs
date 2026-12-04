@@ -1522,6 +1522,7 @@ struct Arcade {
     /// The same ball wearing the world's own map, for when the grain is
     /// under a pixel and the coast is what matters. Spec 0150.
     far_ball: Option<MeshId>,
+    far_relief: Option<MeshId>,
     world_face: Option<TextureId>,
     /// Spec 0133's sand, and a plane apiece for the two shores.
     ///
@@ -2353,6 +2354,7 @@ impl Arcade {
             puff_faces: Vec::new(),
             grains: Vec::new(),
             far_ball: None,
+            far_relief: None,
             world_face: None,
             elysium_sand: None,
             elysium_shores: [None; 2],
@@ -4863,10 +4865,14 @@ impl Arcade {
             let stands = Transform::at(world::middle());
 
             // **The map when the grain is under a pixel**, per spec 0150.
-            let mapped = matches!((self.far_ball, self.world_face), (Some(_), Some(_)))
-                && world::over_the_ground(self.at) > land::MAPS_FROM;
+            let mapped = matches!(
+                (self.far_ball, self.far_relief, self.world_face),
+                (Some(_), Some(_), Some(_))
+            ) && land::over_the_land(self.at) > land::MAPS_FROM;
 
-            if let (Some(ball), Some(face), true) = (self.far_ball, self.world_face, mapped) {
+            if let (Some(ball), Some(relieved), Some(face), true) =
+                (self.far_ball, self.far_relief, self.world_face, mapped)
+            {
                 // the sea is the ball itself and the land is cut over it, a
                 // hair further out so depth decides which is in front and
                 // not whichever run the engine batched first
@@ -4891,7 +4897,7 @@ impl Arcade {
                     aim::NO_SHINE,
                 );
                 scene.push_cut(
-                    ball,
+                    relieved,
                     face,
                     &Transform::at(world::middle()).with_scale(Vec3::splat(1.0 + land::apart())),
                     glam::Vec4::ONE,
@@ -12252,6 +12258,8 @@ impl Game for Arcade {
             // fixes. The map's alpha is the height field and spec 0119's
             // cut thresholds it per fragment, so the coast is a contour.
             self.far_ball = Some(renderer.add_mesh(&world::far_ball(field::DROP, land::MAP_TALL)));
+            self.far_relief =
+                Some(renderer.add_mesh(&land::far_relief(field::DROP, land::MAP_TALL)));
             self.world_face = Some(renderer.add_texture(&land::face()));
             self.grains = land::GRAINS
                 .iter()
