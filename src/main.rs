@@ -634,8 +634,8 @@ fn starting_hour() -> Option<f32> {
     match said {
         Some(said) => said.trim().parse().ok().map(sky::when),
         // and a film opens at its own hour, which is the one its one
-        // outdoor shot is staged for. See `tour::FILM_AT`.
-        None if filming() => Some(sky::when(tour::FILM_AT)),
+        // outdoor shot is staged for. See `tour::film_at`.
+        None if filming() => Some(sky::when(tour::film_at())),
         // **The village's shot names a sky as well as an hour**, because
         // the first day this building has is a storm and a published
         // picture of a street should not be whichever weather day nought
@@ -3609,7 +3609,7 @@ impl Arcade {
                             .map(|box_| box_.bounds())
                             .collect();
                         let ways =
-                            tour::ways(&self.room.grounds(), &solid, tour::region(self.at, place));
+                            tour::ways(&self.room.walkable(), &solid, tour::region(self.at, place));
 
                         match ways.plan((self.at, self.standing_in), (place, frame), &solid) {
                             Some(way) => film.following = Some(tour::Follower::new(way)),
@@ -18185,7 +18185,7 @@ fn toured(where_: &str) -> bool {
     let solid = room.solid();
     let from = room.doorway();
     let to = vec3(x, y, z);
-    let ways = tour::ways(&room.grounds(), &solid, tour::region(from, to));
+    let ways = tour::ways(&room.walkable(), &solid, tour::region(from, to));
 
     let Some(way) = ways.plan((from, 0), (to, 0), &solid) else {
         println!("there is no way from the door to {:?}", to);

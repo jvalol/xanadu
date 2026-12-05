@@ -1888,6 +1888,24 @@ impl Room {
         out
     }
 
+    /// Every floor a walk may cross, which is the building's own and the
+    /// apron outside the garden's way out. Spec 0176.
+    ///
+    /// **Its own list rather than a line added to `grounds`**, because the
+    /// two answer different questions and only one of them is about the
+    /// building. `grounds` is what the building stands people on, and
+    /// `every_ground_is_a_box_the_building_serves` holds that each one is a
+    /// box in `solid`; the apron is not, its floor being the field's, which
+    /// follows the camera and is handed to the walk by `standing_on`. A
+    /// ground in both lists would have to be two things at once.
+    pub fn walkable(&self) -> Vec<(&'static str, Aabb)> {
+        let mut out = self.grounds();
+
+        out.push(("the apron", crate::field::apron(self.reaches)));
+
+        out
+    }
+
     fn built(&self, lit_by_the_sun: bool) -> Vec<Aabb> {
         let mut out = self.walls.clone();
         out.extend(self.floors());

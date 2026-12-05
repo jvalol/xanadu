@@ -76,6 +76,42 @@ pub fn starts(reaches: f32) -> f32 {
     crate::garden::at(reaches).x - crate::garden::half().x
 }
 
+/// How far out of the way the apron reaches, and how wide it is.
+///
+/// **A bounded piece of field the planner can lay places over.** Spec 0176.
+/// `tour::ways` works off `room::grounds` and the field has never been in
+/// that list, the reason being written into `tour::BACK_FROM_THE_WAY`: the
+/// field follows the camera and is three hundred metres across, so it is
+/// not a floor anybody can lay half metre places over, and a stop two
+/// metres the other side of the wall planned no way at all. None of that is
+/// about the field. It is about laying the whole of it.
+///
+/// Twelve by six is 288 places at the lattice's half metre, which is less
+/// than the garden already costs. It starts at the garden's own west face
+/// rather than outside the wall, so the wall is inside it and the opening
+/// is the one gap in the wall: the lattice finds the way through instead of
+/// being told where it is.
+pub const APRON_OUT: f32 = 12.0;
+pub const APRON_WIDE: f32 = 6.0;
+
+/// The apron itself: the ground just outside the garden's way out.
+///
+/// **Its top is the field's and not the garden's**, the two differing by
+/// [`DROP`], so a body walking out steps down the two centimetres the field
+/// is laid at rather than hanging over them.
+pub fn apron(reaches: f32) -> Aabb {
+    let starts = starts(reaches);
+
+    Aabb::from_center_size(
+        vec3(
+            starts - APRON_OUT * 0.5,
+            -crate::room::THICK * 0.5 - DROP,
+            crate::garden::at(reaches).z,
+        ),
+        vec3(APRON_OUT, crate::room::THICK, APRON_WIDE),
+    )
+}
+
 /// Whether the field's ground is what is holding you up.
 ///
 /// **Asked of what is under you rather than of where you are.** Every

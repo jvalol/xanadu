@@ -994,7 +994,57 @@ pub const FILM_DAY: f32 = 20.0 * 60.0;
 /// to the hour of the shot and the film arrived thirteen thousandths of a
 /// day late, with the moon already sliding behind the wall. A start hour is
 /// not a shot hour and nothing but looking at the film says so.
-pub const FILM_AT: f32 = 0.937;
+pub const FLAT_AT: f32 = 0.937;
+
+/// And the hour on the ball, which is a different shot from a different
+/// place. Spec 0176.
+///
+/// **There is no western moon there to have.** Spec 0175 measured it: west
+/// of a tenth the moon never clears eleven degrees, and the garden's west
+/// wall stands six metres off and four high. What the ball offers instead
+/// is the north, high and clear, which is why the beat walks out to
+/// [`stands_for_the_moon`] before it looks.
+///
+/// Chosen by looking, the way the flat one was. At this hour the moon
+/// stands 25.8 degrees up from the apron, its highest from there, with the
+/// field's tree line under it and nothing in front of it. The band that is
+/// lit and clear for the whole film runs to 0.846, so what this is near is
+/// the bottom of it rather than an edge.
+pub const ROUND_AT: f32 = 0.775;
+
+/// Which of the two this run opens at.
+pub fn film_at() -> f32 {
+    if crate::world::round() {
+        ROUND_AT
+    } else {
+        FLAT_AT
+    }
+}
+
+/// How far out of the way out the moon beat stands, on a world where it
+/// has to walk. Spec 0176.
+///
+/// **Eight, because the planting is the thing in the way and not the
+/// wall.** At two and a half metres out a pergola post crosses the moon,
+/// and at nought the garden's own firs do. Eight clears both and is inside
+/// `field::APRON_OUT`, which is what the planner can lay places over.
+const OUT_FOR_THE_MOON: f32 = 8.0;
+
+/// Where the clip stands to look at the moon.
+///
+/// The way out itself where that works, which is every world with no
+/// middle, and out on the apron where it does not.
+fn stands_for_the_moon(reaches: f32, way_out: Vec3) -> Vec3 {
+    if !crate::world::round() {
+        return way_out;
+    }
+
+    vec3(
+        crate::field::starts(reaches) - OUT_FOR_THE_MOON,
+        way_out.y,
+        way_out.z,
+    )
+}
 
 /// How far back a place stands from the thing it is there to look at.
 ///
@@ -1141,12 +1191,27 @@ pub fn clip(room: &crate::room::Room, done: bool) -> Vec<Step> {
         // flat world the two are the same call and this frame does not
         // move.
         //
-        // After the bridge rather than before it. Both are west, the moon is
-        // the higher of the two, and a turn that ends looking up is a better
-        // last thing to see of the field than a turn that ends looking along
-        // it.
-        let eye = vec3(stand.x, stand.y + crate::EYE, stand.z);
-        let moon = crate::moon::seen_from(crate::sky::when(FILM_AT), eye);
+        // After the bridge rather than before it. On the flat world both
+        // are west, the moon is the higher of the two, and a turn that ends
+        // looking up is a better last thing to see of the field than a turn
+        // that ends looking along it. On the ball it is also the one beat
+        // that walks, so it goes last for that too.
+        //
+        // **And it is taken from its own stand**, which on the ball is out
+        // on the apron. Spec 0176: there is no western moon on a world with
+        // a middle, per spec 0175, and the north the moon does cross from
+        // the way out is the zen garden's own planting. Eight metres out
+        // and the sky is open. On the flat world `stands_for_the_moon` is
+        // the way out itself, nothing is pushed, and the beat is the one
+        // that was composed.
+        let moon_stand = stands_for_the_moon(reaches, stand);
+
+        if moon_stand != stand {
+            route.push(Step::At(moon_stand, 0));
+        }
+
+        let eye = vec3(moon_stand.x, moon_stand.y + crate::EYE, moon_stand.z);
+        let moon = crate::moon::seen_from(crate::sky::when(film_at()), eye);
 
         route.push(Step::Look(eye + moon * crate::moon::off(eye)));
         route.push(Step::Stand(2.0));
@@ -1546,14 +1611,20 @@ mod tests {
     /// does.
     ///
     /// **Three things have to agree and they are written in three places.**
-    /// The route has to make the look, `FILM_AT` has to be an hour the moon
-    /// is up and west at, and `FILM_DAY` has to be long enough that it has
-    /// not moved by the time the camera gets there. Any one of them changing
-    /// alone puts the film back to showing a patch of sky.
+    /// The route has to make the look, `film_at` has to be an hour the moon
+    /// is up at, and `FILM_DAY` has to be long enough that it has not moved
+    /// by the time the camera gets there. Any one of them changing alone
+    /// puts the film back to showing a patch of sky.
+    ///
+    /// **And the two worlds are asked different things about where it is.**
+    /// Spec 0176. The flat shot has the moon in the west with Bifrost
+    /// beside it; the ball has no western moon to have, per spec 0175, so
+    /// the beat walks out to its own stand and what is asked there is that
+    /// the moon stays lit and above the horizon for the length of it.
     #[test]
     fn the_clip_looks_at_the_moon() {
         let room = crate::room::Room::of(crate::games());
-        let since = crate::sky::when(FILM_AT);
+        let since = crate::sky::when(film_at());
 
         // where the route stands for its one outdoor shot, and the three
         // things it looks at from there
@@ -1569,14 +1640,26 @@ mod tests {
                     _ => None,
                 });
 
-                if from == Some(the_way_out(&room)) {
+                // **The way out, and the stand the moon beat walks to**,
+                // which on the flat world is the same place. Spec 0176.
+                let out = the_way_out(&room);
+
+                if from == Some(out) || from == Some(stands_for_the_moon(room.reaches, out)) {
                     stand = from;
                     looks.push(*at);
                 }
             }
         }
 
+        // the last of those stands, which is where the moon beat is taken
+        // from and the only one this test asks anything of
         let stand = stand.expect("the route stands in the garden's way out");
+
+        assert_eq!(
+            stand,
+            stands_for_the_moon(room.reaches, the_way_out(&room)),
+            "the last look out of doors is not taken from the moon's own stand"
+        );
 
         // **Three since spec 0088**, which put the way to the village in
         // front of the two that were here. The count is pinned rather than
@@ -1628,7 +1711,7 @@ mod tests {
         let film = 58.0 / FILM_DAY;
 
         for n in 0..=20 {
-            let hour = FILM_AT + film * n as f32 / 20.0;
+            let hour = film_at() + film * n as f32 / 20.0;
             let then = crate::sky::when(hour);
             let lit = crate::moon::showing(then, eye);
             let where_ = crate::moon::seen_from(then, eye);
@@ -1638,13 +1721,119 @@ mod tests {
                 "a fifth of the way through the film the moon is {:.2} lit",
                 lit
             );
-            assert!(
-                where_.x < -0.5,
-                "at hour {:.3} the moon is at {:?}, which is not the west",
-                hour,
-                where_
-            );
+
+            if crate::world::round() {
+                // **Up, rather than in a quarter of the sky.** Spec 0176:
+                // the beat follows the moon wherever the ring puts it, and
+                // the ring on a world with a middle does not put it in the
+                // west. What is left to go wrong is the horizon, which
+                // `ROUND_AT` is near the bottom of its own band to stay
+                // clear of.
+                assert!(
+                    where_.y > 0.3,
+                    "at hour {:.3} the moon is {:.1} degrees up, which is \
+                     not high enough to clear the field's trees",
+                    hour,
+                    where_.y.asin().to_degrees()
+                );
+            } else {
+                assert!(
+                    where_.x < -0.5,
+                    "at hour {:.3} the moon is at {:?}, which is not the west",
+                    hour,
+                    where_
+                );
+            }
         }
+    }
+
+    /// The first tree crown the ray from `eye` along `way` runs into, if
+    /// any, out to `reach`.
+    ///
+    /// **A crown and not a trunk.** `field::solid` carries the trunks,
+    /// because what a body walks into is the stem; what a camera looks
+    /// into is the foliage, which on these is up to four and a half metres
+    /// across. Modelled as an upright cylinder from a quarter of the
+    /// tree's height to its top, which is wider than a fir low down and
+    /// narrower than an oak, and errs the way a test should: a crown it
+    /// calls a hit may be a sprig, and the answer is to move the beat
+    /// rather than to argue with it.
+    fn in_a_crown(reaches: f32, eye: Vec3, way: Vec3, reach: f32) -> Option<Vec3> {
+        let kinds = crate::field::kinds();
+        let mut crowns: Vec<(Vec3, f32, f32)> = crate::garden::trees(reaches)
+            .iter()
+            .map(|tree| (tree.at, tree.wide * 0.5, tree.tall))
+            .collect();
+
+        for cell in crate::field::cells_round(eye, reach.min(45.0)) {
+            for stood in crate::field::trees(reaches, cell) {
+                let crate::field::What::Tree(n) = stood.what else {
+                    continue;
+                };
+                let Some(kind) = kinds.get(n) else { continue };
+
+                crowns.push((
+                    stood.at,
+                    kind.wide * 0.5 * stood.size,
+                    kind.tall * stood.size,
+                ));
+            }
+        }
+
+        let mut d = 0.5f32;
+
+        while d < reach {
+            let at = eye + way * d;
+
+            for (stem, wide, tall) in crowns.iter() {
+                if at.y > tall * 0.25
+                    && at.y < *tall
+                    && (at.x - stem.x).hypot(at.z - stem.z) < *wide
+                {
+                    return Some(*stem);
+                }
+            }
+
+            d += 0.25;
+        }
+
+        None
+    }
+
+    /// Spec 0176: and that reading says something, which an oracle written
+    /// for one beat has to be made to prove.
+    ///
+    /// **Both ends, because a check that never fires passes for ever.**
+    /// Three distances of `OUT_FOR_THE_MOON` were tried against the clip's
+    /// own looks and none of them put a crown in one, so nothing in the
+    /// route exercises this. A tree stood on and a zenith stood under do.
+    #[test]
+    fn a_crown_is_in_the_way_and_the_open_sky_is_not() {
+        let room = crate::room::Room::of(crate::games());
+        let reaches = room.reaches;
+        let trees = crate::garden::trees(reaches);
+        let tree = &trees[0];
+
+        // six metres due east of it, looking at the middle of the crown
+        let eye = vec3(tree.at.x + 6.0, crate::EYE, tree.at.z);
+        let at = vec3(tree.at.x, tree.tall * 0.6, tree.at.z);
+        let way = (at - eye).normalize();
+
+        assert_eq!(
+            in_a_crown(reaches, eye, way, 20.0).map(|stem| (stem.x, stem.z)),
+            Some((tree.at.x, tree.at.z)),
+            "a tree {:.1} tall and {:.1} across, looked at from six metres, \
+             is not in the way",
+            tree.tall,
+            tree.wide
+        );
+
+        // and straight up from the same place, which no crown reaches over
+        assert_eq!(
+            in_a_crown(reaches, eye, Vec3::Y, 20.0),
+            None,
+            "the zenith has a tree in it"
+        );
     }
 
     /// Where that shot is taken from, which `clip` works out the same way.
@@ -1677,6 +1866,14 @@ mod tests {
     /// It asks only the looks taken from a stand the route names, which is
     /// all of them: a `Step::Look` is always preceded by the `Step::At`
     /// it is taken from.
+    ///
+    /// **And it knows the field's trees, since spec 0176.** It read
+    /// `room::solid`, which is the building, and the field's trees are
+    /// colliders only as trunks and only near the camera. So a beat aimed
+    /// into a fir read as open sky: the globe's moon look stood in the
+    /// garden's way out pointing at a crown eight metres off and this said
+    /// nothing, twice in one afternoon. A crown is what is in front of you
+    /// whether or not you can walk into it.
     #[test]
     fn every_look_in_the_clip_has_something_to_look_at() {
         let room = crate::room::Room::of(crate::games());
@@ -1711,6 +1908,14 @@ mod tests {
                         target,
                         blocked.map(|box_| box_.center())
                     );
+
+                    if let Some(crown) = in_a_crown(room.reaches, eye, way, reach.min(60.0)) {
+                        panic!(
+                            "from {:?} the clip looks at {:?} and a tree at {:.1} {:.1} \
+                             is in front of it",
+                            stood, target, crown.x, crown.z
+                        );
+                    }
                 }
                 _ => (),
             }
@@ -2454,7 +2659,7 @@ mod tests {
                         // `standing_on` once, where it is standing, and
                         // lays the lattice against that
                         let here = underfoot(&solid, from.0, reaches);
-                        let ways = ways(&room.grounds(), &here, between(from.0, *at));
+                        let ways = ways(&room.walkable(), &here, between(from.0, *at));
 
                         if let Some(way) = ways.plan(from, (*at, *frame), &here) {
                             // how far the walking is, which is what the
