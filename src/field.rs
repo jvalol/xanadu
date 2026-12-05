@@ -203,7 +203,7 @@ pub fn open(reaches: f32, at: Vec3) -> bool {
 ///
 /// **The question [`open`] does not ask.** That one is about the
 /// building: it makes the field a half plane and says nothing about the
-/// world the half plane is on. See [`crate::land::bears_trees`] for how
+/// world the half plane is on. See [`crate::land::bears_plants`] for how
 /// long that went unnoticed and why flying is what found it.
 ///
 /// **It reads the ball whichever world this is**, rather than dispatching
@@ -219,7 +219,7 @@ pub fn open(reaches: f32, at: Vec3) -> bool {
 /// it: `tests::the_horizon_is_drawn` lost a band of trees along its far
 /// ridge and was blessed on 2026-12-04 for this.
 pub fn grows(at: Vec3) -> bool {
-    crate::land::bears_trees(crate::land::at(crate::world::up_on_the_ball(
+    crate::land::bears_plants(crate::land::at(crate::world::up_on_the_ball(
         crate::world::placed_on_the_ball(at),
     )))
 }
@@ -974,7 +974,7 @@ pub fn cover(reaches: f32, cell: (i32, i32)) -> Vec<Stood> {
         let turn = rolls.next() * std::f32::consts::TAU;
         let size = 0.7 + rolls.next() * 0.7;
 
-        if !open(reaches, at) {
+        if !open(reaches, at) || !grows(at) {
             continue;
         }
 
@@ -1911,7 +1911,7 @@ mod tests {
         crate::room::Room::of(crate::games()).reaches
     }
 
-    /// Spec 0160: no tree is sown where nothing grows.
+    /// Spec 0160: nothing is sown where nothing grows.
     ///
     /// **Found by flying, on the day the lap became twenty kilometres.**
     /// The scatter asked [`open`], which is about the building, and
@@ -1924,7 +1924,7 @@ mod tests {
     /// scatter what it put there. The count of such cells is asserted
     /// too: a run that found none would pass this by checking nothing.
     #[test]
-    fn no_tree_is_sown_where_nothing_grows() {
+    fn nothing_is_sown_where_nothing_grows() {
         let reaches = reaches();
         let mut bare = 0usize;
         let mut wrong = Vec::new();
@@ -1945,9 +1945,15 @@ mod tests {
 
             // and asked of each trunk, because a cell is eight metres and
             // its middle is not where a tree stands
+            //
+            // **Both scatters.** `cover` reaches 22 metres on foot, which
+            // is inside the home cap and always land, so nobody saw it:
+            // the first flight out over the water after the trees were
+            // fixed had tufts of grass and lily pads standing in it.
             wrong.extend(
                 trees(reaches, cell)
                     .into_iter()
+                    .chain(cover(reaches, cell))
                     .map(|stood| stood.at)
                     .filter(|at| !grows(*at)),
             );
@@ -1961,7 +1967,7 @@ mod tests {
 
         assert!(
             wrong.is_empty(),
-            "{} trees sown where nothing grows, the first at {:?}",
+            "{} things sown where nothing grows, the first at {:?}",
             wrong.len(),
             wrong.first()
         );
@@ -2413,11 +2419,26 @@ mod tests {
         assert_eq!(cover(reaches, away), cover(reaches, away));
 
         let mut seen = std::collections::HashSet::new();
+        let mut held = 0;
 
         for down in -6..6 {
             for along in -6..6 {
                 let cell = (away.0 + along, away.1 + down);
-                let how = cover(reaches, cell)
+                let sown = cover(reaches, cell);
+
+                // **Cells that hold nothing are not the same cell.** Since
+                // `grows`, a cell out over water holds nothing at all, and
+                // a dozen of those all read as one empty string: this said
+                // the field had stopped rolling per cell when what had
+                // happened is that the sea is down there. 320 metres out
+                // is well past `COVER_REACH` either way.
+                if sown.is_empty() {
+                    continue;
+                }
+
+                held += 1;
+
+                let how = sown
                     .iter()
                     .map(|one| format!("{:?}", one))
                     .collect::<Vec<_>>()
@@ -2430,6 +2451,8 @@ mod tests {
                 );
             }
         }
+
+        assert!(held > 20, "only {} of 144 cells held anything", held);
     }
 
     /// Spec 0040: nothing of the field stands indoors.

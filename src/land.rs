@@ -778,7 +778,7 @@ pub fn at(way: Vec3) -> Kind {
     }
 }
 
-/// Whether a tree can root in a kind of ground.
+/// Whether anything grows in a kind of ground.
 ///
 /// **Because the scatter has never asked what it is sowing on.** The
 /// field keeps trees out of the building and out of a short list of named
@@ -790,10 +790,15 @@ pub fn at(way: Vec3) -> Kind {
 ///
 /// A list of what does bear them rather than of what does not, so a kind
 /// added later has to be thought about instead of quietly growing trees.
+///
+/// **Trees first and then everything else.** It was `bears_trees` for an
+/// afternoon, and the first flight after that fix had grass tufts and
+/// lily pads standing in the same water the trees had left: `field::cover`
+/// asks the same question and was not asking it.
 /// [`Kind::Shore`] is the sand at the waterline, [`Kind::Rock`] is by its
 /// own account too steep to hold anything, and [`Kind::Ice`] is both the
 /// frozen cap and a summit: sea ice and a glacier are one answer here.
-pub fn bears_trees(kind: Kind) -> bool {
+pub fn bears_plants(kind: Kind) -> bool {
     matches!(kind, Kind::Grass | Kind::Forest | Kind::Desert | Kind::Vine)
 }
 
