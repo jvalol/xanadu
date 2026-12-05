@@ -11275,6 +11275,45 @@ impl Arcade {
         )
     }
 
+    /// Where the sun and the moon stand, as directions in the world's own
+    /// axes, with the sun's height over the horizon you have beside them.
+    ///
+    /// **Because a frame of the sky could not be read back.** The pose
+    /// carries the clock, and the clock does say where both bodies are, but
+    /// only by running `sky::sun_at` on it by hand. A planet seen from orbit
+    /// with the light on the wrong half of it is a question about two
+    /// directions and the angle between them, and getting the first of those
+    /// out of one screenshot took a render, a probe and an afternoon. Jake,
+    /// having watched it: *it might help here and for the future to record
+    /// sun and moon coordinates as part of the diagnostic data.*
+    ///
+    /// The world's axes and not yours, because where the terminator falls on
+    /// a ball is a world-space question: your own up turns under you and
+    /// these two do not. `up` is the exception and is local on purpose,
+    /// being what `sky::sunlit` and `sky::filled` key the whole day off,
+    /// per spec 0136.
+    ///
+    /// Not part of the pose. `read_pose` takes the first seven numbers and
+    /// `./stand` cuts the line at `seeing`, so this goes after that word in
+    /// the log and on a line of its own on the plate.
+    fn where_the_sky_is(&self) -> String {
+        let clock = self.sky_clock();
+        let eye = self.looking_from();
+        let sun = sky::sun_at(clock);
+        let moon = moon::at(clock);
+
+        format!(
+            "sun {:.3} {:.3} {:.3}  up {:.3}   moon {:.3} {:.3} {:.3}",
+            sun.x,
+            sun.y,
+            sun.z,
+            sky::sun_up_at(clock, eye),
+            moon.x,
+            moon.y,
+            moon.z,
+        )
+    }
+
     /// Where the camera stands: your feet, with the eased height put back
     /// along your own up and `EYE` on top of it.
     ///
@@ -13117,11 +13156,12 @@ impl Game for Arcade {
                 // into `POSE`. They were a different set of numbers in
                 // different units.
                 eprintln!(
-                    "WHERE {}  room {:?}  air {}  frame {}",
+                    "WHERE {}  room {:?}  air {}  frame {}  {}",
                     self.where_you_are(),
                     self.my_room(),
                     sky::air_at(self.looking_from()),
-                    self.standing_in
+                    self.standing_in,
+                    self.where_the_sky_is()
                 );
 
                 // **And what spec 0133's glass thinks is happening.** The
@@ -13858,6 +13898,7 @@ impl Game for Arcade {
         if self.showing_place {
             lines.push((self.where_you_are(), 0.0));
             lines.push((self.how_high_and_asked(), 0.0));
+            lines.push((self.where_the_sky_is(), 0.0));
 
             // and a clip, so a picture taken inside one says so. Spec 0154.
             // Three dots and not a word, because the plate's words are
@@ -17664,10 +17705,11 @@ impl Game for Arcade {
                 // a press that turned it off is still a press that was made
                 // somewhere.
                 eprintln!(
-                    "{}  {}  seeing {:?}",
+                    "{}  {}  seeing {:?}  {}",
                     self.where_you_are(),
                     self.how_high_and_asked(),
-                    self.what_i_see()
+                    self.what_i_see(),
+                    self.where_the_sky_is()
                 );
             }
             // back to the door, when flying has lost you. Spec 0041.
@@ -24989,6 +25031,65 @@ mod tests {
         let moved = one.where_you_are();
 
         assert_ne!(said, moved, "it says the same thing wherever you stand");
+    }
+
+    /// Spec 0171: the readout says where the sun and the moon are.
+    ///
+    /// **The sun it names has to be the sun the scene is lit by**, which is
+    /// the last assertion here and the whole reason the readout is worth
+    /// anything. `sky::sun_at` is `sky::sunlight` negated and one function
+    /// away from it; two angles of their own would be a readout that can
+    /// disagree with the light, and a readout that can disagree with the
+    /// light is worse than none.
+    ///
+    /// The control is the second hour. A line with the right shape in it
+    /// and a constant in it would pass the first half for ever.
+    #[test]
+    fn n_says_where_the_sun_and_moon_are() {
+        let mut one = Arcade::new();
+
+        one.since = 931.4;
+
+        let said = one.where_the_sky_is();
+        let clock = one.sky_clock();
+        let sun = sky::sun_at(clock);
+        let moon = moon::at(clock);
+
+        for (what, number) in [
+            ("the sun's x", sun.x),
+            ("the sun's y", sun.y),
+            ("the sun's z", sun.z),
+            (
+                "how high the sun is",
+                sky::sun_up_at(clock, one.looking_from()),
+            ),
+            ("the moon's x", moon.x),
+            ("the moon's y", moon.y),
+            ("the moon's z", moon.z),
+        ] {
+            assert!(
+                said.contains(&format!("{:.3}", number)),
+                "no {} ({:.3}) in {}",
+                what,
+                number,
+                said
+            );
+        }
+
+        one.since += 5.6;
+
+        assert_ne!(
+            said,
+            one.where_the_sky_is(),
+            "it says the same sky at every hour"
+        );
+
+        // and the two are one answer, so what the readout names is what
+        // casts the shadows
+        assert!(
+            (sky::sun_at(clock) + sky::sunlight(clock)).length() < 1e-6,
+            "the sun the readout names is not the sun the scene is lit by"
+        );
     }
 
     /// Spec 0045: N puts the line on the screen and leaves it there, and N
