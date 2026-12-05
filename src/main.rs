@@ -11300,7 +11300,11 @@ impl Arcade {
         let clock = self.sky_clock();
         let eye = self.looking_from();
         let sun = sky::sun_at(clock);
-        let moon = moon::at(clock);
+        // **The way out of the eye and not out of the world's middle.**
+        // Spec 0175. This line is read to aim a camera at the moon, and on
+        // the ball the two differ by as much as the planet's own angular
+        // radius from the ring, which is 24.8 degrees.
+        let moon = moon::seen_from(clock, eye);
 
         format!(
             "sun {:.3} {:.3} {:.3}  up {:.3}   moon {:.3} {:.3} {:.3}",
@@ -23682,7 +23686,8 @@ mod tests {
         let reaches = reaches();
         let at = garden::at(reaches);
         let since = sky::under(0.75, "clear").expect("no clear midnight in a fortnight");
-        let look = vec3(at.x, at.y + EYE, at.z) + moon::at(since) * 60.0;
+        let eye = vec3(at.x, at.y + EYE, at.z);
+        let look = eye + moon::seen_from(since, eye) * 60.0;
 
         blitzkit::picture::drawn_looks_right(
             &reference("moon"),
@@ -23743,7 +23748,8 @@ mod tests {
         // fifth. The thin end of that is a clear night with a moon in it
         // and a test that has quietly stopped asking anything.
         let since = sky::when(0.75);
-        let look = vec3(at.x, at.y + EYE, at.z) + moon::at(since) * 60.0;
+        let eye = vec3(at.x, at.y + EYE, at.z);
+        let look = eye + moon::seen_from(since, eye) * 60.0;
 
         sky::holding(sky::named("fair").expect("fair is a sky"), || {
             blitzkit::picture::drawn_looks_right(
@@ -25053,7 +25059,7 @@ mod tests {
         let said = one.where_the_sky_is();
         let clock = one.sky_clock();
         let sun = sky::sun_at(clock);
-        let moon = moon::at(clock);
+        let moon = moon::seen_from(clock, one.looking_from());
 
         for (what, number) in [
             ("the sun's x", sun.x),

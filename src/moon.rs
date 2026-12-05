@@ -81,6 +81,13 @@ pub const FACE: Vec3 = Vec3::X;
 /// own so the two do not run the same line across the sky.
 ///
 /// Jake: throw a moon in there too.
+///
+/// **This is the way out of the world's middle, and not the way you see
+/// it.** Spec 0175. On the flat world there is no middle and the two are
+/// one answer; on the ball they are as far apart as the planet's own
+/// angular radius from the ring, which is 24.8 degrees at [`ORBIT`].
+/// Anything aiming a camera, or asking how high the moon is from
+/// somewhere, wants [`seen_from`]. This is for the ring itself.
 pub fn at(since: f32) -> Vec3 {
     crate::orbit::way(&ring(), since)
 }
@@ -244,6 +251,11 @@ pub fn ball() -> f32 {
 /// **The real direction on the ball**, since the moon is somewhere now and
 /// the line to it is not the line from the middle. Off the flat world it is
 /// the ring's own direction, which is all a world with no middle can say.
+///
+/// **And the one to aim anything by.** Spec 0175: the drawing has used this
+/// since spec 0138 and the clip's one look at the moon went on using
+/// [`at`], so on the ball the camera turned to a point 24.8 degrees over a
+/// moon that was sitting on the horizon. The frame showed the building.
 pub fn seen_from(since: f32, eye: Vec3) -> Vec3 {
     if !crate::world::round() {
         return at(since);

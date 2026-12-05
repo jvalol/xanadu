@@ -1126,17 +1126,27 @@ pub fn clip(room: &crate::room::Room, done: bool) -> Vec<Step> {
 
         // **And up at the moon, which is the only thing on this route that
         // is not in the building.** Spec 0065 gave it a face and nothing
-        // published had ever shown it. It hangs off the eye rather than
-        // standing anywhere, so where to look is a direction from where you
-        // are standing and not a place: `moon::at` at the hour the film
-        // opens, which `FILM_DAY` holds still for the length of the clip.
+        // published had ever shown it. Where to look is a direction from
+        // where you are standing rather than a place, taken at the hour the
+        // film opens, which `FILM_DAY` holds still for the length of the
+        // clip.
+        //
+        // **`seen_from` and not `at`.** Spec 0175. `at` is the way out of
+        // the world's middle and `seen_from` is the way out of your eye,
+        // and on a ball with the moon at 2.4 radii those are 24.8 degrees
+        // apart at the worst of it. `main`'s drawing has used `seen_from`
+        // since spec 0138, so the camera was aimed a quarter of the sky
+        // off what it was aimed at: on the globe the clip looked 25
+        // degrees over a moon that was sitting on the horizon. Off the
+        // flat world the two are the same call and this frame does not
+        // move.
         //
         // After the bridge rather than before it. Both are west, the moon is
         // the higher of the two, and a turn that ends looking up is a better
         // last thing to see of the field than a turn that ends looking along
         // it.
         let eye = vec3(stand.x, stand.y + crate::EYE, stand.z);
-        let moon = crate::moon::at(crate::sky::when(FILM_AT));
+        let moon = crate::moon::seen_from(crate::sky::when(FILM_AT), eye);
 
         route.push(Step::Look(eye + moon * crate::moon::off(eye)));
         route.push(Step::Stand(2.0));
@@ -1596,7 +1606,7 @@ mod tests {
         // up is the better last thing to see of the field, so last is the
         // rule and a number is a restatement of it that spec 0088 broke.
         let way = (looks[looks.len() - 1] - eye).normalize();
-        let moon = crate::moon::at(since);
+        let moon = crate::moon::seen_from(since, eye);
 
         assert!(
             way.dot(moon) > 0.9999,
@@ -1621,7 +1631,7 @@ mod tests {
             let hour = FILM_AT + film * n as f32 / 20.0;
             let then = crate::sky::when(hour);
             let lit = crate::moon::showing(then, eye);
-            let where_ = crate::moon::at(then);
+            let where_ = crate::moon::seen_from(then, eye);
 
             assert!(
                 lit > 0.5,
