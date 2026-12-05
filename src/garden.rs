@@ -7933,6 +7933,51 @@ mod tests {
         );
     }
 
+    /// Spec 0173: the air's shell stands close enough to the sphere it is
+    /// a stand-in for that its own facets do not show at the limb.
+    ///
+    /// The number this holds is the deepest a triangle's middle dips below
+    /// that sphere, as a share of the air's own depth. At the limb a ray's
+    /// chord through the air is short and going to nothing, so an error
+    /// that is nothing against the planet is most of the answer there.
+    ///
+    /// The bound is two per thousand of `air_up`. `AIR_ROUND` 64 dips
+    /// 10.41 metres, which is 0.0062 and misses it three times over; 128
+    /// dips 2.60, which is 0.0016. It is not a theory of how much is
+    /// enough. It is the measured step between a shell whose facets draw
+    /// a ribbon round the planet and one whose do not, and the two
+    /// readings either side of it are a factor of four apart, so there is
+    /// nothing in between to be wrong about.
+    #[test]
+    fn the_air_s_shell_does_not_show_its_own_facets() {
+        let top = crate::world::radius() + crate::sky::air_up();
+        let mesh = crate::sky::air_mesh(top);
+
+        let mut deepest = 0.0f32;
+
+        for face in mesh.indices.chunks(3) {
+            let [a, b, c] =
+                [face[0], face[1], face[2]].map(|n| Vec3::from(mesh.vertices[n as usize].position));
+            let middle = (a + b + c) / 3.0;
+            let dip = top - middle.length();
+
+            if dip > deepest {
+                deepest = dip;
+            }
+        }
+
+        let share = deepest / crate::sky::air_up();
+
+        assert!(
+            share < 0.002,
+            "the air's facets dip {:.2} m below a shell of {:.0}, which is {:.5} of the {:.0} of air over it",
+            deepest,
+            top,
+            share,
+            crate::sky::air_up()
+        );
+    }
+
     /// Spec 0137: you are in the air on the ground and out of it from the
     /// air, and on a flat world you are always in it.
     #[test]

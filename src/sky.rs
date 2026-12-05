@@ -2553,10 +2553,27 @@ pub fn air_tints() -> blitzkit::texture::TextureData {
     blitzkit::texture::TextureData::from_pixels(AIR_ROW as u32, 1, pixels)
 }
 
-/// How finely the air's own sphere is cut. Coarser than the cloud's, there
-/// being no picture laid on it: what it is for is a silhouette.
-pub const AIR_ROUND: u32 = 64;
-pub const AIR_RINGS: u32 = 32;
+/// How finely the air's own sphere is cut. Spec 0173.
+///
+/// **Finer than it looks like it needs to be, because the silhouette is
+/// the whole job.** This stood at 64 by 32 on the reasoning that there is
+/// no picture laid on the shell, so nothing shows the facets. Something
+/// does: the engine works the column out from where the ray meets this
+/// surface, and at the limb that chord is short and running to nothing,
+/// so an error of ten metres in where the surface sits is nothing against
+/// the planet and most of the answer there. Seen from the moon's orbit it
+/// drew a ribbon outside the air, detached from it by a band where the
+/// chord had collapsed early, with a sawtooth outer edge that was this
+/// polygon.
+///
+/// 128 by 64 leaves 6 pixels of 1,137,600 more than two levels off a shell
+/// of 512 by 256, where 64 by 32 left 12,054 and one of them 227 levels
+/// out. It costs 24,612 triangles in a frame that already draws
+/// 12,323,935, and three interleaved readings put the gpu at 3.12 ms
+/// against 3.31 for the coarse one, which is to say inside the spread.
+/// `garden::tests::the_air_s_shell_does_not_show_its_own_facets`.
+pub const AIR_ROUND: u32 = 128;
+pub const AIR_RINGS: u32 = 64;
 
 /// Where the air's column stops, as a share of [`air_up`]. Spec 0137 on
 /// the engine's spec 0122.
