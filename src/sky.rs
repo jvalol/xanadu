@@ -1626,6 +1626,27 @@ pub fn plain() -> &'static Deck {
 /// 0.60 what that draws is not clouds but one soft grey lid.
 pub const CLOUDS_READ_AT: f32 = 60.0;
 
+/// How much finer than [`ROLLS`] every deck's field is read.
+///
+/// **Because the octaves say what one size of cloud is and nothing says
+/// which size.** [`CLOUDS_READ_AT`] keeps the three decks agreeing with
+/// each other; read straight, what they agree on is enormous. The finest
+/// octave is 1.9 degrees on the shell and a deck hangs a tenth of a
+/// radius up, so the smallest thing in the sky is twenty degrees across
+/// overhead and the coarse octaves are wider than the sky itself. What
+/// that draws is three or four soft smears, and there is no value in them
+/// because `shell_cover`'s thickness barely changes over a smear.
+///
+/// Jake, with a photograph of a Salt Lake sky: *clouds should look as
+/// close to this as possible, they already look great so build on what we
+/// have*. In it a lobe is ten to twenty degrees and the detail on one is
+/// one to three.
+///
+/// Three, which is what [`SHELL_WIDE`] carries: the finest octave goes
+/// from ten texels a cell to three and a half, and three is the figure
+/// that width was picked for.
+pub const CLOUDS_FINER: f32 = 3.0;
+
 /// How fine a deck's own noise is, against [`ROLLS`].
 pub fn deck_cells(deck: &Deck) -> f32 {
     // **Asked of the arcade's own world and not of this one.** Spec 0148
@@ -1636,7 +1657,7 @@ pub fn deck_cells(deck: &Deck) -> f32 {
     let home = crate::world::AROUND / std::f32::consts::TAU;
     let overhead = |up: f32| (home + up) / up.max(f32::MIN_POSITIVE);
 
-    overhead(deck.up) / overhead(CLOUDS_READ_AT)
+    overhead(deck.up) / overhead(CLOUDS_READ_AT) * CLOUDS_FINER
 }
 
 /// How much the weather varies from one side of the world to the other.
@@ -4828,15 +4849,28 @@ mod tests {
     /// Read as the field's change over the same arc either way, averaged
     /// over the ring halfway out. Outside a low the two are the same within
     /// a tenth, which is the other half of the claim and the control for
-    /// this one: set `STORM_TWIST` to nought and the ratio inside falls from
-    /// 4.9 to 1.0.
+    /// this one: set `STORM_TWIST` to nought and the ratio inside falls to
+    /// 1.0.
+    ///
+    /// **The arcs are fainter than they were**, and this is where that
+    /// shows. At [`CLOUDS_FINER`] of one the ratio was 4.9; at three it is
+    /// 2.14, against a control of 0.99. The warp turns the sample by the
+    /// same angle either way, and a field with finer detail in it moves
+    /// nearly as much along the turn as across: what a low draws is still
+    /// an arm, drawn with a lighter hand. Raising `STORM_TWIST` is what
+    /// would take it back, and that is a question about how the sky looks.
     #[test]
     fn a_low_draws_the_cloud_into_arcs() {
         let sky = 0x5704;
         let deck = super::plain();
         let seed = half_seed(sky, deck, Half::Turns);
         let brewed = half_brewed(deck, Half::Turns);
-        let step = 1.5f32;
+        // **A step of the field's own size.** Read over an arc wider than
+        // a cell, both directions saturate and the ratio falls to one
+        // whatever the shear is doing: at `CLOUDS_FINER` of three a fixed
+        // 1.5 degrees spans two and a half cells of the finest octave and
+        // this read 1.34 with the warp untouched.
+        let step = 1.5f32 / super::CLOUDS_FINER;
 
         let reading = |at: Vec3| deck_field(seed, super::turned_by_storms(sky, at), deck, brewed);
 
