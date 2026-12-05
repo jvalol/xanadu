@@ -778,6 +778,25 @@ pub fn at(way: Vec3) -> Kind {
     }
 }
 
+/// Whether a tree can root in a kind of ground.
+///
+/// **Because the scatter has never asked what it is sowing on.** The
+/// field keeps trees out of the building and out of a short list of named
+/// things, and asks the world nothing: on foot that could not go wrong,
+/// since the whole field stands inside [`homed`]'s cap, which is land
+/// whatever the noise says. From the air the field reaches as far as you
+/// can see, and on the twenty kilometre lap that is a bay. The first
+/// flight over it was a wood standing in open water.
+///
+/// A list of what does bear them rather than of what does not, so a kind
+/// added later has to be thought about instead of quietly growing trees.
+/// [`Kind::Shore`] is the sand at the waterline, [`Kind::Rock`] is by its
+/// own account too steep to hold anything, and [`Kind::Ice`] is both the
+/// frozen cap and a summit: sea ice and a glacier are one answer here.
+pub fn bears_trees(kind: Kind) -> bool {
+    matches!(kind, Kind::Grass | Kind::Forest | Kind::Desert | Kind::Vine)
+}
+
 /// How much cloud the ground at a place makes, nought to one, read at
 /// `reads` times the ground's own scale. Spec 0142, and spec 0144 for the
 /// scale.

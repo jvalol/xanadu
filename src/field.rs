@@ -199,6 +199,31 @@ pub fn open(reaches: f32, at: Vec3) -> bool {
     at.y > -0.1 && at.x < starts(reaches)
 }
 
+/// Whether the ground at a spot bears trees.
+///
+/// **The question [`open`] does not ask.** That one is about the
+/// building: it makes the field a half plane and says nothing about the
+/// world the half plane is on. See [`crate::land::bears_trees`] for how
+/// long that went unnoticed and why flying is what found it.
+///
+/// **It reads the ball whichever world this is**, rather than dispatching
+/// on `world::round` the way a placement does, and that is a trade rather
+/// than a tidiness. The gate runs the suite flat and has no round pass,
+/// so a flag here would leave the one thing worth holding, that the
+/// scatter asks at all, held by nothing.
+///
+/// What it costs is a flat world that stops its trees at a coast it does
+/// not draw. On foot nothing moves, since [`reaches`] is
+/// [`GROUND_REACH`] there and that is `land::homed`'s cap, which is land
+/// whatever the noise says. Twenty six metres up is enough to reach past
+/// it: `tests::the_horizon_is_drawn` lost a band of trees along its far
+/// ridge and was blessed on 2026-12-04 for this.
+pub fn grows(at: Vec3) -> bool {
+    crate::land::bears_trees(crate::land::at(crate::world::up_on_the_ball(
+        crate::world::placed_on_the_ball(at),
+    )))
+}
+
 /// The ground you are standing on, which is a slab that follows you.
 ///
 /// **Snapped to the ground's own texture, which is the whole trick.** A slab
@@ -917,6 +942,14 @@ pub fn trees(reaches: f32, cell: (i32, i32)) -> Vec<Stood> {
             || crate::village::along_the_path(reaches, at)
             || crate::pond::crowds(reaches, at, reach)
         {
+            continue;
+        }
+
+        // **And the ground has to bear a tree.** Asked last because it is
+        // the only one of these that reads the world's noise, and asked of
+        // the trunk rather than the crown: a bough out over the water is a
+        // tree by a lake, and a trunk out in it is the fault.
+        if !grows(at) {
             continue;
         }
 
@@ -1876,6 +1909,62 @@ mod tests {
     /// the field off.
     fn reaches() -> f32 {
         crate::room::Room::of(crate::games()).reaches
+    }
+
+    /// Spec 0160: no tree is sown where nothing grows.
+    ///
+    /// **Found by flying, on the day the lap became twenty kilometres.**
+    /// The scatter asked [`open`], which is about the building, and
+    /// nothing else, so a wood stood out in open water. It could not
+    /// happen on foot, where the whole field is inside `land::homed`'s
+    /// cap, and it was unmissable from a hundred metres up.
+    ///
+    /// Walked out along the field's own axis until the ground stops
+    /// bearing trees, which on this seed is a coast, and then asked the
+    /// scatter what it put there. The count of such cells is asserted
+    /// too: a run that found none would pass this by checking nothing.
+    #[test]
+    fn no_tree_is_sown_where_nothing_grows() {
+        let reaches = reaches();
+        let mut bare = 0usize;
+        let mut wrong = Vec::new();
+
+        for step in 1..2000 {
+            let cell = (-step, 0);
+            let middle = middle_of(cell);
+
+            if !open(reaches, middle) {
+                continue;
+            }
+
+            // a cell over water, counted off its middle, which is where
+            // `land_over` reads a quad's kind as well
+            if !grows(middle) {
+                bare += 1;
+            }
+
+            // and asked of each trunk, because a cell is eight metres and
+            // its middle is not where a tree stands
+            wrong.extend(
+                trees(reaches, cell)
+                    .into_iter()
+                    .map(|stood| stood.at)
+                    .filter(|at| !grows(*at)),
+            );
+        }
+
+        assert!(
+            bare > 50,
+            "the field never left the ground that bears trees: {} cells",
+            bare
+        );
+
+        assert!(
+            wrong.is_empty(),
+            "{} trees sown where nothing grows, the first at {:?}",
+            wrong.len(),
+            wrong.first()
+        );
     }
 
     /// Spec 0040: you can walk out of the garden into it.
