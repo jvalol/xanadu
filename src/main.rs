@@ -5008,12 +5008,22 @@ impl Arcade {
                         land::tone(*kind),
                         aim::NO_SHINE,
                     ),
+                    // **And the colour off the map, per spec 0169.** A
+                    // kind is one mesh and a mesh's edge is a triangle's
+                    // edge, so grass met sand along a sawtooth: 42 metres
+                    // out from the building by 3.5 across it, since the
+                    // building stands on the ball's own pole and every
+                    // quad near it is a sliver. Jake, from over the water:
+                    // *there's still weird triangles*. The mask already
+                    // carries `land::blended` and the draw was reading its
+                    // alpha and throwing the colour away. The engine's
+                    // spec 0134 is the half of this that lives there.
                     (_, Some(face)) => scene.push_cut_wrapped(
                         *mesh,
                         *picture,
                         face,
                         &stands,
-                        land::tone(*kind),
+                        land::lets_the_map_through(*kind),
                         aim::NO_SHINE,
                         land::coast(),
                     ),

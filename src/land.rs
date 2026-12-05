@@ -923,7 +923,11 @@ pub fn grained(grain: Grain) -> &'static blitzkit::texture::TextureData {
 /// averages a texture down. The turf's bytes come to 0.42 and its light to
 /// 0.15, so a mean taken the easy way is a ground nearly three times the
 /// one it stands for.
-fn worn(grain: Grain) -> Vec3 {
+///
+/// Public since spec 0169, which divides it back out: the near ground
+/// takes its colour from the map, the map already has this in it, and a
+/// grain laid over that would carry its own average twice.
+pub fn worn(grain: Grain) -> Vec3 {
     static THEY_COME_TO: std::sync::OnceLock<Vec<Vec3>> = std::sync::OnceLock::new();
 
     THEY_COME_TO.get_or_init(|| {
@@ -1076,6 +1080,24 @@ fn shown(light: f32) -> u8 {
     };
 
     (code.clamp(0.0, 1.0) * 255.0) as u8
+}
+
+/// What the near ground's draw is tinted by, which is nothing but undoing
+/// the grain's own average. Spec 0169.
+///
+/// **Because the colour comes from the map now and not from here.** The
+/// map's rgb is [`blended`], which is built out of [`far_tone`], and
+/// `far_tone` is [`tone`] times [`worn`]: a grain drawn over it would
+/// carry its own average a second time and the ground would come out
+/// dark. Divided back out, a fragment is `blended * grain / worn`, whose
+/// average over a patch of one kind is `blended` exactly.
+///
+/// So in the middle of any one kind this draws what it always drew: at a
+/// place that is all grass, `blended` is `tone(Grass) * worn(Turf)` and
+/// this cancels to `tone(Grass) * grain`. All that moves is the boundary,
+/// which is the whole point.
+pub fn lets_the_map_through(kind: Kind) -> glam::Vec4 {
+    (Vec3::ONE / worn(grain(kind)).max(Vec3::splat(1e-4))).extend(1.0)
 }
 
 /// What colour a kind's picture is drawn in.
@@ -1592,6 +1614,37 @@ pub fn ground_meshes(tile: f32, below: f32) -> Vec<(Kind, blitzkit::mesh::MeshDa
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Spec 0169: the near ground's tint is the grain's average undone, so
+    /// a patch of one kind comes out the colour it always did.
+    ///
+    /// The ground's colour comes off the map now, and the map is
+    /// [`blended`], which is built from [`far_tone`], which is [`tone`]
+    /// times [`worn`]. A grain drawn over that carries its own average a
+    /// second time. What the draw is tinted by divides it back out, and the
+    /// claim is that the two cancel exactly: `far_tone * the tint` is
+    /// `tone`, kind by kind.
+    ///
+    /// **Not to the bit, because of the floor under the divide.** A grain
+    /// whose average is nought in a channel would divide by nothing, so
+    /// [`lets_the_map_through`] holds it at 1e-4. No grain in the world is
+    /// anywhere near that, and the tolerance here is what says so.
+    #[test]
+    fn the_near_ground_s_tint_undoes_the_grain_s_average() {
+        for kind in KINDS {
+            let got = far_tone(kind) * lets_the_map_through(kind).truncate();
+            let want = tone(kind).truncate();
+
+            assert!(
+                (got - want).abs().max_element() < 1e-5,
+                "{:?} came back at {:?} against {:?}, so the near ground no \
+                 longer draws the colour it drew before the map tinted it",
+                kind,
+                got,
+                want
+            );
+        }
+    }
 
     /// Spec 0145: a world is still a world at another seed and another
     /// size.
