@@ -1978,7 +1978,14 @@ mod tests {
         // to miss by, so this is asked of the two numbers rather than of a
         // height somebody wrote down: move `LEAN` or `ORBIT` and it says
         // so.
-        let planet = (crate::world::radius() / ORBIT).asin().to_degrees();
+        //
+        // **`orbit()` and not `ORBIT`.** The constant is 760 on the world
+        // the moon was written for and the ring stands at
+        // `world::scaled(ORBIT)`, so a radius of 3,183 over a bare 760 is
+        // 4.19 and `asin` of that is NaN. A NaN loses every comparison, so
+        // what it drew was this assert passing on the flat world and
+        // failing on the round one with a number nobody could read.
+        let planet = (crate::world::radius() / orbit()).asin().to_degrees();
 
         assert!(
             roundest > planet,

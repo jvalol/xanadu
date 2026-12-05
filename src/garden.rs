@@ -7909,10 +7909,20 @@ mod tests {
 
         // and the near face is the one there is, which holds only because
         // the air is never drawn from inside
-        assert_eq!(
-            crate::sky::aloft(crate::world::placed(vec3(0.0, crate::sky::air_up(), 0.0))),
-            0.0,
-            "the air is drawn from the height of its own surface"
+        //
+        // **Not an exact nought, because f32 cannot put a point on a
+        // sphere this big.** At a radius of 3,183 the gap between one
+        // float and the next is 0.4 of a millimetre, so `placed` lands
+        // that far above the height it was given and `aloft`'s smoothstep
+        // turns it into 4e-14. The claim is that there is no air to be
+        // aloft in at the air's own top, and 4e-14 is that claim.
+        let at_the_top =
+            crate::sky::aloft(crate::world::placed(vec3(0.0, crate::sky::air_up(), 0.0)));
+
+        assert!(
+            at_the_top < 1e-6,
+            "the air is drawn from the height of its own surface, {} of the way aloft",
+            at_the_top
         );
 
         // **And its column stops at the cloud deck**, so that the share
@@ -8063,7 +8073,13 @@ mod tests {
     #[test]
     fn the_air_runs_out_as_you_climb() {
         let ground = crate::world::placed(vec3(0.0, crate::EYE, 0.0));
-        let high = vec3(0.0, crate::sky::OUT_AT, 0.0);
+        // **In this world's metres and not the arcade's.** `OUT_AT` is 275
+        // on the world the sky was written for, and `aloft` runs out at
+        // `world::scaled(OUT_AT)`, which on the home radius is 2,750. Asked
+        // at a bare 275 the question is being put 1,405 metres below the
+        // air's own top, where the answer is nought and always was. Same
+        // trap `starts_at` is named for.
+        let high = vec3(0.0, crate::world::scaled(crate::sky::OUT_AT), 0.0);
 
         assert_eq!(
             crate::sky::aloft(ground),

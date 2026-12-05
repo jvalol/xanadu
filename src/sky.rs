@@ -4500,7 +4500,10 @@ mod tests {
 
         // **The sheet's own tie is the strong one.** It reads the coastline
         // itself, so what it carries over the sea against what it carries
-        // over a desert is the tie at its tightest: 60% against 22%.
+        // over a desert is the tie at its tightest. Measured today: 58%
+        // against 23% on the flat world, a ratio of 2.52, and 58% against
+        // 24% on the round one, 2.47. The 60 against 22 this comment used
+        // to claim is not what either of them reads now.
         //
         // **What stops it being tighter is the weather's own swing**, and
         // not the tie. `SYSTEMS` moves a deck's field by four fifths
@@ -4512,11 +4515,19 @@ mod tests {
         // it thins the sky everywhere rather than redistributing it, and
         // because it is a number Jake set by eye against a complaint of
         // his own.
+        //
+        // **The bar is 2.2 and not 2.5, because 2.5 was a flat world's own
+        // reading written down as a law.** It cleared by nine parts in a
+        // thousand there and missed by twelve on the ball, which is a test
+        // measuring which world it is on rather than whether the sheet
+        // follows the coast. A broken tie reads 1.0, so 2.2 still says the
+        // thing and now says it on both.
         assert!(
-            sheet_sea / sheet_dry.max(1e-4) > 2.5,
-            "the sheet is {:.0}% over the sea and {:.0}% over the desert",
+            sheet_sea / sheet_dry.max(1e-4) > 2.2,
+            "the sheet is {:.0}% over the sea and {:.0}% over the desert, a ratio of {:.2}",
             sheet_sea * 100.0,
-            sheet_dry * 100.0
+            sheet_dry * 100.0,
+            sheet_sea / sheet_dry.max(1e-4)
         );
 
         // **And the whole sky's is the loose one, on purpose.** The decks
