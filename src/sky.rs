@@ -2295,7 +2295,7 @@ pub fn starts_at(n: usize) -> f32 {
     LAYERS.get(n + 1).map(|_| tops_at(n + 1)).unwrap_or(0.0)
 }
 
-/// How much of itself a metre of air at the ground lends.
+/// How much of itself a metre of air at the ground lends. Spec 0174.
 ///
 /// **Tuned against the limb and not against the column.** It was 0.0012,
 /// which came from a stack of shells whose alpha the engine's spec 0120
@@ -2304,7 +2304,31 @@ pub fn starts_at(n: usize) -> f32 {
 /// took the term out and integrates the real column, and at 0.0012 the
 /// brightest part of the limb covered four tenths, so the stars behind the
 /// planet's rim shone through the air. Jake: make the limb drown them.
-pub const DENSEST: f32 = 0.0069;
+///
+/// **0.0069 did not drown them.** It covered 0.808 at the brightest of the
+/// limb, so a fifth of every star behind the rim came through, and from the
+/// moon's orbit you could count them across the blue. Jake again, after the
+/// shell was cut finer in spec 0173: *now make the limb drown the stars*.
+/// 0.0193 covers 0.990, which is a hundredth of a star against air at a
+/// third of full.
+///
+/// **What it costs is the face, and there is no lever that separates
+/// them.** The limb and the face are one shell at two slants, so the ratio
+/// between them is geometry: about twelve, being the path a grazing ray
+/// takes against the path a vertical one takes through the same band. The
+/// air in front of the weather goes from 0.130 to 0.322 with this, and
+/// 0.28 is the number Jake once rejected as weather you cannot see. That
+/// is the trade, made knowingly, with the limb asked for by name.
+/// [`THINS`] is the only other lever and it is nearly flat: at a face held
+/// at 0.130 it buys a limb of 0.808 at 2.5 and 0.853 at 4, and 6 is past
+/// what the row's eight bits will carry.
+///
+/// **It does not touch the picture.** The row holds `thick(up) * gain()`,
+/// and `gain` is one over `thick(0)`, so every texel in it is a share of
+/// the ground's own thickness and none of them moves when this does. What
+/// moves is the shell's own alpha, which is this times `aloft`.
+/// `garden::tests::the_limb_drowns_the_stars_behind_it` holds both ends.
+pub const DENSEST: f32 = 0.0193;
 
 /// How fast it thins going up.
 ///

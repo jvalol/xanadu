@@ -7978,6 +7978,86 @@ mod tests {
         );
     }
 
+    /// Spec 0174: the brightest part of the limb covers what is behind it,
+    /// and does not cost the face more than it has to.
+    ///
+    /// **Two sided on purpose.** One assert would be a dial with a stop at
+    /// one end. The limb and the face are the same shell at two slants, so
+    /// everything that drowns a star also hazes the planet, and a test
+    /// that only held the limb would pass a column thick enough to lose
+    /// the weather in.
+    ///
+    /// The cover is read with `through_air_between`, which is the engine's
+    /// own Rust copy of the march the shader runs. It reads the thickness
+    /// off `thick` where the shader reads a picture of it, so the two part
+    /// company at the eighth bit and nowhere else.
+    #[test]
+    fn the_limb_drowns_the_stars_behind_it() {
+        let r = crate::world::radius();
+        let top = crate::sky::air_up();
+        let middle = crate::world::middle();
+        let eye = vec3(0.0, crate::moon::orbit(), 0.0);
+
+        // the flat suite has no air to be aloft in, and the air is drawn
+        // from orbit or not at all, which is where this is asked
+        let aloft = if crate::world::round() {
+            crate::sky::aloft(eye)
+        } else {
+            1.0
+        };
+
+        assert_eq!(aloft, 1.0, "the moon's orbit is not clear of the air");
+
+        let cover = |tangent: f32| {
+            let out = (eye - middle).length();
+            let want = (tangent / out).asin();
+            let down = (eye - middle).normalize();
+            let way = (-down * want.cos() + vec3(1.0, 0.0, 0.0) * want.sin()).normalize();
+            let deep = blitzkit::lighting::through_air_between(
+                way,
+                middle - eye,
+                r,
+                top,
+                r + top,
+                crate::sky::air_stops_at(),
+                crate::sky::thick,
+            );
+
+            1.0 - (-deep * aloft).exp()
+        };
+
+        let mut peak = 0.0f32;
+        let mut at = 0.0f32;
+
+        for n in 0..=200 {
+            let up = n as f32 / 200.0;
+            let got = cover(r + top * up);
+
+            if got > peak {
+                peak = got;
+                at = up;
+            }
+        }
+
+        assert!(
+            peak > 0.99,
+            "the brightest of the limb covers {:.4}, at {:.3} of the way up, so a star behind it keeps {:.1} per cent of itself",
+            peak,
+            at,
+            (1.0 - peak) * 100.0
+        );
+
+        // and straight down at the middle of the disc, which is the air in
+        // front of the weather and the thing this cannot be bought with
+        let face = cover(0.0);
+
+        assert!(
+            face < 0.34,
+            "the air over the clouds covers {:.4}, which is thick enough to lose them in",
+            face
+        );
+    }
+
     /// Spec 0137: you are in the air on the ground and out of it from the
     /// air, and on a flat world you are always in it.
     #[test]
