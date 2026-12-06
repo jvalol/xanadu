@@ -25911,8 +25911,21 @@ mod tests {
     /// held by one: it is true by a wall nobody is thinking about, and
     /// whoever shortens that wall should hear it from here rather than by
     /// walking off the world.
+    ///
+    /// **The body is dropped in rather than set down on the waterline**,
+    /// which is what this was failing on from 2026-12-04. The lap went to
+    /// twenty kilometres that day and the far distance below went with it,
+    /// from nine hundred metres north to nine thousand, onto land that
+    /// stands a metre and a half proud. See the drop below.
     #[test]
     fn you_cannot_walk_behind_the_building() {
+        /// How far over the grass the body is dropped in from.
+        ///
+        /// **Over anything the land is likely to stand at**, and checked
+        /// rather than trusted: `land::relief` is noise and no number
+        /// here can promise to clear it.
+        const DROPPED_IN: f32 = 20.0;
+
         let mut one = Arcade::new();
         let reaches = one.room.reaches;
         let face = field::starts(reaches);
@@ -25935,18 +25948,55 @@ mod tests {
         let far = world::around() * 0.45;
 
         for z in [door.z + 20.0, door.z + 200.0, far] {
-            // placed, and read back flat, since `face` is the garden's
-            // own west wall and this walk is written in its terms
-            one.at = world::placed(vec3(face - 30.0, 0.0, z));
+            // **Dropped in from over the grass rather than set down on
+            // it.** Placed, and read back flat, since `face` is the
+            // garden's own west wall and this walk is written in its
+            // terms; the height is the part that was wrong.
+            //
+            // It stood the body at nought, which is the waterline, and
+            // out past the level band the field's patch is lifted onto
+            // `land::relief` instead: see `field::patch_at`. Where the
+            // land stands proud the body is set down inside it, nothing
+            // holds it up, it falls past the two metres `afoot` allows,
+            // the field stops being under it and it falls for ever. Both
+            // walks that failed ended 538 metres down. On this line the
+            // relief is nought at 190, 370, 500, 900, 1500, 2500 and
+            // 6000 metres north and 1.95 at 4000 and 1.51 at 9000, which
+            // is exactly the two that failed: it read as a question about
+            // how far out you can walk and it was a question about where
+            // the ground is.
+            //
+            // Twenty metres up, which is the drop. Nothing checks what
+            // the land may stand at, so the landing is checked instead.
+            one.at = world::placed(vec3(face - 30.0, DROPPED_IN, z));
             one.falling = 0.0;
             one.yaw = std::f32::consts::FRAC_PI_2;
+            one.walking = [false; 4];
+
+            for _ in 0..(60 * 4) {
+                one.aimed_and_moved(1.0 / 60.0);
+            }
+
+            assert!(
+                one.falling.abs() < 1e-3 && world::flattened(one.at).y > -2.0,
+                "dropped in at z {:.1} and never landed, resting at {:.2} \
+                 and falling at {:.2}: the land here may stand higher than \
+                 the {:.0} metres this drops from",
+                z,
+                world::flattened(one.at).y,
+                one.falling,
+                DROPPED_IN
+            );
+
             one.walking = [true, false, false, false];
 
             // **Walked until it stops rather than for half a minute.**
             // The map squeezes as it goes out, so a metre walked is less
             // than a flat metre and how long thirty of them take is not
-            // one number: four hundred out it is 0.82 of a metre and
-            // seven hundred out 0.73. What ends the walk is the wall.
+            // one number: it is a flat metre to within a part in four
+            // hundred out to a kilometre, nine tenths of one at two and a
+            // half, and nine hundredths at the far distance below. What
+            // ends the walk is the wall.
             let mut was = one.at;
             let mut still = 0;
 
@@ -25971,14 +26021,13 @@ mod tests {
             // it reached the wall, which is what keeps the other half of
             // this from passing on a body that never set off
             // **How far short in the world and not on the map.** Spec
-            // 0136: the map squeezes across itself as it goes out, so
-            // two flat metres four hundred out is one metre of ground
-            // and nine hundred out is twenty two centimetres. What this
-            // asks is whether the body arrived, which is a question
-            // about where it is standing rather than about what the map
-            // calls the spot. Read in flat metres, a body resting
-            // against the wall nine hundred out reads as seven and a
-            // half metres short of it.
+            // 0136: the map squeezes across itself as it goes out, so at
+            // the far distance below nine flat metres is one metre of
+            // ground. What this asks is whether the body arrived, which
+            // is a question about where it is standing rather than about
+            // what the map calls the spot. Read in flat metres, a body
+            // resting against the wall out there reads as 6.9 metres
+            // short of it and is 0.76 away.
             let short = one.at.distance(world::placed(vec3(face, here.y, here.z)));
 
             assert!(
