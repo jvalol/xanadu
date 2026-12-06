@@ -30,7 +30,7 @@ sixth.
 
 | Draft | What it was | What Jake said |
 | --- | --- | --- |
-| 1 | lat/long grid of spheres | bunched at the poles, 62,000 in the garden frame, 9.47 ms |
+| 1 | lat/long grid of spheres | bunched at the poles, 62,000 in the roof frame, 9.47 ms |
 | 2 | golden-angle spiral of spheres | *it looks like balls or balloons in the sky pretending to be clouds* |
 | 3 | the same, shrunk | frogspawn: at their own spacing exactly they float apart |
 | 4 | the same, widened, three sizes | *they look like grapenuts rolling aroud in the sky* |
@@ -159,8 +159,8 @@ there being nothing in xanadu that asserts over a scene's pushes.
 - The cumulus deck from just above its own base, which is where a flat bottom
   can be seen at all. — `./stand 0 38500 0 38501.5 20 -2 1220 --seed 123124
   --radius 213451 --day 2000 --clouds cumulus`, with `PUFFS=1`.
-- From the garden, looking up through it. — `./stand 0 2 0 3.5 20 25 1220
-  --seed 123124 --radius 213451 --day 2000`, with `PUFFS=1`.
+- From the hall's roof, looking up through it. — `./stand 0 2 0 3.5 20 25
+  1220 --seed 123124 --radius 213451 --day 2000`, with `PUFFS=1`.
 
 ## Out of scope
 
@@ -169,8 +169,8 @@ for everybody else, and this stands on top of it. Turning it on is a separate
 decision with the cost below behind it.
 
 **Cost, which is what keeps it off.** Measured again on 2026-12-05, on the
-world the arcade actually runs, from the garden's own staged pose with all
-three decks, three rounds interleaved off and on:
+world the arcade actually runs, from the roof pose above with all three
+decks, three rounds interleaved off and on:
 
 | | work | 95th | worst | gpu | between frames |
 | --- | --- | --- | --- | --- | --- |
@@ -187,7 +187,7 @@ tenths and the draw count by sixteen, from 482 to 498. What costs is
 building the instances. The earlier numbers here, 5.91 and 9.17, were taken
 on a world 213 kilometres in radius and are not the same measurement.
 
-**What a frame threw away, counted.** Of the 380,581 lumps the garden frame
+**What a frame threw away, counted.** Of the 380,581 lumps the roof frame
 walked, 190,332 were the far side of the world and 141,379 were a body the
 cover had closed. 48,870 were drawn, which is one in eight. Both of the
 culls read a number that belongs to the body, and every one of the 141,379
@@ -205,12 +205,23 @@ instances and about 2.3 ms is what the engine then does with them. Both are
 proportional to how many lumps are drawn, so the next lever is drawing
 fewer, which is a change to how it looks and not an optimisation.
 
-**The pane.** A dark quad hangs at the top of the garden frames at this pose.
-It is in the frames taken before any of this work and it is gone under
-`--clouds cumulus`, so it belongs to the stratus or the cirrus deck and not
-here. Open, and worth looking at again: spec 0178 found the stratus deck
-painting a storm's cloud in a fair sky, which is a dark shape over the
-garden from the deck this points at.
+**The pane, which is the lantern's cap.** A dark quad hangs at the top of
+these frames. It is `room::lantern_cap`, the stone lid over the roof
+lantern of spec 0057: 1.92 metres across, 0.18 thick, standing on the hall's
+lid at 5.11. The pose flies to 3.5 over a ceiling that is at 3.2, so the
+camera is on the roof with the cap a metre and a half overhead. Drawing the
+frame with the cap skipped leaves clean sky and putting it back puts the
+quad back.
+
+This note used to say the quad belonged to the stratus or the cirrus deck,
+on the grounds that it was gone under `--clouds cumulus`. It is in the frame
+under every deck and under `--clouds none`. Nothing to fix here: the cap is
+what tells you there is a box up there, and the pose is simply parked under
+it.
+
+And the pose is not in the garden, which is the other thing this spec had
+wrong. It is over the middle of the hall, where the lantern stands, and
+`--where` at it says `room Hall`.
 
 **The whiter lumps against the darker.** Jake: *the whiter clouds should blend
 better with the darker ones.* Open, and the colour fix moves it rather than
