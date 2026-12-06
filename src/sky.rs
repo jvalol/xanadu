@@ -3353,7 +3353,9 @@ pub fn puffs(sky: u32, deck: &Deck, half: Half) -> Vec<Puff> {
             let ring = (1.0 - tall * tall * 0.82).max(0.06).sqrt();
             let round = next() * std::f32::consts::TAU;
             let far = ring * next().sqrt();
-            let (small, big) = PUFF_LUMPS;
+            // named for the ends of the pair and not for their sizes: the
+            // base one is the bigger of the two
+            let (base, crown) = PUFF_LUMPS;
 
             found.push(Puff {
                 at,
@@ -3361,7 +3363,7 @@ pub fn puffs(sky: u32, deck: &Deck, half: Half) -> Vec<Puff> {
                 // and the crown is built of smaller ones than the base,
                 // which is the whole of the fractal: a body built of lumps
                 // its own size is a lump
-                wide: (small + (big - small) * tall) * (0.78 + 0.44 * next()),
+                wide: (base + (crown - base) * tall) * (0.78 + 0.44 * next()),
                 thick,
                 field,
                 face: (next() * PUFF_FACES as f32) as usize % PUFF_FACES,
@@ -4173,6 +4175,118 @@ mod tests {
             super::told_out() > 0.49 && super::told_out() < 0.5,
             "the told part reaches {:.4} of the half a radius there is",
             super::told_out()
+        );
+    }
+
+    /// Spec 0165: a body is a flat raft of lumps with less and less above
+    /// it, and the crown is built of smaller ones than the base.
+    ///
+    /// **Over `puffs`, because the shape is in the data.** The spec said
+    /// it had no acceptance criteria on the grounds that nothing here
+    /// asserts over a scene's pushes, which is true and is not what these
+    /// four claims are about: where a lump stands in its body and how wide
+    /// it is are answered before anything is drawn.
+    #[test]
+    fn a_puff_body_is_a_raft_with_a_crown_on_it() {
+        let found = puffs(0x5704, &DECKS[1], Half::Turns);
+
+        assert!(!found.is_empty(), "the cumulus deck stood no bodies at all");
+
+        // **Kept by the field.** The bound is under the thinnest cover
+        // `cuts_at` asks for, so what comes and goes is the frame's job.
+        for puff in &found {
+            assert!(
+                puff.field >= 0.40,
+                "a lump stands where the field is {:.3}, under the 0.40 a body needs",
+                puff.field
+            );
+        }
+
+        // one body is every lump that shares a place on the spiral, the
+        // spiral giving each its own
+        let mut bodies: std::collections::HashMap<[u32; 3], Vec<&Puff>> =
+            std::collections::HashMap::new();
+
+        for puff in &found {
+            bodies
+                .entry([
+                    puff.at.x.to_bits(),
+                    puff.at.y.to_bits(),
+                    puff.at.z.to_bits(),
+                ])
+                .or_default()
+                .push(puff);
+        }
+
+        let (fewest, most) = PUFFS_A_BODY;
+        let mut thinnest = (1.0f32, 0usize);
+        let mut thickest = (0.0f32, 0usize);
+
+        for lumps in bodies.values() {
+            assert!(
+                lumps.len() >= fewest && lumps.len() <= most,
+                "a body is built of {} lumps, outside the {} to {} it may have",
+                lumps.len(),
+                fewest,
+                most
+            );
+
+            let thick = lumps[0].thick;
+
+            if thick < thinnest.0 {
+                thinnest = (thick, lumps.len());
+            }
+            if thick > thickest.0 {
+                thickest = (thick, lumps.len());
+            }
+        }
+
+        assert!(
+            thickest.1 > thinnest.1,
+            "the thickest body has {} lumps and the thinnest {}, so the field \
+             under a body decides nothing about how much of it there is",
+            thickest.1,
+            thinnest.1
+        );
+
+        // **Piled toward the base.** `PUFF_PILE` is a power on an even
+        // roll, so the middle lump stands below the middle of the body.
+        // Spread evenly it lands at a half and the base is a ragged raft.
+        let mut tall: Vec<f32> = found.iter().map(|puff| puff.off.y / PUFF_TALL).collect();
+
+        tall.sort_by(f32::total_cmp);
+
+        let middle = tall[tall.len() / 2];
+
+        assert!(
+            middle < 0.42,
+            "the middle lump of a body stands {:.3} of the way up it, which is \
+             near enough the half an even spread gives",
+            middle
+        );
+
+        // **And the crown is smaller than the base**, which is the
+        // fractal: a body built of lumps its own size is a lump.
+        let share = |low: f32, high: f32| {
+            let band: Vec<f32> = found
+                .iter()
+                .filter(|puff| {
+                    let up = puff.off.y / PUFF_TALL;
+                    up >= low && up < high
+                })
+                .map(|puff| puff.wide)
+                .collect();
+
+            band.iter().sum::<f32>() / band.len().max(1) as f32
+        };
+        let (foot, head) = (share(0.0, 0.2), share(0.8, 1.01));
+
+        assert!(
+            head < foot * 0.75,
+            "a crown lump is {:.3} wide on average and a base one {:.3}, which is \
+             near enough one size throughout",
+            head,
+            foot
         );
     }
 

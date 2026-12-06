@@ -1,6 +1,8 @@
 # 0165 Cloud with a body in it
 
-**Status:** draft
+**Status:** built and behind `PUFFS`, which is off. The shape holds and the
+colour was wrong until 2026-12-05. What keeps it off is six and a third
+milliseconds of processor a frame, measured under Cost below.
 **Date:** 2026-12-04
 
 ## Goal
@@ -90,10 +92,28 @@ collage, which was tried.
 Soften the cut and it comes back as a faint pane hanging round every lump. A
 window at the circle settles it at the source.
 
-**A body is shaded as one thing.** `PUFF_BASE` and `PUFF_CROWN`, 0.60 and 1.72,
-by how high a lump stands in its own body; `PUFF_SUNNY`, 0.34, by which side of
-the stem it sits on against the sun. This is the other half of the nugget: the
-lumps used to be lit one at a time and read as a heap of objects.
+**A body is shaded as one thing.** Which way a lump faces is the way out of
+its own body's middle, so a body is lit the way a ball is: the sunward flank
+to `PUFF_SUNLIT`, 1.62, the far one down to `PUFF_SHADE`, 0.34, and the
+terminator between them wherever the hour puts it. `PUFF_UNDER_SIDE`, 0.30,
+takes the base below that, which is the one term the geometry does not give:
+the light that would reach a cumulus base went in at the top and was
+scattered away before it got down there. This is the other half of the
+nugget: the lumps used to be lit one at a time and read as a heap of objects.
+
+This paragraph named `PUFF_BASE`, `PUFF_CROWN` and `PUFF_SUNNY` until
+2026-12-05, which is a height-in-the-body model the code stopped using and
+three constants that have never existed under those names.
+
+**And the colour it is shaded against is the deck's own**, which it was not.
+A lump goes to `push_cut`, which marks it a sky mesh, and the shader gives a
+sky mesh `base * (ambient * reaches + sun_on_a_sky)` with the sun term
+nought. The sheet it stands on goes to `push_sunlit` through `sky::lit_as`
+and so lands on the colour it asks for; a lump was handed that same colour
+raw and came out times the ambient alone, which at noon is 0.15 to 0.29 of
+it. What that drew is a sky of charcoal towers over a pale deck. It goes
+through `sky::gives_off` now, that being the one for a surface the engine
+shades with the fill alone.
 
 **And thinner where a cloud is thin.** `PUFF_WISP` takes a lump down by how far
 out it stands, over a band so the inside of a body is not thinned with it, and
@@ -113,8 +133,20 @@ deck. The same shape as `land::MAPS_FROM` and for the same reason.
 
 ## Acceptance criteria
 
-Nothing in xanadu asserts over a scene's pushes, so this has none yet. It is a
-draft for that reason as much as for the open ends below.
+- A body is ten to thirty lumps, and the field under it decides how many. —
+  `sky::tests::a_puff_body_is_a_raft_with_a_crown_on_it`
+- Its lumps pile toward its base rather than filling a ball. — the same
+  test. `PUFF_PILE` at one puts the middle lump at 0.499 of the way up.
+- Its crown is built of smaller lumps than its base. — the same test. One
+  size throughout and it reads 0.800 against 0.800.
+- No body stands where the field is under 0.40, the cut being the frame's
+  job and not this list's. — the same test.
+
+Each of the four was broken in turn and watched to fail on its own assert.
+
+What this still has no criterion for is what the draw does with the data,
+there being nothing in xanadu that asserts over a scene's pushes.
+`Scene::instances` would answer it and no test here calls it yet.
 
 ### Verified by hand
 
@@ -130,15 +162,35 @@ draft for that reason as much as for the open ends below.
 for everybody else, and this stands on top of it. Turning it on is a separate
 decision with the cost below behind it.
 
-**Cost.** From the garden with all three decks: 5.91 ms of work, 9.17 at the
-ninety-fifth, 9.42 worst, against spec 0153's budget of 8.33. With the cumulus
-deck alone, 7.02, 7.23 and 7.30. Measured one sample each on a `--day 2000`
-sky, so the ninety-fifth is the number to watch and not the mean.
+**Cost, which is what keeps it off.** Measured again on 2026-12-05, on the
+world the arcade actually runs, from the garden's own staged pose with all
+three decks, three rounds interleaved off and on:
+
+| | work | 95th | worst | gpu | between frames |
+| --- | --- | --- | --- | --- | --- |
+| off | 6.92 to 7.20 | 7.27 to 7.65 | 7.64 to 7.89 | 3.59 to 3.70 | 9.83 to 10.15 |
+| on | 13.25 to 13.29 | 13.48 to 13.65 | 13.85 to 14.22 | 3.78 to 3.83 | 16.19 to 16.24 |
+
+Six and a third milliseconds, against spec 0153's budget of 8.33, and the
+frame goes from about a hundred a second to about sixty-two.
+
+**And it is the processor and not the card.** The gpu column moves by two
+tenths and the draw count by sixteen, from 482 to 498. What costs is
+building the instances: 380,581 lumps stand in that frame and every one of
+them is walked, placed, faced and pushed, every frame. The earlier numbers
+here, 5.91 and 9.17, were taken on a world 213 kilometres in radius and are
+not the same measurement.
 
 **The pane.** A dark quad hangs at the top of the garden frames at this pose.
 It is in the frames taken before any of this work and it is gone under
 `--clouds cumulus`, so it belongs to the stratus or the cirrus deck and not
-here. Open.
+here. Open, and worth looking at again: spec 0178 found the stratus deck
+painting a storm's cloud in a fair sky, which is a dark shape over the
+garden from the deck this points at.
 
 **The whiter lumps against the darker.** Jake: *the whiter clouds should blend
-better with the darker ones.* Open.
+better with the darker ones.* Open, and the colour fix moves it rather than
+answering it. `PUFF_SUNLIT` at 1.62 over a colour that already sits near one
+puts the sunward flank past white, so what shading a lump has now is mostly
+in its shaded side. The range on screen runs about 0.72 to clipped. Whether
+that is the look wanted is Jake's, and the lever is one constant.

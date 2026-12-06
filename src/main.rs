@@ -9624,8 +9624,22 @@ impl Arcade {
                     // body's own radius is measured in
                     let across = sky::puff_across(out);
                     let sunward = sky::sun_at(self.sky_clock());
-                    let colour =
-                        sky::skylit(self.sky_clock(), eye).truncate() * its.cloud * deck.pale;
+                    // **Through `gives_off`, because a lump is a sky mesh
+                    // and the shader multiplies it by the fill alone.** The
+                    // sheet these stand on goes to `push_sunlit` through
+                    // `lit_as` and lands on the colour it asks for; handed
+                    // the same colour raw, a lump comes out times the
+                    // ambient, which at noon is 0.15 to 0.29 of it. What
+                    // that drew is a sky of charcoal towers over a pale
+                    // deck. `gives_off` and not `lit_as`, that one being
+                    // for a surface the engine puts the sun on and these
+                    // carrying their own shading from where a lump stands
+                    // in its body.
+                    let colour = sky::gives_off(
+                        sky::skylit(self.sky_clock(), eye).truncate() * its.cloud * deck.pale,
+                        self.sky_clock(),
+                        eye,
+                    );
 
                     for puff in found {
                         let way = turn * puff.at;
