@@ -103,8 +103,10 @@ measured against.
 What it cost is a diagnosis. The descent from orbit that found spec 0138's
 black clouds was read off this line, and the handover it placed at "100
 written metres" was placed with a readout that had been calling the whole
-descent space. The step in the frame was measured off renders and stands;
-where it sits is unknown again, and spec 0180 says so.
+descent space. The step in the frame was measured off renders and stands.
+Where it sits was found again on 2026-12-06 and is not where that line put
+it: the stratus deck's own height and not the cirrus deck's, which does not
+step at all. Spec 0180 holds the numbers.
 
 ## Acceptance criteria
 

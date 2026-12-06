@@ -86,10 +86,27 @@ stands; this spec is the other end of the one dial it leaves.
 **The view from the ground.** The air shell is only drawn where `aloft` is
 over 0.01, so nothing standing in the arcade sees any of this, as in 0174.
 
-**The step in a flown clip.** Flying down from orbit there is a visible
-step in the frame, measured at the time as a mean of 0.827 against 0.687
-between two rungs of a ladder of poses. It was put at the cirrus deck's own
-height, and that placement was read off `--where`'s layer line, which spec
-0179 has since found comparing a real height against a written one and
-calling the whole descent space. The step is real. Where it sits is unknown
-again, and finding it is its own piece of work.
+**The step in a flown clip, found on 2026-12-06.** Flying down from orbit
+there is a visible step in the frame, measured at the time as a mean of
+0.827 against 0.687 between two rungs of a ladder of poses, and put at the
+cirrus deck's own height off `--where`'s layer line, which spec 0179 has
+since found comparing a real height against a written one. It is not
+cirrus. It is the stratus deck, the lowest of the three, at
+`sky::deck_up`'s reading of it, 20,117 metres on the 213 km world: crossing
+it, the frame mean goes 0.722 to 0.621 inside twenty metres. Cumulus steps
+the same way at 36,881 and smaller, 0.697 to 0.675. Cirrus, which is where
+it had been put, does not step at all: 0.6906 against 0.6910 across its own
+height. `--clouds` is what says which. Stratus alone draws the step, cumulus
+alone and cirrus alone draw none at that height, and `--clouds none` draws
+no step anywhere on the way down.
+
+      /Users/jake/Developer/blitzkit-project/target/release/xanadu --fly \
+        --pose 0,20120,0,0,0,-70,0 --radius 213451 --seed 123124 --day 40 \
+        --clouds stratus --picture-to /tmp/over.png --picture-for 0.5
+
+**What is left of it is why it is twenty metres wide.** The painted sheet
+has no thickness, so crossing it is a flip and not a passage. The lumps
+standing on it do have one, four to eleven kilometres through on this world
+by `puff_body`, which is why the same crossing two kilometres to one side is
+a grey wash at both heights instead: you are inside a lump either way.
+Giving a deck a depth to fly through is its own piece of work.
