@@ -2597,6 +2597,14 @@ pub fn sky_corner(eye: Vec3) -> f32 {
 /// **So the names are load bearing.** A run of heights with a word beside
 /// each is a table nobody checks; a readout that says which one you are in
 /// is read every time somebody flies, and `--where` says it.
+///
+/// **On this world and not on the one the layers were written for.** This
+/// compared a real height against a written one until 2026-12-06, which is
+/// spec 0179's fault at a fourth site that spec did not find: on the
+/// default ball a written metre is ten, so the readout called five hundred
+/// metres space where the air goes to sixteen hundred and eighty, and on
+/// the 213 km world it said space from a hundred and sixty-eight metres up.
+/// `tests::the_air_s_readout_names_the_layer_on_this_world` holds it.
 pub fn air_at(eye: Vec3) -> &'static str {
     if !crate::world::round() {
         return "sky";
@@ -2607,7 +2615,7 @@ pub fn air_at(eye: Vec3) -> &'static str {
     LAYERS
         .iter()
         .rev()
-        .find(|layer| up <= layer.top)
+        .find(|layer| up <= crate::world::scaled(layer.top))
         .map(|layer| layer.name)
         .unwrap_or("space")
 }
@@ -5303,6 +5311,60 @@ mod tests {
                 deck.up,
                 got,
                 here
+            );
+        }
+    }
+
+    /// Spec 0179: the readout names the layer you are standing in on this
+    /// world, not the layer that height would be on the one the air was
+    /// written for.
+    ///
+    /// **It compared a real height against a written one.** `LAYERS` is in
+    /// the arcade's own metres and `over_the_ground` is in this world's, so
+    /// on the default ball, where a written metre is ten, `--where` called
+    /// five hundred metres space while the air goes to sixteen hundred and
+    /// eighty. On the 213 km world it said space from a hundred and
+    /// sixty-eight metres up, which is the readout a whole descent from
+    /// orbit was read off. Spec 0179 converted three sites on 2026-12-05
+    /// and did not find this one.
+    ///
+    /// **The ladder is its own control.** Each rung is a height where the
+    /// two rulers give different names, so putting the comparison back as
+    /// it was fails here rather than passing quietly. That only holds while
+    /// the two rulers differ, which is what the first assert is for.
+    #[test]
+    fn the_air_s_readout_names_the_layer_on_this_world() {
+        let at = |metres: f32| {
+            air_at(crate::world::middle() + glam::Vec3::Y * (crate::world::radius() + metres))
+        };
+
+        if !crate::world::round() {
+            assert_eq!(at(500.0), "sky");
+            return;
+        }
+
+        let ruler = crate::world::scaled(1.0);
+
+        assert!(
+            (ruler - 1.0).abs() > 0.5,
+            "a world where a written metre is {} metres cannot tell the two rulers apart",
+            ruler
+        );
+
+        for (up, name) in [
+            (50.0, "troposphere"),
+            (90.0, "stratosphere"),
+            (120.0, "mesosphere"),
+            (150.0, "thermosphere"),
+            (200.0, "space"),
+        ] {
+            assert_eq!(
+                at(up * ruler),
+                name,
+                "{} written metres up is {} on a world where a written metre is {} metres",
+                up,
+                at(up * ruler),
+                ruler
             );
         }
     }

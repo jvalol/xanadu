@@ -85,6 +85,27 @@ world moved, no deck being drawn there, and nothing indoors.
 | pond | 3.5% | village-well | 0.4% |
 | village-horses | 3.2% | | |
 
+## A fourth site, found on 2026-12-06
+
+`sky::air_at` is the readout `--where` prints: which layer of the air you
+are standing in. It compared `world::over_the_ground`, metres on this
+world, against `Layer::top`, metres on the written one, and said "space"
+from 168 metres up whatever the radius. On the default ball the air
+actually goes to 1680, and on the 213 km world to 112,656.
+
+**The sweep that found the other three could not have found this one.**
+Each of those spelled `AROUND / TAU` and the search was for that spelling.
+This one has no constant in it at all: it is a comparison between two
+numbers in different units, and nothing about either one's type says so.
+The only way to it is to ask of every written length what it is being
+measured against.
+
+What it cost is a diagnosis. The descent from orbit that found spec 0138's
+black clouds was read off this line, and the handover it placed at "100
+written metres" was placed with a readout that had been calling the whole
+descent space. The step in the frame was measured off renders and stands;
+where it sits is unknown again, and spec 0180 says so.
+
 ## Acceptance criteria
 
 - The air's column is as deep as spec 0174 tuned it, whatever the radius.
@@ -95,6 +116,9 @@ world moved, no deck being drawn there, and nothing indoors.
   `sky::tests::a_deck_s_noise_is_the_same_reached_the_long_way`
 - A piece of the field's wall stands the same off the arc on any world. —
   `field::tests::a_piece_of_wall_stands_the_same_off_the_arc`
+- The readout names the layer you are in on this world, at five heights
+  where the two rulers disagree about the
+  answer. — `sky::tests::the_air_s_readout_names_the_layer_on_this_world`
 
 Both of the new ones were run against the old arithmetic and fail: the
 column comes to 324.24 where it was tuned at 32.42, and the stratus deck
