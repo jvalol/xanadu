@@ -23,14 +23,12 @@
 //! middle is therefore the distance you actually walk, which is what makes
 //! `garden::half` and `bridge::RUN` keep meaning what they say. Spec 0136.
 
-//! **`#![allow(dead_code)]` until something stands on it.** This is the
-//! map and nothing is mapped through it yet: spec 0136 is a draft, and the
-//! two things that have to change before a room can use it are `walk.rs`,
-//! where up being constant is written down, and the static world's type,
-//! which cannot carry a turn. The allow comes off with the first caller,
-//! and if it is still here when the spec says implemented then something
-//! was built that nobody wired up.
-#![allow(dead_code)]
+//! **The module allow came off on 2026-12-05**, which is what its own note
+//! here asked for: it said that if the allow outlived the draft then
+//! something had been built that nobody wired up, and taking it off found
+//! `turns_over`, one line nothing had ever called. That is gone. What is
+//! left unused is `around`, which only the tests ask, and it says so where
+//! it stands rather than behind a blanket over the file.
 
 use glam::{vec3, Vec3};
 
@@ -165,6 +163,11 @@ pub fn radius() -> f32 {
 }
 
 /// How far it is round, which is the radius the world actually has.
+///
+/// **Only the tests ask it**, `field` and `main` each walking out to a
+/// share of a lap. Said here rather than by a `cfg(test)`, since what it
+/// answers is a question about the world and not about the suite.
+#[allow(dead_code)]
 pub fn around() -> f32 {
     radius() * std::f32::consts::TAU
 }
@@ -322,7 +325,7 @@ pub fn horizon_from(eye: f32) -> f32 {
 ///
 /// **This and [`horizon_from`] are one fact asked twice**, so the distance
 /// is written off the angle rather than beside it. Plain geometry like
-/// `drops_over` and `turns_over`, with no flag on it: what asks the flag is
+/// `drops_over`, with no flag on it: what asks the flag is
 /// [`over_the_horizon`].
 pub fn dips_by(eye: f32) -> f32 {
     (radius() + eye).acos_ratio(radius())
@@ -363,19 +366,6 @@ pub fn over_the_horizon_on_the_ball(eye: Vec3, dir: Vec3) -> f32 {
     let over = dir.dot(up_on_the_ball(eye)).clamp(-1.0, 1.0).asin();
 
     (over + dips_by(over_the_ground(eye))).sin()
-}
-
-/// How far the direction of up turns over a distance along the ground, in
-/// radians.
-///
-/// **What a base cannot help with.** A plinth levels a footprint. Over the
-/// bridge's hundred metres this is 1.8 degrees at the twenty kilometres
-/// this world is round, and was eighteen at the two it was, which is why
-/// spec 0136 has the bridge leaning with the ground rather than standing
-/// level on it. The reason survives the world getting ten times bigger
-/// even though the picture of it does not.
-pub fn turns_over(along: f32) -> f32 {
-    along / radius()
 }
 
 /// Where a thing standing on the ground stands, and how it is turned.
