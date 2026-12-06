@@ -1,6 +1,11 @@
 # 0136 A world that curves
 
-**Status:** draft
+**Status:** built and running. The flag flipped on 2026-11-30 and the ball
+is what you get without `--flat`; the round picture references went in with
+spec 0177. Two things in here are still Jake's: what the distance holds in
+place of the ring this dropped, and another way into the building on the
+face you arrive at coming round the far side.
+
 **Date:** 2026-11-28
 
 ## Goal
@@ -339,7 +344,7 @@ off the wrist. So the whole of one is carried together from `at`, or a
 villager out past the horizon has their head where their shoulders used to
 be. Nineteen sites inside one closure.
 
-## What is left before the flag flips
+## What had to change before the flag flipped
 
 **The film's own moon, 2026-12-01.** Spec 0138 put the moon at a place on a
 ring and then gave it a month, and the clip's one outdoor shot was composed
@@ -1314,8 +1319,13 @@ turn, which is a change it wants on its own terms.
 second world's shape is a second decision and bundling it here would be spec
 0134's mistake run backwards.
 
-**Everything that maps through it.** The first commit is the map and its
-tests and nothing else, which is why `world` carries an `allow(dead_code)`
-with a note saying when it comes off. Moving a room onto it waits on the two
-changes above, and doing one of those in the same commit as the map would
-make both harder to read.
+**Everything that maps through it.** The first commit was the map and its
+tests and nothing else, which is why `world` carried an `allow(dead_code)`
+with a note saying when it comes off. Moving a room onto it waited on the
+two changes above, and doing one of those in the same commit as the map
+would have made both harder to read.
+
+The allow came off on 2026-12-05 and the note was right about what it was
+hiding: `turns_over` had never been called by anything, and is gone. What
+is left unused is `around`, which only the tests ask, and it carries its
+own allow now rather than a blanket over the file.
