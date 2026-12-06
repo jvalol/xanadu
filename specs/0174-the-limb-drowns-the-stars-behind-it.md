@@ -24,6 +24,14 @@ where it covered 0.808.
 Measured on the frame it was asked about, the median star sitting on air
 brighter than 0.20 keeps 0.136 of itself, where it kept 0.396.
 
+**The constant reads 0.193 since 2026-12-05 and is the same air.** Spec
+0179 found `thick` dividing by the lap where it meant the ruler, which made
+the whole column grow with the lap, and the number above was chosen by eye
+on the twenty kilometre world with that in it. Dividing by the ruler moved
+the unit from per metre on the default world to per metre on the world the
+column's height was written on, which is a factor of ten in the name and
+none in the frame. Every measurement on this page stands.
+
 **It does not touch the picture.** The air's row holds `thick(up) *
 gain()`, and `gain` is one over `thick(0)`, so every texel is a share of
 the ground's own thickness and none of them moves when `DENSEST` does. What

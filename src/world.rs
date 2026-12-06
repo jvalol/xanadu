@@ -188,7 +188,18 @@ pub fn around() -> f32 {
 /// were written on, which is [`WRITTEN_ON`] and not [`AROUND`]: see there
 /// for what reading the wrong one of those did.
 pub fn scaled(metres: f32) -> f32 {
-    metres * radius() / (WRITTEN_ON / std::f32::consts::TAU)
+    metres * radius() / written_radius()
+}
+
+/// The radius of the world those lengths were written on.
+///
+/// **Named, because four places were spelling it out.** [`scaled`] here,
+/// `sky::deck_cells`, `sky::thick` and a wall test in `field` each divided
+/// [`WRITTEN_ON`] by tau, and three of the four reached for [`AROUND`]
+/// instead and went on reading the ruler off the lap. They agreed until
+/// 2026-12-04 and are ten times apart now.
+pub fn written_radius() -> f32 {
+    WRITTEN_ON / std::f32::consts::TAU
 }
 
 /// Where the middle of it is: a radius below the origin, so the surface is

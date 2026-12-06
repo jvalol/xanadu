@@ -1649,12 +1649,18 @@ pub const CLOUDS_FINER: f32 = 3.0;
 
 /// How fine a deck's own noise is, against [`ROLLS`].
 pub fn deck_cells(deck: &Deck) -> f32 {
-    // **Asked of the arcade's own world and not of this one.** Spec 0148
+    // **Asked of the world these heights were written on.** Spec 0148
     // makes a deck's height a share of the radius, so a feature of a given
     // angle on the shell is the same angle overhead whatever the world
     // measures: read against this world's radius, both ends of the ratio
     // scale and the answer is the same number reached the long way.
-    let home = crate::world::AROUND / std::f32::consts::TAU;
+    //
+    // **`written_radius` and not `AROUND` over tau**, which is what it
+    // read until 2026-12-05. `deck.up` is metres on the world the sky was
+    // written on, per `deck_up`, so the radius beside it has to be that
+    // world's. The two were one number until the lap went to twenty
+    // kilometres and this was left reading the lap.
+    let home = crate::world::written_radius();
     let overhead = |up: f32| (home + up) / up.max(f32::MIN_POSITIVE);
 
     overhead(deck.up) / overhead(CLOUDS_READ_AT) * CLOUDS_FINER
@@ -2352,7 +2358,15 @@ pub fn starts_at(n: usize) -> f32 {
 /// the ground's own thickness and none of them moves when this does. What
 /// moves is the shell's own alpha, which is this times `aloft`.
 /// `garden::tests::the_limb_drowns_the_stars_behind_it` holds both ends.
-pub const DENSEST: f32 = 0.0193;
+/// **Ten times the 0.0193 Jake tuned, and the same air.** Until
+/// 2026-12-05 [`thick`] divided by the lap over tau, so this was per metre
+/// on the default world and the whole column grew with the lap: at forty
+/// kilometres round the air came out twice as thick as the number above
+/// was chosen against. It divides by the ruler now, so this is per metre
+/// on the world the column's own height was written on, and the depth is
+/// 32.42 at every lap and every `--radius`. The frame on the default world
+/// does not move.
+pub const DENSEST: f32 = 0.193;
 
 /// How fast it thins going up.
 ///
@@ -2400,8 +2414,13 @@ pub fn thick(up: f32) -> f32 {
     // Which is also the only reading of it that keeps [`DENSEST`]'s own
     // tuning meaning anything: it was tuned against a limb, and a limb is
     // the whole column seen edge-on.
-    let home = crate::world::AROUND / std::f32::consts::TAU;
-    let densest = DENSEST * home / crate::world::radius();
+    //
+    // **The scale is `world::scaled` of one**, which is this world's
+    // radius over the one the column's own height was written on. It was
+    // `AROUND` over tau until 2026-12-05, which is the lap and not the
+    // ruler: the two came apart on 2026-12-04 and left the default world
+    // carrying ten times the column it was tuned for.
+    let densest = DENSEST / crate::world::scaled(1.0);
 
     densest * (1.0 - up.clamp(0.0, 1.0)).powf(THINS)
 }
@@ -5205,5 +5224,61 @@ mod tests {
             with * 100.0,
             without * 100.0
         );
+    }
+
+    /// Spec 0179: the air's column is as deep as it was tuned, on any lap.
+    ///
+    /// **Because what it divided by was the lap.** [`DENSEST`] is per metre
+    /// and the column's height is `world::scaled` of a written one, so the
+    /// depth through it is the one times the other and the scale has to
+    /// cancel. Reading the lap, it cancelled only while the lap and the
+    /// ruler were one number: at forty kilometres round the air came out
+    /// twice as thick as it was chosen to be.
+    ///
+    /// Asked at whatever radius this process has, which is the one thing
+    /// the test can vary without a second process, and the claim is an
+    /// identity so one radius is enough to catch a wrong divisor.
+    #[test]
+    fn the_air_is_as_deep_as_it_was_tuned() {
+        let depth = thick(0.0) * air_up();
+        let tuned = DENSEST * LAYERS[0].top;
+
+        assert!(
+            (depth - tuned).abs() < tuned * 1e-4,
+            "the column comes to {:.4} where it was tuned at {:.4}, on a \
+             radius of {:.1}",
+            depth,
+            tuned,
+            crate::world::radius()
+        );
+    }
+
+    /// Spec 0179: a deck's noise is the same asked either way round.
+    ///
+    /// **Which is what [`deck_cells`] says it is doing.** It reads a deck's
+    /// height in the metres it was written in, so the radius beside it is
+    /// the written world's; the same question asked in this world's own
+    /// metres, against this world's own radius, has the scale in both ends
+    /// of the ratio and comes to the same number. Put the lap in there and
+    /// the two part company.
+    #[test]
+    fn a_deck_s_noise_is_the_same_reached_the_long_way() {
+        for deck in DECKS {
+            let here = {
+                let overhead = |up: f32| (crate::world::radius() + up) / up.max(f32::MIN_POSITIVE);
+
+                overhead(deck_up(&deck)) / overhead(crate::world::scaled(CLOUDS_READ_AT))
+                    * CLOUDS_FINER
+            };
+            let got = deck_cells(&deck);
+
+            assert!(
+                (got - here).abs() < here * 1e-4,
+                "the deck at {} reads {:.4} cells written and {:.4} here",
+                deck.up,
+                got,
+                here
+            );
+        }
     }
 }

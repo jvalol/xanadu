@@ -2150,7 +2150,7 @@ mod tests {
         let standoff = |bigger: f32| {
             let each = super::RENDER * super::wall_tiles_for(bigger);
 
-            each * each / (8.0 * (crate::world::AROUND / std::f32::consts::TAU) * bigger)
+            each * each / (8.0 * crate::world::written_radius() * bigger)
         };
 
         let on_the_arcade = standoff(1.0);
