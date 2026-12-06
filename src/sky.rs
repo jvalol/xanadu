@@ -331,16 +331,40 @@ pub fn firelight(since: f32, eye: Vec3) -> f32 {
 /// every indoor picture in the suite was blessed under, so the rooms look
 /// like they already did rather than like somebody picked a grey.
 pub fn indoors() -> Vec3 {
-    let night = vec3(0.03, 0.04, 0.09);
-
-    night + (crate::aim::FILL - night) * 0.5f32.powf(1.4)
+    NIGHT_FILL + (crate::aim::FILL - NIGHT_FILL) * 0.5f32.powf(1.4)
 }
+
+/// What fills the shade at the bottom of the night.
+///
+/// **Named, because three places were spelling it out**: [`indoors`],
+/// [`filled`] and now [`shadowed_share`], which is one more copy than the
+/// rule in this building allows. The three agreed on 2026-12-06 and there
+/// was nothing holding them to it.
+pub const NIGHT_FILL: Vec3 = vec3(0.03, 0.04, 0.09);
 
 pub fn filled(since: f32, eye: Vec3) -> Vec3 {
     let up = (sun_up_at(since, eye) * 0.5 + 0.5).clamp(0.0, 1.0);
-    let night = vec3(0.03, 0.04, 0.09);
 
-    night + (crate::aim::FILL - night) * up.powf(1.4)
+    NIGHT_FILL + (crate::aim::FILL - NIGHT_FILL) * up.powf(1.4)
+}
+
+/// How much of this frame's fill a cloud deck keeps where the world stands
+/// between it and the sun, for `Light::fill_in_the_shadow`. Spec 0138.
+///
+/// **Because a sky in the world's shadow is a sky at night.** The engine
+/// has one fill a frame and it is the one at the eye, which is the wrong
+/// hour for the half of a globe that is not having it. What that half
+/// should have is [`NIGHT_FILL`], so what goes over is the one divided by
+/// the other and the shader multiplies it back.
+///
+/// **One number for three channels**, because the engine carries it in the
+/// fourth of a `vec4` that had three colours in it. The three come to
+/// 0.20, 0.22 and 0.31 of a noon fill, so a mean of them is a touch warm
+/// at the blue end and nothing anybody will find.
+pub fn shadowed_share(fill: Vec3) -> f32 {
+    let share = NIGHT_FILL / fill.max(Vec3::splat(0.02));
+
+    ((share.x + share.y + share.z) / 3.0).clamp(0.0, 1.0)
 }
 
 /// What to hand the engine so a surface comes out at `want` whatever the

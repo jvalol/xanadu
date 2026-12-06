@@ -14174,6 +14174,13 @@ impl Game for Arcade {
             scene.light.ambient *= spa::DIM;
         }
 
+        // and what a cloud deck keeps of that fill where the world is
+        // between it and the sun, per spec 0138. Off whatever the two
+        // lines above settled on, rather than off `filled`, so a deck over
+        // a roofed room is measured against the fill that room actually
+        // has.
+        scene.light.fill_in_the_shadow = sky::shadowed_share(scene.light.ambient);
+
         // and a strike on top of the day, per spec 0016.
         //
         // **On the sun and not on the ambient**, which is the whole reason it
