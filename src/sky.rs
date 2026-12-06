@@ -2040,10 +2040,34 @@ pub fn closes_at() -> f32 {
 ///
 /// **Not at yours.** A deck reads the weather [`Deck::lags`] of a day
 /// behind the sky's own turn, so the three do not thicken and clear
-/// together. It takes its own cloud colour from that hour too: a deck
-/// still carrying yesterday's weather is yesterday's colour.
+/// together.
+///
+/// **How much of it, and not what colour.** It took its own cloud colour
+/// from that hour too, on the grounds that a deck still carrying
+/// yesterday's weather is yesterday's colour. What that drew is the fault
+/// Jake named on the ball: at the hour every outdoor picture is blessed
+/// under, the sky's own cover is 0.516 and the stratus deck, 0.22 of a day
+/// behind, reads 0.843. The cover-to-colour line takes the cloud from near white at a
+/// cover of 0.60 to 0.26 at 0.88, so that deck painted a storm's cloud in a
+/// fair blue sky with the sun out: a row of near-black ellipses with the
+/// cut's own rim round them, which is what a stone is and is not what a
+/// cloud is.
+///
+/// A cloud's colour is the weather you are standing in, because you see it
+/// and the sky behind it in one frame. What a deck carries from its own
+/// hour is how much cloud is there, which is the whole of what spec 0140
+/// asked for: the three thicken and clear at their own pace and are all lit
+/// by one day.
+///
+/// A pinned or held sky is that sky at every hour, so none of the four
+/// weathers' own pictures moves by this.
 pub fn deck_overhead(deck: &Deck, since: f32) -> Overhead {
-    overhead(since - deck.lags * day())
+    let its = overhead(since - deck.lags * day());
+
+    Overhead {
+        cloud: overhead(since).cloud,
+        ..its
+    }
 }
 
 /// What cover a deck takes off the sky's own. Spec 0140.
@@ -4149,6 +4173,51 @@ mod tests {
             super::told_out() > 0.49 && super::told_out() < 0.5,
             "the told part reaches {:.4} of the half a radius there is",
             super::told_out()
+        );
+    }
+
+    /// Spec 0178: a deck lags in how much cloud it has and not in its
+    /// colour.
+    ///
+    /// **Both halves, because the fix for either is how the other breaks.**
+    /// A deck read the whole of `overhead` at its own lagged hour, so at
+    /// the hour the outdoor pictures are blessed under the stratus deck
+    /// painted a storm's cloud in a fair blue sky. Reading the whole of it
+    /// at the sky's own hour instead takes the lag out altogether, and the
+    /// three thickening together is the one thing spec 0140 is for.
+    #[test]
+    fn a_deck_lags_in_how_much_cloud_and_not_in_its_colour() {
+        let mut apart = 0.0f32;
+
+        for n in 0..64 {
+            let since = n as f32 * day() / 8.0;
+            let sky = overhead(since);
+
+            for deck in DECKS.iter() {
+                let its = deck_overhead(deck, since);
+
+                assert!(
+                    (its.cloud - sky.cloud).abs().max_element() < 1e-6,
+                    "the {} deck paints its cloud {:?} under a sky whose own cloud is {:?}, \
+                     {:.2} of a day after it opened",
+                    deck.name,
+                    its.cloud,
+                    sky.cloud,
+                    since / day()
+                );
+
+                apart = apart.max((its.cover - sky.cover).abs());
+            }
+        }
+
+        // and the lag is still a lag. A weather runs from nought to one and
+        // a half, so a fifth of that is the three decks plainly not
+        // thickening together rather than rounding.
+        assert!(
+            apart > 0.2,
+            "no deck's own cover ever stood more than {:.3} from the sky's, \
+             so the three thicken and clear as one",
+            apart
         );
     }
 
