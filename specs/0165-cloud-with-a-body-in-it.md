@@ -1,8 +1,9 @@
 # 0165 Cloud with a body in it
 
 **Status:** built and behind `PUFFS`, which is off. The shape holds and the
-colour was wrong until 2026-12-05. What keeps it off is six and a third
-milliseconds of processor a frame, measured under Cost below.
+colour was wrong until 2026-12-05. What keeps it off is four and a tenth
+milliseconds of processor a frame against a budget of 8.33, measured under
+Cost below.
 **Date:** 2026-12-04
 
 ## Goal
@@ -42,6 +43,11 @@ its own round shading with a dark rim, which is an outline. A hundred outlines
 are a hundred things however soft each one is.
 
 ## Behavior
+
+**A body holds its lumps.** `sky::puffs` returns `Body`, which carries where
+it stands, how thick the field under it is and its alpha, and the `Lump`s it
+is built of. It was a flat list of lumps each carrying its body's three
+numbers, which is what let the draw read a body's question once per lump.
 
 **The spiral places bodies.** `sky::PUFF_BODIES` is 4,200 candidate places over
 a shell, walked by the golden angle, which has no rows to bunch at a pole with.
@@ -169,17 +175,35 @@ three decks, three rounds interleaved off and on:
 | | work | 95th | worst | gpu | between frames |
 | --- | --- | --- | --- | --- | --- |
 | off | 6.92 to 7.20 | 7.27 to 7.65 | 7.64 to 7.89 | 3.59 to 3.70 | 9.83 to 10.15 |
-| on | 13.25 to 13.29 | 13.48 to 13.65 | 13.85 to 14.22 | 3.78 to 3.83 | 16.19 to 16.24 |
+| on, before | 13.25 to 13.29 | 13.48 to 13.65 | 13.85 to 14.22 | 3.78 to 3.83 | 16.19 to 16.24 |
+| on, by body | 10.99 to 11.23 | 11.30 to 11.55 | 11.60 to 12.22 | 3.74 to 3.80 | 13.96 to 14.20 |
 
-Six and a third milliseconds, against spec 0153's budget of 8.33, and the
-frame goes from about a hundred a second to about sixty-two.
+Six and a third milliseconds, cut to four and a tenth by the culling below.
+Spec 0153's budget is 8.33, so it is still three milliseconds over and still
+off.
 
 **And it is the processor and not the card.** The gpu column moves by two
 tenths and the draw count by sixteen, from 482 to 498. What costs is
-building the instances: 380,581 lumps stand in that frame and every one of
-them is walked, placed, faced and pushed, every frame. The earlier numbers
-here, 5.91 and 9.17, were taken on a world 213 kilometres in radius and are
-not the same measurement.
+building the instances. The earlier numbers here, 5.91 and 9.17, were taken
+on a world 213 kilometres in radius and are not the same measurement.
+
+**What a frame threw away, counted.** Of the 380,581 lumps the garden frame
+walked, 190,332 were the far side of the world and 141,379 were a body the
+cover had closed. 48,870 were drawn, which is one in eight. Both of the
+culls read a number that belongs to the body, and every one of the 141,379
+went out on its body's `field`: not one lump in that frame was culled by its
+own size.
+
+So the cull is by body, and the body's own geometry is worked out once for
+it rather than once for each of its lumps. What is left is 12,600 bodies
+asked two questions and 48,870 lumps placed and pushed, which is the 4.1 ms
+above. The three staged outdoor shots come back byte for byte what they
+were, this throwing away only what was already thrown away.
+
+**Where the rest of it is.** 1.5 ms is building and pushing the 48,870
+instances and about 2.3 ms is what the engine then does with them. Both are
+proportional to how many lumps are drawn, so the next lever is drawing
+fewer, which is a change to how it looks and not an optimisation.
 
 **The pane.** A dark quad hangs at the top of the garden frames at this pose.
 It is in the frames taken before any of this work and it is gone under

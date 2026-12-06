@@ -3155,19 +3155,33 @@ pub fn shell_bumps(sky: u32, deck: &Deck, half: Half) -> blitzkit::texture::Text
 /// A deck is one shell with a relief, which gives shading and no edge. What
 /// a cumulus is from outside is its outline, so this stands a solid where
 /// the field is thick and lets the engine's own sun do the rest.
-pub struct Puff {
-    /// which way its own body's middle lies, in the shell's own frame
+/// **A body holding its lumps, rather than a flat list of lumps each
+/// carrying its body's numbers.** Spec 0165. `at`, `thick` and `field` are
+/// the body's, and a flat list made the draw read them once per lump and
+/// then do the body's own geometry per lump with them: on the garden frame
+/// that is 380,581 walks of which 190,332 are the far side of the world and
+/// 141,379 are a body the cover has closed, both decided by a number that
+/// does not change across a body. Every one of those 141,379 was its body's
+/// `field` and not one was its own size.
+pub struct Body {
+    /// which way its middle lies, in the shell's own frame
     pub at: Vec3,
-    /// and where it stands inside that body, in the body's own radius: x
-    /// and z across the shell, y up off it
+    /// how thick the field is under it, nought to one
+    pub thick: f32,
+    /// its alpha, against `cuts_at`, so a whole cloud comes and goes with
+    /// the cover rather than its lumps one at a time
+    pub field: f32,
+    /// what it is built of
+    pub lumps: Vec<Lump>,
+}
+
+/// One lump of a [`Body`], which is the thing a quad is drawn for.
+pub struct Lump {
+    /// where it stands inside its body, in the body's own radius: x and z
+    /// across the shell, y up off it
     pub off: Vec3,
     /// how wide it is, in the same units
     pub wide: f32,
-    /// how thick the field is under its body, nought to one
-    pub thick: f32,
-    /// its body's alpha, against `cuts_at`, so a whole cloud comes and goes
-    /// with the cover rather than its lumps one at a time
-    pub field: f32,
     /// which of [`PUFF_FACES`] outlines it wears
     pub face: usize,
 }
@@ -3302,7 +3316,7 @@ pub const PUFFS_REACH: f32 = 120_000.0;
 pub const PUFFS_TAPER: f32 = 0.78;
 
 /// Where a deck's cloud actually stands, read once at startup.
-pub fn puffs(sky: u32, deck: &Deck, half: Half) -> Vec<Puff> {
+pub fn puffs(sky: u32, deck: &Deck, half: Half) -> Vec<Body> {
     let brewed = half_brewed(deck, half);
     let seed = half_seed(sky, deck, half);
     let mine = deck_spans(seed, deck, brewed);
@@ -3342,9 +3356,10 @@ pub fn puffs(sky: u32, deck: &Deck, half: Half) -> Vec<Puff> {
             (roll >> 8) as f32 / 16_777_216.0
         };
         let (fewest, most) = PUFFS_A_BODY;
-        let lumps = fewest + ((most - fewest) as f32 * thick) as usize;
+        let many = fewest + ((most - fewest) as f32 * thick) as usize;
+        let mut lumps = Vec::with_capacity(many);
 
-        for _ in 0..lumps {
+        for _ in 0..many {
             // **Thrown at a height first and then out from the stem.** A
             // body filled by throwing points into a ball is a ball; a
             // cumulus is a flat base with less and less above it, which is
@@ -3357,18 +3372,22 @@ pub fn puffs(sky: u32, deck: &Deck, half: Half) -> Vec<Puff> {
             // base one is the bigger of the two
             let (base, crown) = PUFF_LUMPS;
 
-            found.push(Puff {
-                at,
+            lumps.push(Lump {
                 off: vec3(far * round.cos(), tall * PUFF_TALL, far * round.sin()),
                 // and the crown is built of smaller ones than the base,
                 // which is the whole of the fractal: a body built of lumps
                 // its own size is a lump
                 wide: (base + (crown - base) * tall) * (0.78 + 0.44 * next()),
-                thick,
-                field,
                 face: (next() * PUFF_FACES as f32) as usize % PUFF_FACES,
             });
         }
+
+        found.push(Body {
+            at,
+            thick,
+            field,
+            lumps,
+        });
     }
 
     found
@@ -4194,50 +4213,32 @@ mod tests {
 
         // **Kept by the field.** The bound is under the thinnest cover
         // `cuts_at` asks for, so what comes and goes is the frame's job.
-        for puff in &found {
+        for body in &found {
             assert!(
-                puff.field >= 0.40,
-                "a lump stands where the field is {:.3}, under the 0.40 a body needs",
-                puff.field
+                body.field >= 0.40,
+                "a body stands where the field is {:.3}, under the 0.40 it needs",
+                body.field
             );
-        }
-
-        // one body is every lump that shares a place on the spiral, the
-        // spiral giving each its own
-        let mut bodies: std::collections::HashMap<[u32; 3], Vec<&Puff>> =
-            std::collections::HashMap::new();
-
-        for puff in &found {
-            bodies
-                .entry([
-                    puff.at.x.to_bits(),
-                    puff.at.y.to_bits(),
-                    puff.at.z.to_bits(),
-                ])
-                .or_default()
-                .push(puff);
         }
 
         let (fewest, most) = PUFFS_A_BODY;
         let mut thinnest = (1.0f32, 0usize);
         let mut thickest = (0.0f32, 0usize);
 
-        for lumps in bodies.values() {
+        for body in &found {
             assert!(
-                lumps.len() >= fewest && lumps.len() <= most,
+                body.lumps.len() >= fewest && body.lumps.len() <= most,
                 "a body is built of {} lumps, outside the {} to {} it may have",
-                lumps.len(),
+                body.lumps.len(),
                 fewest,
                 most
             );
 
-            let thick = lumps[0].thick;
-
-            if thick < thinnest.0 {
-                thinnest = (thick, lumps.len());
+            if body.thick < thinnest.0 {
+                thinnest = (body.thick, body.lumps.len());
             }
-            if thick > thickest.0 {
-                thickest = (thick, lumps.len());
+            if body.thick > thickest.0 {
+                thickest = (body.thick, body.lumps.len());
             }
         }
 
@@ -4252,7 +4253,11 @@ mod tests {
         // **Piled toward the base.** `PUFF_PILE` is a power on an even
         // roll, so the middle lump stands below the middle of the body.
         // Spread evenly it lands at a half and the base is a ragged raft.
-        let mut tall: Vec<f32> = found.iter().map(|puff| puff.off.y / PUFF_TALL).collect();
+        let mut tall: Vec<f32> = found
+            .iter()
+            .flat_map(|body| body.lumps.iter())
+            .map(|lump| lump.off.y / PUFF_TALL)
+            .collect();
 
         tall.sort_by(f32::total_cmp);
 
@@ -4270,11 +4275,12 @@ mod tests {
         let share = |low: f32, high: f32| {
             let band: Vec<f32> = found
                 .iter()
-                .filter(|puff| {
-                    let up = puff.off.y / PUFF_TALL;
+                .flat_map(|body| body.lumps.iter())
+                .filter(|lump| {
+                    let up = lump.off.y / PUFF_TALL;
                     up >= low && up < high
                 })
-                .map(|puff| puff.wide)
+                .map(|lump| lump.wide)
                 .collect();
 
             band.iter().sum::<f32>() / band.len().max(1) as f32

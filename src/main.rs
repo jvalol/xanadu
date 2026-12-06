@@ -1557,7 +1557,7 @@ struct Arcade {
     /// The relief each cloud deck's half wears, off its own field. Spec 0153.
     sky_reliefs: Vec<TextureId>,
     /// a sketch behind `PUFFS`, not committed
-    sky_puffs: Vec<Vec<sky::Puff>>,
+    sky_puffs: Vec<Vec<sky::Body>>,
     puff_ball: Option<MeshId>,
     puff_faces: Vec<TextureId>,
     grains: Vec<(land::Grain, TextureId)>,
@@ -9641,8 +9641,8 @@ impl Arcade {
                         eye,
                     );
 
-                    for puff in found {
-                        let way = turn * puff.at;
+                    for body in found {
+                        let way = turn * body.at;
 
                         // the far side of the world, settled before
                         // anything is measured
@@ -9650,128 +9650,149 @@ impl Arcade {
                             continue;
                         }
 
-                        // **Its body's own frame**, which is any two
-                        // directions along the shell and the way out of it.
-                        // Which two does not matter: a body is thrown round
-                        // its own stem at an angle of its own.
+                        // **And whether the cover has closed over this body
+                        // at all, asked once for the body.** Spec 0165. It
+                        // was the second half of every lump's own `fade`,
+                        // which is a per-lump reading of a number that does
+                        // not change across a body: on the garden frame
+                        // 141,379 lumps were thrown away by it, and every
+                        // one had had its place on the shell worked out
+                        // first. Not one lump in that frame went out on its
+                        // own size.
+                        let showing = sky::smoothstep(cut.at, cut.at + sky::PUFF_EDGE, body.field);
+
+                        if showing <= 0.0 {
+                            continue;
+                        }
+
+                        // **Its own frame**, which is any two directions
+                        // along the shell and the way out of it. Which two
+                        // does not matter: a body is thrown round its own
+                        // stem at an angle of its own.
                         let east = way
                             .cross(Vec3::Y)
                             .normalize_or(way.cross(Vec3::X).normalize_or(Vec3::X));
                         let north = east.cross(way);
-                        let span = sky::puff_body(across, puff.thick);
-                        let wide = span * puff.wide;
-                        let beside = east * puff.off.x + north * puff.off.z;
-                        // **Standing on its own shell and not sunk into
-                        // it.** At the deck's own height the painted sheet
-                        // cut every billboard in half along a straight line,
-                        // which is what the first billboard frame showed.
-                        // Lifted by where its own picture stops rather than
-                        // by where its quad does, the sheet is the cloud
-                        // base and every lump in the sky has its foot on it.
-                        let at = world::middle()
-                            + way * (out + puff.off.y * span + sky::PUFF_FOOT * wide)
-                            + beside * span;
-                        let off = (at - eye).length();
-                        // **And it shrinks into the sheet rather than
-                        // stopping**, or the reach is a ring drawn round
-                        // you at a hundred and twenty kilometres.
-                        let near = sky::smoothstep(
-                            sky::PUFFS_REACH,
-                            sky::PUFFS_REACH * sky::PUFFS_TAPER,
-                            off,
-                        );
+                        let span = sky::puff_body(across, body.thick);
+                        // and how thin the field under it is, which is the
+                        // half of `wisp` that belongs to the body
+                        let thin = 1.0 - sky::PUFF_THIN * (1.0 - body.thick);
 
-                        // **And it goes out rather than off**, at both
-                        // ends it goes out at: under a pixel, which is
-                        // what keeps the small ones from being the whole
-                        // cost where they cannot be seen, and under the
-                        // frame's own threshold, which is the weather
-                        // moving. Both were a `continue` and both popped.
-                        let fade = sky::smoothstep(
-                            sky::PUFF_UNDER * off,
-                            sky::PUFF_UNDER * sky::PUFF_OVER * off,
-                            wide * near,
-                        ) * sky::smoothstep(cut.at, cut.at + sky::PUFF_EDGE, puff.field);
+                        for puff in &body.lumps {
+                            let wide = span * puff.wide;
+                            let beside = east * puff.off.x + north * puff.off.z;
+                            // **Standing on its own shell and not sunk into
+                            // it.** At the deck's own height the painted sheet
+                            // cut every billboard in half along a straight line,
+                            // which is what the first billboard frame showed.
+                            // Lifted by where its own picture stops rather than
+                            // by where its quad does, the sheet is the cloud
+                            // base and every lump in the sky has its foot on it.
+                            let at = world::middle()
+                                + way * (out + puff.off.y * span + sky::PUFF_FOOT * wide)
+                                + beside * span;
+                            let off = (at - eye).length();
+                            // **And it shrinks into the sheet rather than
+                            // stopping**, or the reach is a ring drawn round
+                            // you at a hundred and twenty kilometres.
+                            let near = sky::smoothstep(
+                                sky::PUFFS_REACH,
+                                sky::PUFFS_REACH * sky::PUFFS_TAPER,
+                                off,
+                            );
 
-                        if fade <= 0.0 {
-                            continue;
+                            // **And it goes out rather than off**, at both
+                            // ends it goes out at: under a pixel, which is
+                            // what keeps the small ones from being the whole
+                            // cost where they cannot be seen, and under the
+                            // frame's own threshold, which is the weather
+                            // moving. Both were a `continue` and both popped.
+                            let fade = sky::smoothstep(
+                                sky::PUFF_UNDER * off,
+                                sky::PUFF_UNDER * sky::PUFF_OVER * off,
+                                wide * near,
+                            ) * showing;
+
+                            if fade <= 0.0 {
+                                continue;
+                            }
+
+                            let Some(face) = self
+                                .puff_faces
+                                .get(puff.face % self.puff_faces.len().max(1))
+                                .copied()
+                            else {
+                                continue;
+                            };
+                            // **Turned to face the eye, and rolled so its own
+                            // right points at the sun.** What mottling the
+                            // picture still carries is written from local `+x`,
+                            // so the roll is what keeps it on the sun's side.
+                            let look = (eye - at).normalize_or(Vec3::Y);
+                            let right = (sunward - look * sunward.dot(look))
+                                .normalize_or(look.cross(Vec3::Y).normalize_or(Vec3::X));
+                            let ahead = right.cross(look);
+                            let facing =
+                                glam::Quat::from_mat3(&glam::Mat3::from_cols(right, look, ahead));
+
+                            // **Blended, so one lump runs into the next.**
+                            // Jake, of the cut ones: *can there be a blend
+                            // where the nuggets morph with each other.* A cut
+                            // gives every puff its own hard outline, which is
+                            // what reads as a nugget; a blend has none, and
+                            // the fade above stops being a shrink and becomes
+                            // what it was always meant to be.
+                            //
+                            // What it costs is the order, which nothing here
+                            // sorts. A deck's puffs all carry one colour, and
+                            // blending one colour over itself gives the same
+                            // answer in any order, so what the order can get
+                            // wrong is only the shading baked into the faces.
+                            // **And thinner the further out it stands and the
+                            // thinner the field under it.** A body of lumps that
+                            // each hide the same share of what is behind them has
+                            // one density and a hard silhouette, which is a
+                            // solid. What wisps is its outside.
+                            // Only the outside of it: thinning every lump by how
+                            // far out it stands took the whole body down with it
+                            // and the sky went to grey mush.
+                            let wisp = (1.0
+                                - sky::PUFF_WISP * sky::smoothstep(0.45, 1.05, puff.off.length()))
+                                * thin;
+                            let alpha = sky::PUFF_ALPHA * wisp * fade;
+
+                            // **Lit by where it stands in its body, against the
+                            // sun.** The light and the dark belong to the cloud
+                            // and not to the lump, which is what makes a heap of
+                            // these one thing. Which way a lump faces is the way
+                            // out of its own body's middle, so a body is lit the
+                            // way a ball is: the sunward flank bright, the far
+                            // one down to `PUFF_SHADE`, the terminator between
+                            // them wherever the hour puts it.
+                            let outward = (beside
+                                + way * (puff.off.y - sky::PUFF_TALL * sky::PUFF_MIDDLE))
+                                .normalize_or(way);
+                            let lit = 0.5 + 0.5 * outward.dot(sunward);
+                            // and its underside is darker than that, which is
+                            // the one term the geometry does not give: the light
+                            // that would reach a cumulus base went in at the top
+                            // and was scattered away before it got down there
+                            let under = (-outward.dot(way)).max(0.0);
+                            let shade = (sky::PUFF_SHADE + (1.0 - sky::PUFF_SHADE) * lit)
+                                * sky::PUFF_SUNLIT
+                                * (1.0 - sky::PUFF_UNDER_SIDE * under);
+
+                            scene.push_cut(
+                                ball,
+                                face,
+                                &Transform::at(at)
+                                    .with_rotation(facing)
+                                    .with_scale(vec3(wide, 1.0, wide) * near),
+                                (colour * shade).extend(alpha),
+                                aim::NO_SHINE,
+                                sky::puff_blur(),
+                            );
                         }
-
-                        let Some(face) = self
-                            .puff_faces
-                            .get(puff.face % self.puff_faces.len().max(1))
-                            .copied()
-                        else {
-                            continue;
-                        };
-                        // **Turned to face the eye, and rolled so its own
-                        // right points at the sun.** What mottling the
-                        // picture still carries is written from local `+x`,
-                        // so the roll is what keeps it on the sun's side.
-                        let look = (eye - at).normalize_or(Vec3::Y);
-                        let right = (sunward - look * sunward.dot(look))
-                            .normalize_or(look.cross(Vec3::Y).normalize_or(Vec3::X));
-                        let ahead = right.cross(look);
-                        let facing =
-                            glam::Quat::from_mat3(&glam::Mat3::from_cols(right, look, ahead));
-
-                        // **Blended, so one lump runs into the next.**
-                        // Jake, of the cut ones: *can there be a blend
-                        // where the nuggets morph with each other.* A cut
-                        // gives every puff its own hard outline, which is
-                        // what reads as a nugget; a blend has none, and
-                        // the fade above stops being a shrink and becomes
-                        // what it was always meant to be.
-                        //
-                        // What it costs is the order, which nothing here
-                        // sorts. A deck's puffs all carry one colour, and
-                        // blending one colour over itself gives the same
-                        // answer in any order, so what the order can get
-                        // wrong is only the shading baked into the faces.
-                        // **And thinner the further out it stands and the
-                        // thinner the field under it.** A body of lumps that
-                        // each hide the same share of what is behind them has
-                        // one density and a hard silhouette, which is a
-                        // solid. What wisps is its outside.
-                        // Only the outside of it: thinning every lump by how
-                        // far out it stands took the whole body down with it
-                        // and the sky went to grey mush.
-                        let wisp = (1.0
-                            - sky::PUFF_WISP * sky::smoothstep(0.45, 1.05, puff.off.length()))
-                            * (1.0 - sky::PUFF_THIN * (1.0 - puff.thick));
-                        let alpha = sky::PUFF_ALPHA * wisp * fade;
-
-                        // **Lit by where it stands in its body, against the
-                        // sun.** The light and the dark belong to the cloud
-                        // and not to the lump, which is what makes a heap of
-                        // these one thing. Which way a lump faces is the way
-                        // out of its own body's middle, so a body is lit the
-                        // way a ball is: the sunward flank bright, the far
-                        // one down to `PUFF_SHADE`, the terminator between
-                        // them wherever the hour puts it.
-                        let outward = (beside
-                            + way * (puff.off.y - sky::PUFF_TALL * sky::PUFF_MIDDLE))
-                            .normalize_or(way);
-                        let lit = 0.5 + 0.5 * outward.dot(sunward);
-                        // and its underside is darker than that, which is
-                        // the one term the geometry does not give: the light
-                        // that would reach a cumulus base went in at the top
-                        // and was scattered away before it got down there
-                        let under = (-outward.dot(way)).max(0.0);
-                        let shade = (sky::PUFF_SHADE + (1.0 - sky::PUFF_SHADE) * lit)
-                            * sky::PUFF_SUNLIT
-                            * (1.0 - sky::PUFF_UNDER_SIDE * under);
-
-                        scene.push_cut(
-                            ball,
-                            face,
-                            &Transform::at(at)
-                                .with_rotation(facing)
-                                .with_scale(vec3(wide, 1.0, wide) * near),
-                            (colour * shade).extend(alpha),
-                            aim::NO_SHINE,
-                            sky::puff_blur(),
-                        );
                     }
                 }
             } else if let Some(picture) = self.sky_field {
@@ -12262,8 +12283,13 @@ impl Game for Arcade {
                 .map(|picture| renderer.add_texture(&picture))
                 .collect();
             eprintln!(
-                "puffs: {} stood",
-                self.sky_puffs.iter().map(|one| one.len()).sum::<usize>()
+                "puffs: {} bodies stood, {} lumps",
+                self.sky_puffs.iter().map(|one| one.len()).sum::<usize>(),
+                self.sky_puffs
+                    .iter()
+                    .flatten()
+                    .map(|body| body.lumps.len())
+                    .sum::<usize>()
             );
         }
 
