@@ -26,9 +26,9 @@
 //! **The module allow came off on 2026-12-05**, which is what its own note
 //! here asked for: it said that if the allow outlived the draft then
 //! something had been built that nobody wired up, and taking it off found
-//! `turns_over`, one line nothing had ever called. That is gone. What is
-//! left unused is `around`, which only the tests ask, and it says so where
-//! it stands rather than behind a blanket over the file.
+//! `turns_over`, one line nothing had ever called. That is gone, and
+//! `around`, which only the tests ask, is behind a `cfg(test)` that says
+//! so. Nothing here is excused from the check.
 
 use glam::{vec3, Vec3};
 
@@ -165,9 +165,10 @@ pub fn radius() -> f32 {
 /// How far it is round, which is the radius the world actually has.
 ///
 /// **Only the tests ask it**, `field` and `main` each walking out to a
-/// share of a lap. Said here rather than by a `cfg(test)`, since what it
-/// answers is a question about the world and not about the suite.
-#[allow(dead_code)]
+/// share of a lap, so it is built for them and nobody else. `cfg` rather
+/// than an `allow`, which would be telling the compiler to stop checking
+/// a thing that is true and can go on being checked.
+#[cfg(test)]
 pub fn around() -> f32 {
     radius() * std::f32::consts::TAU
 }
@@ -1376,7 +1377,16 @@ mod tests {
         // the module's own code and not what is below, since a test is
         // allowed the distances it is checking against and the first
         // build of this caught its own fixtures
-        let code_only = source.split("#[cfg(test)]").next().unwrap_or(source);
+        //
+        // **Cut at the tests module and not at the first `#[cfg(test)]`**,
+        // which is a marker three things here wear: `standing` and
+        // `around` are built for the tests and live up in the code. Cut at
+        // the first of them, this read as far as line 171 and called the
+        // other six hundred and ninety clean. 2026-12-05.
+        let code_only = source
+            .split("#[cfg(test)]\nmod tests {")
+            .next()
+            .unwrap_or(source);
 
         for (n, line) in code_only.lines().enumerate() {
             let code = line.split("//").next().unwrap_or("");
