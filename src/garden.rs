@@ -7988,21 +7988,32 @@ mod tests {
         );
     }
 
-    /// Spec 0174: the brightest part of the limb covers what is behind it,
-    /// and does not cost the face more than it has to.
+    /// Spec 0180: the limb reads as air, and the air over the face does
+    /// not take the land with it.
     ///
     /// **Two sided on purpose.** One assert would be a dial with a stop at
     /// one end. The limb and the face are the same shell at two slants, so
-    /// everything that drowns a star also hazes the planet, and a test
+    /// everything that thickens the limb also hazes the planet, and a test
     /// that only held the limb would pass a column thick enough to lose
-    /// the weather in.
+    /// the ground in.
+    ///
+    /// **It asked the limb to drown the stars until 2026-12-06**, per spec
+    /// 0174: a limb over 0.99 against a face under 0.34, which measured
+    /// 0.990 and 0.322. The limb was bought with the planet, and Jake,
+    /// looking at the orbit clip that came out of it: *i feel like there is
+    /// a middle ground that sits better*, and then, of the stars, *they
+    /// don't have to be completely blocked out*.
+    ///
+    /// The two bounds pin [`crate::sky::DENSEST`] between them, and are set
+    /// about a third either side of what it measures, which is as much room
+    /// as one number with two jobs has.
     ///
     /// The cover is read with `through_air_between`, which is the engine's
     /// own Rust copy of the march the shader runs. It reads the thickness
     /// off `thick` where the shader reads a picture of it, so the two part
     /// company at the eighth bit and nowhere else.
     #[test]
-    fn the_limb_drowns_the_stars_behind_it() {
+    fn the_limb_is_air_and_the_land_under_it_still_reads() {
         let r = crate::world::radius();
         let top = crate::sky::air_up();
         let middle = crate::world::middle();
@@ -8050,8 +8061,8 @@ mod tests {
         }
 
         assert!(
-            peak > 0.99,
-            "the brightest of the limb covers {:.4}, at {:.3} of the way up, so a star behind it keeps {:.1} per cent of itself",
+            peak > 0.38,
+            "the brightest of the limb covers {:.4}, at {:.3} of the way up, which is thin enough that there is no air to see; a star behind it keeps {:.1} per cent of itself",
             peak,
             at,
             (1.0 - peak) * 100.0
@@ -8062,8 +8073,8 @@ mod tests {
         let face = cover(0.0);
 
         assert!(
-            face < 0.34,
-            "the air over the clouds covers {:.4}, which is thick enough to lose them in",
+            face < 0.06,
+            "the air over the clouds covers {:.4}, which is thick enough to take the land with it",
             face
         );
     }

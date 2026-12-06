@@ -2349,48 +2349,49 @@ pub fn starts_at(n: usize) -> f32 {
     LAYERS.get(n + 1).map(|_| tops_at(n + 1)).unwrap_or(0.0)
 }
 
-/// How much of itself a metre of air at the ground lends. Spec 0174.
+/// How much of itself a metre of air at the ground lends. Spec 0180, and
+/// spec 0174 before it.
 ///
-/// **Tuned against the limb and not against the column.** It was 0.0012,
+/// **It climbed for three years of specs chasing the limb.** It was 0.012,
 /// which came from a stack of shells whose alpha the engine's spec 0120
 /// multiplied by up to eight where a ray caught one edge on: the limb was
 /// opaque because of that term rather than because of any depth. Spec 0122
-/// took the term out and integrates the real column, and at 0.0012 the
+/// took the term out and integrates the real column, and at 0.012 the
 /// brightest part of the limb covered four tenths, so the stars behind the
-/// planet's rim shone through the air. Jake: make the limb drown them.
+/// planet's rim shone through. Jake: make the limb drown them. 0.069 did
+/// not, covering 0.808 and leaving a fifth of every star; after spec 0173
+/// cut the shell finer, 0.193 covered 0.990, and that was the end of that
+/// road.
 ///
-/// **0.0069 did not drown them.** It covered 0.808 at the brightest of the
-/// limb, so a fifth of every star behind the rim came through, and from the
-/// moon's orbit you could count them across the blue. Jake again, after the
-/// shell was cut finer in spec 0173: *now make the limb drown the stars*.
-/// 0.0193 covers 0.990, which is a hundredth of a star against air at a
-/// third of full.
+/// **0.023 is the retreat from it**, picked by Jake on 2026-12-06 off a
+/// ladder of five rendered at the published orbit frame, 0.0069 to 0.193.
+/// *The stars don't have to be completely blocked out.* A star behind the
+/// rim now keeps 58 per cent of itself.
 ///
-/// **What it costs is the face, and there is no lever that separates
-/// them.** The limb and the face are one shell at two slants, so the ratio
-/// between them is geometry: about twelve, being the path a grazing ray
-/// takes against the path a vertical one takes through the same band. The
-/// air in front of the weather goes from 0.130 to 0.322 with this, and
-/// 0.28 is the number Jake once rejected as weather you cannot see. That
-/// is the trade, made knowingly, with the limb asked for by name.
-/// [`THINS`] is the only other lever and it is nearly flat: at a face held
-/// at 0.130 it buys a limb of 0.808 at 2.5 and 0.853 at 4, and 6 is past
-/// what the row's eight bits will carry.
+/// **What that buys is the face, and nothing else could have.** The limb
+/// and the face are one shell at two slants, so the ratio between them is
+/// geometry: about twelve, being the path a grazing ray takes against the
+/// path a vertical one takes through the same band. [`THINS`] is the only
+/// other lever and it is nearly flat. So the air in front of the weather
+/// comes down from 0.322 to 0.0454 along with the limb, and the planet
+/// under it has its colour back, which is the whole of why the limb was
+/// given up.
 ///
 /// **It does not touch the picture.** The row holds `thick(up) * gain()`,
 /// and `gain` is one over `thick(0)`, so every texel in it is a share of
 /// the ground's own thickness and none of them moves when this does. What
 /// moves is the shell's own alpha, which is this times `aloft`.
-/// `garden::tests::the_limb_drowns_the_stars_behind_it` holds both ends.
-/// **Ten times the 0.0193 Jake tuned, and the same air.** Until
-/// 2026-12-05 [`thick`] divided by the lap over tau, so this was per metre
-/// on the default world and the whole column grew with the lap: at forty
-/// kilometres round the air came out twice as thick as the number above
-/// was chosen against. It divides by the ruler now, so this is per metre
-/// on the world the column's own height was written on, and the depth is
-/// 32.42 at every lap and every `--radius`. The frame on the default world
-/// does not move.
-pub const DENSEST: f32 = 0.193;
+/// `garden::tests::the_limb_is_air_and_the_land_under_it_still_reads`
+/// holds both ends.
+///
+/// **Per metre on the ruler, not on the world**, which is why every number
+/// above is ten times the one in spec 0174's own prose. Until 2026-12-05
+/// [`thick`] divided by the lap over tau, so this was per metre on the
+/// default world and the whole column grew with the lap: at forty
+/// kilometres round the air came out twice as thick as the number was
+/// chosen against. It divides by the ruler now, so the depth is the same at
+/// every lap and every `--radius`.
+pub const DENSEST: f32 = 0.023;
 
 /// How fast it thins going up.
 ///

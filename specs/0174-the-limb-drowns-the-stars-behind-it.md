@@ -1,6 +1,6 @@
 # 0174 The limb drowns the stars behind it
 
-**Status:** implemented
+**Status:** superseded on 2026-12-06 by spec 0180, which turned the one dial back the other way: the limb gives the stars up again and the planet's face has its colour back. What is written below is the record of the limb having been asked for by name, and the cost of it measured before it was paid. The test it cites was renamed with the goal.
 **Date:** 2026-12-05
 
 ## Goal
