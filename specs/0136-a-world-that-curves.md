@@ -1326,6 +1326,14 @@ two changes above, and doing one of those in the same commit as the map
 would have made both harder to read.
 
 The allow came off on 2026-12-05 and the note was right about what it was
-hiding: `turns_over` had never been called by anything, and is gone. What
-is left unused is `around`, which only the tests ask, and it carries its
-own allow now rather than a blanket over the file.
+hiding: `turns_over` had never been called by anything, and is gone.
+`around` is asked by two tests and by nothing else, so it is built for
+them, behind a `cfg(test)`. Nothing in the module is excused from the
+check now, which is the state the note was written to reach.
+
+That move cost one thing on the way through.
+`the_only_measurement_in_here_is_how_far_it_is_round` reads the module's
+own source and cut it at the first `#[cfg(test)]`, and with `around`
+wearing one up in the code the scan stopped at line 171 and called the
+other six hundred and ninety clean. It cuts at the tests module now,
+which is what its own comment said it was doing.
