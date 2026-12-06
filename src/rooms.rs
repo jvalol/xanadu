@@ -413,12 +413,15 @@ mod tests {
     /// photographed in a test. It is the file and not the test that is
     /// asked for, because a reference exists only if a test wrote it and
     /// `BLESS` is the only thing that writes one.
+    ///
+    /// **Which file is asked of `tests::reference` rather than spelled
+    /// again here.** Spec 0177 gave the ball a folder of its own, and a
+    /// second copy of that path here would have gone on asking the flat
+    /// one whichever world was running.
     #[test]
     fn the_tests_and_the_photographer_share_a_pose() {
         for shot in shots(reaches()) {
-            let held = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("tests/rooms")
-                .join(format!("{}.png", shot.slug));
+            let held = crate::tests::reference(shot.slug);
 
             assert!(
                 held.exists(),

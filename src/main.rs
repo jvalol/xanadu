@@ -2214,7 +2214,9 @@ impl Arcade {
             // shots that are not rooms: the shapes, the tesseract's mode,
             // the village and `--pose`.
             at: match staged_pose {
-                Some((at, _)) => at,
+                // placed, per spec 0177: a pose is written flat and the
+                // room it names is laid on the ball
+                Some((at, _)) => world::placed(at),
                 None => match (
                     staged_at_the_shapes() || staged_in_the_back_room(),
                     staged_in_the_tesseract(),
@@ -18599,6 +18601,50 @@ mod tests {
         standing_with(at, looking_at, true)
     }
 
+    /// Where a posed camera stands, set on the game's own fields.
+    ///
+    /// **One account, because there were two.** `posed` and `drawn_dark`
+    /// each carried these four lines, and the fault spec 0177 found was in
+    /// both of them; the hall's lights-off control stands near the middle
+    /// of the world, where it does not show.
+    ///
+    /// Set on the fields rather than on the camera, since `draw` works the
+    /// camera out from them and two ways of saying where somebody stands
+    /// would come apart. `at` is where the feet are; the angles are worked
+    /// out from where the eyes are, which is `EYE` above that, or a target
+    /// on the floor nearby comes out looking at the floor.
+    ///
+    /// **Placed, because a pose is written flat and the building is not.**
+    /// A pose's `y` is a height over the flat plane and the room it names
+    /// is laid on the ball, which falls away from that plane by the
+    /// sagitta: four centimetres across the garden and 3.75 metres at
+    /// Valhalla, 154 metres out. Set raw, the camera for `valhalla-hall`
+    /// stood on the hall's roof and photographed its shingles running off
+    /// to the sky. `world::placed` is the identity on the flat world, so
+    /// nothing there moves.
+    ///
+    /// **And the eye, which is not `at.y`.** The camera stands at `eye`,
+    /// which eases toward the feet over `EYE_LAGS` seconds so that walking
+    /// down a step is not a jump. With `dt` at nought it never eases at
+    /// all, so a pose set only through `at` is a pose at whatever height
+    /// the game opened on: the cellar came out black and the baths came
+    /// out looking at the garden, both from a camera standing on the
+    /// hall's floor. Read off the feet the body has rather than off the
+    /// flat number it was asked for, and along your own up, which is what
+    /// `update` measures: `at.y` is a height over the flat plane and the
+    /// placed feet are not, so at Valhalla the eye opened 3.8 metres over
+    /// them and `EYE_TRAILS` walked it back a step a frame. The two are
+    /// one number everywhere a walker stands, `over` being `Y` unless you
+    /// are riding, and asking for it is what keeps them from drifting.
+    fn stood(arcade: &mut Arcade, at: Vec3, looking_at: Vec3) {
+        let (yaw, pitch) = rooms::aimed(at, looking_at);
+
+        arcade.at = world::placed(at);
+        arcade.eye = arcade.at.dot(arcade.over());
+        arcade.yaw = yaw;
+        arcade.pitch = pitch;
+    }
+
     /// A building loaded and ready to be stood in, which is the part that
     /// costs.
     ///
@@ -18652,27 +18698,7 @@ mod tests {
     ) -> (Scene, Camera) {
         arcade.before_frame(renderer);
 
-        // where it stands and which way it looks, set on the game's own
-        // fields rather than on the camera: `draw` works the camera out
-        // from these, and two ways of saying where somebody is standing
-        // would come apart.
-        //
-        // `at` is where the feet are. The angles are worked out from where
-        // the eyes are, which is `EYE` above that, or a target on the floor
-        // nearby comes out looking at the floor.
-        let (yaw, pitch) = rooms::aimed(at, looking_at);
-
-        arcade.at = at;
-        // **And the height, which is not `at.y`.** The camera stands at
-        // `eye`, which eases toward `at.y` over `EYE_LAGS` seconds so that
-        // walking down a step is not a jump. With `dt` at nought it never
-        // eases at all, so a pose set only through `at` is a pose at
-        // whatever height the game opened on: the cellar came out black
-        // and the baths came out looking at the garden, both from a camera
-        // standing on the hall's floor.
-        arcade.eye = at.y;
-        arcade.yaw = yaw;
-        arcade.pitch = pitch;
+        stood(arcade, at, looking_at);
 
         // **One update, at no time at all.** A room's lamps are worked out
         // from where you are standing, so a frame drawn without this is a
@@ -18698,18 +18724,24 @@ mod tests {
         // asked to stand. Sixteen sample points and four rooms came back with
         // one number and nothing said a word.
         //
-        // Across the floor and not the height. Settling a few centimetres
-        // onto what is under you is the walk working: the imaginarium's own
-        // floors put the body 0.07 up. Moving sideways is not.
-        let drifted = vec3(arcade.at.x - at.x, 0.0, arcade.at.z - at.z).length();
+        // **Read flat**, since spec 0177 places the pose and a placed
+        // position is not a number any of these poses is written in.
+        //
+        // **And reading it flat is what made this the control for the
+        // placing.** Raw, both sides of the comparison were in the same
+        // wrong frame and agreed; flattened, a pose set raw shows up as
+        // the slide the body takes afterwards, which at Valhalla is 1.37
+        // metres across the floor.
+        let here = world::flattened(arcade.at);
+        let drifted = vec3(here.x - at.x, 0.0, here.z - at.z).length();
 
         assert!(
             drifted < 0.25,
             "asked to stand at {:.2},{:.2} and came to rest at {:.2},{:.2}, {:.2} away",
             at.x,
             at.z,
-            arcade.at.x,
-            arcade.at.z,
+            here.x,
+            here.z,
             drifted
         );
 
@@ -20285,11 +20317,35 @@ mod tests {
         );
     }
 
-    /// Where a room's reference lives.
-    fn reference(name: &str) -> std::path::PathBuf {
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/rooms")
-            .join(format!("{}.png", name))
+    /// Where a room's reference lives, which is a folder per world.
+    ///
+    /// **Two folders, because these are pictures of two worlds and not
+    /// two accounts of one.** Spec 0177. Twenty of the thirty-three move
+    /// on the ball and thirteen do not, so one folder means whichever
+    /// world was blessed last is the only one that can be green. That is
+    /// what it meant from 2026-11-30: seventeen stood unretaken then and
+    /// twenty by now, and `./check-all` runs the flat suite, so the world
+    /// nobody plays was the only one any of these held.
+    ///
+    /// **And indoors is not the line**, which is the reason this is a
+    /// folder rather than a list of the outdoor rooms. The mirror
+    /// corridor moves by 0.4% of its pixels and the readout by 0.6%,
+    /// against a tolerance of 0.2: both are inside the building, and what
+    /// reaches them is the light off a ground that curves.
+    ///
+    /// The flat set stays as long as `../refresh-screenshots` publishes
+    /// flat rooms, which is its own comment's call and waits on the poses
+    /// being restaged. Both sets go the day `world::round` does, and what
+    /// is left then is this folder moved up a level.
+    pub(crate) fn reference(name: &str) -> std::path::PathBuf {
+        let held = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/rooms");
+        let file = format!("{}.png", name);
+
+        if world::round() {
+            return held.join("round").join(file);
+        }
+
+        held.join(file)
     }
 
     /// Draws a room and holds it against the picture that was right.
@@ -24339,19 +24395,7 @@ mod tests {
         arcade.initialize(&mut geometry, &mut text, &sound, (WIDE as f32, TALL as f32));
         arcade.before_frame(&mut renderer);
 
-        let (yaw, pitch) = rooms::aimed(at, looking_at);
-
-        arcade.at = at;
-        // **And the height, which is not `at.y`.** The camera stands at
-        // `eye`, which eases toward `at.y` over `EYE_LAGS` seconds so that
-        // walking down a step is not a jump. With `dt` at nought it never
-        // eases at all, so a pose set only through `at` is a pose at
-        // whatever height the game opened on: the cellar came out black
-        // and the baths came out looking at the garden, both from a camera
-        // standing on the hall's floor.
-        arcade.eye = at.y;
-        arcade.yaw = yaw;
-        arcade.pitch = pitch;
+        stood(&mut arcade, at, looking_at);
 
         let mut scene = Scene::new();
         let mut camera = Camera::new();
