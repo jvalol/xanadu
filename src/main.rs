@@ -9587,7 +9587,7 @@ impl Arcade {
             // the cloud's colour: multiplied in, a storm's dark deck
             // put out its own lightning.
             let lit = sky::gives_off(
-                sky::skylit(self.sky_clock(), self.looking_from()).truncate() * overhead.cloud
+                sky::cloudlit(self.sky_clock(), self.looking_from(), overhead.cloud)
                     + self.flashed().truncate(),
                 self.sky_clock(),
                 self.looking_from(),
@@ -9624,7 +9624,7 @@ impl Arcade {
                     // puts the sun on rather than a thing that is its own
                     // light.
                     let shade = sky::lit_as(
-                        sky::skylit(self.sky_clock(), self.looking_from()).truncate() * its.cloud
+                        sky::cloudlit(self.sky_clock(), self.looking_from(), its.cloud)
                             + self.flashed().truncate(),
                         self.sky_clock(),
                         self.looking_from(),
@@ -9677,7 +9677,7 @@ impl Arcade {
                     // carrying their own shading from where a lump stands
                     // in its body.
                     let colour = sky::gives_off(
-                        sky::skylit(self.sky_clock(), eye).truncate() * its.cloud * deck.pale,
+                        sky::cloudlit(self.sky_clock(), eye, its.cloud) * deck.pale,
                         self.sky_clock(),
                         eye,
                     );
@@ -23579,6 +23579,52 @@ mod tests {
         let at = top + Vec3::Y * EYE;
 
         looks_right_at_the_end("horizon", at, vec3(at.x, at.y - 6.0, at.z + 320.0));
+    }
+
+    /// Spec 0186: the day ends in a sunset.
+    ///
+    /// **Out in the field and not in the garden**, which has a wall where
+    /// the sun goes down.
+    ///
+    /// **The hour is looked for and not named.** Spec 0136's crossing is
+    /// the sun over your *own* horizon, and this spot stands 299 metres
+    /// west of the middle of the world, which on a ball 3,183 metres
+    /// through is five degrees round toward the sunset: measured at 0.49
+    /// of a day, the flat world has the sun
+    /// at 0.06 and the round one at 0.26, which is a sunset and a blue
+    /// afternoon out of one number. So the clear evening picks the day and
+    /// the search picks the minute, inside a sixteenth of a day either side
+    /// so that the weather stays the one that was asked for.
+    ///
+    /// **Looking along `sky::sun_at`** rather than at a yaw of its own,
+    /// which is `the_sun_is_drawn`'s trick and for the same reason, and on
+    /// a named day, since spec 0066 rolls a sky per day and a sunset under
+    /// a lid is a picture of a lid.
+    #[test]
+    fn the_sunset_is_drawn() {
+        let reaches = reaches();
+        // well out past the trees, where there is a horizon to set on
+        let at = vec3(field::starts(reaches) - 280.0, 0.0, garden::at(reaches).z);
+        let eye = at + Vec3::Y * EYE;
+        let evening = sky::under(0.5, "clear").expect("no clear evening in a fortnight");
+        let since = (-64..=64)
+            .map(|n| evening + sky::day() * n as f32 / 1024.0)
+            .min_by(|a, b| {
+                // a little over its own horizon rather than on it, so the
+                // disc is whole and over the trees instead of half under
+                // the ground; the tint is 0.83 of a sunset there
+                let off = |at: f32| (sky::sun_up_at(at, eye) - 0.06).abs();
+
+                off(*a).total_cmp(&off(*b))
+            })
+            .expect("an evening has minutes in it");
+        let look = eye + sky::sun_at(since) * 320.0;
+
+        blitzkit::picture::drawn_looks_right(
+            &reference("sunset"),
+            (WIDE, TALL),
+            standing_when(at, look, false, Some(since)),
+        );
     }
 
     /// Spec 0011: the room behind the wall keeps its light to itself.

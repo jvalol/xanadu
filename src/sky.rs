@@ -241,21 +241,79 @@ pub(crate) fn straightened() -> f32 {
     vec3(1.0, 0.0, LEAN).length()
 }
 
+/// What a channel of sunlight has left after the long way through the air,
+/// one at noon and reddest at the horizon. Spec 0186.
+///
+/// **The colour is derived and the width is chosen.** Which channel goes
+/// first is Rayleigh's and nothing of mine: scattering runs as the inverse
+/// fourth power of the wavelength, so against green the red is attenuated
+/// 0.51 as hard and the blue 2.23 times as hard, and that ratio is what
+/// makes a sunset red rather than merely dim. [`WAVELENGTHS`] names the
+/// three and the exponents fall out.
+///
+/// **How long it lasts is [`sunset`]'s**, and is the half of this that
+/// cannot be derived.
+///
+/// One at noon by construction, so nothing written against the noon
+/// colours moves: the exponent is nought there whatever [`BURNS_BY`] is.
+pub fn burnt(up: f32) -> Vec3 {
+    let scatters = (Vec3::splat(WAVELENGTHS.y) / WAVELENGTHS).powf(4.0);
+
+    (scatters * sunset(up) * BURNS_BY.ln()).exp()
+}
+
+/// How much of a sunset is on, one at the crossing and nought at noon and
+/// at midnight. Spec 0186.
+///
+/// **A hump on the horizon and not a floor under it**, taking `up` by its
+/// size. A term that held below the horizon would paint the whole night
+/// red, the night sky having no sunlight through it to redden, and the
+/// same hump comes up twice a day, which is what makes a sunrise.
+///
+/// **Cubed because the day is twenty seconds.** Real air mass is near one
+/// until the sun is a few degrees up and then climbs away, which here is a
+/// third of a second of colour and a flicker. This is the shape the
+/// hand-tuned term in [`sunlit`] already had, and it is wide enough to
+/// watch arrive.
+pub fn sunset(up: f32) -> f32 {
+    (1.0 - up.abs()).clamp(0.0, 1.0).powi(3)
+}
+
+/// What the green channel has left when the sun is on the horizon, which
+/// sets how deep the sunset goes. Spec 0186.
+pub const BURNS_BY: f32 = 0.45;
+
+/// What the three channels stand for, in nanometres, so that the one real
+/// thing in [`burnt`] is written as the reason and not as its answer.
+///
+/// Mid red, mid green and mid blue of what a monitor shows. The ratio is
+/// what matters and not the three absolutely, a quarter-power of the lot
+/// of them cancelling against green.
+pub const WAVELENGTHS: Vec3 = vec3(650.0, 550.0, 450.0);
+
 /// How bright the sun is and what colour, through the day.
 ///
 /// Zero while it is down, and the last of it is warm: the low sun is reddened
 /// because its light is coming the long way through the storm, which is the
 /// one piece of this that is a reason rather than a taste.
+///
+/// **That reason is now [`burnt`] and not two numbers here.** It said the
+/// same thing by hand, taking 0.30 off the green and 0.42 off the blue at
+/// the horizon, which is an optical depth ratio of 2.100 where the fourth
+/// power says 2.2345. What it could not do is reach the sky:
+/// the same
+/// call is read by the dome, the air's shell and the haze, so a sunset is
+/// one term in one place rather than a reddened sun over a blue noon.
+/// Its red no longer stays at `aim::SUN`'s, a channel through more air
+/// losing some of itself too.
 pub fn sunlit(since: f32, eye: Vec3) -> (Vec3, f32) {
-    let up = sun_up_at(since, eye).max(0.0);
-    // the edge of the day, where the light is lowest and reddest
-    let low = (1.0 - up).powi(3);
+    let up = sun_up_at(since, eye);
     // off `aim::SUN` rather than repeating its numbers, so noon is the colour
     // the garden has always had by construction and not by my arithmetic
     // happening to match it
-    let colour = crate::aim::SUN - vec3(0.0, low * 0.30, low * 0.42);
+    let colour = crate::aim::SUN * burnt(up);
 
-    (colour, burns(up))
+    (colour, burns(up.max(0.0)))
 }
 
 /// How hard the sun burns, for a sun `up` over your own horizon.
@@ -342,10 +400,25 @@ pub fn indoors() -> Vec3 {
 /// was nothing holding them to it.
 pub const NIGHT_FILL: Vec3 = vec3(0.03, 0.04, 0.09);
 
+/// What the sky fills the shade with, at this hour.
+///
+/// **Reddened with everything else, since spec 0186.** The fill *is* the
+/// sky, so an evening that warms the dome and leaves the shade under a
+/// tree the colour of noon has two skies in one frame. It also keeps
+/// [`gives_off`] honest without a word being said there: that one divides
+/// this out and the engine multiplies it back, so the two move together
+/// only because they are the same call.
+///
+/// [`indoors`] is this at `sun_up` nought written out, and does not
+/// redden. A room is not under the evening.
 pub fn filled(since: f32, eye: Vec3) -> Vec3 {
     let up = (sun_up_at(since, eye) * 0.5 + 0.5).clamp(0.0, 1.0);
 
-    NIGHT_FILL + (crate::aim::FILL - NIGHT_FILL) * up.powf(1.4)
+    reddened(
+        NIGHT_FILL + (crate::aim::FILL - NIGHT_FILL) * up.powf(1.4),
+        since,
+        eye,
+    )
 }
 
 /// How much of this frame's fill a cloud deck keeps where the world stands
@@ -442,6 +515,54 @@ pub fn skylit(since: f32, eye: Vec3) -> glam::Vec4 {
     night + (day - night) * share
 }
 
+/// What a finished sky colour comes to as the sun goes down: its own
+/// brightness, in the beam's own hue. Spec 0186.
+///
+/// **A lerp and not the multiply the physics asks for**, which is the one
+/// thing here chosen against its reason. Extinction only ever takes away,
+/// so [`burnt`] multiplied into a blue sky gives a grey one: the measured
+/// dome at the horizon went 86, 124, 178 to 81, 106, 125, which is the
+/// blue coming out and nothing going in. What makes a real sky orange is
+/// not its own blue surviving but the long-path beam scattering *into*
+/// your eye, and that is an addition this file has no geometry for, the
+/// dome carrying one colour and no direction at all. So the sky keeps the
+/// brightness it had and takes the beam's hue, which is where that
+/// addition would have put it.
+///
+/// **On the finished colour and not inside [`skylit`]**, which was the
+/// first build and is wrong by one multiply: every caller of that one
+/// goes on to multiply by a weather's own tint, and `overhead(since).sky`
+/// measured 0.17, 0.32, 0.54. A warm sky times that blue is a green one,
+/// which is what the frame came back as.
+///
+/// **Every sky colour and not the dome alone**, which was the build before
+/// that: a warm dome with navy cloud across it, a frame nothing in the
+/// world makes. The dome, the air's own colour, the decks flat and round
+/// and the lumps standing on them are lit by one sun.
+///
+/// A flash is added after this rather than passed through it. Lightning is
+/// its own light and has not been the long way through anything.
+pub fn reddened(lit: Vec3, since: f32, eye: Vec3) -> Vec3 {
+    let up = sun_up_at(since, eye);
+    let burn = burnt(up);
+
+    lit.lerp(lit.max_element() * burn / burn.max_element(), sunset(up))
+}
+
+/// What a cloud's own tint comes to, under the day and under the evening.
+///
+/// **Named because four places were spelling it out**: the flat world's one
+/// deck, a round world's decks, the lumps standing on them, and spec 0182's
+/// wash over the frame when you are flying through one. Each was `skylit`
+/// times a tint, and spec 0186 would have made each of them that times
+/// [`reddened`] as well.
+///
+/// What a caller still does for itself is `deck.pale`, which is that deck's
+/// own, and the flash, which is added after.
+pub fn cloudlit(since: f32, eye: Vec3, cloud: Vec3) -> Vec3 {
+    reddened(skylit(since, eye).truncate() * cloud, since, eye)
+}
+
 // The moon is in `moon.rs`, which owns where it stands, how big it is drawn,
 // which way it faces and what is written on it. It reads this file's clock,
 // its `gives_off` and its `smoothstep`.
@@ -534,7 +655,23 @@ pub fn sun_mesh() -> blitzkit::mesh::MeshData {
 /// not on the alpha, because taking the fourth channel with it puts a half
 /// transparent sun in the sky with the storm showing through it.
 pub fn sunlit_disc(since: f32, eye: Vec3) -> glam::Vec4 {
-    gives_off(crate::aim::SUN_DISC * sun_showing(since, eye), since, eye).extend(1.0)
+    // **The disc takes [`burnt`] as a multiply, which is what the air
+    // actually does to a beam.** Spec 0186. The sky two functions up takes
+    // it as a hue instead, and the difference is which thing is being
+    // asked: this is the sun itself, seen through all that air, so it both
+    // reddens and dims. The sky is what the air does with what it took.
+    //
+    // **And it gives up `SUN_DISC`'s headroom as it goes down.** That one
+    // is 11, 9.4, 7.4 against a screen's 1, which is how a thing too
+    // bright to look at is written here. Reddened at the crossing it is
+    // 7.3, 4.2, 1.25, so all three still clip and the first build drew a
+    // white sun on an orange sky. A sun on the horizon is a sun you can
+    // look at, so the exaggeration closes with the same curve that reddens
+    // it, and what is left is the colour.
+    let up = sun_up_at(since, eye);
+    let through = crate::aim::SUN_DISC.lerp(Vec3::ONE, sunset(up)) * burnt(up);
+
+    gives_off(through * sun_showing(since, eye), since, eye).extend(1.0)
 }
 
 /// How much of their light the lanterns are giving.
@@ -2798,7 +2935,11 @@ pub fn shell_turn(since: f32, rate: f32) -> glam::Quat {
 /// horizon came back at 244, 255, 255 against a sky of 125, 157, 224, with
 /// two channels pinned.
 pub fn what_the_air_lends(since: f32, eye: Vec3) -> Vec3 {
-    skylit(since, eye).truncate() * overhead(since).sky
+    reddened(
+        skylit(since, eye).truncate() * overhead(since).sky,
+        since,
+        eye,
+    )
 }
 
 /// How much of the horizon is air, standing on the ground of any world.
@@ -3810,11 +3951,7 @@ pub fn in_the_cloud(sky: u32, since: f32, eye: Vec3) -> glam::Vec4 {
             continue;
         }
 
-        colour += gives_off(
-            skylit(since, eye).truncate() * its.cloud * deck.pale,
-            since,
-            eye,
-        ) * mine;
+        colour += gives_off(cloudlit(since, eye, its.cloud) * deck.pale, since, eye) * mine;
         share = share + mine - share * mine;
     }
 
@@ -4482,6 +4619,174 @@ pub fn dome_mesh(by: f32) -> blitzkit::mesh::MeshData {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Spec 0186: the sunset is a hump on the horizon, and the horizon is
+    /// crossed twice a day.
+    ///
+    /// **Both ends matter.** A term that held under the horizon would paint
+    /// the whole night red, there being no sunlight through the air to
+    /// redden; one that only came up on the way down would be a sunset with
+    /// no sunrise.
+    #[test]
+    fn the_sunset_comes_up_twice_a_day() {
+        for (turn, hour) in [("sunrise", 0.0), ("sunset", 0.5)] {
+            let said = sunset(sun_up(when(hour)));
+
+            assert!(said > 0.999, "the {} is {:.4} of a sunset", turn, said);
+        }
+
+        for (turn, hour) in [("noon", 0.25), ("midnight", 0.75)] {
+            let said = sunset(sun_up(when(hour)));
+
+            assert!(said < 1e-4, "{} is {:.4} of a sunset", turn, said);
+        }
+
+        // and nothing else in the day is one, so the two above are the two.
+        // Counted as spells rather than as steps: the hump is within a
+        // hundredth of its top for three thousandths of a day either side
+        // of a crossing, so a step count measures how finely the day was
+        // cut and not how many crossings there are.
+        let mut tops = 0;
+        let mut inside = false;
+
+        for n in 0..4096 {
+            let said = sunset(sun_up(day() * n as f32 / 4096.0)) > 0.99;
+
+            tops += usize::from(said && !inside);
+            inside = said;
+        }
+
+        assert_eq!(
+            tops, 2,
+            "a day has {} spells of being within a hundredth of a sunset",
+            tops
+        );
+    }
+
+    /// Spec 0186: which channel goes out of the low sun first is Rayleigh's
+    /// and none of mine.
+    ///
+    /// **Against the wavelengths and not against three numbers.** The claim
+    /// is that the optical depth runs as the inverse fourth power, so what
+    /// this reads back is the ratio of the depths, which is the ratio of
+    /// the logs. Written out longhand here rather than calling
+    /// [`WAVELENGTHS`], so the test would notice the constant being edited.
+    #[test]
+    fn the_blue_goes_out_of_the_low_sun_first() {
+        let low = burnt(0.0);
+
+        assert!(
+            low.x > low.y && low.y > low.z,
+            "the sun on the horizon comes to {:?}, which is not reddened",
+            low
+        );
+
+        let deep = -Vec3::new(low.x.ln(), low.y.ln(), low.z.ln());
+
+        for (channel, said, want) in [
+            ("red", deep.x / deep.y, (550.0f32 / 650.0).powi(4)),
+            ("blue", deep.z / deep.y, (550.0f32 / 450.0).powi(4)),
+        ] {
+            assert!(
+                (said / want - 1.0).abs() < 0.01,
+                "{} is scattered {:.4} times as hard as green where the \
+                 fourth power says {:.4}",
+                channel,
+                said,
+                want
+            );
+        }
+
+        assert!(
+            (burnt(1.0) - Vec3::ONE).length() < 1e-5,
+            "the sun overhead comes to {:?}, where it is meant to be \
+             handed back whole",
+            burnt(1.0)
+        );
+    }
+
+    /// Spec 0186: the evening never brightens the sky.
+    ///
+    /// **Because the brightness is already the day's**, in [`skylit`]'s own
+    /// curve, and anything here putting light back would be a second
+    /// account of one number. The lerp lands on the sky's own peak at both
+    /// ends and dips between them, where the red is still climbing and the
+    /// blue has already gone. The deepest step of the sweep below measures
+    /// 0.73 of what it had, on both worlds; the floor it is held to is 0.6,
+    /// which is the difference between a sky dimming through an evening and
+    /// one going out.
+    #[test]
+    fn the_evening_never_brightens_the_sky() {
+        let eye = crate::world::standing();
+        let blue = vec3(0.30, 0.42, 0.70);
+        let mut least: f32 = 1.0;
+
+        for n in 0..1024 {
+            let at = day() * n as f32 / 1024.0;
+            let said = reddened(blue, at, eye).max_element() / blue.max_element();
+
+            assert!(
+                said < 1.0 + 1e-5,
+                "at {:.3} of a day a sky of {:?} comes to {:?}",
+                hour(at),
+                blue,
+                reddened(blue, at, eye)
+            );
+
+            least = least.min(said);
+        }
+
+        assert!(
+            least > 0.6,
+            "the evening takes a sky of {:?} down to {:.3} of what it was",
+            blue,
+            least
+        );
+    }
+
+    /// Spec 0186: and it does change the hue, at the crossing and nowhere
+    /// near noon.
+    ///
+    /// **The hour is looked for rather than named**, because `sun_up_at` is
+    /// the sun over your own horizon and a round world's crossing is not a
+    /// flat one's: hard-coding 0.5 of a day tests one of the two worlds
+    /// this suite runs.
+    #[test]
+    fn the_sky_warms_as_the_sun_goes_down() {
+        let eye = crate::world::standing();
+        let blue = vec3(0.30, 0.42, 0.70);
+        let was = blue.z / blue.x;
+        let crossing = (0..2048)
+            .map(|n| day() * n as f32 / 2048.0)
+            .min_by(|a, b| {
+                sun_up_at(*a, eye)
+                    .abs()
+                    .total_cmp(&sun_up_at(*b, eye).abs())
+            })
+            .expect("a day has hours in it");
+        let high = (0..2048)
+            .map(|n| day() * n as f32 / 2048.0)
+            .max_by(|a, b| sun_up_at(*a, eye).total_cmp(&sun_up_at(*b, eye)))
+            .expect("a day has hours in it");
+
+        let low = reddened(blue, crossing, eye);
+        let noon = reddened(blue, high, eye);
+
+        assert!(
+            low.z / low.x < was * 0.2,
+            "on the horizon a sky of {:?} comes to {:?}, which is {:.2} of \
+             the blue it had against the red",
+            blue,
+            low,
+            (low.z / low.x) / was
+        );
+        assert!(
+            (noon - blue).length() < 1e-3,
+            "with the sun at its highest a sky of {:?} comes to {:?}",
+            blue,
+            noon
+        );
+    }
 
     /// Engine spec 0119: the cut draws what the bake drew.
     ///
