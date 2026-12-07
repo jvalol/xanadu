@@ -3174,6 +3174,66 @@ pub const FORWARD: f32 = 3.2;
 /// level of an eight bit channel is 0.0039.
 const DOWN_THE_DOME: usize = 16;
 
+/// How high the world's own shadow stands opposite the sun, as a share of
+/// a half turn of sky, once the sun is [`SHADOW_BY`] under. Spec 0193.
+///
+/// Eight degrees, which is the bottom eleventh of the sky over the
+/// horizon. The shadow's top in life stands about as far up opposite the
+/// sun as the sun is down, so this is where it has got to by the time the
+/// sun is at [`SHADOW_BY`], and it goes no further: past that the band is
+/// out of the strip a standing frame holds and the hour is night anyway.
+pub const SHADOW_UP: f32 = 8.0 / 180.0;
+
+/// And how far under the sun has to be for it to be all the way up, as the
+/// sine of the angle. Spec 0193.
+///
+/// Six degrees, the end of civil twilight. Measured on this world at five
+/// under, the band sits between six and sixteen degrees up, which is clear
+/// of the ground and still low in the frame. The day here is twenty
+/// seconds, so the shadow climbs over about a fifth of one: slower and it
+/// is not there at the hour anybody is looking, faster and it is a wipe.
+pub const SHADOW_BY: f32 = 0.1045;
+
+/// How much of the sky the shadow leaves. Spec 0193.
+///
+/// A third, which is a stop and a half under the sky it is cut out of. It
+/// is the one part of the evening the beam does not reach, so what is left
+/// in it is only what the lit sky scatters down into it.
+pub const SHADOW_KEEPS: f32 = 0.35;
+
+/// How soft the shadow's own top is, as a share of a half turn. Spec 0193.
+///
+/// Three degrees, straddling the top, so the edge is six across. The sun
+/// is half a degree wide and the air thins rather than stops, so the
+/// shadow has no edge in life either; and at the crossing the top is
+/// barely over the horizon, where an edge tied to the top's own height
+/// went from 0.019 to 0.190 of red in two degrees and read as a seam.
+pub const SHADOW_SOFT: f32 = 3.0 / 180.0;
+
+/// How far over the shadow's top the belt reaches before it is gone, as a
+/// share of a half turn. Spec 0193.
+///
+/// Seven degrees, measured over the shadow's own soft edge rather than
+/// over its top, so the belt is all there before it starts to go. With the
+/// sun five under that puts the band between six and sixteen degrees up,
+/// which is the arch in
+/// `the_world_s_own_shadow_stands_opposite_the_sunset`.
+pub const BELT_DEEP: f32 = 7.0 / 180.0;
+
+/// And how bright the belt is where it is thickest, against the sky's own
+/// brightest channel at that hour. Spec 0193.
+///
+/// **Over one because it is added and not mixed.** The belt is light the
+/// deep blue behind it still has, so what it is worth is a sum, and what
+/// it is a share of is a twilight sky, which is dim. Measured on the
+/// clear evening `the_world_s_own_shadow_stands_opposite_the_sunset`
+/// stands in, five degrees under: the band comes to 0.320, 0.150, 0.271
+/// where the sky over it is 0.040, 0.060, 0.267 and the sun's own horizon
+/// at the same minute is 0.667, 0.233, 0.074. So it is a pink laid on the
+/// blue rather than a second sunset, at under half the red of the real
+/// one.
+pub const BELT_BY: f32 = 1.8;
+
 /// What the sky is doing at an hour, with no direction asked of it yet.
 /// Spec 0187.
 ///
@@ -3193,6 +3253,10 @@ pub struct Hour {
     pub lit: Vec3,
     /// How much of a sunset is on, per [`sunset`].
     pub turning: f32,
+    /// How far the sun is under your own horizon, as the sine of it, and
+    /// nought while it is up. Spec 0193, where the world's own shadow
+    /// stands by it.
+    pub down: f32,
     /// Which way the sun is, per [`sun_at`].
     pub sun: Vec3,
 }
@@ -3201,10 +3265,13 @@ impl Hour {
     pub fn at(since: f32, eye: Vec3) -> Self {
         let day = skylit(since, eye).truncate();
 
+        let up = sun_up_at(since, eye);
+
         Self {
             day,
             lit: day * overhead(since).sky,
-            turning: sunset(sun_up_at(since, eye)),
+            turning: sunset(up),
+            down: (-up).max(0.0),
             sun: sun_at(since),
         }
     }
@@ -3386,24 +3453,81 @@ impl Hour {
         // crossing, facing the sun and a quarter turn off it: a shade and
         // not a colour, for 0.07 ms of a wash.
         let high = scatters() * (CHAPPUIS * -OZONE * overhead).exp();
-        let mixed = beam / beam.max_element() * along + high / high.max_element() * (1.0 - along);
+        let toward = toward.clamp(0.0, 1.0);
+        // **The sun's own side of the sky has the gold and the lift.**
+        // Both are forward scatter along the sun's own line, so the share
+        // of them a direction gets is how much it faces the sun, and at
+        // the apex, which faces it by a half whatever the hour, `along` is
+        // nought and neither is on.
+        let band = along * toward;
+        let mixed = beam / beam.max_element() * band + high / high.max_element() * (1.0 - band);
         let hue = mixed / mixed.max_element();
-        let evening = self.lit.max_element() * (1.0 + (FORWARD - 1.0) * along) * hue;
+        let lift = 1.0 + (FORWARD - 1.0) * band;
+        // **And the side away from it has the world's own shadow, with the
+        // belt over it.** Spec 0193. The shadow takes light away, so it is
+        // a multiply; the belt is light the sky behind it still has, so it
+        // is added on. Mixed into the hue instead it traded the blue away
+        // for the red and drew a mauve band, and lifting the whole hue
+        // drew a lighter blue one: in life it is a pink laid over the
+        // same deep blue, which is a sum and not a blend.
+        let (shade, belt) = self.shadow_at(from_middle);
+        let back = along * (1.0 - toward);
+        let evening = self.lit.max_element()
+            * (lift * hue * (1.0 - (1.0 - shade) * back)
+                + beam / beam.max_element() * BELT_BY * belt * back);
 
-        // **And the evening itself is the sun's side of the sky.** Behind
-        // you the sky at a sunset is the day's own, going dark; the violet
-        // and the gold are both things a low sun does to the air you are
-        // looking through, and the air behind you has none of it.
-        // Ungated, the far horizon was a flat royal blue with half the day
-        // sky's red and green in it, from the ground to the apex.
-        //
-        // `toward` as it stands and not through a power: the apex keeps
-        // half of its evening at a crossing, which is the violet overhead,
-        // and the far horizon none.
-        day.lerp(
-            evening,
-            self.turning * (1.0 - along * (1.0 - toward.clamp(0.0, 1.0))),
-        )
+        day.lerp(evening, self.turning)
+    }
+
+    /// How much light the world's own shadow leaves in the sky at a
+    /// height, and how much of the belt over it is there. Spec 0193.
+    ///
+    /// **Because the horizon opposite a sunset is not a day sky.** Until
+    /// this, the evening was gated on bearing and what was left behind you
+    /// was the day's own: Rayleigh, with green at twice its red, which
+    /// drew a teal band along the far horizon under a violet dome. Jake
+    /// named it twice.
+    ///
+    /// What is there in life is two things, and they are one geometry. The
+    /// air low down opposite the sun is in the world's shadow and gets no
+    /// beam at all, so it is dark and keeps only what the lit sky scatters
+    /// into it. The air just above that shadow is still in the beam, and
+    /// the beam reaching it has come the whole way round the limb, so what
+    /// it scatters back is the reddest light there is: a pink arch over a
+    /// dark band, which is the Belt of Venus over the Earth's shadow.
+    ///
+    /// **It stands by how far the sun is under**, which is what makes it a
+    /// geometry rather than a tint: at the crossing the shadow is on the
+    /// horizon, and it climbs to [`SHADOW_UP`] as the sun sinks to
+    /// [`SHADOW_BY`]. One number says how far up it has come, and the same
+    /// number fades the whole of it in, so the hour the sun crosses has no
+    /// step in it.
+    ///
+    /// The two the caller gets are a scale and a share: how much light the
+    /// air keeps at that height, which is [`SHADOW_KEEPS`] deep in the
+    /// shadow and all of it above, and how much of the belt is there,
+    /// which is none below the shadow's top and none again [`BELT_DEEP`]
+    /// over it.
+    pub fn shadow_at(&self, from_middle: f32) -> (f32, f32) {
+        // height over the horizon, in the same share of a half turn
+        // `from_middle` is counted in, so a hundred and eightieth of this
+        // is a degree
+        let up = (0.5 - from_middle).max(0.0);
+        let stands = smoothstep(0.0, SHADOW_BY, self.down);
+        let top = SHADOW_UP * stands;
+        // one over the shadow and nought under it, over an edge that is
+        // [`SHADOW_SOFT`] either side of the top
+        let over = smoothstep(top - SHADOW_SOFT, top + SHADOW_SOFT, up);
+
+        let shade = 1.0 - stands * (1.0 - SHADOW_KEEPS) * (1.0 - over);
+        // and it is all there where the shadow's own edge has finished,
+        // which is where the fade starts from: measured from the top
+        // itself the two overlapped and the belt never passed 0.61
+        let belt = stands
+            * over
+            * (1.0 - smoothstep(top + SHADOW_SOFT, top + SHADOW_SOFT + BELT_DEEP, up));
+
+        (shade, belt)
     }
 }
 
@@ -5208,6 +5332,134 @@ mod tests {
             blue,
             least
         );
+    }
+
+    /// Spec 0193: the horizon away from a sunset is not the day's own sky.
+    ///
+    /// **This is the fault and not the cure.** Jake, twice: the far
+    /// horizon at a sunset goes teal. It went teal because the evening was
+    /// gated on bearing, shut at the horizon and open at the apex, so the
+    /// one direction the gate shut hardest was the one the gate left
+    /// showing the day: Rayleigh, which has green at twice its red, under a
+    /// violet dome. Measured at the crossing before this, 0.066, 0.142,
+    /// 0.302, and green is the middle channel of every teal there is.
+    ///
+    /// **Held as two ratios and not as a colour**, since what is wrong with
+    /// a teal is the shape of it: green standing clear of red, with blue
+    /// not far enough over either to carry the hue. A deep blue has blue
+    /// several times both and the two under it close together.
+    ///
+    /// The hour is looked for rather than named, as in
+    /// `the_shade_takes_the_colour_of_the_sky_over_it`, because a round
+    /// world's crossing is not a flat one's.
+    #[test]
+    fn the_horizon_away_from_the_sun_is_not_a_day_sky() {
+        let eye = crate::world::standing();
+        let crossing = (0..2048)
+            .map(|n| day() * n as f32 / 2048.0)
+            .min_by(|a, b| {
+                sun_up_at(*a, eye)
+                    .abs()
+                    .total_cmp(&sun_up_at(*b, eye).abs())
+            })
+            .expect("a day has hours in it");
+        let away = Hour::at(crossing, eye).sky_at(0.5, 0.0);
+
+        // 5.12 as this is written, against 2.13 before it
+        assert!(
+            away.z > away.y * 3.0,
+            "the horizon away from the crossing is {:?}, where the blue is \
+             not far enough over the green to be a blue",
+            away
+        );
+        // 1.31 as this is written, against 2.13 before it, the two
+        // ratios having been the same number on the old sky, which is
+        // what a middle channel standing alone looks like
+        assert!(
+            away.y < away.x * 1.5,
+            "the horizon away from the crossing is {:?}, which is the day's \
+             own Rayleigh and reads as a teal",
+            away
+        );
+    }
+
+    /// Spec 0193: and the world's own shadow stands on it, with the belt
+    /// climbing as the sun sinks.
+    ///
+    /// **The claim is the geometry and not the colour.** A dark band with a
+    /// pink arch over it could be painted on at a fixed height and would
+    /// look the same in one frame; what makes it the world's shadow is that
+    /// it is on the horizon when the sun is and goes up as the sun goes
+    /// down. So the test finds the belt's own height at two depths and says
+    /// the deeper sun has it higher.
+    ///
+    /// **And nothing of it while the sun is up**, which is the other half:
+    /// the shadow is faded in by the same number that raises it, so the
+    /// afternoon has no edge in it anywhere.
+    #[test]
+    fn the_world_s_own_shadow_climbs_as_the_sun_sinks() {
+        let eye = crate::world::standing();
+        let under_by = |want: f32| {
+            (0..2048)
+                .map(|n| day() * n as f32 / 2048.0)
+                .min_by(|a, b| {
+                    let off = |at: f32| (sun_up_at(at, eye) + want).abs();
+
+                    off(*a).total_cmp(&off(*b))
+                })
+                .expect("a day has hours in it")
+        };
+        // where the belt is thickest, in degrees over the horizon
+        let belt_tops = |hour: &Hour| {
+            (0..=180)
+                .map(|n| 0.5 - n as f32 / 360.0)
+                .max_by(|a, b| hour.shadow_at(*a).1.total_cmp(&hour.shadow_at(*b).1))
+                .map(|from_middle| (0.5 - from_middle) * 180.0)
+                .expect("a dome has heights in it")
+        };
+
+        let low = Hour::at(under_by(0.0349), eye);
+        let deep = Hour::at(under_by(0.1045), eye);
+        let (was, is) = (belt_tops(&low), belt_tops(&deep));
+
+        // 5.0 degrees at two under and 11.0 at six, as this is written
+        assert!(
+            is > was + 2.0,
+            "with the sun two degrees under the belt is {:.1} degrees up \
+             and at six it is {:.1}, which is not a shadow climbing",
+            was,
+            is
+        );
+
+        // and under the belt it is dark, over it the sky it was cut out of
+        let (shade, _) = deep.shadow_at(0.5);
+        assert!(
+            shade < SHADOW_KEEPS + 0.1,
+            "the horizon under the belt keeps {:.2} of its light, where the \
+             shadow is meant to take it down to {:.2}",
+            shade,
+            SHADOW_KEEPS
+        );
+
+        let noon = (0..2048)
+            .map(|n| day() * n as f32 / 2048.0)
+            .max_by(|a, b| sun_up_at(*a, eye).total_cmp(&sun_up_at(*b, eye)))
+            .expect("a day has hours in it");
+        let hour = Hour::at(noon, eye);
+
+        for n in 0..=180 {
+            let from_middle = 0.5 - n as f32 / 360.0;
+            let (shade, belt) = hour.shadow_at(from_middle);
+
+            assert!(
+                shade == 1.0 && belt == 0.0,
+                "with the sun up, {:.1} degrees over the horizon keeps \
+                 {:.3} of its light and has {:.3} of a belt on it",
+                (0.5 - from_middle) * 180.0,
+                shade,
+                belt
+            );
+        }
     }
 
     /// Spec 0190: the shade at a crossing is the sky's own colour, and at

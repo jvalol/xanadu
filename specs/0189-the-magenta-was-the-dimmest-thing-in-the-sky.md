@@ -117,4 +117,10 @@ through on paper and puts a brown horizon there, the ozone term being
 scaled by how high you look and so absent at the horizon, which is spec
 0187's reasoning and not something to undo in passing.
 
+It is spec 0193, and the paragraph above is wrong where it says brown. The
+ozone term is not absent at the horizon: `overhead` is a half there by
+construction, so the hue comes out 0.045, 0.059, 0.302, a deep blue. Taking
+the gate out is the whole of the fix, and the shadow and the belt go in
+over it.
+
 **The sun's own aureole**, still, per spec 0188.

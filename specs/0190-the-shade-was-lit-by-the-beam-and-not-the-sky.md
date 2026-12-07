@@ -87,5 +87,5 @@ full strength until the ball puts something in the way. Nothing here
 touches that: the beam is for what the sun reaches and the fill is for
 everywhere it does not.
 
-**The horizon away from the sun, which goes teal**, per spec 0189, and
-**the sun's own aureole**, per spec 0188.
+**The horizon away from the sun, which goes teal**, per spec 0189 and done
+in spec 0193, and **the sun's own aureole**, per spec 0188.

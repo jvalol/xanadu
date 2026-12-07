@@ -23788,6 +23788,47 @@ mod tests {
         );
     }
 
+    /// Spec 0193: and with your back to it, where the world's own shadow
+    /// stands with the belt over it.
+    ///
+    /// **Because the quarter the sun is not in had never been drawn.**
+    /// `the_sunset_is_off_to_one_side` stands square to it, so one edge of
+    /// that frame is still gold and the shadow is off the other; and every
+    /// other evening here is taken with the sun up, where there is no
+    /// shadow to draw. This is the only picture in the suite of a sky the
+    /// beam has left.
+    ///
+    /// **Five degrees under and level.** [`sky::SHADOW_BY`] is six, so the
+    /// band is most of the way up and the arch is clear of it, and the
+    /// bottom of the frame holds both. A clear evening, so what is in it is
+    /// the sky and not a deck.
+    #[test]
+    fn the_world_s_own_shadow_stands_opposite_the_sunset() {
+        let reaches = reaches();
+        let at = vec3(field::starts(reaches) - 280.0, 0.0, garden::at(reaches).z);
+        let eye = at + Vec3::Y * EYE;
+        let evening = sky::under(0.5, "clear").expect("no clear evening in a fortnight");
+        let since = (-64..=64)
+            .map(|n| evening + sky::day() * n as f32 / 1024.0)
+            .min_by(|a, b| {
+                let off = |at: f32| (sky::sun_up_at(at, eye) + 0.0872).abs();
+
+                off(*a).total_cmp(&off(*b))
+            })
+            .expect("an evening has minutes in it");
+        // level and straight away from it, so the band lies along the
+        // horizon rather than running off a corner
+        let sun = sky::sun_at(since);
+        let away = vec3(-sun.x, 0.0, -sun.z).normalize_or(Vec3::X);
+        let look = eye + away * 320.0;
+
+        blitzkit::picture::drawn_looks_right(
+            &reference("sunset-behind"),
+            (WIDE, TALL),
+            standing_when(at, look, false, Some(since)),
+        );
+    }
+
     /// Spec 0011: the room behind the wall keeps its light to itself.
     ///
     /// **What this is for.** That room is 159 metres square and stands at
