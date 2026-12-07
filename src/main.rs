@@ -23967,6 +23967,174 @@ mod tests {
         });
     }
 
+    /// Spec 0183: what `sky::in_the_cloud` says reaches the frame.
+    ///
+    /// **A quad and not a picture, because no picture holds this.** The
+    /// reference tests render a scene and a camera, so the 2D layer is in
+    /// none of them: spec 0182 shipped a cloud wash that every one of the
+    /// suite's pictures would pass without. So this reads back the corners
+    /// `draw_the_cloud` pushed and asks what colour they are, which is the
+    /// whole of the effect.
+    ///
+    /// The place comes from `sky::fogged_most_and_least`, which is the one
+    /// account of where a deck is closed and where it is open, so this and
+    /// `sky::tests::the_fog_is_where_the_sheet_is` cannot disagree about
+    /// which place is which.
+    #[test]
+    fn the_cloud_reaches_the_frame() {
+        if !world::round() {
+            return;
+        }
+
+        let deck = &sky::DECKS[0];
+
+        sky::holding(sky::named("fair").expect("fair is a sky"), || {
+            let since = sky::when(0.25);
+            let (most, least) = sky::fogged_most_and_least(since, deck);
+            let at = |way: Vec3| world::middle() + way * (world::radius() + sky::deck_up(deck));
+
+            // the eye is `self.eye + EYE` off the ground and the arcade is
+            // not riding, so `over` is straight up and this stands the eye
+            // exactly where the scan was asked
+            let stood = |one: &mut Arcade, point: Vec3| {
+                one.at = vec3(point.x, 0.0, point.z);
+                one.eye = point.y - EYE;
+                one.since = since;
+                one.sees_outdoors = true;
+            };
+
+            let washed = |one: &Arcade| {
+                let mut geometry = Geometry::new();
+                one.draw_the_cloud(&mut geometry);
+
+                let corners = geometry.vertex_data();
+
+                match corners.is_empty() {
+                    true => None,
+                    false => {
+                        assert_eq!(
+                            geometry.num_quads, 1,
+                            "the cloud is one wash over the frame, not {}",
+                            geometry.num_quads
+                        );
+
+                        Some(glam::Vec4::from_array(corners[0].color))
+                    }
+                }
+            };
+
+            let mut thick = Arcade::new();
+            stood(&mut thick, at(most.1));
+
+            let fog = sky::in_the_cloud(sky::BAKED_WITH, since, thick.looking_from());
+
+            assert!(
+                fog.w > 0.9,
+                "the eye was put at the thickest place on the {} deck and the fog there is {:.3}, so this test is asking nothing",
+                deck.name,
+                fog.w
+            );
+
+            let drawn = washed(&thick).expect("the thickest place on a deck draws no wash");
+
+            assert!(
+                (drawn - fog).abs().max_element() < 1e-6,
+                "the wash over the frame is {:?} where the cloud at the eye is {:?}, so what the frame shows is not what the sky says",
+                drawn,
+                fog
+            );
+
+            // and it covers the frame, since it is the air you are
+            // looking through and not a patch of weather in the corner
+            let mut geometry = Geometry::new();
+            thick.draw_the_cloud(&mut geometry);
+
+            let (near, far) = geometry.vertex_data().iter().fold(
+                (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)),
+                |(near, far), corner| {
+                    let at = Vec2::from(corner.position);
+
+                    (near.min(at), far.max(at))
+                },
+            );
+
+            assert_eq!(
+                (near, far),
+                (Vec2::ZERO, Vec2::new(thick.window.0, thick.window.1)),
+                "the wash runs {near} to {far} over a window of {:?}, so there is frame it does not cover",
+                thick.window
+            );
+
+            // and the three ways to be in no cloud at all
+            let mut indoors = Arcade::new();
+            stood(&mut indoors, at(most.1));
+            indoors.sees_outdoors = false;
+
+            assert!(
+                washed(&indoors).is_none(),
+                "the cellar fogged, however high the building stands"
+            );
+
+            let mut clear = Arcade::new();
+            stood(&mut clear, at(least.1));
+
+            assert!(
+                washed(&clear).is_none(),
+                "the clearest place on the {} deck fogged, so the hole you climb through is as closed as the cloud beside it",
+                deck.name
+            );
+
+            let mut down = Arcade::new();
+            stood(&mut down, vec3(0.0, 2.0, 0.0));
+
+            assert!(
+                washed(&down).is_none(),
+                "standing in the garden fogged, so the deck has no bottom to it"
+            );
+        });
+    }
+
+    /// Spec 0183: and the black that seals spec 0133's crossing, which has
+    /// been in the same blind spot since it was written.
+    ///
+    /// **The seal is the one thing that frame has.** Mid-crossing the
+    /// world is meant to be gone, so a seal that stopped drawing shows the
+    /// half turn it exists to hide, and no reference would say a word.
+    #[test]
+    fn the_fold_reaches_the_frame() {
+        let sealed = |through: f32| {
+            let mut one = Arcade::new();
+            one.going_through = through;
+
+            let mut geometry = Geometry::new();
+            one.draw_the_fold(&mut geometry);
+
+            geometry
+                .vertex_data()
+                .first()
+                .map(|corner| glam::Vec4::from_array(corner.color))
+        };
+
+        assert!(
+            sealed(0.0).is_none(),
+            "the frame was sealed before the crossing began"
+        );
+
+        let shut = sealed(1.0).expect("the crossing's own turn draws no seal");
+
+        assert!(
+            shut.w > 0.99,
+            "the seal at the turn is {:.3} through, so the half turn happens in front of you",
+            shut.w
+        );
+
+        assert_eq!(
+            shut.truncate(),
+            aim::HORIZON.truncate(),
+            "the seal is the colour the world goes out to"
+        );
+    }
+
     /// Spec 0068: the village out in the field, down its own street.
     ///
     /// **From the east end looking west**, which is how you arrive: the

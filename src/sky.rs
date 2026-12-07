@@ -3809,6 +3809,46 @@ fn deck_field_at(sky: u32, deck: &Deck, half: Half, way: Vec3) -> f32 {
     .1
 }
 
+/// The thickest and the clearest place to stand on a deck, each as the
+/// share it fogs and the direction it is in from the middle of the world.
+///
+/// **One account, because two tests want the same place.** `sky`'s own
+/// test asks whether the fog is where the sheet is, and `main`'s asks
+/// whether what this says reaches the frame; both need somewhere the deck
+/// is closed and somewhere it is open, and a second scan written in `main`
+/// is a place the two could disagree about. Spec 0183.
+///
+/// The spiral is `deck_spans`', which spaces its points evenly over a
+/// ball rather than crowding them at the poles the way a lat-long walk
+/// would.
+#[cfg(test)]
+pub fn fogged_most_and_least(since: f32, deck: &Deck) -> ((f32, Vec3), (f32, Vec3)) {
+    const ASKED: usize = 2048;
+    const TURN: f32 = 2.399_963_2;
+
+    let mut most = (0.0_f32, Vec3::Y);
+    let mut least = (1.0_f32, Vec3::Y);
+
+    for n in 0..ASKED {
+        let high = 1.0 - 2.0 * (n as f32 + 0.5) / ASKED as f32;
+        let round = n as f32 * TURN;
+        let edge = (1.0 - high * high).max(0.0).sqrt();
+        let way = vec3(edge * round.cos(), high, edge * round.sin());
+        let at = crate::world::middle() + way * (crate::world::radius() + deck_up(deck));
+        let share = in_the_cloud(BAKED_WITH, since, at).w;
+
+        if share > most.0 {
+            most = (share, way);
+        }
+
+        if share < least.0 {
+            least = (share, way);
+        }
+    }
+
+    (most, least)
+}
+
 /// How far apart two bodies stand, on a shell this far out, which is what
 /// one body's radius is measured in.
 pub fn puff_across(out: f32) -> f32 {
@@ -4745,42 +4785,18 @@ mod tests {
 
         holding(named("fair").expect("fair is a sky"), || {
             let since = when(0.25);
-            // the same spiral `deck_spans` walks, which spaces its points
-            // evenly over a ball
-            const ASKED: usize = 2048;
-            const TURN: f32 = 2.399_963_2;
-
-            let mut most = (0.0_f32, Vec3::Y);
-            let mut least = (1.0_f32, Vec3::Y);
-
-            for n in 0..ASKED {
-                let high = 1.0 - 2.0 * (n as f32 + 0.5) / ASKED as f32;
-                let round = n as f32 * TURN;
-                let edge = (1.0 - high * high).max(0.0).sqrt();
-                let way = vec3(edge * round.cos(), high, edge * round.sin());
-                let share = in_the_cloud(BAKED_WITH, since, at(way, deck_up(deck))).w;
-
-                if share > most.0 {
-                    most = (share, way);
-                }
-
-                if share < least.0 {
-                    least = (share, way);
-                }
-            }
+            let (most, least) = fogged_most_and_least(since, deck);
 
             assert!(
                 most.0 > 0.9,
-                "the thickest of {} places on the {} deck fogs {:.3}, so standing in the cloud is not standing in anything",
-                ASKED,
+                "the thickest place on the {} deck fogs {:.3}, so standing in the cloud is not standing in anything",
                 deck.name,
                 most.0
             );
 
             assert!(
                 least.0 < 0.05,
-                "the clearest of {} places on the {} deck fogs {:.3}, so the hole you climb through is as white as the cloud beside it",
-                ASKED,
+                "the clearest place on the {} deck fogs {:.3}, so the hole you climb through is as white as the cloud beside it",
                 deck.name,
                 least.0
             );

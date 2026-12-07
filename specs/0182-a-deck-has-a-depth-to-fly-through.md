@@ -94,14 +94,18 @@ frame, against the shell's own four million texels, is why.
 
 ## Out of scope
 
-**No reference holds the look of it.** The picture suite renders a `Scene` and
-a camera, and the quads are a `Geometry` it never asks for, so nothing drawn
-over the frame can be held by a picture: `draw_the_fold`'s cut to black is in
-the same position and has been since spec 0133. `Geometry` hands out its runs
-and keeps its vertices, so the colour cannot be read back either. What holds
-this is the test above, which holds where the fog is and how deep, and not
-what it looks like. Said here rather than left to be found, because a deck
-that stops fogging would pass every test in the suite.
+**No reference holds the look of it.** The picture suite renders a `Scene`
+and a camera, and the quads are a `Geometry` it never asks for, so nothing
+drawn over the frame can be held by a picture: `draw_the_fold`'s cut to black
+is in the same position and has been since spec 0133. Said here rather than
+left to be found, because a deck that stops fogging would pass every test in
+the suite.
+
+That last sentence was true when it was written and is no longer. Spec 0183
+holds the wash itself, by reading back the quad rather than by drawing it:
+the colour the frame carries has to be `in_the_cloud` at the eye, and that
+is as much of the look as a machine can judge. The part still true is that no
+*picture* holds it.
 
 **The sheet itself.** It is still a surface with nothing to it and still flips
 from side to side as you cross it. What changed is that you cannot see that
