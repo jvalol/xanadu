@@ -2977,10 +2977,20 @@ pub fn shell_turn(since: f32, rate: f32) -> glam::Quat {
 /// **It is literally the horizon now, since spec 0187.** This said it was
 /// the sky's colour there and was the weather's own tint with the dome's
 /// picture left off, which at the horizon is 0.81, 0.88, 1.00 of it. One
-/// call to [`sky_at`] at a half of a half turn down, and the join across
+/// call to [`Hour::sky_at`] at a half of a half turn down, and the join
 /// the horizon is nothing rather than the three levels spec 0185 measured.
-pub fn what_the_air_lends(since: f32, eye: Vec3) -> Vec3 {
-    sky_at(0.5, since, eye)
+///
+/// **And `at` is the way you are looking**, since the sun has a quarter of
+/// the sky: the horizon is gold where the sun is and a dusk behind you, and
+/// one colour for the frame would have drawn whichever of those is wrong as
+/// a line along the ground. Level, so the ground at the horizon and the
+/// sky over it are asked the same question; the engine takes one colour a
+/// frame, so facing across the band it is the band's own and the far edges
+/// of the frame are a little off it.
+pub fn what_the_air_lends(since: f32, eye: Vec3, at: Vec3) -> Vec3 {
+    let hour = Hour::at(since, eye);
+
+    hour.sky_at(0.5, hour.facing(at))
 }
 
 /// How much of the horizon is air, standing on the ground of any world.
@@ -3146,55 +3156,125 @@ pub const OZONE: f32 = 1.8;
 ///
 /// The band is bright because scattering off anything bigger than air is
 /// thrown forward far more than back, so the quarter of the sky the sun is
-/// in returns most of what passes through it. Which quarter is not
-/// something this can say: the wash has an angle down and no angle round,
-/// so this lifts the whole ring. See the spec.
+/// in returns most of what passes through it. Which quarter it is, is the
+/// gate [`Hour::sky_at`] puts on the whole evening: this is the lift where
+/// the sun is, and there is none opposite it.
 pub const FORWARD: f32 = 3.2;
 
-/// The sky's own colour, at an angle down from straight up given as a share
-/// of a half turn: nought overhead, a half at the horizon, one straight
-/// down. Spec 0187.
+/// What the sky is doing at an hour, with no direction asked of it yet.
+/// Spec 0187.
 ///
-/// **One function for the day and the evening, which used to be a colour
-/// and a fixed picture.** Spec 0099's gradient is the weather's own `sky`
-/// at the horizon deepening to [`APEX`] overhead, and that is still exactly
-/// what this is at any hour with the sun up. What spec 0186 could not do
-/// from the dome's one colour is a *ramp*: a sunset is gold at the horizon,
-/// magenta through the middle and violet overhead, and no single tint
-/// multiplied into a fixed picture is three colours.
-///
-/// **The evening is a sum of two beams and not a tint.** Near the horizon
-/// you are looking along the long path, so what comes back is the beam
-/// itself, [`through_the_air`] at [`HORIZON_IS_FURTHER`], a red. Overhead
-/// the air is thin and what comes back is what thin air scatters out of a
-/// beam that has hardly been through any, which is [`scatters`] and is the
-/// blue of a day sky. Between them the two add, and because green is the
-/// least channel of both the sum runs through magenta rather than through
-/// grey. That is the whole of why this is a sum: a lerp between a gold and
-/// a blue passes through neutral, which is what spec 0186 drew.
-///
-/// Level by level it keeps the day's own brightness, `lit`'s brightest
-/// channel, so nothing here decides how light it is out.
-pub fn sky_at(from_middle: f32, since: f32, eye: Vec3) -> Vec3 {
-    let lit = skylit(since, eye).truncate() * overhead(since).sky;
-    // eased, so the band at the horizon is wide and the deepening happens
-    // over the part of the sky anybody is looking at
-    let overhead = 1.0 - smoothstep(0.0, 1.0, from_middle);
-    let day = lit * (Vec3::ONE + (APEX - Vec3::ONE) * overhead);
-    // one at the horizon and below it, nought straight up, `overhead`
-    // being a half at the horizon by construction
-    let along = ((1.0 - overhead) / 0.5).clamp(0.0, 1.0);
-    let beam = through_the_air(HORIZON_IS_FURTHER);
-    let high = scatters() * (CHAPPUIS * -OZONE).exp();
-    let hue = beam / beam.max_element() * along + high / high.max_element() * (1.0 - along);
-    let evening = lit.max_element() * (1.0 + (FORWARD - 1.0) * along) * hue;
+/// **Because the wash asks one hour 16,384 times.** [`skylit`], [`overhead`]
+/// and [`sun_up_at`] are a weather blend, a weather blend and a placement
+/// on a ball, and not one of them is about which way a texel looks. Read
+/// per texel they were most of a wash's 0.64 ms, which is a frame of the 10
+/// to 36 this building draws one in; read once they are out of the loop
+/// altogether. Everything that wants one direction builds one of these
+/// for the hour and asks it, which is two lines and is honest about which
+/// half of the question it is answering.
+pub struct Hour {
+    /// The weather's own sky, under the day's own light.
+    pub lit: Vec3,
+    /// How much of a sunset is on, per [`sunset`].
+    pub turning: f32,
+    /// Which way the sun is, per [`sun_at`].
+    pub sun: Vec3,
+}
 
-    day.lerp(evening, sunset(sun_up_at(since, eye)))
+impl Hour {
+    pub fn at(since: f32, eye: Vec3) -> Self {
+        Self {
+            lit: skylit(since, eye).truncate() * overhead(since).sky,
+            turning: sunset(sun_up_at(since, eye)),
+            sun: sun_at(since),
+        }
+    }
+
+    /// How much a direction faces the sun: one straight at it, a half at a
+    /// quarter turn, nought straight away.
+    ///
+    /// Taken in the round and not round the horizon, so the band fades off
+    /// above the sun as well as to the sides of it and there is no ring in
+    /// the sky where a horizon-only angle would have left one.
+    pub fn facing(&self, at: Vec3) -> f32 {
+        self.sun.dot(at) * 0.5 + 0.5
+    }
+
+    /// The sky's own colour, at an angle down from straight up given as a
+    /// share of a half turn: nought overhead, a half at the horizon, one
+    /// straight down. Spec 0187.
+    ///
+    /// **One function for the day and the evening, which used to be a colour
+    /// and a fixed picture.** Spec 0099's gradient is the weather's own `sky`
+    /// at the horizon deepening to [`APEX`] overhead, and that is still
+    /// exactly what this is at any hour with the sun up. What spec 0186 could
+    /// not do from the dome's one colour is a *ramp*: a sunset is gold at the
+    /// horizon, magenta through the middle and violet overhead, and no single
+    /// tint multiplied into a fixed picture is three colours.
+    ///
+    /// **The evening is a sum of two beams and not a tint.** Near the horizon
+    /// you are looking along the long path, so what comes back is the beam
+    /// itself, [`through_the_air`] at [`HORIZON_IS_FURTHER`], a red. Overhead
+    /// the air is thin and what comes back is what thin air scatters out of a
+    /// beam that has hardly been through any, which is [`scatters`] and is
+    /// the blue of a day sky. Between them the two add, and because green is
+    /// the least channel of both the sum runs through magenta rather than
+    /// through grey. That is the whole of why this is a sum: a lerp between a
+    /// gold and a blue passes through neutral, which is what spec 0186 drew.
+    ///
+    /// **And the sun has a quarter of the sky**, per `toward`, which is how
+    /// much this direction faces it: one straight at it and nought straight
+    /// away. The gold, the violet and the lift are all things a low sun does
+    /// to the air you are looking through, and the air behind you has none of
+    /// it, so one gate on the whole evening does the lot.
+    ///
+    /// A second gate on `along` alone was tried and taken out. It changed
+    /// nothing at the sun or behind you, both gates being shut there and both
+    /// open; across the sun it narrowed the glow from most of the frame to a
+    /// patch at the edge of it, and neither test here could tell the two
+    /// builds apart. Spec 0187 names the pictures.
+    ///
+    /// Level by level it keeps the day's own brightness, `lit`'s brightest
+    /// channel, so nothing here decides how light it is out.
+    pub fn sky_at(&self, from_middle: f32, toward: f32) -> Vec3 {
+        // eased, so the band at the horizon is wide and the deepening
+        // happens over the part of the sky anybody is looking at
+        let overhead = 1.0 - smoothstep(0.0, 1.0, from_middle);
+        let day = self.lit * (Vec3::ONE + (APEX - Vec3::ONE) * overhead);
+        // one at the horizon and below it, nought straight up, `overhead`
+        // being a half at the horizon by construction. The sun's own
+        // quarter is not in here: it is one gate on the whole evening,
+        // below.
+        let along = ((1.0 - overhead) / 0.5).clamp(0.0, 1.0);
+        let beam = through_the_air(HORIZON_IS_FURTHER);
+        // **And the ozone is as deep as you look high.** The twilight
+        // light overhead has grazed the whole limb and the light along the
+        // horizon has not, so the violet is deepest straight up and gives
+        // way coming down. Worth 14 levels at its worst over half the
+        // frame, measured against a flat depth from the field at a
+        // crossing, facing the sun and a quarter turn off it: a shade and
+        // not a colour, for 0.07 ms of a wash.
+        let high = scatters() * (CHAPPUIS * -OZONE * overhead).exp();
+        let hue = beam / beam.max_element() * along + high / high.max_element() * (1.0 - along);
+        let evening = self.lit.max_element() * (1.0 + (FORWARD - 1.0) * along) * hue;
+
+        // **And the evening itself is the sun's side of the sky.** Behind
+        // you the sky at a sunset is the day's own, going dark; the violet
+        // and the gold are both things a low sun does to the air you are
+        // looking through, and the air behind you has none of it.
+        // Ungated, the far horizon was a flat royal blue with half the day
+        // sky's red and green in it, from the ground to the apex.
+        //
+        // `toward` as it stands and not through a power: the apex keeps
+        // half of its evening at a crossing, which is the violet overhead,
+        // and the far horizon none.
+        day.lerp(evening, self.turning * toward.clamp(0.0, 1.0))
+    }
 }
 
 /// What the sky's own colour is drawn on. Spec 0187 on spec 0155.
 ///
-/// **Named here because [`washed`] has to know it.** The picture's layout
+/// **Named here because [`looking`] has to know it.** The picture's layout
 /// and the mesh it is laid on are one choice, and while the choice was in
 /// `main.rs` and the layout was here the two came apart without anything
 /// saying so: a disc read as a sphere drew a blue blob in the middle of an
@@ -3210,42 +3290,59 @@ pub fn backdrop_mesh() -> blitzkit::mesh::MeshData {
     dome_mesh(0.0)
 }
 
-/// How far down the sky a texel of the wash is: nought at the apex, a half
-/// at level and one straight down. Spec 0187.
+/// Which way a texel of the wash looks: the direction of the piece of sky
+/// that lands on it, in the world's own terms. Spec 0187.
 ///
 /// **One picture, two backdrops, and they are not laid out alike.** Flat,
 /// the backdrop is [`dome_mesh`] and the picture is a disc seen from below
-/// with the apex at its middle, which is what `disc_at` and `down_at` are
-/// for. Round, spec 0155 took the backdrop to the engine's own
-/// `MeshData::sphere`, whose `v` is `ring / rings` and whose ring `phi` is
-/// `PI * ring / rings`: that is this number already, with `u` going round
-/// the sky instead.
+/// with the apex at its middle, the radius being `disc_at` of the angle
+/// down and the bearing being the angle round. Round, spec 0155 took the
+/// backdrop to the engine's own `MeshData::sphere`, whose `v` is
+/// `ring / rings` with `phi` of `PI * ring / rings`, and whose `u` is
+/// `1 - segment / segments`, the segment being taken the other way round so
+/// that a picture laid on the outside is not mirrored.
 ///
 /// The two only ever agreed by being nearly flat. Spec 0186's wash was a
 /// blue middle fading to pale and read as a disc on the ball it was a pale
 /// horizontal streak nobody could name; the moment the ramp had a gold end
 /// and a violet one it was an orange sky with a blue disc sitting in the
 /// middle of it, which is what Jake's picture of this would have been.
-pub fn washed(u: f32, v: f32) -> f32 {
-    if crate::world::round() {
-        return v;
-    }
+///
+/// **A direction and not an angle down, since the sun has a quarter of the
+/// sky.** Where the wash was a ramp in one number this was that number; the
+/// bearing was in both layouts all along and was the half of them nothing
+/// read.
+///
+/// The flat dome is an ellipsoid, twelve tall against eight wide, and the
+/// angle this gives is the one its picture is laid out by rather than the
+/// one a vertex sits at. That is spec 0136's choice and is what keeps a
+/// round cloud round; it leaves the flat world's ramp a little off true
+/// elevation, which it has been since spec 0099. The bearing is exact on
+/// both, an ellipsoid stretching only in `y`.
+pub fn looking(u: f32, v: f32) -> Vec3 {
+    let (down, round) = if crate::world::round() {
+        (v * std::f32::consts::PI, std::f32::consts::TAU * (1.0 - u))
+    } else {
+        let (across, deep) = (u - 0.5, v - 0.5);
 
-    let out = ((u - 0.5) * (u - 0.5) + (v - 0.5) * (v - 0.5)).sqrt();
+        (
+            down_at((across * across + deep * deep).sqrt()),
+            deep.atan2(across),
+        )
+    };
 
-    // **How far down the sky this pixel is, and not how far out the picture
-    // it is.** The two were one number while `disc_at` spent its radius
-    // evenly. It does not: at level a pixel is under a quarter of the way
-    // out, so read off the radius that band of sky was the whole of the
-    // deepening and the sky was one blue from the apex to the ground.
-    (down_at(out) / std::f32::consts::PI).min(1.0)
+    vec3(
+        down.sin() * round.cos(),
+        down.cos(),
+        down.sin() * round.sin(),
+    )
 }
 
 /// The sky itself, as a picture laid on the dome, and the colour it is a
 /// share of. Spec 0187 on spec 0099.
 ///
 /// **A ratio and a peak, because a texture is eight bits and cannot hold a
-/// colour past one.** The picture is [`sky_at`] divided by the brightest
+/// colour past one.** The picture is [`Hour::sky_at`] divided by the brightest
 /// that channel gets anywhere in the sky, and the peak is what the dome is
 /// handed, so the two multiply back to the sky itself. Channel by channel
 /// rather than one number for the three: a sunset's ramp peaks at 0.883,
@@ -3262,23 +3359,23 @@ pub fn washed(u: f32, v: f32) -> f32 {
 /// suite; `field` and `horizon` were looked at beside their old ones and
 /// read as the same sky.
 ///
-/// Laid out by [`washed`], which is a disc on a flat world and a band of
-/// latitude on a round one. Small, because there is nothing in it to
-/// resolve.
+/// Laid out by [`looking`], which is a disc on a flat world and latitude
+/// against longitude on a round one. Small, because there is nothing in it
+/// to resolve: the gold is a quarter of the sky wide and the ramp under it
+/// is smooth all the way.
+///
+/// **Every texel its own colour, where this was a ramp of 256 read by
+/// radius.** The sun's own quarter is an angle round as well as an angle
+/// down, so a ring of texels is no longer all one colour and there is
+/// nothing left to share. Two passes rather than one, the peak not being
+/// known until the whole picture is.
 pub fn sky_wash(since: f32, eye: Vec3) -> (blitzkit::texture::TextureData, Vec3) {
     const WIDE: u32 = 128;
-    // the ramp read once rather than per texel, the disc being 16,384 of
-    // them and a ring of them all the same height
-    const STEPS: usize = 256;
 
-    let ramp: Vec<Vec3> = (0..STEPS)
-        .map(|n| sky_at(n as f32 / (STEPS - 1) as f32, since, eye))
-        .collect();
-    let peak = ramp
-        .iter()
-        .fold(Vec3::splat(1e-6), |most, one| most.max(*one));
+    let hour = Hour::at(since, eye);
+    let mut said = Vec::with_capacity((WIDE * WIDE) as usize);
+    let mut peak = Vec3::splat(1e-6);
 
-    let mut pixels = Vec::with_capacity((WIDE * WIDE * 4) as usize);
     for y in 0..WIDE {
         // **The bottom row carries the apex and not the nadir.** The
         // sampler repeats in `v`, so a fragment at `v` nought reads half
@@ -3286,8 +3383,8 @@ pub fn sky_wash(since: f32, eye: Vec3) -> (blitzkit::texture::TextureData, Vec3)
         // that fragment is the apex and the last row is straight down, and
         // half a sunset's floor mixed into its zenith is a smudge over the
         // 4.5 degrees of sky the sphere's top cap covers. The row it costs
-        // is two degrees off the nadir, under the ground and behind the
-        // world.
+        // is under three degrees off the nadir, below the ground and
+        // behind the world.
         let row = if crate::world::round() && y + 1 == WIDE {
             0
         } else {
@@ -3295,15 +3392,25 @@ pub fn sky_wash(since: f32, eye: Vec3) -> (blitzkit::texture::TextureData, Vec3)
         };
 
         for x in 0..WIDE {
-            let (u, v) = (x as f32 / WIDE as f32, row as f32 / WIDE as f32);
-            let step = (washed(u, v) * (STEPS - 1) as f32) as usize;
-            let said = ramp[step.min(STEPS - 1)] / peak;
+            let at = looking(x as f32 / WIDE as f32, row as f32 / WIDE as f32);
+            let one = hour.sky_at(
+                at.y.clamp(-1.0, 1.0).acos() / std::f32::consts::PI,
+                hour.facing(at),
+            );
 
-            for channel in said.to_array() {
-                pixels.push((channel.clamp(0.0, 1.0) * 255.0) as u8);
-            }
-            pixels.push(255);
+            peak = peak.max(one);
+            said.push(one);
         }
+    }
+
+    let mut pixels = Vec::with_capacity((WIDE * WIDE * 4) as usize);
+
+    for one in &said {
+        for channel in (*one / peak).to_array() {
+            pixels.push((channel.clamp(0.0, 1.0) * 255.0) as u8);
+        }
+
+        pixels.push(255);
     }
 
     (
@@ -5029,7 +5136,10 @@ mod tests {
                     .total_cmp(&sun_up_at(*b, eye).abs())
             })
             .expect("a day has hours in it");
-        let at = |from_middle: f32| sky_at(from_middle, crossing, eye);
+        // in the sun's own quarter, which since spec 0187 is where the gold
+        // is; the sky behind you is asserted below
+        let hour = Hour::at(crossing, eye);
+        let at = |from_middle: f32| hour.sky_at(from_middle, 1.0);
 
         let horizon = at(0.5);
         assert!(
@@ -5058,6 +5168,18 @@ mod tests {
                 worst = n as f32 / 40.0;
             }
         }
+
+        // **And none of it is behind you.** The long beam is light that came
+        // at you through all that air, so the far horizon is what thin air
+        // sends back and is a dusk. Without this the gold was a ring.
+        let behind = hour.sky_at(0.5, 0.0);
+
+        assert!(
+            behind.z > behind.x,
+            "the horizon away from the sun is {:?}, which is a gold where it \
+             should be a dusk",
+            behind
+        );
 
         assert!(
             green < 0.75,
@@ -5123,8 +5245,9 @@ mod tests {
                     .total_cmp(&sun_up_at(*b, eye).abs())
             })
             .expect("a day has hours in it");
-        let low = sky_at(0.5, crossing, eye).max_element();
-        let high = sky_at(0.0, crossing, eye).max_element();
+        let hour = Hour::at(crossing, eye);
+        let low = hour.sky_at(0.5, 1.0).max_element();
+        let high = hour.sky_at(0.0, 1.0).max_element();
 
         assert!(
             low > high * 2.0,
@@ -5133,6 +5256,18 @@ mod tests {
             low,
             high,
             low / high
+        );
+
+        // and not the horizon behind you, which is the whole of spec 0187's
+        // second half: the lift rides on the same `along` the gold does.
+        let behind = hour.sky_at(0.5, 0.0).max_element();
+
+        assert!(
+            behind < high * 1.1,
+            "the horizon away from the sun comes to {:.4} against the apex's \
+             {:.4}, so the lift is a ring and not a quarter",
+            behind,
+            high
         );
     }
 
@@ -5150,6 +5285,13 @@ mod tests {
     ///
     /// Asked of [`backdrop_mesh`] itself rather than of a sphere written
     /// out here, since the mesh and the layout are the one choice.
+    ///
+    /// **The bearing as well as the angle down**, since the sun has a
+    /// quarter of the sky: a bearing that is a quarter turn out puts the
+    /// gold over the wrong part of the ground and nothing else would say
+    /// so. It is exact on both worlds, the flat dome being stretched only
+    /// in `y`, so it is the half of this that can be asked of every vertex
+    /// of either.
     #[test]
     fn the_wash_is_read_the_way_the_backdrop_is_laid_out() {
         let mesh = backdrop_mesh();
@@ -5159,22 +5301,47 @@ mod tests {
             "the backdrop this world wears has no vertices in it"
         );
 
-        if !crate::world::round() {
-            // the flat dome is an ellipsoid with a square under its rim, so
-            // what a vertex sits at is not what it is laid out by: the two
-            // places the disc is pinned are what there is to ask.
+        for vertex in &mesh.vertices {
+            let at = Vec3::from(vertex.position);
+            let said = looking(vertex.uv[0], vertex.uv[1]);
+
+            // the apex and the foot of the dome have no bearing, and the
+            // poles of the sphere are where its own columns all meet
+            if at.x.hypot(at.z) < 1e-3 {
+                continue;
+            }
+
+            let turn = (said.z.atan2(said.x) - at.z.atan2(at.x)).abs();
+            let turn = turn.min(std::f32::consts::TAU - turn);
+
             assert!(
-                washed(0.5, 0.5).abs() < 1e-4,
-                "the middle of the picture is {:.4} down the sky, not the apex",
-                washed(0.5, 0.5)
+                turn < 1e-3,
+                "a vertex at {:.1} degrees round reads the wash at {:.1}, \
+                 which is {:.1} out",
+                at.z.atan2(at.x).to_degrees(),
+                said.z.atan2(said.x).to_degrees(),
+                turn.to_degrees()
+            );
+        }
+
+        if !crate::world::round() {
+            // the flat dome is an ellipsoid, twelve tall against eight
+            // wide, so what a vertex sits at is not the angle its picture
+            // is laid out by: the two places the disc is pinned are what
+            // there is left to ask.
+            assert!(
+                (looking(0.5, 0.5) - Vec3::Y).length() < 1e-4,
+                "the middle of the picture looks {:?}, which is not the apex",
+                looking(0.5, 0.5)
             );
 
-            let level = disc_at(std::f32::consts::FRAC_PI_2);
+            let level = looking(0.5 + disc_at(std::f32::consts::FRAC_PI_2), 0.5);
 
             assert!(
-                (washed(0.5 + level, 0.5) - 0.5).abs() < 1e-3,
-                "the ring `disc_at` puts level at is {:.4} down the sky",
-                washed(0.5 + level, 0.5)
+                level.y.abs() < 1e-3,
+                "the ring `disc_at` puts level at looks {:?}, which is not \
+                 level",
+                level
             );
 
             return;
@@ -5187,18 +5354,86 @@ mod tests {
                 continue;
             }
 
-            let down = at.normalize().y.clamp(-1.0, 1.0).acos();
-            let said = washed(vertex.uv[0], vertex.uv[1]);
+            let said = looking(vertex.uv[0], vertex.uv[1]);
 
             assert!(
-                (said - down / std::f32::consts::PI).abs() < 1e-3,
-                "a vertex {:.1} degrees down the sky reads the wash {:.4} of \
-                 the way down it, which is {:.1} degrees",
-                down.to_degrees(),
-                said,
-                said * 180.0
+                (said - at.normalize()).length() < 1e-3,
+                "a vertex looking {:?} reads the wash as looking {:?}",
+                at.normalize(),
+                said
             );
         }
+    }
+
+    /// Spec 0187: and the gold stands where the sun is.
+    ///
+    /// **Read off the picture and not off [`Hour::sky_at`].** The quarter is
+    /// three steps, a texel's own bearing out of [`looking`], that against
+    /// `sun_at` in [`Hour::facing`], and the gate it puts on the evening;
+    /// a quarter turn dropped anywhere along that draws a gold band over
+    /// the wrong part of the ground, which is a frame nothing else here
+    /// would notice.
+    #[test]
+    fn the_gold_stands_where_the_sun_is() {
+        let eye = crate::world::standing();
+        let crossing = (0..2048)
+            .map(|n| day() * n as f32 / 2048.0)
+            .min_by(|a, b| {
+                sun_up_at(*a, eye)
+                    .abs()
+                    .total_cmp(&sun_up_at(*b, eye).abs())
+            })
+            .expect("a day has hours in it");
+        let (picture, peak) = sky_wash(crossing, eye);
+        let hour = Hour::at(crossing, eye);
+        let base = &picture.levels[0];
+        let wide = base.width;
+        let mut toward = (-1.0f32, 0.0f32);
+        let mut away = (2.0f32, 0.0f32);
+
+        for y in 0..base.height - 1 {
+            for x in 0..wide {
+                let at = looking(x as f32 / wide as f32, y as f32 / wide as f32);
+
+                // the band along the horizon, which is where the gold is
+                if at.y.abs() > 0.1 {
+                    continue;
+                }
+
+                let i = ((y * wide + x) * 4) as usize;
+                let said = vec3(
+                    base.pixels[i] as f32,
+                    base.pixels[i + 1] as f32,
+                    base.pixels[i + 2] as f32,
+                ) / 255.0
+                    * peak;
+                let faces = hour.facing(at);
+
+                if faces > toward.0 {
+                    toward = (faces, said.max_element());
+                }
+                if faces < away.0 {
+                    away = (faces, said.max_element());
+                }
+            }
+        }
+
+        assert!(
+            toward.0 > 0.95 && away.0 < 0.05,
+            "the band holds nothing nearer the sun than {:.3} and nothing \
+             further than {:.3}, so this compared two pieces of one quarter",
+            toward.0,
+            away.0
+        );
+
+        assert!(
+            toward.1 > away.1 * 3.0,
+            "the horizon at the sun comes to {:.4} and away from it {:.4}, \
+             which is {:.2} times and is a ring",
+            toward.1,
+            away.1,
+            toward.1 / away.1
+        );
     }
 
     /// Spec 0187: the picture times the peak it is handed is the sky
@@ -5218,6 +5453,7 @@ mod tests {
         for n in 0..4 {
             let at = day() * n as f32 / 4.0;
             let (picture, peak) = sky_wash(at, eye);
+            let now = Hour::at(at, eye);
             let base = &picture.levels[0];
             let wide = base.width;
             let read = |x: u32, y: u32| {
@@ -5235,11 +5471,13 @@ mod tests {
             // put the nadir into the zenith. `sky_wash` says why.
             for y in 0..base.height - 1 {
                 for x in (0..wide).step_by(31) {
-                    let from_middle = washed(x as f32 / wide as f32, y as f32 / wide as f32);
-                    let want = sky_at(from_middle, at, eye);
+                    let looks = looking(x as f32 / wide as f32, y as f32 / wide as f32);
+                    let from_middle = looks.y.clamp(-1.0, 1.0).acos() / std::f32::consts::PI;
+                    let want = now.sky_at(from_middle, now.facing(looks));
                     let got = read(x, y) * peak;
-                    // a texel is a 255th of the peak, and the ramp it reads
-                    // is 256 steps across a picture 128 wide
+                    // a texel is a 255th of the peak, and the sky it holds
+                    // is its own rather than a step of a ramp, so what is
+                    // left is the eight bits and nothing else
                     let slack = peak.max_element() / 200.0 + want.max_element() * 0.02;
 
                     assert!(

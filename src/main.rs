@@ -9414,7 +9414,11 @@ impl Arcade {
             let aloft = sky::aloft(eye);
 
             if aloft > 0.01 {
-                let lit = sky::gives_off(sky::what_the_air_lends(clock, eye), clock, eye);
+                let lit = sky::gives_off(
+                    sky::what_the_air_lends(clock, eye, self.forward()),
+                    clock,
+                    eye,
+                );
 
                 // **Over the gain the picture carries**, per
                 // `sky::gain`: the air is thinner than one of the
@@ -9478,7 +9482,7 @@ impl Arcade {
 
         if self.room.out_of_doors(eye) && !indoors_up_there {
             scene.air_about_you(
-                sky::what_the_air_lends(self.sky_clock(), eye),
+                sky::what_the_air_lends(self.sky_clock(), eye, self.forward()),
                 sky::haze_a_metre(eye),
             );
         }

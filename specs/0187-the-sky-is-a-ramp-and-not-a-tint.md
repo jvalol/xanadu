@@ -49,8 +49,70 @@ and at the crossing that channel is 0.3255: the gold band came out at 148,
 71, 5 and the whole sky read as dreary. `sky::FORWARD` is the lift, 3.2 at
 the horizon falling to one overhead, and the reason is real: scattering off
 anything bigger than air is thrown forward far more than back, so the sun's
-own quarter of the sky returns most of what passes through it. Which quarter
-is not something this can say. See *Out of scope*.
+own quarter of the sky returns most of what passes through it.
+
+### The sun's own quarter
+
+Which quarter that is, is `toward`: how much a direction faces the sun, one
+straight at it, a half at a quarter turn and nought straight away, taken in
+the round so the band fades off above the sun as well as to the sides and
+there is no ring left anywhere. `Hour::facing` is the dot and `sky::looking`
+is where a texel's own direction comes from.
+
+**One gate, on the whole evening, and not one on the gold alone.** The gold,
+the violet and the lift are all things a low sun does to the air you are
+looking through, and the air behind you has none of them, so the day sky is
+what is behind you and it is going dark. Both were built. The first had the
+gate on `along`, the horizon-to-zenith mix, which left the evening fully on
+behind you: pure ozone violet at the day sky's own brightness, with half its
+red and green, which drew a flat royal blue from the ground to the apex with
+no gradient in it at all. The second has it on the day-to-evening lerp, and
+the apex keeps half its evening at a crossing, which is the violet overhead,
+while the far horizon keeps none.
+
+Having fixed that, the first gate was still in and was tried both ways. It
+changed nothing at the sun or behind it, both gates being open at one end
+and shut at the other, and across the sun it narrowed the glow from most of
+the frame to a patch at its edge: facing a quarter turn off, the two-gate
+build drew a flat blue sky over olive ground and the one-gate build drew the
+gold spreading in from the side it is on. Neither of the tests here could
+tell the two apart, which is why the pictures decide it. The second gate is
+out, and `SUN_SIDE` with it.
+
+**The ozone is as deep as you look high**, the twilight light overhead
+having grazed the whole limb where the light along the horizon has not. It
+is worth 14 levels at its worst over half the frame against a flat depth,
+measured from the field at a crossing facing the sun and a quarter turn off
+it, for 0.07 ms of a wash: a shade and not a colour, off numbers that are
+there anyway.
+
+**And `what_the_air_lends` takes the way you are looking.** The haze is what
+joins the ground at the horizon to the sky over it, and with the horizon
+gold on one side and a dusk on the other, one colour a frame would have
+drawn whichever of them is wrong as a line along the ground. It takes
+`forward`, the level look, so the two are asked the same question; the
+engine takes one colour a frame, so facing across the band it is the band's
+own and the far edges of the frame are a little off it.
+
+### What it costs
+
+The wash was a ramp of 256 read by radius. A quarter of the sky is an angle
+round as well as an angle down, so a ring of texels is no longer all one
+colour and there is nothing left to share: every one of the 16,384 is its
+own.
+
+Straight through, that was 0.64 ms a frame, in a building that draws one in
+10 to 36. `sky::Hour` is what took it to 0.33: `skylit`, `overhead` and
+`sun_up_at` are a weather blend, a weather blend and a placement on a ball,
+and not one of them is about which way a texel looks, so they are read once
+an hour rather than once a texel. `Hour::sky_at` is the sky in a direction
+and is the only one there is now, the free call that worked the hour out
+every time having become dead the moment the wash and the haze both held an
+`Hour`.
+
+Keeping the 16,384 directions in a `OnceLock` was tried and is not in: it
+took 0.64 to 0.83 before `Hour` and the trig it saves is not where the time
+was.
 
 **The cloud takes the long beam too.** `sky::cloudlit` reddened off `burnt`,
 which is the path from the sun to your own eye, and a deck is not at your
@@ -104,8 +166,11 @@ the world.
 - `sky::tests::the_horizon_outshines_the_zenith_at_a_sunset`: over twice as
   bright at the horizon as straight up.
 - `sky::tests::the_wash_is_read_the_way_the_backdrop_is_laid_out`: every
-  vertex of `backdrop_mesh` reads the wash at the angle it actually sits at,
-  on the world under test.
+  vertex of `backdrop_mesh` reads the wash looking the way it actually
+  looks, on the world under test, bearing as well as angle down.
+- `sky::tests::the_gold_stands_where_the_sun_is`: read off the picture
+  itself, the horizon at the sun over three times the horizon away from it,
+  with both ends asserted to be the ends.
 - `sky::tests::the_wash_times_its_peak_is_the_sky`: the round trip through
   eight bits is lossless to within a texel, at four hours of the day and
   every row of the picture.
@@ -117,12 +182,13 @@ the world.
 
 ## Out of scope
 
-**Which quarter of the sky the sun is in.** `FORWARD` lifts the whole ring
-at the horizon, so the gold band is as gold behind you as in front. The
-picture has the room for it: both layouts carry an angle round as well as an
-angle down, and a texel's own direction dotted with `sun_at` would do it in
-one place for both. It is the next thing anybody will notice and it is a
-change of its own.
+**The cloud deck, which is one colour.** `cloudlit` has no direction in it
+and the deck is one mesh with one tint, so the clouds are as gold behind you
+as in front: at a crossing, looking away from the sun, they are salmon pink
+against a dusk blue. High cloud opposite a sunset really is pink, so it is
+not simply wrong, but the whole deck is, low cloud included. It wants either
+the gold painted into the deck's own picture or the tint taken off the way
+you are looking, the way the haze now is, and that is a change of its own.
 
 **From space**, still, and still half of what Jake asked for. Spec 0186 says
 why: the air's shell is one colour a frame, and reddening a terminator wants
