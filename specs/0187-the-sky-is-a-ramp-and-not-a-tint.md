@@ -231,6 +231,13 @@ the world.
 why: the air's shell is one colour a frame, and reddening a terminator wants
 the air shader to do it per fragment off `light_direction`.
 
-**The sun's own disc at the horizon.** It draws white where the sky round it
-is gold, spec 0186's lerp to white having been written against a dimmer sky
-than this one.
+**The sun's own disc at the horizon.** It draws white where the sky round
+it is gold, spec 0186's lerp to white having been written against a dimmer
+sky than this one.
+
+That was written of a thing nobody had looked at. Spec 0188 found the disc
+was not drawn at all, spec 0140's haze having had the whole of it, and
+that the pale disc is the one that reads once it is. The sentence above is
+left standing because it is what was believed here and the believing is
+the point: a note about how a thing looks, written without a picture of
+it, is a guess in the voice of a finding.

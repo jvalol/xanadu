@@ -12520,7 +12520,16 @@ impl Game for Arcade {
         // first thing anybody sees. The sun is drawn at a third of that
         // with nothing on it at all, and at 32 by 16 its limb is already
         // under a pixel of round.
-        self.sun = Some(renderer.add_mesh(&sky::sun_mesh()));
+        //
+        // **A shell and not a plain mesh, or the haze eats it.** Spec 0188.
+        // `add_mesh` puts a thing in `fs_main`, which ends on
+        // `through_the_air_about_you`: spec 0140's haze, `1 - exp(-d *
+        // a_metre)` of the air's own colour. The sun hangs at 12,147 metres
+        // on the default world, where that sum is the whole of it, so what
+        // was drawn there was the haze colour and nothing else. It is a
+        // shell and not a sky mesh because a shell keeps its depth, which
+        // is what lets the hills cut the disc off.
+        self.sun = Some(renderer.add_shell_mesh(&sky::sun_mesh()));
         // the field: one quad for the ground, counted so a tile of grass is a
         // tile wherever the slab has slid to, and a trunk for each kind of
         // tree it stands. Spec 0040.
@@ -24025,6 +24034,81 @@ mod tests {
         );
     }
 
+    /// One frame's pixels, for a question a reference cannot answer.
+    ///
+    /// **A reference says a frame is what it was and never that it holds
+    /// anything.** `the_sun_is_drawn` below is a picture of the sun that
+    /// passed for as long as there was no sun in it, per spec 0188, and its
+    /// own note already says the same thing happened once before under a
+    /// storm. A blessed blank is a blessed blank whatever emptied it.
+    fn shot_when(at: Vec3, looking_at: Vec3, since: f32) -> Option<blitzkit::renderer::Picture> {
+        let mut renderer = pollster::block_on(blitzkit::renderer::Renderer::offscreen(WIDE, TALL))?;
+        let (scene, camera) = standing_when(at, looking_at, false, Some(since))(&mut renderer);
+
+        renderer.set_camera(camera);
+
+        Some(renderer.picture(&scene, &Geometry::new(), &TextRenderer::new()))
+    }
+
+    /// What one pixel of that came to.
+    fn pixel(shot: &blitzkit::renderer::Picture, x: u32, y: u32) -> (u8, u8, u8) {
+        let at = ((y * shot.width + x) * 4) as usize;
+
+        (shot.pixels[at], shot.pixels[at + 1], shot.pixels[at + 2])
+    }
+
+    /// Spec 0188: there is a sun in the sky and not a patch of haze.
+    ///
+    /// **Because the haze had eaten the whole disc.** Spec 0140 ends
+    /// `fs_main` on `1 - exp(-d * a_metre)` of the air's own colour, and
+    /// the sun hangs at 12,147 metres on the default world, where that sum
+    /// is one: what was drawn in the sun's place was the air, exactly as
+    /// though no disc had been pushed at all. `add_shell_mesh` is what
+    /// takes it out of that pass.
+    ///
+    /// **Asked of the pixels and not of a reference.** The picture below
+    /// was blessed with no sun in it and passed for as long as that lasted.
+    /// This one cannot: it reads the middle of the frame, which is where
+    /// `sky::sun_at` is pointed, against a pixel at the edge, which is the
+    /// same sky without the disc on it. Hazed, the two are one colour.
+    ///
+    /// **Red and green and not blue**, against a morning sky that is 83,
+    /// 132, 218. The disc is white, so its blue has nowhere above the
+    /// sky's to go and the other two have 172 and 123 levels of room. Blue
+    /// is still asked not to fall, which is what a disc darker than the
+    /// sky would do.
+    ///
+    /// **It is the round world this holds.** Put back on `add_mesh` the
+    /// round frame draws 115, 159, 220 against a sky of 84, 133, 219 and
+    /// this fails; the flat one still passes, its sun hanging at
+    /// `moon::off`'s 230 metres, where spec 0140's sum is a third rather
+    /// than the whole of it. The fault was never the flat world's, and the
+    /// shell still brightens it there by taking that third off.
+    #[test]
+    fn the_sun_is_a_disc_and_not_a_patch_of_haze() {
+        let reaches = reaches();
+        let at = garden::at(reaches);
+        let since = sky::under(0.15, "clear").expect("no clear morning in a fortnight");
+        let look = vec3(at.x, at.y + EYE, at.z) + sky::sun_at(since) * 60.0;
+        let Some(shot) = shot_when(at, look, since) else {
+            return;
+        };
+
+        // the middle, where the sun is, against the same height at the
+        // frame's edge, which is sky and nothing else
+        let disc = pixel(&shot, WIDE / 2, TALL / 2);
+        let sky = pixel(&shot, WIDE / 16, TALL / 2);
+
+        assert!(
+            disc.0 as i32 > sky.0 as i32 + 60
+                && disc.1 as i32 > sky.1 as i32 + 60
+                && disc.2 >= sky.2,
+            "the sun is {:?} where the sky beside it is {:?}",
+            disc,
+            sky
+        );
+    }
+
     /// Spec 0065: the sun over the garden, in the middle of the morning.
     ///
     /// **Looking along `sky::sun_at` rather than at a pitch of its
@@ -24083,6 +24167,45 @@ mod tests {
         sky::holding(sky::named("fair").expect("fair is a sky"), || {
             blitzkit::picture::drawn_looks_right(
                 &reference("moon-behind-cloud"),
+                (WIDE, TALL),
+                standing_when(at, look, false, Some(since)),
+            );
+        });
+    }
+
+    /// Spec 0188: and there is cloud about it.
+    ///
+    /// **Because `add_shell_mesh` moves the disc into the decks' own
+    /// pass.** That is what takes it out of spec 0140's haze, and it puts
+    /// the two things in one pass for the first time, so what they come to
+    /// together wants a picture rather than an argument.
+    ///
+    /// What it comes to is a veil over a saturated disc, which leaves the
+    /// disc. Pushing the sun after the whole deck block rather than before
+    /// it was tried and drew this same frame, so the order is not what
+    /// decides it: the cloud here is thin, and a thin alpha over a channel
+    /// already at one changes nothing. A sky thick enough to matter is
+    /// `sun_showing`'s business instead, that being a share of the disc
+    /// per hour rather than a shape over it.
+    ///
+    /// The moon's own test is the model, a held fair sky and the look
+    /// taken off the body's own place, for the reasons written there.
+    #[test]
+    fn the_cloud_crosses_the_sun() {
+        let reaches = reaches();
+        let at = garden::at(reaches);
+        // **The hour is picked and not taken.** At a third of a day the
+        // sun stands in a gap and the picture says nothing at all; this is
+        // the hour in a fair day's sweep where the ring 34 pixels out from
+        // the disc reads 161, 171, 197, which is cloud, against 88, 132,
+        // 213 two hours earlier, which is sky.
+        let since = sky::when(0.26);
+        let eye = vec3(at.x, at.y + EYE, at.z);
+        let look = eye + sky::sun_at(since) * 60.0;
+
+        sky::holding(sky::named("fair").expect("fair is a sky"), || {
+            blitzkit::picture::drawn_looks_right(
+                &reference("sun-behind-cloud"),
                 (WIDE, TALL),
                 standing_when(at, look, false, Some(since)),
             );
