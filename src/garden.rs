@@ -5263,111 +5263,6 @@ mod tests {
         );
     }
 
-    /// Spec 0010: the weather goes round and the sky does not move.
-    ///
-    /// The dome used to turn, which is how the clouds moved, and that was
-    /// fine for as long as its rim was a circle. A circle does not care how
-    /// far round it is turned. The square rim does: turned forty five
-    /// degrees it swings its corners eleven metres past the garden, and one
-    /// of them hung in the middle of the solar system next door as a pale
-    /// blue panel.
-    ///
-    /// `the_sky_stays_over_the_garden` passed the whole time, because it
-    /// measured the mesh and the turn was in the transform. So the turn is in
-    /// the picture now, and this is the test that says so.
-    #[test]
-    fn the_weather_turns_without_the_sky_moving() {
-        let still = dome_mesh(0.0);
-
-        for by in [0.4f32, std::f32::consts::FRAC_PI_4, 2.0, 5.5]
-            .iter()
-            .copied()
-        {
-            let turned = dome_mesh(by);
-
-            for (one, two) in still.vertices.iter().zip(turned.vertices.iter()) {
-                assert_eq!(
-                    one.position, two.position,
-                    "the sky moved when the weather turned by {:.2}",
-                    by
-                );
-            }
-
-            // and the control: the picture on it did move, or the weather has
-            // simply stopped. Both ways, per spec 0019: one direction alone is
-            // the picture sliding past, and the same cloud comes round again
-            // as soon as it has gone by.
-            for (axis, which) in [(0usize, "over"), (1, "across")] {
-                let moved = still
-                    .vertices
-                    .iter()
-                    .zip(turned.vertices.iter())
-                    .any(|(one, two)| (one.uv[axis] - two.uv[axis]).abs() > 1e-6);
-
-                assert!(
-                    moved,
-                    "nothing on the sky went {} when the weather turned by {:.2}",
-                    which, by
-                );
-            }
-        }
-    }
-
-    /// Spec 0010: and it clears everything standing round the garden.
-    ///
-    /// A vault curves down to its rim, so the sky is lowest exactly where the
-    /// walls are. At the old height it was 6.25 up where the east wall
-    /// stands, and spec 0015 made that wall eight: the wall went through the
-    /// sky and the sky cut a grey curve across the wall.
-    #[test]
-    fn the_sky_clears_every_wall_round_the_garden() {
-        let reaches = room().reaches;
-        let middle = at(reaches);
-        let half = half();
-        let by = sky_scale(vec3(middle.x, 1.55, middle.z));
-        // the vault's height at a distance out along a bearing, as it is
-        // actually drawn: sprung from the ground at the eye and scaled.
-        // `vault_at` is the old one, which stood on `springs` over the
-        // garden's own middle and is what this asked about while the sky
-        // was a lid on one room.
-        let sky = |round: f32, out: f32| {
-            let rim = vault_rim(round) * by;
-
-            DOME_UP * by * (1.0 - (out / rim).clamp(0.0, 1.0).powi(2)).sqrt()
-        };
-
-        // from the corners as well as the middle, because the sky moves
-        // with you now and the wall it has to clear is the far one
-        for (x, z) in [
-            (0.0f32, 0.0f32),
-            (-1.0, -1.0),
-            (1.0, -1.0),
-            (-1.0, 1.0),
-            (1.0, 1.0),
-        ] {
-            let eye = vec3(
-                middle.x + x * (half.x - 0.5),
-                0.0,
-                middle.z + z * (half.y - 0.5),
-            );
-
-            for face in facing(reaches) {
-                let (surface, size, _) = face.plane();
-                let (dx, dz) = (surface.x - eye.x, surface.z - eye.z);
-                let out = vec2(dx, dz).length();
-                let top = face.at.y + size.y * 0.5;
-
-                assert!(
-                    sky(dz.atan2(dx), out) > top + 0.3,
-                    "the sky is {:.2} up where a wall {:.2} tall stands, {:.2} out",
-                    sky(dz.atan2(dx), out),
-                    top,
-                    out
-                );
-            }
-        }
-    }
-
     /// Spec 0040: the way in is jambed, so the step between the two east
     /// walls is closed at both ends of it.
     ///
@@ -5545,156 +5440,6 @@ mod tests {
         );
 
         on.distance(at_)
-    }
-
-    /// The sky's picture is not wedged into a point anywhere.
-    ///
-    /// Forty-nine of the dome's vertices stand at the apex in one place. Laid
-    /// on like a map of the world, each of them carried a different place in
-    /// the picture, so the whole top edge of it was pulled into that one
-    /// point and the sky had a dark star over the middle of the garden.
-    ///
-    /// Asked of any two vertices that share a place, so it holds the seam as
-    /// well: the two edges of the picture used to meet round the back of the
-    /// dome, and now they fall on the same texels.
-    #[test]
-    fn the_sky_has_no_point_where_its_picture_is_wedged() {
-        let mesh = dome_mesh(0.0);
-
-        for (n, one) in mesh.vertices.iter().enumerate() {
-            for other in mesh.vertices.iter().skip(n + 1) {
-                let together =
-                    (Vec3::from(one.position) - Vec3::from(other.position)).length() < 1e-3;
-
-                if !together {
-                    continue;
-                }
-
-                // **Except straight down, which is through the planet.**
-                // `disc_at` gives the nadir the outside edge of the
-                // picture, and an edge is a circle rather than a point, so
-                // the forty-eight vertices there really do each take a
-                // different texel. That is the apex's old fault at the
-                // other pole, and it is never looked at: the sky hangs off
-                // the eye, so the direction straight down from it is the
-                // ground under your own feet from any height you can get
-                // to.
-                if Vec3::from(one.position).y < -DOME_UP + 1e-3 {
-                    continue;
-                }
-
-                let apart = (Vec2::from(one.uv) - Vec2::from(other.uv)).length();
-                assert!(
-                    apart < 1e-3,
-                    "the sky at {:?} is {:?} of its picture and also {:?}, \
-                     {:.3} away, so the picture is wedged there",
-                    one.position,
-                    one.uv,
-                    other.uv,
-                    apart
-                );
-            }
-        }
-    }
-
-    /// The sky is lit the same all the way to its apex.
-    ///
-    /// Forty-nine of its vertices sit at the apex in one place, so the
-    /// triangles between them have no area. Averaged off those faces, every
-    /// normal up there came out of rounding, and the one at the seam came out
-    /// inverted: a dark spoke running out of the top of the sky, which is
-    /// what you look at lying in the garden.
-    ///
-    /// Checked against the position rather than against the formula the
-    /// normals are built from, so this is asking the surface a question and
-    /// not reading its answer back.
-    #[test]
-    fn the_sky_faces_inward_everywhere_including_its_apex() {
-        let mesh = dome_mesh(0.0);
-
-        for vertex in mesh.vertices.iter() {
-            let at = Vec3::from(vertex.position);
-            let normal = Vec3::from(vertex.normal);
-
-            // the dome is convex about its own middle, so anything facing in
-            // leans against the way out
-            assert!(
-                normal.dot(at) < 0.0,
-                "the sky at {:?} faces {:?}, which is outwards",
-                at,
-                normal
-            );
-        }
-
-        // and the apex is one point, so the sky must not change across it
-        let apex: Vec<Vec3> = mesh
-            .vertices
-            .iter()
-            .filter(|vertex| vertex.position[1] > DOME_UP - 1e-3)
-            .map(|vertex| Vec3::from(vertex.normal))
-            .collect();
-
-        assert!(apex.len() > 2, "no apex to speak of");
-        for normal in apex.iter() {
-            assert!(
-                normal.dot(apex[0]) > 0.999,
-                "two of the sky's apex face {:?} and {:?}, so it is lit in \
-                 wedges",
-                normal,
-                apex[0]
-            );
-        }
-    }
-
-    /// Spec 0010: no part of the sky is inside the building.
-    ///
-    /// The dome is nineteen across and the garden is sixteen, so it reaches
-    /// well past the garden and over the hall and the nook. Anything of it
-    /// below their ceilings is inside those rooms, and sprung at a little over
-    /// half the garden's height its rim sat at 2.31 against ceilings at 3.2:
-    /// from the nook it was a pale blade hanging down through the ceiling.
-    ///
-    /// Measured at the rim, which is the lowest the dome ever gets, and
-    /// against the ceiling of every room the dome reaches over.
-    #[test]
-    fn no_part_of_the_sky_is_inside_the_building() {
-        let middle = at(room().reaches);
-        let by = sky_scale(vec3(middle.x, 1.55, middle.z));
-        // the tallest thing in the building, which the imaginarium was
-        // until spec 0063 parked it and is the hall's roof now
-        let tallest = crate::room::TALL + crate::room::THICK;
-        // as far as anything of this building gets from anywhere you can
-        // stand under the sky, which is the far corner of the far room
-        let across = 60.0f32;
-        let mut nearest_rim = f32::MAX;
-
-        for round in 0..64 {
-            let round = round as f32 / 64.0 * std::f32::consts::TAU;
-            let rim = vault_rim(round) * by;
-
-            nearest_rim = nearest_rim.min(rim);
-
-            let over = DOME_UP * by * (1.0 - (across / rim).clamp(0.0, 1.0).powi(2)).sqrt();
-
-            assert!(
-                over > tallest,
-                "at {:.2} radians the sky is {:.1} up {:.0} metres out, and this building \
-                 reaches {:.1}",
-                round,
-                over,
-                across,
-                tallest
-            );
-        }
-
-        // and the rim, which is the one part of it at ground level, is
-        // further off than anything of the building is from you
-        assert!(
-            nearest_rim > across,
-            "the sky comes down to the ground {:.1} metres out, and the building reaches {:.1}",
-            nearest_rim,
-            across
-        );
     }
 
     /// Spec 0010: no part of the hall is laid over the garden.
@@ -6013,41 +5758,6 @@ mod tests {
         );
     }
 
-    /// Spec 0019: the sky is weather you can watch going over.
-    ///
-    /// It drifted slowly enough that nothing was seen to move, on the
-    /// reasoning that a sky is different when you look up again. Jake's answer
-    /// is the one that counts: nobody is in the garden long enough to look up
-    /// again.
-    #[test]
-    fn the_weather_goes_over_while_you_watch() {
-        // how much of the picture crosses the sky in ten seconds. The disc the
-        // dome uses is half the picture across, so this is the share of the
-        // whole sky.
-        let went = glam::vec2(WEATHER, DRIFT).length() * 10.0 / 0.5;
-
-        assert!(
-            (0.1..0.4).contains(&went),
-            "a tenth of a minute moves the sky {:.2} of its width",
-            went
-        );
-
-        // and the two rates do not divide, so the disc never walks the same
-        // path twice and the shapes keep changing rather than repeating
-        let ratio = WEATHER / DRIFT;
-
-        for over in 1..=6 {
-            for across in 1..=6 {
-                assert!(
-                    (ratio - over as f32 / across as f32).abs() > 0.02,
-                    "the rates are {} to {}, so the sky comes round",
-                    over,
-                    across
-                );
-            }
-        }
-    }
-
     /// Spec 0019: a day is long against a visit and plain inside a minute.
     ///
     /// **Rewritten on 2026-11-12 when the day went from twenty minutes to
@@ -6251,7 +5961,7 @@ mod tests {
     fn a_sun_that_is_up_for_you_lights_what_you_see() {
         let since = when((-0.0785f32).asin() / std::f32::consts::TAU);
         let high = vec3(0.0, 40.0, 0.0);
-        let seen = crate::world::over_the_horizon_on_the_ball(high, sun_at(since)) * straightened();
+        let seen = crate::world::over_the_horizon(high, sun_at(since)) * straightened();
         let middle = sun_at(since).y * straightened();
 
         assert!(
@@ -6354,7 +6064,7 @@ mod tests {
     /// makes these three the end to end check on the cut rather than on a
     /// bake.
     fn read_deck(sky: &crate::sky::Weather) -> (f32, f32) {
-        let made = crate::sky::clouds(0x5704);
+        let made = crate::sky::shell_clouds(0x5704, crate::sky::plain(), crate::sky::Half::Turns);
         let mut one = blitzkit::renderer::scene::Instance::new(
             &blitzkit::mesh::Transform::at(Vec3::ZERO),
             glam::Vec4::ONE,
@@ -6542,89 +6252,6 @@ mod tests {
             highest,
             (highest - lowest) / span * 100.0
         );
-    }
-
-    /// Spec 0099: the sky stands in layers, and in order, wherever you are.
-    ///
-    /// **The one claim the four shares exist for.** Everything hung off the
-    /// eye takes a share of `field::sees`, and that number grows with the
-    /// room: 420 in the garden, 682 out on the bridge. Fixed metres do not
-    /// keep their order across that, and did not: the moon sat at 230 while
-    /// the horizon out there stands at 239, so the moon was in front of the
-    /// hills, and the deck came out at 101 because its scale was worked out
-    /// off `DOME`, which is 19 where the mesh's own reach is 12.
-    ///
-    /// Measured off the deck's own vertices rather than off that reasoning,
-    /// which is the lesson of the 19: a number that is near the right one is
-    /// not the right one.
-    #[test]
-    fn the_sky_is_layered_in_order() {
-        let mesh = crate::sky::dome_mesh(0.0);
-        // the nearest point of the rim, which is the deck's distance along
-        // the ground and so the one the horizon's own forms meet. Not the
-        // skirt below it, which comes back inward and is under the ground.
-        // And the furthest point anywhere, which is the apex.
-        let (near, far) = mesh.vertices.iter().fold((f32::MAX, 0.0f32), |(a, b), v| {
-            let [x, y, z] = v.position;
-            let flat = (x * x + z * z).sqrt();
-            let whole = (x * x + y * y + z * z).sqrt();
-            let rim = if y.abs() < 0.001 { flat } else { f32::MAX };
-
-            (a.min(rim), b.max(whole))
-        });
-
-        assert!(near.is_finite(), "the dome has no rim at eye level");
-
-        for at in [
-            glam::Vec3::ZERO,
-            glam::vec3(-120.0, 26.0, 0.0),
-            glam::vec3(60.0, 0.0, -40.0),
-        ] {
-            let sees = crate::field::sees(at);
-            let scale = crate::sky::deck_scale(at);
-            let horizon = sees * crate::field::HORIZON_OUT;
-            let body = crate::moon::off(at);
-            let limb = crate::moon::wide(body) * 0.5;
-            let backdrop = blitzkit::renderer::scene::backdrop_reach(sees);
-
-            assert!(
-                horizon < near * scale,
-                "at {:?} the horizon stands at {:.0} and the deck's nearest \
-                 point at {:.0}: the cloud is in front of the hills",
-                at,
-                horizon,
-                near * scale
-            );
-            assert!(
-                far * scale < body - limb,
-                "at {:?} the deck reaches {:.0} and the moon's near limb is \
-                 at {:.0}: the cloud is behind the moon",
-                at,
-                far * scale,
-                body - limb
-            );
-            // **Its middle inside the backdrop, and the whole of it inside
-            // the far plane.** The far half of a body ten degrees of radius
-            // reaches past where a backdrop sits, and that is harmless: the
-            // backdrop is drawn before anything and writes no depth, so
-            // what is behind it is drawn over it rather than lost. What
-            // would lose it is the clipper.
-            assert!(
-                body < backdrop,
-                "at {:?} the moon stands at {:.0} and the backdrop at {:.0}",
-                at,
-                body,
-                backdrop
-            );
-            assert!(
-                body + limb < sees,
-                "at {:?} the moon's far limb is at {:.0} and the far plane at \
-                 {:.0}, so the clipper takes a bite out of it",
-                at,
-                body + limb,
-                sees
-            );
-        }
     }
 
     /// Spec 0099: and nothing about it ever jumps.
@@ -8019,13 +7646,7 @@ mod tests {
         let middle = crate::world::middle();
         let eye = vec3(0.0, crate::moon::orbit(), 0.0);
 
-        // the flat suite has no air to be aloft in, and the air is drawn
-        // from orbit or not at all, which is where this is asked
-        let aloft = if crate::world::round() {
-            crate::sky::aloft(eye)
-        } else {
-            1.0
-        };
+        let aloft = crate::sky::aloft(eye);
 
         assert_eq!(aloft, 1.0, "the moon's orbit is not clear of the air");
 
@@ -8098,56 +7719,11 @@ mod tests {
             "the ground is not out of the air"
         );
 
-        if crate::world::round() {
-            assert_eq!(
-                crate::sky::aloft(high),
-                1.0,
-                "the height the air runs out at is not out of the air"
-            );
-        } else {
-            assert_eq!(
-                crate::sky::aloft(high),
-                0.0,
-                "a flat world has no air to climb out of"
-            );
-        }
-    }
-
-    /// Spec 0136: the dome and the picture on it read the same sky.
-    ///
-    /// **Two places asking one question from either end.** `dome_mesh`
-    /// turns a direction into a radius on the picture and `clouds` turns a
-    /// radius back into a direction, to know what weather to paint. A
-    /// picture whose heaviest cloud sat at the wrong ring is how that goes
-    /// wrong, and it goes wrong quietly.
-    #[test]
-    fn the_picture_and_the_dome_read_the_same_sky() {
-        for step in 0..=40 {
-            let down = step as f32 / 40.0 * std::f32::consts::PI;
-            let back = crate::sky::down_at(crate::sky::disc_at(down));
-
-            assert!(
-                (back - down).abs() < 1e-4,
-                "{:.3} radians down lands at {} and reads back as {:.3}",
-                down,
-                crate::sky::disc_at(down),
-                back
-            );
-        }
-
-        // and the two ends of it are the picture's own edges
-        for (down, out, what) in [
-            (0.0f32, 0.0f32, "straight up"),
-            (std::f32::consts::PI, 0.5, "straight down"),
-        ] {
-            assert!(
-                (crate::sky::disc_at(down) - out).abs() < 1e-6,
-                "{} is at {} and not at {}",
-                what,
-                crate::sky::disc_at(down),
-                out
-            );
-        }
+        assert_eq!(
+            crate::sky::aloft(high),
+            1.0,
+            "the height the air runs out at is not out of the air"
+        );
     }
 }
 

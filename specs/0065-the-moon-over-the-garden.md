@@ -124,9 +124,15 @@ ball are the same place. There is one now, and the inverse is written once in
 - East points east and north points north. — `moon::tests::east_is_east_and_north_is_north`
 - The seas read darker than the ground around them. — `moon::tests::the_seas_are_darker_than_the_highlands`
 - The face is not one shade. — `moon::tests::the_face_is_not_one_shade`
-- The side away from the sun is dark and the side under it is lit. — `moon::tests::the_sun_leaves_a_dark_edge`
-- The dark side is still a body rather than a hole in the sky. — `moon::tests::the_dark_side_is_not_a_hole`
-- The same face keeps to the eye at every hour. — `moon::tests::one_face_keeps_to_the_eye`
+- The side away from the sun is dark and the side under it is lit. — held
+  by nothing since spec 0195. The light is no longer baked into the
+  picture, so there is no terminator in it to find; the engine puts one
+  there and spec 0138's phases are what hold it.
+- The dark side is still a body rather than a hole in the sky. — held by
+  nothing since spec 0195, for the same reason.
+- The same face keeps to the eye at every hour. — replaced by spec 0138's
+  `moon::tests::one_face_keeps_to_the_planet`, which is what a tidally
+  locked body does and what the flat world could not have.
 - What is asked for is what lands, with nothing clipping. — `moon::tests::the_face_lands_at_what_it_is_asked_for`
 - It is up at midnight and gone at noon. — `moon::tests::it_is_a_night_thing`
 - The moon over the garden matches its reference. — `tests::the_moon_is_drawn`
@@ -204,8 +210,8 @@ move the other.
   either one. The own spec this asked for was written that same day, and it
   is two: the engine's 0099 made a sky of more than one layer, and this
   building's 0066 put the garden's in order, the deck's nearest point at 0.40
-  and both bodies at `moon::OUT`, 0.80, with
-  `garden::tests::the_sky_is_layered_in_order` holding it.
+  and both bodies at `moon::OUT`, 0.80. The test that held it went with
+  the dome in spec 0195.
 
   Left here as a correction rather than deleted, because these two read as
   open for twelve days after they were closed, and the hour's gap between a

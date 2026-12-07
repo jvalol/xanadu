@@ -92,16 +92,13 @@ pub fn at(since: f32) -> Vec3 {
     crate::orbit::way(&ring(), since)
 }
 
-/// How far the ring leans off the plane through the poles, and where on it
-/// the moon starts.
+/// Where on the ring the moon starts.
 ///
-/// **Both read off the path it already had**, so that giving the moon a
-/// place to be moved nothing about where it is in the sky. It was
-/// `vec3(cos, sin, -0.34)` turned by `hour * TAU + PI`, which is this.
-pub const FLAT_LEAN: f32 = -0.34;
+/// **Read off the path it already had**, so that giving the moon a place to
+/// be moved nothing about where it is in the sky.
 pub const FROM: f32 = 0.5;
 
-/// And how far it leans on a world that has a middle. Spec 0138.
+/// How far the ring leans off the plane through the poles. Spec 0138.
 ///
 /// **Past the planet's own angular radius from the ring**, which is 24.8
 /// degrees at [`ORBIT`], so the moon passes over or under the planet's
@@ -122,21 +119,6 @@ pub const FROM: f32 = 0.5;
 ///
 /// `tests::a_month_takes_it_through_its_phases` holds the clearance.
 pub const LEAN: f32 = -0.9;
-
-/// Which of the two the ring uses.
-///
-/// **A flat world's moon is a direction and a round one's is a body.** Its
-/// lean and its lap are the ring's, and a world with no middle has no ring:
-/// what it has is the path `at` always drew, which every blessed picture of
-/// it was taken against. So the two numbers that moved are the two the
-/// planet's shadow moved, and neither reaches the plane.
-pub fn lean() -> f32 {
-    if crate::world::round() {
-        LEAN
-    } else {
-        FLAT_LEAN
-    }
-}
 
 /// How many days a whole cycle of the phases takes. Spec 0138.
 ///
@@ -171,7 +153,6 @@ pub fn lean() -> f32 {
 /// `sky::DAY` that is a cycle every ten minutes, and a moon up tonight
 /// rises about fifty minutes later tomorrow.
 ///
-/// **A flat world keeps its full moon**, per [`lean`].
 pub const MONTH: f32 = 29.53;
 
 /// And how long one lap takes, in days, which is the thing the ring wants.
@@ -181,10 +162,6 @@ pub const MONTH: f32 = 29.53;
 /// takes to lose a whole lap against the sun, so a lap is
 /// `MONTH / (MONTH - 1)` and the pair cannot drift apart.
 pub fn laps() -> f32 {
-    if !crate::world::round() {
-        return 1.0;
-    }
-
     MONTH / (MONTH - 1.0)
 }
 
@@ -224,7 +201,7 @@ pub fn orbit() -> f32 {
 pub fn ring() -> crate::orbit::Orbit {
     crate::orbit::Orbit {
         high: orbit(),
-        lean: lean(),
+        lean: LEAN,
         laps: laps(),
         from: FROM,
     }
@@ -257,10 +234,6 @@ pub fn ball() -> f32 {
 /// [`at`], so on the ball the camera turned to a point 24.8 degrees over a
 /// moon that was sitting on the horizon. The frame showed the building.
 pub fn seen_from(since: f32, eye: Vec3) -> Vec3 {
-    if !crate::world::round() {
-        return at(since);
-    }
-
     (stands_at(since) - eye).normalize_or(at(since))
 }
 
@@ -363,10 +336,6 @@ pub fn lit(since: f32, eye: Vec3) -> Vec4 {
 /// at and a face that carries its own sun. Spec 0065's bake is only honest
 /// toward the eye.
 pub fn facing(since: f32, eye: Vec3) -> Vec3 {
-    if !crate::world::round() {
-        return -at(since);
-    }
-
     (crate::world::middle() - stands_at(since)).normalize_or(-seen_from(since, eye))
 }
 
@@ -467,41 +436,21 @@ pub const PICTURE_TALL: usize = 1024;
 /// How far round from the middle of the face is worth drawing at all, in
 /// degrees.
 ///
-/// **Because the far side is never seen and it is half the bake.** The moon
-/// keeps one face to the eye, and a ball of radius 40 at 230 metres shows the
-/// cap within 80 degrees of the middle of that face. A hundred leaves twenty
-/// degrees of margin past anything a camera can reach, and takes 44 percent
-/// of the picture out of every pass over it.
+/// **The whole sphere, because the far side can be seen.** Spec 0138. The
+/// moon is a body on a ring that keeps its face to the planet, so flying
+/// round the outside of that ring shows the back of it, and the back of it
+/// was nothing at all.
 ///
-/// What is left outside is written flat. A step on that boundary reads a
-/// cliff when the slope is worked out, and the boundary is ten degrees round
-/// the back.
-pub const DRAWN_OUT: f32 = 100.0;
-
-/// And how far round is worth baking, which is not the same question on a
-/// world you can leave. Spec 0138.
-///
-/// **A hundred is a bet that the far side is never seen**, and on the plane
-/// it is a safe one: the moon is a direction hung off your eye and `turned`
-/// keeps the near side to you wherever you stand. On the ball it is a body
-/// on a ring that keeps its face to the planet, so flying round the outside
-/// of that ring shows the back of it, and the back of it was nothing at all.
-///
-/// The whole sphere, then, and it costs 25 milliseconds at load: 82 to 95
-/// against 96 to 101 for each of the two pictures, measured before it was
-/// changed.
-pub fn drawn_out() -> f32 {
-    if crate::world::round() {
-        180.0
-    } else {
-        DRAWN_OUT
-    }
-}
+/// It was a hundred while that was impossible, a bet that saved 44 percent
+/// of every pass over the picture. Baking the whole sphere costs 25
+/// milliseconds at load: 82 to 95 against 96 to 101 for each of the two
+/// pictures, measured when it changed.
+pub const DRAWN_OUT: f32 = 180.0;
 
 /// Which columns of the picture that is, as `dir` runs the way round
 /// backwards and wraps.
 fn drawn_columns() -> (usize, usize) {
-    let share = drawn_out() / 360.0;
+    let share = DRAWN_OUT / 360.0;
     let half = (share * PICTURE_WIDE as f32).ceil() as usize;
 
     (half, PICTURE_WIDE - half)
@@ -756,7 +705,7 @@ fn crater(ground: &mut Band, lon: f32, lat: f32, radius: f32, young: bool, rays:
 
     // one that cannot reach the drawn part of the picture, which is most of
     // them, since most of the moon is round the back
-    if middle.dot(FACE).acos().to_degrees() - radius.to_degrees() * 9.0 > drawn_out() {
+    if middle.dot(FACE).acos().to_degrees() - radius.to_degrees() * 9.0 > DRAWN_OUT {
         return;
     }
 
@@ -1052,57 +1001,6 @@ fn flood(ground: &mut Band, basins: &[(Vec3, f32)]) {
 
 // --- the light on it --------------------------------------------------------
 
-/// How far round from the eye the sun is put, in degrees.
-///
-/// **A lie, and the one this whole file turns on.** `at` hangs the moon
-/// opposite the sun, so the moon over this garden is full every night, and a
-/// full moon is a flat disc: at no phase angle does any crater on it cast a
-/// shadow, which is why the real one looks pasted on. Every crater you can see
-/// here is the sun being somewhere it is not.
-///
-/// Sixty degrees is a fat gibbous: the terminator is on the face rather than
-/// at the limb, which is where the relief is, and three quarters of the disc
-/// is still lit. Pushed out from 48 while chasing a flat face that had a
-/// different cause, and kept on its own merits once the craters arrived.
-pub const SUN_OFF: f32 = 60.0;
-
-/// And how far above the eye, so the shadows fall down the face rather than
-/// straight across it.
-pub const SUN_UP: f32 = 0.18;
-
-/// The least the face is ever drawn at, as a share of full sun.
-///
-/// The dark side of a real moon is lit by the earth, and this is that: without
-/// it the unlit part is a hole cut in the sky at a sharp edge. Under the
-/// night sky's own 0.055, so the dark limb reads as a body in front of the sky
-/// rather than as a light.
-pub const EARTHSHINE: f32 = 0.03;
-
-/// Where the sun is, in the ball's own frame.
-pub fn sun() -> Vec3 {
-    let off = SUN_OFF.to_radians();
-
-    vec3(off.cos(), SUN_UP, -off.sin()).normalize()
-}
-
-/// How bright a point of the ground is, given which way it faces, which way
-/// the eye is and what colour it is.
-///
-/// **Lommel-Seeliger rather than Lambert.** The moon scatters back the way the
-/// light came, which is why a full moon is a disc of one brightness instead of
-/// a shaded ball, and why Lambert's cosine puts a dark ring round the limb
-/// that nobody has ever seen up there. The eighth of Lambert left in is what
-/// darkens the limb by the little that it really does.
-fn how_lit(normal: Vec3, albedo: f32) -> f32 {
-    let towards_sun = normal.dot(sun()).max(0.0);
-    let towards_eye = normal.dot(FACE).max(0.02);
-    let share = 0.88;
-    let lit = share * (2.0 * towards_sun / (towards_sun + towards_eye).max(1e-3)).min(2.0)
-        + (1.0 - share) * towards_sun;
-
-    albedo * lit.max(EARTHSHINE) * 0.86
-}
-
 /// The face: the ground, with the light already on it.
 ///
 /// **Baked rather than lit by the engine**, because a mesh here carries a
@@ -1187,72 +1085,14 @@ pub fn bumps() -> blitzkit::texture::TextureData {
     blitzkit::texture::TextureData::from_pixels(PICTURE_WIDE as u32, PICTURE_TALL as u32, pixels)
 }
 
-pub fn face() -> blitzkit::texture::TextureData {
-    let ground = ground();
-    let mut pixels = Vec::with_capacity(PICTURE_WIDE * PICTURE_TALL * 4);
-
-    let (near, far) = drawn_columns();
-
-    // **Not banded, though the building above it is.** Spec 0081. It was,
-    // and it bought five milliseconds of a picture test that takes one and
-    // a half seconds, because the slope and the light are a fraction of
-    // what laying forty-five thousand craters is. Threading pays where the
-    // work is.
-    for row in 0..PICTURE_TALL {
-        for column in 0..PICTURE_WIDE {
-            if column >= near && column <= far {
-                pixels.extend_from_slice(&[0, 0, 0, 255]);
-
-                continue;
-            }
-
-            let at = row * PICTURE_WIDE + column;
-            let here = point(column, row);
-            let shade = how_lit(tilt(&ground, column, row, here), ground.albedo[at]);
-            // the picture is read back out as it was written, so what is
-            // stored is what is shown and the bend belongs here
-            let grey = (shade.clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8;
-
-            pixels.extend_from_slice(&[grey, grey, grey, 255]);
-        }
-    }
-
-    blitzkit::texture::TextureData::from_pixels(PICTURE_WIDE as u32, PICTURE_TALL as u32, pixels)
-}
-
-/// Which way the ground faces at a step of the picture, off the slope of the
-/// height either side of it.
-///
-/// The height is in radii of the body and the distance across one step is an
-/// angle, so the two divide straight into a slope with nothing to convert.
-fn tilt(ground: &Ground, column: usize, row: usize, here: Vec3) -> Vec3 {
-    let lat = here.y.clamp(-1.0, 1.0).asin();
-    let lon = here.z.atan2(here.x);
-    let read = |c: i32, r: i32| {
-        ground.height[ground.at(
-            (c.rem_euclid(PICTURE_WIDE as i32)) as usize,
-            (r.clamp(0, PICTURE_TALL as i32 - 1)) as usize,
-        )]
-    };
-    let (c, r) = (column as i32, row as i32);
-    // `dir` runs the picture the other way round from `place`, so east is the
-    // step before this one rather than after it
-    let east = (read(c - 1, r) - read(c + 1, r)) / (2.0 * step() * lat.cos().max(0.05));
-    // and row nought is the south pole, so up the picture is south
-    let north = (read(c, r + 1) - read(c, r - 1)) / (2.0 * step());
-    let (along, up) = basis(lon, lat);
-
-    (here - along * east - up * north).normalize()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// The face is built once here, because it is a fifth of a second and
-    /// every test below wants the same one.
+    /// The picture is built once here, because it is a fifth of a second
+    /// and every test below wants the same one.
     fn baked() -> blitzkit::texture::TextureData {
-        face()
+        albedo()
     }
 
     /// Spec 0081: dividing the picture between threads does not show in it.
@@ -1437,14 +1277,11 @@ mod tests {
     /// The seas read darker than the ground around them, which is the whole
     /// of what the face says at the size it is drawn.
     ///
-    /// **Averaged over the middle of the face rather than read at a point.**
-    /// The light is baked into this picture, so a sea in the middle and a
-    /// highland near the limb are not comparable: the first reading of this
-    /// put Imbrium at 0.66 against a highland at 0.54 and both were right.
-    /// The window is the part of the face that is both well inside the limb
-    /// and well inside the terminator, which `SUN_OFF` puts at 42 degrees
-    /// round: sampling past it put a quarter of the highlands in the dark and
-    /// measured the phase instead of the ground.
+    /// **Averaged over a window rather than read at a point**, since the
+    /// ground under either is noisy. The window the readings are taken over
+    /// is the one the baked face needed, kept because it is the part of the
+    /// near side both well inside the limb and well away from the seas'
+    /// own edges.
     #[test]
     fn the_seas_are_darker_than_the_highlands() {
         let picture = baked();
@@ -1483,8 +1320,13 @@ mod tests {
     /// The face is not one shade.
     ///
     /// The one it replaced ran from 0.80 to 0.92 over the whole near side,
-    /// which is why it read as a lamp rather than a moon, so this is set well
-    /// above what that could pass.
+    /// which is why it read as a lamp rather than a moon, so this is set
+    /// well above the 0.12 that could pass.
+    ///
+    /// **A quarter and not the old 0.35**, since spec 0195 pointed this at
+    /// the albedo. The baked face carried the terminator as well as the
+    /// ground, so its spread was the phase plus the seas; the albedo is
+    /// the ground alone and runs 0.69 to 1.00, which is 0.31.
     #[test]
     fn the_face_is_not_one_shade() {
         let picture = baked();
@@ -1500,77 +1342,11 @@ mod tests {
         }
 
         assert!(
-            high - low > 0.35,
+            high - low > 0.25,
             "the near side runs {} to {}, which is one shade",
             low,
             high
         );
-    }
-
-    /// The side away from the sun is dark and the side towards it is lit,
-    /// which is the terminator, which is where every crater that reads is.
-    #[test]
-    fn the_sun_leaves_a_dark_edge() {
-        let picture = baked();
-        // `SUN_OFF` is measured towards negative z, so the far limb from it is
-        // the positive one
-        let dark = read(&picture, 86.0, 0.0);
-        let lit = read(&picture, -86.0, 0.0);
-
-        assert!(
-            dark < 0.35,
-            "the limb away from the sun is {}, which is lit",
-            dark
-        );
-        assert!(
-            lit > 0.6,
-            "the limb under the sun is {}, which is dark",
-            lit
-        );
-    }
-
-    /// And the dark part is still there, rather than being a hole cut in the
-    /// sky.
-    #[test]
-    fn the_dark_side_is_not_a_hole() {
-        let picture = baked();
-        let dark = read(&picture, 88.0, 0.0);
-
-        assert!(dark > 0.08, "the unlit limb is {}, which is nothing", dark);
-        assert!(
-            dark < 0.4,
-            "the unlit limb is {}, which is not unlit at all",
-            dark
-        );
-    }
-
-    /// Whichever way it hangs, the same face is the one you see.
-    #[test]
-    fn one_face_keeps_to_the_eye() {
-        // **On the plane, where the eye is the only thing to keep it to.**
-        // Spec 0138 locked it to the planet on the ball, which is what a
-        // real one does and what this could not be while the light on its
-        // face was baked for a face pointing at you.
-        if crate::world::round() {
-            return;
-        }
-
-        for hour in 0..24 {
-            let since = crate::sky::when(hour as f32 / 24.0);
-            let hung = at(since);
-            // the eye is at the origin and the moon is out along `hung`, so
-            // the face has to look back down it
-            let toward = -hung;
-            let looking = turned(toward) * FACE;
-
-            assert!(
-                looking.distance(toward.normalize()) < 1e-4,
-                "at hour {} the face looks {} and the eye is at {}",
-                hour,
-                looking,
-                toward
-            );
-        }
     }
 
     /// Spec 0138: on a world with a middle the moon keeps its face to the
@@ -1582,10 +1358,6 @@ mod tests {
     /// thing about a moon that everybody would notice.
     #[test]
     fn one_face_keeps_to_the_planet() {
-        if !crate::world::round() {
-            return;
-        }
-
         for hour in 0..24 {
             let since = crate::sky::when(hour as f32 / 24.0);
             let stands = stands_at(since);
@@ -1619,14 +1391,6 @@ mod tests {
     /// bake, which was free while nothing could ever see it.
     #[test]
     fn the_far_side_is_there_to_be_seen() {
-        if !crate::world::round() {
-            assert_eq!(drawn_out(), DRAWN_OUT);
-
-            return;
-        }
-
-        assert_eq!(drawn_out(), 180.0);
-
         // **The far side of the picture, which is the middle of it.** `dir`
         // puts the near side's middle at `u` of nought, so the back of the
         // ball is the columns round the half way mark.
@@ -1700,46 +1464,27 @@ mod tests {
     fn the_dawn_fade_is_where_it_always_was() {
         // **The sun's own terms only hold where the moon is opposite it.**
         // Spec 0138 gave the moon a month, which is the moon lapping a
-        // little slower than the sun, so on the ball the angle between them
-        // is a thing that changes and these two numbers are no longer one
-        // hour each. They are still the moon's own heights, which is what
-        // the fade reads, so what is asked on the ball is that a month
-        // takes the moon through both of them.
-        if crate::world::round() {
-            let (mut over, mut under) = (false, false);
-            let month = crate::sky::day() * MONTH;
+        // little slower than the sun, so the angle between them is a thing
+        // that changes and these two numbers are no longer one hour each.
+        // They are still the moon's own heights, which is what the fade
+        // reads, so what is asked is that a month takes the moon through
+        // both of them.
+        let (mut over, mut under) = (false, false);
+        let month = crate::sky::day() * MONTH;
 
-            for n in 0..2000 {
-                let high = at(month * n as f32 / 2000.0).y;
+        for n in 0..2000 {
+            let high = at(month * n as f32 / 2000.0).y;
 
-                over |= high > DAWNS_FROM;
-                under |= high < DAWNS_OUT;
-            }
-
-            assert!(
-                over && under,
-                "a month leaves the moon between {} and {} the whole way",
-                DAWNS_OUT,
-                DAWNS_FROM
-            );
-
-            return;
+            over |= high > DAWNS_FROM;
+            under |= high < DAWNS_OUT;
         }
 
-        // the sun's height is a plain sine of the hour, and this is the
-        // branch of it the moon sets on
-        for (sun, want) in [(-0.05f32, DAWNS_FROM), (0.25, DAWNS_OUT)] {
-            let hour = (sun.asin() / TAU).rem_euclid(1.0);
-            let high = at(crate::sky::when(hour)).y;
-
-            assert!(
-                (high - want).abs() < 1e-5,
-                "a sun {} up is a moon {} up, and the fade was moved to {}",
-                sun,
-                high,
-                want
-            );
-        }
+        assert!(
+            over && under,
+            "a month leaves the moon between {} and {} the whole way",
+            DAWNS_OUT,
+            DAWNS_FROM
+        );
     }
 
     /// It is up at night and gone by day.
@@ -1858,12 +1603,6 @@ mod tests {
     /// moon nobody sees.
     #[test]
     fn the_far_plane_reaches_the_moon() {
-        if !crate::world::round() {
-            assert_eq!(crate::sky::sky_needs(crate::world::standing()), 0.0);
-
-            return;
-        }
-
         for up in [0.0, 60.0, 400.0, 1026.0] {
             let eye = crate::world::placed(vec3(0.0, up + crate::EYE, 0.0));
             let far = crate::field::sees(eye).max(crate::sky::sky_needs(eye));
@@ -1914,10 +1653,6 @@ mod tests {
     /// be nothing at one size and everything at another.
     #[test]
     fn the_camera_sees_past_the_star_box() {
-        if !crate::world::round() {
-            return;
-        }
-
         // from the ground, from the air, and from the ring itself, which is
         // where it was found
         for eye in [
@@ -1947,14 +1682,6 @@ mod tests {
     /// light of its own it was eclipsed at every hour of every day.
     #[test]
     fn a_month_takes_it_through_its_phases() {
-        if !crate::world::round() {
-            // a flat world has no planet to put a shadow anywhere, and its
-            // moon is a direction with nowhere to be
-            assert_eq!(laps(), 1.0);
-
-            return;
-        }
-
         let mut light = blitzkit::lighting::Light::new();
         light.blocked_by = Some((crate::world::middle(), crate::world::radius()));
 

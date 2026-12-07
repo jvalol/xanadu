@@ -42,9 +42,12 @@ The flat world keeps it, with its own reason and its own tests.
 ## Acceptance criteria
 
 - Nothing of the sky is inside the
-  building. — `garden::tests::no_part_of_the_sky_is_inside_the_building`
+  building. — held by nothing since spec 0195. The dome it was asked of is
+  gone; the backdrop is a sphere the engine sizes to the far plane.
 - You can see as far as the
-  sky. — `field::tests::you_can_see_as_far_as_the_sky`
+  sky. — held by nothing since spec 0195.
+  `moon::tests::the_far_plane_reaches_the_moon` and
+  `moon::tests::the_camera_sees_past_the_star_box` are what ask it now.
 
 ### Verified by hand
 

@@ -535,7 +535,7 @@ const RIDES_TILTED: f32 = -55.0;
 fn ridden(high: f32) -> orbit::Orbit {
     orbit::Orbit {
         high,
-        lean: moon::lean(),
+        lean: moon::LEAN,
         laps: RIDE_LAPS,
         from: 0.0,
     }
@@ -634,8 +634,8 @@ fn starting_hour() -> Option<f32> {
     match said {
         Some(said) => said.trim().parse().ok().map(sky::when),
         // and a film opens at its own hour, which is the one its one
-        // outdoor shot is staged for. See `tour::film_at`.
-        None if filming() => Some(sky::when(tour::film_at())),
+        // outdoor shot is staged for. See [`tour::FILM_AT`].
+        None if filming() => Some(sky::when(tour::FILM_AT)),
         // **The village's shot names a sky as well as an hour**, because
         // the first day this building has is a storm and a published
         // picture of a street should not be whichever weather day nought
@@ -855,10 +855,6 @@ fn sees_out_to(radius: f32, up: f32) -> f32 {
 /// `world::radius` is read once and kept, so a test process has one world
 /// for its whole life and could otherwise only ever check this at one size.
 fn stretches_to(up: f32) -> f32 {
-    if !world::round() {
-        return 1.0;
-    }
-
     let home = world::AROUND / std::f32::consts::TAU;
     let standing = sees_out_to(home, EYE);
 
@@ -1471,12 +1467,6 @@ struct Arcade {
     /// the brightest each channel gets rides on the backdrop's own tint and
     /// the two multiply back to the sky.
     sky_peak: Vec3,
-    /// The dome the cloud is drawn on, which is the backdrop's shape at a
-    /// hundred and sixty metres. Its own upload because it is see-through
-    /// and the backdrop is not, and `add_sky_mesh` because a mesh pushed
-    /// rather than handed over has nowhere for the renderer to take the
-    /// mark. Spec 0099.
-    cloud_deck: Option<MeshId>,
     /// Heimdall's own parts, per spec 0055: a carved head, a cloak, a
     /// helm with a nose bar, and the horn.
     carved_head: Option<MeshId>,
@@ -1654,7 +1644,7 @@ struct Arcade {
     /// the bridge the lid is 3.8 degrees down, which is nearly edge on, and
     /// from `FLY=1` it is a hole straight into the hall.
     roof_meshes: Vec<MeshId>,
-    /// The hill turned on a wheel that the field's horizon is made of, per
+    /// The hill turned on a wheel that elysium's horizon is made of, per
     /// spec 0040. One mesh, stood many times.
     hill: Option<MeshId>,
     /// One unit quad, laid on whichever outward face is being dressed.
@@ -2347,7 +2337,6 @@ impl Arcade {
             sky_decks: Vec::new(),
             wash: None,
             sky_peak: Vec3::ONE,
-            cloud_deck: None,
             carved_head: None,
             cloak: None,
             helm: None,
@@ -4203,10 +4192,8 @@ impl Arcade {
                 aim::GARDEN_COPE,
             );
 
-            // and its plaster, one tile a piece on the ball and the two
-            // long runs below on the plane
-            if let (Some(mesh), Some(skin), true) = (self.render_tile, self.render, world::round())
-            {
+            // and its plaster, one tile a piece
+            if let (Some(mesh), Some(skin)) = (self.render_tile, self.render) {
                 let face = garden::HIGH * 0.5 - middle.y;
 
                 scene.push_textured(
@@ -4221,32 +4208,6 @@ impl Arcade {
                     aim::MATTE,
                 );
             }
-        }
-
-        // and the plaster on the face of all of it, in one run a side
-        // through the garden's own stretch, because it is one wall. Tiled,
-        // because a picture per three hundred metres is not a picture, and
-        // the quad is rebuilt when its length changes so that a run of
-        // tiles is a run of tiles rather than a stretch of them.
-        for (face, mesh) in field::wall_faces(reaches, world::flattened(self.at))
-            .into_iter()
-            .zip(self.rendered.iter().copied())
-            .filter(|_| !world::round())
-        {
-            let (Some(mesh), Some(skin)) = (mesh, self.render) else {
-                continue;
-            };
-            let (middle, size) = (face.center(), face.size());
-
-            scene.push_textured(
-                mesh,
-                skin,
-                &Transform::at(vec3(middle.x - 0.01, middle.y, middle.z))
-                    .with_rotation(room::laid_on(-Vec3::X))
-                    .with_scale(vec3(size.z, 1.0, size.y)),
-                aim::GARDEN_PLASTER,
-                aim::MATTE,
-            );
         }
     }
 
@@ -4806,13 +4767,11 @@ impl Arcade {
     /// called with the scene already borrowed. A cell is asked once in the
     /// life of a run and read every frame after.
     fn sow_the_cells(&mut self) {
-        // **A ball's field only.** Spec 0138 bounds the round world's reach
-        // by your own horizon, so the cells it can ever ask for are bounded
-        // by the world: 62,500 of them in a whole lap. A plane's reach grows
-        // with how high you stand and has no such bound, so from 1600 metres
-        // up this would try to keep sixteen million cells, and keeping them
-        // is worse than working them out. The plane goes on working them out.
-        if !crate::world::round() || !self.sees_outdoors {
+        // **Bounded, which is what makes keeping them worth it.** Spec 0138
+        // bounds the field's reach by your own horizon, so the cells it can
+        // ever ask for are bounded by the world: 62,500 of them in a whole
+        // lap.
+        if !self.sees_outdoors {
             return;
         }
 
@@ -4923,169 +4882,117 @@ impl Arcade {
             return;
         }
 
-        // the ground, snapped to its own grass so that walking moves the
-        // ground under you rather than carrying it with you
-        if world::round() {
-            // **One draw a kind of ground**, per spec 0141. The ball is cut
-            // into six meshes by what is on it, so the triangle under your
-            // feet is the one you saw from the ring, wearing that kind's
-            // own picture and colour.
-            let stands = Transform::at(world::middle());
+        // the ground, which is the ball itself: one draw a kind of it, per
+        // spec 0141, so the triangle under your feet is the one you saw
+        // from the ring, wearing that kind's own picture and colour.
+        //
+        // **No highlight at all on any of it, and `VOID` is not that.**
+        // `VOID` is the tightest spot in the building rather than none of
+        // one, a few thousandths of a degree, and on a ball that is a
+        // glint: one bright point sliding over the grass as the sun or
+        // your eye moves, looking like a light somebody left out there.
+        // Jake, 2026-12-01: *see, just above the pond, it moves up.*
+        // `NO_SHINE` is nought, and the engine reads nought as no
+        // highlight, which is the same note `aim::NO_SHINE` already
+        // carries about the figure's skin.
+        let stands = Transform::at(world::middle());
 
-            // **The map when the grain is under a pixel**, per spec 0150.
-            let mapped = matches!(
-                (self.far_ball, self.far_relief, self.world_face),
-                (Some(_), Some(_), Some(_))
-            ) && land::over_the_land(self.at) > land::MAPS_FROM;
+        // **The map when the grain is under a pixel**, per spec 0150.
+        let mapped = matches!(
+            (self.far_ball, self.far_relief, self.world_face),
+            (Some(_), Some(_), Some(_))
+        ) && land::over_the_land(self.at) > land::MAPS_FROM;
 
-            if let (Some(ball), Some(relieved), Some(face), true) =
-                (self.far_ball, self.far_relief, self.world_face, mapped)
-            {
-                // the sea is the ball itself and the land is cut over it, a
-                // hair further out so depth decides which is in front and
-                // not whichever run the engine batched first
-                //
-                // **And it wears its grain's average and not its grain**,
-                // per spec 0163. Spec 0150 made `land::far_tone` the only
-                // answer to what the ground looks like out here, and the
-                // land went over to it while the sea kept the picture it
-                // had. The far ball's `uv` is the map's, nought to one over
-                // the whole world, so a grain cut for four metres was laid
-                // once across a planet: at the waist that is a smear and at
-                // a pole it is the whole picture squeezed into a point, so
-                // the sea carried a fan of pale streaks meeting under the
-                // building. Jake, from 30 km: *there's a whitish dot in the
-                // lower middle left from which radial lines seem to extend
-                // in the water.*
-                scene.push_textured(
-                    ball,
-                    TextureId::WHITE,
-                    &stands,
-                    land::far_tone(land::Kind::Ocean).extend(1.0),
-                    aim::NO_SHINE,
-                );
-                scene.push_cut(
-                    relieved,
-                    face,
-                    &Transform::at(world::middle()).with_scale(Vec3::splat(1.0 + land::apart())),
-                    glam::Vec4::ONE,
-                    aim::NO_SHINE,
-                    land::coast(),
-                );
-            }
-
-            // **The sea under the land here too**, per spec 0160. The ball
-            // is cut into one mesh a kind and a kind's edge is a triangle's
-            // edge, which on a world 213 km in radius is 2.8 km of coast in one
-            // step: from a few hundred metres up that reads as a comb of sea
-            // running into the land, which is what Jake saw. So the sea is
-            // the whole ball, sunk by [`land::apart`], and every land is cut
-            // over it by the same map and the same threshold the draw out
-            // past [`land::MAPS_FROM`] uses. The coastline is then the same
-            // line at both heights and the handover between them moves it
-            // nowhere.
-            let sunk = Transform::at(world::middle()).with_scale(Vec3::splat(1.0 - land::apart()));
-
-            for (kind, mesh) in &self.swards {
-                if mapped {
-                    break;
-                }
-
-                let Some((_, picture)) = self
-                    .grains
-                    .iter()
-                    .find(|(grain, _)| *grain == land::grain(*kind))
-                else {
-                    continue;
-                };
-
-                match (*kind, self.world_face) {
-                    (land::Kind::Ocean, _) => scene.push_textured(
-                        *mesh,
-                        *picture,
-                        &sunk,
-                        land::tone(*kind),
-                        aim::NO_SHINE,
-                    ),
-                    // and with no map there is nothing to cut with, so the
-                    // ground is drawn the way it was before this: the comb
-                    // is worse than no ground at all
-                    (_, None) => scene.push_textured(
-                        *mesh,
-                        *picture,
-                        &stands,
-                        land::tone(*kind),
-                        aim::NO_SHINE,
-                    ),
-                    // **And the colour off the map, per spec 0169.** A
-                    // kind is one mesh and a mesh's edge is a triangle's
-                    // edge, so grass met sand along a sawtooth: 42 metres
-                    // out from the building by 3.5 across it, since the
-                    // building stands on the ball's own pole and every
-                    // quad near it is a sliver. Jake, from over the water:
-                    // *there's still weird triangles*. The mask already
-                    // carries `land::blended` and the draw was reading its
-                    // alpha and throwing the colour away. The engine's
-                    // spec 0134 is the half of this that lives there.
-                    (_, Some(face)) => scene.push_cut_wrapped(
-                        *mesh,
-                        *picture,
-                        face,
-                        &stands,
-                        land::lets_the_map_through(*kind),
-                        aim::NO_SHINE,
-                        land::coast(),
-                    ),
-                }
-            }
-        } else if let (Some(sward), Some(turf)) = (self.sward, self.turf) {
-            let lies = field::ground(self.at);
-
-            let stands = Transform::at(vec3(lies.center().x, -field::DROP, lies.center().z))
-                .with_scale(vec3(lies.size().x, 1.0, lies.size().z));
-
+        if let (Some(ball), Some(relieved), Some(face), true) =
+            (self.far_ball, self.far_relief, self.world_face, mapped)
+        {
+            // the sea is the ball itself and the land is cut over it, a
+            // hair further out so depth decides which is in front and
+            // not whichever run the engine batched first
+            //
+            // **And it wears its grain's average and not its grain**,
+            // per spec 0163. Spec 0150 made `land::far_tone` the only
+            // answer to what the ground looks like out here, and the
+            // land went over to it while the sea kept the picture it
+            // had. The far ball's `uv` is the map's, nought to one over
+            // the whole world, so a grain cut for four metres was laid
+            // once across a planet: at the waist that is a smear and at
+            // a pole it is the whole picture squeezed into a point, so
+            // the sea carried a fan of pale streaks meeting under the
+            // building. Jake, from 30 km: *there's a whitish dot in the
+            // lower middle left from which radial lines seem to extend
+            // in the water.*
             scene.push_textured(
-                sward,
-                turf,
+                ball,
+                TextureId::WHITE,
                 &stands,
-                aim::FIELD_GROUND,
-                // **No highlight at all, and `VOID` is not that.** The
-                // default is a broad one, and a broad highlight on four
-                // hundred metres of ground with the sun low is a lit path
-                // down the middle of the field that turns with you. The
-                // garden's pond is the same note.
-                //
-                // `VOID` is the tightest spot in the building rather than
-                // none of one, a few thousandths of a degree, which on a
-                // flat field is nothing anybody ever found. On a ball it is
-                // a glint: one bright point sliding over the grass as the
-                // sun or your eye moves, and it looks like a light somebody
-                // left out there. Jake, 2026-12-01: *see, just above the
-                // pond, it moves up.* `NO_SHINE` is nought, and the engine
-                // reads nought as no highlight, which is the same note
-                // `aim::NO_SHINE` already carries about the figure's skin.
+                land::far_tone(land::Kind::Ocean).extend(1.0),
                 aim::NO_SHINE,
+            );
+            scene.push_cut(
+                relieved,
+                face,
+                &Transform::at(world::middle()).with_scale(Vec3::splat(1.0 + land::apart())),
+                glam::Vec4::ONE,
+                aim::NO_SHINE,
+                land::coast(),
             );
         }
 
-        // the horizon, which is hills and a few towers stood round the eye
-        // rather than on the ground. See `field::horizon` for why: a hill
-        // you can walk to is a hill that wants a collider.
-        //
-        // Before the trees, because it stands behind everything out here and
-        // a thing at infinity is drawn first.
-        if let Some(hill) = self.hill {
-            for far in field::horizon(self.at) {
-                scene.push_material(
-                    hill,
-                    &Transform::at(far.at).with_scale(vec3(far.wide, far.high, far.wide)),
-                    if far.tower {
-                        aim::FAR_TOWER
-                    } else {
-                        aim::FAR_HILL
-                    },
-                    aim::DULL,
-                );
+        // **The sea under the land here too**, per spec 0160. The ball
+        // is cut into one mesh a kind and a kind's edge is a triangle's
+        // edge, which on a world 213 km in radius is 2.8 km of coast in one
+        // step: from a few hundred metres up that reads as a comb of sea
+        // running into the land, which is what Jake saw. So the sea is
+        // the whole ball, sunk by [`land::apart`], and every land is cut
+        // over it by the same map and the same threshold the draw out
+        // past [`land::MAPS_FROM`] uses. The coastline is then the same
+        // line at both heights and the handover between them moves it
+        // nowhere.
+        let sunk = Transform::at(world::middle()).with_scale(Vec3::splat(1.0 - land::apart()));
+
+        for (kind, mesh) in &self.swards {
+            if mapped {
+                break;
+            }
+
+            let Some((_, picture)) = self
+                .grains
+                .iter()
+                .find(|(grain, _)| *grain == land::grain(*kind))
+            else {
+                continue;
+            };
+
+            match (*kind, self.world_face) {
+                (land::Kind::Ocean, _) => {
+                    scene.push_textured(*mesh, *picture, &sunk, land::tone(*kind), aim::NO_SHINE)
+                }
+                // and with no map there is nothing to cut with, so the
+                // ground is drawn the way it was before this: the comb
+                // is worse than no ground at all
+                (_, None) => {
+                    scene.push_textured(*mesh, *picture, &stands, land::tone(*kind), aim::NO_SHINE)
+                }
+                // **And the colour off the map, per spec 0169.** A
+                // kind is one mesh and a mesh's edge is a triangle's
+                // edge, so grass met sand along a sawtooth: 42 metres
+                // out from the building by 3.5 across it, since the
+                // building stands on the ball's own pole and every
+                // quad near it is a sliver. Jake, from over the water:
+                // *there's still weird triangles*. The mask already
+                // carries `land::blended` and the draw was reading its
+                // alpha and throwing the colour away. The engine's
+                // spec 0134 is the half of this that lives there.
+                (_, Some(face)) => scene.push_cut_wrapped(
+                    *mesh,
+                    *picture,
+                    face,
+                    &stands,
+                    land::lets_the_map_through(*kind),
+                    aim::NO_SHINE,
+                    land::coast(),
+                ),
             }
         }
 
@@ -7034,7 +6941,6 @@ impl Arcade {
         // `afoot` is asked of the square list because that is the
         // question it answers: whether anything of this building is over
         // your head or under your feet, which no turn changes.
-        let mut out = self.room.solid();
         let mut turned = Vec::new();
 
         // **And the space beyond the door, which follows the curve.** Jake,
@@ -7046,11 +6952,9 @@ impl Arcade {
         // question about the building's own plan reads, which is why
         // `behind::solid` is untouched, and what stops you in there is the
         // laid reading of the same list.
-        if world::round() {
-            out = self.room.without_the_far_room();
-            out.extend(base::solid(&self.room));
-            turned.extend(behind::solid_turned(self.room.reaches, self.at));
-        }
+        let mut out = self.room.without_the_far_room();
+        out.extend(base::solid(&self.room));
+        turned.extend(behind::solid_turned(self.room.reaches, self.at));
 
         if field::afoot(&out, self.at) {
             turned.extend(field::solid_turned(self.room.reaches, self.at));
@@ -9503,26 +9407,15 @@ impl Arcade {
             let showing = moon::showing(self.sky_clock(), eye);
 
             if showing > 0.01 && self.in_the_open() {
-                let out = moon::seen_from(self.sky_clock(), eye);
-                // **Where it is, on a world that has a middle.** Spec
-                // 0138: the ring puts it at a place, so the planet
-                // occults it, the hills stand in front of it and walking
-                // moves it against them. Off the flat world there is no
-                // middle for a ring to go round, so it hangs off the eye
-                // as it always did.
-                let (hung, across) = if world::round() {
-                    (moon::stands_at(self.sky_clock()), moon::ball() * 2.0)
-                } else {
-                    let off = moon::off(eye);
+                // **Where it is, and not where it looks.** Spec 0138: the
+                // ring puts it at a place, so the planet occults it, the
+                // hills stand in front of it and walking moves it against
+                // them.
+                let (hung, across) = (moon::stands_at(self.sky_clock()), moon::ball() * 2.0);
 
-                    (eye + out * off, moon::wide(off))
-                };
-
-                // **Turned to keep one face where it belongs**, per
-                // `moon::facing`: at the planet on the ball, which is
-                // what a tidally locked body does, and at you on the
-                // plane, where the light on its face is baked for a face
-                // that points at you and nothing else would be honest.
+                // **Turned to keep one face at the planet**, per
+                // `moon::facing`, which is what a tidally locked body
+                // does.
                 let stood = Transform::at(hung)
                     .with_rotation(moon::turned(moon::facing(self.sky_clock(), eye)))
                     .with_scale(Vec3::splat(across));
@@ -9567,11 +9460,7 @@ impl Arcade {
                 // is seventeen hundred, so the sun was drawn behind an
                 // opaque sky and could not be found. Jake, after a lap: *i
                 // was there for a while and couldn't find the sun*.
-                let off = if world::round() {
-                    sky::sky_reaches(eye) * sky::SUN_HANGS
-                } else {
-                    moon::off(eye)
-                };
+                let off = sky::sky_reaches(eye) * sky::SUN_HANGS;
                 let hung = eye + sky::sun_at(self.sky_clock()) * off;
 
                 scene.push_plain(
@@ -9597,8 +9486,7 @@ impl Arcade {
         // what spec 0016 says is lighting up: not the bolt but a mile
         // of cloud lit from inside. On the backdrop it lit a clear
         // night sky, which is a flash with nothing to flash in.
-        if let (Some(mesh), true) = (self.cloud_deck, self.sees_outdoors) {
-            let overhead = sky::overhead(self.sky_clock());
+        if self.sees_outdoors {
             // **The way you are looking**, per spec 0187, the same choice
             // and for the same reason as spec 0185's haze: a deck is one
             // mesh with one tint, so the sun's own quarter cannot be on
@@ -9607,283 +9495,263 @@ impl Arcade {
             // move it.
             let hour = sky::Hour::at(self.sky_clock(), self.looking_from());
             let look = self.forward();
-            // **The flash added after the tint and not before it.**
-            // It is its own light on the cloud rather than a share of
-            // the cloud's colour: multiplied in, a storm's dark deck
-            // put out its own lightning.
-            let lit = sky::gives_off(
-                hour.cloudlit(overhead.cloud, look) + self.flashed().truncate(),
-                self.sky_clock(),
-                self.looking_from(),
-            );
             // **On the world, not on the eye.** Spec 0137. Scaled by how
-            // far you can see, the deck is a sphere with the whole planet
-            // inside it the moment you fly: Jake, from a thousand metres,
-            // *at this distance the clouds should be a layer of atmosphere
-            // over the globe, not a universal background*.
-            // **One deck a layer, once the world is round.** Spec 0140:
-            // each hangs at its own height, turns at its own rate and
-            // takes the weather's cover with its own eagerness, which is
-            // what makes looking up a thing with a depth to it.
-            if world::round() {
-                for ((deck, half), (mesh, picture)) in sky::shells().zip(&self.sky_decks) {
-                    // what `--clouds` left out, which is the one place a
-                    // deck is skipped
-                    if !sky::deck_shown(deck) {
+            // far you can see, a deck on the eye is a sphere with the whole
+            // planet inside it the moment you fly: Jake, from a thousand
+            // metres, *at this distance the clouds should be a layer of
+            // atmosphere over the globe, not a universal background*.
+            //
+            // **One deck a layer.** Spec 0140: each hangs at its own
+            // height, turns at its own rate and takes the weather's cover
+            // with its own eagerness, which is what makes looking up a
+            // thing with a depth to it.
+            for ((deck, half), (mesh, picture)) in sky::shells().zip(&self.sky_decks) {
+                // what `--clouds` left out, which is the one place a
+                // deck is skipped
+                if !sky::deck_shown(deck) {
+                    continue;
+                }
+
+                // **The sky at this deck's own hour**, per spec 0140:
+                // a weather does not arrive on every layer at once,
+                // so each reads the turn its own share of a day
+                // behind and carries that hour's cloud colour.
+                let its = sky::deck_overhead(deck, self.sky_clock());
+                // **And the sun's own angle on it**, per spec 0123. A
+                // deck over a globe stands somewhere, so the sun is on
+                // one side of it and not the other: drawn flat it was
+                // white from limb to limb while the ground under it
+                // dimmed into the terminator, and the planet read as
+                // wrapped in cloud with no day on it. `lit_as` and not
+                // `gives_off`, because this is now a surface the engine
+                // puts the sun on rather than a thing that is its own
+                // light.
+                let shade = sky::lit_as(
+                    hour.cloudlit(its.cloud, look) + self.flashed().truncate(),
+                    self.sky_clock(),
+                    self.looking_from(),
+                );
+
+                scene.push_sunlit(
+                    *mesh,
+                    *picture,
+                    // **And its own relief**, per spec 0153: the field
+                    // the cloud is cut from has a slope, and a slope is
+                    // what the sun needs to make a cloud anything but
+                    // flat.
+                    self.sky_reliefs
+                        .get(sky::faced_at(deck, half))
+                        .copied()
+                        .unwrap_or(TextureId::FLAT),
+                    &Transform::at(world::middle()).with_rotation(sky::shell_turn(
+                        self.sky_clock(),
+                        sky::half_turns(deck, half),
+                    )),
+                    (shade * deck.pale).extend(1.0),
+                    sky::cuts_at(sky::half_cover(deck, half, its.cover)),
+                    sky::DECK_TAKES_THE_SUN,
+                );
+
+                let (Some(ball), Some(found)) = (
+                    self.puff_ball,
+                    self.sky_puffs.get(sky::faced_at(deck, half)),
+                ) else {
+                    continue;
+                };
+                let turn = sky::shell_turn(self.sky_clock(), sky::half_turns(deck, half));
+                let out = world::radius() + sky::deck_up(deck);
+                let cut = sky::cuts_at(sky::half_cover(deck, half, its.cover));
+                let eye = self.looking_from();
+                let from_middle = (eye - world::middle()).normalize_or(Vec3::Y);
+                // how far apart two bodies stand, which is what one
+                // body's own radius is measured in
+                let across = sky::puff_across(out);
+                let sunward = sky::sun_at(self.sky_clock());
+                // **And the lumps' colour, since the sun has a quarter
+                // of the sky.** Spec 0187. The gold on a cloud is
+                // forward scatter off its drops, so it is on the cloud
+                // the sun is behind and not on the cloud behind you;
+                // with one tint a sky the whole of it was salmon pink
+                // at a crossing however you faced, low cloud and all.
+                //
+                // One colour a deck, off the way you are looking, the
+                // same as the sheet these stand on. A colour a body was
+                // the first build of this and is wrong rather than
+                // merely unbought: the note on the order below rests
+                // the unsorted blend on a deck's lumps all carrying one
+                // colour, and two tints that meet backwards no longer
+                // give the same answer in any order.
+                //
+                // **Through `gives_off`, because a lump is a sky mesh
+                // and the shader multiplies it by the fill alone.** The
+                // sheet these stand on goes to `push_sunlit` through
+                // `lit_as` and lands on the colour it asks for; handed
+                // the same colour raw, a lump comes out times the
+                // ambient, which at noon is 0.15 to 0.29 of it. What
+                // that drew is a sky of charcoal towers over a pale
+                // deck. `gives_off` and not `lit_as`, that one being
+                // for a surface the engine puts the sun on and these
+                // carrying their own shading from where a lump stands
+                // in its body.
+                let colour = sky::gives_off(
+                    hour.cloudlit(its.cloud, look) * deck.pale,
+                    self.sky_clock(),
+                    eye,
+                );
+
+                for body in found {
+                    let way = turn * body.at;
+
+                    // the far side of the world, settled before
+                    // anything is measured
+                    if way.dot(from_middle) < 0.0 {
                         continue;
                     }
 
-                    // **The sky at this deck's own hour**, per spec 0140:
-                    // a weather does not arrive on every layer at once,
-                    // so each reads the turn its own share of a day
-                    // behind and carries that hour's cloud colour.
-                    let its = sky::deck_overhead(deck, self.sky_clock());
-                    // **And the sun's own angle on it**, per spec 0123. A
-                    // deck over a globe stands somewhere, so the sun is on
-                    // one side of it and not the other: drawn flat it was
-                    // white from limb to limb while the ground under it
-                    // dimmed into the terminator, and the planet read as
-                    // wrapped in cloud with no day on it. `lit_as` and not
-                    // `gives_off`, because this is now a surface the engine
-                    // puts the sun on rather than a thing that is its own
-                    // light.
-                    let shade = sky::lit_as(
-                        hour.cloudlit(its.cloud, look) + self.flashed().truncate(),
-                        self.sky_clock(),
-                        self.looking_from(),
-                    );
+                    // **And whether the cover has closed over this body
+                    // at all, asked once for the body.** Spec 0165. It
+                    // was the second half of every lump's own `fade`,
+                    // which is a per-lump reading of a number that does
+                    // not change across a body: on the garden frame
+                    // 141,379 lumps were thrown away by it, and every
+                    // one had had its place on the shell worked out
+                    // first. Not one lump in that frame went out on its
+                    // own size.
+                    let showing = sky::smoothstep(cut.at, cut.at + sky::PUFF_EDGE, body.field);
 
-                    scene.push_sunlit(
-                        *mesh,
-                        *picture,
-                        // **And its own relief**, per spec 0153: the field
-                        // the cloud is cut from has a slope, and a slope is
-                        // what the sun needs to make a cloud anything but
-                        // flat.
-                        self.sky_reliefs
-                            .get(sky::faced_at(deck, half))
-                            .copied()
-                            .unwrap_or(TextureId::FLAT),
-                        &Transform::at(world::middle()).with_rotation(sky::shell_turn(
-                            self.sky_clock(),
-                            sky::half_turns(deck, half),
-                        )),
-                        (shade * deck.pale).extend(1.0),
-                        sky::cuts_at(sky::half_cover(deck, half, its.cover)),
-                        sky::DECK_TAKES_THE_SUN,
-                    );
-
-                    let (Some(ball), Some(found)) = (
-                        self.puff_ball,
-                        self.sky_puffs.get(sky::faced_at(deck, half)),
-                    ) else {
+                    if showing <= 0.0 {
                         continue;
-                    };
-                    let turn = sky::shell_turn(self.sky_clock(), sky::half_turns(deck, half));
-                    let out = world::radius() + sky::deck_up(deck);
-                    let cut = sky::cuts_at(sky::half_cover(deck, half, its.cover));
-                    let eye = self.looking_from();
-                    let from_middle = (eye - world::middle()).normalize_or(Vec3::Y);
-                    // how far apart two bodies stand, which is what one
-                    // body's own radius is measured in
-                    let across = sky::puff_across(out);
-                    let sunward = sky::sun_at(self.sky_clock());
-                    // **And the lumps' colour, since the sun has a quarter
-                    // of the sky.** Spec 0187. The gold on a cloud is
-                    // forward scatter off its drops, so it is on the cloud
-                    // the sun is behind and not on the cloud behind you;
-                    // with one tint a sky the whole of it was salmon pink
-                    // at a crossing however you faced, low cloud and all.
-                    //
-                    // One colour a deck, off the way you are looking, the
-                    // same as the sheet these stand on. A colour a body was
-                    // the first build of this and is wrong rather than
-                    // merely unbought: the note on the order below rests
-                    // the unsorted blend on a deck's lumps all carrying one
-                    // colour, and two tints that meet backwards no longer
-                    // give the same answer in any order.
-                    //
-                    // **Through `gives_off`, because a lump is a sky mesh
-                    // and the shader multiplies it by the fill alone.** The
-                    // sheet these stand on goes to `push_sunlit` through
-                    // `lit_as` and lands on the colour it asks for; handed
-                    // the same colour raw, a lump comes out times the
-                    // ambient, which at noon is 0.15 to 0.29 of it. What
-                    // that drew is a sky of charcoal towers over a pale
-                    // deck. `gives_off` and not `lit_as`, that one being
-                    // for a surface the engine puts the sun on and these
-                    // carrying their own shading from where a lump stands
-                    // in its body.
-                    let colour = sky::gives_off(
-                        hour.cloudlit(its.cloud, look) * deck.pale,
-                        self.sky_clock(),
-                        eye,
-                    );
+                    }
 
-                    for body in found {
-                        let way = turn * body.at;
+                    // **Its own frame**, which is any two directions
+                    // along the shell and the way out of it. Which two
+                    // does not matter: a body is thrown round its own
+                    // stem at an angle of its own.
+                    let east = way
+                        .cross(Vec3::Y)
+                        .normalize_or(way.cross(Vec3::X).normalize_or(Vec3::X));
+                    let north = east.cross(way);
+                    let span = sky::puff_body(across, body.thick);
+                    // and how thin the field under it is, which is the
+                    // half of `wisp` that belongs to the body
+                    let thin = 1.0 - sky::PUFF_THIN * (1.0 - body.thick);
 
-                        // the far side of the world, settled before
-                        // anything is measured
-                        if way.dot(from_middle) < 0.0 {
+                    for puff in &body.lumps {
+                        let wide = span * puff.wide;
+                        let beside = east * puff.off.x + north * puff.off.z;
+                        // **Standing on its own shell and not sunk into
+                        // it.** At the deck's own height the painted sheet
+                        // cut every billboard in half along a straight line,
+                        // which is what the first billboard frame showed.
+                        // Lifted by where its own picture stops rather than
+                        // by where its quad does, the sheet is the cloud
+                        // base and every lump in the sky has its foot on it.
+                        let at = world::middle()
+                            + way * (out + puff.off.y * span + sky::PUFF_FOOT * wide)
+                            + beside * span;
+                        let off = (at - eye).length();
+                        // **And it shrinks into the sheet rather than
+                        // stopping**, or the reach is a ring drawn round
+                        // you at a hundred and twenty kilometres.
+                        let near = sky::smoothstep(
+                            sky::PUFFS_REACH,
+                            sky::PUFFS_REACH * sky::PUFFS_TAPER,
+                            off,
+                        );
+
+                        // **And it goes out rather than off**, at both
+                        // ends it goes out at: under a pixel, which is
+                        // what keeps the small ones from being the whole
+                        // cost where they cannot be seen, and under the
+                        // frame's own threshold, which is the weather
+                        // moving. Both were a `continue` and both popped.
+                        let fade = sky::smoothstep(
+                            sky::PUFF_UNDER * off,
+                            sky::PUFF_UNDER * sky::PUFF_OVER * off,
+                            wide * near,
+                        ) * showing;
+
+                        if fade <= 0.0 {
                             continue;
                         }
 
-                        // **And whether the cover has closed over this body
-                        // at all, asked once for the body.** Spec 0165. It
-                        // was the second half of every lump's own `fade`,
-                        // which is a per-lump reading of a number that does
-                        // not change across a body: on the garden frame
-                        // 141,379 lumps were thrown away by it, and every
-                        // one had had its place on the shell worked out
-                        // first. Not one lump in that frame went out on its
-                        // own size.
-                        let showing = sky::smoothstep(cut.at, cut.at + sky::PUFF_EDGE, body.field);
-
-                        if showing <= 0.0 {
+                        let Some(face) = self
+                            .puff_faces
+                            .get(puff.face % self.puff_faces.len().max(1))
+                            .copied()
+                        else {
                             continue;
-                        }
+                        };
+                        // **Turned to face the eye, and rolled so its own
+                        // right points at the sun.** What mottling the
+                        // picture still carries is written from local `+x`,
+                        // so the roll is what keeps it on the sun's side.
+                        let look = (eye - at).normalize_or(Vec3::Y);
+                        let right = (sunward - look * sunward.dot(look))
+                            .normalize_or(look.cross(Vec3::Y).normalize_or(Vec3::X));
+                        let ahead = right.cross(look);
+                        let facing =
+                            glam::Quat::from_mat3(&glam::Mat3::from_cols(right, look, ahead));
 
-                        // **Its own frame**, which is any two directions
-                        // along the shell and the way out of it. Which two
-                        // does not matter: a body is thrown round its own
-                        // stem at an angle of its own.
-                        let east = way
-                            .cross(Vec3::Y)
-                            .normalize_or(way.cross(Vec3::X).normalize_or(Vec3::X));
-                        let north = east.cross(way);
-                        let span = sky::puff_body(across, body.thick);
-                        // and how thin the field under it is, which is the
-                        // half of `wisp` that belongs to the body
-                        let thin = 1.0 - sky::PUFF_THIN * (1.0 - body.thick);
+                        // **Blended, so one lump runs into the next.**
+                        // Jake, of the cut ones: *can there be a blend
+                        // where the nuggets morph with each other.* A cut
+                        // gives every puff its own hard outline, which is
+                        // what reads as a nugget; a blend has none, and
+                        // the fade above stops being a shrink and becomes
+                        // what it was always meant to be.
+                        //
+                        // What it costs is the order, which nothing here
+                        // sorts. A deck's puffs all carry one colour, and
+                        // blending one colour over itself gives the same
+                        // answer in any order, so what the order can get
+                        // wrong is only the shading baked into the faces.
+                        // **And thinner the further out it stands and the
+                        // thinner the field under it.** A body of lumps that
+                        // each hide the same share of what is behind them has
+                        // one density and a hard silhouette, which is a
+                        // solid. What wisps is its outside.
+                        // Only the outside of it: thinning every lump by how
+                        // far out it stands took the whole body down with it
+                        // and the sky went to grey mush.
+                        let wisp = (1.0
+                            - sky::PUFF_WISP * sky::smoothstep(0.45, 1.05, puff.off.length()))
+                            * thin;
+                        let alpha = sky::PUFF_ALPHA * wisp * fade;
 
-                        for puff in &body.lumps {
-                            let wide = span * puff.wide;
-                            let beside = east * puff.off.x + north * puff.off.z;
-                            // **Standing on its own shell and not sunk into
-                            // it.** At the deck's own height the painted sheet
-                            // cut every billboard in half along a straight line,
-                            // which is what the first billboard frame showed.
-                            // Lifted by where its own picture stops rather than
-                            // by where its quad does, the sheet is the cloud
-                            // base and every lump in the sky has its foot on it.
-                            let at = world::middle()
-                                + way * (out + puff.off.y * span + sky::PUFF_FOOT * wide)
-                                + beside * span;
-                            let off = (at - eye).length();
-                            // **And it shrinks into the sheet rather than
-                            // stopping**, or the reach is a ring drawn round
-                            // you at a hundred and twenty kilometres.
-                            let near = sky::smoothstep(
-                                sky::PUFFS_REACH,
-                                sky::PUFFS_REACH * sky::PUFFS_TAPER,
-                                off,
-                            );
+                        // **Lit by where it stands in its body, against the
+                        // sun.** The light and the dark belong to the cloud
+                        // and not to the lump, which is what makes a heap of
+                        // these one thing. Which way a lump faces is the way
+                        // out of its own body's middle, so a body is lit the
+                        // way a ball is: the sunward flank bright, the far
+                        // one down to `PUFF_SHADE`, the terminator between
+                        // them wherever the hour puts it.
+                        let outward = (beside
+                            + way * (puff.off.y - sky::PUFF_TALL * sky::PUFF_MIDDLE))
+                            .normalize_or(way);
+                        let lit = 0.5 + 0.5 * outward.dot(sunward);
+                        // and its underside is darker than that, which is
+                        // the one term the geometry does not give: the light
+                        // that would reach a cumulus base went in at the top
+                        // and was scattered away before it got down there
+                        let under = (-outward.dot(way)).max(0.0);
+                        let shade = (sky::PUFF_SHADE + (1.0 - sky::PUFF_SHADE) * lit)
+                            * sky::PUFF_SUNLIT
+                            * (1.0 - sky::PUFF_UNDER_SIDE * under);
 
-                            // **And it goes out rather than off**, at both
-                            // ends it goes out at: under a pixel, which is
-                            // what keeps the small ones from being the whole
-                            // cost where they cannot be seen, and under the
-                            // frame's own threshold, which is the weather
-                            // moving. Both were a `continue` and both popped.
-                            let fade = sky::smoothstep(
-                                sky::PUFF_UNDER * off,
-                                sky::PUFF_UNDER * sky::PUFF_OVER * off,
-                                wide * near,
-                            ) * showing;
-
-                            if fade <= 0.0 {
-                                continue;
-                            }
-
-                            let Some(face) = self
-                                .puff_faces
-                                .get(puff.face % self.puff_faces.len().max(1))
-                                .copied()
-                            else {
-                                continue;
-                            };
-                            // **Turned to face the eye, and rolled so its own
-                            // right points at the sun.** What mottling the
-                            // picture still carries is written from local `+x`,
-                            // so the roll is what keeps it on the sun's side.
-                            let look = (eye - at).normalize_or(Vec3::Y);
-                            let right = (sunward - look * sunward.dot(look))
-                                .normalize_or(look.cross(Vec3::Y).normalize_or(Vec3::X));
-                            let ahead = right.cross(look);
-                            let facing =
-                                glam::Quat::from_mat3(&glam::Mat3::from_cols(right, look, ahead));
-
-                            // **Blended, so one lump runs into the next.**
-                            // Jake, of the cut ones: *can there be a blend
-                            // where the nuggets morph with each other.* A cut
-                            // gives every puff its own hard outline, which is
-                            // what reads as a nugget; a blend has none, and
-                            // the fade above stops being a shrink and becomes
-                            // what it was always meant to be.
-                            //
-                            // What it costs is the order, which nothing here
-                            // sorts. A deck's puffs all carry one colour, and
-                            // blending one colour over itself gives the same
-                            // answer in any order, so what the order can get
-                            // wrong is only the shading baked into the faces.
-                            // **And thinner the further out it stands and the
-                            // thinner the field under it.** A body of lumps that
-                            // each hide the same share of what is behind them has
-                            // one density and a hard silhouette, which is a
-                            // solid. What wisps is its outside.
-                            // Only the outside of it: thinning every lump by how
-                            // far out it stands took the whole body down with it
-                            // and the sky went to grey mush.
-                            let wisp = (1.0
-                                - sky::PUFF_WISP * sky::smoothstep(0.45, 1.05, puff.off.length()))
-                                * thin;
-                            let alpha = sky::PUFF_ALPHA * wisp * fade;
-
-                            // **Lit by where it stands in its body, against the
-                            // sun.** The light and the dark belong to the cloud
-                            // and not to the lump, which is what makes a heap of
-                            // these one thing. Which way a lump faces is the way
-                            // out of its own body's middle, so a body is lit the
-                            // way a ball is: the sunward flank bright, the far
-                            // one down to `PUFF_SHADE`, the terminator between
-                            // them wherever the hour puts it.
-                            let outward = (beside
-                                + way * (puff.off.y - sky::PUFF_TALL * sky::PUFF_MIDDLE))
-                                .normalize_or(way);
-                            let lit = 0.5 + 0.5 * outward.dot(sunward);
-                            // and its underside is darker than that, which is
-                            // the one term the geometry does not give: the light
-                            // that would reach a cumulus base went in at the top
-                            // and was scattered away before it got down there
-                            let under = (-outward.dot(way)).max(0.0);
-                            let shade = (sky::PUFF_SHADE + (1.0 - sky::PUFF_SHADE) * lit)
-                                * sky::PUFF_SUNLIT
-                                * (1.0 - sky::PUFF_UNDER_SIDE * under);
-
-                            scene.push_cut(
-                                ball,
-                                face,
-                                &Transform::at(at)
-                                    .with_rotation(facing)
-                                    .with_scale(vec3(wide, 1.0, wide) * near),
-                                (colour * shade).extend(alpha),
-                                aim::NO_SHINE,
-                                sky::puff_blur(),
-                            );
-                        }
+                        scene.push_cut(
+                            ball,
+                            face,
+                            &Transform::at(at)
+                                .with_rotation(facing)
+                                .with_scale(vec3(wide, 1.0, wide) * near),
+                            (colour * shade).extend(alpha),
+                            aim::NO_SHINE,
+                            sky::puff_blur(),
+                        );
                     }
                 }
-            } else if let Some(picture) = self.sky_field {
-                scene.push_cut(
-                    mesh,
-                    picture,
-                    &Transform::at(self.looking_from())
-                        .with_scale(Vec3::splat(sky::deck_scale(self.looking_from()))),
-                    lit.extend(1.0),
-                    aim::VOID,
-                    sky::cuts_at(overhead.cover),
-                );
             }
         }
     }
@@ -10830,9 +10698,7 @@ impl Arcade {
         // turned into your own frame, walked, and the answer turned back.
         // Spec 0047 did this for a room that could turn you over and spec
         // 0063 parked that room; this is the same move for the one frame
-        // nobody can park, which is the one the ground is in. While
-        // `world::round()` is false it is skipped rather than being a no-op,
-        // and `world::walked` says why.
+        // nobody can park, which is the one the ground is in.
         let went = world::walked(
             self.at,
             going,
@@ -11405,13 +11271,7 @@ impl Arcade {
     /// Height over the ground and not `at.y`, which on a ball is how far the
     /// ground has fallen away rather than how high you stand.
     fn how_high_and_asked(&self) -> String {
-        let up = if world::round() {
-            world::over_the_ground(self.at)
-        } else {
-            self.at.y
-        };
-
-        format!("{:.1}   {}", up, asked_for())
+        format!("{:.1}   {}", world::over_the_ground(self.at), asked_for())
     }
 
     fn where_you_are(&self) -> String {
@@ -11593,7 +11453,7 @@ impl Arcade {
     /// able to go down the stairwell. God mode is a different arm of the
     /// match above and does not come through here at all.
     fn kept_over_the_ground(&self, went: Vec3) -> Vec3 {
-        if !world::round() || !field::afoot(&self.room.solid(), self.at) {
+        if !field::afoot(&self.room.solid(), self.at) {
             return went;
         }
 
@@ -12156,21 +12016,6 @@ impl Game for Arcade {
             renderer.update_mesh(mesh, &spa::stream_mesh(self.since));
         }
 
-        // and the cloud, whose weather goes round by its picture moving
-        // rather than by the dome turning. See `sky::dome_mesh`.
-        //
-        // The deck and not the backdrop, per spec 0099. The backdrop is a
-        // radial wash now, and a wash whose picture slides is a wash whose
-        // middle wanders off the apex, so it is uploaded once and left.
-        //
-        // **And only while it is flat**, per spec 0137. A shell on the
-        // world turns instead, which is a transform and not a mesh, so
-        // there is nothing to write every frame and the biggest mesh this
-        // game rebuilds stops being rebuilt.
-        if let (Some(mesh), false) = (self.cloud_deck, world::round()) {
-            renderer.update_mesh(mesh, &sky::dome_mesh(self.since));
-        }
-
         // the coplanar check, per spec 0048 of the engine. Asked here because
         // this is where a game has the renderer, and read back here too: the
         // answer lands during the frame that was asked for, so the press turns
@@ -12411,41 +12256,35 @@ impl Game for Arcade {
         // picture holds is how much cloud there is to be had at each texel
         // and the weather is where the engine cuts that, so the four that
         // were one field under four curves are the field itself.
-        // **Two cloud pictures, because two shapes carry it.** Spec 0138:
-        // the dome stands in the middle of its own sky, where a disc is
-        // the right map, and the shell is a ball you can get outside of,
-        // where a disc takes its whole rim to the one point under the
-        // arcade's feet. The shell's is longitude against latitude, off
-        // noise in three dimensions, so it has no such point.
-        self.sky_field = Some(renderer.add_texture(&if world::round() {
-            sky::shell_clouds(sky::BAKED_WITH, sky::plain(), sky::Half::Turns)
-        } else {
-            sky::clouds(sky::BAKED_WITH)
-        }));
-        // **And one of these a deck, once the world is round.** Spec 0140:
+        // **Longitude against latitude, off noise in three dimensions.**
+        // Spec 0138: the shell is a ball you can get outside of, where a
+        // disc map takes its whole rim to the one point under the arcade's
+        // feet.
+        self.sky_field = Some(renderer.add_texture(&sky::shell_clouds(
+            sky::BAKED_WITH,
+            sky::plain(),
+            sky::Half::Turns,
+        )));
+        // **And one of these a deck.** Spec 0140:
         // a kind of cloud is a reading of the same field, so the three are
         // one noise at three octave ranges rather than three pictures.
         // **And two shells a deck**, per spec 0143: one standing in what
         // the ground under it brews and one crossing with the weather.
         // **And the relief each half wears**, per spec 0153, off the same
         // field its cover is cut from.
-        self.sky_reliefs = if world::round() {
-            sky::shells()
-                // and a deck `--clouds` left out keeps its place and
-                // builds nothing. `sky::no_shell`.
-                .map(|(deck, half)| match sky::deck_shown(deck) {
-                    true => sky::shell_bumps(sky::BAKED_WITH, deck, half),
-                    false => sky::no_shell(),
-                })
-                .collect::<Vec<_>>()
-                .iter()
-                .map(|picture| renderer.add_texture(picture))
-                .collect()
-        } else {
-            Vec::new()
-        };
+        self.sky_reliefs = sky::shells()
+            // and a deck `--clouds` left out keeps its place and
+            // builds nothing. `sky::no_shell`.
+            .map(|(deck, half)| match sky::deck_shown(deck) {
+                true => sky::shell_bumps(sky::BAKED_WITH, deck, half),
+                false => sky::no_shell(),
+            })
+            .collect::<Vec<_>>()
+            .iter()
+            .map(|picture| renderer.add_texture(picture))
+            .collect();
 
-        if world::round() && std::env::var("PUFFS").is_ok() {
+        if std::env::var("PUFFS").is_ok() {
             self.sky_puffs = sky::shells()
                 .map(|(deck, half)| match sky::deck_shown(deck) {
                     true => sky::puffs(sky::BAKED_WITH, deck, half),
@@ -12473,48 +12312,35 @@ impl Game for Arcade {
             );
         }
 
-        self.sky_decks = if world::round() {
-            sky::shells()
-                .map(|(deck, half)| {
-                    (
-                        // **A shell and not a backdrop**, per the
-                        // engine's spec 0099: a deck you can fly over has
-                        // to occlude what is under it where it is solid,
-                        // or every see-through thing down there draws on
-                        // top of it and the cloud reads as snow lying on
-                        // the field.
-                        //
-                        // Both halves hang at the deck's own height. The
-                        // engine orders two sky runs against each other by
-                        // nothing at all, per spec 0018, so a radius
-                        // between them would be a claim about which is in
-                        // front that nothing keeps.
-                        renderer.add_shell_mesh(&sky::shell_mesh(sky::deck_up(deck))),
-                        renderer.add_texture(&match sky::deck_shown(deck) {
-                            true => sky::shell_clouds(sky::BAKED_WITH, deck, half),
-                            // and a deck `--clouds` left out keeps its
-                            // place and builds nothing. `sky::no_shell`.
-                            false => sky::no_shell(),
-                        }),
-                    )
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
+        self.sky_decks = sky::shells()
+            .map(|(deck, half)| {
+                (
+                    // **A shell and not a backdrop**, per the
+                    // engine's spec 0099: a deck you can fly over has
+                    // to occlude what is under it where it is solid,
+                    // or every see-through thing down there draws on
+                    // top of it and the cloud reads as snow lying on
+                    // the field.
+                    //
+                    // Both halves hang at the deck's own height. The
+                    // engine orders two sky runs against each other by
+                    // nothing at all, per spec 0018, so a radius
+                    // between them would be a claim about which is in
+                    // front that nothing keeps.
+                    renderer.add_shell_mesh(&sky::shell_mesh(sky::deck_up(deck))),
+                    renderer.add_texture(&match sky::deck_shown(deck) {
+                        true => sky::shell_clouds(sky::BAKED_WITH, deck, half),
+                        // and a deck `--clouds` left out keeps its
+                        // place and builds nothing. `sky::no_shell`.
+                        false => sky::no_shell(),
+                    }),
+                )
+            })
+            .collect();
         let (wash, peak) = sky::sky_wash(self.sky_clock(), self.looking_from());
 
         self.wash = Some(renderer.add_texture(&wash));
         self.sky_peak = peak;
-        // **A shell on the world once it is round, and a dome on the eye
-        // while it is flat.** Spec 0137: a shell concentric with a world
-        // that has no middle is nothing, and the dome is what every flat
-        // picture in the suite was drawn under.
-        self.cloud_deck = Some(renderer.add_sky_mesh(&if world::round() {
-            sky::shell_mesh(world::scaled(sky::DECK_UP))
-        } else {
-            sky::dome_mesh(0.0)
-        }));
         self.carved_head =
             Some(renderer.add_mesh(&cellar::turned(people::CUT_SIDES, 14, people::carved_head)));
         self.cloak = Some(renderer.add_mesh(&cellar::turned(
@@ -12552,18 +12378,11 @@ impl Game for Arcade {
         });
         self.dome = Some(renderer.add_mesh(&sky::backdrop_mesh()));
         self.moon = Some(renderer.add_mesh(&moon::mesh()));
-        // **Two moons, because two worlds light it.** Spec 0138: on the
-        // ball the engine lights the body and what it wants is a colour
-        // and a shape. On the plane the sun is turned down for the hour,
-        // per `sky::burns`, so a moon the engine lights is a moon with
-        // no light on it at night: that one keeps the face spec 0065
-        // baked, with `moon::SUN_OFF`'s sun already on it.
-        self.moon_face = Some(renderer.add_texture(&if world::round() {
-            moon::albedo()
-        } else {
-            moon::face()
-        }));
-        self.moon_bump = world::round().then(|| renderer.add_texture(&moon::bumps()));
+        // **A body the engine lights**, per spec 0138, so what it wants
+        // off the picture is a colour and a shape rather than a face with
+        // the light already baked into it.
+        self.moon_face = Some(renderer.add_texture(&moon::albedo()));
+        self.moon_bump = Some(renderer.add_texture(&moon::bumps()));
 
         // **The sun's own ball, coarser than the moon's and for the same
         // reason the moon's is fine.** The moon is drawn eighty metres
@@ -12585,39 +12404,30 @@ impl Game for Arcade {
         // tile wherever the slab has slid to, and a trunk for each kind of
         // tree it stands. Spec 0040.
         self.hill = Some(renderer.add_mesh(&field::hill_mesh()));
-        // the ground: a ball of the world's own radius once the world is
-        // round, and until then the quad that follows you. Spec 0136, and
-        // `world::round()` for why there are two of these at once.
-        self.sward = Some(renderer.add_mesh(&if world::round() {
-            world::ground_mesh(field::TILE, field::DROP)
-        } else {
-            room::tiled_plane(glam::Vec2::splat(field::GROUND_REACH * 2.0 / field::TILE))
-        }));
+        // the ground, which is a ball of the world's own radius. Spec 0136.
+        self.sward = Some(renderer.add_mesh(&world::ground_mesh(field::TILE, field::DROP)));
         self.turf = Some(renderer.add_texture(&field::turf(0x51E7)));
-        // **And on a ball, one of those a kind of ground.** Spec 0141: the
-        // whole planet was the garden's own grass tiled over it, which from
-        // a ring is a world with no ocean on it and no reason to have
+        // **And one of those a kind of ground.** Spec 0141: the whole
+        // planet was the garden's own grass tiled over it, which from a
+        // ring is a world with no ocean on it and no reason to have
         // weather. Jake, from a ring: *there's very little water so how
         // could there be clouds*.
-        if world::round() {
-            self.swards = land::ground_meshes(field::TILE, field::DROP)
-                .iter()
-                .map(|(kind, mesh)| (*kind, renderer.add_mesh(mesh)))
-                .collect();
-            // **And the same ball with the world's own map on it**, per
-            // spec 0150: from a height the grain is under a pixel and the
-            // coast is a staircase of triangles, which no triangle count
-            // fixes. The map's alpha is the height field and spec 0119's
-            // cut thresholds it per fragment, so the coast is a contour.
-            self.far_ball = Some(renderer.add_mesh(&world::far_ball(field::DROP, land::MAP_TALL)));
-            self.far_relief =
-                Some(renderer.add_mesh(&land::far_relief(field::DROP, land::MAP_TALL)));
-            self.world_face = Some(renderer.add_texture(&land::face()));
-            self.grains = land::GRAINS
-                .iter()
-                .map(|&grain| (grain, renderer.add_texture(land::grained(grain))))
-                .collect();
-        }
+        self.swards = land::ground_meshes(field::TILE, field::DROP)
+            .iter()
+            .map(|(kind, mesh)| (*kind, renderer.add_mesh(mesh)))
+            .collect();
+        // **And the same ball with the world's own map on it**, per
+        // spec 0150: from a height the grain is under a pixel and the
+        // coast is a staircase of triangles, which no triangle count
+        // fixes. The map's alpha is the height field and spec 0119's
+        // cut thresholds it per fragment, so the coast is a contour.
+        self.far_ball = Some(renderer.add_mesh(&world::far_ball(field::DROP, land::MAP_TALL)));
+        self.far_relief = Some(renderer.add_mesh(&land::far_relief(field::DROP, land::MAP_TALL)));
+        self.world_face = Some(renderer.add_texture(&land::face()));
+        self.grains = land::GRAINS
+            .iter()
+            .map(|&grain| (grain, renderer.add_texture(land::grained(grain))))
+            .collect();
         // and spec 0133's shores, which were two untextured boxes
         self.elysium_sand = Some(renderer.add_texture(&elysium::sand(0x5A4D)));
 
@@ -12992,8 +12802,7 @@ impl Game for Arcade {
         // and the sky's own, for when there is no air left to be blue.
         // Spec 0137. The same maker as the room's walls, which is the one
         // account of what a star looks like in this building.
-        self.air = world::round()
-            .then(|| renderer.add_sky_mesh(&sky::air_mesh(world::radius() + sky::air_up())));
+        self.air = Some(renderer.add_sky_mesh(&sky::air_mesh(world::radius() + sky::air_up())));
 
         // **An ordinary mesh and not a sky one.** A sky mesh goes in the
         // sky's own pass whether it is see-through or not, so being opaque
@@ -14325,10 +14134,9 @@ impl Game for Arcade {
         scene.light.direction = sky::sunlight(clock);
         scene.light.color = colour;
         // **And the world itself stands in its way**, per the engine's spec
-        // 0121. On a ball that is what night is, and `sky::burns` stops
-        // standing in for it. A world with no middle has nothing to put
-        // there.
-        scene.light.blocked_by = world::round().then(|| (world::middle(), world::radius()));
+        // 0121. That is what night is, and `sky::burns` stops standing in
+        // for it.
+        scene.light.blocked_by = Some((world::middle(), world::radius()));
         // and nothing at all in a room with no sky, per `Room::sees_the_sky`.
         // The sun cannot reach these rooms and the map cannot quite say so.
         let sky = self.the_sky_reaches_me();
@@ -20554,35 +20362,17 @@ mod tests {
         );
     }
 
-    /// Where a room's reference lives, which is a folder per world.
+    /// Where a room's reference lives.
     ///
-    /// **Two folders, because these are pictures of two worlds and not
-    /// two accounts of one.** Spec 0177. Twenty of the thirty-three move
-    /// on the ball and thirteen do not, so one folder means whichever
-    /// world was blessed last is the only one that can be green. That is
-    /// what it meant from 2026-11-30: seventeen stood unretaken then and
-    /// twenty by now, and `./check-all` runs the flat suite, so the world
-    /// nobody plays was the only one any of these held.
-    ///
-    /// **And indoors is not the line**, which is the reason this is a
-    /// folder rather than a list of the outdoor rooms. The mirror
-    /// corridor moves by 0.4% of its pixels and the readout by 0.6%,
-    /// against a tolerance of 0.2: both are inside the building, and what
-    /// reaches them is the light off a ground that curves.
-    ///
-    /// The flat set stays as long as `../refresh-screenshots` publishes
-    /// flat rooms, which is its own comment's call and waits on the poses
-    /// being restaged. Both sets go the day `world::round` does, and what
-    /// is left then is this folder moved up a level.
+    /// **One folder again, since spec 0195.** There were two for a while,
+    /// one a world, because twenty of the thirty-three moved on the ball
+    /// and one folder meant whichever world was blessed last was the only
+    /// one that could be green. With the plane gone the round set is the
+    /// set, moved up a level.
     pub(crate) fn reference(name: &str) -> std::path::PathBuf {
-        let held = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/rooms");
-        let file = format!("{}.png", name);
-
-        if world::round() {
-            return held.join("round").join(file);
-        }
-
-        held.join(file)
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/rooms")
+            .join(format!("{}.png", name))
     }
 
     /// Draws a room and holds it against the picture that was right.
@@ -24385,10 +24175,6 @@ mod tests {
     /// which place is which.
     #[test]
     fn the_cloud_reaches_the_frame() {
-        if !world::round() {
-            return;
-        }
-
         let deck = &sky::DECKS[0];
 
         sky::holding(sky::named("fair").expect("fair is a sky"), || {
@@ -27104,16 +26890,12 @@ mod tests {
     /// is drawn.
     #[test]
     fn a_flight_cannot_end_under_the_drawn_ground() {
-        if !world::round() {
-            return;
-        }
-
         let mut one = Arcade::new();
         // out in the field, where the field is what holds you up, and over
         // relief rather than over the waterline
         let out = world::placed(vec3(636.6, 0.0, 191.0));
-        let up = world::up_on_the_ball(out);
-        let grass = world::radius() - field::DROP + land::relief_on_the_ball(up);
+        let up = world::up_at(out);
+        let grass = world::radius() - field::DROP + land::relief(up);
 
         one.at = out + up * 400.0;
 
@@ -27218,7 +27000,6 @@ mod tests {
     #[test]
     fn the_field_is_the_field_however_far_out_you_walk() {
         let mut one = Arcade::new();
-        let reaches = one.room.reaches;
 
         for out in [10.0f32, 60.0, 140.0] {
             one.at = world::placed(vec3(-24.0, EYE, out));
@@ -27243,23 +27024,13 @@ mod tests {
             );
         }
 
-        // and the room behind the wall is still itself from inside it.
-        //
-        // **The plane's, because `looking_from` has not been round the
-        // world yet.** It raises the eye along `over`, which is world `Y`
-        // unless you are riding, so eighty metres out from the arcade it
-        // puts the eye somewhere the ground is not under: spec 0136's pose
-        // frame, which is still on its own list. What this half is for is
-        // that bounding the half space did not shut the room, and the
-        // plane is where that can be asked cleanly.
-        if !crate::world::round() {
-            one.at = behind::at(reaches);
-            one.eye = 0.0;
-
-            assert!(
-                one.behind_the_wall(),
-                "standing in the middle of it is not inside the room behind the wall"
-            );
-        }
+        // **And standing inside the room is not asked here.** It was,
+        // on the flat world, and it is what said that bounding the half
+        // space had not shut the room. `looking_from` raises the eye along
+        // `over`, which is world `Y` unless you are riding, and
+        // `behind_the_wall` then flattens that: eighty metres out the two
+        // frames disagree and the answer is about the mixed frame rather
+        // than about the room. Spec 0136's pose frame is what would let
+        // this back, and it is still on its own list.
     }
 }

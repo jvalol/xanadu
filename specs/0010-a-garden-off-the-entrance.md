@@ -511,9 +511,13 @@ how wide a slot a grazing angle leaves.
 - And the head of the way in is drawn through the wall. — `garden::tests::the_head_of_the_way_in_is_drawn_through_the_wall`
 - The parapet sits on the wall it tops. — `garden::tests::the_parapet_sits_on_the_wall_it_tops`
 - And the south side is closed at parapet height, all the way. — `garden::tests::the_south_side_is_closed_at_parapet_height`
-- No part of the sky is inside the building. — `garden::tests::no_part_of_the_sky_is_inside_the_building`
-- The sky's picture is not wedged into a point anywhere. — `garden::tests::the_sky_has_no_point_where_its_picture_is_wedged`
-- And it faces inward everywhere, its apex included. — `garden::tests::the_sky_faces_inward_everywhere_including_its_apex`
+- No part of the sky is inside the building. — held by nothing since spec
+  0195. The dome these three were asked of is gone and the backdrop is a
+  sphere the engine sizes to the far plane.
+- The sky's picture is not wedged into a point anywhere. — held by nothing
+  since spec 0195.
+- And it faces inward everywhere, its apex included. — held by nothing
+  since spec 0195.
 - Every tree leans over the water, and bends rather than slopes. — `garden::tests::every_tree_leans_over_the_water`
 - Its foliage goes round it rather than stacking, and is not all of a size. — `garden::tests::a_tree_is_sprigs_and_not_a_stack_of_plates`
 - Every mass of it hangs off a limb that starts on the trunk. — `garden::tests::every_sprig_hangs_off_the_trunk`

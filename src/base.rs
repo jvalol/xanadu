@@ -156,10 +156,6 @@ pub const SHELF: f32 = crate::room::THICK;
 /// the two meet, the garden's floor is the one you walk on and nothing
 /// shares a plane with anything.
 pub fn shelf(room: &crate::room::Room) -> Option<Aabb> {
-    if !crate::world::round() {
-        return None;
-    }
-
     let pad = around(room);
     let east = crate::field::starts(room.reaches);
     let top = crate::garden::ground(room.reaches).max.y - crate::field::DROP;
@@ -187,16 +183,6 @@ pub fn shelf(room: &crate::room::Room) -> Option<Aabb> {
 /// from the pad at its inner edge to the ground at its outer, and `pieces`
 /// is the one account of them that the rock and its picture both read.
 fn pieces(room: &crate::room::Room) -> Vec<(Aabb, Vec3)> {
-    // **And no rock at all while the world is flat.** There is no gap to
-    // fill then: the field's ground is two centimetres under the
-    // building's pad everywhere and the rock would be a flush face in the
-    // plane of it, which is the one thing this building has learned not to
-    // build. `tests::the_clip_walks_the_whole_route` said so of what it
-    // stops, and `tests::the_baths_are_drawn` of what it draws.
-    if !crate::world::round() {
-        return Vec::new();
-    }
-
     courses(
         around(room),
         Vec3::ZERO,
@@ -221,10 +207,6 @@ fn pieces(room: &crate::room::Room) -> Vec<(Aabb, Vec3)> {
 /// village's own middle for the village. `stops` is a line the west face
 /// may not pass, or nothing.
 pub fn courses(pad: Aabb, anchor: Vec3, stops: Option<f32>) -> Vec<(Aabb, Vec3)> {
-    if !crate::world::round() {
-        return Vec::new();
-    }
-
     let whole = pad;
     let step = OUT / COURSES as f32;
     let stops = stops.unwrap_or(f32::MIN);
@@ -523,15 +505,6 @@ mod tests {
         let room = building();
         let pieces = pieces(&room);
 
-        if !crate::world::round() {
-            assert!(
-                pieces.is_empty(),
-                "a flat world built rock it has no gap for"
-            );
-
-            return;
-        }
-
         assert!(!pieces.is_empty(), "the rock is not there at all");
 
         // every piece's own fall, which is its course's share of the
@@ -579,12 +552,6 @@ mod tests {
             .chain(level(&room).vertices)
             .collect();
 
-        if !crate::world::round() {
-            assert!(drawn.is_empty(), "a flat world drew a rock");
-
-            return;
-        }
-
         assert!(!drawn.is_empty(), "the rock is not drawn at all");
 
         for vertex in drawn.iter() {
@@ -613,10 +580,6 @@ mod tests {
     fn the_rock_reaches_the_ground() {
         let room = building();
         let pieces = pieces(&room);
-
-        if !crate::world::round() {
-            return;
-        }
 
         for (piece, _) in pieces.iter() {
             let middle = piece.center();

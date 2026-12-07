@@ -19,34 +19,6 @@
 
 use glam::{vec3, Vec3};
 
-/// How big the sky's picture is, and how high the dome stands over the garden.
-///
-/// The dome springs from below the top of the walls and is half as wide again
-/// as the garden, so the walls hide its rim and every way you can look up from
-/// inside lands on cloud. Sprung level with the wall tops and only as wide as
-/// the room, there was a wedge of black over one corner where the sky ran out
-/// and the roof of the hall showed behind it.
-/// **A thousand and twenty-four since spec 0099.** At 512 over a whole sky a
-/// texel is the better part of a degree, and once the breaks between the
-/// cloud became real breaks rather than a change of shade, every edge in the
-/// picture was a coastline you could count the steps of. Jake: the sky reads
-/// like an atlas of continents.
-///
-/// Four of them at this size is fifty milliseconds at load, against the
-/// moon's five hundred and forty.
-///
-pub const SKY: u32 = 4096;
-pub const DOME: f32 = 19.0;
-/// How high the vault goes at its middle.
-///
-/// Twelve, which is what it has always been. It went to twenty four for an
-/// afternoon, to clear an eight metre room next door, and that did not work
-/// and could not: a vault's edge is at no height at all, so anything standing
-/// outside the rim and taller than the springing pokes past the sky whatever
-/// the middle of it does. The room next door came down instead. See
-/// `the_sky_clears_the_room_next_door`.
-pub const DOME_UP: f32 = 12.0;
-
 /// How long a day in the garden lasts, in seconds, and where in one the
 /// building opens.
 ///
@@ -228,10 +200,6 @@ pub const LEAN: f32 = 0.22;
 /// it whatever the hour says, so what is wrong out there is the fill and
 /// not the light.
 pub fn sun_up_at(since: f32, eye: Vec3) -> f32 {
-    if !crate::world::round() {
-        return sun_up(since);
-    }
-
     crate::world::over_the_horizon(eye, sun_at(since)) * straightened()
 }
 
@@ -343,20 +311,16 @@ pub fn sunlit(since: f32, eye: Vec3) -> (Vec3, f32) {
 /// anything not near the eye gets your night instead of its own. A moon in
 /// orbit is the case that found it, going out when you walk into the shade.
 ///
-/// **Round, the world is in the way and the sun stays on.** The engine's
-/// spec 0121 is told where the ball is, and the same test runs at every
-/// point rather than one number standing for all of them. It gives night on
-/// the ground, night on a wall however it is turned, the dip that lets a
-/// tower catch the sun first, and an eclipse out on a ring.
+/// **The world is in the way and the sun stays on.** The engine's spec 0121
+/// is told where the ball is, and the same test runs at every point rather
+/// than one number standing for all of them. It gives night on the ground,
+/// night on a wall however it is turned, the dip that lets a tower catch
+/// the sun first, and an eclipse out on a ring. So the strength does not
+/// run with the hour at all.
 ///
-/// The colour still runs with the hour either way, that being the air and
-/// not the sun.
-pub fn burns(up: f32) -> f32 {
-    if crate::world::round() {
-        return crate::aim::SUN_STRENGTH;
-    }
-
-    up.powf(0.7) * crate::aim::SUN_STRENGTH
+/// The colour still does, that being the air and not the sun.
+pub fn burns(_up: f32) -> f32 {
+    crate::aim::SUN_STRENGTH
 }
 
 /// How much of a flame's colour shows, against how light it is out.
@@ -694,28 +658,6 @@ pub fn lanterns_lit(since: f32, eye: Vec3) -> f32 {
 
     1.0 - out * out * (3.0 - 2.0 * out)
 }
-
-/// How fast the weather goes over, as a share of the picture a second, and in
-/// which two directions.
-///
-/// **Fast enough to watch.** It was slow enough that nothing was seen to move,
-/// on the reasoning that a sky is different when you look up again. Jake's
-/// answer to that is the one that matters: nobody is in the garden long enough
-/// to look up again. A pondoria is a room you stay in, per spec 0019, and a
-/// sky that only moves while you are not watching gives you no reason to.
-///
-/// At these rates a cloud crosses the whole sky in about a minute, which is
-/// weather you can see going over rather than weather you can catch moving if
-/// you stare.
-///
-/// **Two directions, at rates that do not divide.** One alone is the picture
-/// sliding past, and you see the same cloud again as soon as it has gone by.
-/// Crossways as well, the disc walks about the square picture and never takes
-/// the same path twice, so the shapes themselves keep changing. The noise
-/// `storm` lays down wraps in both axes, which is what lets this run for ever
-/// without a seam.
-pub const WEATHER: f32 = 0.0110;
-pub const DRIFT: f32 = 0.0067;
 
 /// How fast sound goes, in metres a second.
 ///
@@ -1342,38 +1284,6 @@ pub fn under(hour: f32, sky: &str) -> Option<f32> {
     (0..200)
         .map(|n| when(hour) + day() * n as f32)
         .find(|since| weather(*since).name == sky)
-}
-
-/// How far off the cloud deck's nearest point stands, as a share of what the
-/// camera sees there. Spec 0099.
-///
-/// **Between the field and the bodies**, which is the whole point of it
-/// being its own layer. Everything hung off the eye takes a share of
-/// `field::sees`: the horizon at `field::HORIZON_OUT`, 0.35; this; the moon
-/// and the sun at `moon::OUT`, 0.80; and the backdrop at `BEHIND_IT_ALL`,
-/// 0.9. Shares rather than metres because that number grows with the room,
-/// from 420 in the garden to 682 out on the bridge.
-///
-/// **Four tenths, and the dome's own shape is what pins it.** The mesh
-/// reaches 8 at the middle of an edge and 12 at the apex, so whatever its
-/// nearest point is, its furthest is half as much again: at 0.40 the deck
-/// runs from 0.40 to 0.60 and sits clear of the horizon below it and of the
-/// moon's near limb at 0.66 above.
-///
-/// It was 160 metres, worked out as `160 / DOME`, and `DOME` is 19 where the
-/// mesh's own furthest point is 12. The deck came out at 101 metres rather
-/// than 160, which is nearer than the horizon: Jake, from the top of the
-/// bridge, the clouds look like they cover the floor at Valhalla and
-/// Heimdall. They did, and everything else past a hundred metres with them.
-pub const DECK_OUT: f32 = 0.40;
-
-/// What the deck's mesh is scaled by, for a view from `at`.
-///
-/// **Off `vault_rim`, which is the thing that says how far the mesh reaches
-/// sideways**, rather than off a constant that happens to be near it. That
-/// substitution is the whole of the fault above.
-pub fn deck_scale(at: Vec3) -> f32 {
-    crate::field::sees(at) * DECK_OUT / vault_rim(0.0)
 }
 
 /// How far over the ground the lumpy deck hangs. Spec 0137.
@@ -2735,10 +2645,6 @@ pub const SKY_CLEARS: f32 = 1.1;
 /// [`SKY_CLEARS`] past it so that the corner is inside what the camera
 /// sees rather than on the edge of it.
 pub fn sky_needs(eye: Vec3) -> f32 {
-    if !crate::world::round() {
-        return 0.0;
-    }
-
     sky_corner(eye) * SKY_CLEARS
 }
 
@@ -2765,10 +2671,6 @@ pub fn sky_corner(eye: Vec3) -> f32 {
 /// the 213 km world it said space from a hundred and sixty-eight metres up.
 /// `tests::the_air_s_readout_names_the_layer_on_this_world` holds it.
 pub fn air_at(eye: Vec3) -> &'static str {
-    if !crate::world::round() {
-        return "sky";
-    }
-
     let up = crate::world::over_the_ground(eye);
 
     LAYERS
@@ -3060,12 +2962,7 @@ pub fn haze_up() -> f32 {
 /// same window. Past it the shell is the whole account of the air and this
 /// would be the column counted twice.
 ///
-/// Nought on a flat world, which has no horizon to pin it to.
 pub fn haze_a_metre(eye: Vec3) -> f32 {
-    if !crate::world::round() {
-        return 0.0;
-    }
-
     let densest = haze_densest();
     let top = haze_up();
     let up = crate::world::over_the_ground(eye).max(0.0);
@@ -3094,10 +2991,6 @@ pub fn haze_a_metre(eye: Vec3) -> f32 {
 /// day's colour has gone out before one of them is lit. That is what makes
 /// the two a crossing rather than a swap: see `starlit`.
 pub fn aloft(eye: Vec3) -> f32 {
-    if !crate::world::round() {
-        return 0.0;
-    }
-
     smoothstep(
         air_up(),
         crate::world::scaled(OUT_AT),
@@ -3119,10 +3012,6 @@ pub const OUT_AT: f32 = 275.0;
 pub const OUT_BY: f32 = 450.0;
 
 pub fn starlit(eye: Vec3) -> f32 {
-    if !crate::world::round() {
-        return 0.0;
-    }
-
     smoothstep(
         crate::world::scaled(OUT_AT),
         crate::world::scaled(OUT_BY),
@@ -3567,56 +3456,28 @@ impl Hour {
 /// saying so: a disc read as a sphere drew a blue blob in the middle of an
 /// orange sky.
 ///
-/// A plain sphere on the ball and `dome_mesh` on the plane, the flat
-/// world's being what every flat picture in the suite was drawn under.
+/// A plain sphere, two sided, since the eye can be outside it.
 pub fn backdrop_mesh() -> blitzkit::mesh::MeshData {
-    if crate::world::round() {
-        return blitzkit::mesh::MeshData::sphere(48, 40).two_sided();
-    }
-
-    dome_mesh(0.0)
+    blitzkit::mesh::MeshData::sphere(48, 40).two_sided()
 }
 
 /// Which way a texel of the wash looks: the direction of the piece of sky
 /// that lands on it, in the world's own terms. Spec 0187.
 ///
-/// **One picture, two backdrops, and they are not laid out alike.** Flat,
-/// the backdrop is [`dome_mesh`] and the picture is a disc seen from below
-/// with the apex at its middle, the radius being `disc_at` of the angle
-/// down and the bearing being the angle round. Round, spec 0155 took the
-/// backdrop to the engine's own `MeshData::sphere`, whose `v` is
-/// `ring / rings` with `phi` of `PI * ring / rings`, and whose `u` is
-/// `1 - segment / segments`, the segment being taken the other way round so
-/// that a picture laid on the outside is not mirrored.
-///
-/// The two only ever agreed by being nearly flat. Spec 0186's wash was a
-/// blue middle fading to pale and read as a disc on the ball it was a pale
-/// horizontal streak nobody could name; the moment the ramp had a gold end
-/// and a violet one it was an orange sky with a blue disc sitting in the
-/// middle of it, which is what Jake's picture of this would have been.
+/// **The backdrop's own layout and nothing else.** Spec 0155 took it to the
+/// engine's `MeshData::sphere`, whose `v` is `ring / rings` with `phi` of
+/// `PI * ring / rings`, and whose `u` is `1 - segment / segments`, the
+/// segment being taken the other way round so that a picture laid on the
+/// outside is not mirrored.
 ///
 /// **A direction and not an angle down, since the sun has a quarter of the
 /// sky.** Where the wash was a ramp in one number this was that number; the
-/// bearing was in both layouts all along and was the half of them nothing
-/// read.
-///
-/// The flat dome is an ellipsoid, twelve tall against eight wide, and the
-/// angle this gives is the one its picture is laid out by rather than the
-/// one a vertex sits at. That is spec 0136's choice and is what keeps a
-/// round cloud round; it leaves the flat world's ramp a little off true
-/// elevation, which it has been since spec 0099. The bearing is exact on
-/// both, an ellipsoid stretching only in `y`.
+/// bearing was there all along and was the half of it nothing read. Spec
+/// 0186's wash read as a pale horizontal streak nobody could name, and the
+/// moment the ramp had a gold end and a violet one it was an orange sky
+/// with a blue disc sitting in the middle of it.
 pub fn looking(u: f32, v: f32) -> Vec3 {
-    let (down, round) = if crate::world::round() {
-        (v * std::f32::consts::PI, std::f32::consts::TAU * (1.0 - u))
-    } else {
-        let (across, deep) = (u - 0.5, v - 0.5);
-
-        (
-            down_at((across * across + deep * deep).sqrt()),
-            deep.atan2(across),
-        )
-    };
+    let (down, round) = (v * std::f32::consts::PI, std::f32::consts::TAU * (1.0 - u));
 
     vec3(
         down.sin() * round.cos(),
@@ -3646,8 +3507,8 @@ pub fn looking(u: f32, v: f32) -> Vec3 {
 /// suite; `field` and `horizon` were looked at beside their old ones and
 /// read as the same sky.
 ///
-/// Laid out by [`looking`], which is a disc on a flat world and latitude
-/// against longitude on a round one. Small, because there is nothing in it
+/// Laid out by [`looking`], latitude against longitude. Small, because
+/// there is nothing in it
 /// to resolve: the gold is a quarter of the sky wide and the ramp under it
 /// is smooth all the way.
 ///
@@ -3672,11 +3533,7 @@ pub fn sky_wash(since: f32, eye: Vec3) -> (blitzkit::texture::TextureData, Vec3)
         // 4.5 degrees of sky the sphere's top cap covers. The row it costs
         // is under three degrees off the nadir, below the ground and
         // behind the world.
-        let row = if crate::world::round() && y + 1 == WIDE {
-            0
-        } else {
-            y
-        };
+        let row = if y + 1 == WIDE { 0 } else { y };
 
         for x in 0..WIDE {
             let at = looking(x as f32 / WIDE as f32, row as f32 / WIDE as f32);
@@ -3704,96 +3561,6 @@ pub fn sky_wash(since: f32, eye: Vec3) -> (blitzkit::texture::TextureData, Vec3)
         blitzkit::texture::TextureData::from_pixels(WIDE, WIDE, pixels),
         peak,
     )
-}
-
-/// A cloud deck, as a picture to wrap round the inside of a dome. Spec 0099.
-///
-/// Value noise over a few octaves, wrapped the way round the dome so the seam
-/// does not show, and taken through a hard curve: a soft gradient of grey is
-/// haze, and what this wants is cloud with edges and breaks between.
-///
-/// **White, with the cloud in its alpha.** Where the whole sky was one
-/// opaque picture this carried both colours and the breaks were painted in;
-/// now the breaks are see-through and what shows through them is the sky
-/// itself, one layer back, with the sun and the moon in between. That also
-/// puts the cloud's colour on the instance rather than in the texture, so it
-/// lerps from one weather to the next instead of popping.
-/// How fast the picture spreads with the angle down from straight up.
-///
-/// The picture goes on as a disc seen from below: straight up is the middle
-/// of it and a direction's angle from there is a radius. What is left to
-/// choose is how fast that radius grows, and the choice is the whole of
-/// whether a cloud comes out round.
-///
-/// **It was the angle itself, and that stretches.** A ring of sky a degree
-/// wide at `down` is `sin(down)` of a circle round, and a ring of picture
-/// at `out` is `out` round, so spending the radius evenly gives the two
-/// directions different scales: `down / sin(down)`, which is 1.57 at level
-/// and 6.13 at the limb from four hundred metres. Read off the dome's own
-/// parameter rather than off the angle, as it was, that came to 2.36 and
-/// 4.73. Low cloud was drawn taller than it was wide, combed along a line
-/// out of the apex, and the weather drifting through that comb is what
-/// reads as a turn. Jake: the clouds seem to rotate around an axis.
-///
-/// **`SPREADS * tan(down / 2)` has no stretch in it at all**, being the
-/// stereographic projection. Its price is that the radius grows as
-/// `sec(down / 2)` squared, so how far down it can be told the truth is
-/// set by how much radius there is, and past `TRUE_TO` it is a straight
-/// run to the edge that stretches badly. Told the truth only as far as
-/// thirty degrees under level, that run was seven to fifteen times and
-/// worse than what it replaced: Jake, from two hundred metres, the clouds
-/// have some serious defects.
-///
-/// So it is told as far as the limb from four hundred metres up, which is
-/// as high as anybody flies, and the sixty-four degrees past that are
-/// behind the world. An eighth, which is what that costs, and the bill for
-/// it is in `SKY` and the octaves under it.
-pub const SPREADS: f32 = 0.1149;
-
-/// How far down it is told, as the angle from straight up.
-///
-/// A hundred and fifty-four degrees, which is the limb from four hundred
-/// metres up: `world::dips_by` of that, under level. Everything past it is
-/// the far side of the world's own edge from any height anybody flies at.
-///
-/// **It is what `SPREADS` is for.** The two are one choice and they have
-/// to agree: `SPREADS` times `tan` of half of this is `told_out`, which
-/// has to land just under the half a radius the picture has. A wider
-/// `SPREADS` stops short of here and a narrower one wastes the picture. —
-/// `tests::the_picture_has_no_stretch_in_it_where_it_is_told`
-const TRUE_TO: f32 = 2.687_807;
-
-/// And how far out the told part reaches, which is where the rest starts.
-fn told_out() -> f32 {
-    SPREADS * (TRUE_TO * 0.5).tan()
-}
-
-pub fn disc_at(down: f32) -> f32 {
-    if down <= TRUE_TO {
-        return SPREADS * (down * 0.5).tan();
-    }
-
-    let told = told_out();
-
-    told + (0.5 - told) * (down - TRUE_TO) / (std::f32::consts::PI - TRUE_TO)
-}
-
-/// And backwards, for the picture, which has to know how far up the sky
-/// each of its pixels will land to know what weather to paint there.
-///
-/// **The inverse and not a second opinion.** The two are one question
-/// asked from either end: a disc that reached the rim at its edge and a
-/// picture whose heaviest cloud sat at its edge agreed only because both
-/// said a fifth, and moving one of them is what this file is for. —
-/// `tests::the_picture_and_the_dome_read_the_same_sky`
-pub fn down_at(out: f32) -> f32 {
-    let told = told_out();
-
-    if out <= told {
-        return 2.0 * (out / SPREADS).atan();
-    }
-
-    TRUE_TO + (out - told) / (0.5 - told) * (std::f32::consts::PI - TRUE_TO)
 }
 
 /// Spec 0099's ramp, as the four numbers it is actually made of.
@@ -4521,10 +4288,6 @@ pub fn deck_through(deck: &Deck) -> f32 {
 /// alone, so the sheet's own [`lit_as`] would come out times the ambient.
 /// Inside a cloud there is no side facing the sun anyway.
 pub fn in_the_cloud(sky: u32, since: f32, eye: Vec3) -> glam::Vec4 {
-    if !crate::world::round() {
-        return glam::Vec4::ZERO;
-    }
-
     let hour = Hour::at(since, eye);
 
     let up = crate::world::over_the_ground(eye);
@@ -4887,355 +4650,8 @@ fn shell_cover(
     })
 }
 
-pub fn clouds(seed: u32) -> blitzkit::texture::TextureData {
-    let mut rng = seed | 1;
-    let mut next = move || {
-        rng ^= rng << 13;
-        rng ^= rng >> 17;
-        rng ^= rng << 5;
-        rng
-    };
-
-    // the grid each octave is smoothed from, wrapping in u so the two edges of
-    // the picture meet round the back of the dome
-    // **Six octaves and not four**, per spec 0099. A coastline is smooth and
-    // a cloud edge is not: the finest octave was 96 cells over the whole sky,
-    // so the outline of every break was a curve a few cells long with nothing
-    // ragged about it. The two added here are what fur it up, and they carry
-    // a sixteenth and a thirty-second of the weight between them, so the
-    // shape of the weather is unchanged and only its edges move.
-    let octaves: Vec<(usize, Vec<f32>)> = [48usize, 96, 192, 384, 768, 1536]
-        .iter()
-        .map(|side| {
-            let side = *side;
-            let cells = (0..side * side)
-                .map(|_| (next() % 1024) as f32 / 1024.0)
-                .collect::<Vec<_>>();
-
-            (side, cells)
-        })
-        .collect();
-
-    let at = |cells: &[f32], side: usize, u: f32, v: f32| {
-        let (x, y) = (u * side as f32, v * side as f32);
-        let (ix, iy) = (x.floor() as usize, y.floor() as usize);
-        let (fx, fy) = (x - x.floor(), y - y.floor());
-        // smoothstep, so the grid does not show as diamonds
-        let (sx, sy) = (fx * fx * (3.0 - 2.0 * fx), fy * fy * (3.0 - 2.0 * fy));
-        let get = |gx: usize, gy: usize| cells[(gy % side) * side + (gx % side)];
-        let (a, b) = (get(ix, iy), get(ix + 1, iy));
-        let (c, d) = (get(ix, iy + 1), get(ix + 1, iy + 1));
-
-        (a + (b - a) * sx) * (1.0 - sy) + (c + (d - c) * sx) * sy
-    };
-
-    let mut pixels = Vec::with_capacity((SKY * SKY * 4) as usize);
-    for y in 0..SKY {
-        for x in 0..SKY {
-            let (u, v) = (x as f32 / SKY as f32, y as f32 / SKY as f32);
-            // The picture goes on the dome as a disc seen from below, so the
-            // apex is the middle of it and the rim is a circle round it.
-            // This is how far out from that middle a pixel sits.
-            let out = ((u - 0.5) * (u - 0.5) + (v - 0.5) * (v - 0.5)).sqrt();
-
-            // **Every texel, corners and all.** `disc_at` never goes past a
-            // half, so the four corners looked like a fifth of the picture
-            // nobody could sample. They are: the weather goes over by
-            // sliding the disc across the picture, so within a minute the
-            // disc is nowhere near the middle and its edge is out in them.
-            // Left out, that was a black wedge the size of the sky.
-
-            let mut cloud = 0.0;
-            let mut weight = 0.0;
-            for (n, (side, cells)) in octaves.iter().enumerate() {
-                let share = 1.0 / (1 << n) as f32;
-                cloud += at(cells, *side, u, v) * share;
-                weight += share;
-            }
-            cloud /= weight;
-
-            // How far up the sky this pixel lands, which is not the way up
-            // the picture it looks.
-            //
-            // Taken the other way the heaviest cloud was round the horizon
-            // and the darkest slate was directly overhead, which is a storm
-            // seen from above.
-            let overhead = (1.0 - down_at(out) / std::f32::consts::FRAC_PI_2).max(0.0);
-
-            // **The field, and no weather in it.** Engine spec 0119: what
-            // the picture holds is how much cloud there is to be had at this
-            // texel, and where the cloud begins in that is the cut the sky
-            // is drawn with. Everything that used to be baked four times is
-            // baked once.
-            let field = (cloud + overhead * OVERHEAD_LIFT / RAMP_OVER) / FIELD_TOPS;
-            // **How much cloud, which is the whole of the weather.**
-            //
-            // Written as the storm's own `- 0.25` with a term that is
-            // nothing at a cover of one, rather than as a bias worked out
-            // from the cover. The two are the same number in arithmetic and
-            // not in f32: `- 1.85 + 1.6` is a hair off `- 0.25`, and that
-            // hair moved a few hundred pixels of three blessed pictures
-            // under a sky nobody had changed.
-            //
-            // At nought the term cannot reach the clamp from any value
-            // `cloud` takes, since the noise is at most one and `overhead`
-            // at most 0.18, so a clear sky is clear everywhere rather than
-            // nearly clear.
-            // **And the ramp itself is no longer here.** It was
-            // `heavy` then `alpha`, two slopes and a bias applied to the
-            // noise with the weather's cover in the middle of them, and
-            // that is exactly what `cuts_at` hands the engine instead. The
-            // reasoning that chose those numbers is still worth having and
-            // is kept where they are named.
-
-            // **And how dark the cloud is, off the noise and not off the
-            // alpha.** Spec 0099.
-            //
-            // The picture was flat white with the whole of the weather in
-            // its alpha, and a flat tint behind a clean outline against a
-            // flat sky is a map: Jake read it as an atlas of continents,
-            // and that is what it was. What the old opaque picture had and
-            // this had lost is shading inside the cloud, which came for
-            // free while the colour ramped from the sky's to the cloud's.
-            //
-            // Off `cloud` rather than off `alpha`, because `alpha`
-            // saturates: under a deck at full cover it is one almost
-            // everywhere, so a shade read from it is flat exactly where
-            // there is most cloud to shade. The noise underneath has its
-            // range back.
-            //
-            // Thickness doing both jobs is also what it does in the air. A
-            // thin edge passes light and reads bright; a deep belly stops
-            // it and reads dark from underneath. `DEEPEST` is what the
-            // thickest comes to against the thinnest, and it is the number
-            // to turn if the cloud reads flat or reads sooty.
-            const DEEPEST: f32 = 0.68;
-            let thick = smoothstep(0.30, 0.72, cloud);
-            let deep = ((1.0 + (DEEPEST - 1.0) * thick) * 255.0) as u8;
-
-            pixels.extend_from_slice(&[deep, deep, deep, (field * 255.0) as u8]);
-        }
-    }
-
-    blitzkit::texture::TextureData::from_pixels(SKY, SKY, pixels)
-}
-
-/// The dome the sky is painted on: a half sphere seen from inside.
-///
-/// Wound the opposite way round to everything else this building turns, which
-/// is what puts its faces towards the middle. `turned` winds for a barrel,
-/// seen from outside, and a sky is the one surface here that is only ever seen
-/// from within.
-///
-/// Not two sided. That was the first answer and it is the fault this building
-/// has fought four times: two surfaces in one plane, both on show. Every
-/// triangle had a twin a hair away facing the other way, the depth test picked
-/// between them by rounding, and the sky came out in patches of cloud and
-/// patches of unlit dark.
-/// How far out the vault's rim is at a given angle round.
-///
-/// The square the garden is, and not a circle round it: a round dome over a
-/// square garden has to overhang the sides to reach the corners.
-///
-/// Named because the mesh is built from it and the tests measure against it,
-/// and a test that works the shape out for itself is a second account of the
-/// shape.
-pub fn vault_rim(round: f32) -> f32 {
-    (crate::garden::DEEP * 0.5 / round.cos().abs().max(1e-3))
-        .min(crate::garden::SPAN * 0.5 / round.sin().abs().max(1e-3))
-}
-
 /// How much the sky is scaled by from where you stand.
 ///
-/// **Asked of the engine, because the engine decides it.** The sky is
-/// handed over as a backdrop now and the renderer sizes it to sit inside
-/// the far plane, per the engine's spec 0086. This file used to choose
-/// 22 and the two
-/// tests that matter, that the sky never ends inside the ground and that
-/// it clears every wall round the garden, measured that 22. Once the
-/// renderer took the decision those tests went on passing and neither was
-/// about the sky any more.
-///
-/// Only the tests want it, the same as `when` above: nothing that runs
-/// asks how big the sky is, because nothing that runs decides.
-#[cfg(test)]
-pub fn sky_scale(at: Vec3) -> f32 {
-    blitzkit::renderer::backdrop_scale(&dome_mesh(0.0).bounds(), crate::field::sees(at))
-}
-
-/// The sky, turned `by` radians.
-///
-/// The turn is in the picture and not in the transform, which it was until
-/// the rim became a square. A circle does not care how far round it is
-/// turned; a square swings its corners out, and this one swung them eleven
-/// metres into the room behind the wall, where a pale blue panel hung in the
-/// middle of the solar system. The test for the rim passed throughout,
-/// because it measured the mesh and the rotation was not in the mesh.
-///
-/// So the mesh stands still and the clouds go round it. Spec 0042 is what
-/// makes that cheap: the water next door is written over every frame and this
-/// is a thousand vertices against its six thousand.
-/// How far below the rim the sky carries on, as a share of the quarter
-/// turn from rim to apex.
-///
-/// **All of it, so the sky is a sphere and not a dome.** It was a fifth,
-/// which puts the lip 18 degrees under level: plenty while the ground is
-/// flat, because ground fills every direction below you and the lip is
-/// never reached.
-///
-/// A round world has a limb, and you see past it. The angle down to it is
-/// `acos(R / (R + h))`, so at 120 metres up it is already 43 degrees and at
-/// 400 it is 64, and every direction past it had nothing drawn in it at
-/// all: Jake flew over the village and found a black wedge the size of the
-/// sky, which was the clear colour showing through the gap between the
-/// dome's rim and the world's edge. Spec 0136.
-///
-/// One is the whole quarter turn, so `v` runs from straight down to the
-/// apex and there is no direction left over. A number that merely grew
-/// would be wrong again at the next height.
-pub const SKIRT: f32 = 1.0;
-
-/// How far up the dome the rim's square has become a circle.
-///
-/// Low, because the creases are worst overhead and the only thing the
-/// square buys is the overhang at the rim.
-pub const ROUNDS_BY: f32 = 0.34;
-
-pub fn dome_mesh(by: f32) -> blitzkit::mesh::MeshData {
-    // Forty rings rather than twenty four, because `SKIRT` took the span
-    // from 1.2 quarter turns to 2.0 and the same count over a longer run is
-    // a coarser sky overhead, which is the half anybody looks at.
-    let mut mesh = blitzkit::mesh::MeshData::surface(48, 40, |u, v| {
-        let round = u * std::f32::consts::TAU;
-        // **It carries on under the horizon.** v nought used to be the rim,
-        // which is a sky that stops at your eye level: from a doorway with
-        // the garden beyond it there was a black strip along the horizon,
-        // under the rim and over nothing, because the field's ground is
-        // only drawn while you stand out in it. A backdrop that covers
-        // half the view is not a backdrop. The engine's spec 0086.
-        //
-        // v nought is `SKIRT` below the rim now and v one is still the top.
-        // Taken the other way round the apex came out at the bottom and the
-        // whole sky was a bowl hanging over the garden with black between it
-        // and the walls.
-        let v = v * (1.0 + SKIRT) - SKIRT;
-        let up = (v * std::f32::consts::FRAC_PI_2).sin();
-        let out = (v * std::f32::consts::FRAC_PI_2).cos();
-        // and the rim traces the garden's own square rather than a circle
-        // round it, because a round dome over a square garden has to overhang
-        // the sides to reach the corners. Nineteen across against a garden of
-        // sixteen, it reached eleven metres east, which was invisible while
-        // the room through there had a ceiling at 2.7 and was a sail hanging
-        // in the middle of the solar system the day that ceiling went to
-        // eight. Spec 0015 did not break this; it uncovered it.
-        // **Square at the rim and round overhead.** Carried all the way
-        // to the apex, that square puts four creases up the sky, one
-        // from each corner, and the shading jumps across every one of
-        // them because the surface genuinely folds there. Jake, from out
-        // on the bridge at dusk: it has angles, it should be smooth.
-        //
-        // The square is only needed where the dome has to reach the
-        // garden's corners, which is at the rim. It is given up as the
-        // dome rises, and by `ROUNDS_BY` the cross section is a circle
-        // and there is nothing left to crease.
-        //
-        // **To the circle inside the square, not the one round it.**
-        // The circle through the corners is wider than the square's own
-        // sides, so easing to it made the dome broader at head height
-        // than at its rim: an overhang, whose underside you could see
-        // from the field as a great pale arc cutting across the sky.
-        // Jake's two pictures of it. Easing inward instead, the radius
-        // only ever falls going up, which is what a dome is.
-        // **Spec 0152 rounded this on a ball and spec 0155 took the mesh
-        // away from the ball entirely**, so the branch is gone again: the
-        // round world's backdrop is a plain sphere now and nothing on a ball
-        // reads this.
-        let rounds = (v / ROUNDS_BY).clamp(0.0, 1.0);
-        let rounds = rounds * rounds * (3.0 - 2.0 * rounds);
-        let inside = crate::garden::DEEP.min(crate::garden::SPAN) * 0.5;
-        let wide = vault_rim(round) * (1.0 - rounds) + inside * rounds;
-
-        vec3(
-            round.cos() * wide * out,
-            DOME_UP * up,
-            round.sin() * wide * out,
-        )
-    });
-
-    // The normals off the shape itself rather than averaged off the faces.
-    //
-    // The forty-nine vertices at the apex are all in one place, so the
-    // triangles between them have no area and every normal there came out of
-    // a cross product made of rounding. Forty-eight of them pointed down and
-    // the one at the seam pointed up, which drew a dark spoke out of the top
-    // of the sky.
-    //
-    // A half ellipsoid of DOME by DOME_UP by DOME has its outward normal at
-    // a point along that point over the square of each axis, and this is the
-    // one surface here only ever seen from within, so it is the other way
-    // about. At the apex that is straight down, with no special case for it
-    // and nothing left to round.
-    for vertex in mesh.vertices.iter_mut() {
-        let [x, y, z] = vertex.position;
-        let out = vec3(
-            x / (DOME * DOME),
-            y / (DOME_UP * DOME_UP),
-            z / (DOME * DOME),
-        );
-
-        vertex.normal = (-out).normalize_or_zero().to_array();
-
-        // and the picture laid on as a disc seen from below rather than
-        // wrapped round like a map of the world.
-        //
-        // Wrapped, every one of the forty-eight columns ran into the apex and
-        // the whole top edge of the picture was wedged into one point: it
-        // drew a dark star over the middle of the sky, which is the part of
-        // it you lie in the garden and look at. The middle of a disc is a
-        // point to begin with, so there is nothing there to pinch, and the
-        // seam goes with it: the two sides of the picture that used to meet
-        // round the back now fall on the same line of texels.
-        //
-        // The angle down from the apex gives the radius, so the scale is even
-        // from the middle out. Only the circle inside the picture is used and
-        // the four corners are not, which is a fifth of it spent on having no
-        // pole.
-        let round = z.atan2(x);
-        // **The angle this ring stands at, and not the direction of this
-        // vertex.** `disc_at` is written about the angle down from
-        // straight up, which is not how far up a vertex sits in the mesh:
-        // the dome is twelve tall and eight wide. So the ellipsoid is
-        // undone here.
-        //
-        // **Round and not square.** Below the rim the cross section is
-        // `vault_rim`'s square, so a vertex at a corner is further out and
-        // lower in the sky than one on a side at the same ring. Read off
-        // the vertex, that puts a different radius on every one of the
-        // forty-eight columns and draws a crease up each: Jake, from two
-        // hundred metres with an overcast on, *the clouds have some
-        // serious defects*. Taken off `y` alone it is one radius a ring,
-        // which is what it was before any of this and what the square was
-        // always left out of.
-        let up = (y / DOME_UP).clamp(-1.0, 1.0);
-        let along = (1.0 - up * up).max(0.0).sqrt();
-        let out = disc_at(
-            (crate::garden::DEEP.min(crate::garden::SPAN) * 0.5 * along).atan2(DOME_UP * up),
-        );
-
-        vertex.uv = [0.5 + out * round.cos(), 0.5 + out * round.sin()];
-    }
-
-    // and the weather goes over by moving the picture across it, in both
-    // directions. `by` is the time, and the two rates are `WEATHER` and
-    // `DRIFT`.
-    for vertex in mesh.vertices.iter_mut() {
-        vertex.uv[0] += by * WEATHER;
-        vertex.uv[1] += by * DRIFT;
-    }
-
-    mesh
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5883,14 +5299,13 @@ mod tests {
     /// Spec 0187: the wash is read the way the backdrop it is laid on is
     /// laid out.
     ///
-    /// **The fault this was written after.** Spec 0155 took the round
-    /// world's backdrop to the engine's own sphere, whose `v` is the angle
-    /// down from the top over a half turn with `u` going round, and left
-    /// the picture a disc with the apex at its middle, which is what
-    /// `dome_mesh` wears. The two only ever agreed by being nearly flat:
-    /// spec 0186's wash read as a disc on a ball was a pale streak nobody
-    /// could name, and the moment the ramp had a gold end and a violet one
-    /// it was an orange sky with a blue disc sitting in the middle of it.
+    /// **The fault this was written after.** Spec 0155 took the backdrop to
+    /// the engine's own sphere, whose `v` is the angle down from the top
+    /// over a half turn with `u` going round, and left the picture a disc
+    /// with the apex at its middle. Spec 0186's wash read as a disc on a
+    /// ball was a pale streak nobody could name, and the moment the ramp
+    /// had a gold end and a violet one it was an orange sky with a blue
+    /// disc sitting in the middle of it.
     ///
     /// Asked of [`backdrop_mesh`] itself rather than of a sphere written
     /// out here, since the mesh and the layout are the one choice.
@@ -5898,9 +5313,7 @@ mod tests {
     /// **The bearing as well as the angle down**, since the sun has a
     /// quarter of the sky: a bearing that is a quarter turn out puts the
     /// gold over the wrong part of the ground and nothing else would say
-    /// so. It is exact on both worlds, the flat dome being stretched only
-    /// in `y`, so it is the half of this that can be asked of every vertex
-    /// of either.
+    /// so.
     #[test]
     fn the_wash_is_read_the_way_the_backdrop_is_laid_out() {
         let mesh = backdrop_mesh();
@@ -5931,29 +5344,6 @@ mod tests {
                 said.z.atan2(said.x).to_degrees(),
                 turn.to_degrees()
             );
-        }
-
-        if !crate::world::round() {
-            // the flat dome is an ellipsoid, twelve tall against eight
-            // wide, so what a vertex sits at is not the angle its picture
-            // is laid out by: the two places the disc is pinned are what
-            // there is left to ask.
-            assert!(
-                (looking(0.5, 0.5) - Vec3::Y).length() < 1e-4,
-                "the middle of the picture looks {:?}, which is not the apex",
-                looking(0.5, 0.5)
-            );
-
-            let level = looking(0.5 + disc_at(std::f32::consts::FRAC_PI_2), 0.5);
-
-            assert!(
-                level.y.abs() < 1e-3,
-                "the ring `disc_at` puts level at looks {:?}, which is not \
-                 level",
-                level
-            );
-
-            return;
         }
 
         for vertex in &mesh.vertices {
@@ -6158,64 +5548,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    /// Spec 0136: a round cloud in the picture is a round cloud in the sky,
-    /// as far down as the picture is told, and that reaches past the
-    /// world's own edge from as high as anybody flies.
-    ///
-    /// **A disc cannot be a sphere.** A ring of sky a degree wide at
-    /// `down` is `sin(down)` of a circle round and a ring of picture at
-    /// `out` is `out` round, so the two scales are `out / sin(down)` and
-    /// `d out / d down`, and anywhere they disagree a cloud comes out
-    /// combed. Spending the radius evenly gives `down / sin(down)`, which
-    /// is 1.57 at level and 6.13 at the limb; read off the dome's own
-    /// parameter, as it was all day, 2.36 and 4.73.
-    ///
-    /// The second half is the one that matters and is the one that was
-    /// wrong when this was first written: a map can be conformal over any
-    /// span you like and the only question is whether the span covers what
-    /// you can see.
-    #[test]
-    fn the_picture_has_no_stretch_in_it_where_it_is_told() {
-        // short of the join, where a difference straddling it reads the
-        // tail's slope against the told part's circumference
-        for step in 1..24 {
-            let down = super::TRUE_TO * step as f32 / 24.0;
-            let by = 1e-3;
-            let along = (disc_at(down + by) - disc_at(down - by)) / (2.0 * by);
-            let round = disc_at(down) / down.sin();
-
-            assert!(
-                (round / along - 1.0).abs() < 0.01,
-                "{:.1} degrees down the picture runs {:.4} across and {:.4} \
-                 round, which is {:.2} times stretched",
-                down.to_degrees(),
-                along,
-                round,
-                round / along
-            );
-        }
-
-        // and what it is told reaches past the world's own edge from four
-        // hundred metres up, which is the height this was sized for
-        let limb = std::f32::consts::FRAC_PI_2 + crate::world::dips_by(400.0);
-
-        assert!(
-            limb <= super::TRUE_TO + 1e-4,
-            "the limb from four hundred metres up is {:.1} degrees down and \
-             the picture is only told to {:.1}",
-            limb.to_degrees(),
-            super::TRUE_TO.to_degrees()
-        );
-
-        // and there is no room to tell it further: the told part already
-        // spends all but a fiftieth of the radius there is
-        assert!(
-            super::told_out() > 0.49 && super::told_out() < 0.5,
-            "the told part reaches {:.4} of the half a radius there is",
-            super::told_out()
-        );
     }
 
     /// Spec 0165: a body is a flat raft of lumps with less and less above
@@ -6481,16 +5813,6 @@ mod tests {
     /// this and the shader cannot drift.
     #[test]
     fn every_world_s_horizon_is_the_same_share_of_air() {
-        if !crate::world::round() {
-            assert_eq!(
-                haze_a_metre(Vec3::ZERO),
-                0.0,
-                "a flat world has no horizon and was given air anyway"
-            );
-
-            return;
-        }
-
         // this world, through the real call
         let eye = crate::world::placed(glam::vec3(0.0, crate::EYE, 0.0));
         let horizon = crate::world::horizon_from(crate::EYE);
@@ -6543,10 +5865,6 @@ mod tests {
     /// `the_haze_hands_over_to_the_shell` has that half.
     #[test]
     fn the_planet_wears_one_veil_from_every_height() {
-        if !crate::world::round() {
-            return;
-        }
-
         let top = air_up();
 
         for n in 1..=32 {
@@ -6604,10 +5922,6 @@ mod tests {
     /// shell in. Nothing says so but this.
     #[test]
     fn the_haze_hands_over_to_the_shell() {
-        if !crate::world::round() {
-            return;
-        }
-
         let up = |over: f32| crate::world::placed(glam::vec3(0.0, over, 0.0));
         let top = air_up();
 
@@ -6669,15 +5983,6 @@ mod tests {
     /// no hole, and what this is about is a deck with both in it.
     #[test]
     fn the_fog_is_where_the_sheet_is() {
-        if !crate::world::round() {
-            assert_eq!(
-                in_the_cloud(BAKED_WITH, 0.0, Vec3::ZERO),
-                glam::Vec4::ZERO,
-                "a flat world draws no deck, so there is nothing to be inside of"
-            );
-            return;
-        }
-
         let deck = &DECKS[0];
         let at = |way: Vec3, up: f32| crate::world::middle() + way * (crate::world::radius() + up);
 
@@ -7675,11 +6980,6 @@ mod tests {
         let at = |metres: f32| {
             air_at(crate::world::middle() + glam::Vec3::Y * (crate::world::radius() + metres))
         };
-
-        if !crate::world::round() {
-            assert_eq!(at(500.0), "sky");
-            return;
-        }
 
         let ruler = crate::world::scaled(1.0);
 

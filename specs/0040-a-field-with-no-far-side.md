@@ -516,14 +516,23 @@ field's planting is.
 
 - You can walk out of the garden into it. — `field::tests::you_can_walk_out_of_the_garden`
 - The ground never gets nearer its own edge, a kilometre out or
-  eight. — `field::tests::the_ground_never_gets_nearer_its_edge`
+  eight. — held by nothing since spec 0195. The ground is the ball and a
+  ball has no edge.
 - The sky is further off than the ground on every bearing and at every
-  height. — `field::tests::the_sky_is_further_off_than_the_ground`
+  height. — held by nothing since spec 0195. It was measured off the
+  dome's square rim; what asks it now is
+  `moon::tests::the_far_plane_reaches_the_moon`, of the backdrop and the
+  star box.
 - The ground reaches further the higher you
-  are. — `field::tests::the_ground_grows_with_how_high_you_are`
+  are. — held by nothing since spec 0195. Spec 0138 bounds the reach by
+  your own horizon instead, per
+  `field::tests::on_a_ball_the_ground_stops_at_the_horizon`.
 - And what it asks for grows with the logarithm of that reach rather than
   its square. — `field::tests::flying_up_does_not_fill_the_machine`
-- And the camera sees as far as the sky. — `field::tests::you_can_see_as_far_as_the_sky`
+- And the camera sees as far as the sky. — held by nothing since spec
+  0195, which took the dome it was measured off.
+  `moon::tests::the_far_plane_reaches_the_moon` and
+  `moon::tests::the_camera_sees_past_the_star_box` are what ask it now.
 - A cell holds the same things every time it is asked, and two cells do
   not hold the same things. — `field::tests::a_cell_is_itself_and_nothing_else`
 - Nothing of the field stands inside the garden or the
@@ -630,7 +639,7 @@ rim rather than repeating that reasoning.
 
 ## Acceptance criteria, 2026-11-11
 
-- The horizon stands inside the sky, measured off the dome's own vertices rather than off a share of the far plane. — `field::tests::the_horizon_stands_inside_the_sky`
+- The horizon stands inside the sky, measured off the dome's own vertices rather than off a share of the far plane. — held by nothing since spec 0195, which took the field's ring of hills away with the plane it was hiding the edge of. Elysium keeps a ring and `elysium::tests::the_horizon_stands_no_further_out_than_the_fields` holds that one.
 - And it is drawn, from the one place in this building high enough over the field to see its far side. — `tests::the_horizon_is_drawn`
 
 ## 2026-11-29: the ground is read from the air

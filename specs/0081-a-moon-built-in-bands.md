@@ -114,7 +114,7 @@ it cannot reach only the machine it is being read on.
 
 - Dividing the picture between threads does not show in it, including a band count that leaves a ragged end. — `moon::tests::the_moon_is_the_same_however_it_is_divided`
 - The moon still looks like the moon. — `tests::the_moon_is_drawn`
-- And its seas, its craters and its edge are where they were. — `moon::tests::the_seas_are_darker_than_the_highlands`, `moon::tests::a_crater_leaves_a_hole_where_it_was_put`, `moon::tests::the_sun_leaves_a_dark_edge`
+- And its seas and its craters are where they were. — `moon::tests::the_seas_are_darker_than_the_highlands`, `moon::tests::a_crater_leaves_a_hole_where_it_was_put`. The third of these asked after the terminator's edge and went with the baked face in spec 0195.
 
 ### Verified by hand
 

@@ -91,12 +91,6 @@ pub const OPTIONS: Options = Options {
             says: "stand in spec 0133's place rather than the arcade: a coordinate like the three --pose takes, and the one world a pose alone cannot reach",
         },
         Asked {
-            name: "--flat",
-            also: "",
-            takes: "",
-            says: "the world as flat instead of a globe",
-        },
-        Asked {
             name: "--radius",
             also: "",
             takes: "<metres>",

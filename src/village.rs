@@ -2056,10 +2056,6 @@ pub const FOOTING_OUT: f32 = 0.0;
 /// All of it in the flat frame the village is built in. `rides` and
 /// `carries` put it on the world, like everything else here.
 pub fn footings(reaches: f32) -> Vec<Aabb> {
-    if !crate::world::round() {
-        return Vec::new();
-    }
-
     let anchor = at(reaches);
     // Everything here is walked on or stood on: the buildings, the street
     // and the common round the fire. What is between them is grass, and

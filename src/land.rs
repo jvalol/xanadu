@@ -160,7 +160,7 @@ const WARMS_OVER: f32 = 0.6;
 /// [`world::segments`] by [`world::rings`], which comes off the size of
 /// the world, so a quad on `--radius 213451` is 931 metres and the
 /// steepest slope anything here can draw is what the relief can change
-/// over one of them. Measured with [`steep_on_the_ball`] over 33,812 land
+/// over one of them. Measured with [`steep`] over 33,812 land
 /// samples of this world: a median of 0.105, a ninetieth of 0.679 and a
 /// steepest of 2.522.
 ///
@@ -585,23 +585,7 @@ fn heaped(way: Vec3) -> f32 {
 /// home cap is a few hundred metres across and the relief coming up at its
 /// edge is a wall round the garden.
 ///
-/// Zero on a flat world, there being no ball to displace.
 pub fn relief(way: Vec3) -> f32 {
-    if !world::round() {
-        return 0.0;
-    }
-
-    relief_on_the_ball(way)
-}
-
-/// The same with the flag not asked.
-///
-/// **Because tests run flat.** `world::round` is read once off the command
-/// line and a test process has no command line, so everything this module
-/// claims about the relief would pass against a function that returns
-/// nought. The split is `world::up_on_the_ball`'s and it is here for the
-/// same reason, which that module writes out in full.
-pub fn relief_on_the_ball(way: Vec3) -> f32 {
     world::scaled(RELIEF_TALL)
         * (1.0 - homed(way))
         * settled(way)
@@ -637,8 +621,7 @@ fn slopes(way: Vec3, step: f32) -> (f32, f32) {
     let way = way.normalize_or(Vec3::Y);
     let (one, two) = aside_from(way);
     let turn = step / world::radius();
-    let along =
-        |side: Vec3, by: f32| relief_on_the_ball((way * by.cos() + side * by.sin()).normalize());
+    let along = |side: Vec3, by: f32| relief((way * by.cos() + side * by.sin()).normalize());
 
     (
         (along(one, turn) - along(one, -turn)) / (2.0 * step),
@@ -648,17 +631,7 @@ fn slopes(way: Vec3, step: f32) -> (f32, f32) {
 
 /// How steep the ground is here, as a rise over a run.
 ///
-/// Nought on a flat world, where the ground is a plane.
 pub fn steep(way: Vec3, step: f32) -> f32 {
-    if !world::round() {
-        return 0.0;
-    }
-
-    steep_on_the_ball(way, step)
-}
-
-/// The same with the flag not asked. See [`relief_on_the_ball`].
-pub fn steep_on_the_ball(way: Vec3, step: f32) -> f32 {
     let (one, two) = slopes(way, step);
 
     glam::vec2(one, two).length()
@@ -1464,7 +1437,7 @@ fn faced(size: (u32, u32)) -> Vec<u8> {
 /// so one mesh cannot carry both: the water has to stay at the waterline.
 /// What this makes is the land's copy of it.
 ///
-/// **Asked of [`relief_on_the_ball`] and not of [`relief`].** Both callers
+/// **Asked of [`relief`] and not of [`relief`].** Both callers
 /// are inside `world::round`'s own branch in the one place the balls are
 /// built, so the flag is answered once there rather than once a vertex, and
 /// what this leaves is a function a test can drive.
@@ -1476,7 +1449,7 @@ fn relieved(mesh: &blitzkit::mesh::MeshData) -> Vec<blitzkit::mesh::Vertex> {
             let way = at.normalize_or(Vec3::Y);
             let mut lifted = *one;
 
-            lifted.position = (way * (at.length() + relief_on_the_ball(way))).to_array();
+            lifted.position = (way * (at.length() + relief(way))).to_array();
             lifted.normal = relief_up(way).to_array();
 
             lifted
@@ -1782,7 +1755,7 @@ mod tests {
     /// were anything but nought there, every coast in the world would step
     /// away from the water it was cut against.
     ///
-    /// Asked of [`relief_on_the_ball`], because tests run flat and
+    /// Asked of [`relief`], because tests run flat and
     /// [`relief`] is nought there whatever the fields say.
     #[test]
     fn the_shore_is_where_the_relief_begins() {
@@ -1800,7 +1773,7 @@ mod tests {
             }
 
             shores += 1;
-            worst = worst.max(relief_on_the_ball(way));
+            worst = worst.max(relief(way));
         }
 
         assert!(
@@ -1964,10 +1937,10 @@ mod tests {
             let out = (n as f32 / 400.0).sqrt() * reach;
             let round = n as f32 * 2.399_963_2;
             let flat = Vec3::new(round.cos() * out, 0.0, round.sin() * out);
-            let way = world::up_on_the_ball(world::placed_on_the_ball(flat));
+            let way = world::up_at(world::placed(flat));
 
             assert_eq!(
-                relief_on_the_ball(way),
+                relief(way),
                 0.0,
                 "the ground stands proud {:.0} m from the middle of the field",
                 out
@@ -2049,11 +2022,7 @@ mod tests {
             }
         }
 
-        let wanted: std::collections::BTreeSet<Kind> = KINDS
-            .iter()
-            .copied()
-            .filter(|&kind| world::round() || !matches!(kind, Kind::Rock | Kind::Vine))
-            .collect();
+        let wanted: std::collections::BTreeSet<Kind> = KINDS.iter().copied().collect();
 
         assert_eq!(
             seen, wanted,

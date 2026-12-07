@@ -83,51 +83,6 @@ pub const AROUND: f32 = 20000.0;
 /// leaves the ruler where it is, which is the whole point of having two.
 pub const WRITTEN_ON: f32 = 2000.0;
 
-/// Whether the ground is round yet.
-///
-/// **A flag, because the alternative is a fortnight of red.** Putting the
-/// world on a sphere means every outdoor thing being placed through
-/// `placed` rather than at a flat position, and this building has 801
-/// mentions of `Aabb` and 73 callers of `Room::solid`. Converted in one
-/// sitting that is a tree nobody can test; converted one module at a time
-/// with the ground already curved, it is a fortnight of things floating
-/// over it.
-///
-/// So while this is false `placed` is the identity and `stands_at` is no
-/// turn at all, and a site that has been moved onto the map behaves
-/// exactly as it did. Each conversion is a no-op that can be committed
-/// green, and what it costs in the meantime is one comparison per
-/// placement.
-///
-/// **Round unless something says otherwise, since 2026-11-30.** It was a
-/// constant edited by hand, which is a source change to run the suite the
-/// other way and a source change to walk the world being built, and the
-/// day the edit is forgotten every tool in the repository quietly builds
-/// the wrong one. Jake, running `scripts/stand` out of a clean checkout:
-/// it opens into the flat version of the ground not the globe.
-///
-/// So the ball is what you get, `--flat` is how you ask for the other, and
-/// the suite is flat by default because seventeen of its pictures were
-/// drawn on that world and have not been retaken. `ROUND=1` runs the other
-/// suite, which is the one thing here that was a `sed` and is now not.
-///
-/// **Read once and kept**, so the branch in the middle of every placement
-/// is a relaxed load of a settled bool rather than anything that asks the
-/// command line. Measured on a 420 frame film, it costs nothing that shows.
-///
-/// It comes out, with this function, on the day the last site is moved.
-pub fn round() -> bool {
-    static IT_IS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-
-    *IT_IS.get_or_init(|| {
-        if cfg!(test) {
-            return std::env::var_os("ROUND").is_some();
-        }
-
-        !blitzkit::asked_for("--flat")
-    })
-}
-
 /// And the radius, which is the only thing anything else here asks for.
 ///
 /// **Said with `--radius <metres>`**, per spec 0145, and [`AROUND`] over tau
@@ -214,20 +169,6 @@ pub fn middle() -> Vec3 {
 /// the building already believes, and it bends away from that at one radian
 /// per radius walked.
 pub fn up_at(at: Vec3) -> Vec3 {
-    if !round() {
-        return Vec3::Y;
-    }
-
-    up_on_the_ball(at)
-}
-
-/// The same with the flag not asked, which is what the tests below read.
-///
-/// **Because a flag turns a test into nothing.** With `round()` false the
-/// dispatching versions are the identity, so every property this module
-/// claims would pass against a function that does nothing at all. These
-/// are the maths; the ones above decide whether the building uses it yet.
-pub fn up_on_the_ball(at: Vec3) -> Vec3 {
     (at - middle()).normalize_or(Vec3::Y)
 }
 
@@ -250,15 +191,6 @@ pub fn over_the_ground(at: Vec3) -> f32 {
 /// points that are both away from the middle, and what it keeps is distance
 /// from the middle, which is what the building's own coordinates mean.
 pub fn placed(flat: Vec3) -> Vec3 {
-    if !round() {
-        return flat;
-    }
-
-    placed_on_the_ball(flat)
-}
-
-/// The same with the flag not asked. See [`up_on_the_ball`].
-pub fn placed_on_the_ball(flat: Vec3) -> Vec3 {
     let out = glam::vec2(flat.x, flat.z);
     let along = out.length();
     let radius = radius();
@@ -276,15 +208,6 @@ pub fn placed_on_the_ball(flat: Vec3) -> Vec3 {
 /// And back again, so a position on the sphere can be read in the terms the
 /// rooms are written in.
 pub fn flattened(at: Vec3) -> Vec3 {
-    if !round() {
-        return at;
-    }
-
-    flattened_off_the_ball(at)
-}
-
-/// The same with the flag not asked. See [`up_on_the_ball`].
-pub fn flattened_off_the_ball(at: Vec3) -> Vec3 {
     let from_middle = at - middle();
     let over = from_middle.length() - radius();
     let up = from_middle.normalize_or(Vec3::Y);
@@ -379,21 +302,11 @@ pub fn dips_by(eye: f32) -> f32 {
 /// shell that moves with you, per spec 0099, so where they are is an angle
 /// and the distance is somebody else's question.
 pub fn over_the_horizon(eye: Vec3, dir: Vec3) -> f32 {
-    if !round() {
-        return dir.y;
-    }
-
-    over_the_horizon_on_the_ball(eye, dir)
-}
-
-/// The same with the flag not asked. See [`up_on_the_ball`].
-///
-/// The two angles are added and the sine taken of the sum, rather than the
-/// two sines added, because the dip is twenty-seven degrees from the
-/// fly-through's height and a small angle approximation is not one up
-/// there.
-pub fn over_the_horizon_on_the_ball(eye: Vec3, dir: Vec3) -> f32 {
-    let over = dir.dot(up_on_the_ball(eye)).clamp(-1.0, 1.0).asin();
+    // The two angles are added and the sine taken of the sum, rather than
+    // the two sines added, because the dip is twenty-seven degrees from the
+    // fly-through's height and a small angle approximation is not one up
+    // there.
+    let over = dir.dot(up_at(eye)).clamp(-1.0, 1.0).asin();
 
     (over + dips_by(over_the_ground(eye))).sin()
 }
@@ -436,11 +349,7 @@ pub fn stood(flat: Vec3, spin: f32) -> (Vec3, glam::Quat) {
 pub fn laid(box_: &blitzkit::collision::Aabb) -> blitzkit::collision::Obb {
     let at = placed(box_.center());
     let half = box_.size() * 0.5;
-    let spread = if round() {
-        (radius() + box_.center().y) / radius()
-    } else {
-        1.0
-    };
+    let spread = (radius() + box_.center().y) / radius();
 
     blitzkit::collision::Obb::new(
         at,
@@ -683,16 +592,7 @@ pub fn ground_mesh(tile: f32, below: f32) -> blitzkit::mesh::MeshData {
 /// The turn that takes the building's own up to the up at a point, which is
 /// what a levelled thing standing there wears.
 pub fn stands_at(at: Vec3) -> glam::Quat {
-    if !round() {
-        return glam::Quat::IDENTITY;
-    }
-
-    stands_on_the_ball(at)
-}
-
-/// The same with the flag not asked. See [`up_on_the_ball`].
-pub fn stands_on_the_ball(at: Vec3) -> glam::Quat {
-    glam::Quat::from_rotation_arc(Vec3::Y, up_on_the_ball(at))
+    glam::Quat::from_rotation_arc(Vec3::Y, up_at(at))
 }
 
 /// Getting about on ground that curves: the scene turned into the frame you
@@ -732,27 +632,10 @@ pub fn walked(
     solid: &[blitzkit::collision::Obb],
     may_climb: bool,
 ) -> (Vec3, f32) {
-    if !round() {
-        return crate::walk::walk_turned(at, wish, falling, crate::RADIUS, dt, solid, may_climb);
-    }
-
-    walked_in_the_frame(at, wish, falling, dt, solid, may_climb)
-}
-
-/// The same with the flag not asked. See [`up_on_the_ball`].
-///
-/// What carries over between frames is `falling`, and it carries because
-/// it is a speed and not a direction: how fast you are going down is the
-/// same number in anybody's frame, and which way down is gets asked again
-/// wherever the next frame starts.
-pub fn walked_in_the_frame(
-    at: Vec3,
-    wish: Vec3,
-    falling: f32,
-    dt: f32,
-    solid: &[blitzkit::collision::Obb],
-    may_climb: bool,
-) -> (Vec3, f32) {
+    // What carries over between frames is `falling`, and it carries
+    // because it is a speed and not a direction: how fast you are going
+    // down is the same number in anybody's frame, and which way down is
+    // gets asked again wherever the next frame starts.
     let turn = standing_in(at, solid);
     let back = turn.inverse();
     let here: Vec<blitzkit::collision::Obb> = solid
@@ -786,10 +669,6 @@ pub fn walked_in_the_frame(
 /// frame from and the ground's is the honest answer: it is the frame the
 /// boxes round you were built in.
 pub fn flies(at: Vec3, wish: Vec3, dt: f32, solid: &[blitzkit::collision::Obb]) -> Vec3 {
-    if !round() {
-        return crate::walk::flies(at, wish, crate::RADIUS, dt, solid);
-    }
-
     let turn = standing_in(at, solid);
     let back = turn.inverse();
     let here: Vec<blitzkit::collision::Obb> = solid
@@ -823,7 +702,7 @@ pub fn flies(at: Vec3, wish: Vec3, dt: f32, solid: &[blitzkit::collision::Obb]) 
 /// and whoever is falling down one is in the world's own frame until they
 /// land.
 fn standing_in(at: Vec3, solid: &[blitzkit::collision::Obb]) -> glam::Quat {
-    let ground = up_on_the_ball(at);
+    let ground = up_at(at);
     let over = crate::walk::STEP;
     let from = at + ground * over;
     let under = solid
@@ -839,7 +718,7 @@ fn standing_in(at: Vec3, solid: &[blitzkit::collision::Obb]) -> glam::Quat {
         // and nothing stood on its head: a box whose own up points away
         // from the ground's is one you are standing under rather than on
         Some((_, up)) if up.dot(ground) > 0.0 => glam::Quat::from_rotation_arc(Vec3::Y, up),
-        _ => stands_on_the_ball(at),
+        _ => stands_at(at),
     }
 }
 
@@ -1044,19 +923,18 @@ mod tests {
 
             vec3(along, 2.0 + along * 0.22, -3.0 + v * 6.0)
         };
-        let round =
-            blitzkit::mesh::MeshData::surface(48, 1, |u, v| placed_on_the_ball(shape(u, v)));
+        let round = blitzkit::mesh::MeshData::surface(48, 1, |u, v| placed(shape(u, v)));
         let flat = blitzkit::mesh::MeshData::surface(48, 1, shape);
 
         let (mut turned, mut moved) = (0.0f32, 0.0f32);
 
         for (round, flat) in round.vertices.iter().zip(flat.vertices.iter()) {
             let at = Vec3::from(round.position);
-            let undone = glam::Quat::from_rotation_arc(Vec3::Y, up_on_the_ball(at)).inverse()
+            let undone = glam::Quat::from_rotation_arc(Vec3::Y, up_at(at)).inverse()
                 * Vec3::from(round.normal);
 
             turned = turned.max(undone.angle_between(Vec3::from(flat.normal)).to_degrees());
-            moved = moved.max(flattened_off_the_ball(at).distance(Vec3::from(flat.position)));
+            moved = moved.max(flattened(at).distance(Vec3::from(flat.position)));
         }
 
         assert!(
@@ -1091,7 +969,7 @@ mod tests {
     /// globe is a rebuild of the building rather than a map.
     #[test]
     fn the_middle_of_the_world_is_where_the_building_stands() {
-        let there = placed_on_the_ball(Vec3::ZERO);
+        let there = placed(Vec3::ZERO);
 
         assert!(
             there.length() < 1e-3,
@@ -1100,9 +978,9 @@ mod tests {
         );
 
         assert!(
-            up_on_the_ball(Vec3::ZERO).dot(Vec3::Y) > 1.0 - 1e-6,
+            up_at(Vec3::ZERO).dot(Vec3::Y) > 1.0 - 1e-6,
             "up at the origin is {:?} rather than Y",
-            up_on_the_ball(Vec3::ZERO)
+            up_at(Vec3::ZERO)
         );
 
         assert!(
@@ -1123,7 +1001,7 @@ mod tests {
             vec3(-100.0, 26.0, 15.15),
             vec3(300.0, -2.0, 240.0),
         ] {
-            let back = flattened_off_the_ball(placed_on_the_ball(flat));
+            let back = flattened(placed(flat));
 
             assert!(
                 back.distance(flat) < 1e-2,
@@ -1245,7 +1123,7 @@ mod tests {
             // the mesh is built round the origin and stood at `middle`,
             // so a vertex of it is a world position once it is moved
             // there
-            let over = flattened_off_the_ball(middle() + at).y;
+            let over = flattened(middle() + at).y;
 
             assert!(
                 (over + below).abs() < 0.01,
@@ -1351,41 +1229,25 @@ mod tests {
         }
     }
 
-    /// Spec 0136: while the world is flat, the map changes nothing.
+    /// Spec 0136: the map moves everything that is not at the middle.
     ///
-    /// **The claim the flag makes, held rather than assumed.** Every
-    /// outdoor thing in this building is being moved onto `placed` one
-    /// module at a time, and the only reason that can be done green is
-    /// that `placed` gives back what it is handed until `round()` says
-    /// otherwise. If that stops being true, every converted site moves at
-    /// once and nothing says which change did it.
+    /// **This used to hold the opposite.** While there was a flat world to
+    /// keep, `placed` gave back what it was handed and this said so, which
+    /// is what let the building be moved onto it one module at a time
+    /// without the whole thing shifting at once. Spec 0195 took that world
+    /// out, so what is left is the claim the map was always for: the
+    /// middle stands still and nowhere else does.
     #[test]
-    fn a_flat_world_puts_everything_where_it_already_was() {
+    fn the_map_moves_everything_but_the_middle() {
         for flat in [
             Vec3::ZERO,
             vec3(8.0, 0.0, -16.0),
             vec3(-136.85, 26.0, 15.15),
             vec3(420.0, -2.0, 300.0),
         ] {
-            if round() {
-                // once it is round this says the opposite, and the far
-                // points are the ones that have to have moved
-                assert!(
-                    flat.length() < 1.0 || placed(flat).distance(flat) > 1e-4,
-                    "the world is round and {:?} did not move",
-                    flat
-                );
-
-                continue;
-            }
-
-            assert_eq!(placed(flat), flat, "a flat world moved {:?}", flat);
-            assert_eq!(flattened(flat), flat, "a flat world moved {:?} back", flat);
-            assert_eq!(up_at(flat), Vec3::Y, "a flat world leans at {:?}", flat);
-            assert_eq!(
-                stands_at(flat),
-                glam::Quat::IDENTITY,
-                "a flat world turns what stands at {:?}",
+            assert!(
+                flat.length() < 1.0 || placed(flat).distance(flat) > 1e-4,
+                "the world is round and {:?} did not move",
                 flat
             );
         }
@@ -1581,9 +1443,9 @@ mod tests {
 
             // and the ground at the far end of what you can see is exactly
             // that far down
-            let from = placed_on_the_ball(vec3(0.0, eye, 0.0));
-            let there = placed_on_the_ball(vec3(horizon_from(eye), 0.0, 0.0));
-            let over = over_the_horizon_on_the_ball(from, (there - from).normalize());
+            let from = placed(vec3(0.0, eye, 0.0));
+            let there = placed(vec3(horizon_from(eye), 0.0, 0.0));
+            let over = over_the_horizon(from, (there - from).normalize());
 
             assert!(
                 over.abs() < 2e-3,
@@ -1611,7 +1473,7 @@ mod tests {
         let west = vec3(-(1.0 - gone * gone).sqrt(), gone, 0.0);
 
         // flying over the middle, where the whole of it is the dip
-        let up_high = over_the_horizon_on_the_ball(vec3(0.0, 40.0, 0.0), west);
+        let up_high = over_the_horizon(vec3(0.0, 40.0, 0.0), west);
 
         // **Up, and the margin is this world's.** Eighteen degrees on the
         // two kilometre lap this was written on, and 0.4 on the twenty it
@@ -1638,8 +1500,8 @@ mod tests {
         // goes as the root: 5.6 degrees of it there against 1.8 here. So
         // the same lean reads 7.6 degrees over rather than eleven, and
         // those four degrees are the whole of the difference.
-        let out = placed_on_the_ball(vec3(-800.0, crate::EYE, 0.0));
-        let leaning = over_the_horizon_on_the_ball(out, west);
+        let out = placed(vec3(-800.0, crate::EYE, 0.0));
+        let leaning = over_the_horizon(out, west);
 
         assert!(
             leaning > 0.10,
@@ -1654,7 +1516,7 @@ mod tests {
         let under = vec3(-0.8, -0.6, 0.0);
 
         assert!(
-            over_the_horizon_on_the_ball(vec3(0.0, 40.0, 0.0), under) < 0.0,
+            over_the_horizon(vec3(0.0, 40.0, 0.0), under) < 0.0,
             "a body thirty-seven degrees down reads over the horizon from \
              forty metres up, where the horizon is twenty-seven"
         );
@@ -1663,8 +1525,8 @@ mod tests {
     /// A patch of level ground at a flat spot, built the way the field
     /// builds the one that follows you.
     fn patch(flat: Vec3) -> blitzkit::collision::Obb {
-        let top = placed_on_the_ball(flat);
-        let turn = stands_on_the_ball(top);
+        let top = placed(flat);
+        let turn = stands_at(top);
 
         blitzkit::collision::Obb::new(
             top - turn * Vec3::Y * 0.5,
@@ -1673,18 +1535,17 @@ mod tests {
         )
     }
 
-    /// Spec 0136: while the world is flat, the frame changes no walk.
+    /// Spec 0136: walking in the frame is not walking along `Y`.
     ///
-    /// **And the frame is a real turn, which is why it has to be
-    /// skipped.** The ground under a spot fourteen metres out is two and a
-    /// half degrees of turn whatever the flag says, since neither
-    /// `up_on_the_ball` nor the patch built on it reads the flag, and the
-    /// frame re-centres on you as well. A walk is not exact under a move:
-    /// `walk.rs` climbs a step whole in one frame, so a hair of difference
-    /// moves which frame that is. The second half of this test is what
-    /// makes the first half worth holding.
+    /// **The frame is a real turn.** The ground under a spot fourteen
+    /// metres out is two and a half degrees of it, and the frame
+    /// re-centres on you as well, so a walk through it cannot come out
+    /// where a walk along the world's own up does. Spec 0195 took the other
+    /// half of this away with the flat world: it used to say that with the
+    /// flag off the two agreed exactly, and this half was there to prove
+    /// that claim was worth something.
     #[test]
-    fn a_flat_world_walks_exactly_as_it_always_did() {
+    fn a_walk_in_the_frame_is_not_a_walk_along_y() {
         let from = vec3(12.0, 0.0, -7.0);
         // the ground under the body rather than under the middle of the
         // world, since the frame is whatever you are standing on and a
@@ -1693,28 +1554,12 @@ mod tests {
         let wish = vec3(crate::SPEED, 0.0, 0.0);
         let step = 1.0 / 60.0;
         let plain = crate::walk::walk_turned(from, wish, 0.0, crate::RADIUS, step, &[ground], true);
-        let frame = walked_in_the_frame(from, wish, 0.0, step, &[ground], true);
+        let frame = walked(from, wish, 0.0, step, &[ground], true);
 
         assert!(
             frame.0.distance(plain.0) > 1e-5,
             "the frame at {:?} is no turn at all, so this test says nothing",
             from
-        );
-
-        if round() {
-            assert_eq!(
-                walked(from, wish, 0.0, step, &[ground], true),
-                frame,
-                "a round world walked outside the frame"
-            );
-
-            return;
-        }
-
-        assert_eq!(
-            walked(from, wish, 0.0, step, &[ground], true),
-            plain,
-            "a flat world walked through the frame"
         );
     }
 
@@ -1750,18 +1595,17 @@ mod tests {
 
         for out in [0.0, 25.0, 100.0, 200.0] {
             let flat = vec3(out, 0.0, 0.0);
-            let mut at = placed_on_the_ball(flat) + up_on_the_ball(placed_on_the_ball(flat)) * 0.5;
+            let mut at = placed(flat) + up_at(placed(flat)) * 0.5;
             let mut falling = 0.0;
             let walk = |at: &mut Vec3, falling: &mut f32, pace: f32, frames: u32| {
                 for _ in 0..frames {
                     // the patch under your feet, and the way out from the
                     // middle of the world along it
-                    let here = flattened_off_the_ball(*at);
+                    let here = flattened(*at);
                     let ground = patch(vec3(here.x, 0.0, here.z));
-                    let up = up_on_the_ball(*at);
+                    let up = up_at(*at);
                     let going = (Vec3::X - up * up.dot(Vec3::X)).normalize();
-                    let (next, fell) =
-                        walked_in_the_frame(*at, going * pace, *falling, step, &[ground], true);
+                    let (next, fell) = walked(*at, going * pace, *falling, step, &[ground], true);
 
                     *at = next;
                     *falling = fell;
@@ -1772,11 +1616,11 @@ mod tests {
             // exactly on a floor is already touching it
             walk(&mut at, &mut falling, 0.0, 60);
 
-            let from = flattened_off_the_ball(at);
+            let from = flattened(at);
 
             walk(&mut at, &mut falling, crate::SPEED, 120);
 
-            let went = flattened_off_the_ball(at) - from;
+            let went = flattened(at) - from;
 
             assert!(
                 (went.x - crate::SPEED * 2.0).abs() < 0.05,

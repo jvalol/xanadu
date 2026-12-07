@@ -976,50 +976,27 @@ pub const FILM_DAY: f32 = 20.0 * 60.0;
 
 /// And the hour, which is chosen by the one shot that can see a sky.
 ///
-/// The route stands in the garden's way out and looks west at Bifrost, so
-/// the sky in that frame is the western one. Late in the night the moon is
-/// low in the west, which puts it in the same stretch of sky as the arc.
-/// Anywhere else in the night it is overhead or behind you, and by day it is
-/// not there at all.
+/// The route walks out of the garden and looks at the moon, so the sky in
+/// that frame is the one the moon is in.
 ///
-/// **Chosen by looking, and it is not the hour of the shot.** The hour
-/// decides where the moon sits against things that do not move, and the
-/// frame that works has it in open sky between a trunk and the garden's
-/// wall, with the arc to the left. That frame is hour 0.95. A take at 0.94
-/// puts a trunk straight across the moon and one at 0.96 puts it against the
-/// wall's edge, so there is about a hundredth of a day of room either side.
+/// **There is no western moon on this world to have.** Spec 0175 measured
+/// it: west of a tenth the moon never clears eleven degrees, and the
+/// garden's west wall stands six metres off and four high. What the ball
+/// offers instead is the north, high and clear, which is why the beat walks
+/// out to [`stands_for_the_moon`] before it looks.
 ///
-/// **This is that hour less the time the camera takes to get there**, which
-/// is about fifteen seconds of a twenty minute day. The first take set this
-/// to the hour of the shot and the film arrived thirteen thousandths of a
-/// day late, with the moon already sliding behind the wall. A start hour is
-/// not a shot hour and nothing but looking at the film says so.
-pub const FLAT_AT: f32 = 0.937;
-
-/// And the hour on the ball, which is a different shot from a different
-/// place. Spec 0176.
+/// **Chosen by looking.** At this hour the moon stands 25.8 degrees up from
+/// the apron, its highest from there, with the field's tree line under it
+/// and nothing in front of it. The band that is lit and clear for the whole
+/// film runs to 0.846, so what this is near is the bottom of it rather than
+/// an edge.
 ///
-/// **There is no western moon there to have.** Spec 0175 measured it: west
-/// of a tenth the moon never clears eleven degrees, and the garden's west
-/// wall stands six metres off and four high. What the ball offers instead
-/// is the north, high and clear, which is why the beat walks out to
-/// [`stands_for_the_moon`] before it looks.
-///
-/// Chosen by looking, the way the flat one was. At this hour the moon
-/// stands 25.8 degrees up from the apron, its highest from there, with the
-/// field's tree line under it and nothing in front of it. The band that is
-/// lit and clear for the whole film runs to 0.846, so what this is near is
-/// the bottom of it rather than an edge.
-pub const ROUND_AT: f32 = 0.775;
-
-/// Which of the two this run opens at.
-pub fn film_at() -> f32 {
-    if crate::world::round() {
-        ROUND_AT
-    } else {
-        FLAT_AT
-    }
-}
+/// **A start hour is not a shot hour.** The first take of the flat world's
+/// own version of this set the hour to the hour of the shot, and the film
+/// arrived thirteen thousandths of a day late with the moon already sliding
+/// behind a wall. The camera takes time to get there, and nothing but
+/// looking at the film says how much.
+pub const FILM_AT: f32 = 0.775;
 
 /// How far out of the way out the moon beat stands, on a world where it
 /// has to walk. Spec 0176.
@@ -1035,10 +1012,6 @@ const OUT_FOR_THE_MOON: f32 = 8.0;
 /// The way out itself where that works, which is every world with no
 /// middle, and out on the apron where it does not.
 fn stands_for_the_moon(reaches: f32, way_out: Vec3) -> Vec3 {
-    if !crate::world::round() {
-        return way_out;
-    }
-
     vec3(
         crate::field::starts(reaches) - OUT_FOR_THE_MOON,
         way_out.y,
@@ -1211,7 +1184,7 @@ pub fn clip(room: &crate::room::Room, done: bool) -> Vec<Step> {
         }
 
         let eye = vec3(moon_stand.x, moon_stand.y + crate::EYE, moon_stand.z);
-        let moon = crate::moon::seen_from(crate::sky::when(film_at()), eye);
+        let moon = crate::moon::seen_from(crate::sky::when(FILM_AT), eye);
 
         route.push(Step::Look(eye + moon * crate::moon::off(eye)));
         route.push(Step::Stand(2.0));
@@ -1611,7 +1584,7 @@ mod tests {
     /// does.
     ///
     /// **Three things have to agree and they are written in three places.**
-    /// The route has to make the look, `film_at` has to be an hour the moon
+    /// The route has to make the look, [`FILM_AT`] has to be an hour the moon
     /// is up at, and `FILM_DAY` has to be long enough that it has not moved
     /// by the time the camera gets there. Any one of them changing alone
     /// puts the film back to showing a patch of sky.
@@ -1624,7 +1597,7 @@ mod tests {
     #[test]
     fn the_clip_looks_at_the_moon() {
         let room = crate::room::Room::of(crate::games());
-        let since = crate::sky::when(film_at());
+        let since = crate::sky::when(FILM_AT);
 
         // where the route stands for its one outdoor shot, and the three
         // things it looks at from there
@@ -1711,7 +1684,7 @@ mod tests {
         let film = 58.0 / FILM_DAY;
 
         for n in 0..=20 {
-            let hour = film_at() + film * n as f32 / 20.0;
+            let hour = FILM_AT + film * n as f32 / 20.0;
             let then = crate::sky::when(hour);
             let lit = crate::moon::showing(then, eye);
             let where_ = crate::moon::seen_from(then, eye);
@@ -1722,28 +1695,18 @@ mod tests {
                 lit
             );
 
-            if crate::world::round() {
-                // **Up, rather than in a quarter of the sky.** Spec 0176:
-                // the beat follows the moon wherever the ring puts it, and
-                // the ring on a world with a middle does not put it in the
-                // west. What is left to go wrong is the horizon, which
-                // `ROUND_AT` is near the bottom of its own band to stay
-                // clear of.
-                assert!(
-                    where_.y > 0.3,
-                    "at hour {:.3} the moon is {:.1} degrees up, which is \
-                     not high enough to clear the field's trees",
-                    hour,
-                    where_.y.asin().to_degrees()
-                );
-            } else {
-                assert!(
-                    where_.x < -0.5,
-                    "at hour {:.3} the moon is at {:?}, which is not the west",
-                    hour,
-                    where_
-                );
-            }
+            // **Up, rather than in a quarter of the sky.** Spec 0176:
+            // the beat follows the moon wherever the ring puts it, and the
+            // ring on a world with a middle does not put it in the west.
+            // What is left to go wrong is the horizon, which [`FILM_AT`]
+            // is near the bottom of its own band to stay clear of.
+            assert!(
+                where_.y > 0.3,
+                "at hour {:.3} the moon is {:.1} degrees up, which is \
+                 not high enough to clear the field's trees",
+                hour,
+                where_.y.asin().to_degrees()
+            );
         }
     }
 

@@ -159,9 +159,10 @@ at 0.35, the deck's nearest point at `DECK_OUT`, 0.40, the moon and the sun at
 `moon::OUT`, 0.80, and the backdrop at 0.9. The bodies' sizes became angles
 rather than widths in metres, because a width at one distance is a different
 moon at another, and both were measured back off what they had been so neither
-changed. `garden::tests::the_sky_is_layered_in_order` holds the order at three
-standing points, measured off the deck's own vertices, which is the lesson of
-the 19: a number that is near the right one is not the right one.
+changed. A test held the order at three standing points, measured off the
+deck's own vertices, which is the lesson of the 19: a number that is near the
+right one is not the right one. It went with the dome in spec 0195, every
+layer in it being one the ball does not have.
 
 The hour lost to it is worth writing down. The first screenshot taken of the
 running game still showed the atlas, and it was a stale binary: `cargo test`
@@ -228,7 +229,11 @@ because the name is a label and the cover is the fact.
 - A clear sky has no cloud on it anywhere. — `garden::tests::a_clear_sky_is_clear_everywhere`
 - The four are four kinds of day, and only overcast is a lid. — `garden::tests::the_four_skies_stand_in_order`
 - Nothing about the sky ever jumps. — `garden::tests::the_sky_never_jumps`
-- The sky stands in layers, in order, wherever you are. — `garden::tests::the_sky_is_layered_in_order`
+- The sky stands in layers, in order, wherever you are. — held by nothing
+  since spec 0195, which took the dome, the deck on the eye and the field's
+  ring of hills. What is left of the order is in
+  `moon::tests::the_moon_orbits_outside_the_air` and
+  `moon::tests::the_far_plane_reaches_the_moon`.
 - A cloud crosses the moon. — `tests::the_cloud_crosses_the_moon`
 - Every sky in the set is a different picture. — `garden::tests::no_two_skies_are_the_same`
 - The sky is never still, and over ten days it visits most of the range the four named skies span. — `garden::tests::the_sky_is_never_still`

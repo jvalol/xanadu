@@ -1925,26 +1925,20 @@ mod tests {
     ///
     /// **Which is how it stays inside the sky.** A backdrop is hung at a
     /// share of the far plane and a range put outside it is drawn nowhere
-    /// at all, which looks exactly like a range that was never pushed:
-    /// `field::horizon`'s note says that took four pictures to work out.
-    /// The field's ring is held inside the dome by a test of its own, so
-    /// the cheapest way for this one to be safe is to be no further out
-    /// than that, measured off both functions rather than off the two
-    /// constants agreeing.
+    /// at all, which looks exactly like a range that was never pushed. The
+    /// field had a ring of its own and a test holding it inside the dome;
+    /// spec 0195 took that ring away with the plane it was hiding the edge
+    /// of, so this one is measured off the backdrop itself.
     #[test]
     fn the_horizon_stands_no_further_out_than_the_fields() {
         let eye = at(reaches()) + Vec3::Y * 1.55;
-        // **Measured against the sky itself, not against the field's own
-        // ring.** Spec 0136: once the arcade's world curves there is no
-        // ring out there to measure against, because the curve is the
-        // horizon and `field::horizon` draws nothing. This place is a box
-        // on its own layer and keeps both its ring and its sky, so the
-        // question it was always asking is asked of the thing it was
-        // standing in: the dome's nearest point, which is the middle of an
-        // edge and not a corner.
-        let scale = crate::sky::sky_scale(eye);
-        let dome = crate::sky::dome_mesh(0.0);
-        let nearest = dome
+        // **Measured against the sky itself and not against a constant.**
+        // This place is a box on its own layer and keeps its own ring, so
+        // the question is asked of the thing the ring stands inside: the
+        // backdrop's nearest point at eye level.
+        let backdrop = crate::sky::backdrop_mesh();
+        let scale = blitzkit::renderer::backdrop_scale(&backdrop.bounds(), crate::field::sees(eye));
+        let nearest = backdrop
             .vertices
             .iter()
             .filter(|one| one.position[1].abs() < 0.08)

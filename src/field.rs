@@ -242,22 +242,10 @@ pub fn open(reaches: f32, at: Vec3) -> bool {
 /// world the half plane is on. See [`crate::land::bears_plants`] for how
 /// long that went unnoticed and why flying is what found it.
 ///
-/// **It reads the ball whichever world this is**, rather than dispatching
-/// on `world::round` the way a placement does, and that is a trade rather
-/// than a tidiness. The gate runs the suite flat and has no round pass,
-/// so a flag here would leave the one thing worth holding, that the
-/// scatter asks at all, held by nothing.
-///
-/// What it costs is a flat world that stops its trees at a coast it does
-/// not draw. On foot nothing moves, since [`reaches`] is
-/// [`GROUND_REACH`] there and that is `land::homed`'s cap, which is land
-/// whatever the noise says. Twenty six metres up is enough to reach past
-/// it: `tests::the_horizon_is_drawn` lost a band of trees along its far
-/// ridge and was blessed on 2026-12-04 for this.
 pub fn grows(at: Vec3) -> bool {
-    crate::land::bears_plants(crate::land::at(crate::world::up_on_the_ball(
-        crate::world::placed_on_the_ball(at),
-    )))
+    crate::land::bears_plants(crate::land::at(crate::world::up_at(crate::world::placed(
+        at,
+    ))))
 }
 
 /// The ground you are standing on, which is a slab that follows you.
@@ -346,16 +334,10 @@ fn patch_at(at: Vec3) -> blitzkit::collision::Obb {
 /// and at six metres out it is six, which is a slot no body fits through
 /// under four metres of wall.
 fn walling(box_: &Aabb, flat: Vec3) -> Option<blitzkit::collision::Obb> {
-    let (near, far) = if crate::world::round() {
-        (
-            box_.min.z.max(flat.z - PATCH * 0.5),
-            box_.max.z.min(flat.z + PATCH * 0.5),
-        )
-    } else {
-        // flat, the ground is one slab reaching as far as you can see and
-        // the wall is the whole length of it
-        (box_.min.z, box_.max.z)
-    };
+    let (near, far) = (
+        box_.min.z.max(flat.z - PATCH * 0.5),
+        box_.max.z.min(flat.z + PATCH * 0.5),
+    );
 
     (far > near).then(|| {
         let cut = Aabb::new(
@@ -367,21 +349,6 @@ fn walling(box_: &Aabb, flat: Vec3) -> Option<blitzkit::collision::Obb> {
         blitzkit::collision::Obb::new(on, crate::world::stands_at(on), cut.size() * 0.5)
     })
 }
-
-/// How many times its own height the world reaches from the eye.
-///
-/// **Because a flat ground has an edge and the only thing that hides an
-/// edge is distance.** On foot the edge is a hundred and sixty metres off
-/// and a hand's breadth below the horizon, which is why nobody had seen it
-/// in a day of walking. Spec 0041's flight goes up, and from a hundred and
-/// ninety metres the same edge is a line across the middle of the picture
-/// with nothing past it: the field is a green square on a black table.
-///
-/// Ten, which puts the edge six degrees under the horizon at any height.
-/// There is no number that hides it outright. A finite ground seen from
-/// above ends somewhere, and what a bigger one buys is that the somewhere
-/// is far enough to read as distance rather than as the end of the world.
-pub const ABOVE: f32 = 10.0;
 
 /// How far the world reaches from the eye, which is the ground's own half
 /// width and what the sky and the far plane are counted off.
@@ -405,12 +372,7 @@ pub fn reaches(at: Vec3) -> f32 {
     //
     // On the ground the two agree: a horizon of 33 metres is under
     // `GROUND_REACH` and the floor is what answers.
-    if crate::world::round() {
-        return GROUND_REACH
-            .max(crate::world::horizon_from(over_the_ground(at)).min(FILLS_NO_FURTHER));
-    }
-
-    GROUND_REACH.max(over_the_ground(at) * ABOVE)
+    GROUND_REACH.max(crate::world::horizon_from(over_the_ground(at)).min(FILLS_NO_FURTHER))
 }
 
 /// The most ground the field will ever fill, in metres. Spec 0146.
@@ -575,108 +537,12 @@ pub fn sees(at: Vec3) -> f32 {
     SEES * grown(at)
 }
 
-/// The horizon: how far out it stands as a share of what the camera sees,
-/// how many forms are round it, and how tall the tallest is against the
-/// width of the widest.
-///
-/// **Round the eye, not on the ground.** The field has no far side, so
-/// anything standing on its ground can be walked to, and a hill you can walk
-/// to is a hill that wants a collider and stops being a horizon. The engine
-/// already draws the sky and the stars this way, for the same reason spec
-/// 0019 gives: round the eye and not round the room, so walking does not
-/// shift a star, which is what a star does.
-///
-/// So these keep their bearing however far you walk, which is what a distant
-/// range does, and they never arrive, which is what this room is about.
-///
-/// **Inside the sky, which is nearer than it looks.** A backdrop sits at
-/// `BEHIND_IT_ALL` of the far plane, which is nine tenths of it, but this one
-/// is square at the rim so that a round dome covers a square garden: its
-/// nearest point is the middle of an edge and not a corner, at about seven
-/// tenths of the radius the corners reach. Put out at nine tenths the whole
-/// range was behind the sky and nothing was drawn at all, which took four
-/// pictures to work out because a thing behind a backdrop looks exactly like
-/// a thing that was never pushed.
-///
-/// `tests::the_horizon_stands_inside_the_sky` holds it, measured off the
-/// dome's own vertices rather than off this reasoning.
-pub const HORIZON_OUT: f32 = 0.35;
-pub const HORIZON_MANY: usize = 64;
-pub const HILL_HIGH: f32 = 0.085;
-pub const HILL_WIDE: f32 = 0.42;
-
-/// How much of the ring is towers rather than hills.
-///
-/// **Few, because a skyline of them is a city and this is a field.** Jake
-/// asked for hills, towers and trees, in that order, and the order is the
-/// proportion.
-pub const TOWERS: f32 = 0.11;
-
-/// What stands on the horizon at one bearing: where it is, how wide, how
-/// high, and whether it is a tower.
-pub struct Far {
-    pub at: Vec3,
-    pub wide: f32,
-    pub high: f32,
-    pub tower: bool,
-}
-
-/// The ring, from where you are standing.
-///
-/// Placed by bearing rather than by cell, because a thing at infinity has a
-/// bearing and no position. The hash is of the bearing's index, so the same
-/// hill is in the same quarter of the sky for the whole walk.
-pub fn horizon(at: Vec3) -> Vec<Far> {
-    // **A round world has no distance for a far range to stand in.** Spec
-    // 0136. These are a device for a plane that goes on for ever: it has
-    // to end somewhere and a ring of hills is what hides the edge. This
-    // ring stands at a hundred and forty seven metres, and on no round
-    // world is that a place for it: at the two kilometre lap this was
-    // written on the horizon was thirty one metres and the ring was
-    // twenty six degrees of the planet, hills looming over the curve from
-    // a quarter of the way round. At the twenty kilometres it is now the
-    // horizon is ninety nine and the ring is past it, so the hills are
-    // under the curve instead. Too near or too far, never in front.
-    //
-    // So the curve is the horizon, which is what a small planet looks
-    // like. What a world this size might want in the distance instead is
-    // its own question and Jake's.
-    if crate::world::round() {
-        return Vec::new();
-    }
-
-    let out = sees(at) * HORIZON_OUT;
-    let mut rolls = Rolls::of((0, 0), 0x40F1);
-    let mut out_of = Vec::with_capacity(HORIZON_MANY);
-
-    for n in 0..HORIZON_MANY {
-        let bearing = n as f32 / HORIZON_MANY as f32 * std::f32::consts::TAU;
-        // a bearing of its own, jittered, or the ring reads as a cog
-        let aside = (rolls.next() - 0.5) * std::f32::consts::TAU / HORIZON_MANY as f32 * 1.6;
-        let turn = bearing + aside;
-        let tower = rolls.next() < TOWERS;
-        let size = 0.45 + rolls.next() * 0.55;
-        // and standing a little nearer or further, so the range has depth
-        let far = out * (0.82 + rolls.next() * 0.3);
-
-        let (wide, high) = if tower {
-            (out * HILL_WIDE * 0.16 * size, out * HILL_HIGH * 2.1 * size)
-        } else {
-            (out * HILL_WIDE * size, out * HILL_HIGH * size)
-        };
-
-        out_of.push(Far {
-            at: vec3(at.x + turn.cos() * far, 0.0, at.z + turn.sin() * far),
-            wide,
-            high,
-            tower,
-        });
-    }
-
-    out_of
-}
-
 /// A hill, turned on a wheel: wide at the foot and drawn to nothing.
+///
+/// **Elysium's, since spec 0195.** The field had a ring of these round the
+/// eye to hide a plane's own edge, and a ball has no edge to hide: its
+/// horizon is the curve. `elysium::hills` is the one ring left and borrows
+/// this mesh.
 ///
 /// **Not a cone.** A cone is a tent. The profile eases, so the foot meets
 /// the ground at a shallow angle and the top rounds over, which is what
@@ -713,14 +579,10 @@ pub fn sown(cell: (i32, i32), at: Vec3) -> bool {
 
 /// How high the eye is over the ground, in whichever world this is.
 ///
-/// Said once because [`reaches`] and [`how_far_off`] both ask, and a ball
-/// answers it from its middle where a plane answers it from `y`.
+/// Said once because [`reaches`] and [`how_far_off`] both ask, and the
+/// answer comes off the world's middle rather than off `y`.
 pub fn over_the_ground(at: Vec3) -> f32 {
-    if crate::world::round() {
-        return crate::world::over_the_ground(at).max(0.0);
-    }
-
-    at.y.max(0.0)
+    crate::world::over_the_ground(at).max(0.0)
 }
 
 /// What the sun's shadow map covers out here.
@@ -890,9 +752,6 @@ pub fn kinds() -> [crate::garden::Tree; TREES] {
 /// upright; this is what turns that into a place on the ground and a lean
 /// to match it, so a tree out past the horizon stands on the ground rather
 /// than through it.
-///
-/// While `world::round()` is false it gives back the flat spot and the spin,
-/// which is what it always gave.
 pub fn rooted(stood: &Stood) -> (Vec3, glam::Quat) {
     crate::world::stood(stood.at, stood.turn)
 }
@@ -1146,15 +1005,8 @@ pub fn wall(reaches: f32, flat: Vec3) -> Vec<Aabb> {
 /// the curve inside a piece, which stands a centimetre and a half off the
 /// arc at its middle on any world.
 ///
-/// Flat, the boxes are handed back whole: a plane has no curve to follow
-/// and a wall in pieces there would be a wall with seams in it.
 pub fn wall_pieces(reaches: f32, flat: Vec3) -> Vec<Aabb> {
     let whole = wall(reaches, flat);
-
-    if !crate::world::round() {
-        return whole;
-    }
-
     let mut out = Vec::new();
 
     for box_ in whole {
@@ -1311,10 +1163,6 @@ pub fn solid(reaches: f32, at: Vec3) -> Vec<Aabb> {
 /// else that reads this list wants an `Aabb` and is reading it to ask
 /// whether something is roughly there, which is what `solid` above gives
 /// by taking the bounds.
-///
-/// While `world::round()` is false every turn in here is the identity and
-/// the bounds of such a box are the box, so `solid` is exactly the list it
-/// has always been.
 /// How tall a trunk stops you and how wide it is.
 ///
 /// **One account, read twice.** `solid_turned` roots each trunk on the
@@ -1351,14 +1199,9 @@ pub fn solid_turned(reaches: f32, at: Vec3) -> Vec<blitzkit::collision::Obb> {
         .filter_map(|box_| walling(box_, flat))
         .collect();
 
-    // and the ground. Flat, that is one slab reaching as far as you can
-    // see, which is what an endless plane wants. Round, it is the patch
-    // you are standing on, carried with you: see `PATCH`.
-    out.push(if crate::world::round() {
-        patch_at(at)
-    } else {
-        blitzkit::collision::Obb::from_aabb(&ground(at))
-    });
+    // and the ground, which is the patch you are standing on, carried with
+    // you: see `PATCH`.
+    out.push(patch_at(at));
 
     for cell in cells_round(flat, CELL * 2.0) {
         for stood in trees(reaches, cell) {
@@ -1836,65 +1679,6 @@ mod tests {
                 lying.turn * Vec3::Y,
                 up
             );
-
-            if crate::world::round() {
-                continue;
-            }
-
-            // and while the world is flat it is the slab it always was,
-            // since a patch sitting a hair above or below the old one
-            // would be a step at every edge of the field
-            assert!(
-                (lying.bounds().max.y - super::ground(at).max.y).abs() < 1e-4,
-                "a flat world moved the ground at {:?}: {} against {}",
-                flat,
-                lying.bounds().max.y,
-                super::ground(at).max.y
-            );
-        }
-    }
-
-    /// Spec 0040: the horizon stands inside the sky.
-    ///
-    /// **Measured off the dome's own vertices.** It is square at the rim, so
-    /// its nearest point is the middle of an edge rather than a corner, and
-    /// a ring placed at the share of the far plane a backdrop sits at is
-    /// behind the sky on three quarters of its bearings. A thing behind a
-    /// backdrop looks exactly like a thing that was never pushed, which is
-    /// four pictures of an empty horizon before anybody works that out.
-    #[test]
-    fn the_horizon_stands_inside_the_sky() {
-        use glam::vec3;
-
-        for up in [0.0f32, 12.0, 60.0] {
-            let at = vec3(0.0, up, 0.0);
-            let scale = crate::sky::sky_scale(at);
-            let dome = crate::sky::dome_mesh(0.0);
-            // the rim, which is the band that stands between the eye and
-            // anything on the ground. Higher up the dome closes in over
-            // your head and its radius means nothing to a hill.
-            let nearest = dome
-                .vertices
-                .iter()
-                .filter(|one| one.position[1].abs() < 0.08)
-                .map(|one| {
-                    let [x, _, z] = one.position;
-
-                    x.hypot(z) * scale
-                })
-                .fold(f32::MAX, f32::min);
-
-            for far in horizon(at) {
-                let out = (far.at - at).length();
-
-                assert!(
-                    out < nearest,
-                    "a hill {:.0} out, with the sky nearest at {:.0}, from {:.0} up",
-                    out,
-                    nearest,
-                    up
-                );
-            }
         }
     }
 
@@ -2086,44 +1870,6 @@ mod tests {
         );
     }
 
-    /// Spec 0040: the ground never gets nearer its own edge.
-    ///
-    /// **Which is the whole room.** A field you can reach the end of is a
-    /// lawn. Walked a kilometre in each of four directions, the edge is the
-    /// same distance off as it was from the gate, give or take the tile the
-    /// slab is snapped to.
-    #[test]
-    fn the_ground_never_gets_nearer_its_edge() {
-        // **The plane's, because the edge is.** The drawn ground on a ball
-        // is the ball, per spec 0136, and a ball has no edge for this to be
-        // about. Asked there, it walks flat coordinates a kilometre out and
-        // reads them as a point standing high over the curve.
-        if crate::world::round() {
-            return;
-        }
-
-        let reaches = reaches();
-        let gate = vec3(starts(reaches) - 1.0, 0.0, crate::garden::at(reaches).z);
-
-        for away in [0.0f32, 40.0, 1_000.0, 8_000.0] {
-            for (x, z) in [(-1.0f32, 0.0f32), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
-                let at = gate + vec3(x, 0.0, z) * away;
-                let lies = ground(at);
-                let reach = (lies.max.x - at.x)
-                    .min(at.x - lies.min.x)
-                    .min(lies.max.z - at.z)
-                    .min(at.z - lies.min.z);
-
-                assert!(
-                    (reach - GROUND_REACH).abs() <= TILE,
-                    "a kilometre out the ground's edge is {:.1} off, against {:.1} at the gate",
-                    reach,
-                    GROUND_REACH
-                );
-            }
-        }
-    }
-
     /// Spec 0138: on a ball the ground reaches your own horizon and no
     /// further, however high you stand.
     ///
@@ -2137,10 +1883,6 @@ mod tests {
     /// of the planet through it.
     #[test]
     fn on_a_ball_the_ground_stops_at_the_horizon() {
-        if !crate::world::round() {
-            return;
-        }
-
         // on foot the floor is what answers, the horizon being 33 metres
         let foot = super::reaches(crate::world::standing());
 
@@ -2241,17 +1983,6 @@ mod tests {
         let whole = super::wall(reaches, flat);
         let pieces = super::wall_pieces(reaches, flat);
 
-        if !crate::world::round() {
-            assert_eq!(
-                pieces.len(),
-                whole.len(),
-                "a plane has no curve to follow and got {} pieces",
-                pieces.len()
-            );
-
-            return;
-        }
-
         // **Only where a run is longer than a piece.** A piece is a whole
         // number of plaster tiles and grows with the root of the radius,
         // per `wall_tiles`, so on a world big enough a short run is already
@@ -2333,78 +2064,6 @@ mod tests {
         }
     }
 
-    /// Spec 0040: the sky is further off than the ground, everywhere.
-    ///
-    /// **The rim traces a square and so does the slab**, so it is the
-    /// corners that have to clear and not the sides: a dome scaled to clear
-    /// the ground along the axes is a dome the ground runs out from under at
-    /// forty five degrees, and what is past the ground there is the clear
-    /// colour, which is black.
-    #[test]
-    fn the_sky_is_further_off_than_the_ground() {
-        // and at every height, because spec 0041 flies: both grow together
-        // and the one that grew without the other is a ground that ends
-        // inside the sky or a sky that ends inside the ground
-        for up in [0.0f32, 1.6, 40.0, 190.0, 900.0] {
-            let at = vec3(0.0, up, 0.0);
-
-            for round in 0..64 {
-                let round = round as f32 / 64.0 * std::f32::consts::TAU;
-                let sky = crate::sky::vault_rim(round) * crate::sky::sky_scale(at);
-                // how far the square slab reaches on that bearing
-                let (c, s) = (round.cos().abs(), round.sin().abs());
-                let ground = super::reaches(at) / c.max(s);
-
-                assert!(
-                    sky > ground,
-                    "{} up, at {:.2} radians the sky stops at {:.1} and the ground runs to {:.1}",
-                    up,
-                    round,
-                    sky,
-                    ground
-                );
-            }
-        }
-    }
-
-    /// Spec 0041: the ground reaches further the higher you are, so its edge
-    /// stays at the horizon rather than crossing the picture.
-    ///
-    /// **A hundred and sixty metres is a hand's breadth under the horizon on
-    /// foot and a line across the middle of it from a hundred and ninety up.**
-    /// Nobody saw it in a day of walking and everybody sees it in a second of
-    /// flight.
-    #[test]
-    fn the_ground_grows_with_how_high_you_are() {
-        // **On a plane, where the edge is the reason.** Spec 0138 bounds it
-        // by your own horizon on the ball, which has no edge to hide and
-        // nothing past that horizon to draw.
-        if crate::world::round() {
-            return;
-        }
-
-        let foot = super::reaches(vec3(0.0, 1.6, 0.0));
-
-        assert!(
-            (foot - GROUND_REACH).abs() < 1e-3,
-            "on foot the field is {} and not {}",
-            foot,
-            GROUND_REACH
-        );
-
-        for up in [40.0f32, 190.0, 900.0] {
-            let out = super::reaches(vec3(0.0, up, 0.0));
-
-            assert!(
-                out >= up * 8.0,
-                "{} metres up the ground stops at {}, which is {:.1} times your height",
-                up,
-                out,
-                out / up
-            );
-        }
-    }
-
     /// And what it asks for grows with the logarithm of the reach rather
     /// than its square.
     ///
@@ -2451,34 +2110,6 @@ mod tests {
             .into_iter()
             .filter(|cell| sown(*cell, at))
             .count()
-    }
-
-    /// Spec 0040: you can see as far as the sky.
-    ///
-    /// The first build ran on the building's hundred metres, which cut the
-    /// ground off at a hundred and left black above it.
-    #[test]
-    fn you_can_see_as_far_as_the_sky() {
-        for up in [0.0f32, 40.0, 190.0, 900.0] {
-            you_can_see_as_far_as_the_sky_from(vec3(0.0, up, 0.0));
-        }
-    }
-
-    fn you_can_see_as_far_as_the_sky_from(at: Vec3) {
-        let by = crate::sky::sky_scale(at);
-        let corner = (0..64)
-            .map(|n| crate::sky::vault_rim(n as f32 / 64.0 * std::f32::consts::TAU) * by)
-            .fold(0.0f32, f32::max);
-        let top = crate::sky::DOME_UP * by;
-        let far = sees(at);
-
-        assert!(
-            far > corner.hypot(top),
-            "{:.0} up, the sky's furthest corner is {:.0} off and the camera sees {:.0}",
-            at.y,
-            corner.hypot(top),
-            far
-        );
     }
 
     /// Spec 0040: a cell holds the same things every time, and no two cells

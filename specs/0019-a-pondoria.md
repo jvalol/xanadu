@@ -193,7 +193,9 @@ which is backwards.
 ## Acceptance criteria
 
 - The weather goes over while you watch, in two directions that do not
-  divide. — `garden::tests::the_weather_goes_over_while_you_watch`
+  divide. — held by nothing since spec 0195. It was the dome's picture
+  sliding, and the dome is gone; a shell turns instead and its rate is
+  spec 0140's.
 - A day is short enough to watch go round and plain while you do. — `garden::tests::the_day_is_short_enough_to_watch_and_plain_while_you_do`
 - And it comes round, which is the point rather than a flaw. — `garden::tests::a_day_comes_round`
 - The lanterns come up as the sun goes down, and take their time over it. — `garden::tests::the_lanterns_come_up_as_the_sun_goes_down`
