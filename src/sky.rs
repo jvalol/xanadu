@@ -2777,6 +2777,87 @@ pub fn shell_turn(since: f32, rate: f32) -> glam::Quat {
     glam::Quat::from_axis_angle(axis, since * TURNS * rate)
 }
 
+/// What the air lends whatever it covers, at this hour and this height.
+///
+/// **The sky's own colour at the horizon and not a second one.** The air
+/// the shell draws and the air between you and the ground are one air, so
+/// a ground fragment hazed toward anything but what the sky is doing above
+/// it puts a seam along the horizon. All three callers read this: the
+/// dome, the shell, and the haze.
+///
+/// The pale end of [`sky_picture`]'s gradient is near white, so the colour
+/// at the horizon is the weather's own `sky` under the day, which is what
+/// this is.
+///
+/// **What you see and not what the dome is handed.** [`gives_off`] divides
+/// the engine's fill back out so that a shell the engine shades comes out
+/// at this, so a dome's own colour is this inflated and clips to white used
+/// anywhere else. Spec 0185's haze is mixed straight into a colour that is
+/// already lit and takes this as it stands; the two callers that hand a
+/// surface to the engine wrap it. First build had it the other way and the
+/// horizon came back at 244, 255, 255 against a sky of 125, 157, 224, with
+/// two channels pinned.
+pub fn what_the_air_lends(since: f32, eye: Vec3) -> Vec3 {
+    skylit(since, eye).truncate() * overhead(since).sky
+}
+
+/// How much of the horizon is air, standing on the ground of any world.
+/// Spec 0185.
+///
+/// **One number because the two worlds want the same thing from it.** A
+/// horizon grows as the root of the radius, so neither a density fixed per
+/// metre nor [`DENSEST`]'s own, which falls straight with the radius, puts
+/// the same amount of air at the end of open ground on both: fixed, the
+/// 213 kilometre world's 813 metres comes to 0.85 against the arcade's
+/// 0.20, and [`DENSEST`]'s puts it at 0.03. What a horizon should look
+/// like does not depend on how big the world behind it is, so the thing to
+/// name is the look and let the density fall out of it.
+///
+/// **A tenth, off a ladder, and 0.20 is what it was first asked for.**
+/// Jake, from a table of what [`DENSEST`] already does on each world:
+/// *0.20 is about right*. That table is optical cover and the mix happens
+/// in linear light, where one per cent of a bright sky over dark grass is
+/// four levels of output, so a fifth reads nothing like a fifth: at 0.20
+/// the `horizon` reference's field is pale blue with no colour left in its
+/// trees. Three rungs rendered at that pose with everything else held, and
+/// the same three from 80 metres over the 213 kilometre world, where it
+/// runs the other way and 0.05 leaves most of the flat ground it was built
+/// to break up. Jake, with the six of them: *0.10 it is*.
+pub const HAZES_BY: f32 = 0.10;
+
+/// How much air there is per metre between the eye and what it is looking
+/// at. Spec 0185.
+///
+/// **Set by the horizon and spent on everything.** [`HAZES_BY`] says what
+/// share of the standing horizon is air, which pins the density: the cover
+/// over a distance `d` is `1 - exp(-d * this)`, so the density that puts
+/// `HAZES_BY` at the horizon is `-ln(1 - HAZES_BY)` over it. Everything
+/// nearer gets less and everything further gets more, which is the whole of
+/// the effect.
+///
+/// **The standing horizon and not the one you can see from here.** Off the
+/// eye's own horizon the density would fall as you climbed, so the ground a
+/// hundred metres below would clear as you went up. It is one number a
+/// world, and what climbing buys is seeing further through it.
+///
+/// **Thinned by [`thick`]'s own curve, which is what hands over to the
+/// shell.** [`aloft`] opens at [`air_up`] and this is nought there, the
+/// curve being `(1 - up)` to a power, so the air you are standing in goes
+/// out exactly where the air you are looking at from outside comes in.
+/// Neither needs to know about the other.
+///
+/// Nought on a flat world, which has no horizon to pin it to.
+pub fn haze_a_metre(eye: Vec3) -> f32 {
+    if !crate::world::round() {
+        return 0.0;
+    }
+
+    let up = (crate::world::over_the_ground(eye) / air_up()).clamp(0.0, 1.0);
+    let horizon = crate::world::horizon_from(crate::EYE);
+
+    -(1.0 - HAZES_BY).ln() / horizon * (1.0 - up).powf(THINS)
+}
+
 /// How far out of the air you are, nought on the ground and one past the
 /// top of it. Spec 0137.
 ///
@@ -4767,6 +4848,122 @@ mod tests {
     /// thickness there is none of it even where the sheet is solid, or the
     /// fog is not a layer but a tint on the whole sky.
     ///
+    /// Spec 0185: the horizon is [`HAZES_BY`] of air whatever world it is
+    /// the horizon of.
+    ///
+    /// **Which is the whole claim, and the one a number cannot be read
+    /// off.** [`haze_a_metre`] is a density and densities do not compare
+    /// across worlds: what compares is what a horizon looks like, so the
+    /// test is the cover at it, on worlds three orders apart.
+    ///
+    /// The engine's own [`blitzkit::lighting::air_covers`] does the sum, so
+    /// this and the shader cannot drift.
+    #[test]
+    fn every_world_s_horizon_is_the_same_share_of_air() {
+        if !crate::world::round() {
+            assert_eq!(
+                haze_a_metre(Vec3::ZERO),
+                0.0,
+                "a flat world has no horizon and was given air anyway"
+            );
+
+            return;
+        }
+
+        // this world, through the real call
+        let eye = crate::world::placed(glam::vec3(0.0, crate::EYE, 0.0));
+        let horizon = crate::world::horizon_from(crate::EYE);
+        let covers = blitzkit::lighting::air_covers(horizon, haze_a_metre(eye));
+
+        assert!(
+            (covers - HAZES_BY).abs() < 0.001,
+            "a horizon {:.1} metres off on a world {:.0} through comes to {:.4} of air where HAZES_BY asks for {:.4}",
+            horizon,
+            crate::world::radius(),
+            covers,
+            HAZES_BY
+        );
+
+        // **And three more worlds, worked the way `field`'s own sweep works
+        // them.** A run has one radius, `world::radius` reading the ruler
+        // once, so the only way to say what this does on a world that is
+        // not the one under the test is to say it in arithmetic. A tenth of
+        // a metre's world and a quarter of a million metres' are the two
+        // ends of what `--radius` has ever been given.
+        for radius in [1.0f32, 1000.0, 213_451.0] {
+            let dips = (radius / (radius + crate::EYE)).clamp(-1.0, 1.0).acos();
+            let horizon = dips * radius;
+            let a_metre = -(1.0 - HAZES_BY).ln() / horizon;
+            let covers = blitzkit::lighting::air_covers(horizon, a_metre);
+
+            assert!(
+                (covers - HAZES_BY).abs() < 0.001,
+                "a world {:.0} through has a horizon at {:.2} metres and {:.4} of air at it",
+                radius,
+                horizon,
+                covers
+            );
+        }
+    }
+
+    /// Spec 0185: the air you stand in goes out exactly where the air you
+    /// look at from outside comes in.
+    ///
+    /// **Both ends, because a gap between them is a band of nothing and an
+    /// overlap is the column counted twice.** [`aloft`] opens at
+    /// [`air_up`] and [`haze_a_metre`] is thinned by the same `(1 - up)`
+    /// curve [`thick`] uses, so the two meet there and neither has to know
+    /// about the other. Nothing says so but this.
+    #[test]
+    fn the_haze_hands_over_to_the_shell() {
+        if !crate::world::round() {
+            return;
+        }
+
+        let up = |over: f32| crate::world::placed(glam::vec3(0.0, over, 0.0));
+        let top = air_up();
+
+        // **Against the gate the draw itself takes and not against
+        // nought.** `Arcade::draw` asks for the shell at `aloft > 0.01`,
+        // and both curves land a hair off their own ends through
+        // `world::placed`: 3.9e-14 of shell at the top of the air, which
+        // is a rounding and not a crossing.
+        const DRAWN_AT: f32 = 0.01;
+
+        let on_the_ground = haze_a_metre(up(0.0));
+
+        assert!(
+            on_the_ground > 0.0 && aloft(up(0.0)) < DRAWN_AT,
+            "on the ground the haze is {} and the shell is {}",
+            on_the_ground,
+            aloft(up(0.0))
+        );
+
+        assert!(
+            haze_a_metre(up(top)) < on_the_ground / 1000.0,
+            "the haze is still {} at the top of the air, against {} on the ground, where the shell comes in",
+            haze_a_metre(up(top)),
+            on_the_ground
+        );
+
+        assert!(
+            aloft(up(top)) < DRAWN_AT,
+            "the shell is already drawn at {} below the top of the air, where the haze still is",
+            aloft(up(top))
+        );
+
+        // and past it the shell has it and the haze does not
+        let over = top + crate::world::scaled(OUT_AT - 168.0) * 0.5;
+
+        assert!(
+            aloft(up(over)) > DRAWN_AT && haze_a_metre(up(over)) < on_the_ground / 1000.0,
+            "at {:.0} metres up the haze is {} and the shell is {}",
+            over,
+            haze_a_metre(up(over)),
+            aloft(up(over))
+        );
+    }
+
     /// Fair, because a clear sky has no solid place and an overcast one has
     /// no hole, and what this is about is a deck with both in it.
     #[test]

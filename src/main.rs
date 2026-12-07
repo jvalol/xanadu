@@ -9322,7 +9322,6 @@ impl Arcade {
         if let (Some(dome), Some(wash)) = (self.dome, self.wash) {
             if self.sees_outdoors {
                 let clock = self.sky_clock();
-                let sky = sky::overhead(clock).sky;
                 let eye = self.looking_from();
                 // **And it goes out as you leave the air**, per spec 0137.
                 // The day's colour is what the air does with the sun, so
@@ -9332,7 +9331,7 @@ impl Arcade {
                 scene.backdrop(
                     dome,
                     wash,
-                    (sky::gives_off(sky::skylit(clock, eye).truncate() * sky, clock, eye) * air)
+                    (sky::gives_off(sky::what_the_air_lends(clock, eye), clock, eye) * air)
                         .extend(1.0),
                     900.0,
                 );
@@ -9402,11 +9401,7 @@ impl Arcade {
             let aloft = sky::aloft(eye);
 
             if aloft > 0.01 {
-                let lit = sky::gives_off(
-                    sky::skylit(clock, eye).truncate() * sky::overhead(clock).sky,
-                    clock,
-                    eye,
-                );
+                let lit = sky::gives_off(sky::what_the_air_lends(clock, eye), clock, eye);
 
                 // **Over the gain the picture carries**, per
                 // `sky::gain`: the air is thinner than one of the
@@ -9427,6 +9422,52 @@ impl Arcade {
 
                 scene.air(air, tints, &Transform::at(world::middle()), shade, ball);
             }
+        }
+
+        // and the air you are standing in, which is the same air read the
+        // other way round. Spec 0185 on the engine's spec 0140: the shell
+        // above is the column in front of a surface at the top of the air,
+        // and this is the column between the eye and everything it is
+        // looking at. One of them is nought wherever the other is not,
+        // `haze_a_metre` going out at `sky::air_up` where `aloft` comes in.
+        //
+        // **Standing out of doors, which is not `sees_outdoors`.** The
+        // term reaches every solid surface in the frame and nothing can
+        // tell the engine which of them the weather is in front of, so the
+        // question has to be about the eye. `sees_outdoors` is true in any
+        // room with a window, and taking it put the outside air inside the
+        // building: the baths moved by a mean of 8.9 levels a pixel, the
+        // hall by 4.8 and valhalla's by 5.7, which is the room's own walls
+        // a few metres off and a mix that happens in linear light, where
+        // one per cent of a bright sky over a dark wall is four levels.
+        //
+        // `out_of_doors` asks what is over the spot you are standing on,
+        // which its own doc calls the right question for whether the sun
+        // reaches you. Whether the weather is on you is the same question.
+        //
+        // What it still cannot do is a doorway: stood outside looking into
+        // the hall, the hall's far wall takes the air between you and it.
+        // At a few metres that is one per cent and under a level.
+        //
+        // **And not in Valhalla's hall**, which `out_of_doors` cannot see.
+        // It asks what is over you out of `room::solid`, and that is the
+        // arcade building and nothing else, so every roofed place in this
+        // world that is not the building reads as open sky: the hall at the
+        // top of the bridge moved by a mean of 5.7 levels a pixel with the
+        // weather outside in it. `valhalla::inside` is the clear air in
+        // there, already named for the rafters, so this is that fact read
+        // again rather than a second list of what is roofed. Flattened,
+        // because that Aabb is written on the plane and the eye is placed
+        // on the ball.
+        let eye = self.looking_from();
+        let indoors_up_there =
+            valhalla::inside(self.room.reaches).contains_point(world::flattened(eye));
+
+        if self.room.out_of_doors(eye) && !indoors_up_there {
+            scene.air_about_you(
+                sky::what_the_air_lends(self.sky_clock(), eye),
+                sky::haze_a_metre(eye),
+            );
         }
 
         // **And a moon in it, hung off the eye like the sky is.** Jake
