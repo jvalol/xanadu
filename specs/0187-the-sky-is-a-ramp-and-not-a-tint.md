@@ -14,9 +14,9 @@ what i want*.
 
 ## Behaviour
 
-`sky::sky_at(from_middle, since, eye)` is the sky's own colour at an angle
-down from straight up, given as a share of a half turn: nought overhead, a
-half at the horizon, one straight down. One function for the day and the
+`Hour::sky_at(from_middle, toward)` is the sky's own colour at an angle down
+from straight up, given as a share of a half turn: nought overhead, a half
+at the horizon, one straight down. One function for the day and the
 evening, where spec 0099 had a colour and a fixed picture and spec 0186 put
 a tint on that picture.
 
@@ -94,6 +94,41 @@ drawn whichever of them is wrong as a line along the ground. It takes
 engine takes one colour a frame, so facing across the band it is the band's
 own and the far edges of the frame are a little off it.
 
+### The cloud deck
+
+`Hour::cloudlit(cloud, at)` takes a direction as well, and the deck reads it
+off the way you are looking. Ungated it was salmon pink against a dusk blue
+with your back to the sun, low cloud and all. High cloud opposite a sunset
+really is pink, so the old answer was not simply wrong, but it was the
+answer everywhere.
+
+**The way you are looking and not where each cloud stands**, the same choice
+as spec 0185's haze and for the same reason: a deck is one mesh with one
+tint, so the sun's own quarter cannot be on part of it, and the part anybody
+is judging is the part they are facing. Level, off `forward`, so turning the
+head up and down does not move it.
+
+**One colour a deck holds the blend up.** The puff lumps of spec 0165 stand
+on the deck in the deck's own pass, depth tested with the write off and
+nothing sorting them, and what makes that sound is that a deck's lumps all
+carry one colour: blended over itself, one colour gives the same answer in
+any order. A tint a body was built first and is out. Two of them have to
+overlap on the screen to meet at all, and a gold blended over a mauve rather
+than a mauve over a gold is still a sunset cloud, so it would not have shown
+either; what it would have spent is the one reason the unsorted draw is
+sound.
+
+It would also have had nothing to hold it. The lumps are behind `PUFFS` and
+off, so every cloud in every frame of this suite is the painted sheet: the
+per-body build rendered byte for byte what the per-look build does, and the
+lumps painted pure red drew no red anywhere. That is not a reason to leave an
+untested path in, it is a reason not to have one.
+
+**Inside a cloud it is asked of no direction at all.** Spec 0182's wash over
+the frame when you are flying through a deck has no cloud face in front of
+it and the light in there has come from every way at once. `Hour::facing` of
+nothing is a half, which is a quarter turn off the sun.
+
 ### What it costs
 
 The wash was a ramp of 256 read by radius. A quarter of the sky is an angle
@@ -136,7 +171,7 @@ spec 0074, where spec 0099's was uploaded once and left. 16,384 texels off a
 256 step ramp, which costs nothing measurable.
 
 **The picture and the mesh it is laid on are one choice, so they are named
-in one place.** `sky::backdrop_mesh` is that place and `sky::washed` reads
+in one place.** `sky::backdrop_mesh` is that place and `sky::looking` reads
 it. While the choice sat in `main.rs` and the layout sat in `sky.rs` the two
 came apart with nothing saying so. Flat, the backdrop is `dome_mesh` and the
 picture is a disc seen from below with the apex at its middle. Round, spec
@@ -174,21 +209,23 @@ the world.
 - `sky::tests::the_wash_times_its_peak_is_the_sky`: the round trip through
   eight bits is lossless to within a texel, at four hours of the day and
   every row of the picture.
+- `sky::tests::a_cloud_catches_the_sun_only_where_the_sun_is`: at a crossing,
+  a cloud lying at the sun is gold with red over green over blue and over a
+  fifth brighter than the same cloud under the day's light alone, and a cloud
+  lying away from the sun is that plain cloud to within a thousandth.
 - `tests::the_sunset_is_drawn` on both worlds, spec 0186's picture, reblessed
   here.
+- `tests::the_sunset_is_off_to_one_side` on both worlds: the same evening a
+  quarter turn off the sun, which is the only view in the suite that can tell
+  a quarter of the sky from a ring. Facing the sunset, a ring and a quarter
+  draw the same frame, which is why every reference here held when the
+  quarter went in. Round it holds the cloud's gate as well as the sky's; flat
+  it holds the sky's, that pose having no deck in frame.
 - Every daylight reference in the suite moved, the evening bleeding into the
   afternoon through `FORWARD`. `field` and `horizon` were looked at beside
   their old ones and read as the same sky.
 
 ## Out of scope
-
-**The cloud deck, which is one colour.** `cloudlit` has no direction in it
-and the deck is one mesh with one tint, so the clouds are as gold behind you
-as in front: at a crossing, looking away from the sun, they are salmon pink
-against a dusk blue. High cloud opposite a sunset really is pink, so it is
-not simply wrong, but the whole deck is, low cloud included. It wants either
-the gold painted into the deck's own picture or the tint taken off the way
-you are looking, the way the haze now is, and that is a change of its own.
 
 **From space**, still, and still half of what Jake asked for. Spec 0186 says
 why: the air's shell is one colour a frame, and reddening a terminator wants

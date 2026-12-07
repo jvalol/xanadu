@@ -9599,13 +9599,20 @@ impl Arcade {
         // night sky, which is a flash with nothing to flash in.
         if let (Some(mesh), true) = (self.cloud_deck, self.sees_outdoors) {
             let overhead = sky::overhead(self.sky_clock());
+            // **The way you are looking**, per spec 0187, the same choice
+            // and for the same reason as spec 0185's haze: a deck is one
+            // mesh with one tint, so the sun's own quarter cannot be on
+            // part of it, and the part anybody is judging is the part they
+            // are facing. Level, so turning the head up and down does not
+            // move it.
+            let hour = sky::Hour::at(self.sky_clock(), self.looking_from());
+            let look = self.forward();
             // **The flash added after the tint and not before it.**
             // It is its own light on the cloud rather than a share of
             // the cloud's colour: multiplied in, a storm's dark deck
             // put out its own lightning.
             let lit = sky::gives_off(
-                sky::cloudlit(self.sky_clock(), self.looking_from(), overhead.cloud)
-                    + self.flashed().truncate(),
+                hour.cloudlit(overhead.cloud, look) + self.flashed().truncate(),
                 self.sky_clock(),
                 self.looking_from(),
             );
@@ -9641,8 +9648,7 @@ impl Arcade {
                     // puts the sun on rather than a thing that is its own
                     // light.
                     let shade = sky::lit_as(
-                        sky::cloudlit(self.sky_clock(), self.looking_from(), its.cloud)
-                            + self.flashed().truncate(),
+                        hour.cloudlit(its.cloud, look) + self.flashed().truncate(),
                         self.sky_clock(),
                         self.looking_from(),
                     );
@@ -9682,6 +9688,21 @@ impl Arcade {
                     // body's own radius is measured in
                     let across = sky::puff_across(out);
                     let sunward = sky::sun_at(self.sky_clock());
+                    // **And the lumps' colour, since the sun has a quarter
+                    // of the sky.** Spec 0187. The gold on a cloud is
+                    // forward scatter off its drops, so it is on the cloud
+                    // the sun is behind and not on the cloud behind you;
+                    // with one tint a sky the whole of it was salmon pink
+                    // at a crossing however you faced, low cloud and all.
+                    //
+                    // One colour a deck, off the way you are looking, the
+                    // same as the sheet these stand on. A colour a body was
+                    // the first build of this and is wrong rather than
+                    // merely unbought: the note on the order below rests
+                    // the unsorted blend on a deck's lumps all carrying one
+                    // colour, and two tints that meet backwards no longer
+                    // give the same answer in any order.
+                    //
                     // **Through `gives_off`, because a lump is a sky mesh
                     // and the shader multiplies it by the fill alone.** The
                     // sheet these stand on goes to `push_sunlit` through
@@ -9694,7 +9715,7 @@ impl Arcade {
                     // carrying their own shading from where a lump stands
                     // in its body.
                     let colour = sky::gives_off(
-                        sky::cloudlit(self.sky_clock(), eye, its.cloud) * deck.pale,
+                        hour.cloudlit(its.cloud, look) * deck.pale,
                         self.sky_clock(),
                         eye,
                     );
@@ -23652,6 +23673,56 @@ mod tests {
 
         blitzkit::picture::drawn_looks_right(
             &reference("sunset"),
+            (WIDE, TALL),
+            standing_when(at, look, false, Some(since)),
+        );
+    }
+
+    /// Spec 0187: and across it, where the gold runs out along the sky
+    /// and the cloud cools with it.
+    ///
+    /// **Because the quarter had no picture at all.** The sun's own
+    /// quarter and the cloud's own tint both landed with every reference
+    /// in this suite unmoved, which is not that they changed nothing: it
+    /// is that nothing here had ever stood at a sunset and looked anywhere
+    /// but at it. Facing it, a ring and a quarter draw the same frame.
+    ///
+    /// **A quarter turn off and not with your back to it**, which was the
+    /// first build of this. Behind you the whole frame is the cool end and
+    /// the picture says only that the gold went somewhere. Across it the
+    /// gold band runs off one edge and the dusk comes in at the other, so
+    /// one frame carries both ends of the quarter and the ramp between
+    /// them.
+    ///
+    /// **And a fair evening and not a clear one**, which was the second
+    /// build. `the_sunset_is_drawn` wants a clear sky so the ramp is the
+    /// whole frame; this wants cloud in it, there being nothing to tint
+    /// otherwise, and a clear evening's deck held too few pixels to hold
+    /// anything.
+    ///
+    /// The same spot as `the_sunset_is_drawn` and the same hour of its own
+    /// evening, turned a quarter.
+    #[test]
+    fn the_sunset_is_off_to_one_side() {
+        let reaches = reaches();
+        let at = vec3(field::starts(reaches) - 280.0, 0.0, garden::at(reaches).z);
+        let eye = at + Vec3::Y * EYE;
+        let evening = sky::under(0.5, "fair").expect("no fair evening in a fortnight");
+        let since = (-64..=64)
+            .map(|n| evening + sky::day() * n as f32 / 1024.0)
+            .min_by(|a, b| {
+                let off = |at: f32| (sky::sun_up_at(at, eye) - 0.06).abs();
+
+                off(*a).total_cmp(&off(*b))
+            })
+            .expect("an evening has minutes in it");
+        // square to the sun and level, so the gold runs off one edge of
+        // the frame and the dusk comes in at the other
+        let across = sky::sun_at(since).cross(Vec3::Y).normalize_or(Vec3::X);
+        let look = eye + across * 320.0;
+
+        blitzkit::picture::drawn_looks_right(
+            &reference("sunset-across"),
             (WIDE, TALL),
             standing_when(at, look, false, Some(since)),
         );

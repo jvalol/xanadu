@@ -566,34 +566,6 @@ pub fn reddened(lit: Vec3, since: f32, eye: Vec3) -> Vec3 {
     lit.lerp(lit.max_element() * burn / burn.max_element(), sunset(up))
 }
 
-/// What a cloud's own tint comes to, under the day and under the evening.
-///
-/// **Named because four places were spelling it out**: the flat world's one
-/// deck, a round world's decks, the lumps standing on them, and spec 0182's
-/// wash over the frame when you are flying through one. Each was `skylit`
-/// times a tint, and spec 0186 would have made each of them that times
-/// [`reddened`] as well.
-///
-/// What a caller still does for itself is `deck.pale`, which is that deck's
-/// own, and the flash, which is added after.
-///
-/// **The long beam and not [`burnt`], since spec 0187.** `burnt` is the
-/// path from the sun to your own eye, and a cloud is not at your eye: the
-/// deck is two kilometres up and the light reaching its underside came
-/// round the limb, which is the same path the air at the horizon is lit by
-/// and so the same [`HORIZON_IS_FURTHER`]. Taken off `burnt` the decks came
-/// out 1.00, 0.72, 0.32 of themselves, which is khaki, and Jake's three
-/// photographs all have the cloud the brightest and pinkest thing in them.
-pub fn cloudlit(since: f32, eye: Vec3, cloud: Vec3) -> Vec3 {
-    let lit = skylit(since, eye).truncate() * cloud;
-    let beam = through_the_air(HORIZON_IS_FURTHER);
-
-    lit.lerp(
-        lit.max_element() * CLOUD_CATCHES * beam / beam.max_element(),
-        sunset(sun_up_at(since, eye)),
-    )
-}
-
 /// How much of the sun a cloud's underside catches at a sunset, against the
 /// day sky's own brightest channel. Spec 0187.
 ///
@@ -3173,7 +3145,10 @@ pub const FORWARD: f32 = 3.2;
 /// for the hour and asks it, which is two lines and is honest about which
 /// half of the question it is answering.
 pub struct Hour {
-    /// The weather's own sky, under the day's own light.
+    /// The day's own light, before any weather is put on it.
+    pub day: Vec3,
+    /// The weather's own sky, under that: [`day`](Self::day) times
+    /// `overhead`'s `sky`.
     pub lit: Vec3,
     /// How much of a sunset is on, per [`sunset`].
     pub turning: f32,
@@ -3183,8 +3158,11 @@ pub struct Hour {
 
 impl Hour {
     pub fn at(since: f32, eye: Vec3) -> Self {
+        let day = skylit(since, eye).truncate();
+
         Self {
-            lit: skylit(since, eye).truncate() * overhead(since).sky,
+            day,
+            lit: day * overhead(since).sky,
             turning: sunset(sun_up_at(since, eye)),
             sun: sun_at(since),
         }
@@ -3196,8 +3174,50 @@ impl Hour {
     /// Taken in the round and not round the horizon, so the band fades off
     /// above the sun as well as to the sides of it and there is no ring in
     /// the sky where a horizon-only angle would have left one.
+    ///
+    /// **Of no direction at all it is a half**, which is a quarter turn,
+    /// and that is the answer [`in_the_cloud`] wants: inside a cloud there
+    /// is no cloud face you are looking at and the light in there has come
+    /// from every way at once.
     pub fn facing(&self, at: Vec3) -> f32 {
         self.sun.dot(at) * 0.5 + 0.5
+    }
+
+    /// What a cloud's own tint comes to, under the day and under the
+    /// evening, for a cloud lying in the direction `at`.
+    ///
+    /// **Named because four places were spelling it out**: the flat
+    /// world's one deck, a round world's decks, the lumps standing on them,
+    /// and spec 0182's wash over the frame when you are flying through one.
+    /// Each was `skylit` times a tint, and spec 0186 would have made each
+    /// of them that times `reddened` as well.
+    ///
+    /// What a caller still does for itself is `deck.pale`, which is that
+    /// deck's own, and the flash, which is added after.
+    ///
+    /// **The long beam and not [`burnt`], since spec 0187.** `burnt` is the
+    /// path from the sun to your own eye, and a cloud is not at your eye:
+    /// the deck is two kilometres up and the light reaching its underside
+    /// came round the limb, which is the same path the air at the horizon
+    /// is lit by and so the same [`HORIZON_IS_FURTHER`]. Taken off `burnt`
+    /// the decks came out 1.00, 0.72, 0.32 of themselves, which is khaki,
+    /// and Jake's three photographs all have the cloud the brightest and
+    /// pinkest thing in them.
+    ///
+    /// **And the sun's own quarter, since it has one.** The gold is
+    /// forward scatter off the drops, so it is on the cloud the sun is
+    /// behind and not on the cloud behind you: ungated, the deck was
+    /// salmon pink against a dusk blue with your back to the sun, low
+    /// cloud and all. Away from it a cloud is its own tint under the day's
+    /// light, which by then is nearly out.
+    pub fn cloudlit(&self, cloud: Vec3, at: Vec3) -> Vec3 {
+        let lit = self.day * cloud;
+        let beam = through_the_air(HORIZON_IS_FURTHER);
+
+        lit.lerp(
+            lit.max_element() * CLOUD_CATCHES * beam / beam.max_element(),
+            self.turning * self.facing(at).clamp(0.0, 1.0),
+        )
     }
 
     /// The sky's own colour, at an angle down from straight up given as a
@@ -4238,6 +4258,8 @@ pub fn in_the_cloud(sky: u32, since: f32, eye: Vec3) -> glam::Vec4 {
         return glam::Vec4::ZERO;
     }
 
+    let hour = Hour::at(since, eye);
+
     let up = crate::world::over_the_ground(eye);
     let way = (eye - crate::world::middle()).normalize_or(Vec3::Y);
     let mut share = 0.0_f32;
@@ -4278,7 +4300,11 @@ pub fn in_the_cloud(sky: u32, since: f32, eye: Vec3) -> glam::Vec4 {
             continue;
         }
 
-        colour += gives_off(cloudlit(since, eye, its.cloud) * deck.pale, since, eye) * mine;
+        // **Asked of no direction at all**, since inside a cloud there is
+        // no cloud face you are looking at and the light in there has come
+        // from every way at once. `Hour::facing` of nothing is a half,
+        // which is a quarter turn off the sun.
+        colour += gives_off(hour.cloudlit(its.cloud, Vec3::ZERO) * deck.pale, since, eye) * mine;
         share = share + mine - share * mine;
     }
 
@@ -5268,6 +5294,57 @@ mod tests {
              {:.4}, so the lift is a ring and not a quarter",
             behind,
             high
+        );
+    }
+
+    /// Spec 0187: a cloud catches the sun only where the sun is.
+    ///
+    /// **The gold on a cloud is forward scatter off its drops**, so it is
+    /// on the cloud the sun is behind and not on the cloud behind you.
+    /// Ungated, the whole deck went salmon pink at a crossing however you
+    /// faced, low cloud and all, which against a dusk blue is the one thing
+    /// in the frame anybody looks at.
+    ///
+    /// Away from it a cloud is its own tint under the day's own light,
+    /// which is what this reads back: the same colour `Hour` would give it
+    /// at noon, dimmed by the hour and not turned.
+    #[test]
+    fn a_cloud_catches_the_sun_only_where_the_sun_is() {
+        let eye = crate::world::standing();
+        let crossing = (0..2048)
+            .map(|n| day() * n as f32 / 2048.0)
+            .min_by(|a, b| {
+                sun_up_at(*a, eye)
+                    .abs()
+                    .total_cmp(&sun_up_at(*b, eye).abs())
+            })
+            .expect("a day has hours in it");
+        let hour = Hour::at(crossing, eye);
+        let cloud = Vec3::from(SKIES[0].cloud);
+        let sunward = hour.cloudlit(cloud, hour.sun);
+        let behind = hour.cloudlit(cloud, -hour.sun);
+        let plain = hour.day * cloud;
+
+        assert!(
+            sunward.x > sunward.y && sunward.y > sunward.z,
+            "a cloud with the sun behind it comes to {:?}, which is no gold",
+            sunward
+        );
+
+        assert!(
+            sunward.max_element() > plain.max_element() * 1.2,
+            "a cloud with the sun behind it comes to {:.4} against the {:.4} \
+             it has under the day, so it reads as a hole in the sky",
+            sunward.max_element(),
+            plain.max_element()
+        );
+
+        assert!(
+            (behind - plain).length() < plain.length() * 1e-3,
+            "a cloud with its back to the sun comes to {:?} where the day \
+             alone gives it {:?}",
+            behind,
+            plain
         );
     }
 
