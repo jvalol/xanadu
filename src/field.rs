@@ -1428,6 +1428,25 @@ impl Rolls {
 /// How many texels across a tile of the ground's grass is.
 pub const TURF: u32 = 128;
 
+/// What the soil between the blades comes to, and what a blade does, as
+/// the code values a picture is written in. Spec 0194.
+///
+/// **Grey, because the colour is `aim::FIELD_GROUND`'s job.** This picture
+/// was written in two greens and then drawn multiplied by that khaki, so
+/// the ground's own reflectance was one grass times another: 0.057, 0.078,
+/// 0.013, with blue at a sixth of green where each of the two had it at a
+/// half. A chroma multiplied by itself is a chroma squared, and what it
+/// cost was a ground that could not take the colour of the sky over it.
+///
+/// The two are the old pair's green channel, 110 and 140, carried up
+/// together so the picture is a grain rather than a dark one: the ratio
+/// between them is what it was, which is what
+/// `no_blade_is_brighter_or_darker_than_a_blade_should_be` is written
+/// against, and the colour that was in the other two channels is now
+/// `aim::FIELD_GROUND`'s to say.
+const SOIL: u8 = 173;
+const BLADE: u8 = 220;
+
 /// The ground, as a picture of grass one tile across.
 ///
 /// **Blades and not noise.** A tile of value noise in two greens is a
@@ -1460,7 +1479,7 @@ pub fn turf(seed: u32) -> blitzkit::texture::TextureData {
     };
     let roll = |n: u32| (n % 10_000) as f32 / 10_000.0;
 
-    let under = [96u8, 110, 66];
+    let under = [SOIL, SOIL, SOIL];
     let mut pixels = Vec::with_capacity((TURF * TURF * 4) as usize);
 
     for _ in 0..TURF * TURF {
@@ -1489,8 +1508,8 @@ pub fn turf(seed: u32) -> blitzkit::texture::TextureData {
             // hundred metres up.
             let along = 0.86 + 0.14 * (on / long);
 
-            for (n, under) in [112.0f32, 140.0, 74.0].iter().enumerate() {
-                pixels[at + n] = (under * lit * along).min(255.0) as u8;
+            for n in 0..3 {
+                pixels[at + n] = (BLADE as f32 * lit * along).min(255.0) as u8;
             }
         }
     }
@@ -3182,7 +3201,10 @@ mod tests {
     /// high end is the same fault in white.
     #[test]
     fn no_blade_is_brighter_or_darker_than_a_blade_should_be() {
-        let soil = 110u32;
+        // read off the picture's own soil rather than written out again:
+        // spec 0194 made the grain grey and the 110 here was the green
+        // channel of the pair it had before
+        let soil = SOIL as u32;
         let tile = turf(0x51E7);
         let most = soil * 4 / 3;
 

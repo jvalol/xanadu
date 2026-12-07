@@ -2459,7 +2459,16 @@ pub fn leaf_of(tint: glam::Vec3, which: u32, broad: bool) -> Vec4 {
 /// the year grass is tawny rather than green, with the green left in the
 /// blade and gone from the sward. The two here went over by the same
 /// amount, so the step between them is what it was.
-pub const FIELD_GROUND: Vec4 = vec4(0.47, 0.455, 0.235, 1.0);
+///
+/// **And this is now the whole of the ground's colour**, per spec 0194. It
+/// was 0.47, 0.455, 0.235, a khaki, and it was drawn multiplied by
+/// `field::turf`, which was itself written in two greens, so what reached
+/// the screen was one grass times another: 0.057, 0.078, 0.013, with blue
+/// at a sixth of green where each of the two had it at a half. The picture
+/// is a grain now and carries no colour, so this is what the ground
+/// reflects: 0.107, 0.144, 0.057 after the grain's own 0.463, which is a
+/// third again the light the old pair gave back and four times the blue.
+pub const FIELD_GROUND: Vec4 = vec4(0.23, 0.31, 0.124, 1.0);
 pub const FIELD_TUFT: Vec4 = vec4(0.40, 0.375, 0.180, 1.0);
 
 /// The pond out in the field, per spec 0129: its water, the silt under it,

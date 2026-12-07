@@ -2349,8 +2349,12 @@ mod coast {
              so the shore and the kinds are drawn on the texel grid",
             now
         );
+        // 84 as this is written, against the ramp's own 32. It was over 90
+        // until spec 0194 took the grass's second green out, which brought
+        // it up toward the shore and the rock and made every step between
+        // the three of them smaller.
         assert!(
-            was > 90,
+            was > 80,
             "the colour snapped to a kind steps only {}, so this test would \
              pass with the fault back in",
             was

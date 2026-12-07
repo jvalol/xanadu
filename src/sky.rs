@@ -405,6 +405,12 @@ pub fn firelight(since: f32, eye: Vec3) -> f32 {
 /// a second palette: this is `filled` at `sun_up` nought, which is the hour
 /// every indoor picture in the suite was blessed under, so the rooms look
 /// like they already did rather than like somebody picked a grey.
+///
+/// **Without [`TWILIGHT_LIFTS`]**, which spec 0194 put on `filled` and not
+/// here, so the two no longer agree at that hour and this is the lower of
+/// them. The lift is for a person outside at dusk whose eye would have
+/// opened up; a room's own hour never changes, so there is nothing for it
+/// to open up from.
 pub fn indoors() -> Vec3 {
     NIGHT_FILL + (crate::aim::FILL - NIGHT_FILL) * 0.5f32.powf(1.4)
 }
@@ -416,6 +422,24 @@ pub fn indoors() -> Vec3 {
 /// rule in this building allows. The three agreed on 2026-12-06 and there
 /// was nothing holding them to it.
 pub const NIGHT_FILL: Vec3 = vec3(0.03, 0.04, 0.09);
+
+/// And how much more than the sun's own height says the shade gets, at the
+/// hour the sun is level. Spec 0194.
+///
+/// **Because the curve under this one runs on the sun and the light does
+/// not.** [`filled`]'s share is `sun_up` and nothing else, so it goes on
+/// falling at the same rate through a twilight as it did through an
+/// afternoon, and what is left to light the ground is a sky that has
+/// hardly dimmed: measured on a clear evening, the dome is at 0.41 of
+/// noon's own five degrees under where that curve hands over 0.33.
+///
+/// Doubled, which is more than those two differ by and is a look rather
+/// than a measurement. A picture has one exposure and an eye does not: the
+/// hour the sun stops carrying the ground is the hour a person outside
+/// opens up by several stops, and nothing here does that for them. Rides
+/// on [`Hour::turning`], which is already the weight of the evening, so
+/// there is no second curve and noon and midnight are untouched.
+pub const TWILIGHT_LIFTS: f32 = 1.0;
 
 /// What the sky fills the shade with, at this hour.
 ///
@@ -434,8 +458,12 @@ pub const NIGHT_FILL: Vec3 = vec3(0.03, 0.04, 0.09);
 /// A room is not under the evening.
 pub fn filled(since: f32, eye: Vec3) -> Vec3 {
     let up = (sun_up_at(since, eye) * 0.5 + 0.5).clamp(0.0, 1.0);
+    let hour = Hour::at(since, eye);
 
-    Hour::at(since, eye).fills(NIGHT_FILL + (crate::aim::FILL - NIGHT_FILL) * up.powf(1.4))
+    hour.fills(
+        (NIGHT_FILL + (crate::aim::FILL - NIGHT_FILL) * up.powf(1.4))
+            * (1.0 + TWILIGHT_LIFTS * hour.turning),
+    )
 }
 
 /// How much of this frame's fill a cloud deck keeps where the world stands
@@ -5331,6 +5359,75 @@ mod tests {
             "the evening takes a fill of {:?} down to {:.3} of what it was",
             blue,
             least
+        );
+    }
+
+    /// Spec 0194: and the ground under it takes its colour, there being
+    /// nothing else left to light it.
+    ///
+    /// **Because a surface cannot give back light it does not reflect.**
+    /// The fill at a crossing is the dome's own hue and has been since spec
+    /// 0190, and the ground stayed a green-black anyway: `aim::FIELD_GROUND`
+    /// was drawn multiplied by `field::turf`, and that picture was itself
+    /// written in two greens, so the ground's reflectance was one grass
+    /// times another and its blue came to a sixth of its green. Five
+    /// degrees under, the grass drew 11, 13, 6 where the sky over it was a
+    /// deep blue.
+    ///
+    /// **Held at both ends**, since a ground that takes the sky at dusk and
+    /// takes it at noon as well is not a field, it is a mirror. By day the
+    /// sun is most of the light and the ground is its own green; with the
+    /// sun under, the sky is all of it and the ground is the sky's.
+    #[test]
+    fn the_ground_takes_the_colour_of_a_sky_with_no_sun() {
+        let eye = crate::world::standing();
+        let at_sun = |want: f32| {
+            (0..2048)
+                .map(|n| day() * n as f32 / 2048.0)
+                .min_by(|a, b| {
+                    let off = |at: f32| (sun_up_at(at, eye) - want).abs();
+
+                    off(*a).total_cmp(&off(*b))
+                })
+                .expect("a day has hours in it")
+        };
+        // what the ground gives back: the colour it is drawn in, times what
+        // its own picture comes to, which is the pair spec 0194 split
+        let ground = crate::aim::FIELD_GROUND.truncate()
+            * crate::land::worn(crate::land::grain(crate::land::Kind::Grass));
+
+        let dusk = ground * filled(at_sun((-5.0f32).to_radians().sin()), eye);
+        assert!(
+            dusk.z > dusk.y && dusk.z > dusk.x,
+            "five degrees under, the grass gives back {:?}, which is not \
+             the colour of the sky over it",
+            dusk
+        );
+
+        let noon = ground
+            * filled(
+                (0..2048)
+                    .map(|n| day() * n as f32 / 2048.0)
+                    .max_by(|a, b| sun_up_at(*a, eye).total_cmp(&sun_up_at(*b, eye)))
+                    .expect("a day has hours in it"),
+                eye,
+            );
+        assert!(
+            noon.y > noon.z && noon.y > noon.x,
+            "and at noon it gives back {:?}, which is a field that has gone \
+             the colour of its sky",
+            noon
+        );
+
+        // and it is still there to be looked at, which is what
+        // `TWILIGHT_LIFTS` is for: 0.61 of noon's own as this is written,
+        // against 0.35 with the lift off
+        let share = dusk.max_element() / noon.max_element();
+        assert!(
+            share > 0.5,
+            "five degrees under the ground is at {:.2} of the light it gives \
+             back at noon, which is a silhouette and not a field",
+            share
         );
     }
 
