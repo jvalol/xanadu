@@ -12377,7 +12377,19 @@ impl Game for Arcade {
             )))
         });
         self.dome = Some(renderer.add_mesh(&sky::backdrop_mesh()));
-        self.moon = Some(renderer.add_mesh(&moon::mesh()));
+        // **Airless, or the haze eats it**, per spec 0196. The moon stands
+        // 5,880 metres from a garden on the round world, where spec 0140's
+        // `1 - exp(-d * a_metre)` covers 0.998 of whatever is behind it:
+        // against a night sky of 15, 30, 61 the disc drew 22, 36, 61, which
+        // is seven levels of red and nothing else.
+        //
+        // **And not spec 0188's shell, which is the sun's answer.** A shell
+        // is drawn by `fs_sky`, which has no haze and no lambert either:
+        // the same frame reads 35, 42, 66, a flat blue disc with the seas
+        // on it and no terminator. With the air simply off it reads
+        // 96, 95, 104. The sun wants no lambert and the moon is nothing
+        // without one.
+        self.moon = Some(renderer.add_airless_mesh(&moon::mesh()));
         // **A body the engine lights**, per spec 0138, so what it wants
         // off the picture is a colour and a shape rather than a face with
         // the light already baked into it.
