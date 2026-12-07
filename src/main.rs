@@ -1465,6 +1465,12 @@ struct Arcade {
     /// And the sky's own colour behind them, which the backdrop wears.
     /// Spec 0099.
     wash: Option<TextureId>,
+    /// What that picture is a share of, channel by channel. Spec 0187: the
+    /// picture holds the sky's ramp from gold at the horizon to violet
+    /// overhead and an eight bit texel cannot hold a colour past one, so
+    /// the brightest each channel gets rides on the backdrop's own tint and
+    /// the two multiply back to the sky.
+    sky_peak: Vec3,
     /// The dome the cloud is drawn on, which is the backdrop's shape at a
     /// hundred and sixty metres. Its own upload because it is see-through
     /// and the backdrop is not, and `add_sky_mesh` because a mesh pushed
@@ -2340,6 +2346,7 @@ impl Arcade {
             sky_field: None,
             sky_decks: Vec::new(),
             wash: None,
+            sky_peak: Vec3::ONE,
             cloud_deck: None,
             carved_head: None,
             cloak: None,
@@ -9328,11 +9335,17 @@ impl Arcade {
                 // past the top of it there is none to do anything.
                 let air = 1.0 - sky::aloft(eye);
 
+                // **The peak and not the colour, since spec 0187.** The
+                // sky's hue is a ramp now and lives in `wash`, which is
+                // `sky::sky_at` divided by the brightest each channel
+                // gets; this is what it is a share of, so the two
+                // multiply back to the sky. Through `gives_off` as it
+                // always was, the dome being a thing that is its own
+                // light.
                 scene.backdrop(
                     dome,
                     wash,
-                    (sky::gives_off(sky::what_the_air_lends(clock, eye), clock, eye) * air)
-                        .extend(1.0),
+                    (sky::gives_off(self.sky_peak, clock, eye) * air).extend(1.0),
                     900.0,
                 );
             }
@@ -11994,6 +12007,20 @@ impl Game for Arcade {
             }
         }
 
+        // and the sky's own ramp, which runs with the hour. Spec 0187.
+        // Sixteen thousand texels off a ramp of 256, recut in place, which
+        // is what `write_texture` is for: the dome's one colour cannot be
+        // three, and three is what a sunset is.
+        {
+            let (wash, peak) = sky::sky_wash(self.sky_clock(), self.looking_from());
+
+            self.sky_peak = peak;
+
+            if let Some(id) = self.wash {
+                renderer.write_texture(id, &wash);
+            }
+        }
+
         // and the deck, while a span is winding in. Specs 0117 and 0119.
         // Asked every frame and acted on for six seconds at a time, five
         // times in a whole run: `update` walks `deck_reaches` toward what
@@ -12399,7 +12426,10 @@ impl Game for Arcade {
         } else {
             Vec::new()
         };
-        self.wash = Some(renderer.add_texture(&sky::sky_wash()));
+        let (wash, peak) = sky::sky_wash(self.sky_clock(), self.looking_from());
+
+        self.wash = Some(renderer.add_texture(&wash));
+        self.sky_peak = peak;
         // **A shell on the world once it is round, and a dome on the eye
         // while it is flat.** Spec 0137: a shell concentric with a world
         // that has no middle is nothing, and the dome is what every flat
@@ -12444,11 +12474,7 @@ impl Game for Arcade {
                 bridge::reach(&self.trail),
             )))
         });
-        self.dome = Some(renderer.add_mesh(&if world::round() {
-            blitzkit::mesh::MeshData::sphere(48, 40).two_sided()
-        } else {
-            sky::dome_mesh(0.0)
-        }));
+        self.dome = Some(renderer.add_mesh(&sky::backdrop_mesh()));
         self.moon = Some(renderer.add_mesh(&moon::mesh()));
         // **Two moons, because two worlds light it.** Spec 0138: on the
         // ball the engine lights the body and what it wants is a colour

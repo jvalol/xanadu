@@ -257,9 +257,26 @@ pub(crate) fn straightened() -> f32 {
 /// One at noon by construction, so nothing written against the noon
 /// colours moves: the exponent is nought there whatever [`BURNS_BY`] is.
 pub fn burnt(up: f32) -> Vec3 {
-    let scatters = (Vec3::splat(WAVELENGTHS.y) / WAVELENGTHS).powf(4.0);
+    through_the_air(sunset(up))
+}
 
-    (scatters * sunset(up) * BURNS_BY.ln()).exp()
+/// What a channel has left after `depth` of the horizon's own path, which
+/// is what [`burnt`] is at a depth of one. Spec 0187.
+///
+/// **Named apart because the sky wants a longer one than you do.** The
+/// light that reaches your eye has crossed the air between you and the
+/// sun; the air you are *looking at* near the horizon is lit by a beam
+/// that came the long way round the limb and then turned toward you, so
+/// [`HORIZON_IS_FURTHER`] is how much more of it that beam has been
+/// through.
+pub fn through_the_air(depth: f32) -> Vec3 {
+    (scatters() * depth * BURNS_BY.ln()).exp()
+}
+
+/// How much harder each channel is scattered than green, which is the one
+/// piece of the sky's colour that is physics. Spec 0186.
+pub fn scatters() -> Vec3 {
+    (Vec3::splat(WAVELENGTHS.y) / WAVELENGTHS).powf(4.0)
 }
 
 /// How much of a sunset is on, one at the crossing and nought at noon and
@@ -559,9 +576,31 @@ pub fn reddened(lit: Vec3, since: f32, eye: Vec3) -> Vec3 {
 ///
 /// What a caller still does for itself is `deck.pale`, which is that deck's
 /// own, and the flash, which is added after.
+///
+/// **The long beam and not [`burnt`], since spec 0187.** `burnt` is the
+/// path from the sun to your own eye, and a cloud is not at your eye: the
+/// deck is two kilometres up and the light reaching its underside came
+/// round the limb, which is the same path the air at the horizon is lit by
+/// and so the same [`HORIZON_IS_FURTHER`]. Taken off `burnt` the decks came
+/// out 1.00, 0.72, 0.32 of themselves, which is khaki, and Jake's three
+/// photographs all have the cloud the brightest and pinkest thing in them.
 pub fn cloudlit(since: f32, eye: Vec3, cloud: Vec3) -> Vec3 {
-    reddened(skylit(since, eye).truncate() * cloud, since, eye)
+    let lit = skylit(since, eye).truncate() * cloud;
+    let beam = through_the_air(HORIZON_IS_FURTHER);
+
+    lit.lerp(
+        lit.max_element() * CLOUD_CATCHES * beam / beam.max_element(),
+        sunset(sun_up_at(since, eye)),
+    )
 }
+
+/// How much of the sun a cloud's underside catches at a sunset, against the
+/// day sky's own brightest channel. Spec 0187.
+///
+/// Over one, because a deck lit along its underside by a sun that is still
+/// above its own horizon is brighter than the sky behind it. That is what
+/// makes a sunset cloud read as lit rather than as a hole in the sky.
+pub const CLOUD_CATCHES: f32 = 1.5;
 
 // The moon is in `moon.rs`, which owns where it stands, how big it is drawn,
 // which way it faces and what is written on it. It reads this file's clock,
@@ -2934,12 +2973,14 @@ pub fn shell_turn(since: f32, rate: f32) -> glam::Quat {
 /// surface to the engine wrap it. First build had it the other way and the
 /// horizon came back at 244, 255, 255 against a sky of 125, 157, 224, with
 /// two channels pinned.
+///
+/// **It is literally the horizon now, since spec 0187.** This said it was
+/// the sky's colour there and was the weather's own tint with the dome's
+/// picture left off, which at the horizon is 0.81, 0.88, 1.00 of it. One
+/// call to [`sky_at`] at a half of a half turn down, and the join across
+/// the horizon is nothing rather than the three levels spec 0185 measured.
 pub fn what_the_air_lends(since: f32, eye: Vec3) -> Vec3 {
-    reddened(
-        skylit(since, eye).truncate() * overhead(since).sky,
-        since,
-        eye,
-    )
+    sky_at(0.5, since, eye)
 }
 
 /// How much of the horizon is air, standing on the ground of any world.
@@ -3047,49 +3088,228 @@ pub fn starlit(eye: Vec3) -> f32 {
     )
 }
 
-/// The sky itself, as a picture: white at the horizon and deepening toward
-/// the apex. Spec 0099.
+/// What the day's sky deepens to straight overhead, against its own colour
+/// at the horizon. Spec 0099.
 ///
-/// **A gradient and not a flat colour**, because a flat dome reads as a lid
-/// and the one thing everybody knows about a sky is that it is deeper
-/// overhead. The weather's own `sky` is the pale end, at the horizon, and
-/// this darkens away from it: a multiply can take a channel down and not
-/// up, so what is written here has to be the brightest the sky ever is and
-/// the lean has to go the other way.
+/// Blue holds and the other two fall, which is what deepens it rather than
+/// simply darkening it.
+pub const APEX: Vec3 = vec3(0.62, 0.76, 1.0);
+
+/// How much further the beam lighting the air at the horizon has come than
+/// the beam that reaches your own eye. Spec 0187.
 ///
-/// Laid on as a disc seen from below, like the cloud, so the middle of the
-/// picture is the apex. Small, because there is nothing in it to resolve.
-pub fn sky_wash() -> blitzkit::texture::TextureData {
+/// **Because the two are not the same path and the difference is the
+/// colour.** `burnt` is the sun seen through the air between it and you,
+/// which at the crossing leaves 1.00, 0.68, 0.25 of each channel: a gold,
+/// with too much green left in it to go anywhere but gold. The air you are
+/// looking at along the horizon is lit by a beam that came round the limb
+/// before it turned toward you, and three times the depth leaves 1.00,
+/// 0.31, 0.02, which is a red. Summed with the blue the thin air overhead
+/// scatters, a red gives magenta where a gold gives grey, green being the
+/// least of both only in the first.
+///
+/// Three, and it is a look rather than a measurement: the real ratio
+/// depends on where in the air the scattering happened, which is a march
+/// this file does not do.
+pub const HORIZON_IS_FURTHER: f32 = 3.0;
+
+/// How much ozone eats of each of [`WAVELENGTHS`], against the most it eats
+/// of any. Spec 0187.
+///
+/// **It is why a twilight sky is violet and not cyan.** Rayleigh on its own
+/// gives 0.23, 0.45, 1.00, whose second-largest channel is green: a cyan.
+/// Ozone's Chappuis band sits across the green and orange and leaves the
+/// blue alone, so what comes through it has red above green, which is a
+/// violet. The band is wide and shallow and does nothing in daylight, where
+/// the path is short; at twilight the light overhead has grazed the whole
+/// limb and the path through it is enormous.
+///
+/// A shape rather than cross sections: green eats most, red somewhat, blue
+/// hardly. (unverified against published Chappuis cross sections; the peak
+/// near 600 nm and the blue being spared are the parts that set this.)
+pub const CHAPPUIS: Vec3 = vec3(0.55, 1.0, 0.08);
+
+/// How much of it there is in the path overhead at twilight, in whatever
+/// units [`CHAPPUIS`] is a shape of. Spec 0187. A look, laddered against
+/// Jake's three photographs.
+pub const OZONE: f32 = 1.8;
+
+/// How much brighter the air at the horizon is than the air overhead, at a
+/// sunset. Spec 0187.
+///
+/// **Without it the brightest a sunset can be is the daytime zenith's
+/// blue.** The evening keeps `lit`'s brightest channel level by level, which
+/// is what stops the hue from deciding how light it is out; that channel is
+/// the day sky's blue and at the crossing it is 0.33, so the gold band came
+/// out at 148, 71, 5 and Jake read the whole thing as drab. A real one is
+/// near white there.
+///
+/// The band is bright because scattering off anything bigger than air is
+/// thrown forward far more than back, so the quarter of the sky the sun is
+/// in returns most of what passes through it. Which quarter is not
+/// something this can say: the wash has an angle down and no angle round,
+/// so this lifts the whole ring. See the spec.
+pub const FORWARD: f32 = 3.2;
+
+/// The sky's own colour, at an angle down from straight up given as a share
+/// of a half turn: nought overhead, a half at the horizon, one straight
+/// down. Spec 0187.
+///
+/// **One function for the day and the evening, which used to be a colour
+/// and a fixed picture.** Spec 0099's gradient is the weather's own `sky`
+/// at the horizon deepening to [`APEX`] overhead, and that is still exactly
+/// what this is at any hour with the sun up. What spec 0186 could not do
+/// from the dome's one colour is a *ramp*: a sunset is gold at the horizon,
+/// magenta through the middle and violet overhead, and no single tint
+/// multiplied into a fixed picture is three colours.
+///
+/// **The evening is a sum of two beams and not a tint.** Near the horizon
+/// you are looking along the long path, so what comes back is the beam
+/// itself, [`through_the_air`] at [`HORIZON_IS_FURTHER`], a red. Overhead
+/// the air is thin and what comes back is what thin air scatters out of a
+/// beam that has hardly been through any, which is [`scatters`] and is the
+/// blue of a day sky. Between them the two add, and because green is the
+/// least channel of both the sum runs through magenta rather than through
+/// grey. That is the whole of why this is a sum: a lerp between a gold and
+/// a blue passes through neutral, which is what spec 0186 drew.
+///
+/// Level by level it keeps the day's own brightness, `lit`'s brightest
+/// channel, so nothing here decides how light it is out.
+pub fn sky_at(from_middle: f32, since: f32, eye: Vec3) -> Vec3 {
+    let lit = skylit(since, eye).truncate() * overhead(since).sky;
+    // eased, so the band at the horizon is wide and the deepening happens
+    // over the part of the sky anybody is looking at
+    let overhead = 1.0 - smoothstep(0.0, 1.0, from_middle);
+    let day = lit * (Vec3::ONE + (APEX - Vec3::ONE) * overhead);
+    // one at the horizon and below it, nought straight up, `overhead`
+    // being a half at the horizon by construction
+    let along = ((1.0 - overhead) / 0.5).clamp(0.0, 1.0);
+    let beam = through_the_air(HORIZON_IS_FURTHER);
+    let high = scatters() * (CHAPPUIS * -OZONE).exp();
+    let hue = beam / beam.max_element() * along + high / high.max_element() * (1.0 - along);
+    let evening = lit.max_element() * (1.0 + (FORWARD - 1.0) * along) * hue;
+
+    day.lerp(evening, sunset(sun_up_at(since, eye)))
+}
+
+/// What the sky's own colour is drawn on. Spec 0187 on spec 0155.
+///
+/// **Named here because [`washed`] has to know it.** The picture's layout
+/// and the mesh it is laid on are one choice, and while the choice was in
+/// `main.rs` and the layout was here the two came apart without anything
+/// saying so: a disc read as a sphere drew a blue blob in the middle of an
+/// orange sky.
+///
+/// A plain sphere on the ball and `dome_mesh` on the plane, the flat
+/// world's being what every flat picture in the suite was drawn under.
+pub fn backdrop_mesh() -> blitzkit::mesh::MeshData {
+    if crate::world::round() {
+        return blitzkit::mesh::MeshData::sphere(48, 40).two_sided();
+    }
+
+    dome_mesh(0.0)
+}
+
+/// How far down the sky a texel of the wash is: nought at the apex, a half
+/// at level and one straight down. Spec 0187.
+///
+/// **One picture, two backdrops, and they are not laid out alike.** Flat,
+/// the backdrop is [`dome_mesh`] and the picture is a disc seen from below
+/// with the apex at its middle, which is what `disc_at` and `down_at` are
+/// for. Round, spec 0155 took the backdrop to the engine's own
+/// `MeshData::sphere`, whose `v` is `ring / rings` and whose ring `phi` is
+/// `PI * ring / rings`: that is this number already, with `u` going round
+/// the sky instead.
+///
+/// The two only ever agreed by being nearly flat. Spec 0186's wash was a
+/// blue middle fading to pale and read as a disc on the ball it was a pale
+/// horizontal streak nobody could name; the moment the ramp had a gold end
+/// and a violet one it was an orange sky with a blue disc sitting in the
+/// middle of it, which is what Jake's picture of this would have been.
+pub fn washed(u: f32, v: f32) -> f32 {
+    if crate::world::round() {
+        return v;
+    }
+
+    let out = ((u - 0.5) * (u - 0.5) + (v - 0.5) * (v - 0.5)).sqrt();
+
+    // **How far down the sky this pixel is, and not how far out the picture
+    // it is.** The two were one number while `disc_at` spent its radius
+    // evenly. It does not: at level a pixel is under a quarter of the way
+    // out, so read off the radius that band of sky was the whole of the
+    // deepening and the sky was one blue from the apex to the ground.
+    (down_at(out) / std::f32::consts::PI).min(1.0)
+}
+
+/// The sky itself, as a picture laid on the dome, and the colour it is a
+/// share of. Spec 0187 on spec 0099.
+///
+/// **A ratio and a peak, because a texture is eight bits and cannot hold a
+/// colour past one.** The picture is [`sky_at`] divided by the brightest
+/// that channel gets anywhere in the sky, and the peak is what the dome is
+/// handed, so the two multiply back to the sky itself. Channel by channel
+/// rather than one number for the three: a sunset's ramp peaks at 0.883,
+/// 0.296, 0.372, so one divisor for all three would spend a third of the
+/// levels it has on two of them, and the violet end of the ramp is the
+/// part with the fewest to spare.
+///
+/// **At the top of the day nothing moves by it.** `sunset` is nought with
+/// the sun straight up, so the peak is `lit` exactly, which is where the
+/// old picture's own white was, and the ratio is the old picture texel for
+/// texel. Away from the top the evening bleeds in, [`FORWARD`] with it, and
+/// the peak's red rises above `lit`'s: that is the horizon warming through
+/// the afternoon and is meant. It moved every daylight reference in the
+/// suite; `field` and `horizon` were looked at beside their old ones and
+/// read as the same sky.
+///
+/// Laid out by [`washed`], which is a disc on a flat world and a band of
+/// latitude on a round one. Small, because there is nothing in it to
+/// resolve.
+pub fn sky_wash(since: f32, eye: Vec3) -> (blitzkit::texture::TextureData, Vec3) {
     const WIDE: u32 = 128;
-    // what the apex comes to against the horizon, per channel. Blue holds
-    // and the other two fall, which is what deepens it rather than simply
-    // darkening it.
-    const APEX: [f32; 3] = [0.62, 0.76, 1.0];
+    // the ramp read once rather than per texel, the disc being 16,384 of
+    // them and a ring of them all the same height
+    const STEPS: usize = 256;
+
+    let ramp: Vec<Vec3> = (0..STEPS)
+        .map(|n| sky_at(n as f32 / (STEPS - 1) as f32, since, eye))
+        .collect();
+    let peak = ramp
+        .iter()
+        .fold(Vec3::splat(1e-6), |most, one| most.max(*one));
 
     let mut pixels = Vec::with_capacity((WIDE * WIDE * 4) as usize);
     for y in 0..WIDE {
-        for x in 0..WIDE {
-            let (u, v) = (x as f32 / WIDE as f32, y as f32 / WIDE as f32);
-            let out = ((u - 0.5) * (u - 0.5) + (v - 0.5) * (v - 0.5)).sqrt();
-            // **How far down the sky this pixel is, and not how far out the
-            // picture it is.** The two were one number while `disc_at`
-            // spent its radius evenly. It does not: at level a pixel is
-            // under a quarter of the way out now, so read off the radius
-            // this band of sky was the whole of the deepening and the sky
-            // was one blue from the apex to the ground.
-            let from_middle = (down_at(out) / std::f32::consts::PI).min(1.0);
-            // eased, so the band at the horizon is wide and the deepening
-            // happens over the part of the sky anybody is looking at
-            let overhead = 1.0 - smoothstep(0.0, 1.0, from_middle);
+        // **The bottom row carries the apex and not the nadir.** The
+        // sampler repeats in `v`, so a fragment at `v` nought reads half
+        // of the row above it, which wraps to the last one. On the ball
+        // that fragment is the apex and the last row is straight down, and
+        // half a sunset's floor mixed into its zenith is a smudge over the
+        // 4.5 degrees of sky the sphere's top cap covers. The row it costs
+        // is two degrees off the nadir, under the ground and behind the
+        // world.
+        let row = if crate::world::round() && y + 1 == WIDE {
+            0
+        } else {
+            y
+        };
 
-            for apex in APEX {
-                pixels.push(((1.0 + (apex - 1.0) * overhead) * 255.0) as u8);
+        for x in 0..WIDE {
+            let (u, v) = (x as f32 / WIDE as f32, row as f32 / WIDE as f32);
+            let step = (washed(u, v) * (STEPS - 1) as f32) as usize;
+            let said = ramp[step.min(STEPS - 1)] / peak;
+
+            for channel in said.to_array() {
+                pixels.push((channel.clamp(0.0, 1.0) * 255.0) as u8);
             }
             pixels.push(255);
         }
     }
 
-    blitzkit::texture::TextureData::from_pixels(WIDE, WIDE, pixels)
+    (
+        blitzkit::texture::TextureData::from_pixels(WIDE, WIDE, pixels),
+        peak,
+    )
 }
 
 /// A cloud deck, as a picture to wrap round the inside of a dome. Spec 0099.
@@ -4786,6 +5006,255 @@ mod tests {
             blue,
             noon
         );
+    }
+
+    /// Spec 0187: the evening sky runs gold at the horizon, through
+    /// magenta, to violet overhead.
+    ///
+    /// **Three claims, because the middle one is the thing that was
+    /// missing.** Spec 0186 could put a red over the whole dome and spec
+    /// 0099 a blue; neither could do both at once, and a lerp between a
+    /// gold and a blue passes through grey, which is what Jake read as
+    /// drab. The magenta is there only if green is the least channel partway
+    /// up, and green is the least channel of a sum only if it is the least
+    /// of both ends.
+    #[test]
+    fn the_evening_runs_gold_through_magenta_to_violet() {
+        let eye = crate::world::standing();
+        let crossing = (0..2048)
+            .map(|n| day() * n as f32 / 2048.0)
+            .min_by(|a, b| {
+                sun_up_at(*a, eye)
+                    .abs()
+                    .total_cmp(&sun_up_at(*b, eye).abs())
+            })
+            .expect("a day has hours in it");
+        let at = |from_middle: f32| sky_at(from_middle, crossing, eye);
+
+        let horizon = at(0.5);
+        assert!(
+            horizon.x > horizon.y && horizon.y > horizon.z,
+            "the horizon is {:?} at the crossing, which is no kind of gold",
+            horizon
+        );
+
+        let apex = at(0.0);
+        assert!(
+            apex.z > apex.x && apex.z > apex.y,
+            "straight up is {:?} at the crossing, with the blue not leading",
+            apex
+        );
+
+        // the greenest the middle gets, against the lesser of the other two
+        let mut green = 1.0f32;
+        let mut worst = 0.0;
+
+        for n in 1..20 {
+            let said = at(n as f32 / 40.0);
+            let share = said.y / said.x.min(said.z);
+
+            if share < green {
+                green = share;
+                worst = n as f32 / 40.0;
+            }
+        }
+
+        assert!(
+            green < 0.75,
+            "the least green the sky gets between the horizon and the apex is \
+             {:.3} of the lesser of the other two, at {:.3} down from the \
+             apex, which is a grey and not a magenta",
+            green,
+            worst
+        );
+    }
+
+    /// Spec 0187: and the thin air overhead is violet rather than cyan,
+    /// which is [`OZONE`] and nothing else.
+    ///
+    /// **Rayleigh on its own cannot do it.** `scatters` is 0.51, 1.00,
+    /// 2.23: its second channel is green, so what it gives is a cyan.
+    /// Chappuis sits across the green and the orange and spares the blue,
+    /// so what comes through it has red over green, which is a violet.
+    /// This is that difference said out loud, and the plain `scatters` is
+    /// its own control.
+    #[test]
+    fn ozone_is_what_makes_the_twilight_violet() {
+        let bare = scatters();
+        assert!(
+            bare.y > bare.x,
+            "Rayleigh alone is {:?}, which already has red over green and \
+             leaves this test proving nothing",
+            bare
+        );
+
+        let through = bare * (CHAPPUIS * -OZONE).exp();
+        assert!(
+            through.x > through.y,
+            "through {:?} of ozone the thin air comes to {:?}, which is still \
+             a cyan",
+            CHAPPUIS * OZONE,
+            through
+        );
+        assert!(
+            through.z > through.x,
+            "through the ozone the thin air comes to {:?}, which is no longer \
+             a sky",
+            through
+        );
+    }
+
+    /// Spec 0187: the horizon outshines the zenith at a sunset.
+    ///
+    /// **Because otherwise the brightest a sunset can be is the daytime
+    /// zenith's blue.** Each level of the evening keeps `lit`'s brightest
+    /// channel, which is what stops the hue deciding how light it is out,
+    /// and that channel at the crossing is 0.33: the gold band came out at
+    /// 148, 71, 5 and Jake read the whole sky as dreary. [`FORWARD`] is the
+    /// lift, and at one it is this test's own control.
+    #[test]
+    fn the_horizon_outshines_the_zenith_at_a_sunset() {
+        let eye = crate::world::standing();
+        let crossing = (0..2048)
+            .map(|n| day() * n as f32 / 2048.0)
+            .min_by(|a, b| {
+                sun_up_at(*a, eye)
+                    .abs()
+                    .total_cmp(&sun_up_at(*b, eye).abs())
+            })
+            .expect("a day has hours in it");
+        let low = sky_at(0.5, crossing, eye).max_element();
+        let high = sky_at(0.0, crossing, eye).max_element();
+
+        assert!(
+            low > high * 2.0,
+            "at the crossing the horizon comes to {:.4} against the apex's \
+             {:.4}, which is {:.2} times and is a sky lit evenly",
+            low,
+            high,
+            low / high
+        );
+    }
+
+    /// Spec 0187: the wash is read the way the backdrop it is laid on is
+    /// laid out.
+    ///
+    /// **The fault this was written after.** Spec 0155 took the round
+    /// world's backdrop to the engine's own sphere, whose `v` is the angle
+    /// down from the top over a half turn with `u` going round, and left
+    /// the picture a disc with the apex at its middle, which is what
+    /// `dome_mesh` wears. The two only ever agreed by being nearly flat:
+    /// spec 0186's wash read as a disc on a ball was a pale streak nobody
+    /// could name, and the moment the ramp had a gold end and a violet one
+    /// it was an orange sky with a blue disc sitting in the middle of it.
+    ///
+    /// Asked of [`backdrop_mesh`] itself rather than of a sphere written
+    /// out here, since the mesh and the layout are the one choice.
+    #[test]
+    fn the_wash_is_read_the_way_the_backdrop_is_laid_out() {
+        let mesh = backdrop_mesh();
+
+        assert!(
+            !mesh.vertices.is_empty(),
+            "the backdrop this world wears has no vertices in it"
+        );
+
+        if !crate::world::round() {
+            // the flat dome is an ellipsoid with a square under its rim, so
+            // what a vertex sits at is not what it is laid out by: the two
+            // places the disc is pinned are what there is to ask.
+            assert!(
+                washed(0.5, 0.5).abs() < 1e-4,
+                "the middle of the picture is {:.4} down the sky, not the apex",
+                washed(0.5, 0.5)
+            );
+
+            let level = disc_at(std::f32::consts::FRAC_PI_2);
+
+            assert!(
+                (washed(0.5 + level, 0.5) - 0.5).abs() < 1e-3,
+                "the ring `disc_at` puts level at is {:.4} down the sky",
+                washed(0.5 + level, 0.5)
+            );
+
+            return;
+        }
+
+        for vertex in &mesh.vertices {
+            let at = Vec3::from(vertex.position);
+
+            if at.length() < 1e-4 {
+                continue;
+            }
+
+            let down = at.normalize().y.clamp(-1.0, 1.0).acos();
+            let said = washed(vertex.uv[0], vertex.uv[1]);
+
+            assert!(
+                (said - down / std::f32::consts::PI).abs() < 1e-3,
+                "a vertex {:.1} degrees down the sky reads the wash {:.4} of \
+                 the way down it, which is {:.1} degrees",
+                down.to_degrees(),
+                said,
+                said * 180.0
+            );
+        }
+    }
+
+    /// Spec 0187: the picture times the peak it is handed is the sky
+    /// itself.
+    ///
+    /// **Which is the whole of why there is a peak.** A texture is eight
+    /// bits and cannot hold a colour past one, so the sky goes in as a
+    /// share of its own brightest and comes back out multiplied by it. The
+    /// claim is that the round trip is lossless to within a texel, which no
+    /// other test here would notice breaking: the peak could be wrong by
+    /// any factor at all and every picture would still be a sunset, just
+    /// the wrong one. Four hours of the day, every row of the picture.
+    #[test]
+    fn the_wash_times_its_peak_is_the_sky() {
+        let eye = crate::world::standing();
+
+        for n in 0..4 {
+            let at = day() * n as f32 / 4.0;
+            let (picture, peak) = sky_wash(at, eye);
+            let base = &picture.levels[0];
+            let wide = base.width;
+            let read = |x: u32, y: u32| {
+                let i = ((y * wide + x) * 4) as usize;
+
+                vec3(
+                    base.pixels[i] as f32,
+                    base.pixels[i + 1] as f32,
+                    base.pixels[i + 2] as f32,
+                ) / 255.0
+            };
+
+            // all but the last row, which on the ball carries the apex
+            // rather than what is under it, so the sampler's wrap does not
+            // put the nadir into the zenith. `sky_wash` says why.
+            for y in 0..base.height - 1 {
+                for x in (0..wide).step_by(31) {
+                    let from_middle = washed(x as f32 / wide as f32, y as f32 / wide as f32);
+                    let want = sky_at(from_middle, at, eye);
+                    let got = read(x, y) * peak;
+                    // a texel is a 255th of the peak, and the ramp it reads
+                    // is 256 steps across a picture 128 wide
+                    let slack = peak.max_element() / 200.0 + want.max_element() * 0.02;
+
+                    assert!(
+                        (got - want).length() < slack,
+                        "at {:.3} of a day the sky {:.3} down is {:?} and the \
+                         picture says {:?}, past the {:.4} this allows",
+                        hour(at),
+                        from_middle,
+                        want,
+                        got,
+                        slack
+                    );
+                }
+            }
+        }
     }
 
     /// Engine spec 0119: the cut draws what the bake drew.
