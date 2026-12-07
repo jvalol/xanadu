@@ -1449,6 +1449,88 @@ mod tests {
         );
     }
 
+    /// Spec 0184: and neither radius is written out anywhere in the repo.
+    ///
+    /// **The test above guards this module and that is where the rot got
+    /// in.** It reads `world.rs` and stops at the tests, so the number that
+    /// caused spec 0184 was outside it twice over: in `field.rs`, and in a
+    /// tests module. `318.309_88` sat there computing a quarter of a lap
+    /// that had stopped being the lap, agreeing with the cap it was meant
+    /// to hold, for two days.
+    ///
+    /// So this one reads every file under `src` and both halves of each,
+    /// and hunts the one thing a test has no excuse for: a radius typed
+    /// out. A test may fairly carry the distances it checks against, which
+    /// is why the rule is not about size; it is about these two numbers,
+    /// which have names.
+    ///
+    /// **Derived and not typed**, which is the whole point: the numbers it
+    /// forbids come from `AROUND` and `WRITTEN_ON`, so they follow the
+    /// constants rather than needing a hand to keep them honest. A list
+    /// written out here would be the same disease wearing a test's coat.
+    #[test]
+    fn neither_radius_is_written_out_anywhere() {
+        let home = AROUND / std::f32::consts::TAU;
+        let written = written_radius();
+        let named = [
+            (home, "world::radius()"),
+            (written, "world::written_radius()"),
+        ];
+        let mut loose = Vec::new();
+
+        let mut files: Vec<_> = std::fs::read_dir("src")
+            .expect("the crate's own source")
+            .filter_map(|entry| entry.ok().map(|one| one.path()))
+            .filter(|path| path.extension().is_some_and(|end| end == "rs"))
+            .collect();
+
+        files.sort();
+        assert!(files.len() > 5, "only {} source files found", files.len());
+
+        for path in files {
+            let source = std::fs::read_to_string(&path).expect("a source file");
+
+            for (n, line) in source.lines().enumerate() {
+                // prose may say 318 as often as it likes: what this hunts
+                // is arithmetic, and a constant is a thing with a name on
+                // it already
+                let code = line.split("//").next().unwrap_or("");
+
+                if code.contains("const ") {
+                    continue;
+                }
+
+                for word in code.split(|c: char| !c.is_ascii_digit() && c != '.' && c != '_') {
+                    let Ok(number) = word.replace('_', "").trim_matches('.').parse::<f32>() else {
+                        continue;
+                    };
+
+                    for (radius, call) in named {
+                        // a tenth of a metre on a radius of three
+                        // thousand, which is tighter than anybody would
+                        // write by accident and loose enough for the
+                        // short spellings of it
+                        if (number - radius).abs() < radius * 1e-4 {
+                            loose.push(format!(
+                                "{}:{} writes {} where {} says it",
+                                path.display(),
+                                n + 1,
+                                word,
+                                call
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+
+        assert!(
+            loose.is_empty(),
+            "a radius typed out rather than asked for: {:?}",
+            loose
+        );
+    }
+
     /// Spec 0136: the horizon is where the ground falls out of sight, and
     /// it is short enough to matter at every lap in the table.
     #[test]

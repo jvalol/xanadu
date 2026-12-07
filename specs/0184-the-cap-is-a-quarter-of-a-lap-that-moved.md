@@ -50,12 +50,27 @@ height. This bounds the walk `cells_round` makes, so what stops at five
 hundred metres is trees: at 213 kilometres the last three hundred metres
 before the horizon stand bare, on foot.
 
+**And neither radius is written out anywhere.** `world.rs` already holds
+that the only measurement in its own code is `AROUND`, and that guard is
+why this one is worth having: it reads `world.rs` and stops at the tests,
+so the literal that caused this was outside it twice over, in another file
+and in a tests module. The new one reads every file under `src` and both
+halves of each, and hunts the one thing a test has no excuse for, a radius
+typed out. A test may fairly carry the distances it checks against, so the
+rule is not about size; it is about two numbers that have names.
+
+The numbers it forbids are derived from `AROUND` and `WRITTEN_ON` rather
+than written into it. A list typed out in the guard would be the same
+disease wearing a test's coat.
+
 ## Acceptance criteria
 
 - The cap is under this world's own horizon limit, so it bites rather than
   costing nothing. — `field::tests::the_field_fills_no_more_ground_than_it_is_allowed`
 - The walk stays bounded at every radius and every height. — the same test,
   which is what spec 0146 wrote it for.
+- Neither radius appears as a literal anywhere under
+  `src`. — `world::tests::neither_radius_is_written_out_anywhere`
 
 ### Verified by hand
 
@@ -72,6 +87,15 @@ The new assert was watched failing under `RADIUS=318.30988`, which is the
 world the old claim was true on: it reports the horizon topping out at 500.0
 against a cap of 500.0. That is the exact condition the old test could not
 see, since it was that world's arithmetic either way.
+
+The guard was watched failing twice, with the fault put back after each:
+the literal planted back where it was, which it reported as
+`src/field.rs:1762 writes 318.309_88 where world::written_radius() says
+it`, and `3183.1` written into `sky::puff_across`, which it named by its
+own line and pointed at `world::radius()`. Eighteen numbers in the repo sit
+within a thousandth of `AROUND` or `WRITTEN_ON` and none is a distance, so
+the laps are not in the rule: loop counts and step divisors would have made
+it noise.
 
 ## Out of scope
 
