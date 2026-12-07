@@ -90,10 +90,16 @@ Lightning is its own light and has not been the long way through anything.
   midnight, and a day has exactly two of them. — `sky::tests::the_sunset_comes_up_twice_a_day`
 - Red, green and blue come out of the low sun in the inverse fourth power of
   their wavelengths, and the sun overhead is handed back whole. — `sky::tests::the_blue_goes_out_of_the_low_sun_first`
-- The evening never brightens a sky, and never takes it below 0.6 of what it
-  had. — `sky::tests::the_evening_never_brightens_the_sky`
-- At the crossing a sky keeps under a fifth of the blue it had against its
-  red, and with the sun at its highest it is handed back untouched. — `sky::tests::the_sky_warms_as_the_sun_goes_down`
+- The evening never brightens a fill, and never takes it below 0.6 of what
+  it had. — `sky::tests::the_evening_never_brightens_the_fill`
+- At a crossing the shade is the colour of the dome over it, and with the sun
+  at its highest it is handed back untouched. — `sky::tests::the_shade_takes_the_colour_of_the_sky_over_it`
+
+  Both of those read `reddened` when this was written, and said *sky* for
+  what it answered. Spec 0187 took the dome off it and spec 0190 the beam's
+  hue, and what is left of it is `Hour::fills`, which colours the shade and
+  nothing else. The claims are this spec's still: the lerp never brightens
+  and noon never moves.
 - The sky is never black, at any hour, which is the floor `BURNS_BY` is held
   by. — `garden::tests::the_sky_is_never_black`
 - Noon is the garden as it was, which is what holds `sunlit` through the term

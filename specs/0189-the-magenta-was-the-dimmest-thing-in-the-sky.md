@@ -102,6 +102,12 @@ colour is the horizon's gold. On the flat world it goes to a near
 silhouette and looks right; on the round world the far field is a gold-brown
 mud. Jake's *hazy brownish greyish* is partly this and it is not the sky.
 
+That cause is wrong and spec 0190 has the right one. The haze paints the
+far band and nothing else; what made the ground under your feet brown was
+the fill, which took the beam's hue rather than the dome's. The note stands
+as written because it was a guess made without looking, and the half hour
+0190 spent looking is the difference.
+
 **The horizon away from the sun, which goes teal.** With the evening's
 bearing gate open at the apex and shut at the horizon, the far horizon is
 the day sky alone, and the day sky is Rayleigh with green at twice its red.

@@ -419,23 +419,23 @@ pub const NIGHT_FILL: Vec3 = vec3(0.03, 0.04, 0.09);
 
 /// What the sky fills the shade with, at this hour.
 ///
-/// **Reddened with everything else, since spec 0186.** The fill *is* the
-/// sky, so an evening that warms the dome and leaves the shade under a
+/// **Turned with everything else, since spec 0186.** The fill *is* the
+/// sky, so an evening that colours the dome and leaves the shade under a
 /// tree the colour of noon has two skies in one frame. It also keeps
 /// [`gives_off`] honest without a word being said there: that one divides
 /// this out and the engine multiplies it back, so the two move together
 /// only because they are the same call.
 ///
-/// [`indoors`] is this at `sun_up` nought written out, and does not
-/// redden. A room is not under the evening.
+/// **Which colour it turns to is [`Hour::fills`]**, and since spec 0190 it
+/// is the dome's own and not the beam's. Nothing of the brightness is
+/// decided there: the curve below is the whole of how light it is out.
+///
+/// [`indoors`] is this at `sun_up` nought written out, and does not turn.
+/// A room is not under the evening.
 pub fn filled(since: f32, eye: Vec3) -> Vec3 {
     let up = (sun_up_at(since, eye) * 0.5 + 0.5).clamp(0.0, 1.0);
 
-    reddened(
-        NIGHT_FILL + (crate::aim::FILL - NIGHT_FILL) * up.powf(1.4),
-        since,
-        eye,
-    )
+    Hour::at(since, eye).fills(NIGHT_FILL + (crate::aim::FILL - NIGHT_FILL) * up.powf(1.4))
 }
 
 /// How much of this frame's fill a cloud deck keeps where the world stands
@@ -530,40 +530,6 @@ pub fn skylit(since: f32, eye: Vec3) -> glam::Vec4 {
     let share = up.powf(1.6);
 
     night + (day - night) * share
-}
-
-/// What a finished sky colour comes to as the sun goes down: its own
-/// brightness, in the beam's own hue. Spec 0186.
-///
-/// **A lerp and not the multiply the physics asks for**, which is the one
-/// thing here chosen against its reason. Extinction only ever takes away,
-/// so [`burnt`] multiplied into a blue sky gives a grey one: the measured
-/// dome at the horizon went 86, 124, 178 to 81, 106, 125, which is the
-/// blue coming out and nothing going in. What makes a real sky orange is
-/// not its own blue surviving but the long-path beam scattering *into*
-/// your eye, and that is an addition this file has no geometry for, the
-/// dome carrying one colour and no direction at all. So the sky keeps the
-/// brightness it had and takes the beam's hue, which is where that
-/// addition would have put it.
-///
-/// **On the finished colour and not inside [`skylit`]**, which was the
-/// first build and is wrong by one multiply: every caller of that one
-/// goes on to multiply by a weather's own tint, and `overhead(since).sky`
-/// measured 0.17, 0.32, 0.54. A warm sky times that blue is a green one,
-/// which is what the frame came back as.
-///
-/// **Every sky colour and not the dome alone**, which was the build before
-/// that: a warm dome with navy cloud across it, a frame nothing in the
-/// world makes. The dome, the air's own colour, the decks flat and round
-/// and the lumps standing on them are lit by one sun.
-///
-/// A flash is added after this rather than passed through it. Lightning is
-/// its own light and has not been the long way through anything.
-pub fn reddened(lit: Vec3, since: f32, eye: Vec3) -> Vec3 {
-    let up = sun_up_at(since, eye);
-    let burn = burnt(up);
-
-    lit.lerp(lit.max_element() * burn / burn.max_element(), sunset(up))
 }
 
 /// How much of the sun a cloud's underside catches at a sunset, against the
@@ -3136,6 +3102,15 @@ pub const OZONE: f32 = 1.8;
 /// the sun is, and there is none opposite it.
 pub const FORWARD: f32 = 3.2;
 
+/// How many steps down the dome [`Hour::over_the_dome`] takes.
+///
+/// Sixteen. What comes out of it is a hue, the brightest channel being
+/// handed back untouched by [`Hour::fills`], and a hue settles long before
+/// the sum does. Measured at a crossing against 256 steps, four are out by
+/// 0.0157 of a channel, eight by 0.0006 and sixteen by 0.0002, where one
+/// level of an eight bit channel is 0.0039.
+const DOWN_THE_DOME: usize = 16;
+
 /// What the sky is doing at an hour, with no direction asked of it yet.
 /// Spec 0187.
 ///
@@ -3169,6 +3144,75 @@ impl Hour {
             turning: sunset(sun_up_at(since, eye)),
             sun: sun_at(since),
         }
+    }
+
+    /// What the whole dome lends a face turned up at it, at this hour.
+    ///
+    /// **Cosine-weighted, because that is what a fill is.** What lands on
+    /// level ground is every direction of sky times how square it is on,
+    /// which puts the weight at forty-five degrees up and almost none at
+    /// the horizon. A sunset's gold is a band along that horizon and the
+    /// dome over it is violet, so the light the ground actually gets is
+    /// nothing like the band, and reading one height off the sky would
+    /// have been a number to argue about rather than an answer.
+    ///
+    /// **The bearing comes out exactly and costs nothing.** [`sky_at`] is
+    /// a straight line in `toward`, so the mean round a ring is the ring's
+    /// own mean bearing: the level part of every direction in it cancels
+    /// and what is left is the sun's height against the ring's. Were it
+    /// not linear this would be a second loop.
+    ///
+    /// [`sky_at`]: Self::sky_at
+    pub fn over_the_dome(&self) -> Vec3 {
+        let mut sum = Vec3::ZERO;
+        let mut weight = 0.0;
+
+        for n in 0..DOWN_THE_DOME {
+            // the apex to the horizon, a half being the horizon
+            let from_middle = (n as f32 + 0.5) / DOWN_THE_DOME as f32 * 0.5;
+            let off_the_apex = from_middle * std::f32::consts::PI;
+            // the cosine is how square that sky is on the ground, the sine
+            // how much sky the ring holds
+            let share = off_the_apex.cos() * off_the_apex.sin();
+            let toward = self.sun.y * off_the_apex.cos() * 0.5 + 0.5;
+
+            sum += self.sky_at(from_middle, toward) * share;
+            weight += share;
+        }
+
+        sum / weight
+    }
+
+    /// What a fill of `lit` comes to as the sun goes down: its own
+    /// brightness, in the dome's own hue. Spec 0186, and spec 0190 for
+    /// whose hue it is.
+    ///
+    /// **A lerp and not the multiply the physics asks for**, which is the
+    /// one thing here chosen against its reason. Extinction only ever
+    /// takes away, so [`burnt`] multiplied into a blue sky gives a grey
+    /// one: the measured dome at the horizon went 86, 124, 178 to 81, 106,
+    /// 125, which is the blue coming out and nothing going in. What makes
+    /// a real evening colour is light scattering *into* your eye, and that
+    /// is an addition this has no geometry for. So the fill keeps the
+    /// brightness it had and takes the dome's hue, which is where that
+    /// addition would have put it.
+    ///
+    /// **The dome's hue and not the beam's**, which is what spec 0190
+    /// changed and is the whole of it. Until then the shade at a sunset
+    /// was [`burnt`], the deepest orange in the model, so the field took
+    /// 0.166, 0.112, 0.042 and `aim::FIELD_GROUND` being a khaki the grass
+    /// came out 0.079, 0.052, 0.010: a brown mud under a magenta sky, and
+    /// a third of the frame at eye level. The beam is what a surface gets
+    /// where the sun reaches it, and the fill is for everywhere it does
+    /// not.
+    ///
+    /// **It never brightens anything.** Both ends of the lerp have `lit`'s
+    /// own brightest channel and nothing above it, so this is a hue and
+    /// the curve in [`filled`] is the brightness.
+    pub fn fills(&self, lit: Vec3) -> Vec3 {
+        let dome = self.over_the_dome();
+
+        lit.lerp(lit.max_element() * dome / dome.max_element(), self.turning)
     }
 
     /// How much a direction faces the sun: one straight at it, a half at a
@@ -5066,32 +5110,30 @@ mod tests {
         );
     }
 
-    /// Spec 0186: the evening never brightens the sky.
+    /// Spec 0186: the evening never brightens the fill.
     ///
-    /// **Because the brightness is already the day's**, in [`skylit`]'s own
-    /// curve, and anything here putting light back would be a second
-    /// account of one number. The lerp lands on the sky's own peak at both
-    /// ends and dips between them, where the red is still climbing and the
-    /// blue has already gone. The deepest step of the sweep below measures
-    /// 0.73 of what it had, on both worlds; the floor it is held to is 0.6,
-    /// which is the difference between a sky dimming through an evening and
-    /// one going out.
+    /// **Because the brightness is already [`filled`]'s own curve**, and
+    /// anything here putting light back would be a second account of one
+    /// number. The lerp lands on the fill's own peak at both ends and dips
+    /// between them, where one channel is still climbing and another has
+    /// already gone.
     #[test]
-    fn the_evening_never_brightens_the_sky() {
+    fn the_evening_never_brightens_the_fill() {
         let eye = crate::world::standing();
         let blue = vec3(0.30, 0.42, 0.70);
         let mut least: f32 = 1.0;
 
         for n in 0..1024 {
             let at = day() * n as f32 / 1024.0;
-            let said = reddened(blue, at, eye).max_element() / blue.max_element();
+            let turned = Hour::at(at, eye).fills(blue);
+            let said = turned.max_element() / blue.max_element();
 
             assert!(
                 said < 1.0 + 1e-5,
-                "at {:.3} of a day a sky of {:?} comes to {:?}",
+                "at {:.3} of a day a fill of {:?} comes to {:?}",
                 hour(at),
                 blue,
-                reddened(blue, at, eye)
+                turned
             );
 
             least = least.min(said);
@@ -5099,24 +5141,29 @@ mod tests {
 
         assert!(
             least > 0.6,
-            "the evening takes a sky of {:?} down to {:.3} of what it was",
+            "the evening takes a fill of {:?} down to {:.3} of what it was",
             blue,
             least
         );
     }
 
-    /// Spec 0186: and it does change the hue, at the crossing and nowhere
-    /// near noon.
+    /// Spec 0190: the shade at a crossing is the sky's own colour, and at
+    /// noon it is noon's.
     ///
     /// **The hour is looked for rather than named**, because `sun_up_at` is
     /// the sun over your own horizon and a round world's crossing is not a
     /// flat one's: hard-coding 0.5 of a day tests one of the two worlds
     /// this suite runs.
+    ///
+    /// **Against the dome and not against three numbers I picked.** What
+    /// the fill is held to is [`Hour::over_the_dome`]'s own hue, so the
+    /// claim is that the shade is the sky, which is the whole of spec
+    /// 0190. Before it the fill took [`burnt`] instead and sat at 0.166,
+    /// 0.112, 0.042 where the dome it stood under was a magenta.
     #[test]
-    fn the_sky_warms_as_the_sun_goes_down() {
+    fn the_shade_takes_the_colour_of_the_sky_over_it() {
         let eye = crate::world::standing();
-        let blue = vec3(0.30, 0.42, 0.70);
-        let was = blue.z / blue.x;
+        let fill = vec3(0.30, 0.42, 0.70);
         let crossing = (0..2048)
             .map(|n| day() * n as f32 / 2048.0)
             .min_by(|a, b| {
@@ -5130,21 +5177,37 @@ mod tests {
             .max_by(|a, b| sun_up_at(*a, eye).total_cmp(&sun_up_at(*b, eye)))
             .expect("a day has hours in it");
 
-        let low = reddened(blue, crossing, eye);
-        let noon = reddened(blue, high, eye);
+        let hour = Hour::at(crossing, eye);
+        let dome = hour.over_the_dome();
+        let low = hour.fills(fill);
+        let want = fill.max_element() * dome / dome.max_element();
 
+        // the crossing is swept for rather than solved, so `turning` is a
+        // shade under one there and the lerp a shade short of the dome
         assert!(
-            low.z / low.x < was * 0.2,
-            "on the horizon a sky of {:?} comes to {:?}, which is {:.2} of \
-             the blue it had against the red",
-            blue,
+            (low - want).length() < 2e-3,
+            "at the crossing a fill of {:?} comes to {:?}, where the dome \
+             over it says {:?}",
+            fill,
             low,
-            (low.z / low.x) / was
+            want
         );
+
+        // and it is that sky and not the beam, which is the fault spec
+        // 0190 is about: green least is the magenta's signature, and the
+        // beam has green in the middle
         assert!(
-            (noon - blue).length() < 1e-3,
-            "with the sun at its highest a sky of {:?} comes to {:?}",
-            blue,
+            low.y < low.x && low.y < low.z,
+            "the shade at the crossing is {:?}, which has green off the \
+             bottom and is the beam's own hue and not the sky's",
+            low
+        );
+
+        let noon = Hour::at(high, eye).fills(fill);
+        assert!(
+            (noon - fill).length() < 1e-3,
+            "with the sun at its highest a fill of {:?} comes to {:?}",
+            fill,
             noon
         );
     }
