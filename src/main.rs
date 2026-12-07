@@ -3413,12 +3413,12 @@ impl Arcade {
             // 0138. A ride is its own thing and meets nothing, its ring
             // being out past anything there is to meet.
             (None, true) if !self.godly => (
-                world::flies(
+                self.kept_over_the_ground(world::flies(
                     self.at,
                     wish.normalize_or_zero() * pace * FLIES,
                     dt,
                     &self.standing_on(),
-                ),
+                )),
                 0.0,
             ),
             (None, true) => (flown(self.at, wish, pace, dt), 0.0),
@@ -11555,6 +11555,57 @@ impl Arcade {
     /// world position; a seventh would have done the same.
     fn my_room(&self) -> noise::Room {
         noise::room_at(self.room.reaches, world::flattened(self.at))
+    }
+
+    /// Where a flight leaves you, with the ground kept under it. Spec 0192.
+    ///
+    /// **Because what stops a flight is a slab and a flight outruns it.**
+    /// `field::patch_at` is the ground out in the field: twelve metres
+    /// across and three tenths of a metre thick, carried under you and
+    /// rebuilt each frame, which is right under a body walking. A flight at
+    /// `STRETCHES_MOST` crosses 13,440 metres a second, 224 of them in a
+    /// frame, so a dive leaves the patch by its side or its bottom between
+    /// one frame and the next and comes out underneath. Jake, with a log of
+    /// it: *it ends up somewhere i can't explain*. He was 600 metres under
+    /// the ground and still falling, having gone from 1,152 metres up to 10
+    /// under in half a second.
+    ///
+    /// **And under it there is no way back.** `field::afoot` answers false
+    /// two metres below the plan's own floor, that being how the building's
+    /// cellar keeps the field's grass off its ceiling, so once through the
+    /// patch there is no ground in the list at all and the fall does not
+    /// end. The room reads `Cellar` thirty-six kilometres out in a field.
+    ///
+    /// **A clamp on the ball and not a bigger slab**, which was the first
+    /// build and does not work: deepening the patch catches a dive that
+    /// goes out of its bottom and not one that goes out of its side, and at
+    /// sixty degrees a dive did the second. The patch cannot be widened,
+    /// a tangent patch being only flat near where it touches, which is what
+    /// `field::PATCH` is twelve metres for. The ball itself has no sides
+    /// and no thickness, so there is nothing to outrun: this is exactly the
+    /// height the ground is drawn at, named off `land::relief` so the two
+    /// cannot come apart.
+    ///
+    /// **Only where the field is what holds you up.** Asked of where the
+    /// frame started rather than where it ended, since the question is
+    /// whether you were flying over open ground; indoors and in the cellar
+    /// `afoot` is false and nothing here applies, which is what keeps `--fly`
+    /// able to go down the stairwell. God mode is a different arm of the
+    /// match above and does not come through here at all.
+    fn kept_over_the_ground(&self, went: Vec3) -> Vec3 {
+        if !world::round() || !field::afoot(&self.room.solid(), self.at) {
+            return went;
+        }
+
+        let up = world::up_at(went);
+        let least = world::radius() - field::DROP + land::relief(up);
+        let from_middle = went - world::middle();
+
+        if from_middle.length() >= least {
+            return went;
+        }
+
+        world::middle() + up * least
     }
 
     /// Whether you are in the room behind the hall's end wall, with its
@@ -26993,6 +27044,74 @@ mod tests {
             "the dive ended {:.0} m up, so nothing here was stopped by \
              anything",
             at.y
+        );
+    }
+
+    /// Spec 0192: a flight cannot end under the ground the field draws,
+    /// and indoors this has nothing to say.
+    ///
+    /// **The rule itself, because the driven dive below cannot reach it on
+    /// every world.** The fault grew with the pace, and the pace grows with
+    /// the radius: on the arcade's own world a dive is slow enough that the
+    /// patch still catches it, and the dive that found this was on a world
+    /// 213 kilometres through. A run has one radius, so what a dive proves
+    /// depends on which world the suite was given. This does not.
+    ///
+    /// **Against `land::relief` and not the datum**, which is the whole of
+    /// why the patch was not simply made deeper: out in the field the grass
+    /// stands hundreds of metres over the sphere and the ground is where it
+    /// is drawn.
+    #[test]
+    fn a_flight_cannot_end_under_the_drawn_ground() {
+        if !world::round() {
+            return;
+        }
+
+        let mut one = Arcade::new();
+        // out in the field, where the field is what holds you up, and over
+        // relief rather than over the waterline
+        let out = world::placed(vec3(636.6, 0.0, 191.0));
+        let up = world::up_on_the_ball(out);
+        let grass = world::radius() - field::DROP + land::relief_on_the_ball(up);
+
+        one.at = out + up * 400.0;
+
+        assert!(
+            field::afoot(&one.room.solid(), one.at),
+            "the spot this is built on is not one the field holds up"
+        );
+
+        let under = world::middle() + up * (grass - 1000.0);
+        let kept = one.kept_over_the_ground(under);
+
+        assert!(
+            (kept - world::middle()).length() > grass - 0.01,
+            "a flight that ended a kilometre inside the ball was left {:.1} \
+             metres under the grass",
+            grass - (kept - world::middle()).length()
+        );
+
+        // and one that ended in the open is handed back untouched
+        let over = world::middle() + up * (grass + 500.0);
+
+        assert!(
+            (one.kept_over_the_ground(over) - over).length() < 1e-3,
+            "a flight 500 metres up was moved to {:?}",
+            one.kept_over_the_ground(over)
+        );
+
+        // **And indoors it says nothing**, which is what keeps `--fly` able
+        // to go down the stairwell into the cellar.
+        one.at = world::placed(vec3(0.0, 0.0, room::INSIDE));
+
+        assert!(
+            !field::afoot(&one.room.solid(), one.at),
+            "the field was asked to hold up a body standing in the hall"
+        );
+        assert!(
+            (one.kept_over_the_ground(under) - under).length() < 1e-3,
+            "flying down the cellar stairs was pushed back up to {:?}",
+            one.kept_over_the_ground(under)
         );
     }
 
