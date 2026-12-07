@@ -3137,6 +3137,37 @@ pub fn faced_at(deck: &Deck, half: Half) -> usize {
 /// sun does the rest.
 pub const BUMPS: f32 = 16.0;
 
+/// The lean one texel of a deck's relief carries, off a reading of the
+/// field at whatever directions it asks for. Spec 0181.
+///
+/// **How many columns apart the slope along `u` is read is the whole of
+/// this.** A texel is `sin` of its own slant as wide as it is tall, so a
+/// difference taken one column either side is a difference over a shorter
+/// and shorter arc the nearer the pole it is read. `along_u` fell away to
+/// nothing against `along_v`, and a lean with only a `v` in it turns with
+/// the longitude it is read at: that turning is the whorl in the sky over
+/// the arcade, which stands on this picture's own pole. Jake has not
+/// reported it; it was found looking up from a pose on 2026-12-06.
+///
+/// `across` columns is one row's worth of arc, in the whole columns
+/// [`shell_at`] takes, and the divide after it is what the rounding leaves.
+/// It is one column everywhere but the caps, so nothing outside them moves.
+///
+/// **Written here and not inside the loop** because
+/// `tests::the_relief_and_the_cover_read_one_weather` reads it back with a
+/// different weather, and a second copy of the arithmetic there is a relief
+/// the test agrees with and the sky does not.
+fn shell_lean(size: (u32, u32), column: i64, row: i64, deep: impl Fn(i64, i64) -> f32) -> Vec3 {
+    let (wide, tall) = size;
+    let slant = (row as f32 + 0.5) / tall as f32 * std::f32::consts::PI;
+    let across = ((1.0 / slant.sin()).round() as i64).clamp(1, wide as i64 / 4);
+    let along_u = (deep(column + across, row) - deep(column - across, row)) * 0.5
+        / (across as f32 * slant.sin());
+    let along_v = (deep(column, row + 1) - deep(column, row - 1)) * 0.5;
+
+    vec3(-along_u * BUMPS, -along_v * BUMPS, 1.0).normalize_or(Vec3::Z)
+}
+
 /// The relief a deck's own field gives it. Spec 0153.
 ///
 /// **Off the same field the cover is cut from**, through `shell_deep`, or
@@ -3166,26 +3197,20 @@ pub fn shell_bumps(sky: u32, deck: &Deck, half: Half) -> blitzkit::texture::Text
         let mut pixels = Vec::with_capacity((wide * 4) as usize);
 
         for column in 0..wide as i64 {
-            let deep = |along: i64, down: i64| {
+            let lean = shell_lean(size, column, row, |column, row| {
                 shell_deep(
                     sky,
                     seed,
                     deck,
                     half,
-                    shell_at(size, column + along, row + down),
+                    shell_at(size, column, row),
                     mine,
                     onto,
                     weather,
                     brewed,
                 )
                 .1
-            };
-
-            // the slope either way, over two texels, which is the same
-            // difference a fragment's own derivative would take
-            let along_u = (deep(1, 0) - deep(-1, 0)) * 0.5;
-            let along_v = (deep(0, 1) - deep(0, -1)) * 0.5;
-            let lean = vec3(-along_u * BUMPS, -along_v * BUMPS, 1.0).normalize_or(Vec3::Z);
+            });
 
             pixels.extend_from_slice(&[
                 ((lean.x * 0.5 + 0.5) * 255.0) as u8,
@@ -3685,7 +3710,20 @@ pub fn shell_clouds(sky: u32, deck: &Deck, half: Half) -> blitzkit::texture::Tex
 /// the mapping is a relief that lights a cloud which is not there.
 fn shell_at(size: (u32, u32), column: i64, row: i64) -> Vec3 {
     let (wide, tall) = size;
-    let down = (row.rem_euclid(tall as i64) as f32 + 0.5) / tall as f32 * std::f32::consts::PI;
+    // **A row past a pole is the row back from it, half a turn round.**
+    // Spec 0181. The rows used to wrap like the columns, so the neighbour
+    // one step above the top row was the bottom row, which is the other
+    // pole: `shell_bumps` reads that neighbour and lit the sky over the
+    // arcade by the difference between the two ends of the world. The
+    // fold has the period of a there-and-back, and a row inside the
+    // picture is left exactly where it was.
+    let folded = row.rem_euclid(2 * tall as i64);
+    let (column, row) = if folded < tall as i64 {
+        (column, folded)
+    } else {
+        (column + wide as i64 / 2, 2 * tall as i64 - 1 - folded)
+    };
+    let down = (row as f32 + 0.5) / tall as f32 * std::f32::consts::PI;
     let round = (column.rem_euclid(wide as i64) as f32 + 0.5) / wide as f32 * std::f32::consts::TAU;
 
     vec3(
@@ -4465,6 +4503,104 @@ mod tests {
         }
     }
 
+    /// Spec 0181: the relief over the arcade's head does not turn with the
+    /// longitude it is read at.
+    ///
+    /// **Because the picture's pole is the arcade's zenith.** Spec 0138 put
+    /// it there on purpose, longitude against latitude crowding its texels
+    /// toward the poles and the sky anybody stands under being the top rows
+    /// of it. What that bought it also paid for: a slope read one column
+    /// either side is read over an arc that closes to nothing at the pole,
+    /// so `along_u` died there while `along_v` did not, and a lean with
+    /// only a `v` in it points whichever way that texel calls south. Round
+    /// the top row that is every way at once, which drew as a whorl with
+    /// rings and a bright eye straight overhead.
+    ///
+    /// **Read in the world's own axes and not the picture's**, which is the
+    /// whole of it: the leans may differ in the picture and still be one
+    /// direction over the ball, and it is the ball the sun lights. The top
+    /// row stands within a fiftieth of a degree of the pole, where one
+    /// value of the field covers the lot, so there every lean is the same
+    /// way up or the frame is turning under them.
+    /// Spec 0181: the relief over the arcade's head is the field's slope
+    /// on the ball and not its slope across the picture.
+    ///
+    /// **Because the picture's pole is the arcade's zenith.** Spec 0138 put
+    /// it there on purpose, longitude against latitude crowding its texels
+    /// toward the poles and the sky anybody stands under being the top rows
+    /// of it. What that bought it also paid for, twice, and this holds both.
+    ///
+    /// **Two rows, because the cap has two faults in it and one row cannot
+    /// show the pair.** Three degrees off the pole a texel is a twentieth
+    /// as wide as it is tall, so a slope read one column either side was
+    /// read over a twentieth of the arc the slope below it was: the lean
+    /// along the picture's east came out 0.0468 against 0.5547 south where
+    /// the field it is drawn from has no direction it prefers. A lean with
+    /// only a south in it points whichever way that texel calls south, and
+    /// round a ring that is every way at once, which is the whorl.
+    ///
+    /// The top row is the other one. It stands within a fiftieth of a
+    /// degree of the pole, where one value of the field covers the lot and
+    /// the relief should be flat, and it leaned 0.9863 south: the row above
+    /// it wrapped to the bottom row, which is the far pole, so the sky over
+    /// the arcade was lit by the difference between the two ends of the
+    /// world.
+    ///
+    /// Read off the picture the game hands the renderer, not off a second
+    /// copy of [`super::shell_lean`], which would agree with itself
+    /// whatever it did.
+    #[test]
+    fn the_relief_over_the_pole_is_the_slope_on_the_ball() {
+        let picture = shell_bumps(0x5704, super::plain(), Half::Turns);
+        let level = &picture.levels[0];
+        let (wide, tall) = (level.width as i64, level.height as i64);
+        // one row in from each, and 64 of them round, the claim being about
+        // the ring and not about a texel
+        let ring = |row: i64| {
+            let mut leans = Vec::new();
+
+            for column in (0..wide).step_by(wide as usize / 64) {
+                let at = ((row * wide + column) * 4) as usize;
+                let read =
+                    |channel: usize| f32::from(level.pixels[at + channel]) / 255.0 * 2.0 - 1.0;
+
+                leans.push(vec3(read(0), read(1), read(2)));
+            }
+
+            let mean = |of: fn(Vec3) -> f32| {
+                leans.iter().map(|lean| of(*lean).abs()).sum::<f32>() / leans.len() as f32
+            };
+
+            (mean(|lean| lean.x), mean(|lean| lean.y))
+        };
+
+        assert!(
+            tall >= 32,
+            "a picture {} rows tall has no cap to read",
+            tall
+        );
+
+        let (east, south) = ring(8);
+        let (_, flat) = ring(0);
+
+        assert!(
+            east > south * 0.5,
+            "three degrees off the pole the relief leans {:.4} along the picture's east against \
+             {:.4} along its south, over a field with no direction it prefers: the slope along u \
+             is being read per texel and not per arc",
+            east,
+            south
+        );
+
+        assert!(
+            flat < 0.5,
+            "the top row is within a fiftieth of a degree of the pole, where the field is one \
+             value and the relief should lie flat, and it leans {:.4} south: the row above it is \
+             being read as the row below the other pole",
+            flat
+        );
+    }
+
     /// Spec 0140 and spec 0153: every picture in the sky reads one
     /// weather, and it is the sky's own.
     ///
@@ -4535,14 +4671,9 @@ mod tests {
                 .1
             };
             let lean = |weather: (f32, f32), column: i64, row: i64| {
-                let along_u = (deep(weather, relief, column + 1, row)
-                    - deep(weather, relief, column - 1, row))
-                    * 0.5;
-                let along_v = (deep(weather, relief, column, row + 1)
-                    - deep(weather, relief, column, row - 1))
-                    * 0.5;
-                let lean = vec3(-along_u * super::BUMPS, -along_v * super::BUMPS, 1.0)
-                    .normalize_or(Vec3::Z);
+                let lean = super::shell_lean(relief, column, row, |column, row| {
+                    deep(weather, relief, column, row)
+                });
 
                 [
                     ((lean.x * 0.5 + 0.5) * 255.0) as u8,
