@@ -329,6 +329,24 @@ pub fn horizon_from(eye: f32) -> f32 {
     dips_by(eye) * radius()
 }
 
+/// The furthest the horizon ever reaches on this world, which is a quarter
+/// of its lap.
+///
+/// From high enough [`horizon_from`] approaches it and never passes it:
+/// `dips_by` tops out at a right angle, so this is `radius * pi / 2`.
+///
+/// **Written here because two places were deriving it**, and deriving it
+/// from a radius that had stopped being this world's. Spec 0184.
+///
+/// **Only the test asks it**, the cap's own reason carrying it as prose, so
+/// it is built for the test the way [`around`] is: `cfg` rather than an
+/// `allow`, which would be telling the compiler to stop checking a thing
+/// that is true and can go on being checked.
+#[cfg(test)]
+pub fn horizon_most() -> f32 {
+    radius() * std::f32::consts::FRAC_PI_2
+}
+
 /// How far the horizon stands below level, in radians, from an eye this
 /// high.
 ///

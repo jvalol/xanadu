@@ -424,11 +424,26 @@ pub fn reaches(at: Vec3) -> f32 {
 /// large numbers it gets extremely stuttery*. Measured at 87 milliseconds of
 /// work a frame against a 120 Hz budget of 8.33, with the GPU at 14.
 ///
-/// **A quarter of the lap the game was built on**, which is the furthest the
-/// horizon ever reaches on that world: `radius * pi / 2` is `AROUND / 4`,
-/// and from high enough the horizon approaches it. So this changes nothing
-/// at any height on the world every picture here was taken of, and holds
-/// every other world to the cost that one's worst case already had.
+/// **A quarter of the lap the game was written on, which is no longer the
+/// lap.** `WRITTEN_ON` is two kilometres and a quarter of it is this; the
+/// world is `AROUND`, twenty kilometres, and a quarter of that is five
+/// thousand. The claim that stood here until 2026-12-06 was that the cap
+/// never bites on the default world, and it was true when it was written
+/// and had stopped being true when the lap moved. Spec 0179's disease and
+/// spec 0184 is where it was caught.
+///
+/// So it bites, and nearer than it reads: the horizon passes five hundred
+/// metres at 39.7 of height on the default ball and at 0.6 on a world of
+/// 213 kilometres, where standing in the garden is already past it.
+///
+/// **What it costs is scatter and not ground.** On a round world the ground
+/// is a whole sphere per spec 0136, so there is no edge and no gap however
+/// high you stand; this bounds the walk `cells_round` makes, so what stops
+/// at five hundred metres is trees. At 213 kilometres that leaves the last
+/// three hundred metres before the horizon bare, standing.
+///
+/// **And it is not raised**, because the walk is what the stutter was: the
+/// numbers under `reaches` are what five hundred bought.
 ///
 /// **Its own number and not [`LUMPED`].** They agree at five hundred and
 /// they are two questions: where a tree stops being worth its limbs, and how
@@ -1714,9 +1729,8 @@ mod tests {
             most
         );
 
-        // and the bound is the horizon's, wherever the horizon is shorter:
-        // on the world this game was built for the cap never bites
-        for radius in [318.31f32, 1000.0, 213_451.0] {
+        // and the bound is the horizon's, wherever the horizon is shorter
+        for radius in [crate::world::radius(), 1000.0, 213_451.0] {
             for eye in [1.7f32, 90.0, 8000.0] {
                 let dips = ((radius) / (radius + eye)).clamp(-1.0, 1.0).acos();
                 let horizon = dips * radius;
@@ -1739,17 +1753,25 @@ mod tests {
             }
         }
 
-        // **And nothing changed on the world every picture is of.** A
-        // radius of 318.31 is a lap of two kilometres, and a quarter of
-        // that lap is where its horizon tops out.
-        let quarter = 318.309_88 * std::f32::consts::TAU / 4.0;
+        // **And the cap bites on this world, which is the thing that was
+        // held backwards.** What stood here asserted the cap was a quarter
+        // of the lap and so never bit, off a radius of 318.31 written as a
+        // literal: that is `WRITTEN_ON`'s radius and not this world's, so
+        // it computed five hundred, agreed with five hundred, and went on
+        // agreeing after the lap moved to twenty kilometres. Spec 0184.
+        let most = crate::world::horizon_most();
 
         assert!(
-            (quarter - FILLS_NO_FURTHER).abs() < 1.0,
-            "the default world's horizon tops out at {} and the cap is {}",
-            quarter,
+            FILLS_NO_FURTHER < most,
+            "this world's horizon tops out at {:.1} and the cap is {:.1}, so the cap never bites and is costing nothing",
+            most,
             FILLS_NO_FURTHER
         );
+
+        // How high you have to be before it does is 39.7 metres here, and
+        // that is prose on the cap rather than an assert of its own: the
+        // cell bound above already holds the cap under 560 metres on this
+        // world, and every cap it allows bites under fifty.
     }
 
     #[test]

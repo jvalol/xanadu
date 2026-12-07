@@ -25,12 +25,15 @@ the 95th at 98.44 and the worst frame at 730.75, and the GPU at 14.04.
 ## Behavior
 
 **`field::FILLS_NO_FURTHER` is the most ground the field ever fills.** Five
-hundred metres, which is a quarter of the lap the game was built on and the
-furthest that world's horizon ever reaches: `radius * pi / 2` is `AROUND / 4`,
-and from high enough the horizon approaches it.
+hundred metres, which is a quarter of the lap this was written on.
 
-So nothing changes at any height on the world every picture here was taken of,
-and every other world is held to the cost that one's worst case already had.
+The two paragraphs that stood here said that was a quarter of the lap *the
+game was built on*, so the cap sat exactly where the default world's horizon
+tops out and nothing changed at any height on it. That was true when it was
+written and the lap has moved: `WRITTEN_ON` is two kilometres and `AROUND` is
+twenty, so this world's horizon tops out at five thousand and the cap is a
+tenth of it. Corrected on 2026-12-06 by spec 0184, which also says what the
+cap actually costs.
 
 **Its own number and not `LUMPED`.** They agree at five hundred and they are
 two questions: where a tree stops being worth its limbs, and how much ground
@@ -48,8 +51,8 @@ the GPU at 5.63 against 14.04.
 
 - The field fills a bounded amount of ground at every radius and every
   height. — `field::tests::the_field_fills_no_more_ground_than_it_is_allowed`
-- And the cap is where the default world's own horizon tops
-  out. — `field::tests::the_field_fills_no_more_ground_than_it_is_allowed`
+- And the cap is under this world's own horizon limit, so it bites rather
+  than costing nothing. — `field::tests::the_field_fills_no_more_ground_than_it_is_allowed`
 
 ### Verified by hand
 
