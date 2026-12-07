@@ -2958,8 +2958,44 @@ pub fn what_the_air_lends(since: f32, eye: Vec3, at: Vec3) -> Vec3 {
 /// to break up. Jake, with the six of them: *0.10 it is*.
 pub const HAZES_BY: f32 = 0.10;
 
+/// And how much of the planet's own face is air, looked at from above all
+/// of it. Spec 0191.
+///
+/// **Because one look cannot set both.** [`HAZES_BY`] pins the density at
+/// the ground, and how much air there is in the whole column is then
+/// whatever the column's height makes it. Until spec 0191 that height was
+/// [`air_up`], which is a share of the radius, so the column grew as the
+/// root of the world: the arcade's came to half an optical depth and the
+/// 213 kilometre world's to 4.2, which is a planet you cannot see the
+/// ground of. Jake, flying down through one: *the planet becomes way too
+/// blue and loses the sense that there's any land*.
+///
+/// So the column is named too and the height falls out of the pair, which
+/// is [`haze_up`]. Looking straight down from anywhere above the air the
+/// cover is this and nothing else, on every world and from every height,
+/// and at the limb it is far more, the ray being the same column at a
+/// slant.
+pub const VEILS_BY: f32 = 0.15;
+
+/// How much air there is per metre at the ground, which is what
+/// [`HAZES_BY`] pins.
+fn haze_densest() -> f32 {
+    -(1.0 - HAZES_BY).ln() / crate::world::horizon_from(crate::EYE)
+}
+
+/// How far up the air you are standing in goes.
+///
+/// Whatever puts [`VEILS_BY`] in the whole column at [`haze_densest`]'s
+/// density: the column of `(1 - up)` to [`THINS`] is its own height over
+/// `THINS + 1`. On the 213 kilometre world that is 4.4 kilometres and on
+/// the arcade's 0.5, which is the same air by the only measure anybody
+/// looking at it can take.
+pub fn haze_up() -> f32 {
+    -(1.0 - VEILS_BY).ln() * (THINS + 1.0) / haze_densest()
+}
+
 /// How much air there is per metre between the eye and what it is looking
-/// at. Spec 0185.
+/// at. Spec 0185, and spec 0191 for what it does with a height.
 ///
 /// **Set by the horizon and spent on everything.** [`HAZES_BY`] says what
 /// share of the standing horizon is air, which pins the density: the cover
@@ -2970,14 +3006,31 @@ pub const HAZES_BY: f32 = 0.10;
 ///
 /// **The standing horizon and not the one you can see from here.** Off the
 /// eye's own horizon the density would fall as you climbed, so the ground a
-/// hundred metres below would clear as you went up. It is one number a
-/// world, and what climbing buys is seeing further through it.
+/// hundred metres below would clear as you went up, and 80 metres over the
+/// 213 kilometre world is one of the six pictures [`HAZES_BY`] was
+/// laddered against.
 ///
-/// **Thinned by [`thick`]'s own curve, which is what hands over to the
-/// shell.** [`aloft`] opens at [`air_up`] and this is nought there, the
-/// curve being `(1 - up)` to a power, so the air you are standing in goes
-/// out exactly where the air you are looking at from outside comes in.
-/// Neither needs to know about the other.
+/// **What a height does buy is the air under you and no more.** The engine
+/// takes one density and spends it on the whole ray, which is a model of
+/// air that is the same all the way along. From up high it is not: nearly
+/// all of it is near the ground and the rest of the ray is empty. So what
+/// goes over is the depth from here down to the ground over the height,
+/// which is that ray's own mean. Straight down it comes to the column
+/// exactly, from any height and on any world; at a slant it comes to that
+/// column times the slant, which is the limb; and at the ground, where the
+/// air really is the same all the way along, it is the density itself and
+/// nothing has moved.
+///
+/// It over-charges a ray that does not come down, a cloud at your own
+/// height fifty kilometres off being handed the air under you as well as
+/// the air between. One scalar a frame is the engine's interface and that
+/// is the corner it puts in.
+///
+/// **And it is handed over to the shell rather than ending.** Carrying the
+/// column it never falls to nothing of its own accord, only as one over the
+/// height, so where [`aloft`] brings the shell in this goes out across the
+/// same window. Past it the shell is the whole account of the air and this
+/// would be the column counted twice.
 ///
 /// Nought on a flat world, which has no horizon to pin it to.
 pub fn haze_a_metre(eye: Vec3) -> f32 {
@@ -2985,10 +3038,20 @@ pub fn haze_a_metre(eye: Vec3) -> f32 {
         return 0.0;
     }
 
-    let up = (crate::world::over_the_ground(eye) / air_up()).clamp(0.0, 1.0);
-    let horizon = crate::world::horizon_from(crate::EYE);
+    let densest = haze_densest();
+    let top = haze_up();
+    let up = crate::world::over_the_ground(eye).max(0.0);
+    let handed = 1.0 - aloft(eye);
 
-    -(1.0 - HAZES_BY).ln() / horizon * (1.0 - up).powf(THINS)
+    // the air is the same all the way along a ray this short, so its mean
+    // is the density, and the division below would be nought over nought
+    if up < top * 1e-4 {
+        return densest * handed;
+    }
+
+    let left = (1.0 - up / top).max(0.0);
+
+    densest * top / (THINS + 1.0) * (1.0 - left.powf(THINS + 1.0)) / up * handed
 }
 
 /// How far out of the air you are, nought on the ground and one past the
@@ -6115,14 +6178,81 @@ mod tests {
         }
     }
 
+    /// Spec 0191: and from above the air, looking straight down, the
+    /// planet's face is [`VEILS_BY`] of air whatever height it is looked at
+    /// from.
+    ///
+    /// **Which is the claim the picture is about.** Until spec 0191 the
+    /// haze was the density at the eye spent on the whole ray, so the face
+    /// got thicker the further off it was looked at: on the 213 kilometre
+    /// world it came to 4.2 optical depths from 26 kilometres up, a flat
+    /// blue with no land in it. Carrying the column instead, the sum
+    /// straight down is the column and the height cancels.
+    ///
+    /// The sweep stops at [`air_up`], which is where [`aloft`] starts
+    /// taking the haze away and handing the air to the shell;
+    /// `the_haze_hands_over_to_the_shell` has that half.
+    #[test]
+    fn the_planet_wears_one_veil_from_every_height() {
+        if !crate::world::round() {
+            return;
+        }
+
+        let top = air_up();
+
+        for n in 1..=32 {
+            // from just over the air it stands in to where the shell takes
+            // over, which is the whole of the band this answers for
+            let over = haze_up() * 1.5 + (top - haze_up() * 1.5) * n as f32 / 32.0;
+            let eye = crate::world::placed(glam::vec3(0.0, over, 0.0));
+            // straight down, so the ray's length is the height
+            let covers = blitzkit::lighting::air_covers(over, haze_a_metre(eye));
+
+            assert!(
+                (covers - VEILS_BY).abs() < 0.005,
+                "from {:.0} metres up the face is {:.4} of air where VEILS_BY asks for {:.4}",
+                over,
+                covers,
+                VEILS_BY
+            );
+        }
+
+        // **And the world it was reported on, worked the way the sweep
+        // above this one works another world.** A run has one radius, so
+        // arithmetic is the only way to ask about a world that is not the
+        // one under the test, and this one is the whole point: the fault
+        // grew as the root of the radius and the arcade's own world is too
+        // small to show it. At 213 kilometres the old curve put 0.83 of
+        // air over the face from 26 kilometres up, and 0.999 over the limb
+        // from there, where this asks 0.15 of the face.
+        let radius = 213_451.0f32;
+        let dips = (radius / (radius + crate::EYE)).clamp(-1.0, 1.0).acos();
+        let densest = -(1.0 - HAZES_BY).ln() / (dips * radius);
+        let top = -(1.0 - VEILS_BY).ln() * (THINS + 1.0) / densest;
+
+        for over in [top * 1.5, 6_096.0, 12_743.0, 26_176.0, 67_339.0] {
+            let left = (1.0 - over / top).max(0.0);
+            let a_metre = densest * top / (THINS + 1.0) * (1.0 - left.powf(THINS + 1.0)) / over;
+            let covers = blitzkit::lighting::air_covers(over, a_metre);
+
+            assert!(
+                (covers - VEILS_BY).abs() < 0.005,
+                "on a world 213 kilometres through, from {:.0} metres up the face is {:.4} of air",
+                over,
+                covers
+            );
+        }
+    }
+
     /// Spec 0185: the air you stand in goes out exactly where the air you
     /// look at from outside comes in.
     ///
     /// **Both ends, because a gap between them is a band of nothing and an
-    /// overlap is the column counted twice.** [`aloft`] opens at
-    /// [`air_up`] and [`haze_a_metre`] is thinned by the same `(1 - up)`
-    /// curve [`thick`] uses, so the two meet there and neither has to know
-    /// about the other. Nothing says so but this.
+    /// overlap is the column counted twice.** Since spec 0191 the haze
+    /// carries the whole column rather than the density at the eye, so it
+    /// falls as one over the height and never reaches nothing on its own.
+    /// What ends it is [`aloft`]'s own window, the one that brings the
+    /// shell in. Nothing says so but this.
     #[test]
     fn the_haze_hands_over_to_the_shell() {
         if !crate::world::round() {
@@ -6148,29 +6278,42 @@ mod tests {
             aloft(up(0.0))
         );
 
+        // where the shell comes in the haze is still the whole account of
+        // the air, which is the half of this spec 0191 changed
         assert!(
-            haze_a_metre(up(top)) < on_the_ground / 1000.0,
-            "the haze is still {} at the top of the air, against {} on the ground, where the shell comes in",
+            haze_a_metre(up(top)) > 0.0 && aloft(up(top)) < DRAWN_AT,
+            "at the top of the air the haze is {} and the shell is already {}",
             haze_a_metre(up(top)),
-            on_the_ground
-        );
-
-        assert!(
-            aloft(up(top)) < DRAWN_AT,
-            "the shell is already drawn at {} below the top of the air, where the haze still is",
             aloft(up(top))
         );
 
-        // and past it the shell has it and the haze does not
-        let over = top + crate::world::scaled(OUT_AT - 168.0) * 0.5;
+        // and past the window the shell has it and the haze is gone
+        let over = crate::world::scaled(OUT_AT);
 
         assert!(
-            aloft(up(over)) > DRAWN_AT && haze_a_metre(up(over)) < on_the_ground / 1000.0,
+            aloft(up(over)) > 1.0 - DRAWN_AT && haze_a_metre(up(over)) <= 0.0,
             "at {:.0} metres up the haze is {} and the shell is {}",
             over,
             haze_a_metre(up(over)),
             aloft(up(over))
         );
+
+        // nothing in between is both, which is what counts the column twice
+        for n in 0..=64 {
+            let over = top + (crate::world::scaled(OUT_AT) - top) * n as f32 / 64.0;
+            let share = haze_a_metre(up(over)) / on_the_ground;
+            let shell = aloft(up(over));
+
+            assert!(
+                share <= 1.0 - shell + 1e-3,
+                "at {:.0} metres up the haze is {:.4} of the ground's and the shell is {:.4}, \
+                 which is {:.4} of one column between them",
+                over,
+                share,
+                shell,
+                share + shell
+            );
+        }
     }
 
     /// Fair, because a clear sky has no solid place and an overcast one has
