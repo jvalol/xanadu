@@ -23896,6 +23896,39 @@ mod tests {
         }
     }
 
+    /// Spec 0181: straight up, which is where the shell's own pole is.
+    ///
+    /// **Nothing else in this suite looks up.** The four skies above look
+    /// over the west wall at about half way, which is the frame a weather
+    /// reads best in and is nowhere near the zenith. Spec 0138 maps the
+    /// deck as longitude against latitude and stands the arcade on its
+    /// pole, so every pathology of that mapping is directly overhead, and
+    /// both of the ones spec 0181 found drew there and moved no reference
+    /// at all: the whorl moved eleven of them only because it reached far
+    /// enough down the sky to catch the frames that were already pointed
+    /// at something else, and the hatching under it moved none.
+    ///
+    /// Two degrees off straight up rather than straight up, there being no
+    /// way to say which way is forward from the zenith.
+    ///
+    /// A named sky, like the four above and for the same reason: the
+    /// cover is always between two of them, so an hour picked for the
+    /// light is a picture of whatever the weather was wandering through.
+    #[test]
+    fn the_zenith_is_drawn() {
+        let reaches = reaches();
+        let at = garden::at(reaches);
+        let look = vec3(at.x + 2.0, at.y + EYE + 57.0, at.z);
+
+        sky::holding(sky::named("fair").expect("fair is a sky"), || {
+            blitzkit::picture::drawn_looks_right(
+                &reference("zenith"),
+                (WIDE, TALL),
+                standing_when(at, look, false, Some(sky::when(0.25))),
+            );
+        });
+    }
+
     /// Spec 0068: the village out in the field, down its own street.
     ///
     /// **From the east end looking west**, which is how you arrive: the

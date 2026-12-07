@@ -42,6 +42,29 @@ eye in the middle of the whorl.
 Neither had been reported. Both were found on 2026-12-06 by standing over the
 arcade and looking up, while chasing the step in spec 0180.
 
+## And a radial hatching under it, the same afternoon
+
+With the whorl gone there was a faint radial hatching left across the cloud
+overhead, much fainter and still only there. It is not the relief, checked
+with the relief flattened, and it is not the picture: it is the mesh. The
+shell's columns all meet at the pole, so their spacing in the sky straight
+overhead is a turn divided by `SHELL_ROUND` and nothing else. At 128 that is
+2.8 degrees, which draws as the hatching. At 256 it is 1.4 and does not, and
+512 looks the same as 256.
+
+`SHELL_RINGS` is not in it. 256 round against 64 rings draws the same picture
+as 256 against 128, so the rings stay at 64 and only the columns double.
+
+Neither the hatching nor its going moved a single reference, which is what
+`tests::the_zenith_is_drawn` is for: nothing in that suite looked up, so the
+one place both faults of the mapping draw was the one place it did not look.
+
+What that costs, three rounds each, interleaved, first round thrown away:
+nothing measurable a frame over the arcade, 0.30 ms a frame from orbit against
+that view's own 22.8, and 0.32 s at startup, which is the mesh being built.
+Doubling both would have cost 0.35 ms over the arcade and 2.12 from orbit for
+a picture no better.
+
 ## Behaviour
 
 `shell_at` folds a row past a pole back from it and gives the column half a
@@ -77,6 +100,8 @@ flat world moved, no deck being drawn there, and nothing indoors.
   because the cap had two faults in it.
 - The relief the game hands the renderer is still the slope of the field the
   cover is cut from. — `sky::tests::the_relief_and_the_cover_read_one_weather`
+- There is a picture of the sky straight up, on both worlds, so the next thing
+  the pole does to it moves a reference. — `tests::the_zenith_is_drawn`
 
 ### Verified by hand
 
@@ -92,11 +117,6 @@ flat world moved, no deck being drawn there, and nothing indoors.
   what say it is the pole and not the weather.
 
 ## Out of scope
-
-**The cover's own grain at the zenith.** A faint radial grain in the cloud
-straight overhead is still there, much fainter than what this took out. It is
-not the relief, this having been checked with the relief flattened. Where it
-comes from is not known.
 
 **The map.** Longitude against latitude stays, and so does the arcade standing
 on its pole. Spec 0138 chose both and the reasons it gives still hold; what

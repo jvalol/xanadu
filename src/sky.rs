@@ -2213,7 +2213,21 @@ pub fn decks_top_out() -> f32 {
 /// It is built once and never again, being a shell on the world rather
 /// than a dome scaled to your eye, so this is as fine as the picture
 /// wants rather than as coarse as a frame can afford.
-pub const SHELL_ROUND: u32 = 128;
+///
+/// **Round is 256 because the arcade stands under this mesh's pole**, per
+/// spec 0181. The columns all meet there, so their spacing in the sky
+/// straight overhead is a turn divided by this and nothing else: 2.8
+/// degrees at 128, which draws as a radial hatching across the cloud, and
+/// 1.4 at 256, which does not. 512 looks the same as 256. It is the one
+/// number that moves it: 256 round against 64 rings and 256 against 128
+/// are the same picture.
+///
+/// **And rings is still 64 because nothing asks it to be more.** Doubling
+/// both cost 0.35 ms a frame over the arcade and 2.12 from orbit, against
+/// 8.33 to a frame; doubling round alone costs nothing measurable there
+/// and 0.30 ms from orbit, and 0.32 s at startup, which is the mesh being
+/// built. Three rounds each, interleaved, first round thrown away.
+pub const SHELL_ROUND: u32 = 256;
 pub const SHELL_RINGS: u32 = 64;
 
 /// The clouds as a shell on the world. Spec 0137.
