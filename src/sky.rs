@@ -572,7 +572,10 @@ pub fn reddened(lit: Vec3, since: f32, eye: Vec3) -> Vec3 {
 /// Over one, because a deck lit along its underside by a sun that is still
 /// above its own horizon is brighter than the sky behind it. That is what
 /// makes a sunset cloud read as lit rather than as a hole in the sky.
-pub const CLOUD_CATCHES: f32 = 1.5;
+pub const CLOUD_CATCHES: f32 = 2.5;
+
+/// How high up the deck is taken to stand, as [`Hour::sky_at`] reads it.
+pub const CLOUD_SITS_AT: f32 = 0.35;
 
 // The moon is in `moon.rs`, which owns where it stands, how big it is drawn,
 // which way it faces and what is written on it. It reads this file's clock,
@@ -3212,11 +3215,12 @@ impl Hour {
     /// light, which by then is nearly out.
     pub fn cloudlit(&self, cloud: Vec3, at: Vec3) -> Vec3 {
         let lit = self.day * cloud;
-        let beam = through_the_air(HORIZON_IS_FURTHER);
+        let toward = self.facing(at).clamp(0.0, 1.0);
+        let caught = self.sky_at(CLOUD_SITS_AT, toward);
 
         lit.lerp(
-            lit.max_element() * CLOUD_CATCHES * beam / beam.max_element(),
-            self.turning * self.facing(at).clamp(0.0, 1.0),
+            lit.max_element() * CLOUD_CATCHES * caught / caught.max_element(),
+            self.turning * toward,
         )
     }
 
@@ -3275,7 +3279,8 @@ impl Hour {
         // crossing, facing the sun and a quarter turn off it: a shade and
         // not a colour, for 0.07 ms of a wash.
         let high = scatters() * (CHAPPUIS * -OZONE * overhead).exp();
-        let hue = beam / beam.max_element() * along + high / high.max_element() * (1.0 - along);
+        let mixed = beam / beam.max_element() * along + high / high.max_element() * (1.0 - along);
+        let hue = mixed / mixed.max_element();
         let evening = self.lit.max_element() * (1.0 + (FORWARD - 1.0) * along) * hue;
 
         // **And the evening itself is the sun's side of the sky.** Behind
@@ -3288,7 +3293,10 @@ impl Hour {
         // `toward` as it stands and not through a power: the apex keeps
         // half of its evening at a crossing, which is the violet overhead,
         // and the far horizon none.
-        day.lerp(evening, self.turning * toward.clamp(0.0, 1.0))
+        day.lerp(
+            evening,
+            self.turning * (1.0 - along * (1.0 - toward.clamp(0.0, 1.0))),
+        )
     }
 }
 
@@ -5181,6 +5189,23 @@ mod tests {
             apex
         );
 
+        // **And it is a violet and not a cyan, whichever way you face.**
+        // Spec 0189. The twilight overhead is not a thing about bearing:
+        // the air up there has been lit round the limb however you turn,
+        // and gated by `toward` like the horizon band it kept half the
+        // day's own blue, whose green is twice its red. That drew a cyan
+        // apex over a gold horizon, and behind you a flat cyan dome.
+        for (which, toward) in [("at the sun", 1.0), ("away from it", 0.0)] {
+            let up = hour.sky_at(0.0, toward);
+
+            assert!(
+                up.x > up.y && up.z > up.x,
+                "straight up {} is {:?}, which is a cyan and not a violet",
+                which,
+                up
+            );
+        }
+
         // the greenest the middle gets, against the lesser of the other two
         let mut green = 1.0f32;
         let mut worst = 0.0;
@@ -5206,6 +5231,31 @@ mod tests {
              should be a dusk",
             behind
         );
+
+        // **And it does not go dark in the middle on the way.** Spec 0189.
+        // `hue` is a mix of two vectors each normalised to its own
+        // brightest channel, and a mix of two unit-max vectors is not
+        // unit-max: in the middle, where the two are evenly weighed, the
+        // sum peaked at 0.62 and the band was that much darker than
+        // either end by construction. It fell from 0.964 at the horizon to
+        // 0.338 and then rose again to 0.353, so the magenta was the
+        // dimmest thing in the sky and read as a grey.
+        let mut last = at(0.5).max_element();
+
+        for n in (0..20).rev() {
+            let here = at(n as f32 / 40.0).max_element();
+
+            assert!(
+                here <= last + 1e-4,
+                "the sky brightens from {:.3} to {:.3} on the way up at {:.3} \
+                 down from the apex, so the band there is a dip",
+                last,
+                here,
+                n as f32 / 40.0
+            );
+
+            last = here;
+        }
 
         assert!(
             green < 0.75,
@@ -5325,9 +5375,16 @@ mod tests {
         let behind = hour.cloudlit(cloud, -hour.sun);
         let plain = hour.day * cloud;
 
+        // red leads and green is the least of the three, which is the
+        // magenta signature: spec 0189 has the cloud catching the sky it
+        // stands in rather than the horizon beam, and that sky is a
+        // magenta well before the gold. Green under blue as well as under
+        // red is the whole of the difference between a pink cloud and the
+        // brown one this drew.
         assert!(
-            sunward.x > sunward.y && sunward.y > sunward.z,
-            "a cloud with the sun behind it comes to {:?}, which is no gold",
+            sunward.x > sunward.y && sunward.z > sunward.y,
+            "a cloud with the sun behind it comes to {:?}, where red should \
+             lead and green should be the least",
             sunward
         );
 
