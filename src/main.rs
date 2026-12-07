@@ -9936,6 +9936,42 @@ impl Arcade {
         ));
     }
 
+    /// The cloud you are standing inside, as a wash over the whole frame.
+    /// Spec 0182.
+    ///
+    /// **A quad over the frame and not a ball hung on the eye.** A ball is
+    /// what this sky does for the sun and the moon, and it is wrong here
+    /// for two reasons: it has a near plane to clear and a far side to
+    /// sort, and what is wanted is not a thing in the world but the world
+    /// seen through something. The frame is where that belongs, and
+    /// `draw_the_fold` was already drawing one.
+    ///
+    /// **Under the fold and under the plate.** The fold is a cut to black
+    /// and has to win; the help has to stay readable in cloud, which is
+    /// the one place you most want to know which way is up.
+    ///
+    /// Outdoors only, like the decks themselves. There is no cloud in the
+    /// cellar however high the building stands.
+    fn draw_the_cloud(&self, geometry: &mut Geometry) {
+        use blitzkit::geometry::quad::Quad;
+
+        if !self.sees_outdoors {
+            return;
+        }
+
+        let fog = sky::in_the_cloud(sky::BAKED_WITH, self.sky_clock(), self.looking_from());
+
+        // a wash this thin is a frame's worth of rounding, and the quad
+        // costs the same whether it shows or not
+        if fog.w <= 0.01 {
+            return;
+        }
+
+        let window = Vec2::new(self.window.0, self.window.1);
+
+        geometry.push_quad(&Quad::colored(window * 0.5, window, fog));
+    }
+
     /// What the map in the corner has to show, or nothing at all when it
     /// has nothing.
     ///
@@ -12238,9 +12274,9 @@ impl Game for Arcade {
         // arcade's feet. The shell's is longitude against latitude, off
         // noise in three dimensions, so it has no such point.
         self.sky_field = Some(renderer.add_texture(&if world::round() {
-            sky::shell_clouds(0x5704, sky::plain(), sky::Half::Turns)
+            sky::shell_clouds(sky::BAKED_WITH, sky::plain(), sky::Half::Turns)
         } else {
-            sky::clouds(0x5704)
+            sky::clouds(sky::BAKED_WITH)
         }));
         // **And one of these a deck, once the world is round.** Spec 0140:
         // a kind of cloud is a reading of the same field, so the three are
@@ -12254,7 +12290,7 @@ impl Game for Arcade {
                 // and a deck `--clouds` left out keeps its place and
                 // builds nothing. `sky::no_shell`.
                 .map(|(deck, half)| match sky::deck_shown(deck) {
-                    true => sky::shell_bumps(0x5704, deck, half),
+                    true => sky::shell_bumps(sky::BAKED_WITH, deck, half),
                     false => sky::no_shell(),
                 })
                 .collect::<Vec<_>>()
@@ -12268,7 +12304,7 @@ impl Game for Arcade {
         if world::round() && std::env::var("PUFFS").is_ok() {
             self.sky_puffs = sky::shells()
                 .map(|(deck, half)| match sky::deck_shown(deck) {
-                    true => sky::puffs(0x5704, deck, half),
+                    true => sky::puffs(sky::BAKED_WITH, deck, half),
                     // and a deck `--clouds` left out keeps its place in the
                     // list and stands nothing
                     false => Vec::new(),
@@ -12279,7 +12315,7 @@ impl Game for Arcade {
             // will.
             self.puff_ball = Some(renderer.add_shell_mesh(&blitzkit::mesh::MeshData::plane()));
             self.puff_faces = (0..sky::PUFF_FACES)
-                .map(|one| sky::puff_face(0x5704 ^ (one as u32).wrapping_mul(0x9E37_79B9)))
+                .map(|one| sky::puff_face(sky::BAKED_WITH ^ (one as u32).wrapping_mul(0x9E37_79B9)))
                 .map(|picture| renderer.add_texture(&picture))
                 .collect();
             eprintln!(
@@ -12311,7 +12347,7 @@ impl Game for Arcade {
                         // front that nothing keeps.
                         renderer.add_shell_mesh(&sky::shell_mesh(sky::deck_up(deck))),
                         renderer.add_texture(&match sky::deck_shown(deck) {
-                            true => sky::shell_clouds(0x5704, deck, half),
+                            true => sky::shell_clouds(sky::BAKED_WITH, deck, half),
                             // and a deck `--clouds` left out keeps its
                             // place and builds nothing. `sky::no_shell`.
                             false => sky::no_shell(),
@@ -13970,8 +14006,10 @@ impl Game for Arcade {
             })
             .collect();
 
-        // the crossing's black first of all, so everything below sits on
-        // it rather than going out with the room
+        // the cloud you are inside first, since it is the room and not
+        // something over it, and then the crossing's black, so everything
+        // below sits on that rather than going out with the room
+        self.draw_the_cloud(geometry);
         self.draw_the_fold(geometry);
 
         plate(geometry, aim::plate_round(&laid, false));

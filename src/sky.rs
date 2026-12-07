@@ -3634,6 +3634,181 @@ pub fn puff_face(seed: u32) -> blitzkit::texture::TextureData {
     blitzkit::texture::TextureData::from_pixels(wide, wide, pixels)
 }
 
+/// The seed every picture in this sky is baked from.
+///
+/// **Named here because seven places were spelling it.** The field is baked
+/// once from this and never rebuilt, so the number is the sky, and spec
+/// 0182 wanted an eighth reader: what cloud is at the eye. A seed written
+/// eight times is eight chances for one of them to be a different sky.
+pub const BAKED_WITH: u32 = 0x5704;
+
+/// How thick a deck is: the most a lump standing on it ever comes to.
+/// Spec 0182.
+///
+/// **Named off the lumps and not written again**, because a deck already
+/// has a thickness and it is the one you can see. The sheet is a surface
+/// with nothing to it, so a deck you fly through would otherwise want a
+/// second number saying how deep it is, and two accounts of one depth is
+/// the fault this file has under five other names.
+///
+/// At its thickest, so the depth is the deck's own reach rather than
+/// whatever one lump happens to be. On the arcade's ball that is 164
+/// metres about a deck 300 up; on a world 213 kilometres in radius, 11.0
+/// kilometres about one 20.1 kilometres up.
+pub fn deck_through(deck: &Deck) -> f32 {
+    puff_body(puff_across(crate::world::radius() + deck_up(deck)), 1.0)
+}
+
+/// What the eye is inside, if it is inside a deck: the colour of the cloud
+/// round it and how much of it there is. Spec 0182.
+///
+/// **Because a sheet has no thickness and flying through one is a flip.**
+/// A deck is one surface, so crossing it takes the frame from cloud to
+/// ground in however far the eye moves in a frame, which near a deck is
+/// the flight cap: two metres on the arcade's ball, twenty on a world 213
+/// kilometres in radius, and under a frame on both. Measured 2026-12-06,
+/// over the arcade, as a frame mean of 0.7139 against 0.6053 across two
+/// metres.
+///
+/// **How much cloud is at the eye's own place and not how much is on the
+/// deck.** `Overhead::cover` is one number for the whole shell, and fogging
+/// by it puts cloud round you in the hole you are climbing through. This
+/// reads the field the cover is cut from at the direction the eye stands
+/// in, which is the same question [`shell_cover`] asks of a texel, so the
+/// fog is there when the sheet is and not otherwise.
+///
+/// Both halves, stacked the way they draw: each is a sheet in its own
+/// right and the pair of them is what closes.
+///
+/// The colour is the lumps', through [`gives_off`], and for their reason:
+/// this is a sky mesh's colour and the shader multiplies it by the fill
+/// alone, so the sheet's own [`lit_as`] would come out times the ambient.
+/// Inside a cloud there is no side facing the sun anyway.
+pub fn in_the_cloud(sky: u32, since: f32, eye: Vec3) -> glam::Vec4 {
+    if !crate::world::round() {
+        return glam::Vec4::ZERO;
+    }
+
+    let up = crate::world::over_the_ground(eye);
+    let way = (eye - crate::world::middle()).normalize_or(Vec3::Y);
+    let mut share = 0.0_f32;
+    let mut colour = Vec3::ZERO;
+
+    for deck in DECKS.iter() {
+        if !deck_shown(deck) {
+            continue;
+        }
+
+        let through = deck_through(deck);
+        // how far into the deck's own depth the eye stands, nought at
+        // either face of it and one in the middle
+        let inside = smoothstep(
+            0.0,
+            1.0,
+            1.0 - ((up - deck_up(deck)).abs() / (through * 0.5)).clamp(0.0, 1.0),
+        );
+
+        if inside <= 0.0 {
+            continue;
+        }
+
+        let its = deck_overhead(deck, since);
+        let mut closed = 0.0_f32;
+
+        for half in HALVES {
+            let cut = cuts_at(half_cover(deck, half, its.cover));
+            let field = deck_field_at(sky, deck, half, way);
+            let alpha = ((field - cut.at) / cut.over).clamp(0.0, 1.0);
+
+            closed = closed + alpha - closed * alpha;
+        }
+
+        let mine = inside * closed;
+
+        if mine <= 0.0 {
+            continue;
+        }
+
+        colour += gives_off(
+            skylit(since, eye).truncate() * its.cloud * deck.pale,
+            since,
+            eye,
+        ) * mine;
+        share = share + mine - share * mine;
+    }
+
+    match share > 0.0 {
+        true => (colour / share).extend(share),
+        false => glam::Vec4::ZERO,
+    }
+}
+
+/// The field one half of a deck carries at a direction, on the scale
+/// [`shell_cover`] writes into the picture's alpha. Spec 0182.
+///
+/// **The spans are held, because each is four thousand noise lookups.**
+/// Six of them a frame is twenty-four thousand, which is a millisecond of
+/// a frame's eight for a number that does not change: the field is baked
+/// from one seed and never rebuilt, and only the cover over it moves with
+/// the hour.
+fn deck_field_at(sky: u32, deck: &Deck, half: Half, way: Vec3) -> f32 {
+    /// What one half of one deck needs to read its own field back.
+    struct Held {
+        seed: u32,
+        brewed: f32,
+        mine: (f32, f32),
+        onto: (f32, f32),
+        weather: (f32, f32),
+    }
+
+    static HELD: std::sync::OnceLock<(u32, Vec<Held>)> = std::sync::OnceLock::new();
+
+    let (held_for, spans) = HELD.get_or_init(|| {
+        let onto = deck_spans(
+            half_seed(sky, plain(), Half::Turns),
+            plain(),
+            half_brewed(plain(), Half::Turns),
+        );
+
+        (
+            sky,
+            shells()
+                .map(|(deck, half)| {
+                    let seed = half_seed(sky, deck, half);
+                    let brewed = half_brewed(deck, half);
+
+                    Held {
+                        seed,
+                        brewed,
+                        mine: deck_spans(seed, deck, brewed),
+                        onto,
+                        weather: weather_spans(sky),
+                    }
+                })
+                .collect(),
+        )
+    });
+
+    // a second sky in one run would be reading another sky's field, and
+    // nothing in this building rolls one
+    debug_assert_eq!(*held_for, sky, "the fog is held for one sky a run");
+
+    let held = &spans[faced_at(deck, half)];
+
+    shell_deep(
+        sky,
+        held.seed,
+        deck,
+        half,
+        way,
+        held.mine,
+        held.onto,
+        held.weather,
+        held.brewed,
+    )
+    .1
+}
+
 /// How far apart two bodies stand, on a shell this far out, which is what
 /// one body's radius is measured in.
 pub fn puff_across(out: f32) -> f32 {
@@ -4536,6 +4711,110 @@ mod tests {
     /// row stands within a fiftieth of a degree of the pole, where one
     /// value of the field covers the lot, so there every lean is the same
     /// way up or the frame is turning under them.
+    /// Spec 0182: the fog is where the sheet is, and nowhere the sheet is
+    /// not.
+    ///
+    /// **The whole of the design is in the second half.** A deck carries
+    /// one cover for the whole shell, and fogging by that is fog in the
+    /// hole you are climbing through: the sky opens, you fly up at the gap,
+    /// and the gap is as white as the cloud beside it. So this reads the
+    /// field the cover is cut from at the eye's own direction, which is the
+    /// question [`super::shell_cover`] asks of a texel, and the test walks
+    /// the ball for the solidest place and the clearest one and holds both
+    /// ends apart.
+    ///
+    /// **And the third assert is the depth.** Out past the deck's own
+    /// thickness there is none of it even where the sheet is solid, or the
+    /// fog is not a layer but a tint on the whole sky.
+    ///
+    /// Fair, because a clear sky has no solid place and an overcast one has
+    /// no hole, and what this is about is a deck with both in it.
+    #[test]
+    fn the_fog_is_where_the_sheet_is() {
+        if !crate::world::round() {
+            assert_eq!(
+                in_the_cloud(BAKED_WITH, 0.0, Vec3::ZERO),
+                glam::Vec4::ZERO,
+                "a flat world draws no deck, so there is nothing to be inside of"
+            );
+            return;
+        }
+
+        let deck = &DECKS[0];
+        let at = |way: Vec3, up: f32| crate::world::middle() + way * (crate::world::radius() + up);
+
+        holding(named("fair").expect("fair is a sky"), || {
+            let since = when(0.25);
+            // the same spiral `deck_spans` walks, which spaces its points
+            // evenly over a ball
+            const ASKED: usize = 2048;
+            const TURN: f32 = 2.399_963_2;
+
+            let mut most = (0.0_f32, Vec3::Y);
+            let mut least = (1.0_f32, Vec3::Y);
+
+            for n in 0..ASKED {
+                let high = 1.0 - 2.0 * (n as f32 + 0.5) / ASKED as f32;
+                let round = n as f32 * TURN;
+                let edge = (1.0 - high * high).max(0.0).sqrt();
+                let way = vec3(edge * round.cos(), high, edge * round.sin());
+                let share = in_the_cloud(BAKED_WITH, since, at(way, deck_up(deck))).w;
+
+                if share > most.0 {
+                    most = (share, way);
+                }
+
+                if share < least.0 {
+                    least = (share, way);
+                }
+            }
+
+            assert!(
+                most.0 > 0.9,
+                "the thickest of {} places on the {} deck fogs {:.3}, so standing in the cloud is not standing in anything",
+                ASKED,
+                deck.name,
+                most.0
+            );
+
+            assert!(
+                least.0 < 0.05,
+                "the clearest of {} places on the {} deck fogs {:.3}, so the hole you climb through is as white as the cloud beside it",
+                ASKED,
+                deck.name,
+                least.0
+            );
+
+            // between this deck's top and the next deck's bottom, where
+            // the air is clear whatever the weather. Said as the gap
+            // rather than as a height over one deck, because a height over
+            // one deck is a height inside another: `deck_up + through` is
+            // two metres into the cumulus on the arcade's own ball, which
+            // is what this assert said first and what it caught.
+            let over = deck_up(deck) + deck_through(deck) * 0.5;
+            let under = deck_up(&DECKS[1]) - deck_through(&DECKS[1]) * 0.5;
+
+            assert!(
+                under > over,
+                "the {} deck tops out at {:.1} and the {} deck begins at {:.1}, so there is no clear air between them to stand in",
+                deck.name,
+                over,
+                DECKS[1].name,
+                under
+            );
+
+            let out = in_the_cloud(BAKED_WITH, since, at(most.1, (over + under) * 0.5)).w;
+
+            assert!(
+                out <= 0.0,
+                "the clear air between the {} deck and the {} one fogs {:.3} over the thickest place on the lower, so this is a tint on the sky and not a layer in it",
+                deck.name,
+                DECKS[1].name,
+                out
+            );
+        });
+    }
+
     /// Spec 0181: the relief over the arcade's head is the field's slope
     /// on the ball and not its slope across the picture.
     ///
