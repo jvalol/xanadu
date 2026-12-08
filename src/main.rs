@@ -465,8 +465,53 @@ fn a_diagnostic() -> bool {
 /// the hall's end wall hang a portal on an exterior wall; the solar system
 /// above still appears, on `behind::inside`, and is the price this
 /// paragraph is about.
+/// **And `--afoot` takes it back off**, per spec 0197. `./stand` passes
+/// `--fly` itself, on the grounds that a pose worth keeping is usually one
+/// in the air, so a run that wants the walk could not have it from the one
+/// command that takes a pose: `G` lands you, but that is a key press after
+/// the first frame rather than the frame you asked for.
 fn flying() -> bool {
-    blitzkit::asked_for("--fly") || riding().is_some() || godly()
+    flies(
+        blitzkit::asked_for("--fly"),
+        blitzkit::asked_for("--afoot"),
+        riding().is_some(),
+        godly(),
+    )
+}
+
+/// Which of the two this run starts as, out of the four things that can
+/// have been said. Spec 0197.
+///
+/// **`--afoot` beats `--fly` and loses to the other two.** The one it is for
+/// is the flight nobody asked for, which is `./stand`'s. A ride is a flight
+/// by its own definition and `--god` is a flight through whatever it meets,
+/// so a walk asked for beside either of those is two instructions that
+/// cannot both be followed, and the one that said what it wanted wins.
+///
+/// Apart here so it can be asked. Everything else on this path reads the
+/// real command line, which a test cannot hand anything.
+fn flies(fly: bool, walk: bool, riding: bool, godly: bool) -> bool {
+    riding || godly || (fly && !walk)
+}
+
+/// What size the readouts start at. `--text 28`. Spec 0198.
+fn text_size() -> f32 {
+    reads_text_size(blitzkit::one_argument("--text"))
+}
+
+/// The reading itself, so it can be asked. Spec 0198.
+///
+/// **Clamped rather than refused.** The two ends are the ones `+` and `-`
+/// already stop at, and a number outside them is somebody asking for the
+/// biggest or the smallest rather than somebody who wants the run to fail.
+/// A word that is not a number is the size it shipped at, which is what
+/// not saying the flag does: a typo in a flag about how big the text is
+/// should not be a run with no arcade in it.
+fn reads_text_size(said: Option<String>) -> f32 {
+    said.and_then(|said| said.trim().parse::<f32>().ok())
+        .filter(|size| size.is_finite())
+        .map(|size| size.clamp(aim::SAYS_SMALLEST, aim::SAYS_LARGEST))
+        .unwrap_or(aim::SAYS_SIZE)
 }
 
 /// Whether this run goes through what it meets. `--god`. Spec 0138.
@@ -2554,7 +2599,7 @@ impl Arcade {
             showing_solid: false,
             showing_cost: showing_cost(),
             showing_keys: false,
-            says_size: aim::SAYS_SIZE,
+            says_size: text_size(),
             deck_reaches,
             deck_built: deck_reaches,
             spans_sounded,
@@ -9823,10 +9868,15 @@ impl Arcade {
             );
         }
 
+        // **The step with the size, per spec 0198.** It is a line spacing
+        // and a line spacing that does not follow its size is lines over
+        // one another at the top of the range.
+        let size = aim::at_says(aim::COST_SIZE, self.says_size);
+        let step = aim::at_says(aim::COST_STEP, self.says_size);
         let at = |line: usize| {
             glam::vec2(
                 aim::COST_IN,
-                self.window.1 - aim::COST_UP - (lines.len() - line) as f32 * aim::COST_STEP,
+                self.window.1 - aim::COST_UP - (lines.len() - line) as f32 * step,
             )
         };
         // the readout keeps the arcade face, which is what it is drawn in:
@@ -9834,14 +9884,7 @@ impl Arcade {
         let round: Vec<(Vec2, &str, f32, blitzkit::text::Face)> = lines
             .iter()
             .enumerate()
-            .map(|(n, line)| {
-                (
-                    at(n),
-                    line.as_str(),
-                    aim::COST_SIZE,
-                    blitzkit::text::Face::default(),
-                )
-            })
+            .map(|(n, line)| (at(n), line.as_str(), size, blitzkit::text::Face::default()))
             .collect();
 
         plate(geometry, aim::plate_round(&round, false));
@@ -9850,7 +9893,7 @@ impl Arcade {
             text.push_render_text(RenderText {
                 position: at(n),
                 text: line.clone(),
-                size: aim::COST_SIZE,
+                size,
                 ..Default::default()
             });
         }
@@ -14031,8 +14074,18 @@ impl Game for Arcade {
         }
 
         let lines = vec![
-            (name, aim::PROMPT_SIZE, aim::PROMPT_INK, aim::NAME_FACE),
-            (detail, aim::DETAIL_SIZE, aim::DETAIL_INK, aim::SAYS_FACE),
+            (
+                name,
+                aim::at_says(aim::PROMPT_SIZE, self.says_size),
+                aim::PROMPT_INK,
+                aim::NAME_FACE,
+            ),
+            (
+                detail,
+                aim::at_says(aim::DETAIL_SIZE, self.says_size),
+                aim::DETAIL_INK,
+                aim::SAYS_FACE,
+            ),
         ];
 
         let said = aim::said(
@@ -19091,6 +19144,34 @@ mod tests {
         }
     }
 
+    /// Spec 0197: `--afoot` takes back the flight `./stand` asks for, and
+    /// nothing else takes it back.
+    ///
+    /// **A table and not a case**, because the claim is about which of four
+    /// things said together wins, and three of the rows are the negative
+    /// control for the fourth: take the `!walk` out of `flies` and the
+    /// second row reads the first's answer.
+    #[test]
+    fn walking_takes_back_the_flight_a_pose_asked_for() {
+        // fly, walk, riding, godly
+        for (said, flown, why) in [
+            ((true, false, false, false), true, "--fly alone flies"),
+            (
+                (true, true, false, false),
+                false,
+                "--afoot takes --fly back",
+            ),
+            ((false, true, false, false), false, "--afoot alone walks"),
+            ((false, false, false, false), false, "nothing said walks"),
+            ((false, true, true, false), true, "a ride is a flight"),
+            ((false, true, false, true), true, "--god is a flight"),
+        ] {
+            let (fly, walk, riding, godly) = said;
+
+            assert_eq!(flies(fly, walk, riding, godly), flown, "{}", why);
+        }
+    }
+
     /// Spec 0041: flight goes the whole way with the building in the way.
     ///
     /// **Against the same walk with the colliders taken out, not against a
@@ -19305,6 +19386,78 @@ mod tests {
             aim::SAYS_SMALLEST,
             "it shrank past the smallest"
         );
+    }
+
+    /// Spec 0198: and every other reading in the window follows the corner.
+    ///
+    /// **Asked of the ratios, because the numbers are not the claim.** What
+    /// `at_says` keeps is a hierarchy somebody chose, 22 over 19 over 18
+    /// over 15, so what is held is that each stays the share of the corner
+    /// it shipped at, at both ends of the range and in the middle.
+    ///
+    /// Its own negative control: take the `says / SAYS_SIZE` out of
+    /// `at_says` and every row but the middle one fails.
+    #[test]
+    fn every_readout_follows_the_size_the_corner_is_set_to() {
+        for says in [aim::SAYS_SMALLEST, aim::SAYS_SIZE, aim::SAYS_LARGEST] {
+            let share = says / aim::SAYS_SIZE;
+
+            for (size, what) in [
+                (aim::PROMPT_SIZE, "the name under the sight"),
+                (aim::DETAIL_SIZE, "the line under the name"),
+                (aim::COST_SIZE, "the frame readout"),
+                (aim::COST_STEP, "the frame readout's own line step"),
+            ] {
+                let drawn = aim::at_says(size, says);
+
+                assert!(
+                    (drawn - size * share).abs() < 1e-4,
+                    "at {} the corner is {} times its own size and {} is {}",
+                    says,
+                    share,
+                    what,
+                    drawn / size
+                );
+            }
+        }
+    }
+
+    /// Spec 0198: and a run can start at a size rather than being pressed
+    /// up to one.
+    ///
+    /// **Clamped and never refused.** A number outside the range is
+    /// somebody asking for the biggest or the smallest, and a word that is
+    /// not a number is the size it shipped at, because a typo in a flag
+    /// about how big the text is should not be a run with no arcade in it.
+    #[test]
+    fn the_text_flag_lands_inside_the_range_or_is_ignored() {
+        for (said, want, why) in [
+            (Some("28"), 28.0, "a size in the range is that size"),
+            (Some(" 28 "), 28.0, "it is trimmed"),
+            (Some("100"), aim::SAYS_LARGEST, "past the top it is the top"),
+            (
+                Some("1"),
+                aim::SAYS_SMALLEST,
+                "under the floor it is the floor",
+            ),
+            (
+                Some("big"),
+                aim::SAYS_SIZE,
+                "a word is the size it ships at",
+            ),
+            (
+                Some("nan"),
+                aim::SAYS_SIZE,
+                "and so is a number that is none",
+            ),
+            (
+                None,
+                aim::SAYS_SIZE,
+                "not saying it is the size it ships at",
+            ),
+        ] {
+            assert_eq!(reads_text_size(said.map(String::from)), want, "{}", why);
+        }
     }
 
     /// And the lines move apart with it, which is the half a fixed leading

@@ -1808,6 +1808,24 @@ pub fn says_line(size: f32) -> f32 {
     size * SAYS_LEADING
 }
 
+/// Any other reading in the window, at whatever the corner is set to. Spec
+/// 0198.
+///
+/// **One knob and not five.** `+` and `-` moved the corner alone, so a
+/// window set large enough to read had a name under the sight and a frame
+/// readout in the bottom corner still at the size they shipped at, and
+/// nothing in the game could move those at all. The five sizes here are a
+/// hierarchy somebody chose, 22 over 19 over 18 over 15, and the thing
+/// worth keeping is the hierarchy rather than the numbers, so each is
+/// carried as the share of the corner's own size it always was.
+///
+/// The sight is not one of them. It is a cross on the middle of the window
+/// rather than something to read, and `sight_at` puts the window's middle
+/// inside it.
+pub fn at_says(size: f32, says: f32) -> f32 {
+    size * says / SAYS_SIZE
+}
+
 /// Where the nth line of help goes.
 /// How far in a line under a heading sits, in the corner's own units.
 ///

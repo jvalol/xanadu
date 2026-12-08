@@ -158,6 +158,18 @@ pub const OPTIONS: Options = Options {
             says: "fly rather than walk",
         },
         Asked {
+            name: "--afoot",
+            also: "",
+            takes: "",
+            says: "start on your feet, where --fly would have flown. a ride and --god still fly",
+        },
+        Asked {
+            name: "--text",
+            also: "",
+            takes: "<9 to 36>",
+            says: "how big the readouts start. + and - move them while you play",
+        },
+        Asked {
             name: "--god",
             also: "",
             takes: "",
