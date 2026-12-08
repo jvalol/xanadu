@@ -3330,20 +3330,16 @@ pub fn broadleaf(seed: u32) -> blitzkit::texture::TextureData {
         pixels[at + 3] = 255;
     };
 
-    // a twig up the middle for them to hang off
-    for step in 0..n {
-        let up = step as f32 / n as f32;
-
-        if up > 0.72 {
-            break;
-        }
-
-        for off in -1i32..=1 {
-            ink(0.5 + off as f32 / n as f32, 0.06 + up, 0.58);
-        }
-    }
-
-    // and eleven leaves round it, each an ellipse on its own stalk
+    // **Eleven leaves about a middle, each an ellipse on a stalk of its
+    // own.** There is no twig up the middle of this, and there was: three
+    // texel columns running the height of the square for them to hang off.
+    // Eleven leaves at eleven angles do not cover a line like that, so most
+    // of it was bare, and a bare line down the middle of a sprig draws as an
+    // upright post standing in the foliage. Jake, of the trees over the
+    // field: *those twig looking things are still there.*
+    //
+    // A stalk is no longer than the leaf it carries is far out, so there is
+    // no twig anywhere that does not end in a leaf.
     for _ in 0..11 {
         let round = roll(next()) * std::f32::consts::TAU;
         let out = 0.1 + roll(next()) * 0.3;
@@ -3353,6 +3349,19 @@ pub fn broadleaf(seed: u32) -> blitzkit::texture::TextureData {
         let turn = roll(next()) * std::f32::consts::TAU;
         let lit = 0.72 + roll(next()) * 0.55;
         let (c, s) = (turn.cos(), turn.sin());
+
+        // the stalk first, so the leaf is drawn over where the two meet
+        let steps = (out * n as f32).ceil() as i32;
+
+        for step in 0..=steps {
+            let along = step as f32 / steps.max(1) as f32;
+
+            ink(
+                0.5 + (mid_x - 0.5) * along,
+                0.45 + (mid_y - 0.45) * along,
+                0.58,
+            );
+        }
 
         let across = (long.max(fat) * n as f32).ceil() as i32 + 1;
 
