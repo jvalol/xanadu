@@ -4902,12 +4902,12 @@ impl Arcade {
             // crown and a dead tree has none, and at five hundred metres
             // the trunk under it is thinner than a pixel, which is the
             // same reason the lump has no stem.
-            if let (Some((skin, leaf)), Some(far)) = (foliage, mesh.copied()) {
+            if let (Some((skin, leaves)), Some(far)) = (foliage, mesh.copied()) {
                 scene.push_textured(
                     far,
                     skin,
                     &stands,
-                    leaf * garden::far_shade(),
+                    aim::leaves_lumped(leaves) * garden::far_shade(),
                     aim::NO_SHINE,
                 );
             }
@@ -4921,8 +4921,14 @@ impl Arcade {
             scene.push_material(boughs, &stands, bark, aim::DULL);
         }
 
-        if let (Some((skin, leaf)), Some(crowns)) = (foliage, self.tree_crowns.get(kind)) {
+        if let (Some((skin, leaves)), Some(crowns)) = (foliage, self.tree_crowns.get(kind)) {
             for (shade, mesh) in crowns.iter().copied().enumerate() {
+                // **The bucket picks the colour as well as the shade.**
+                // Spec 0199: one colour a bucket is one colour scattered
+                // through the crown, the sprigs of a bucket being spread
+                // over it rather than stacked.
+                let leaf = leaves.get(shade).copied().unwrap_or(leaves[0]);
+
                 scene.push_textured(
                     mesh,
                     skin,
@@ -5178,7 +5184,11 @@ impl Arcade {
         aim::BARK * vec4(of.x, of.y, of.z, 1.0)
     }
 
-    fn foliage(&self, tree: &garden::Tree, which: u32) -> Option<(TextureId, glam::Vec4)> {
+    fn foliage(
+        &self,
+        tree: &garden::Tree,
+        which: u32,
+    ) -> Option<(TextureId, [glam::Vec4; garden::SHADES])> {
         self.foliage_at(tree, which, true)
     }
 
@@ -5189,7 +5199,7 @@ impl Arcade {
         tree: &garden::Tree,
         which: u32,
         near: bool,
-    ) -> Option<(TextureId, glam::Vec4)> {
+    ) -> Option<(TextureId, [glam::Vec4; garden::SHADES])> {
         let broad = tree.kind.leaf() == garden::Leaf::Broad;
         let of = match (broad, near) {
             (true, true) => &self.broadleaf,
@@ -5199,7 +5209,7 @@ impl Arcade {
         };
         let skin = of.get(tree.seed as usize % of.len().max(1)).copied()?;
 
-        Some((skin, aim::leaf_of(tree.kind.tint(), which, broad)))
+        Some((skin, aim::leaves_of(tree.kind.tint(), which, broad)))
     }
 
     /// The bridge at the end of the trail, out in the field. Spec 0054.
@@ -15464,10 +15474,18 @@ impl Game for Arcade {
                     }
                 }
 
-                if let (Some(crown), Some((skin, leaf))) =
+                if let (Some(crown), Some((skin, leaves))) =
                     (self.crown, self.foliage(tree, tree.seed))
                 {
                     for sprig in garden::sprigs(tree) {
+                        // **Off the sprig's own shade**, which is what the
+                        // buckets are cut from in the first place. The
+                        // field bakes a mesh a bucket and reads the index;
+                        // in here a sprig is its own instance, so it asks
+                        // the same question of the shade it carries and
+                        // the two cannot come apart.
+                        let leaf = leaves[garden::shade_bucket(sprig.shade)];
+
                         scene.push_textured(
                             crown,
                             skin,

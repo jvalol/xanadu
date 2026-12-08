@@ -2421,15 +2421,58 @@ pub const LEAF: Vec4 = vec4(0.17, 0.31, 0.19, 1.0);
 /// `garden::broadleaf` draws. These are the whole colour of the leaf and
 /// not a bias on one, so they are about twice what they would be as a
 /// tint.
-pub const LEAF_CROWN: [Vec4; 8] = [
-    vec4(0.42, 0.95, 0.28, 1.0),
-    vec4(0.28, 0.72, 0.24, 1.0),
-    vec4(0.62, 1.10, 0.34, 1.0),
-    vec4(0.80, 1.00, 0.30, 1.0),
-    vec4(0.34, 0.84, 0.40, 1.0),
-    vec4(0.50, 0.90, 0.26, 1.0),
-    vec4(1.15, 0.78, 0.16, 1.0),
-    vec4(1.05, 0.42, 0.12, 1.0),
+pub const LEAF_CROWN: [[Vec4; crate::garden::SHADES]; 8] = [
+    // the greens, each a different green rather than one green at four
+    // brightnesses, which `garden::shade_of` is already doing on top
+    [
+        vec4(0.30, 0.78, 0.26, 1.0),
+        vec4(0.24, 0.62, 0.22, 1.0),
+        vec4(0.40, 0.92, 0.30, 1.0),
+        vec4(0.52, 0.86, 0.22, 1.0),
+    ],
+    [
+        vec4(0.48, 1.05, 0.30, 1.0),
+        vec4(0.38, 0.88, 0.26, 1.0),
+        vec4(0.62, 1.18, 0.36, 1.0),
+        vec4(0.70, 1.02, 0.26, 1.0),
+    ],
+    [
+        vec4(0.30, 0.86, 0.44, 1.0),
+        vec4(0.24, 0.70, 0.36, 1.0),
+        vec4(0.38, 0.98, 0.52, 1.0),
+        vec4(0.46, 0.90, 0.34, 1.0),
+    ],
+    [
+        vec4(0.72, 1.10, 0.30, 1.0),
+        vec4(0.60, 0.95, 0.26, 1.0),
+        vec4(0.88, 1.22, 0.34, 1.0),
+        vec4(0.95, 1.05, 0.24, 1.0),
+    ],
+    [
+        vec4(0.26, 0.70, 0.30, 1.0),
+        vec4(0.20, 0.56, 0.26, 1.0),
+        vec4(0.34, 0.84, 0.36, 1.0),
+        vec4(0.44, 0.78, 0.24, 1.0),
+    ],
+    // and the turned ones, well past one because a dark orange is a brown
+    [
+        vec4(2.90, 2.05, 0.26, 1.0),
+        vec4(2.45, 1.62, 0.18, 1.0),
+        vec4(3.20, 2.35, 0.34, 1.0),
+        vec4(2.60, 1.85, 0.46, 1.0),
+    ],
+    [
+        vec4(2.80, 0.95, 0.16, 1.0),
+        vec4(2.35, 0.70, 0.13, 1.0),
+        vec4(3.10, 1.30, 0.22, 1.0),
+        vec4(2.55, 1.55, 0.18, 1.0),
+    ],
+    [
+        vec4(2.60, 0.30, 0.14, 1.0),
+        vec4(2.15, 0.22, 0.11, 1.0),
+        vec4(3.00, 0.52, 0.18, 1.0),
+        vec4(2.40, 0.70, 0.16, 1.0),
+    ],
 ];
 
 /// And what a patch of fallen leaves comes out.
@@ -2442,32 +2485,63 @@ pub const LEAF_CROWN: [Vec4; 8] = [
 /// have stopped agreeing are two lists.
 ///
 /// Turned, all three, because a leaf on the ground is one that is done.
+/// Brighter than they look, for the same reason the turned crowns are:
+/// these multiply a lit result, and a patch of litter lies flat on the
+/// ground where that result is low.
 pub const LEAF_FALLEN: [Vec4; 3] = [
-    vec4(1.06, 0.72, 0.15, 1.0),
-    vec4(0.90, 0.37, 0.13, 1.0),
-    vec4(1.12, 0.56, 0.14, 1.0),
+    vec4(2.20, 1.45, 0.22, 1.0),
+    vec4(2.05, 0.58, 0.16, 1.0),
+    vec4(2.35, 0.92, 0.19, 1.0),
 ];
 
 pub fn litter_of(which: u32) -> Vec4 {
     LEAF_FALLEN[which as usize % LEAF_FALLEN.len()]
 }
 
-/// What one tree's leaves come out, from its species tint and where it
-/// stands.
+/// What one tree's leaves come out: not a colour, a set of them.
+///
+/// **A crown is not one colour.** Jake, 2026-12-08: *a more convincing
+/// look would have the leaves themselves vary in color [...] it reads as
+/// ideas of color but lands as mud.* A tree used to take one entry and
+/// draw its whole crown in it, with `garden::shade_of` the only thing
+/// that differed between its four meshes, which is one colour at four
+/// brightnesses and reads as a painted shape. These are four colours that
+/// belong to one tree, and the shade still rides on top of them.
+///
+/// **One a shade bucket, because that is how a crown is already cut.**
+/// Spec 0138 bakes a crown into `garden::SHADES` meshes by the shade each
+/// sprig carries, and those sprigs are scattered through the crown rather
+/// than stacked, so a colour a bucket is a colour scattered through the
+/// leaves. It costs no mesh and no draw.
+///
+/// The shade a bucket stands for is dimmer at the bottom of the range, so
+/// these differ in hue and hold roughly one brightness. Written the other
+/// way the darkest leaves would be dark twice.
 ///
 /// **The conifers do not turn**, which is the other half of the
 /// photograph: the evergreens stay where they are and the broadleaves go
-/// round them. They keep `LEAF` biased by the species tint.
+/// round them. They keep `LEAF` biased by the species tint, the same
+/// colour in every bucket, so only the shade tells their meshes apart.
 ///
 /// A species tint is a bias on a green and means nothing to a leaf whose
-/// colour is written whole, so a broadleaf takes its colour from the list
+/// colour is written whole, so a broadleaf takes its set from the list
 /// and what tells two species apart out here is the cutout and the bark.
-pub fn leaf_of(tint: glam::Vec3, which: u32, broad: bool) -> Vec4 {
+pub fn leaves_of(tint: glam::Vec3, which: u32, broad: bool) -> [Vec4; crate::garden::SHADES] {
     if broad {
         LEAF_CROWN[which as usize % LEAF_CROWN.len()]
     } else {
-        LEAF * vec4(tint.x, tint.y, tint.z, 1.0)
+        [LEAF * vec4(tint.x, tint.y, tint.z, 1.0); crate::garden::SHADES]
     }
+}
+
+/// The one colour a crown comes to when it is too far off to have four.
+///
+/// **The mean and not a pick**, for the reason `garden::far_shade` is the
+/// mean of the shades: what a clump of all four comes to is their
+/// average, and picking one of them draws a wood in a colour only a
+/// quarter of it is.
+pub fn leaves_lumped(leaves: [Vec4; crate::garden::SHADES]) -> Vec4 {
+    leaves.iter().sum::<Vec4>() / crate::garden::SHADES as f32
 }
 
 /// The field, per spec 0040: the ground, a tuft of grass standing in it, and
@@ -2730,6 +2804,58 @@ pub const SHAPE_SEE_THROUGH: f32 = 0.38;
 
 #[cfg(test)]
 mod tests {
+    /// Spec 0199: no tree wears one colour, and a turned one is a colour
+    /// rather than a mud.
+    ///
+    /// **Both halves, because either alone is met by what this replaced.**
+    /// Four copies of one entry would pass a test that only asks whether a
+    /// turned leaf is bright, and the old 1.05, 0.42, 0.12 would pass a
+    /// test that only asks whether a tree's four differ: it was one colour
+    /// a tree, and an orange by hue that reached the screen as a brown.
+    ///
+    /// A leaf that is still green is not asked to be bright. What the
+    /// second half holds is that a tree whose red channel leads by half
+    /// again is one that was meant to read as turned, and that it starts
+    /// far enough above one to survive being dimmed.
+    #[test]
+    fn no_tree_wears_one_colour_and_no_turned_one_is_mud() {
+        let mut turned = 0;
+
+        for (n, tree) in super::LEAF_CROWN.iter().enumerate() {
+            let first = tree[0];
+
+            assert!(
+                tree.iter().any(|leaf| *leaf != first),
+                "tree {} wears {:?} in every one of its {} buckets",
+                n,
+                first,
+                tree.len()
+            );
+
+            for leaf in tree {
+                if leaf.x > leaf.y * 1.5 {
+                    turned += 1;
+
+                    assert!(
+                        leaf.x > 2.0,
+                        "tree {} carries a turned leaf at {:?}, whose red \
+                         leads but not far enough above one to land as a \
+                         colour once it is dimmed",
+                        n,
+                        leaf
+                    );
+                }
+            }
+        }
+
+        assert!(
+            turned >= super::LEAF_CROWN.len(),
+            "only {} turned leaves across {} trees, so the field has no \
+             autumn in it to get wrong",
+            turned,
+            super::LEAF_CROWN.len()
+        );
+    }
 
     /// Spec 0097: a fitting glows by the lamp it holds, and the dimmest one
     /// still glows.
