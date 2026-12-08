@@ -2489,18 +2489,193 @@ pub fn far_trunk_mesh(tree: &Tree) -> blitzkit::mesh::MeshData {
     turned_trunk(tree, 4, 3)
 }
 
+/// How many metres of trunk one bark picture covers, each way.
+///
+/// **Set by how often you want to see it again, not by how fine it is.**
+/// The field's oak is 0.38 across at two fifths of its height, so 1.19
+/// round, and 3.43 tall: at this size the picture goes round it once and
+/// up it twice. At half this it went up it four times, and the same run of
+/// fissures recurring four times up one trunk is a run you can count.
+///
+/// The grain itself does not come from here. The tile carries six broad
+/// fissures and eleven finer ones round it however wide it is, which on
+/// that oak is one every seven centimetres.
+///
+/// A tree the field has grown is the same picture stretched, because the
+/// counts are worked out before the instance is scaled. Bark does get
+/// coarser on a bigger tree, so this is left alone.
+const BARK_METRES: f32 = 1.7;
+
+/// How many texels square that picture is.
+const BARK_TEXELS: u32 = 192;
+
+/// The height of the bark over its own tile, as a field to be read twice:
+/// once for the picture and once for the normals off it, so the two cannot
+/// drift.
+///
+/// **Fissures up and not across.** Bark splits along the trunk because the
+/// trunk grows outward and the skin has to give somewhere, which is why
+/// the ridges on nearly every tree run the way the tree does. So the field
+/// changes fast round the trunk and slowly along it.
+///
+/// Whole numbers of turns in both axes, because this tile is repeated both
+/// ways and a frequency that is not a whole number leaves a seam.
+fn bark_field() -> Vec<f32> {
+    use std::f32::consts::TAU;
+
+    let n = BARK_TEXELS as usize;
+    let mut high = Vec::with_capacity(n * n);
+
+    for y in 0..n {
+        for x in 0..n {
+            high.push(bark_high(
+                x as f32 / n as f32 * TAU,
+                y as f32 / n as f32 * TAU,
+            ));
+        }
+    }
+
+    high
+}
+
+/// The height of the bark at one place on its tile, both angles in radians
+/// over a whole turn.
+///
+/// Written as a point rather than as a loop so a test can ask it what it
+/// says at nought and at a whole turn and compare the two, which is the
+/// tile wrapping stated as a question with an answer.
+fn bark_high(round: f32, along: f32) -> f32 {
+    // **The wander has to know which fissure it is bending.** Written off
+    // `along` alone it is one shear over the whole tile: every fissure
+    // leans the same way at the same height, which reads as corduroy
+    // rather than bark. Each term carries `round` as well, at its own rate
+    // and sign, so two fissures a quarter of the way apart are bending
+    // opposite ways. Where the warp runs backwards fast enough the
+    // fissures meet and join, which is what they do on a tree.
+    let wander = (along + round).sin() * 0.70
+        + (along * 2.0 - round * 2.0 + 1.1).sin() * 0.40
+        + (along * 3.0 + round * 3.0 + 2.4).sin() * 0.21;
+
+    // two sets of fissures at different widths, each wandering by a
+    // different amount, so neither reads as a row of stripes
+    let ridges = (round * 6.0 + wander).sin().abs().powf(0.7);
+    let finer = (round * 11.0 + wander * 1.9 + 0.9).sin().abs().powf(0.85);
+
+    // **And barely any of this.** A ridge does break and pick up again
+    // further on, but at a tenth of the weight the first draft gave it the
+    // trunk came out as brickwork: a strong term across the grain and a
+    // strong term along it make a grid, and the eye finds a grid at any
+    // size.
+    let broken = (along * 3.0 + round).sin() * 0.5 + 0.5;
+
+    ridges * 0.56 + finer * 0.33 + broken * 0.08
+}
+
+pub fn bark_skin() -> blitzkit::texture::TextureData {
+    let high = bark_field();
+    let mut pixels = Vec::with_capacity(high.len() * 4);
+
+    for one in high.iter() {
+        // **A narrow range and not nought to one.** This is multiplied by
+        // the tree's own colour, so the full range would take an oak from
+        // black to twice its own bark: what a fissure is, is a little
+        // darker than the ridge beside it.
+        let shade = (0.62 + one * 0.52).clamp(0.0, 1.0);
+        let grey = (shade * 255.0).round() as u8;
+
+        pixels.extend([grey, grey, grey, 255]);
+    }
+
+    blitzkit::texture::TextureData::from_pixels(BARK_TEXELS, BARK_TEXELS, pixels)
+}
+
+/// And its shape, as a normal map in register with [`bark_skin`]. Spec
+/// 0110.
+///
+/// Wrapped both ways, this being a tile repeated round a trunk and up it
+/// rather than a face laid on one once.
+pub fn bark_bumps() -> blitzkit::texture::TextureData {
+    let high = bark_field();
+    let many = BARK_TEXELS as usize;
+    let per = BARK_METRES / BARK_TEXELS as f32;
+
+    blitzkit::texture::TextureData::from_pixels(
+        BARK_TEXELS,
+        BARK_TEXELS,
+        blitzkit::texture::normals_of(many, many, &high, per, per, true),
+    )
+}
+
+/// How much wider or narrower a trunk is than its own mean, a given way
+/// round it and a given way up.
+///
+/// **Because a tree turned on a wheel is a tree turned on a wheel.** The
+/// trunks were a circle at every height, tapering straight, and a circle
+/// tapering straight is a cone: nothing on the outline to catch the eye
+/// and nothing on the surface to catch the light, so they read as pink
+/// plastic. Jake, standing in the field among them: *the trunks are too
+/// smooth and cylindrical.*
+///
+/// Low harmonics only, two three and four, because the mesh is ten sides
+/// round and a lobe needs several sides to be a lobe rather than a
+/// flicker. Each tree's phases come off its own seed, so no two are
+/// knobbled the same way.
+///
+/// **Strongest at the foot and nearly gone by the top.** What a trunk
+/// actually does: roots spread into buttresses where it meets the ground
+/// and it rounds off as it rises. The flare in [`Kind::trunk_wide`] makes
+/// the foot thicker and this is what makes it a shape rather than a
+/// trumpet.
+///
+/// **It moves the mesh and nothing else.** `trunk_wide` goes on being the
+/// one account of how thick a tree is, which the collider, the pads and
+/// the limbs all read: a body walking into a tree should stop at the
+/// trunk and not at a ridge of bark, and a pad hung off a lobe would sit
+/// proud of the one beside it for no reason a player could see.
+fn knobble(tree: &Tree, round: f32, on: f32) -> f32 {
+    let turn = |n: u32| ((tree.seed >> (n * 7)) % 628) as f32 / 100.0;
+
+    // Nothing above the fourth: a trunk is turned on ten sides, and the
+    // fifth harmonic sampled ten times round is plus one and minus one at
+    // every other vertex, so it crimps the trunk into a ten pointed star
+    // instead of lumping it. The fourth is the highest that still carries.
+    let lobes = (round * 2.0 + turn(0)).cos() * 0.070
+        + (round * 3.0 + turn(1)).cos() * 0.050
+        + (round * 4.0 + turn(2)).cos() * 0.024;
+
+    // and a slow wander up it, so the taper is not a straight line either
+    let along = (on * 7.0 + turn(3)).sin() * 0.028;
+
+    1.0 + lobes * (1.0 - on).powi(2) + along
+}
+
 /// One profile for both, so a coarse trunk is the same tree as a fine one.
 fn turned_trunk(tree: &Tree, round: u32, up: u32) -> blitzkit::mesh::MeshData {
     use std::f32::consts::TAU;
 
     let mut mesh = blitzkit::mesh::MeshData::surface(round, up, |u, v| {
         let round = -u * TAU;
-        let wide = trunk_wide(tree, v) * 0.5;
+        let wide = trunk_wide(tree, v) * 0.5 * knobble(tree, round, v);
         let on = trunk_at(tree, v) - tree.at;
 
         vec3(round.cos() * wide + on.x, on.y, round.sin() * wide + on.z)
     });
     mesh.compute_normals();
+
+    // **And how many bark tiles that is**, which `surface` cannot know: it
+    // hands out nought to one each way, and the field's oak is 1.19 round
+    // and 3.43 tall. A whole number of tiles round, so the seam where the
+    // picture meets itself lands on the seam where the mesh does; any
+    // number at all up it, there being no seam at the top of a tree.
+    let around = (TAU * trunk_wide(tree, 0.4) * 0.5 / BARK_METRES)
+        .round()
+        .max(1.0);
+    let along = (tree.tall / BARK_METRES).max(1.0);
+
+    for vertex in mesh.vertices.iter_mut() {
+        vertex.uv[0] *= around;
+        vertex.uv[1] *= along;
+    }
 
     mesh
 }
@@ -3833,6 +4008,34 @@ mod tests {
     // half of the garden's own questions are asked against: what the hour
     // is, what the weather is doing, and whether the light reaches here.
     use crate::sky::*;
+
+    /// The bark tile is laid round the trunk again and again, and up it,
+    /// so what it says at nought has to be what it says a whole turn on.
+    /// Every coefficient in `bark_high` is a whole number of turns for
+    /// that reason.
+    ///
+    /// Asked of the field rather than of the coefficients, so it holds
+    /// however the field is rewritten. Put a half into any one of them and
+    /// it fails by about the weight of the term it is in.
+    #[test]
+    fn the_bark_tile_meets_itself_whichever_way_it_is_laid() {
+        use std::f32::consts::TAU;
+
+        for step in 0..64 {
+            let other = step as f32 / 64.0 * TAU;
+
+            let round = (bark_high(0.0, other) - bark_high(TAU, other)).abs();
+            let along = (bark_high(other, 0.0) - bark_high(other, TAU)).abs();
+
+            assert!(
+                round < 1.0e-4 && along < 1.0e-4,
+                "the bark tile does not meet itself at {}: {} round it, {} up it",
+                other,
+                round,
+                along,
+            );
+        }
+    }
 
     /// Spec 0067: a fire is a hole in the picture at noon and a fire at
     /// night, and the difference is the renderer having no exposure rather

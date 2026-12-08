@@ -1757,6 +1757,11 @@ struct Arcade {
     crown: Option<MeshId>,
     needles: Vec<TextureId>,
     broadleaf: Vec<TextureId>,
+    /// The bark a trunk wears, and its shape as a normal map. Spec 0110,
+    /// and one picture for every tree in the world: which tree it is, is
+    /// the tint, the way a leaf's is.
+    bark_skin: Option<TextureId>,
+    bark_bump: Option<TextureId>,
     limb: Option<MeshId>,
     lantern: Option<MeshId>,
     /// The lit window of one, which is the only part of it that is not
@@ -2496,6 +2501,8 @@ impl Arcade {
             crown: None,
             needles: Vec::new(),
             broadleaf: Vec::new(),
+            bark_skin: None,
+            bark_bump: None,
             limb: None,
             lantern: None,
             lantern_light: None,
@@ -4894,7 +4901,7 @@ impl Arcade {
             };
 
             if let Some(stem) = shape {
-                scene.push_material(stem, &stands, bark, aim::DULL);
+                self.push_trunk(scene, stem, &stands, bark);
             }
 
             // **A bare tree past `field::LUMPED` is drawn as nothing**,
@@ -4915,7 +4922,7 @@ impl Arcade {
             return;
         }
 
-        scene.push_material(*trunk, &stands, bark, aim::DULL);
+        self.push_trunk(scene, *trunk, &stands, bark);
 
         if let Some(boughs) = self.tree_boughs.get(kind).copied() {
             scene.push_material(boughs, &stands, bark, aim::DULL);
@@ -5170,6 +5177,25 @@ impl Arcade {
         }
 
         self.draw_the_pond(scene, camera);
+    }
+
+    /// Draws a trunk in bark, wearing the normal map that gives it its
+    /// fissures.
+    ///
+    /// **One place, because three draw a trunk**: a tree whole, a tree past
+    /// `field::DETAILED`, and the garden's own three. A trunk lit one way
+    /// in the garden and another in the field is one tree with two barks,
+    /// and the gap between the two is where a player walks.
+    ///
+    /// Falls back to the flat colour if the pictures are not up yet, which
+    /// is what every trunk did before this.
+    fn push_trunk(&self, scene: &mut Scene, mesh: MeshId, stands: &Transform, bark: glam::Vec4) {
+        match (self.bark_skin, self.bark_bump) {
+            (Some(skin), Some(bump)) => {
+                scene.push_bumped(mesh, skin, bump, stands, bark, aim::DULL)
+            }
+            _ => scene.push_material(mesh, stands, bark, aim::DULL),
+        }
     }
 
     /// The picture a tree's foliage wears, and the colour to draw it in.
@@ -12788,6 +12814,8 @@ impl Game for Arcade {
             .iter()
             .map(|one| renderer.add_texture(one))
             .collect();
+        self.bark_skin = Some(renderer.add_texture(&garden::bark_skin()));
+        self.bark_bump = Some(renderer.add_texture(&garden::bark_bumps()));
         self.limb = Some(renderer.add_mesh(&garden::limb_mesh()));
         self.lantern = Some(renderer.add_mesh(&garden::lantern_mesh()));
         self.lantern_light = Some(renderer.add_mesh(&garden::lantern_light_mesh()));
@@ -15442,7 +15470,7 @@ impl Game for Arcade {
             for (tree, trunk) in garden::trees(self.room.reaches).iter().zip(&self.trunks) {
                 let bark = Self::bark_of(tree);
 
-                scene.push_material(*trunk, &Transform::at(tree.at), bark, aim::DULL);
+                self.push_trunk(scene, *trunk, &Transform::at(tree.at), bark);
 
                 if let Some(limb) = self.limb {
                     for (from, to) in garden::limbs(tree) {
