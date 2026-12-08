@@ -1471,6 +1471,8 @@ struct Arcade {
     pool_lens: Option<MeshId>,
     pool_ray: Option<MeshId>,
     ray_picture: Option<TextureId>,
+    foam_mesh: Option<MeshId>,
+    foam_picture: Option<TextureId>,
     basin: Option<MeshId>,
     stream: Option<MeshId>,
     dish: Option<MeshId>,
@@ -2367,6 +2369,8 @@ impl Arcade {
             pool_lens: None,
             pool_ray: None,
             ray_picture: None,
+            foam_mesh: None,
+            foam_picture: None,
             basin: None,
             stream: None,
             dish: None,
@@ -12297,6 +12301,8 @@ impl Game for Arcade {
         self.pool_lens = Some(renderer.add_mesh(&spa::pool_lens_mesh()));
         self.pool_ray = Some(renderer.add_mesh(&spa::ray_mesh()));
         self.ray_picture = Some(renderer.add_texture(&spa::ray_picture()));
+        self.foam_mesh = Some(renderer.add_mesh(&spa::foam_mesh()));
+        self.foam_picture = Some(renderer.add_texture(&spa::foam_picture()));
         self.basin = Some(renderer.add_mesh(&spa::basin_mesh()));
         self.stream = Some(renderer.add_mesh(&spa::stream_mesh(0.0)));
         self.dish = Some(renderer.add_mesh(&spa::dish_mesh()));
@@ -13685,7 +13691,14 @@ impl Game for Arcade {
         self.blew += dt;
         if self.blew >= spa::BLOWS {
             self.blew -= spa::BLOWS;
-            self.tub.push(self.tub.at, spa::TUB * 0.35, -spa::BLOWN);
+
+            // **Four pushes and not one.** A single disc over most of the
+            // tub lifted the whole surface together, which is a bellows.
+            // Each jet now gets its own, narrow enough that the water
+            // between two of them is water being pushed by neither.
+            for jet in spa::jets(self.tub.at, spa::TUB) {
+                self.tub.push(jet, spa::TUB * 0.16, -spa::BLOWN);
+            }
         }
 
         // and the pool is stirred by nothing in particular, because perfectly
@@ -15957,6 +15970,30 @@ impl Game for Arcade {
         ] {
             if let Some(mesh) = mesh {
                 scene.push_material(mesh, &Transform::at(Vec3::ZERO), colour, 420.0);
+            }
+        }
+
+        // and the foam on the tub, over the water and not under it.
+        //
+        // **After, because the water is a sheet and not a surface.** The hot
+        // tub draws at four tenths see through, so a clump laid under it wore
+        // that blue and came out teal however white it was painted. Four
+        // rounds went on brightening foam that was being tinted by a pane of
+        // water lying on top of it.
+        if let (Some(mesh), Some(picture)) = (self.foam_mesh, self.foam_picture) {
+            let (tub_at, tub_wide, _) = spa::tub(self.room.reaches);
+
+            for (at, size, faces, thick) in spa::foam(tub_at, tub_wide, self.since) {
+                scene.push_glowing_textured(
+                    mesh,
+                    picture,
+                    &Transform::at(at)
+                        .with_rotation(glam::Quat::from_rotation_y(faces))
+                        .with_scale(size),
+                    aim::FOAM.truncate().extend(thick),
+                    aim::NO_SHINE,
+                    spa::FOAM_GLOW,
+                );
             }
         }
 
