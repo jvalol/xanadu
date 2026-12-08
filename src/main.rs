@@ -4857,8 +4857,22 @@ impl Arcade {
             .with_scale(Vec3::splat(stood.size));
 
         let whole = field::detailed(at, eye);
-        let Some((skin, leaf)) = self.foliage_at(tree, field::which(stood), whole) else {
-            return;
+
+        // **And whether it has any leaves on it at all.** Spec 0199: a few
+        // trees out here are dead, and a dead one is its trunk and its
+        // limbs with nothing hung on them. Asked beside the leaf picture
+        // rather than inside it, because `foliage_at` answers what a leaf
+        // looks like and this answers whether there is one.
+        let bare = field::bare(stood);
+        let foliage = if bare {
+            None
+        } else {
+            // a leafed tree with no picture to hang on it is not drawn at
+            // all, which is what this did before there were bare ones
+            match self.foliage_at(tree, field::which(stood), whole) {
+                Some(found) => Some(found),
+                None => return,
+            }
         };
 
         // **A coarse trunk and one blob a mass, past `field::DETAILED`.**
@@ -4883,7 +4897,12 @@ impl Arcade {
                 scene.push_material(stem, &stands, bark, aim::DULL);
             }
 
-            if let Some(far) = mesh.copied() {
+            // **A bare tree past `field::LUMPED` is drawn as nothing**,
+            // and that is right rather than a gap. A lump stands for a
+            // crown and a dead tree has none, and at five hundred metres
+            // the trunk under it is thinner than a pixel, which is the
+            // same reason the lump has no stem.
+            if let (Some((skin, leaf)), Some(far)) = (foliage, mesh.copied()) {
                 scene.push_textured(
                     far,
                     skin,
@@ -4902,7 +4921,7 @@ impl Arcade {
             scene.push_material(boughs, &stands, bark, aim::DULL);
         }
 
-        if let Some(crowns) = self.tree_crowns.get(kind) {
+        if let (Some((skin, leaf)), Some(crowns)) = (foliage, self.tree_crowns.get(kind)) {
             for (shade, mesh) in crowns.iter().copied().enumerate() {
                 scene.push_textured(
                     mesh,

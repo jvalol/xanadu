@@ -810,7 +810,16 @@ pub fn trees(reaches: f32, cell: (i32, i32)) -> Vec<Stood> {
 
         let at = rolls.somewhere(cell);
         let turn = rolls.next() * std::f32::consts::TAU;
-        let size = 0.75 + rolls.next() * 0.55;
+        // **A wide spread on purpose.** Spec 0199. This was 0.75 to 1.30,
+        // which over three kinds is nine heights clustered close enough
+        // that a stand read as one tree stood again and again. Jake,
+        // 2026-12-08: *different heights and sizes, vibrancy and variety
+        // are good.* Nought six to one seven is a sapling against a tree
+        // nearly three times its height, which is what a stand of them
+        // wants. Where the top of that range stops being a tree and
+        // starts being scenery is a thing to look at rather than a thing
+        // worked out here.
+        let size = 0.6 + rolls.next() * 1.1;
         let what = What::Tree((rolls.next() * TREES as f32) as usize % TREES);
 
         // **Asked of the crown and not of the trunk.** This is a line in
@@ -2925,6 +2934,31 @@ pub fn which(stood: &Stood) -> u32 {
     hash
 }
 
+/// One tree in this many out in the field is dead.
+pub const BARE: u32 = 12;
+
+/// Whether the tree standing here is dead: its trunk and its limbs, and
+/// no crown on them.
+///
+/// **Its own mix rather than a slice of [`which`].** Both are one number
+/// a tree, taken off the one thing that tells two trees apart out here,
+/// which is where each of them stands. That makes them look like one
+/// question. They are two: what colour a crown is, and whether there is
+/// a crown at all. Off one hash, changing how often a tree is bare would
+/// repaint the field, and repainting the field would move which trees
+/// died. Neither of those is a thing the other should be able to do.
+pub fn bare(stood: &Stood) -> bool {
+    let mut hash = stood.at.x.to_bits().rotate_left(11) ^ stood.at.z.to_bits();
+
+    hash ^= hash >> 15;
+    hash = hash.wrapping_mul(0x7feb_352d);
+    hash ^= hash >> 15;
+    hash = hash.wrapping_mul(0x846c_a68b);
+    hash ^= hash >> 16;
+
+    hash.is_multiple_of(BARE)
+}
+
 #[cfg(test)]
 mod turning_tests {
     use super::*;
@@ -2949,17 +2983,24 @@ mod turning_tests {
     fn two_trees_in_two_places_are_not_the_same_tree() {
         let mut seen = std::collections::HashSet::new();
 
+        // **Off the palette's own length.** This said four, which was
+        // right while `aim::LEAF_TURNED` had four in it. Spec 0199 made
+        // it eight, and a test holding its own copy of that number is
+        // the second account that goes stale without a word.
+        let colours = crate::aim::LEAF_CROWN.len();
+
         for step in 0..64 {
             let at = vec3(step as f32 * 3.7, 0.0, step as f32 * -2.3);
 
-            seen.insert(which(&stood(at)) % 4);
+            seen.insert(which(&stood(at)) as usize % colours);
         }
 
         assert!(
-            seen.len() >= 3,
-            "sixty-four places gave {} of the four, which is a field in \
+            seen.len() >= colours - 1,
+            "sixty-four places gave {} of the {}, which is a field in \
              one colour",
-            seen.len()
+            seen.len(),
+            colours
         );
     }
 
@@ -2974,5 +3015,99 @@ mod turning_tests {
         // other half: a hash that answered the same everywhere would
         // pass the line above
         assert_ne!(which(&stood(at)), which(&stood(at + Vec3::X)));
+    }
+
+    /// Spec 0199: a few trees out here are dead, and a few means a few.
+    ///
+    /// **Counted over the scatter and not over a line of points.**
+    /// `trees` is what decides where a tree stands, and a share taken
+    /// off evenly spaced coordinates is a share of a lattice. The low
+    /// bits of a lattice are a lattice, which is the fault the note on
+    /// [`which`] is about.
+    ///
+    /// Its own negative control: a `bare` that answered the same
+    /// everywhere gives nought or all of them, and both are outside the
+    /// band this allows.
+    #[test]
+    fn about_one_tree_in_twelve_is_bare() {
+        let room = crate::room::Room::of(crate::games());
+        let reaches = room.reaches;
+        let mut trees_seen = 0;
+        let mut dead = 0;
+
+        // **Wide, because the field is mostly not trees.** Two a cell
+        // offered and better than half of those turned down, with the
+        // building's own keep-out on top: sixteen cells square around
+        // the origin gave thirty-eight trees, which is no sample at all.
+        for cx in -40..40 {
+            for cz in -40..40 {
+                for one in trees(reaches, (cx, cz)) {
+                    trees_seen += 1;
+
+                    if bare(&one) {
+                        dead += 1;
+                    }
+                }
+            }
+        }
+
+        assert!(
+            trees_seen > 200,
+            "only {} trees to count a share over",
+            trees_seen
+        );
+
+        let share = dead as f32 / trees_seen as f32;
+        let want = 1.0 / BARE as f32;
+
+        assert!(
+            (share - want).abs() < want * 0.5,
+            "{} of {} trees are bare, a share of {:.3} against the {:.3} \
+             BARE asks for",
+            dead,
+            trees_seen,
+            share,
+            want
+        );
+    }
+
+    /// And which trees died has nothing to do with what colour they
+    /// would have been.
+    ///
+    /// **The thing [`bare`]'s own note is about.** Both are one number a
+    /// tree off where it stands, and taken off one hash the dead ones
+    /// would land in a handful of colour buckets rather than all of
+    /// them. A tree that is bare draws no leaf, so this is not something
+    /// you could see: it is the reason the two mixes are kept apart, and
+    /// nothing else would notice them being welded together.
+    #[test]
+    fn which_trees_died_does_not_track_what_colour_they_were() {
+        let room = crate::room::Room::of(crate::games());
+        let reaches = room.reaches;
+        let colours = crate::aim::LEAF_CROWN.len();
+        let mut seen = std::collections::HashSet::new();
+        let mut dead = 0;
+
+        for cx in -40..40 {
+            for cz in -40..40 {
+                for one in trees(reaches, (cx, cz)) {
+                    if bare(&one) {
+                        dead += 1;
+                        seen.insert(which(&one) as usize % colours);
+                    }
+                }
+            }
+        }
+
+        assert!(dead > 20, "only {} dead trees to spread over", dead);
+        assert_eq!(
+            seen.len(),
+            colours,
+            "{} dead trees fall in {} of the {} colours, so being bare \
+             is reading the colour's own hash",
+            dead,
+            seen.len(),
+            colours
+        );
     }
 }

@@ -3385,8 +3385,9 @@ pub fn broadleaf(seed: u32) -> blitzkit::texture::TextureData {
 ///
 /// Grey, for the reason `broadleaf` is: what a leaf picture knows is the
 /// shape and how the light falls across it. Which leaf it is, in what
-/// season, is the drawing's to say, and litter takes the same
-/// `aim::LEAF_TURNED` the tree above it took.
+/// season, is the drawing's to say, and litter takes `aim::LEAF_FALLEN`.
+/// That was the crown's own list until the crowns went green: a leaf on
+/// the ground is one that is done, whatever the tree above it is doing.
 ///
 /// Thin on the square and not a carpet. Jake's photograph is litter deep
 /// enough to walk through, and a patch dense enough for that is one

@@ -2384,7 +2384,7 @@ pub const BEHIND_PORTAL: Vec4 = vec4(1.1, 2.3, 4.6, 1.0);
 
 pub const LEAF: Vec4 = vec4(0.17, 0.31, 0.19, 1.0);
 
-/// And a broadleaf that has turned, which out here most of them have.
+/// What a broadleaf's crown comes out in the field.
 ///
 /// **The field is the one place in this building with no colour of its
 /// own.** Every room inside owns one and you know which you are in from
@@ -2393,58 +2393,78 @@ pub const LEAF: Vec4 = vec4(0.17, 0.31, 0.19, 1.0);
 /// the approach and the field are one dusk grey-green from end to end.
 /// This is the field's.
 ///
-/// **Four, because one autumn colour is a painted set.** Jake's
+/// **Mostly alive, which is what it was not.** Jake, 2026-12-08, looking
+/// at the pond: *the drab and depressing colors are there. trees should
+/// look alive, most of them.* This was four colours with three of them
+/// turned, so three broadleaves in four were painted a season, and the
+/// fourth was a 0.46, 0.60, 0.21 olive dull enough to read as turned as
+/// well. A stand of them came out mustard from end to end.
+///
+/// **Six, because one colour is a painted set.** That half of the old
+/// note stands and is the reason this is a list at all. Jake's
 /// photograph of City Creek is yellow, orange, rust and still-green in
-/// one frame, with bare branches over them, and what makes it read as a
-/// season rather than as a filter is that no two trees agree.
+/// one frame, and what makes it read as a season rather than as a filter
+/// is that no two trees agree. The bare branches over them are a tree
+/// with no crown now rather than a colour in here.
 ///
-/// **Which the tree's own seed cannot give out here.** `field::kinds`
-/// is three prototypes with a seed apiece, so every oak in the field is
-/// the same oak turned and scaled, and picking off that seed painted
-/// each species one colour: the oak drew the green one and the whole
-/// field stayed green but for the aspens. What differs from tree to
-/// tree out there is where it stands, so that is what this is picked
-/// off. In the garden, where each tree is written down on its own, it
-/// is the seed.
+/// So: four greens, each a different green, and two turned ones bright
+/// enough to be a tree in the sun rather than a tree in a fog.
 ///
-/// Darker than they look written down. These multiply the lit result,
-/// and a leaf lit by a low sun with sky behind it goes where it is
-/// going on its own.
+/// **Which the tree's own seed cannot give out here.** `field::kinds` is
+/// three prototypes with a seed apiece, so every oak in the field is the
+/// same oak turned and scaled, and picking off that seed painted each
+/// species one colour. What differs from tree to tree out there is where
+/// it stands, so that is what this is picked off. In the garden, where
+/// each tree is written down on its own, it is the seed.
+///
 /// **Against a grey picture rather than a green one**, which is what
-/// `garden::broadleaf` draws now. These are the whole colour of the leaf
-/// and not a bias on one, so they are about twice what they would be as
-/// a tint.
-pub const LEAF_TURNED: [Vec4; 4] = [
+/// `garden::broadleaf` draws. These are the whole colour of the leaf and
+/// not a bias on one, so they are about twice what they would be as a
+/// tint.
+pub const LEAF_CROWN: [Vec4; 8] = [
+    vec4(0.42, 0.95, 0.28, 1.0),
+    vec4(0.28, 0.72, 0.24, 1.0),
+    vec4(0.62, 1.10, 0.34, 1.0),
+    vec4(0.80, 1.00, 0.30, 1.0),
+    vec4(0.34, 0.84, 0.40, 1.0),
+    vec4(0.50, 0.90, 0.26, 1.0),
+    vec4(1.15, 0.78, 0.16, 1.0),
+    vec4(1.05, 0.42, 0.12, 1.0),
+];
+
+/// And what a patch of fallen leaves comes out.
+///
+/// **Its own list, since the crowns stopped being turned.** This was
+/// `LEAF_TURNED` without its last entry, which was right while a crown
+/// and the litter under it were the same colours: a leaf on the ground
+/// is one that came off the tree above it. Now that most crowns are
+/// green, the two have stopped agreeing, and two uses of one list that
+/// have stopped agreeing are two lists.
+///
+/// Turned, all three, because a leaf on the ground is one that is done.
+pub const LEAF_FALLEN: [Vec4; 3] = [
     vec4(1.06, 0.72, 0.15, 1.0),
     vec4(0.90, 0.37, 0.13, 1.0),
     vec4(1.12, 0.56, 0.14, 1.0),
-    vec4(0.46, 0.60, 0.21, 1.0),
 ];
 
-/// What one tree's leaves come out, from its species tint and its seed.
+pub fn litter_of(which: u32) -> Vec4 {
+    LEAF_FALLEN[which as usize % LEAF_FALLEN.len()]
+}
+
+/// What one tree's leaves come out, from its species tint and where it
+/// stands.
 ///
 /// **The conifers do not turn**, which is the other half of the
 /// photograph: the evergreens stay where they are and the broadleaves go
-/// round them. A field that turned all at once would be one colour
-/// again, in orange.
+/// round them. They keep `LEAF` biased by the species tint.
 ///
-/// A species tint is a bias on a green and means nothing to a turned
-/// leaf, so a broadleaf takes its colour whole and what tells two
-/// species apart out here is the cutout and the bark.
-/// And what a patch of fallen leaves comes out, which is the same list
-/// without the one that has not turned.
-///
-/// **A leaf that is still green is still on the tree.** `LEAF_TURNED`
-/// carries one that is half green on purpose, so a stand of broadleaves
-/// is not all the way over at once. On the ground it reads as grass that
-/// has come loose.
-pub fn litter_of(which: u32) -> Vec4 {
-    LEAF_TURNED[which as usize % (LEAF_TURNED.len() - 1)]
-}
-
+/// A species tint is a bias on a green and means nothing to a leaf whose
+/// colour is written whole, so a broadleaf takes its colour from the list
+/// and what tells two species apart out here is the cutout and the bark.
 pub fn leaf_of(tint: glam::Vec3, which: u32, broad: bool) -> Vec4 {
     if broad {
-        LEAF_TURNED[which as usize % LEAF_TURNED.len()]
+        LEAF_CROWN[which as usize % LEAF_CROWN.len()]
     } else {
         LEAF * vec4(tint.x, tint.y, tint.z, 1.0)
     }
