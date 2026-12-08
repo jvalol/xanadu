@@ -2995,6 +2995,9 @@ pub const LIMB_THICK: f32 = 0.055;
 /// How many texels across a sprig's picture is drawn.
 pub const SPRIG_PIXELS: u32 = 64;
 
+/// The smallest level of it that still keeps its border clear.
+const SPRIG_KEEPS_OFF: u32 = 16;
+
 /// Takes a sprig picture's outermost texels out, at every level of it.
 ///
 /// **Because the sampler repeats and a sprig quad's uvs run nought to
@@ -3009,15 +3012,37 @@ pub const SPRIG_PIXELS: u32 = 64;
 /// drawing that would be a smaller sprig, which is a different fault, so
 /// this takes out only what a quad's edge can show.
 ///
-/// **Every level, and not just the top one.** A mip is the average of
+/// **Several levels, and not just the top one.** A mip is the average of
 /// four, so clearing a 64's border leaves its 32 carrying half of the row
 /// that was behind it, which is 127 against a cutout of 89. Measured, not
 /// reasoned: the first draft of this cleared the top level alone and the
 /// hairlines came back as soon as a tree was more than a few paces off.
+///
+/// **And not all of them either**, which the draft after that got wrong
+/// the other way. A border texel is a sixteenth of a 16 and an eighth of
+/// an 8, so clearing every level down to the last costs a fifth of the
+/// leaf at the 8 and two fifths at the 4. A sprig quad is 0.4 to 2.7
+/// metres across and a 948 tall window is 60 degrees across, which puts
+/// it at eight pixels anywhere from 60 metres out for the small ones to
+/// 280 for the big: all of that inside [`field::DETAILED`], so it is
+/// foliage thinning over the middle of the field, which is a worse fault
+/// than the one being fixed. Measured on the horizon picture, which moved
+/// 8.1% of its pixels when every level was cleared and 1.8% once this
+/// stopped at the 16.
+///
+/// Down to [`SPRIG_KEEPS_OFF`] the cost is under a twentieth, and below
+/// it the quad is small enough that a border texel is not a line in the
+/// sky but a pixel on a leaf.
+///
+/// [`field::DETAILED`]: crate::field::DETAILED
 fn keeps_off_its_edges(
     mut picture: blitzkit::texture::TextureData,
 ) -> blitzkit::texture::TextureData {
-    for level in picture.levels.iter_mut() {
+    for level in picture
+        .levels
+        .iter_mut()
+        .take_while(|level| level.width >= SPRIG_KEEPS_OFF)
+    {
         let (w, h) = (level.width as usize, level.height as usize);
         let mut clear = |x: usize, y: usize| level.pixels[(y * w + x) * 4 + 3] = 0;
 
@@ -4054,10 +4079,14 @@ mod tests {
     /// which is why that read as a hairline in open sky rather than as a
     /// thicker leaf.
     ///
-    /// Asked of every level, because a mip is the average of four and
-    /// carries an edge back up over the cutout after the level below it
-    /// was cleared. Asked of several seeds, because which leaves land on
-    /// the border is the seed's business.
+    /// Asked of every level down to [`SPRIG_KEEPS_OFF`], because a mip is
+    /// the average of four and carries an edge back up over the cutout
+    /// after the level below it was cleared. Asked of several seeds,
+    /// because which leaves land on the border is the seed's business.
+    ///
+    /// The levels under that are left out on purpose and the reason is in
+    /// `keeps_off_its_edges`: clearing them costs more leaf than the line
+    /// is worth.
     ///
     /// Clear means under the cutout, which is the only threshold that
     /// decides anything: a border texel the shader throws away draws no
@@ -4068,7 +4097,12 @@ mod tests {
 
         for seed in [0u32, 1, 7, 0x3D71, 0x8C44, 0x16BE] {
             for (what, picture) in [("needles", needles(seed)), ("broadleaf", broadleaf(seed))] {
-                for (down, level) in picture.levels.iter().enumerate() {
+                for (down, level) in picture
+                    .levels
+                    .iter()
+                    .enumerate()
+                    .take_while(|(_, level)| level.width >= SPRIG_KEEPS_OFF)
+                {
                     let (w, h) = (level.width as usize, level.height as usize);
                     let alpha = |x: usize, y: usize| level.pixels[(y * w + x) * 4 + 3] as u32;
 
