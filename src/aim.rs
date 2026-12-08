@@ -939,7 +939,7 @@ pub const STEAM: Vec4 = vec4(0.94, 0.95, 0.96, 1.0);
 /// air rather than air carrying water: what you see is a great many
 /// surfaces at once, and that is near enough white. The lamp under the tub
 /// is blue, so a neutral white sat cold on it and read as ice.
-pub const FOAM: Vec4 = vec4(0.84, 0.85, 0.88, 1.0);
+pub const FOAM: Vec4 = vec4(1.55, 1.56, 1.60, 1.0);
 
 /// The sign over the door to the baths: glazed tile, a border round it, and the
 /// name cut into it dark. Not neon, which is the hall, and not a painted plank,

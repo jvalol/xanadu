@@ -1471,8 +1471,7 @@ struct Arcade {
     pool_lens: Option<MeshId>,
     pool_ray: Option<MeshId>,
     ray_picture: Option<TextureId>,
-    foam_mesh: Option<MeshId>,
-    foam_picture: Option<TextureId>,
+    foam_ball: Option<MeshId>,
     basin: Option<MeshId>,
     stream: Option<MeshId>,
     dish: Option<MeshId>,
@@ -2369,8 +2368,7 @@ impl Arcade {
             pool_lens: None,
             pool_ray: None,
             ray_picture: None,
-            foam_mesh: None,
-            foam_picture: None,
+            foam_ball: None,
             basin: None,
             stream: None,
             dish: None,
@@ -12300,9 +12298,8 @@ impl Game for Arcade {
         self.sconce = Some(renderer.add_mesh(&spa::sconce_mesh()));
         self.pool_lens = Some(renderer.add_mesh(&spa::pool_lens_mesh()));
         self.pool_ray = Some(renderer.add_mesh(&spa::ray_mesh()));
+        self.foam_ball = Some(renderer.add_mesh(&spa::foam_ball()));
         self.ray_picture = Some(renderer.add_texture(&spa::ray_picture()));
-        self.foam_mesh = Some(renderer.add_mesh(&spa::foam_mesh()));
-        self.foam_picture = Some(renderer.add_texture(&spa::foam_picture()));
         self.basin = Some(renderer.add_mesh(&spa::basin_mesh()));
         self.stream = Some(renderer.add_mesh(&spa::stream_mesh(0.0)));
         self.dish = Some(renderer.add_mesh(&spa::dish_mesh()));
@@ -15976,21 +15973,16 @@ impl Game for Arcade {
         // and the foam on the tub, over the water and not under it.
         //
         // **After, because the water is a sheet and not a surface.** The hot
-        // tub draws at four tenths see through, so a clump laid under it wore
-        // that blue and came out teal however white it was painted. Four
-        // rounds went on brightening foam that was being tinted by a pane of
-        // water lying on top of it.
-        if let (Some(mesh), Some(picture)) = (self.foam_mesh, self.foam_picture) {
+        // tub draws at four tenths see through, so a bubble laid under it
+        // wore that blue and came out teal however white it was painted.
+        if let Some(ball) = self.foam_ball {
             let (tub_at, tub_wide, _) = spa::tub(self.room.reaches);
 
-            for (at, size, faces, thick) in spa::foam(tub_at, tub_wide, self.since) {
-                scene.push_glowing_textured(
-                    mesh,
-                    picture,
-                    &Transform::at(at)
-                        .with_rotation(glam::Quat::from_rotation_y(faces))
-                        .with_scale(size),
-                    aim::FOAM.truncate().extend(thick),
+            for (at, fat, white) in spa::foam(tub_at, tub_wide, self.since) {
+                scene.push_glowing(
+                    ball,
+                    &Transform::at(at).with_scale(Vec3::splat(fat)),
+                    aim::FOAM * white,
                     aim::NO_SHINE,
                     spa::FOAM_GLOW,
                 );

@@ -1463,350 +1463,172 @@ pub fn jets(at: Vec3, wide: f32) -> Vec<Vec3> {
         .collect()
 }
 
-/// The foam on a blown tub: how many clumps, how big one is, how long it
-/// lasts and how much of it draws.
+/// The foam on a blown tub: how many bubbles, how big one is, and how long
+/// one lasts.
 ///
-/// **Clumps and not a picture on the water.** The surface is a heightfield
-/// whose uvs do not move, so foam painted on it would sit still while the
-/// water worked under it. These float over it and drift, the way the steam
-/// over the tub already does.
+/// **Bubbles and not a picture of bubbles.** The draft before this was a
+/// cutout picture on flat quads, and it worked at five metres and fell
+/// apart at one: a clump had a scalloped outline you could follow, the
+/// field was a mosaic of pieces with a dark seam round each, and lying in
+/// one plane it had no body. Jake, on walking up to it: *the foam looks
+/// terrible.* He is right, and the fault is the approach rather than the
+/// numbers in it.
 ///
-/// **A picture and not a ball.** Three drafts were flattened balls, more
-/// and smaller each time: 54 of 0.20, then 220 of 0.105, then 420. Every
-/// one of them read as a raft of discs, because a ball's silhouette is a
-/// clean ellipse from anywhere you stand and foam has no clean edge at any
-/// size. These are [`foam_picture`] on a flat quad instead.
-///
-/// The count is not what fixed it and raising it never did: a picture with
-/// a round outline made round clumps at every count tried. What fixed it
-/// was giving the picture a lobed edge, which [`CLUMP_LOBE`] does.
-pub const CLUMPS: usize = 230;
+/// Before that were three drafts of flattened balls, which also failed, and
+/// this is a ball again. What was wrong with them was never the ball. They
+/// were a tenth as tall as they were wide, so each was a disc; they were
+/// drawn at a tenth of their alpha, so the water came through and the whole
+/// field was a haze; they were lit by lamps that are all under the water,
+/// so they came out grey; they were pushed before the surface, so a sheet
+/// four tenths see through lay over them; and they floated 1.4 cm up, which
+/// is under the crests of a tub being blown. Fix those five and a ball is
+/// what foam is made of.
+pub const BUBBLES: usize = 3600;
+pub const BUBBLE_THIN: f32 = 0.035;
+pub const BUBBLE_FAT: f32 = 0.210;
+pub const BUBBLE_LIVES: f32 = 3.6;
 
-/// How wide a clump's quad is. The foam on it is narrower.
+/// How far over the still surface the foam sits, and how deep a bubble
+/// rides in what is under it.
 ///
-/// **This is the quad and not the foam.** [`BUBBLE_REACH`] says how much of
-/// the quad is painted, and when the reach was worked out backwards from
-/// [`CLUMP_HOLD`] it shrank by a quarter, which the quad knew nothing
-/// about: the field came apart into separate white blobs with water between
-/// them, from a change that was only meant to stop a lobe hanging over the
-/// tub's edge. So it is 0.45 where it was 0.34, which puts the painted
-/// clump back at the width it was drawn at.
-pub const CLUMP: f32 = 0.45;
-pub const CLUMP_LIVES: f32 = 3.4;
-pub const CLUMP_MOST: f32 = 1.0;
-
-/// What share of a clump's life it spends arriving and what share leaving.
+/// **Over the crests.** The surface of a blown tub stands well off still,
+/// and anything floating under that is drawn over by the water that reaches
+/// it: the quads at 1.4 cm had the crests coming through them as smooth
+/// grey bowls. `the_foam_floats_over_the_chop` holds this against what the
+/// water actually does.
 ///
-/// The rest of it is solid. See [`foam`] for why that matters.
-pub const CLUMP_IN: f32 = 0.07;
-pub const CLUMP_OUT: f32 = 0.13;
+/// `SUNK` is how much of a bubble is under its neighbours' waterline, which
+/// is what makes a field of balls a mass rather than a bag of marbles.
+pub const FOAM_UP: f32 = 0.10;
+pub const SUNK: f32 = 0.34;
 
-/// How small a clump is at the moment it arrives and the moment it goes,
-/// as a share of its full size, and how much of its span is spent fading
-/// out at the very end so that nothing pops.
-pub const CLUMP_SMALLEST: f32 = 0.35;
-pub const CLUMP_LAST: f32 = 0.04;
-
-/// How much of a clump's own width has to stay inside the tub's edge.
+/// How high the foam piles over a jet and how wide that pile is.
 ///
-/// **This is the number, and the reach is worked out from it.** It was the
-/// other way round first and it was wrong both ways: the hold was written
-/// as reach plus fat, which forgets that [`CLUMP_LOBE`] pushes a bubble
-/// out past the reach, so the picture painted to 0.473 while the hold said
-/// 0.440 and the far side of a lobe went over the tub's edge. Worse, the
-/// outermost of them went over the quad's edge and were cropped.
-///
-/// A quad runs to a half, so this leaves the rest of that half clear, and
-/// that margin is what keeps the border empty at every level a clump is
-/// drawn at. The garden clears its sprigs' borders by hand for the same
-/// end; here the margin is wide enough to do it on its own, which
-/// `the_foam_picture_keeps_off_its_own_edges` is there to catch if it
-/// stops being true.
-pub const CLUMP_HOLD: f32 = 0.44;
+/// Jake's photograph has standing peaks where the air comes up. A pile is
+/// the thing the quads could not do at all, every one of them lying in one
+/// plane, and is most of why a ball is worth the instances.
+pub const HEAP_HIGH: f32 = 0.34;
+pub const HEAP_WIDE: f32 = 0.20;
 
-/// How far over the still surface a clump floats.
+/// How far out from a jet the foam has thinned to a drift.
 ///
-/// **Over the crests and not over the still height.** This was 1.4 cm
-/// first, which clears nothing: the tub is blown, so its surface stands
-/// well over a centimetre off still, and every crest that rose through the
-/// foam's plane was drawn over the clump above it. They came out as smooth
-/// grey bowls lying in the white, and four theories went by before anybody
-/// thought to look at the water. `the_foam_floats_over_the_chop` holds it
-/// against what the surface actually does.
-pub const CLUMP_UP: f32 = 0.10;
+/// Every bubble present everywhere is a lid: the tub paved white from rim
+/// to rim, which reads as ice. Which bubbles are there thins with the
+/// distance, and the ones that are there stay solid.
+pub const DRIFTS_BY: f32 = 0.62;
+pub const THINNEST: f32 = 0.60;
 
-/// How fast a clump goes round its own little circle, in radians a second.
+/// How much light of its own a bubble has.
+///
+/// **Not all of it, because the shading is the form.** Every lamp in the
+/// tub is under the water, so a bubble left to the room comes out a dim
+/// teal and four rounds of brightening its colour as far as a multiplier of
+/// six did nothing about that. All of it the other way is flat white, and a
+/// pile of flat white balls is one white blob with no pile in it. At this
+/// share there is enough of the room's own light left on them to tell one
+/// from the next.
+pub const FOAM_GLOW: f32 = 0.45;
+
+/// How much one bubble differs from the next in brightness.
+///
+/// A pile where every bubble is the same white reads as one object. This is
+/// small and it is most of what makes it read as many.
+pub const FOAM_VARIES: f32 = 0.16;
+
+/// How fast the foam works, in radians a second round a bubble's own
+/// little circle, and how wide that circle is.
 ///
 /// A blown tub works, so the foam has to move or the surface is a
-/// photograph. It was the whole raft turning about the middle first, and a
-/// raft turning reads as a record on a turntable and leaves the corners of
-/// a square tub besides.
-pub const CLUMP_SWIRL: f32 = 0.55;
+/// photograph. Each goes round its own and not the raft round the middle,
+/// which reads as a record on a turntable and leaves the corners of a
+/// square tub besides.
+pub const FOAM_SWIRL: f32 = 0.5;
+pub const FOAM_WANDER: f32 = 0.05;
 
-/// How much bigger a clump standing over a jet is than one out on the flat.
+/// What share of a bubble's life it spends arriving and what share leaving.
 ///
-/// Jake's reference has standing peaks where the air comes up. This is
-/// those: the same clump, fatter and more of it, which is what a pile of
-/// foam looks like from across a room.
-pub const CLUMP_HEAP: f32 = 0.75;
+/// It goes by shrinking rather than by fading: a white thing at a third of
+/// its alpha over dark water is a smooth grey disc, and a third of the
+/// field reading as grey plates is a fault two drafts of this had.
+pub const FOAM_IN: f32 = 0.08;
+pub const FOAM_OUT: f32 = 0.14;
+pub const FOAM_SMALLEST: f32 = 0.30;
 
-/// How far from a jet the foam has thinned to a drift.
+/// A ball with few enough faces to draw a couple of thousand of.
 ///
-/// Jake's reference is a field of white with standing peaks where the jets
-/// come up and a drift of bubbles over the flatter parts. Without this the
-/// tub is paved: a solid white lid from rim to rim, which reads as ice.
-pub const CLUMP_DRIFT: f32 = 0.56;
-pub const CLUMP_THINNEST: f32 = 0.42;
-
-/// How wide a circle one clump goes round, in metres.
-pub const CLUMP_WANDER: f32 = 0.055;
-
-/// A flat quad lying in the water's plane, about its own middle and a unit
-/// across, so that pushing one is a place and a size.
-///
-/// **One sided.** It was two sided first, so that a clump could be looked
-/// at from under the water through the surface's own see-through shell,
-/// which is a thing you can do and not a thing anybody does. Two faces in
-/// one plane is the fault this building has hit seven times in other rooms,
-/// and there is no reason to carry the eighth for that.
-pub fn foam_mesh() -> blitzkit::mesh::MeshData {
-    blitzkit::mesh::MeshData::surface(1, 1, |u, v| vec3(v - 0.5, 0.0, u - 0.5))
+/// The engine's own is eighteen by twelve, which is right for a thing you
+/// look at and wasteful for one that is a few pixels across and drawn two
+/// thousand times over.
+pub fn foam_ball() -> blitzkit::mesh::MeshData {
+    blitzkit::mesh::MeshData::sphere(11, 7)
 }
 
-/// How wide the clump's picture is.
-///
-/// 256 was tried while chasing the grey bowls, which turned out to be the
-/// water and not the picture. It is back at 128 because the two render the
-/// same and this one is a quarter of the memory.
-pub const FOAM_TEXELS: u32 = 128;
+/// Each bubble as its middle, how wide it is, and how white.
+pub fn foam(over: Vec3, wide: f32, since: f32) -> Vec<(Vec3, f32, f32)> {
+    use std::f32::consts::TAU;
 
-/// Foam is lit rather than being lit.
-///
-/// Every lamp in the tub is under the water, so a quad lying face up on the
-/// surface takes nothing off any of them and comes out whatever the room's
-/// ambience is, which here is teal. Four rounds of brightening `aim::FOAM`
-/// did nothing for that reason. Giving it light of its own is how this
-/// building already says white: the pool's rays do it a metre away.
-pub const FOAM_GLOW: f32 = 1.0;
-
-/// How many bubbles make up one clump, how big one is, and how far from the
-/// middle of the picture its own middle can sit.
-///
-/// **The margin is the point of `BUBBLE_REACH`.** No bubble reaches past
-/// [`CLUMP_HOLD`] and the picture runs to a half, so the alpha is nought
-/// out at the border however the bubbles fall. The garden learnt this the
-/// hard way: the engine samples with `Repeat`, so a quad whose picture
-/// carries anything on its border wears that border as a hairline along
-/// its own far edge, and sprig quads drew threads across the sky for a
-/// week. `the_foam_picture_keeps_off_its_own_edges` holds it.
-pub const BUBBLES: usize = 130;
-pub const BUBBLE_THIN: f32 = 0.030;
-pub const BUBBLE_FAT: f32 = 0.095;
-pub const BUBBLE_REACH: f32 = (CLUMP_HOLD - BUBBLE_FAT) / LOBE_MOST;
-
-/// How a bubble draws: a bright film round a slightly duller middle.
-///
-/// **The rings are in the colour and the clump is in the alpha**, which is
-/// the one thing that turned this from scum into foam. The draft before
-/// drew each bubble as a ring in the alpha as well, so the gaps between
-/// bubbles were holes with teal water behind them, and a clump of them read
-/// as lichen on a rock. Foam is packed: the films are what you see and there
-/// is nothing to see between them. So the alpha closes the clump up and the
-/// rings only shade it.
-pub const BUBBLE_RIM: f32 = 0.84;
-pub const BUBBLE_RIM_WIDE: f32 = 0.22;
-pub const BUBBLE_DULL: f32 = 0.42;
-
-/// How far in from a bubble's own edge the clump's alpha gives up.
-///
-/// Nought would be a clean circle at the clump's outline, which is the
-/// fault the whole fourth draft exists to avoid. A little softness here is
-/// what lets two clumps lie over one another and read as one field.
-pub const BUBBLE_SOFT: f32 = 0.52;
-
-/// How far the clump's boundary wanders in and out.
-///
-/// `BUBBLE_REACH` times this, three ways round, so no two directions out of
-/// the middle reach the same distance. At nought the clump is a disc.
-pub const CLUMP_LOBE: f32 = 0.22;
-
-/// What the three wanders weigh against one another.
-pub const LOBE_WEIGHTS: [f32; 3] = [1.0, 0.55, 0.34];
-
-/// The most the boundary can reach, which is all three at once.
-///
-/// Named here because [`BUBBLE_REACH`] is worked out backwards from it and
-/// [`foam_picture`] draws with it: if the two said it separately they would
-/// come apart and the clump would go over the quad again.
-pub const LOBE_MOST: f32 = 1.0 + CLUMP_LOBE * (LOBE_WEIGHTS[0] + LOBE_WEIGHTS[1] + LOBE_WEIGHTS[2]);
-
-/// One clump of bubbles, drawn into a picture whose alpha is the shape of it.
-///
-/// **Alpha and not colour**, the way [`ray_picture`] is: the foam is one
-/// near white throughout, which `aim::FOAM` says, and what varies over the
-/// picture is how much of it is there. Putting the shape in the colour
-/// leaves a dark square on the water with a pale smudge in the middle.
-pub fn foam_picture() -> blitzkit::texture::TextureData {
-    let wide = FOAM_TEXELS;
-    let mut pixels = vec![0u8; (wide * wide * 4) as usize];
-
-    // where the bubbles are, laid out by the golden angle so they fill the
-    // clump evenly without a pattern to spot
-    let bubbles: Vec<(f32, f32, f32)> = (0..BUBBLES)
-        .map(|n| {
-            let turn = n as f32 * 2.399_963;
-
-            // **A lobed edge and not a round one.** Packing bubbles evenly
-            // into a disc makes a disc, which is the fault three drafts of
-            // this went round in: the bubbles read as foam and the clump
-            // they made read as a doily. The boundary wobbles instead, so
-            // what a clump has is an outline you cannot follow.
-            let lobes = 1.0
-                + CLUMP_LOBE * LOBE_WEIGHTS[0] * (turn * 3.0 + 0.7).sin()
-                + CLUMP_LOBE * LOBE_WEIGHTS[1] * (turn * 5.0 + 2.3).sin()
-                + CLUMP_LOBE * LOBE_WEIGHTS[2] * (turn * 8.0 + 4.1).sin();
-
-            let out = ((n as f32 + 0.5) / BUBBLES as f32).sqrt() * BUBBLE_REACH * lobes;
-            let fat =
-                BUBBLE_THIN + (BUBBLE_FAT - BUBBLE_THIN) * ((n as f32 * 0.754).fract() * 0.8 + 0.2);
-
-            (turn.cos() * out, turn.sin() * out, fat)
-        })
-        .collect();
-
-    for row in 0..wide {
-        for column in 0..wide {
-            let x = (column as f32 + 0.5) / wide as f32 - 0.5;
-            let y = (row as f32 + 0.5) / wide as f32 - 0.5;
-
-            let mut here = 0.0f32;
-            let mut film = 0.0f32;
-
-            for &(at_x, at_y, fat) in &bubbles {
-                let off = ((x - at_x).powi(2) + (y - at_y).powi(2)).sqrt() / fat;
-
-                if off >= 1.0 {
-                    continue;
-                }
-
-                here = here.max(((1.0 - off) / BUBBLE_SOFT).min(1.0));
-                film = film.max((-((off - BUBBLE_RIM) / BUBBLE_RIM_WIDE).powi(2)).exp());
-            }
-
-            let at = ((row * wide + column) * 4) as usize;
-
-            // near white, with the tint left to the material, so one picture
-            // would serve foam of another colour. What varies over it is how
-            // near a film you are.
-            let lit = 1.0 - BUBBLE_DULL * (1.0 - film);
-            let white = |of: f32| (of * lit * 255.0).round() as u8;
-
-            pixels[at] = white(0.973);
-            pixels[at + 1] = white(0.980);
-            pixels[at + 2] = white(0.988);
-            pixels[at + 3] = (here.clamp(0.0, 1.0) * 255.0).round() as u8;
-        }
-    }
-
-    blitzkit::texture::TextureData::from_pixels(wide, wide, pixels)
-}
-
-/// Each clump as its middle, its size, how far round it is turned, and how
-/// much of it there is.
-///
-/// Spread over the whole surface rather than born at a jet and drifting:
-/// the third draft did the drifting and it put four patches of foam on a
-/// round tub. A blown tub is foam everywhere, heaped where the air comes up.
-pub fn foam(over: Vec3, wide: f32, since: f32) -> Vec<(Vec3, Vec3, f32, f32)> {
+    // the plastic number's sequence, which covers a square evenly with
+    // nothing in it to spot. A spiral laid out and turned reads as arcs.
+    const ONE: f32 = 0.754_877_7;
+    const TWO: f32 = 0.569_840_3;
     const GOLDEN: f32 = 0.618_034;
 
     let jets = jets(over, wide);
+    let room = wide * 0.5;
 
-    (0..CLUMPS)
-        .map(|n| {
-            let seed = (n as f32 + 1.0) * GOLDEN;
-            let life = ((since / CLUMP_LIVES) + seed.fract()).fract();
+    (0..BUBBLES)
+        .filter_map(|n| {
+            let seed = ((n as f32 + 1.0) * GOLDEN).fract();
+            let span = (0.5 + ONE * n as f32).fract() - 0.5;
+            let along = (0.5 + TWO * n as f32).fract() - 0.5;
 
-            // where it sits: the golden angle again, and a square root so
-            // the clumps fall evenly over the disc instead of crowding the
-            // middle
-            // **Over the square and not round it.** The tub's water is a
-            // square sheet, so a raft laid out on a disc leaves four bare
-            // corners, and the spiral that placed it read as arcs on the
-            // water besides. These fall on the plastic number's sequence
-            // instead, which covers a square evenly with nothing in it to
-            // spot.
-            const ONE: f32 = 0.754_877_7;
-            const TWO: f32 = 0.569_840_3;
+            // **Mostly small ones.** Spread evenly, every bubble is near
+            // enough the same size and the pile reads as marshmallows. Foam
+            // is a few big ones with the gaps between them packed out by
+            // little ones, so the share is squared.
+            let draw = (seed * 13.0).fract();
+            let fat = BUBBLE_THIN + (BUBBLE_FAT - BUBBLE_THIN) * draw * draw;
+            // **The wander is inside the hold and not added to it.** It was
+            // added after, so a bubble could end up `FOAM_WANDER` past the
+            // side, which `no_foam_hangs_over_the_tub` caught at 1.511 out
+            // of a tub 1.5 from the middle.
+            let hold = (room - fat * 0.5 - FOAM_WANDER).max(0.0);
 
-            let spot = vec3(
-                (0.5 + ONE * n as f32).fract() - 0.5,
-                0.0,
-                (0.5 + TWO * n as f32).fract() - 0.5,
-            ) * 2.0;
+            let orbit = since * FOAM_SWIRL + seed * TAU;
+            let flat = over
+                + vec3(span, 0.0, along) * 2.0 * hold
+                + vec3(orbit.cos(), 0.0, orbit.sin()) * FOAM_WANDER;
 
-            // bigger and thicker over a jet, which is where foam heaps
-            let room = wide * 0.5;
-            let loose = over + spot * room;
             let near = jets
                 .iter()
-                .map(|jet| (*jet - loose).length())
+                .map(|jet| (*jet - flat).length())
                 .fold(f32::INFINITY, f32::min);
-            let heap = 1.0 + CLUMP_HEAP * (1.0 - near / (wide * 0.22)).max(0.0);
 
-            // no two the same size, and each turned its own way, so that one
-            // picture drawn a couple of hundred times is not one thing drawn
-            // a couple of hundred times
-            let fat = 0.72 + (seed * 17.0).fract() * 0.56;
-            let size = CLUMP * fat * heap;
-            let faces = (seed * 11.0).fract() * std::f32::consts::TAU;
+            // thinner the further out, and absent rather than faint: a
+            // bubble that is there is a solid white thing
+            let crowd = (1.0 - (near / (wide * DRIFTS_BY)).powi(2)).max(THINNEST);
+            if (seed * 29.0).fract() > crowd {
+                return None;
+            }
 
-            // **A small orbit, not a swirl.** A blown tub works, so the foam
-            // has to move or the surface is a photograph. Turning the whole
-            // raft about the middle is what that was first, and a square
-            // raft turning leaves its corners: each clump goes round its own
-            // little circle instead, which reads as the surface working.
-            let orbit = since * CLUMP_SWIRL + seed * std::f32::consts::TAU;
-            let wander = vec3(orbit.cos(), 0.0, orbit.sin()) * CLUMP_WANDER;
+            // **The pile is the point.** How deep the foam is here, and
+            // where in that depth this bubble sits, so a jet has a mound
+            // over it and the flat has one layer.
+            let deep = HEAP_HIGH * (-(near / (wide * HEAP_WIDE)).powi(2)).exp();
+            let up = FOAM_UP + fat * (0.5 - SUNK) + deep * (seed * 7.0).fract();
 
-            // **And none of it over the side.** Held so the bubbles stay
-            // inside the water, which is also what foam does: it piles
-            // against the side rather than climbing out. The picture keeps
-            // its outer sixteenth clear, so what has to fit is a little less
-            // than the whole quad.
-            let hold = (room - size * CLUMP_HOLD - CLUMP_WANDER).max(0.0);
-            let at = over + spot * hold + wander + vec3(0.0, CLUMP_UP, 0.0);
-
-            // **Thinner the further from a jet it is.** Every clump the
-            // same makes a lid: the tub paved white from rim to rim, which
-            // is ice and not foam. Which clumps are there thins with the
-            // distance, and the ones that are there stay solid, so the rim
-            // of the tub is open water with a drift over it.
-            let crowd = (1.0 - (near / (wide * CLUMP_DRIFT)).powi(2)).max(CLUMP_THINNEST);
-            let there = if (seed * 29.0).fract() <= crowd {
-                1.0
-            } else {
-                0.0
-            };
-
-            // **It goes by shrinking and not by fading.** Two drafts faded
-            // the alpha over the life, and a white clump at a third of its
-            // alpha over dark water is a smooth grey disc: a third of the
-            // field was grey plates lying among the white. Foam goes from
-            // its edges in, so the clump shrinks and stays solid, and the
-            // alpha only takes off the last breath of it.
-            let span = (life / CLUMP_IN)
-                .min((1.0 - life) / CLUMP_OUT)
+            let life = ((since / BUBBLE_LIVES) + (seed * 31.0).fract()).fract();
+            let grown = (life / FOAM_IN)
+                .min((1.0 - life) / FOAM_OUT)
                 .clamp(0.0, 1.0);
-            let thick = (span / CLUMP_LAST).clamp(0.0, 1.0);
-            let shrunk = size * (CLUMP_SMALLEST + (1.0 - CLUMP_SMALLEST) * span);
 
-            (
-                at,
-                vec3(shrunk, 1.0, shrunk),
-                faces,
-                CLUMP_MOST * thick * there,
-            )
+            let white = 1.0 + ((seed * 17.0).fract() - 0.5) * FOAM_VARIES;
+
+            Some((
+                vec3(flat.x, over.y + up, flat.z),
+                fat * (FOAM_SMALLEST + (1.0 - FOAM_SMALLEST) * grown),
+                white,
+            ))
         })
         .collect()
 }
@@ -4307,124 +4129,81 @@ mod tests {
         );
     }
 
-    /// How far from its middle the clump's picture actually paints, in the
-    /// picture's own units, where the whole of it runs to a half.
-    ///
-    /// **Asked and not assumed.** The two tests under this both used to
-    /// work it out from [`CLUMP_HOLD`], which is the constant they are
-    /// there to check: breaking the reach left them both green. The
-    /// picture is the thing that knows.
-    fn how_far_the_bubbles_reach() -> f32 {
-        let picture = foam_picture();
-        let level = &picture.levels[0];
-        let (w, h) = (level.width as usize, level.height as usize);
-        let mut most = 0.0f32;
-
-        for y in 0..h {
-            for x in 0..w {
-                if level.pixels[(y * w + x) * 4 + 3] == 0 {
-                    continue;
-                }
-
-                let off_x = (x as f32 + 0.5) / w as f32 - 0.5;
-                let off_y = (y as f32 + 0.5) / h as f32 - 0.5;
-
-                most = most.max(off_x.abs()).max(off_y.abs());
-            }
-        }
-
-        most
-    }
-
-    /// The picture stops where [`CLUMP_HOLD`] says it does, because that is
-    /// what the tub's edge is held against.
-    #[test]
-    fn the_foam_picture_stops_where_it_says_it_does() {
-        let reaches = how_far_the_bubbles_reach();
-
-        assert!(
-            reaches <= CLUMP_HOLD,
-            "the foam picture paints out to {:.3} and CLUMP_HOLD says {:.3}",
-            reaches,
-            CLUMP_HOLD
-        );
-    }
-
-    /// The picture's own border is clear, so a clump's far edge does not
-    /// wear its near one. Spec 0110's trap, and the garden's.
-    #[test]
-    fn the_foam_picture_keeps_off_its_own_edges() {
-        // how far down it is worth asking: under eight texels a clump is a
-        // handful of pixels on the screen and a border is not a hairline
-        const DOWN_TO: u32 = 8;
-
-        let picture = foam_picture();
-
-        for level in picture
-            .levels
-            .iter()
-            .take_while(|level| level.width >= DOWN_TO)
-        {
-            let (w, h) = (level.width as usize, level.height as usize);
-            let alpha = |x: usize, y: usize| level.pixels[(y * w + x) * 4 + 3];
-
-            for x in 0..w {
-                assert_eq!(
-                    alpha(x, 0),
-                    0,
-                    "the foam picture paints its top row at {}",
-                    w
-                );
-                assert_eq!(
-                    alpha(x, h - 1),
-                    0,
-                    "the foam picture paints its bottom row at {}",
-                    w
-                );
-            }
-
-            for y in 0..h {
-                assert_eq!(
-                    alpha(0, y),
-                    0,
-                    "the foam picture paints its left column at {}",
-                    w
-                );
-                assert_eq!(
-                    alpha(w - 1, y),
-                    0,
-                    "the foam picture paints its right column at {}",
-                    w
-                );
-            }
-        }
-    }
-
-    /// No clump's bubbles hang over the side, at any moment of the churn.
+    /// No bubble hangs over the side, at any moment of the churn.
     #[test]
     fn no_foam_hangs_over_the_tub() {
         let (at, wide, _) = tub(40.0);
-        let paints_to = how_far_the_bubbles_reach();
 
         for tick in 0..160 {
             let since = tick as f32 * 0.17;
 
-            for (middle, size, _, thick) in foam(at, wide, since) {
-                if thick <= 0.0 {
-                    continue;
-                }
-
-                let reaches = size.x * paints_to;
+            for (middle, fat, _) in foam(at, wide, since) {
                 let off = (middle - at).abs();
+                let reaches = fat * 0.5;
 
                 assert!(
                     off.x + reaches <= wide * 0.5 && off.z + reaches <= wide * 0.5,
-                    "a clump reaches {:.3} by {:.3} out of a tub {wide:.2} across",
+                    "a bubble reaches {:.3} by {:.3} out of a tub {:.2} across",
                     off.x + reaches,
-                    off.z + reaches
+                    off.z + reaches,
+                    wide
                 );
             }
         }
+    }
+
+    /// The foam piles over a jet and lies flat away from one.
+    ///
+    /// **The pile is what the quads could not do**, every one of them lying
+    /// in a single plane. Measured as the highest bubble over a jet against
+    /// the highest out at a corner, so it fails if the heap goes flat.
+    #[test]
+    fn the_foam_heaps_where_the_air_comes_up() {
+        let (at, wide, _) = tub(40.0);
+        // every jet and not the first of them, which is what the foam
+        // itself asks: a bubble far from one jet can be sitting on another,
+        // and bucketing by `jets[0]` put heaped bubbles in the flat bucket
+        // and said the heap did nothing
+        let all = jets(at, wide);
+        let (mut over_jet, mut out_flat) = (f32::MIN, f32::MIN);
+        let (mut at_jet, mut on_flat) = (0, 0);
+
+        for tick in 0..60 {
+            for (middle, fat, _) in foam(at, wide, tick as f32 * 0.31) {
+                let top = middle.y + fat * 0.5;
+                let near = all
+                    .iter()
+                    .map(|jet| (*jet - vec3(middle.x, jet.y, middle.z)).length())
+                    .fold(f32::INFINITY, f32::min);
+
+                if near < HEAP_WIDE * wide * 0.5 {
+                    over_jet = over_jet.max(top);
+                    at_jet += 1;
+                } else if near > HEAP_WIDE * wide * 1.8 {
+                    out_flat = out_flat.max(top);
+                    on_flat += 1;
+                }
+            }
+        }
+
+        assert!(
+            at_jet > 0 && on_flat > 0,
+            "nothing fell in one of the two places: {} at a jet, {} on the flat",
+            at_jet,
+            on_flat
+        );
+        // **Its own bar and not a share of [`HEAP_HIGH`].** Written off that
+        // constant, the bar goes to nought with it and the test passes with
+        // the heap switched off entirely, which is what the control did.
+        // This is how much of a pile is worth calling a pile.
+        const A_PILE: f32 = 0.12;
+
+        assert!(
+            over_jet > out_flat + A_PILE,
+            "the foam stands {:.3} over a jet and {:.3} out on the flat",
+            over_jet - at.y,
+            out_flat - at.y
+        );
     }
 
     /// The foam floats over the crests and not through them.
@@ -4462,9 +4241,9 @@ mod tests {
         }
 
         assert!(
-            CLUMP_UP > most,
+            FOAM_UP > most,
             "the foam floats at {} and the tub's surface reaches {:.3}",
-            CLUMP_UP,
+            FOAM_UP,
             most
         );
     }

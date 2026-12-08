@@ -34,64 +34,53 @@ is pushed that the water beside it is not. `spa::jets` puts four on a ring at
 `TUB * 0.35`. The half turn in `jets` puts them out towards the corners, so
 no jet lines up with a side of a square tub.
 
-**The foam is a picture on flat quads, not geometry.** Three drafts were
-flattened balls, more and smaller each time: 54 of 0.20, then 220 of 0.105,
-then 420. Every one read as a raft of discs, because a ball's silhouette is a
-clean ellipse from anywhere you stand and foam has no clean edge at any size.
-`foam_picture` draws a clump of `BUBBLES` bubbles whose alpha is the shape of
-it and whose colour carries the films, and `foam_mesh` is one quad lying in
-the water's plane.
+**The foam is a pile of balls.** Three drafts were flattened balls, more and
+smaller each time, 54 of 0.20 then 220 of 0.105 then 420, and every one read
+as a raft of discs. The fourth was a lobed cutout picture on flat quads, and
+it worked at five metres and fell apart at one: Jake, walking up to it, *the
+foam looks terrible*, and he is right. Up close each clump is a scalloped
+flower with a dark seam round it, the field is a mosaic of separate pieces,
+and lying in one plane it has no body at all.
 
-**The clump's outline is lobed and that is what fixed it.** Raising the count
-never did: a picture with a round outline made round clumps at every count
-tried, and at 130 densely packed bubbles the outline was a doily. `CLUMP_LOBE`
-wobbles the boundary three ways round, `LOBE_WEIGHTS` says how they weigh, and
-each quad is turned its own way, so one picture drawn 230 times is not one
-thing drawn 230 times.
+So it is a ball again, and what was wrong with the first three was never the
+ball. They were a tenth as tall as they were wide, so each was a disc; drawn
+at a tenth of their alpha, so the water came through and the field was a
+haze; lit by lamps that are all under the water, so they came out grey;
+pushed before the surface, so a sheet four tenths see through lay over them;
+and floating 1.4 centimetres up, which is under the crests of a tub being
+blown. Those are five separate faults that each produce the same complaint,
+and fixing them one at a time is why this took as long as it did.
 
-**The rings are in the colour and the clump is in the alpha.** Drawing each
-bubble as a ring in the alpha too left the gaps between bubbles as holes with
-teal water behind them, and a clump of those reads as lichen on a rock. Foam
-is packed: the films are what you see and there is nothing to see between
-them, so the alpha closes the clump up and `BUBBLE_RIM` only shades it.
+`BUBBLES` is 3,600 on `foam_ball`, a sphere of eleven by seven, because the
+engine's own eighteen by twelve is right for a thing you look at and wasteful
+for one that is a few pixels across. On the offscreen render, timed three
+times interleaved, they cost 0.25 seconds on a run of 10.9. That is not a
+live frame rate and nobody has measured one.
 
-**It is lit rather than being lit.** Every lamp in the tub is under the water,
-so a quad lying face up takes nothing off any of them and comes out whatever
-the room's ambience is, which here is teal. Four rounds of brightening
-`aim::FOAM` did nothing for that reason, up to a multiplier of 6.0 that was
-still teal. `FOAM_GLOW` is how this building already says white, the pool's
-rays doing it a metre away.
+**Mostly small ones.** Spread evenly over the range, every bubble is near
+enough the same size and the pile reads as marshmallows. The share is squared,
+so it is a few big ones with the gaps packed out by little ones.
 
-**Drawn after the water and over the crests.** The tub's surface draws at four
-tenths see through, so a clump laid under it wore that blue however white it
-was painted. And a clump floats at `CLUMP_UP`, which was 1.4 centimetres
-first: the surface of a blown tub stands well over that off still, and every
-crest that rose through the foam's plane was drawn over the clump above it,
-coming out as smooth grey bowls lying in the white. Four theories went by
-before anybody asked the water what it does.
+**The pile is the point.** `HEAP_HIGH` and `HEAP_WIDE` stand the foam up over
+a jet and let it lie flat away from one, which is the thing the quads could
+not do at all. `FOAM_UP` floats the whole field over the crests and `SUNK`
+sets how deep a bubble rides in its neighbours, which is what makes a field of
+balls a mass rather than a bag of marbles.
 
-**It goes by shrinking rather than by fading.** A white clump at a third of
-its alpha over dark water is a smooth grey disc, and two drafts had a third of
-the field reading as grey plates among the white. A clump shrinks and stays
-solid instead, and the alpha only takes off the last breath of it.
+**It is lit rather than being lit, but only partly.** Every lamp in the tub is
+under the water, so a bubble left to the room comes out a dim teal and
+brightening its colour as far as a multiplier of six does nothing. All of it
+the other way is flat white, and a pile of flat white balls is one white blob
+with no pile in it. `FOAM_GLOW` is 0.62 of the way, which leaves enough of the
+room's own light on them to tell one from the next, and `FOAM_VARIES` gives
+each its own white besides.
 
-**Thinner the further from a jet.** Every clump the same makes a lid: the tub
-paved white from rim to rim, which is ice and not foam. Which clumps are there
-thins with the distance from the nearest jet, and the ones that are there stay
-solid, so the rim is open water with a drift over it.
+**Drawn after the water.** The tub's surface draws at four tenths see through,
+so a bubble laid under it wore that blue however white it was painted.
 
-**`CLUMP_HOLD` is the number and the reach is worked out from it.** It was
-written as reach plus fat first, which forgets that the lobes push a bubble
-out past the reach: the picture painted to 0.473 where the hold said 0.440, so
-the far side of a lobe went over the tub's edge and the outermost bubbles went
-over the quad's own edge and were cropped. `BUBBLE_REACH` is now
-`(CLUMP_HOLD - BUBBLE_FAT) / LOBE_MOST`.
-
-That shrank the painted clump by a quarter inside a quad that knew nothing
-about it, and the field came apart into separate white blobs with water
-between them, from a change meant only to stop a lobe hanging over the edge.
-`CLUMP` is 0.45 where it was 0.34, which puts the foam back at the width it
-was drawn at.
+**It goes by shrinking rather than by fading.** A white thing at a third of
+its alpha over dark water is a smooth grey disc, and a third of the field
+reading as grey plates is a fault two drafts had.
 
 **The steam leaves from over the foam.** `PUFF_FROM` is 0.16, where a puff was
 born at the water line: a grey ball among white foam reads as soot rather than
@@ -105,21 +94,20 @@ tub's rim and the steam over it.
 ## Acceptance criteria
 
 - The foam floats over what the tub's surface actually reaches, asked of the water rather than guessed. — `spa::tests::the_foam_floats_over_the_chop`
-- No clump's bubbles hang over the side, at any moment of the churn. — `spa::tests::no_foam_hangs_over_the_tub`
-- The picture stops where `CLUMP_HOLD` says it does, measured off the picture and not off the constant. — `spa::tests::the_foam_picture_stops_where_it_says_it_does`
-- The picture's border is clear at every level a clump is drawn at, so its far edge does not wear its near one. — `spa::tests::the_foam_picture_keeps_off_its_own_edges`
+- No bubble hangs over the side, at any moment of the churn. — `spa::tests::no_foam_hangs_over_the_tub`
+- The foam stands in a pile over a jet and lies flat away from one. — `spa::tests::the_foam_heaps_where_the_air_comes_up`
 
 ## Out of scope
-
-The standing peaks, which `CLUMP_HEAP` makes bigger and denser over a jet and
-which do not read as peaks from a standing eye: foam has no height here, every
-clump lying in one plane, and a heap is a wider patch rather than a pile.
 
 Whether the field reads as jet foam or as bubble bath, which is Jake's to say
 and was never going to be settled by a test.
 
-`keeps_off_its_edges`, written to clear the picture's border at every mip the
-way the garden clears its sprigs', and taken out again once the reach was
-worked out backwards from the hold: the margin is 0.144 of the picture where
-it was 0.027, which keeps the border empty on its own, and the test is what
-catches it if that stops being true.
+The live frame cost of 3,600 spheres. What is measured here is an offscreen
+render, which is one frame drawn once and says nothing about what the window
+does under a camera that moves.
+
+Three tests were written during this that passed their own negative control,
+each the same shape: the test worked its bar out from the constant it was
+there to check, so breaking the constant moved the bar with it. Two measured
+the picture instead and the third was given a number of its own. The shape is
+worth watching for rather than the three instances.
