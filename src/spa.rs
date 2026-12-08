@@ -1481,7 +1481,17 @@ pub fn jets(at: Vec3, wide: f32) -> Vec<Vec3> {
 /// a round outline made round clumps at every count tried. What fixed it
 /// was giving the picture a lobed edge, which [`CLUMP_LOBE`] does.
 pub const CLUMPS: usize = 230;
-pub const CLUMP: f32 = 0.34;
+
+/// How wide a clump's quad is. The foam on it is narrower.
+///
+/// **This is the quad and not the foam.** [`BUBBLE_REACH`] says how much of
+/// the quad is painted, and when the reach was worked out backwards from
+/// [`CLUMP_HOLD`] it shrank by a quarter, which the quad knew nothing
+/// about: the field came apart into separate white blobs with water between
+/// them, from a change that was only meant to stop a lobe hanging over the
+/// tub's edge. So it is 0.45 where it was 0.34, which puts the painted
+/// clump back at the width it was drawn at.
+pub const CLUMP: f32 = 0.45;
 pub const CLUMP_LIVES: f32 = 3.4;
 pub const CLUMP_MOST: f32 = 1.0;
 

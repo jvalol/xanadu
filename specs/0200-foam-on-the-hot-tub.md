@@ -87,6 +87,12 @@ the far side of a lobe went over the tub's edge and the outermost bubbles went
 over the quad's own edge and were cropped. `BUBBLE_REACH` is now
 `(CLUMP_HOLD - BUBBLE_FAT) / LOBE_MOST`.
 
+That shrank the painted clump by a quarter inside a quad that knew nothing
+about it, and the field came apart into separate white blobs with water
+between them, from a change meant only to stop a lobe hanging over the edge.
+`CLUMP` is 0.45 where it was 0.34, which puts the foam back at the width it
+was drawn at.
+
 **The steam leaves from over the foam.** `PUFF_FROM` is 0.16, where a puff was
 born at the water line: a grey ball among white foam reads as soot rather than
 as steam. Giving the tub's steam light of its own was tried and is worse, the
