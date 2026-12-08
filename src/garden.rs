@@ -2995,6 +2995,45 @@ pub const LIMB_THICK: f32 = 0.055;
 /// How many texels across a sprig's picture is drawn.
 pub const SPRIG_PIXELS: u32 = 64;
 
+/// Takes a sprig picture's outermost texels out, at every level of it.
+///
+/// **Because the sampler repeats and a sprig quad's uvs run nought to
+/// one.** Whatever the picture puts on one border is what the quad's far
+/// edge wears, and a leaf is mostly holes, so one opaque row at the bottom
+/// of the tile draws as a hairline across the sky at the top of the quad,
+/// with nothing near it to say where it came from. Jake, looking at the
+/// bridge: *those twig looking things are still there.*
+///
+/// The spray does reach past its own square: a leaf is centred up to 0.4
+/// out and is up to 0.16 long, so it can hang 0.13 over the bottom. Not
+/// drawing that would be a smaller sprig, which is a different fault, so
+/// this takes out only what a quad's edge can show.
+///
+/// **Every level, and not just the top one.** A mip is the average of
+/// four, so clearing a 64's border leaves its 32 carrying half of the row
+/// that was behind it, which is 127 against a cutout of 89. Measured, not
+/// reasoned: the first draft of this cleared the top level alone and the
+/// hairlines came back as soon as a tree was more than a few paces off.
+fn keeps_off_its_edges(
+    mut picture: blitzkit::texture::TextureData,
+) -> blitzkit::texture::TextureData {
+    for level in picture.levels.iter_mut() {
+        let (w, h) = (level.width as usize, level.height as usize);
+        let mut clear = |x: usize, y: usize| level.pixels[(y * w + x) * 4 + 3] = 0;
+
+        for x in 0..w {
+            clear(x, 0);
+            clear(x, h - 1);
+        }
+        for y in 0..h {
+            clear(0, y);
+            clear(w - 1, y);
+        }
+    }
+
+    picture
+}
+
 /// The mesh a sprig is drawn on: three planes through its upright at sixty
 /// degrees to each other, each drawn both ways round, centred on itself.
 ///
@@ -3456,7 +3495,7 @@ pub fn needles(seed: u32) -> blitzkit::texture::TextureData {
         }
     }
 
-    blitzkit::texture::TextureData::from_pixels(n, n, pixels)
+    keeps_off_its_edges(blitzkit::texture::TextureData::from_pixels(n, n, pixels))
 }
 
 /// A clump of broad leaves, as a picture with nothing between them.
@@ -3556,7 +3595,7 @@ pub fn broadleaf(seed: u32) -> blitzkit::texture::TextureData {
         }
     }
 
-    blitzkit::texture::TextureData::from_pixels(n, n, pixels)
+    keeps_off_its_edges(blitzkit::texture::TextureData::from_pixels(n, n, pixels))
 }
 
 /// Leaves on the ground, as a patch of them laid flat. Spec 0040.
@@ -4008,6 +4047,52 @@ mod tests {
     // half of the garden's own questions are asked against: what the hour
     // is, what the weather is doing, and whether the light reaches here.
     use crate::sky::*;
+
+    /// A sprig picture is hung on a quad whose uvs run nought to one, and
+    /// the engine samples with `Repeat`, so anything on the picture's own
+    /// border is what the quad's far edge wears. A leaf is mostly holes,
+    /// which is why that read as a hairline in open sky rather than as a
+    /// thicker leaf.
+    ///
+    /// Asked of every level, because a mip is the average of four and
+    /// carries an edge back up over the cutout after the level below it
+    /// was cleared. Asked of several seeds, because which leaves land on
+    /// the border is the seed's business.
+    ///
+    /// Clear means under the cutout, which is the only threshold that
+    /// decides anything: a border texel the shader throws away draws no
+    /// line however opaque the number looks.
+    #[test]
+    fn the_sprig_pictures_keep_off_their_own_edges() {
+        let cut = (blitzkit::text::CUTOUT * 255.0) as u32;
+
+        for seed in [0u32, 1, 7, 0x3D71, 0x8C44, 0x16BE] {
+            for (what, picture) in [("needles", needles(seed)), ("broadleaf", broadleaf(seed))] {
+                for (down, level) in picture.levels.iter().enumerate() {
+                    let (w, h) = (level.width as usize, level.height as usize);
+                    let alpha = |x: usize, y: usize| level.pixels[(y * w + x) * 4 + 3] as u32;
+
+                    let worst = (0..w)
+                        .map(|x| alpha(x, 0).max(alpha(x, h - 1)))
+                        .chain((0..h).map(|y| alpha(0, y).max(alpha(w - 1, y))))
+                        .max()
+                        .unwrap_or(0);
+
+                    assert!(
+                        worst <= cut,
+                        "{} off seed {} carries {} on the border of its {}x{} level {}, over the cutout at {}",
+                        what,
+                        seed,
+                        worst,
+                        w,
+                        h,
+                        down,
+                        cut,
+                    );
+                }
+            }
+        }
+    }
 
     /// The bark tile is laid round the trunk again and again, and up it,
     /// so what it says at nought has to be what it says a whole turn on.
