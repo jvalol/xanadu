@@ -155,17 +155,46 @@ pub const SHELF: f32 = crate::room::THICK;
 /// centimetres and for the same reason that number already exists: where
 /// the two meet, the garden's floor is the one you walk on and nothing
 /// shares a plane with anything.
-pub fn shelf(room: &crate::room::Room) -> Option<Aabb> {
+/// **In pieces round the pond, and that is spec 0201's doing.** This was
+/// one box. The pad it covers was ten metres of ground over the cellar and
+/// the old baths; the baths is seventy nine long now and spec 0129's pond
+/// stands on it, so the one box was laid straight over the water and the
+/// picture from the pond's rim came back as a field with no pond in it.
+/// Four pieces round a hole is what `spa::floors` already does for the
+/// pool, and for the same reason: one slab with a hole in it is not a
+/// thing a box can be.
+pub fn shelf(room: &crate::room::Room) -> Vec<Aabb> {
     let pad = around(room);
     let east = crate::field::starts(room.reaches);
     let top = crate::garden::ground(room.reaches).max.y - crate::field::DROP;
 
-    (pad.min.x < east).then(|| {
-        Aabb::new(
-            vec3(pad.min.x, top - SHELF, pad.min.z),
-            vec3(east, top, pad.max.z),
-        )
-    })
+    if pad.min.x >= east {
+        return Vec::new();
+    }
+
+    let hole = crate::pond::footprint(room.reaches);
+    let mut out = Vec::new();
+
+    for (from_x, to_x, from_z, to_z) in [
+        (pad.min.x, hole.min.x, pad.min.z, pad.max.z),
+        (hole.max.x, east, pad.min.z, pad.max.z),
+        (hole.min.x, hole.max.x, pad.min.z, hole.min.z),
+        (hole.min.x, hole.max.x, hole.max.z, pad.max.z),
+    ] {
+        let (from_x, to_x) = (from_x.max(pad.min.x), to_x.min(east));
+        let (from_z, to_z) = (from_z.max(pad.min.z), to_z.min(pad.max.z));
+
+        if to_x - from_x <= 1e-4 || to_z - from_z <= 1e-4 {
+            continue;
+        }
+
+        out.push(Aabb::new(
+            vec3(from_x, top - SHELF, from_z),
+            vec3(to_x, top, to_z),
+        ));
+    }
+
+    out
 }
 
 /// Each piece of the rock: the box it fills and which way it faces out.
@@ -393,7 +422,7 @@ pub fn level(room: &crate::room::Room) -> blitzkit::mesh::MeshData {
     // only its top: every side of it abuts either the first course of the
     // skirt or the garden's own ground, so a face drawn on one would be a
     // face inside rock. See `shelf`.
-    if let Some(shelf) = shelf(room) {
+    for shelf in shelf(room) {
         lay(
             &mut out,
             vec3(shelf.min.x, shelf.max.y, shelf.min.z),

@@ -1329,11 +1329,21 @@ pub fn clip(room: &crate::room::Room, done: bool) -> Vec<Step> {
     // water, which is seven centimetres under the coping you stand on, so
     // a place taken from it is a place in the floor: the leg planned,
     // walked most of the way and stopped three and a half metres short.
-    // The leaf's own height is the one account of what that floor is.
+    //
+    // **And the baths' floor, not the doorway's.** This read `baths.y`,
+    // which was the same number until spec 0201 dug this room 4.6 under
+    // the cellar: a leaf's height and a room's floor are two questions
+    // that happened to have one answer, and the leg then aimed at a spot
+    // hanging four and a half metres over the deck. `spa::floor` is the
+    // room's own account of where its floor is.
     let (pool, pool_size, _) = crate::spa::pool(reaches);
 
     route.push(Step::At(
-        vec3(pool.x, baths.y, pool.z - pool_size.y * 0.5 - STANDS_BACK),
+        vec3(
+            pool.x,
+            crate::spa::floor(),
+            pool.z - pool_size.y * 0.5 - STANDS_BACK,
+        ),
         0,
     ));
     route.push(Step::Look(pool));
@@ -2752,8 +2762,18 @@ mod tests {
         // the camera against.
         let takes = walking / crate::SPEED + standing;
 
+        // **80 since spec 0201, and the camera was checked.** That spec took
+        // the baths from eighteen by twelve to thirty three by eighty four,
+        // and the clip walks its length: the route went from 113 metres of
+        // walking to 164, which is 60 seconds before any turning where it
+        // was 46. `refresh-examples` films 80 where it filmed 60. The bar
+        // moves with the film it is a bar on, never on its own.
+        //
+        // What is still Jake's and has not been done: the poster frame. It
+        // is 37 seconds in and was picked off a contact sheet of a clip
+        // that no longer exists.
         assert!(
-            takes < 60.0,
+            takes < 80.0,
             "the route is {:.0} seconds of walking and standing before any \
              turning, which is long enough that the camera's own run in \
              refresh-examples has to be looked at",

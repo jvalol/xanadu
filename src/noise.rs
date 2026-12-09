@@ -1589,8 +1589,22 @@ mod tests {
             }
         }
 
+        // **Two of eleven, where it used to be more than half.** Spec 0201
+        // took the baths from eighteen by twelve to thirty three by eighty
+        // four and then dug its floor 4.6 under the cellar's, so an Olympic
+        // pool would fit under the garden without standing in spec 0129's
+        // pond. Everything in the room but the sauna went west with the
+        // pool, the tub's voice is 23 metres from the middle of the garden
+        // against a `CARRIES` of 14, and the sauna went down with the floor.
+        //
+        // What the test asserts is unchanged and still worth asserting: you
+        // never hear the baths from up there. This number is only the guard
+        // that says the question is still being asked of something. It is
+        // two now, it was eleven, and it is written down rather than quietly
+        // deleted. The next change to this room will break it, which is what
+        // it is for.
         assert!(
-            near > 5,
+            near > 1,
             "only {} of eleven places in the garden have the baths within earshot, \
              so this test is no longer about anything",
             near

@@ -235,6 +235,55 @@ pub fn open(reaches: f32, at: Vec3) -> bool {
     at.y > -0.1 && at.x < starts(reaches)
 }
 
+/// Whether the field may put a plant at a spot.
+///
+/// **[`open`] and one more question.** `open` says whether a spot is field
+/// at all, which is about where a body is standing: it answers the room you
+/// are in and what the camera is bounded to, and over the bath house's roof
+/// the answer is yes, because what you are standing on up there is grass.
+///
+/// Sowing asks something narrower. A plant is placed on the globe's own
+/// surface by `grows`, and over the two rooms out here the ground you walk
+/// on is not the globe, it is the building's pad, which `base` lays flat at
+/// nought. The two part company as soon as a room is long enough for the
+/// world's curve to matter, which is what spec 0201 made the baths.
+pub fn bears(reaches: f32, at: Vec3) -> bool {
+    open(reaches, at) && !roofed(reaches, at)
+}
+
+/// Whether a spot out here has a room of the building under it.
+///
+/// **Because [`open`] was a half plane and the building has stopped being
+/// one.** The field is everything west of the garden's west face, which
+/// held while the only things out there were the cellar and a bath house
+/// of eighteen by twelve: both a few metres across, both under ground that
+/// is still flat that close in to the middle of the world.
+///
+/// Spec 0201 took the baths to thirty three by eighty four. The world is
+/// round and the building is not: the ground falls 0.98 over seventy nine
+/// metres and 1.4 out to that room's far corner, while the pad over it
+/// stays flat, two centimetres under nought. So a tree sown on the globe
+/// out there was sown more than a metre under the lawn it was meant to
+/// stand on, and what grew was a tree buried to its knees.
+///
+/// The roof is no longer the thing it hits: that spec dug this room's
+/// floor 4.6 under the cellar's and the slab tops out at -3.3. It is the
+/// pad that is the problem, and it would still be the problem if the room
+/// under it went deeper again. Nothing grows on a pad.
+///
+/// Each room's own box and not a list of footprints written here, because
+/// a second account of where a room is is one that drifts from the room.
+fn roofed(reaches: f32, at: Vec3) -> bool {
+    let over = |box_: Aabb| {
+        at.x >= box_.min.x - crate::room::THICK
+            && at.x <= box_.max.x + crate::room::THICK
+            && at.z >= box_.min.z - crate::room::THICK
+            && at.z <= box_.max.z + crate::room::THICK
+    };
+
+    over(crate::spa::room(reaches)) || over(crate::cellar::ground(reaches))
+}
+
 /// Whether the ground at a spot bears trees.
 ///
 /// **The question [`open`] does not ask.** That one is about the
@@ -838,7 +887,7 @@ pub fn trees(reaches: f32, cell: (i32, i32)) -> Vec<Stood> {
             .map(|tree| crown_reach(tree, size))
             .unwrap_or(0.0);
 
-        if !open(reaches, at + Vec3::X * reach) {
+        if !bears(reaches, at + Vec3::X * reach) {
             continue;
         }
 
@@ -893,7 +942,7 @@ pub fn cover(reaches: f32, cell: (i32, i32)) -> Vec<Stood> {
         let turn = rolls.next() * std::f32::consts::TAU;
         let size = 0.7 + rolls.next() * 0.7;
 
-        if !open(reaches, at) || !grows(at) {
+        if !bears(reaches, at) || !grows(at) {
             continue;
         }
 
@@ -2170,6 +2219,50 @@ mod tests {
         }
 
         assert!(held > 20, "only {} of 144 cells held anything", held);
+    }
+
+    /// Spec 0201: nothing of the field stands over a room of the building.
+    ///
+    /// The other half of the one above. That holds the field to its side of
+    /// the garden's face; this holds it off the roof of the two rooms that
+    /// are out there under it, which `open` could not see at all until the
+    /// bath house grew long enough for the world's own curve to drop the
+    /// ground a metre below its ceiling.
+    #[test]
+    fn nothing_of_the_field_is_over_a_room() {
+        let reaches = reaches();
+        let baths = crate::spa::room(reaches);
+        let mut swept = 0;
+        let mut z = baths.min.z + 0.5;
+
+        while z < baths.max.z {
+            let mut x = baths.min.x + 0.5;
+
+            while x < baths.max.x {
+                assert!(
+                    !bears(reaches, vec3(x, 0.5, z)),
+                    "the field sows over the baths at x {:.1} z {:.1}",
+                    x,
+                    z
+                );
+                swept += 1;
+                x += 2.0;
+            }
+
+            z += 2.0;
+        }
+
+        assert!(swept > 200, "the sweep did not run: {} spots", swept);
+
+        // and it has not swallowed the field with it: a spot three metres
+        // clear of the room, still west of the garden's face, is open
+        let clear = vec3(baths.min.x - 3.0, 0.5, baths.center().z);
+
+        assert!(
+            bears(reaches, clear),
+            "the field is shut at x {:.1}, which is clear of every room",
+            clear.x
+        );
     }
 
     /// Spec 0040: nothing of the field stands indoors.

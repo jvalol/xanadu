@@ -21,8 +21,26 @@ use glam::{vec2, vec3, Vec2, Vec3};
 ///
 /// Higher than the cellar. Steam wants somewhere to go, and a low ceiling over
 /// water reads as a cellar with a puddle in it.
-pub const DEEP: f32 = 18.0;
-pub const SPAN: f32 = 12.0;
+///
+/// **Sized by the pool rather than by the room.** Spec 0201 put a competition
+/// pool in here, and a competition pool is fifty by twenty five whatever the
+/// building would prefer. The room is now the sum of what stands in it: four
+/// of deck, the tub, four more, the pool, three more. Eighteen by twelve was
+/// a room somebody drew; thirty three by seventy nine is what the two basins
+/// and a deck you can walk add up to.
+///
+/// **Long across the cellar's wall rather than away from it, and the engine
+/// decided that.** The pool's fifty wants to lie somewhere, and laid along
+/// `DEEP` it takes the room to x -95, which is fifty nine further west than
+/// the building had ever gone. `Arcade::reachable` fills one box round the
+/// whole building at a quarter metre, and that box went from 32.4 million
+/// cells to 45.4 against a cap of 40: the engine refused the fill, returned
+/// nothing, and every picture in the building changed because nothing was
+/// lit. Laid along `SPAN` the room grows into z, where the space behind the
+/// wall already reaches 170, so the fill's box barely moves and lands at
+/// 37.5 million. The orientation is not taste. It is the only one that fits.
+pub const DEEP: f32 = 33.0;
+pub const SPAN: f32 = 84.0;
 ///
 /// Not three, which is what it was and is exactly how far down the cellar
 /// goes. The room's ceiling landed at nought, the slab over it stood from
@@ -37,7 +55,61 @@ pub const SPAN: f32 = 12.0;
 /// face is a degenerate one, and what it does is let you most of the way
 /// through and then jam. Walking west across the garden stuck on nothing, at
 /// the line where the baths below happen to end.
-pub const TALL: f32 = 2.4;
+///
+/// **Four now, and the room is dug under the cellar rather than beside it.**
+/// Spec 0201. At 2.4 off the cellar's own floor the ceiling stood at -0.60
+/// and its slab topped out at -0.30, and spec 0129's pond, whose bed is at
+/// -0.24, had grown to stand on it: six centimetres apart, the slab won the
+/// depth fight and the view from the pond's rim was a dry cream bowl with
+/// this room's ceiling ribs across it.
+///
+/// The slab could not simply go deeper while the way in was a doorway. A
+/// doorway stands on the cellar's floor and its lintel is 2.2 over that, so
+/// the ceiling could never be under -0.80 and the slab never under -0.50,
+/// whatever this number was and however far the floor was dug. Digging and
+/// raising cancel exactly. So the way in stopped being a doorway: see `DUG`.
+pub const TALL: f32 = 4.0;
+
+/// How far this room's own floor is dug below the cellar's, and the well
+/// that carries you down.
+///
+/// **The way in is a stairwell now, not a doorway.** The cellar's wall
+/// still carries the opening at the cellar's own floor, and behind it a
+/// shaft drops through this room's roof to its floor. That is what frees
+/// the ceiling: nothing about the room's height is pinned to a lintel any
+/// more, so the roof can go as deep as the ground above it needs.
+///
+/// 4.6 puts the floor at -7.6 and the ceiling at -3.6, which is below the
+/// cellar's own floor slab and three metres clear of the pond's bed.
+/// `tests::the_hall_is_under_the_cellars_floor` holds that, because the
+/// ceiling is `DUG` and `TALL` together and neither says it alone.
+///
+/// The flight is 0.23 by 0.30, which is steep for a stair and is a stair:
+/// `walk::STEP` is 0.42, so every rise is walkable, and 20 of them is six
+/// metres of the room's seventy nine.
+pub const DUG: f32 = 4.6;
+pub const WELL: f32 = 3.4;
+pub const WELL_RISE: f32 = 0.23;
+pub const WELL_GOING: f32 = 0.30;
+
+/// This room's own floor, which is not the cellar's any more.
+pub fn floor() -> f32 {
+    -cellar::DOWN - DUG
+}
+
+/// How many risers the well takes, and how far it runs into the room.
+///
+/// Said here rather than at each use: the flight's own treads, the hole in
+/// the roof the shaft comes through, and where the tub may start are three
+/// questions with one answer, and the first two would still agree if the
+/// third changed.
+pub fn well_steps() -> usize {
+    (DUG / WELL_RISE).ceil() as usize
+}
+
+pub fn well_runs() -> f32 {
+    well_steps() as f32 * WELL_GOING
+}
 
 /// The way through from the cellar: how wide, how high, and how far along the
 /// cellar's wall it is cut.
@@ -51,11 +123,18 @@ pub const DOOR_AT: f32 = 5.0;
 /// The pool: how long, how wide, how deep, and where its corner sits from the
 /// foot of the stair and the shared wall.
 ///
-/// Shallow enough to stand up in everywhere, which spec 0008 chose over
-/// swimming on purpose: out of your depth is a camera and a stroke and a
-/// surface you can be under, and this room is about water.
-pub const POOL: Vec2 = vec2(8.0, 5.0);
-pub const POOL_DEEP: f32 = 1.15;
+/// Fifty by twenty five by two, which is what the word Olympic means and is
+/// the whole of spec 0201.
+///
+/// **This reverses spec 0008 and says so.** That spec chose shallow on
+/// purpose, so that you could stand up anywhere and the room stayed about
+/// water rather than about swimming. Two metres is over your head. The trade
+/// was made knowingly: the pool was asked for at competition size, and
+/// competition size carries the depth with it. The flight of steps grew to
+/// suit, because a rise you cannot climb is how spec 0008's pool trapped
+/// people the first time.
+pub const POOL: Vec2 = vec2(25.0, 50.0);
+pub const POOL_DEEP: f32 = 2.07;
 
 /// How far the water sits below the coping.
 ///
@@ -64,16 +143,39 @@ pub const POOL_DEEP: f32 = 1.15;
 /// surfaces in one plane fight for the same pixels. The near edge of this pool
 /// came out as a sheet of stripes lying across the floor.
 pub const FREEBOARD: f32 = 0.07;
-pub const POOL_AT: Vec2 = vec2(8.5, 6.0);
+
+/// How far a floating body's eye rides over the water.
+///
+/// **Because two metres is over your head and nobody here can swim.** Spec
+/// 0008 kept the pool shallow so that you stood on its floor and your eye
+/// stayed in the air; spec 0201 took the depth to competition size and that
+/// stopped being true. Walked on the basin at 2.07 your eye is 0.45 under the
+/// surface, which is a camera in the water for as long as you are in the pool.
+///
+/// What holds you up is `afloat`, a plane across the basin at the depth a
+/// floating body's feet hang. It is in `solid` and not in `built`, so it
+/// stops you and draws nothing. In a game with no avatar that is the whole of
+/// floating: the surface is at your chin, the tiles are a long way down and
+/// visible through the water, and you cannot see the feet that are standing
+/// on nothing.
+pub const AFLOAT: f32 = 0.10;
+pub const POOL_AT: Vec2 = vec2(16.5, 54.0);
 
 /// The steps down into it: how many, and how far each one reaches out into the
 /// water.
-pub const STEPS: usize = 3;
+pub const STEPS: usize = 7;
 pub const TREAD: f32 = 0.42;
 
-/// How fine a grid the water is stepped on. Cells of about eight centimetres
-/// across a six unit pool, which is fine enough that a ring reads as a ring.
-pub const CELLS: u32 = 80;
+/// How fine a grid the water is stepped on.
+///
+/// **A quarter of a metre, not the tenth it used to be.** Eighty cells across
+/// an eight unit pool was a tenth each. Left at eighty over a fifty unit pool
+/// a cell is nearly two thirds of a metre and a ring crossing it reads as a
+/// staircase. Two hundred puts it back to a quarter, which is twenty thousand
+/// nodes stepped and uploaded each frame against four thousand before. A
+/// tenth would be a hundred and twenty five thousand, and that is not a
+/// detail you can see on water this big.
+pub const CELLS: u32 = 200;
 
 /// How quickly the pool goes back to still.
 ///
@@ -98,10 +200,16 @@ pub const SETTLES: f32 = 0.3;
 /// needs, so the growth is all into the dead strip and none of it out of
 /// the walkway. The cap now runs three centimetres into the wall, buried
 /// rather than meeting it.
-pub const TUB: f32 = 3.0;
+/// **Eighteen across, and the depth left alone.** Nothing sizes a hot tub, so
+/// spec 0201 took the pool's own growth and applied it: three became eighteen
+/// because eight became fifty. The water stays a hand over half a metre up and
+/// four tenths deep, which is what a hot tub is. Scaled with the footprint it
+/// would stand 3.3 above a floor with 2.4 of air over it, so the tub would be
+/// a tank you could not see into and could not get out of.
+pub const TUB: f32 = 18.0;
 pub const TUB_UP: f32 = 0.55;
 pub const TUB_DEEP: f32 = 0.42;
-pub const TUB_AT: Vec2 = vec2(1.7, 6.0);
+pub const TUB_AT: Vec2 = vec2(16.5, 17.0);
 
 /// How far the shell stands above the water, how far the cap over it oversails
 /// each way, and the two things that make it something you can get into.
@@ -119,7 +227,7 @@ pub const TUB_SEAT: f32 = 0.3;
 ///
 /// Raised with the tub, so a cell stays about twelve centimetres rather
 /// than growing with it.
-pub const TUB_CELLS: u32 = 32;
+pub const TUB_CELLS: u32 = 150;
 
 /// How much of your pace the water takes, and how hard you push the surface as
 /// you go through it.
@@ -198,7 +306,7 @@ pub const BLOWN: f32 = 0.5;
 pub const SAUNA: Vec3 = vec3(3.4, 2.1, 3.0);
 /// In the corner, where a timber box belongs. Stood out in the floor it was an
 /// object in a room; in the corner it is part of the building.
-pub const SAUNA_AT: Vec2 = vec2(15.9, 1.82);
+pub const SAUNA_AT: Vec2 = vec2(1.7, 2.0);
 /// Wide enough to walk through. It was 0.85 for somebody 0.9 across, which is
 /// a door you can see and not use, and is the fault the nook's own way in had
 /// before anybody measured it.
@@ -230,7 +338,11 @@ pub const SKIN: f32 = 0.05;
 
 pub const PIER: f32 = 0.36;
 pub const PIER_OUT: f32 = 0.1;
-pub const PIERS: usize = 5;
+/// **How far apart they stand, not how many there are.** Five a wall was
+/// right for walls of twelve and eighteen. On spec 0201's seventy nine it is
+/// a pier every sixteen metres, which is a long wall reading as one slab
+/// with five marks on it, which is the thing piers are for.
+pub const PIER_STEP: f32 = 4.2;
 
 /// The border laid into the floor, and how far in from the walls it runs.
 pub const INLAY: f32 = 0.22;
@@ -325,11 +437,110 @@ pub fn doorway(reaches: f32) -> Vec3 {
     )
 }
 
+/// The room itself, as the box its air fills.
+///
+/// **Public since spec 0201**, where the field needed to know this room's
+/// footprint: the world is round, the ground falls away over a room now
+/// seventy nine metres long, and grass sown out there was sown under this
+/// room's ceiling. It was a test's own helper before that.
+pub fn room(reaches: f32) -> Aabb {
+    let middle = at(reaches);
+
+    Aabb::from_center_size(middle + Vec3::Y * TALL * 0.5, vec3(DEEP, TALL, SPAN))
+}
+
+/// The hole the well takes out of this room's roof, as a footprint.
+///
+/// The shaft's inside, not the shaft and its walls. Those are two questions
+/// that happen to have close answers: the hole is what the roof is missing
+/// and the walls are what stands in the gap, and a change to either one
+/// would be wrong applied to the other.
+pub fn well(reaches: f32) -> Aabb {
+    let door = doorway(reaches);
+    let side = near(reaches);
+
+    Aabb::new(
+        vec3(door.x - WELL * 0.5, floor(), side - THICK),
+        vec3(
+            door.x + WELL * 0.5,
+            -cellar::DOWN + LINTEL,
+            side + well_runs(),
+        ),
+    )
+}
+
+/// The flight down from the cellar's floor to this room's, and the shaft
+/// round it.
+///
+/// Each tread is its own box standing on the floor rather than a step
+/// nested in the one above: spec 0008's pool was a single block with one
+/// rise of two steps because its treads nested, and it is the same
+/// arithmetic here.
+fn stairwell(reaches: f32) -> Vec<(Aabb, Made)> {
+    let shaft = well(reaches);
+    let steps = well_steps();
+    let rise = DUG / steps as f32;
+    let mut out = Vec::new();
+
+    for n in 0..steps {
+        let top = -cellar::DOWN - n as f32 * rise;
+        let from_z = shaft.min.z + n as f32 * WELL_GOING;
+
+        out.push((
+            Aabb::new(
+                vec3(shaft.min.x, floor(), from_z),
+                vec3(shaft.max.x, top, (from_z + WELL_GOING).min(shaft.max.z)),
+            ),
+            Made::Step,
+        ));
+    }
+
+    // the shaft's two sides, floor to top, and its far end, which is closed
+    // only over this room's ceiling: under that it is the way out into the
+    // room.
+    for side_ in [-1.0f32, 1.0] {
+        let x = if side_ < 0.0 {
+            shaft.min.x
+        } else {
+            shaft.max.x
+        };
+
+        out.push((
+            Aabb::new(
+                vec3(x.min(x + side_ * THICK), floor(), shaft.min.z),
+                vec3(x.max(x + side_ * THICK), shaft.max.y, shaft.max.z),
+            ),
+            Made::Wall,
+        ));
+    }
+    out.push((
+        Aabb::new(
+            vec3(shaft.min.x - THICK, floor() + TALL, shaft.max.z),
+            vec3(shaft.max.x + THICK, shaft.max.y, shaft.max.z + THICK),
+        ),
+        Made::Wall,
+    ));
+    // and its lid, which is what keeps the earth out of the top of it
+    out.push((
+        Aabb::new(
+            vec3(shaft.min.x - THICK, shaft.max.y, shaft.min.z),
+            vec3(
+                shaft.max.x + THICK,
+                shaft.max.y + THICK,
+                shaft.max.z + THICK,
+            ),
+        ),
+        Made::Wall,
+    ));
+
+    out
+}
+
 /// The middle of the room's floor.
 pub fn at(reaches: f32) -> Vec3 {
     vec3(
         cellar::stair_foot() - DEEP * 0.5,
-        -cellar::DOWN,
+        floor(),
         near(reaches) + SPAN * 0.5,
     )
 }
@@ -340,11 +551,26 @@ pub fn pool(reaches: f32) -> (Vec3, Vec2, f32) {
     (
         vec3(
             cellar::stair_foot() - POOL_AT.x,
-            -cellar::DOWN - FREEBOARD,
+            floor() - FREEBOARD,
             near(reaches) + POOL_AT.y,
         ),
         POOL,
         POOL_DEEP - FREEBOARD,
+    )
+}
+
+/// What holds a body up in the pool, per [`AFLOAT`].
+///
+/// Across the whole basin and not only the deep part, because the whole
+/// basin is the deep part: a competition pool has one depth.
+pub fn afloat(reaches: f32) -> Aabb {
+    let (middle, size, _) = pool(reaches);
+    let top = middle.y - (crate::EYE - AFLOAT);
+    let floor = floor() - POOL_DEEP;
+
+    Aabb::from_center_size(
+        vec3(middle.x, (floor + top) * 0.5, middle.z),
+        vec3(size.x, (top - floor).max(1e-3), size.y),
     )
 }
 
@@ -353,7 +579,7 @@ pub fn tub(reaches: f32) -> (Vec3, f32, f32) {
     (
         vec3(
             cellar::stair_foot() - TUB_AT.x,
-            -cellar::DOWN + TUB_UP,
+            floor() + TUB_UP,
             near(reaches) + TUB_AT.y,
         ),
         TUB,
@@ -366,7 +592,7 @@ pub fn sauna(reaches: f32) -> Aabb {
     Aabb::from_center_size(
         vec3(
             cellar::stair_foot() - SAUNA_AT.x,
-            -cellar::DOWN + SAUNA.y * 0.5,
+            floor() + SAUNA.y * 0.5,
             near(reaches) + SAUNA_AT.y,
         ),
         SAUNA,
@@ -393,7 +619,7 @@ fn hole(reaches: f32) -> (f32, f32, f32, f32) {
 pub fn floors(reaches: f32) -> Vec<Aabb> {
     let foot = cellar::stair_foot();
     let side = near(reaches);
-    let floor = -cellar::DOWN;
+    let floor = floor();
     let back = foot - DEEP;
     let far_side = side + SPAN;
     // The floor runs south under the wall it shares with the cellar, to meet
@@ -434,7 +660,7 @@ pub fn floors(reaches: f32) -> Vec<Aabb> {
 pub fn built(reaches: f32) -> Vec<(Aabb, Made)> {
     let foot = cellar::stair_foot();
     let side = near(reaches);
-    let floor = -cellar::DOWN;
+    let floor = floor();
     let back = foot - DEEP;
     let far_side = side + SPAN;
     let (from_x, to_x, from_z, to_z) = hole(reaches);
@@ -490,93 +716,49 @@ pub fn built(reaches: f32) -> Vec<(Aabb, Made)> {
     // One more riser than there are treads, because the basin's own floor is
     // the bottom of the flight. Counted as one tread per riser the lowest tread
     // sat exactly on the floor and was a box of no height at all.
+    //
+    // **A flight at each end rather than one.** Five by eight, the far corner
+    // was four metres from the steps. Fifty by twenty five, it is twenty five
+    // metres of swimming at `WADE` pace, which is fourteen seconds of holding
+    // a key down to get out of a pool. Two flights halve the worst of it to a
+    // length of the short way, and a bath with a way out at each end is what
+    // the building would have had anyway.
     let riser = POOL_DEEP / (STEPS + 1) as f32;
-    for n in 0..STEPS {
-        let top = floor - (n as f32 + 1.0) * riser;
-        let reach = (n as f32 + 1.0) * TREAD;
+    for side in [-1.0f32, 1.0] {
+        let edge = if side < 0.0 { from_z } else { to_z };
 
-        out.push((
-            Aabb::from_center_size(
-                vec3(
-                    (from_x + to_x) * 0.5,
-                    (top + floor - POOL_DEEP) * 0.5,
-                    from_z + reach * 0.5,
-                ),
-                vec3(to_x - from_x, top - (floor - POOL_DEEP), reach),
-            ),
-            Made::Step,
-        ));
-    }
+        for n in 0..STEPS {
+            let top = floor - (n as f32 + 1.0) * riser;
+            let reach = (n as f32 + 1.0) * TREAD;
 
-    // the near side, where the cellar is. The cellar's own wall closes the part
-    // of it the cellar reaches, and that is ten of eighteen: past the cellar's
-    // far end this room has no near wall at all, and you walked out of the
-    // building through the gap. The cellar is also lower than this room, so
-    // there is a strip over its wall as well.
-    let cellar_ends = foot - cellar::DEEP;
-    let over = floor + cellar::TALL;
-    if cellar_ends - back > 1e-4 {
-        out.push((
-            Aabb::from_center_size(
-                vec3(
-                    (back + cellar_ends) * 0.5,
-                    floor + TALL * 0.5,
-                    side - THICK * 0.5,
-                ),
-                vec3(cellar_ends - back, TALL, THICK),
-            ),
-            Made::Wall,
-        ));
-    }
-    if floor + TALL - over > 1e-4 {
-        out.push((
-            Aabb::from_center_size(
-                vec3(
-                    (cellar_ends + foot) * 0.5,
-                    (over + floor + TALL) * 0.5,
-                    side - THICK * 0.5,
-                ),
-                vec3(foot - cellar_ends, floor + TALL - over, THICK),
-            ),
-            Made::Wall,
-        ));
-    }
-
-    // and this room's own face on the cellar's wall, in three pieces round the
-    // way through. A wall between two rooms is finished on both sides: left as
-    // the cellar's, the baths had a mahogany wall down one side, which is the
-    // cellar's vibe in the wrong room.
-    let door = doorway(reaches);
-    for across in [-1.0f32, 1.0] {
-        let middle = if across < 0.0 {
-            (cellar_ends + door.x - DOOR * 0.5) * 0.5
-        } else {
-            (door.x + DOOR * 0.5 + foot) * 0.5
-        };
-        let long = if across < 0.0 {
-            door.x - DOOR * 0.5 - cellar_ends
-        } else {
-            foot - door.x - DOOR * 0.5
-        };
-
-        if long > 1e-4 {
             out.push((
                 Aabb::from_center_size(
-                    vec3(middle, floor + TALL * 0.5, side + SKIN * 0.5),
-                    vec3(long, TALL, SKIN),
+                    vec3(
+                        (from_x + to_x) * 0.5,
+                        (top + floor - POOL_DEEP) * 0.5,
+                        edge - side * reach * 0.5,
+                    ),
+                    vec3(to_x - from_x, top - (floor - POOL_DEEP), reach),
                 ),
-                Made::Wall,
+                Made::Step,
             ));
         }
     }
+
+    // the near side, where the cellar is. A plain wall, back to foot, with
+    // nothing cut in it.
+    //
+    // **It used to carry the way through and does not any more.** Spec 0201
+    // dug this room's floor 4.6 under the cellar's, so its ceiling is at
+    // -3.6 and the cellar's floor is at -3.0: the doorway is above this
+    // wall's top, not in it. What the wall has to close is everything from
+    // this room's floor up to its own ceiling, and above that is the roof
+    // and then earth. The cellar's own wall, which used to close the ten of
+    // eighteen the cellar reached, closes nothing of this room now.
     out.push((
         Aabb::from_center_size(
-            vec3(
-                door.x,
-                floor + LINTEL + (TALL - LINTEL) * 0.5,
-                side + SKIN * 0.5,
-            ),
-            vec3(DOOR, TALL - LINTEL, SKIN),
+            vec3((back + foot) * 0.5, floor + TALL * 0.5, side - THICK * 0.5),
+            vec3(DEEP, TALL, THICK),
         ),
         Made::Wall,
     ));
@@ -607,18 +789,35 @@ pub fn built(reaches: f32) -> Vec<(Aabb, Made)> {
             ),
             vec3(DEEP, TALL, THICK),
         ),
-        (
-            vec3(
-                (back + foot) * 0.5,
-                floor + TALL + THICK * 0.5,
-                (side + far_side) * 0.5,
-            ),
-            vec3(DEEP, THICK, SPAN),
-        ),
     ] {
         out.push((Aabb::from_center_size(middle, size), Made::Wall));
     }
 
+    // the roof, in four pieces round the hole the well comes down through.
+    //
+    // One slab with a hole in it is not a thing a box can be, which is what
+    // `floors` already says of the pool.
+    let shaft = well(reaches);
+    for (one, two, three, four) in [
+        (back, shaft.min.x, side, far_side),
+        (shaft.max.x, foot, side, far_side),
+        (shaft.min.x, shaft.max.x, side, shaft.min.z),
+        (shaft.min.x, shaft.max.x, shaft.max.z, far_side),
+    ] {
+        if two - one <= 1e-4 || four - three <= 1e-4 {
+            continue;
+        }
+
+        out.push((
+            Aabb::new(
+                vec3(one, floor + TALL, three),
+                vec3(two, floor + TALL + THICK, four),
+            ),
+            Made::Wall,
+        ));
+    }
+
+    out.extend(stairwell(reaches));
     out.extend(cedar(reaches));
     out.extend(timber(reaches));
     out
@@ -628,7 +827,7 @@ pub fn built(reaches: f32) -> Vec<(Aabb, Made)> {
 /// sunk into it.
 fn cedar(reaches: f32) -> Vec<(Aabb, Made)> {
     let (surface, wide, deep) = tub(reaches);
-    let floor = -cellar::DOWN;
+    let floor = floor();
     let side = THICK * 0.45;
     let rim = surface.y + TUB_RIM;
     let mut out = Vec::new();
@@ -822,7 +1021,13 @@ fn timber(reaches: f32) -> Vec<(Aabb, Made)> {
 /// Shortening the reach from 3.2 to 1.5 gets the same picture honestly. A
 /// sconce is a bright fitting with a small pool under it, which is what the
 /// photograph's deck lamps are, rather than a dim thing washing a wall.
-pub const SCONCES: usize = 4;
+/// **How far apart they stand, and on all four walls.** This was four a
+/// wall, on the two walls that run along `DEEP`, which was the room's long
+/// axis until spec 0201 swapped them. Left alone, eight sconces lit a room
+/// of two and a half thousand square metres and the two seventy nine metre
+/// walls had no fitting on them at all: the picture came back a dark hall
+/// with four lamps at one end of it.
+pub const SCONCE_STEP: f32 = 5.5;
 pub const LAMP_LIT: f32 = 0.45;
 pub const LAMP_RANGE: f32 = 2.9;
 
@@ -836,13 +1041,20 @@ pub fn sconces(reaches: f32) -> Vec<Vec3> {
     let foot = cellar::stair_foot();
     let side = near(reaches);
     let far_side = side + SPAN;
-    let floor = -cellar::DOWN;
+    let floor = floor();
     let door = doorway(reaches);
     let mut out = Vec::new();
 
+    let back = foot - DEEP;
+    let count = |run: f32| ((run / SCONCE_STEP).round() as usize).max(1);
+
+    // the two walls that run along the room's depth, which is the way the
+    // cellar's wall runs
     for (face, into) in [(side + SKIN, 1.0f32), (far_side, -1.0)] {
-        for n in 0..SCONCES {
-            let along = foot - DEEP * (n as f32 + 0.5) / SCONCES as f32;
+        let many = count(DEEP);
+
+        for n in 0..many {
+            let along = foot - DEEP * (n as f32 + 0.5) / many as f32;
 
             // never in the doorway, which is the one piece of wall that has to
             // stay empty
@@ -854,6 +1066,21 @@ pub fn sconces(reaches: f32) -> Vec<Vec3> {
                 along,
                 floor + SCONCE_UP,
                 face + into * (SCONCE.z * 0.5 + PIER_OUT),
+            ));
+        }
+    }
+
+    // and the two that run the room's span, which are the long ones now
+    for (face, into) in [(foot, -1.0f32), (back, 1.0)] {
+        let many = count(SPAN);
+
+        for n in 0..many {
+            let along = side + SPAN * (n as f32 + 0.5) / many as f32;
+
+            out.push(vec3(
+                face + into * (SCONCE.z * 0.5 + PIER_OUT),
+                floor + SCONCE_UP,
+                along,
             ));
         }
     }
@@ -1438,29 +1665,51 @@ pub fn steam(over: Vec3, wide: f32, since: f32) -> Vec<(Vec3, Vec3, f32)> {
         .collect()
 }
 
-/// Where the jets come up, as a ring about the tub's middle.
+/// Where the jets come up, how far apart they are, how wide one push is,
+/// and how far in from the rim the outermost sits.
 ///
-/// **Four and not one.** One push in the middle made a tub that breathed:
-/// the whole surface rose and fell together, which is a bellows rather
-/// than a boil. Jake's photograph is a field of foam with standing peaks
-/// in it, and a peak is a place the water is being pushed that the water
-/// beside it is not.
+/// **More than one, because one push made a tub that breathed.** The whole
+/// surface rose and fell together, which is a bellows rather than a boil.
+/// Jake's photograph is a field of foam with standing peaks in it, and a
+/// peak is a place the water is being pushed that the water beside it is
+/// not.
 ///
-/// On the diagonals, which is the half turn in `jets`: a jet out towards a
-/// corner of a square tub is a jet not lined up with any of its sides.
-pub const JETS: usize = 4;
-pub const JETS_OUT: f32 = 0.26;
+/// **Counted from the tub rather than written down, and sized in metres
+/// rather than in tubs.** Four jets and a push of `TUB * 0.16` were both
+/// written for a tub three metres across. At spec 0201's eighteen the four
+/// were lost in it and each push was a disc 2.88 across: the tub came out
+/// heaving at 0.378 off still, which is a sea rather than a hot tub, and
+/// it broke the one test that holds the foam over the chop. A jet is a
+/// jet whatever it is set in, so `JET_WIDE` is what one is, `JET_STEP` is
+/// how far the next one is, and how many there are is however many of
+/// those fit.
+///
+/// Half a cell in from each edge of the grid, so no jet sits at the tub's
+/// middle and none lines up with another across it. Two at least each way,
+/// so a tub small enough to hold one row still gets the four it had.
+pub const JET_STEP: f32 = 2.2;
+pub const JET_WIDE: f32 = 0.48;
+pub const JETS_IN: f32 = 0.14;
 
 pub fn jets(at: Vec3, wide: f32) -> Vec<Vec3> {
-    use std::f32::consts::TAU;
+    let span = wide * (1.0 - 2.0 * JETS_IN);
+    let rows = ((span / JET_STEP).round() as usize).max(2);
+    let step = span / rows as f32;
+    let mut out = Vec::with_capacity(rows * rows);
 
-    (0..JETS)
-        .map(|n| {
-            let turn = (n as f32 + 0.5) * TAU / JETS as f32;
+    for i in 0..rows {
+        for j in 0..rows {
+            out.push(
+                at + vec3(
+                    (i as f32 + 0.5) * step - span * 0.5,
+                    0.0,
+                    (j as f32 + 0.5) * step - span * 0.5,
+                ),
+            );
+        }
+    }
 
-            at + vec3(turn.cos(), 0.0, turn.sin()) * wide * JETS_OUT
-        })
-        .collect()
+    out
 }
 
 /// The foam on a blown tub: how many bubbles, how big one is, and how long
@@ -1483,9 +1732,9 @@ pub fn jets(at: Vec3, wide: f32) -> Vec<Vec3> {
 /// four tenths see through lay over them; and they floated 1.4 cm up, which
 /// is under the crests of a tub being blown. Fix those five and a ball is
 /// what foam is made of.
-pub const BUBBLES: usize = 3600;
-pub const BUBBLE_THIN: f32 = 0.035;
-pub const BUBBLE_FAT: f32 = 0.210;
+pub const BUBBLES: usize = 3850;
+pub const BUBBLE_THIN: f32 = 0.026;
+pub const BUBBLE_FAT: f32 = 0.115;
 pub const BUBBLE_LIVES: f32 = 3.6;
 
 /// How far over the still surface the foam sits, and how deep a bubble
@@ -1499,7 +1748,7 @@ pub const BUBBLE_LIVES: f32 = 3.6;
 ///
 /// `SUNK` is how much of a bubble is under its neighbours' waterline, which
 /// is what makes a field of balls a mass rather than a bag of marbles.
-pub const FOAM_UP: f32 = 0.10;
+pub const FOAM_UP: f32 = 0.15;
 pub const SUNK: f32 = 0.34;
 
 /// How high the foam piles over a jet and how wide that pile is.
@@ -1507,16 +1756,51 @@ pub const SUNK: f32 = 0.34;
 /// Jake's photograph has standing peaks where the air comes up. A pile is
 /// the thing the quads could not do at all, every one of them lying in one
 /// plane, and is most of why a ball is worth the instances.
+/// `HEAP_WIDE` is in metres. It was a share of the tub, which at spec
+/// 0201's eighteen made the falloff 3.6 metres wide and every bubble in the
+/// tub equally over a jet: the heap went flat because the heap was
+/// everywhere.
 pub const HEAP_HIGH: f32 = 0.34;
-pub const HEAP_WIDE: f32 = 0.20;
+pub const HEAP_WIDE: f32 = 0.55;
 
-/// How far out from a jet the foam has thinned to a drift.
+/// How many rafts the foam gathers into, how wide one is in metres, and
+/// how much they differ.
 ///
-/// Every bubble present everywhere is a lid: the tub paved white from rim
-/// to rim, which reads as ice. Which bubbles are there thins with the
-/// distance, and the ones that are there stay solid.
-pub const DRIFTS_BY: f32 = 0.62;
-pub const THINNEST: f32 = 0.60;
+/// **Foam clumps, it does not carpet.** Jake, looking at a tub filled rim
+/// to rim: *not fill the whole tub. clump and cluster like they naturally
+/// do.* Every bubble placed on its own over the square covers the square,
+/// however the count is tuned, because an even sequence is exactly what it
+/// says it is. These belong to a raft instead, so what the surface has is
+/// patches of foam with open water between them.
+///
+/// Each is pinned over a jet, because that is where foam comes from, and
+/// they are spread round the grid of jets rather than taken in order so
+/// they do not all land in one row. Pinned loosely: a raft still goes
+/// round its own small circle, or the heaps are discs nailed to the water.
+///
+/// **A raft is a metre across and not a share of the tub.** As a share it
+/// was 0.42 of the half width, which on a three metre tub is 0.63 and on
+/// spec 0201's eighteen is 3.78: seven rafts of that size are the whole
+/// surface again, which is the thing Jake asked to stop. A raft of foam is
+/// a raft of foam whatever it is floating in, and at eighteen metres what
+/// four thousand bubbles can honestly cover is a handful of patches with a
+/// lot of open water between them. That is what a blown tub this big looks
+/// like.
+pub const RAFTS: usize = 9;
+pub const RAFT_WIDE: f32 = 0.95;
+pub const RAFT_VARIES: f32 = 0.50;
+
+/// How far a raft wanders from where it sits, and how fast it goes round.
+pub const RAFT_WANDER: f32 = 0.22;
+pub const RAFT_SWIRL: f32 = 0.11;
+
+/// How ragged a raft's own edge is.
+///
+/// At nought a raft is a disc, and a disc of bubbles has an outline you can
+/// follow, which is the fault that sank the drafts before this one in
+/// another form. Three wanders round, so no two directions out of a raft's
+/// middle reach the same distance.
+pub const RAFT_LOBE: f32 = 0.30;
 
 /// How much light of its own a bubble has.
 ///
@@ -1535,16 +1819,6 @@ pub const FOAM_GLOW: f32 = 0.45;
 /// small and it is most of what makes it read as many.
 pub const FOAM_VARIES: f32 = 0.16;
 
-/// How fast the foam works, in radians a second round a bubble's own
-/// little circle, and how wide that circle is.
-///
-/// A blown tub works, so the foam has to move or the surface is a
-/// photograph. Each goes round its own and not the raft round the middle,
-/// which reads as a record on a turntable and leaves the corners of a
-/// square tub besides.
-pub const FOAM_SWIRL: f32 = 0.5;
-pub const FOAM_WANDER: f32 = 0.05;
-
 /// What share of a bubble's life it spends arriving and what share leaving.
 ///
 /// It goes by shrinking rather than by fading: a white thing at a third of
@@ -1560,7 +1834,7 @@ pub const FOAM_SMALLEST: f32 = 0.30;
 /// look at and wasteful for one that is a few pixels across and drawn two
 /// thousand times over.
 pub fn foam_ball() -> blitzkit::mesh::MeshData {
-    blitzkit::mesh::MeshData::sphere(11, 7)
+    blitzkit::mesh::MeshData::sphere(9, 6)
 }
 
 /// Each bubble as its middle, how wide it is, and how white.
@@ -1576,51 +1850,95 @@ pub fn foam(over: Vec3, wide: f32, since: f32) -> Vec<(Vec3, f32, f32)> {
     let jets = jets(over, wide);
     let room = wide * 0.5;
 
+    // where the rafts are, worked out once rather than once a bubble
+    let rafts: Vec<(Vec3, f32)> = (0..RAFTS)
+        .map(|r| {
+            let seed = ((r as f32 + 1.0) * GOLDEN).fract();
+            let orbit = since * RAFT_SWIRL + seed * TAU;
+            let drift = vec3(orbit.cos(), 0.0, orbit.sin()) * RAFT_WANDER;
+
+            // spread round the grid of jets rather than taken in order, so
+            // nine rafts over thirty six jets are not the first nine of a row
+            let sits = if jets.is_empty() {
+                over + vec3(
+                    (0.5 + ONE * r as f32).fract() - 0.5,
+                    0.0,
+                    (0.5 + TWO * r as f32).fract() - 0.5,
+                ) * 2.0
+                    * room
+                    * 0.72
+            } else {
+                // **By the golden ratio over the whole grid, not by a
+                // stride.** A stride of seven over six rows is a stride of
+                // one in each coordinate, so the nine rafts came out on one
+                // diagonal and the tub had a sash of foam across it.
+                jets[(((r as f32 + 0.5) * 0.618_034 * jets.len() as f32) as usize) % jets.len()]
+            };
+
+            let fat = RAFT_WIDE * (1.0 - RAFT_VARIES * 0.5 + (seed * 7.0).fract() * RAFT_VARIES);
+
+            (sits + drift, fat)
+        })
+        .collect();
+
     (0..BUBBLES)
         .filter_map(|n| {
             let seed = ((n as f32 + 1.0) * GOLDEN).fract();
-            let span = (0.5 + ONE * n as f32).fract() - 0.5;
-            let along = (0.5 + TWO * n as f32).fract() - 0.5;
+            let (middle, reaches) = rafts[n % RAFTS];
 
-            // **Mostly small ones.** Spread evenly, every bubble is near
-            // enough the same size and the pile reads as marshmallows. Foam
-            // is a few big ones with the gaps between them packed out by
-            // little ones, so the share is squared.
-            let draw = (seed * 13.0).fract();
-            let fat = BUBBLE_THIN + (BUBBLE_FAT - BUBBLE_THIN) * draw * draw;
-            // **The wander is inside the hold and not added to it.** It was
-            // added after, so a bubble could end up `FOAM_WANDER` past the
-            // side, which `no_foam_hangs_over_the_tub` caught at 1.511 out
-            // of a tub 1.5 from the middle.
-            let hold = (room - fat * 0.5 - FOAM_WANDER).max(0.0);
+            // where in its raft it sits. The lobes make the raft's own edge
+            // one you cannot follow.
+            let turn = n as f32 * 2.399_963;
+            let lobes = 1.0
+                + RAFT_LOBE * (turn * 3.0 + seed * TAU).sin()
+                + RAFT_LOBE * 0.55 * (turn * 5.0 + seed * 11.0).sin();
+            let out =
+                ((n / RAFTS) as f32 / (BUBBLES / RAFTS) as f32).sqrt() * reaches * lobes.max(0.0);
 
-            let orbit = since * FOAM_SWIRL + seed * TAU;
+            let fat = {
+                // **Mostly small ones.** Spread evenly, every bubble is near
+                // enough the same size and the pile reads as marshmallows.
+                // Foam is a few big ones with the gaps between them packed
+                // out by little ones, so the share is squared.
+                let draw = (seed * 13.0).fract();
+                BUBBLE_THIN + (BUBBLE_FAT - BUBBLE_THIN) * draw * draw
+            };
+
+            let flat = middle + vec3(turn.cos(), 0.0, turn.sin()) * out;
+
+            // and nothing of it over the side. A raft can drift against the
+            // wall of the tub and pile against it, which is what foam does,
+            // but no bubble hangs outside.
+            // a hair inside, because clamped exactly to the line a bubble
+            // comes out at the rim to the last bit of a float and the test
+            // that holds it reads that as hanging over
+            let hold = (room - fat * 0.5 - 1e-3).max(0.0);
             let flat = over
-                + vec3(span, 0.0, along) * 2.0 * hold
-                + vec3(orbit.cos(), 0.0, orbit.sin()) * FOAM_WANDER;
+                + vec3(
+                    (flat.x - over.x).clamp(-hold, hold),
+                    0.0,
+                    (flat.z - over.z).clamp(-hold, hold),
+                );
 
             let near = jets
                 .iter()
                 .map(|jet| (*jet - flat).length())
                 .fold(f32::INFINITY, f32::min);
 
-            // thinner the further out, and absent rather than faint: a
-            // bubble that is there is a solid white thing
-            let crowd = (1.0 - (near / (wide * DRIFTS_BY)).powi(2)).max(THINNEST);
-            if (seed * 29.0).fract() > crowd {
-                return None;
-            }
-
             // **The pile is the point.** How deep the foam is here, and
             // where in that depth this bubble sits, so a jet has a mound
-            // over it and the flat has one layer.
-            let deep = HEAP_HIGH * (-(near / (wide * HEAP_WIDE)).powi(2)).exp();
+            // over it and a drifting raft is a layer.
+            let deep = HEAP_HIGH * (-(near / HEAP_WIDE).powi(2)).exp();
             let up = FOAM_UP + fat * (0.5 - SUNK) + deep * (seed * 7.0).fract();
 
             let life = ((since / BUBBLE_LIVES) + (seed * 31.0).fract()).fract();
             let grown = (life / FOAM_IN)
                 .min((1.0 - life) / FOAM_OUT)
                 .clamp(0.0, 1.0);
+
+            if grown <= 0.0 {
+                return None;
+            }
 
             let white = 1.0 + ((seed * 17.0).fract() - 0.5) * FOAM_VARIES;
 
@@ -1794,7 +2112,10 @@ pub const ARCH_OUT: f32 = 0.07;
 
 pub fn architrave(reaches: f32) -> Vec<(Vec3, Vec3)> {
     let door = doorway(reaches);
-    let floor = -cellar::DOWN;
+    // the cellar's floor and not this room's, which since spec 0201 is 4.6
+    // further down. What this frames is the opening, and the opening stands
+    // where the cellar stands.
+    let floor = door.y;
     let face = door.z - THICK * 0.5 - cellar::BOARD_OUT - ARCH_OUT * 0.5;
     let head = floor + LINTEL;
     let mut out = Vec::new();
@@ -1929,10 +2250,17 @@ pub fn ceiling(reaches: f32) -> Vec<(Aabb, Made)> {
     let side = near(reaches);
     let back = foot - DEEP;
     let far_side = side + SPAN;
-    let hung = -cellar::DOWN + TALL - RIB_DOWN * 0.5;
+    let hung = floor() + TALL - RIB_DOWN * 0.5;
 
     let (one, two) = (back + INLAY_IN, foot - INLAY_IN);
-    let (three, four) = (side + INLAY_IN, far_side - INLAY_IN);
+    // and clear of the well, which comes down through this lid. A rib hangs
+    // `RIB_DOWN` under the ceiling and the well's top tread is 0.6 above it,
+    // so a border run the room's whole length ran straight through the
+    // flight you walk in on.
+    let (three, four) = (
+        (side + INLAY_IN).max(well(reaches).max.z + INLAY_IN),
+        far_side - INLAY_IN,
+    );
     let mut out = Vec::new();
 
     // four runs that abut rather than cross. Run to their full length each
@@ -2035,7 +2363,7 @@ pub fn lining(reaches: f32) -> Vec<(Vec3, Vec2, Vec3)> {
 pub fn urns(reaches: f32) -> Vec<Vec3> {
     let middle = at(reaches);
     let far_side = near(reaches) + SPAN;
-    let floor = -cellar::DOWN;
+    let floor = floor();
 
     [-1.0f32, 1.0]
         .iter()
@@ -2052,7 +2380,7 @@ pub fn urns(reaches: f32) -> Vec<Vec3> {
 pub fn fountain(reaches: f32) -> Vec3 {
     vec3(
         at(reaches).x,
-        -cellar::DOWN + BASIN_UP,
+        floor() + BASIN_UP,
         near(reaches) + SPAN - PIER_OUT - BASIN.z * 0.5,
     )
 }
@@ -2188,7 +2516,7 @@ pub fn basin_mesh() -> blitzkit::mesh::MeshData {
 pub fn fittings(reaches: f32) -> Vec<(Aabb, Made)> {
     let foot = cellar::stair_foot();
     let side = near(reaches);
-    let floor = -cellar::DOWN;
+    let floor = floor();
     let back = foot - DEEP;
     let far_side = side + SPAN;
     let door = doorway(reaches);
@@ -2248,8 +2576,10 @@ pub fn fittings(reaches: f32) -> Vec<(Aabb, Made)> {
         }
 
         // and the piers, which are what stops a long wall reading as one slab
-        for n in 0..PIERS {
-            let step = (n as f32 + 0.5) / PIERS as f32;
+        let piers = ((run / PIER_STEP).round() as usize).max(1);
+
+        for n in 0..piers {
+            let step = (n as f32 + 0.5) / piers as f32;
             let on = from + run * step;
             if run < PIER * 3.0 {
                 break;
@@ -2285,11 +2615,21 @@ pub fn fittings(reaches: f32) -> Vec<(Aabb, Made)> {
     // the border frames the open floor, so it starts past the sauna rather than
     // running under it: laid to the room alone it crossed the timber and the
     // two fought along three units of it
+    //
+    // **On whichever end the sauna stands, which used to be assumed.** This
+    // read `(back + INLAY_IN).max(box_.max.x + INLAY_IN)`, which pulls the
+    // run clear of a sauna at the back of the room and does nothing at all
+    // for one at the front. Spec 0201 moved the sauna to the corner by the
+    // cellar door, and the border's run started half a metre outside the
+    // east wall and ran backwards.
     let box_ = sauna(reaches);
-    let (one, two) = (
-        (back + INLAY_IN).max(box_.max.x + INLAY_IN),
-        foot - INLAY_IN,
-    );
+    let (mut one, mut two) = (back + INLAY_IN, foot - INLAY_IN);
+
+    if box_.center().x < (back + foot) * 0.5 {
+        one = one.max(box_.max.x + INLAY_IN);
+    } else {
+        two = two.min(box_.min.x - INLAY_IN);
+    }
     let (three, four) = (side + INLAY_IN, far_side - INLAY_IN);
     // the runs across stop between the runs along rather than crossing them.
     // Crossing, the border meets itself twice over at every corner and lays
@@ -2350,7 +2690,7 @@ pub fn fittings(reaches: f32) -> Vec<(Aabb, Made)> {
     for urn in urns(reaches) {
         out.push((
             Aabb::from_center_size(
-                vec3(urn.x, -cellar::DOWN + PLINTH * 0.5, urn.z),
+                vec3(urn.x, floor + PLINTH * 0.5, urn.z),
                 vec3(PLINTH, PLINTH, PLINTH),
             ),
             Made::Cut,
@@ -2391,7 +2731,12 @@ pub fn fittings(reaches: f32) -> Vec<(Aabb, Made)> {
 
 /// Everything in the room you can walk into.
 pub fn solid(reaches: f32) -> Vec<Aabb> {
-    built(reaches).into_iter().map(|(box_, _)| box_).collect()
+    let mut out: Vec<Aabb> = built(reaches).into_iter().map(|(box_, _)| box_).collect();
+
+    // and the thing that holds a body up in the water, which is solid and is
+    // not built: `built` is what the room draws.
+    out.push(afloat(reaches));
+    out
 }
 
 #[cfg(test)]
@@ -2541,7 +2886,7 @@ mod tests {
     /// taken rather than by asserting the formula back at itself.
     #[test]
     fn a_ray_shrinks_as_you_walk_round_its_lamp() {
-        let (middle, _, _) = pool(REACHES);
+        let (middle, size, _) = pool(REACHES);
         let lights: Vec<(Vec3, f32)> = pool_lights(REACHES)
             .into_iter()
             .filter(|(_, side)| *side < 0.0)
@@ -2554,8 +2899,14 @@ mod tests {
             lights.len()
         );
 
-        // standing off the far corner, the way the photograph is taken
-        let eye = vec3(middle.x + 3.6, middle.y + 1.5, middle.z + 4.2);
+        // **Off the corner the lamps are in, measured from the pool rather
+        // than written down.** This was `middle + (3.6, 1.5, 4.2)`, two
+        // literals that put the eye near one end of a row of three lamps
+        // eight metres long. Spec 0201 made the row twenty five metres long
+        // and those numbers landed in the middle of it, where all three lamps
+        // are the same way round and there is no slope to find.
+        let lights_at = middle.z - size.y * 0.5 + POOL_BEZEL;
+        let eye = vec3(middle.x + size.x * 0.45, middle.y + 1.5, lights_at + 6.6);
         let facing = vec3(0.0, 0.0, 1.0);
 
         let shares: Vec<f32> = lights
@@ -2653,12 +3004,6 @@ mod tests {
     }
 
     /// The whole room, as one box, floor to ceiling.
-    fn room(reaches: f32) -> Aabb {
-        let middle = at(reaches);
-
-        Aabb::from_center_size(middle + Vec3::Y * TALL * 0.5, vec3(DEEP, TALL, SPAN))
-    }
-
     /// The pool, as the box the water fills.
     fn pool_box(reaches: f32) -> Aabb {
         let (middle, size, deep) = pool(reaches);
@@ -2782,13 +3127,23 @@ mod tests {
     /// stair down to the cellar is.
     #[test]
     fn the_steps_are_steps_you_can_take() {
+        // the pool's own flights and not the well's, which is also made of
+        // steps and is a different question: spec 0201's `the_well_is_a_stair_you_can_walk`
+        // asks that one.
+        let (from_x, to_x, from_z, to_z) = hole(REACHES);
         let steps: Vec<Aabb> = built(REACHES)
             .into_iter()
-            .filter(|(_, made)| *made == Made::Step)
+            .filter(|(box_, made)| {
+                *made == Made::Step
+                    && box_.center().x > from_x - TREAD * STEPS as f32
+                    && box_.center().x < to_x + TREAD * STEPS as f32
+                    && box_.center().z > from_z - TREAD * STEPS as f32 - 1.0
+                    && box_.center().z < to_z + TREAD * STEPS as f32 + 1.0
+            })
             .map(|(box_, _)| box_)
             .collect();
 
-        assert_eq!(steps.len(), STEPS);
+        assert_eq!(steps.len(), STEPS * 2, "a flight at each end of the pool");
 
         // from the basin floor up, each top is a step above the one under it
         let mut tops: Vec<f32> = steps.iter().map(|box_| box_.max.y).collect();
@@ -2807,21 +3162,70 @@ mod tests {
         }
     }
 
-    /// Spec 0008: you can stand up anywhere in it.
+    /// Spec 0201: the pool is fifty by twenty five by two.
     ///
-    /// The spec chose this over swimming on purpose. Out of your depth is a
-    /// camera and a stroke and a surface you can be under, which is a different
-    /// spec; this one is about water.
+    /// **Measured off the hole in the floor and the basin under it**, not
+    /// read back off `POOL`. A test that asserts a constant against itself
+    /// passes whatever the room does with it, and this file has shipped two
+    /// of those.
     #[test]
-    fn you_can_stand_up_anywhere_in_it() {
-        let (_, _, deep) = pool(REACHES);
+    fn the_pool_is_olympic() {
+        let basin = built(REACHES)
+            .into_iter()
+            .filter(|(_, made)| *made == Made::Basin)
+            .map(|(box_, _)| box_)
+            .min_by(|one, two| one.center().y.total_cmp(&two.center().y))
+            .expect("a basin floor");
+        let size = basin.size();
+        let surface = at(REACHES).y - FREEBOARD;
+
+        assert!(
+            (size.x - 25.0).abs() < 1e-3 && (size.z - 50.0).abs() < 1e-3,
+            "the basin is {:.3} by {:.3} where a competition pool is 25 by 50",
+            size.x,
+            size.z
+        );
+        assert!(
+            (surface - basin.max.y - 2.0).abs() < 1e-3,
+            "the water stands {:.3} over the basin where a competition pool is 2",
+            surface - basin.max.y
+        );
+    }
+
+    /// Spec 0201: you float in the pool, and your eye stays in the air.
+    ///
+    /// **This replaces spec 0008's `you_can_stand_up_anywhere_in_it`**, which
+    /// held that the pool was shallower than your eye. It is not any more: a
+    /// competition pool is two metres and your eye is at 1.55. The thing
+    /// that spec was protecting was never the depth, it was the camera, and
+    /// the camera is what this holds instead. `afloat` is what holds it.
+    ///
+    /// The tub is still the shallow one, which is the half of spec 0008 that
+    /// survived unchanged.
+    #[test]
+    fn you_float_rather_than_stand_in_the_pool() {
+        let (middle, _, deep) = pool(REACHES);
         let (_, _, hot) = tub(REACHES);
 
         assert!(
-            deep < crate::EYE,
-            "the pool is {} deep and your eye is at {}",
-            deep,
-            crate::EYE
+            deep > crate::EYE,
+            "the pool is {} deep, which you can stand up in, so nothing here is needed",
+            deep
+        );
+
+        let held = afloat(REACHES).max.y;
+
+        assert!(
+            held + crate::EYE > middle.y,
+            "afloat holds you at {} and your eye comes out {} under the surface at {}",
+            held,
+            middle.y - (held + crate::EYE),
+            middle.y
+        );
+        assert!(
+            held + crate::EYE - middle.y < 0.5,
+            "afloat holds your eye {} over the water, which is standing on it",
+            held + crate::EYE - middle.y
         );
         assert!(
             hot < deep,
@@ -2866,6 +3270,96 @@ mod tests {
         at
     }
 
+    /// Spec 0201. The ceiling is `DUG` and `TALL` together and neither of
+    /// them says it alone, so what has to hold is written where it can be
+    /// checked: this room's roof tops out under the cellar's own floor slab.
+    ///
+    /// Above that line the way in goes back to being a doorway, and a
+    /// doorway pins the ceiling to a lintel 2.2 over the cellar's floor,
+    /// which is the whole reason this room was dug.
+    #[test]
+    fn the_hall_is_under_the_cellars_floor() {
+        let roof = floor() + TALL + THICK;
+        let slab = -cellar::DOWN - THICK;
+
+        assert!(
+            roof <= slab + 1e-4,
+            "this room's roof tops out at {:.2} and the cellar's floor slab bottoms out at {:.2}",
+            roof,
+            slab
+        );
+    }
+
+    /// Spec 0201, and the fault that cost the rebuild.
+    ///
+    /// Spec 0129's pond is a basin dug into the field, and this room grew
+    /// until it stood underneath it. At 33 by 12 the roof topped out at
+    /// -0.30 against a pond bed at -0.24: six centimetres, the roof won the
+    /// depth fight, and the view from the pond's rim was a dry cream bowl
+    /// with this room's ceiling ribs across it.
+    #[test]
+    fn nothing_of_this_room_reaches_the_ponds_bed() {
+        let pond = crate::pond::footprint(REACHES);
+        let bed = pond.min.y;
+        let mut under = 0;
+        let mut highest = f32::MIN;
+
+        for box_ in solid(REACHES) {
+            let apart = box_.min.x > pond.max.x
+                || box_.max.x < pond.min.x
+                || box_.min.z > pond.max.z
+                || box_.max.z < pond.min.z;
+
+            if apart {
+                continue;
+            }
+
+            under += 1;
+            highest = highest.max(box_.max.y);
+        }
+
+        // the control: a room that has moved out from under the pond
+        // entirely would pass the assertion below while asking nothing.
+        assert!(
+            under > 0,
+            "nothing of this room is under the pond at all, so this is asking nothing"
+        );
+        assert!(
+            highest < bed - 1.0,
+            "something of this room reaches {:.2} under a pond whose bed is at {:.2}",
+            highest,
+            bed
+        );
+    }
+
+    /// Spec 0201: the way in is a stair now, and you can walk it both ways.
+    ///
+    /// Walked and not measured, for the reason spec 0008's pool already
+    /// gives: every rise of that flight was legal and the thing was still
+    /// one block you could not climb out of.
+    #[test]
+    fn the_well_is_a_stair_you_can_walk() {
+        let door = doorway(REACHES);
+        let shaft = well(REACHES);
+        let bottom = vec3(door.x, floor() + 0.3, shaft.max.z - 0.5);
+
+        let down = walked(door + Vec3::Y * 0.3, at(REACHES), 20.0);
+        assert!(
+            down.y < floor() + 0.6,
+            "walking in from the door left you at {:.2} and the floor is at {:.2}",
+            down.y,
+            floor()
+        );
+
+        let up = walked(bottom, door, 30.0);
+        assert!(
+            up.y > door.y - 0.6,
+            "walking back to the door left you at {:.2} and the cellar's floor is at {:.2}",
+            up.y,
+            door.y
+        );
+    }
+
     /// Spec 0008: you can get out of the pool.
     ///
     /// Walked rather than measured. Every rise in this flight was under a step
@@ -2880,6 +3374,7 @@ mod tests {
         // out: you are in the water where you are, not where a test put you.
         for across in [-0.42f32, 0.0, 0.42] {
             for along in [-0.42f32, 0.0, 0.42] {
+                let end = if along < 0.0 { -1.0 } else { 1.0 };
                 // dropped in from the waterline rather than placed on the
                 // basin floor: a point on the floor can be inside the flight,
                 // which is not a place anybody can stand and not a fair thing
@@ -2889,15 +3384,20 @@ mod tests {
                     floor - 0.05,
                     middle.z + size.y * along,
                 );
-                // straight out, which is what anybody in a pool does: the
-                // flight runs the whole width, so the near edge is the steps
-                // from wherever you are standing
-                let steps = vec3(from.x, floor, middle.z - size.y * 0.5 - 1.0);
-                let out = walked(from, steps, 14.0);
+                // straight out, which is what anybody in a pool does: a
+                // flight runs the whole width at each end, so the nearer end
+                // is the steps from wherever you are standing
+                let steps = vec3(from.x, floor, middle.z + end * (size.y * 0.5 + 1.0));
+                // **Thirty seconds and not fourteen.** The worst start is a
+                // length of the short way from its flight, which at `WADE`
+                // pace is most of twenty seconds of swimming before the first
+                // tread. Fourteen was the whole pool when the pool was five
+                // metres across.
+                let out = walked(from, steps, 30.0);
 
                 assert!(
                     out.y > floor - 0.05,
-                    "from {:?} you are still at {} after fourteen seconds, with the floor at {}",
+                    "from {:?} you are still at {} after thirty seconds, with the floor at {}",
                     from,
                     out.y,
                     floor
@@ -3342,7 +3842,9 @@ mod tests {
     fn the_sign_is_on_the_wall_over_the_door() {
         let at = sign(REACHES);
         let door = doorway(REACHES);
-        let floor = -cellar::DOWN;
+        // the cellar's floor: the sign hangs over the opening and the
+        // opening is in the cellar's wall, not this room's.
+        let floor = door.y;
 
         assert!(
             at.y - SIGN.y * 0.5 > floor + LINTEL - 1e-4,
@@ -3988,10 +4490,18 @@ mod tests {
             basin.max.y,
             POOL_DEEP
         );
-        // standing on it your eye is still above the water
+        // **and what you stand on is `afloat` and not the basin.** The basin
+        // is 2.07 under the water since spec 0201, so an eye over its floor
+        // is an eye 0.45 under the surface. The float plane is what a body
+        // meets, and the test that holds its height is
+        // `you_float_rather_than_stand_in_the_pool`.
         assert!(
-            basin.max.y + crate::EYE > floor,
-            "standing in the pool your eye is under the surface"
+            afloat(REACHES).max.y > basin.max.y,
+            "the float plane is under the basin's own floor"
+        );
+        assert!(
+            afloat(REACHES).max.y + crate::EYE > floor - FREEBOARD,
+            "wading in the pool your eye is under the surface"
         );
     }
 
@@ -4176,10 +4686,10 @@ mod tests {
                     .map(|jet| (*jet - vec3(middle.x, jet.y, middle.z)).length())
                     .fold(f32::INFINITY, f32::min);
 
-                if near < HEAP_WIDE * wide * 0.5 {
+                if near < HEAP_WIDE * 0.5 {
                     over_jet = over_jet.max(top);
                     at_jet += 1;
-                } else if near > HEAP_WIDE * wide * 1.8 {
+                } else if near > HEAP_WIDE * 1.8 {
                     out_flat = out_flat.max(top);
                     on_flat += 1;
                 }
@@ -4231,8 +4741,11 @@ mod tests {
             if blew >= BLOWS {
                 blew -= BLOWS;
 
-                for jet in jets(at, TUB) {
-                    water.push(jet, TUB * 0.16, -BLOWN);
+                // the same two calls the game makes, named once each: a
+                // test that writes its own push size is a test of a number
+                // nobody uses
+                for jet in jets(at, wide) {
+                    water.push(jet, JET_WIDE, -BLOWN);
                 }
             }
 

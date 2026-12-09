@@ -76,8 +76,19 @@ pub const CLEAR: f32 = 0.20;
 ///
 /// **Three and not one, because the building is three.** Each is the floor
 /// itself rather than the cut, so `WAIST` is added in one place.
-pub fn floors() -> [f32; 3] {
-    [-crate::cellar::DOWN, 0.0, crate::glass::UP]
+/// **Four since spec 0201.** The baths used to share the cellar's floor and
+/// a plan of the cellar's storey showed both. That spec dug its floor 4.6
+/// under the cellar's so an Olympic pool would fit under the garden, and a
+/// cut at the cellar's waist now passes four metres over the baths' ceiling:
+/// the room went off the plan entirely, and `tests::every_room_is_named_once_and_on_itself`
+/// said so. It is a storey of its own now because it is one.
+pub fn floors() -> [f32; 4] {
+    [
+        crate::spa::floor(),
+        -crate::cellar::DOWN,
+        0.0,
+        crate::glass::UP,
+    ]
 }
 
 /// Whether a room of the building belongs in a plan of it.
@@ -133,7 +144,7 @@ pub fn footprint(room: &Room) -> Aabb {
         hold(lid);
     }
 
-    for floor in [floors()[0], floors()[2]] {
+    for floor in [floors()[0], floors()[floors().len() - 1]] {
         for box_ in cut(room, floor) {
             hold(box_);
         }
@@ -346,15 +357,21 @@ fn laid_out(room: &Room, reaches: f32) -> (f32, f32, Vec3) {
     let (across, along) = (whole.max.x - whole.min.x, whole.max.z - whole.min.z);
     let band = board.max.y - board.min.y;
     let wide = board.max.x - board.min.x;
-    // three plans and two gaps between them
-    let room_for_one = wide / (3.0 + BETWEEN * 2.0);
+    // as many plans as there are storeys, and a gap between each pair.
+    //
+    // **Counted and not written as three.** It was three and two until spec
+    // 0201 dug the baths into a storey of its own, and a fourth sheet laid
+    // out for three runs off the end of the board, which is what
+    // `tests::it_fits_the_wall_it_is_on` said.
+    let sheets = floors().len() as f32;
+    let room_for_one = wide / (sheets + BETWEEN * (sheets - 1.0));
     let scale = (band / along).min(room_for_one / across);
     // **Lowest storey leftmost as it is read**, which is whichever way round
-    // `EAST` says: the three run the way the page does, so the stride and
+    // `EAST` says: the sheets run the way the page does, so the stride and
     // the bars inside each plan turn together and there is one fact to get
     // wrong rather than two.
     let step = EAST * across * scale * (1.0 + BETWEEN);
-    let first = board.center().x - step;
+    let first = board.center().x - step * (sheets - 1.0) * 0.5;
 
     (scale, step, vec3(first, board.center().y, board.min.z))
 }
@@ -384,7 +401,7 @@ fn laid_out(room: &Room, reaches: f32) -> (f32, f32, Vec3) {
 pub fn called(reaches: f32, storey: usize, at: Vec3) -> Option<&'static str> {
     use crate::noise::Room as Which;
 
-    if storey == 2 {
+    if storey == floors().len() - 1 {
         return Some("the glass room");
     }
 
@@ -646,7 +663,7 @@ fn shared(one: &[(f32, f32)], other: &[(f32, f32)]) -> Vec<(f32, f32)> {
     out
 }
 
-/// Which of the three a height belongs to: the lowest floor at or under it.
+/// Which storey a height belongs to: the lowest floor at or under it.
 pub fn storey_at(y: f32) -> usize {
     floors()
         .iter()
@@ -967,7 +984,7 @@ mod tests {
     fn the_three_are_one_scale() {
         let room = building();
         let bars = relief(&room, room.reaches);
-        let mut widest = [0.0f32; 3];
+        let mut widest = vec![0.0f32; floors().len()];
 
         for (bar, storey) in bars.iter() {
             widest[*storey] = widest[*storey].max(bar.max.x - bar.min.x);

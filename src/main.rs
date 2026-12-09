@@ -13689,12 +13689,13 @@ impl Game for Arcade {
         if self.blew >= spa::BLOWS {
             self.blew -= spa::BLOWS;
 
-            // **Four pushes and not one.** A single disc over most of the
-            // tub lifted the whole surface together, which is a bellows.
-            // Each jet now gets its own, narrow enough that the water
-            // between two of them is water being pushed by neither.
+            // **A push a jet and not one over the lot.** A single disc over
+            // most of the tub lifted the whole surface together, which is a
+            // bellows. Each jet gets its own, `JET_WIDE` across, narrow
+            // enough that the water between two of them is water being
+            // pushed by neither.
             for jet in spa::jets(self.tub.at, spa::TUB) {
-                self.tub.push(jet, spa::TUB * 0.16, -spa::BLOWN);
+                self.tub.push(jet, spa::JET_WIDE, -spa::BLOWN);
             }
         }
 

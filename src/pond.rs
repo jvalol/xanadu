@@ -251,6 +251,42 @@ pub fn holds(reaches: f32, spot: Vec3) -> bool {
     inside(reaches, spot, VERGE + BERM * 0.5)
 }
 
+/// The basin as a box: out to the lip, and down to the bed.
+///
+/// **Walked off the rim rather than read off [`ACROSS`].** The outline
+/// wanders, so the superellipse's own half widths are not how far the lip
+/// actually reaches, and a box cut to them clips the pond at four places.
+///
+/// **Here because spec 0201 gave the building a footprint that swallows
+/// this one.** `base::shelf` lays a slab of turf over everything of the pad
+/// west of the garden, 0.3 thick, which was ten metres of ground over the
+/// cellar and the old baths. The baths is seventy nine long now and the
+/// pond stands on it, so that slab was laid through the basin: the bed is
+/// at -0.24 and the slab runs from -0.02 down to -0.32, so the pond was
+/// filled in and the picture from its rim came back as a field with no
+/// pond in it. The shelf is cut round this.
+///
+/// **To the lip and no further.** Out to the verge and the berm as well,
+/// the cut takes four metres of ground from round the pond with it, and
+/// what shows through the gap is the bath house's own ceiling.
+pub fn footprint(reaches: f32) -> Aabb {
+    let middle = at(reaches);
+    let out = 0.0;
+    let (mut lo, mut hi) = (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN));
+
+    for n in 0..256 {
+        let edge = rim_at(reaches, n as f32 / 256.0, out);
+
+        lo = lo.min(vec2(edge.x, edge.z));
+        hi = hi.max(vec2(edge.x, edge.z));
+    }
+
+    Aabb::new(
+        vec3(lo.x, middle.y - DEEP, lo.y),
+        vec3(hi.x, middle.y, hi.y),
+    )
+}
+
 /// Whether something `reach` wide at `spot` comes over the pond.
 ///
 /// **Asked of the crown and not of the trunk.** `field::trees` learned that

@@ -1,0 +1,202 @@
+# 0201 An Olympic pool
+
+**Status:** implemented
+**Date:** 2026-12-08
+
+## Goal
+
+The pool is fifty metres by twenty five by two, the hot tub is eighteen
+across, and the room is whatever those two and a deck add up to.
+
+## Why there is anything to fix
+
+Jake, on 2026-12-08: *can you make the pool and hottub olympic sized?*
+
+Told what that costs, he picked the literal reading over two smaller ones:
+fifty by twenty five by two, the room rebuilt round it, and a number picked
+for the tub because no governing body sizes one.
+
+The room was eighteen by twelve by 2.4 and the pool in it was eight by five
+by 1.15. The pool grew thirty one fold in area. Nothing in this spec is a
+judgment about whether that is a good idea; it is what the word means.
+
+## Behavior
+
+**The room is the sum of what stands in it.** The well, the tub, the pool
+and a deck round all three: `SPAN` 84.0. Four of deck, the pool's width,
+four more: `DEEP` 33.0. `POOL_AT` and `TUB_AT` place the two basins in
+that, clear of the well, which takes the first six metres.
+
+**Long across the cellar's wall, and the engine decided that.** Laid along
+`DEEP` the fifty takes the room to x -95, fifty nine further west than the
+building had ever gone. `Arcade::reachable` fills one box round the whole
+building at a quarter metre step, and that box went from 32.4 million cells
+to 45.4: the engine refused the fill, handed back nothing, and every
+picture in the building changed because nothing was lit. Laid along `SPAN`
+the room grows into z, where the space behind the wall already reaches 170.
+The orientation is not taste.
+
+**The way in is a stairwell, not a doorway, and that is what frees the
+ceiling.** A doorway stands on the cellar's floor and carries a lintel 2.2
+over it, so this room's ceiling could never be under -0.80 and its roof
+slab never under -0.50, whatever `TALL` was and however far the floor was
+dug: digging and raising cancel exactly. Spec 0129's pond is a basin cut
+into the field with its bed at -0.24, and this room had grown to stand
+under it, so -0.50 was not deep enough and no amount of digging would make
+it so.
+
+So the opening in the cellar's wall now gives onto a shaft rather than a
+room. `DUG` is 4.6, `well` is the hole it takes out of the roof, and
+`stairwell` is 20 treads of 0.23 by 0.30 standing on the floor, each its
+own box rather than nested in the one above. The room's ceiling is at -3.6,
+which is under the cellar's own floor slab, and its roof tops out at -3.3:
+three metres clear of the pond's bed, and buried under ground that has
+fallen 1.4 by the far corner. `TALL` went 2.4 to 4.0 in the same move,
+because nothing pins it any more.
+
+**The hall's own near wall is plain now.** It used to carry the way through
+in three pieces round the opening, with a strip over the cellar's wall
+where the cellar was lower. The cellar is higher than this room's ceiling,
+so there is nothing to cut and nothing to top: one box, back to foot.
+
+**The plan has four sheets.** `plan::floors` was the cellar, the ground and
+the glass room, and a cut at the cellar's waist used to find the baths
+because they shared a floor. It now passes four metres over this room's
+ceiling and the baths went off the plan entirely. It is a storey of its own
+because it is one, and `laid_out` counts the sheets rather than writing
+three.
+
+**The engine's fill cap went to fifty six million.** Measured off
+`Room::fillable`: 209.0 by 18.7 by 196.6 at a quarter metre step is
+50,186,144 cells against a cap of 40 million. Fourth time it has been
+raised, fourth time by a few per cent, and `blitzkit/src/reach.rs` still
+says what the real answer is.
+
+**The clip films eighty seconds.** The route walks the length of the pool,
+so it went from 113 metres of walking to 164, which is 60 seconds before
+any turning where it was 46. `refresh-examples` and
+`tour::tests::the_clip_s_tour_gets_all_the_way_round` move together. The
+poster frame at 37 seconds was picked off a contact sheet of a clip two
+thirds this long and has not been re-picked.
+
+**You float in it, because two metres is over your head.** Spec 0008 kept
+the pool shallower than an eye on purpose, so that you stood on its basin
+and the camera stayed in the air. Competition depth ends that: walked on
+the basin your eye is 0.45 under the surface. `spa::afloat` is a plane
+across the basin at the depth a floating body's feet hang, in `solid` and
+not in `built`, so it holds you and draws nothing. There is no avatar here,
+so from the inside that is the whole of floating: the surface at your chin,
+the tiles a long way down and visible through the water.
+
+**A flight at each end.** One flight put the far corner four metres from
+the steps when the pool was five across. At fifty it is twenty five metres
+of swimming, and two flights halve that to a length of the short way.
+`STEPS` is 7, because `POOL_DEEP / (STEPS + 1)` has to stay under
+`walk::STEP`.
+
+**The tub is eighteen across and no deeper than it was.** Nothing sizes a
+hot tub, so the pool's own growth was applied: three became eighteen
+because eight became fifty. Scaled with the footprint it would stand 3.3
+above a floor with 2.4 of air over it, which is a tank you cannot see into
+or climb out of.
+
+**Jets are a size, not a share.** Four jets and a push of `TUB * 0.16` were
+written for a tub three metres across. At eighteen each push was a disc
+2.88 across and the tub ran at 0.378 off still, which is a sea. `JET_WIDE`
+is what one push is, `JET_STEP` is how far the next one is, and how many
+there are is however many fit: thirty six on a grid, with the surface back
+to 0.120 off still.
+
+**Foam is a raft, not a share of the tub.** `RAFT_WIDE` and `HEAP_WIDE` were
+shares and are now metres. As shares, nine rafts covered the whole eighteen
+metre surface, which is the carpet Jake asked to be rid of on 2026-12-08.
+At this size what four thousand bubbles can honestly cover is a handful of
+patches with open water between them, which is what a blown tub this big
+looks like. The rafts are picked off the jet grid by the golden ratio: a
+stride of seven over six rows is a stride of one each way, and the first
+try laid all nine on one diagonal.
+
+**Sconces and piers are a spacing, not a count.** Four sconces a wall on the
+two walls that run along `DEEP`, and five piers a wall, were right for walls
+of twelve and eighteen. On seventy nine they are a fitting every sixteen
+metres, and the two long walls had none at all: the first picture was a dark
+hall with four lamps at one end. `SCONCE_STEP` and `PIER_STEP` are metres,
+and the sconces now walk all four walls.
+
+**Nothing of the field is sown on the building's pad.** `field::open` made
+the field a half plane, everything west of the garden's west face, which
+held while the only rooms out there were a few metres across and close
+enough in that the ground is still flat. The world is round: it falls 0.98
+over seventy nine metres and 1.4 out to this room's far corner, while the
+pad over it is flat, two centimetres under nought. A tree sown on the globe
+out there was sown more than a metre under the lawn it was meant to stand
+on. `field::bears` is that question and `field::open` is the other one:
+whether a spot is field at all, which over the pad is yes, because what you
+are standing on up there is grass.
+
+What this leaves is thirty three by eighty four of lawn with nothing on it,
+in front of the building and visible in three of the room pictures. It
+reads as mown grounds and it is not what was there. The other answer is to
+sow over the pad at the pad's own height rather than the globe's, which is
+a change to `field::rooted` and is not in this spec.
+
+**The pond was filled in before any of that was true.** `base::shelf` laid
+one slab of turf, 0.3 thick, over everything of the pad west of the garden.
+The pad grew to take in this room's footprint and the pond stands inside
+it, so the slab was laid straight through the basin: the bed is at -0.24
+and the slab runs -0.02 to -0.32. `pond::footprint` is the basin out to its
+lip, and the shelf is cut into pieces round it.
+
+**The sauna is in the corner by the cellar door**, which is also the one
+corner of this room still within earshot of the garden above. The floor's
+border was cleared of it on whichever end it stands; that read
+`(back + INLAY_IN).max(box_.max.x + INLAY_IN)`, which does nothing for a
+sauna at the front, and the run started half a metre outside the east wall
+and ran backwards.
+
+## Acceptance criteria
+
+- The pool is fifty by twenty five by two — `spa::tests::the_pool_is_olympic`
+- You float rather than stand, and your eye stays over the water — `spa::tests::you_float_rather_than_stand_in_the_pool`
+- From anywhere in it you can get out — `spa::tests::you_can_climb_out_of_the_pool`
+- Every rise in a flight is one you can take — `spa::tests::the_steps_are_steps_you_can_take`
+- The foam floats over what the water actually does — `spa::tests::the_foam_floats_over_the_chop`
+- The foam heaps over a jet and lies flat away from one — `spa::tests::the_foam_heaps_where_the_air_comes_up`
+- Nothing of the foam hangs over the side — `spa::tests::no_foam_hangs_over_the_tub`
+- Every fitting is inside the room — `spa::tests::the_fittings_are_in_the_room`
+- The sauna is in a corner — `spa::tests::the_sauna_is_in_a_corner`
+- Nothing of the field stands over a room of the building — `field::tests::nothing_of_the_field_is_over_a_room`
+- The fill still reaches the rooms that are open — `tests::the_fill_gets_to_the_rooms_that_are_open`
+- This room's roof is under the cellar's floor — `spa::tests::the_hall_is_under_the_cellars_floor`
+- Nothing of this room reaches the pond's bed — `spa::tests::nothing_of_this_room_reaches_the_ponds_bed`
+- The well is a stair you can walk, both ways — `spa::tests::the_well_is_a_stair_you_can_walk`
+- Every room of the building is on a plan of it — `plan::tests::every_room_is_named_once_and_on_itself`
+- The plan still fits the wall it hangs on — `plan::tests::it_fits_the_wall_it_is_on`
+- The clip still fits the film `refresh-examples` takes — `tour::tests::the_clip_s_tour_gets_all_the_way_round`
+
+## Out of scope
+
+**Whether the room should be this dark.** The baths are photo-dark by
+choice and the sconces have a reach of 1.5, which was a bright fitting with
+a small pool under it in a room of eighteen by twelve. Spread over two and
+a half thousand square metres with four metres of air over it, the same
+rule reads as a flooded car park at night, and `media/rooms/baths.png` is
+now a near-black picture. Lighting a hall this size is a different decision
+and it is Jake's.
+
+**Whether thirty three by eighty four of bare lawn in front of the building
+is right.** See above. It is coherent and it is a change to the grounds
+nobody asked for.
+
+**The poster frame of the clip.** 37 seconds into a film that is now 80.
+
+**Whether the garden should still hear the baths.** It barely does.
+`noise::tests::the_garden_does_not_hear_the_baths_through_its_floor` wanted
+more than half of eleven places in the garden to have a baths voice within
+`CARRIES`; everything but the sauna went west with the pool, the sauna went
+down with the floor, and the bar is down to more than one. The guard is
+weaker than it was and the test says so.
+
+**The frame cost of thirty six pushes and two hundred water cells.** The
+pool's grid went from 81 by 51 nodes to 201 by 101 and the tub's from 33 by
+33 to 151 by 151. Neither was measured against a live frame rate.

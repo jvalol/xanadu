@@ -153,15 +153,22 @@ pub fn shots(reaches: f32) -> Vec<Shot> {
         vec3(cellar.x - 5.0, cellar.y + eye, cellar.z),
     ));
 
-    // **The baths, across the water at the pool.**
+    // **The baths, from the deck at one end, down the length of the pool.**
+    //
+    // It was `middle + (7.5, 0, 4.5)` looking across at the water, which was
+    // a diagonal across a pool of eight by five. Spec 0201 made the pool
+    // fifty by twenty five and that spot is in the middle of it, under the
+    // surface: the picture came back as a wall of dark water. A competition
+    // pool is a thing you look down, so the camera stands on the deck off
+    // one end and looks at the other.
     let middle = spa::at(reaches);
-    let pool = spa::pool(reaches).0;
-    let baths = vec3(middle.x + 7.5, middle.y, middle.z + 4.5);
+    let (pool, pool_size, _) = spa::pool(reaches);
+    let baths = vec3(pool.x, middle.y, pool.z - pool_size.y * 0.5 - 1.8);
     out.push(plain(
         "baths",
         "media/rooms/baths.png",
         baths,
-        vec3(pool.x, baths.y + eye, pool.z),
+        vec3(pool.x, baths.y + eye - 0.45, pool.z),
     ));
 
     // **The garden from its way in**, looking at the pond.

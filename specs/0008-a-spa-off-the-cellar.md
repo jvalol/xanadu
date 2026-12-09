@@ -80,7 +80,7 @@ system and eight puffs do not need one.
 - You can walk from the cellar into the spa. — `spa::tests::you_can_walk_in_from_the_cellar`
 - The pool is sunk into the floor, not standing on it. — `spa::tests::the_pool_is_sunk_into_the_floor`
 - Its steps are a flight you can climb, by the same rule the stair is. — `spa::tests::the_steps_are_steps_you_can_take`
-- You can stand anywhere in the basin. — `spa::tests::you_can_stand_up_anywhere_in_it`
+- You can stand anywhere in the basin. — **reversed by spec 0201**, which made the pool two metres deep and put `spa::tests::you_float_rather_than_stand_in_the_pool` in its place.
 - Nothing in the room stands inside the pool, the tub or the sauna. — `spa::tests::nothing_stands_where_the_water_is`
 - The tub holds its own water, clear of the pool's. — `spa::tests::the_tub_is_its_own_pool`
 - The sauna is a room with a way in. — `spa::tests::the_sauna_has_a_door_you_fit_through`
