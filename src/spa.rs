@@ -2606,6 +2606,15 @@ pub const FOAM_TILE: f32 = 0.42;
 /// How many texels across one tile of [`foam_face`] is.
 pub const FACE_TEXELS: u32 = 256;
 
+/// How many texels one bubble's cell of the lattice is, and so how many
+/// cells the tile holds each way.
+///
+/// Its own name and not a number written inside the loop that reads it,
+/// since [`Bubbles`] builds the lattice and [`Bubbles::at`] walks it and
+/// the two have to agree about how big a cell is.
+pub const FACE_CELL: i64 = 16;
+pub const FACE_CELLS: i64 = FACE_TEXELS as i64 / FACE_CELL;
+
 /// Paints the grain of the foam: packed bubbles of mixed sizes, tiling.
 ///
 /// **Because the stipple cannot be spheres and never could have been.**
@@ -2621,122 +2630,249 @@ pub const FACE_TEXELS: u32 = 256;
 /// with a dark ring at its rim, which is what the photographs have: the
 /// light comes off the top of each one and the rims between them are the
 /// dark that gives a crust its texture.
-pub fn foam_face() -> blitzkit::texture::TextureData {
-    let many = FACE_TEXELS as usize;
-    let mut pixels = Vec::with_capacity(many * many * 4);
+/// How long a bubble on the face lasts, what share of that it spends
+/// swelling, and what share going, and how small it is at either end.
+///
+/// **Because a sheet whose grain never changes is a sheet.** Spec 0215.
+/// Jake, 2026-12-09: *it moves as though it's just a sheet, real bubbles
+/// grow and pop into and over each other.* The face was baked once at
+/// start-up and never again, so every bubble in the tub was the same
+/// bubble for as long as the game ran. All the motion there was came
+/// from the crust's shape boiling under it and the grain's uv sliding
+/// over the water, which is a printed cloth being pulled about.
+///
+/// A bubble is a weight in a lattice and its weight is how much of the
+/// sheet it holds, so a life is a weight that swells and then goes. What
+/// a neighbour does when one goes needs nothing written: the lattice
+/// hands its ground to whoever is nearest, which is bubbles growing into
+/// each other and over each other, said once.
+pub const FACE_LIVES: f32 = 4.0;
+pub const FACE_GROWS: f32 = 0.35;
+pub const FACE_POPS: f32 = 0.10;
+pub const FACE_SMALLEST: f32 = 0.05;
 
-    for y in 0..many as i64 {
-        for x in 0..many as i64 {
-            let one = (face_at(x, y).clamp(0.0, 1.0) * 255.0) as u8;
+/// How many times a second the face is painted again.
+///
+/// **Its own and not `FOAM_RATE`.** The crust is cut eighteen times a
+/// second to keep up with the water under it. This is the grain on it,
+/// whose fastest event is a bubble going in four tenths of a second, so
+/// ten paintings cover one with four.
+pub const FACE_RATE: f32 = 10.0;
 
-            pixels.extend_from_slice(&[one, one, one, 255]);
-        }
+/// What a bubble's weight is worth at this point in its life.
+///
+/// Cubed on the way out and eased on the way in, because a bubble swells
+/// and then goes rather than breathing: what a pop looks like is the
+/// ground leaving it all at once.
+pub fn swelling(age: f32) -> f32 {
+    if age < FACE_GROWS {
+        let along = age / FACE_GROWS;
+
+        FACE_SMALLEST + (1.0 - FACE_SMALLEST) * along * along * (3.0 - 2.0 * along)
+    } else if age < 1.0 - FACE_POPS {
+        1.0
+    } else {
+        let gone = (age - (1.0 - FACE_POPS)) / FACE_POPS;
+
+        (1.0 - gone) * (1.0 - gone) * (1.0 - gone)
     }
-
-    blitzkit::texture::TextureData::from_pixels(FACE_TEXELS, FACE_TEXELS, pixels)
 }
 
-/// What one texel of [`foam_face`] comes to, at any coordinate at all.
+/// The face, painted for one moment of the churn.
 ///
-/// **Taking coordinates off the end of the tile on purpose**, so that the
-/// tiling is a thing a test can ask about rather than infer. A seam is not
-/// one line here but a grid of them, the face being laid on the crust
-/// thirty times across, and reading the painted picture for one is weak:
-/// a wrap broken two ways over passed a reading of the join against the
-/// columns beside it, because a handful of bubbles averaged over 256 rows
-/// is nothing. Asked of the function instead it is an equality.
-pub fn face_at(x: i64, y: i64) -> f32 {
-    // **Bubbles packed against each other, with no ground between them.**
-    // Jake, 2026-12-08: *it looks like a field of gravel.* Three rounds of
-    // softening the paint missed why. The face drew discs of foam scattered
-    // over a plain, each one isolated, each with its own shadow round it,
-    // and evenly sized discs lying apart on a flat ground are gravel
-    // whatever you shade them with. Foam has no ground: every point of it
-    // belongs to some bubble, and what you see between them is the film
-    // where two meet. So the picture is the lattice itself, each texel
-    // taken by whichever middle is nearest, and the dark lines fall out of
-    // that rather than being drawn.
-    let cell = 16i64;
-    let cells = FACE_TEXELS as i64 / cell;
-    let here = vec2(x as f32 + 0.5, y as f32 + 0.5);
-    let (mut nearest, mut next) = (f32::MAX, f32::MAX);
-    let mut own = 0u32;
-    let mut own_mid = Vec2::ZERO;
+/// **In bands on as many threads as there are.** One painting is 65,536
+/// texels each reading 25 bubbles, which is 4.9 ms on one thread: at ten
+/// a second that is a hitch you can see on a frame of 18. The bands are
+/// rows, so each writes its own run of the picture and they go together
+/// in order with nothing to merge.
+pub fn foam_face(since: f32) -> blitzkit::texture::TextureData {
+    let many = FACE_TEXELS as usize;
+    let crews = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .clamp(1, 8);
+    let deep = many.div_ceil(crews);
+    let bubbles = Bubbles::at_moment(since);
+    let mut bands: Vec<Vec<u8>> = Vec::with_capacity(crews);
 
-    for dy in -2i64..=2 {
-        for dx in -2i64..=2 {
-            let ci = x.div_euclid(cell) + dx;
-            let cj = y.div_euclid(cell) + dy;
-            // **Only the hash wraps.** The middles stay in unbounded
-            // space, where they are continuous; wrapping those instead
-            // puts a seam through the pattern at the tile's edge.
-            let seed = cj.rem_euclid(cells) as u32 * 131 + ci.rem_euclid(cells) as u32;
-            let mid = vec2(
-                (ci as f32 + 0.15 + 0.70 * scattered(seed * 3)) * cell as f32,
-                (cj as f32 + 0.15 + 0.70 * scattered(seed * 3 + 1)) * cell as f32,
-            );
+    std::thread::scope(|crew| {
+        let mut jobs = Vec::with_capacity(crews);
+
+        for band in 0..crews {
+            let from = (band * deep).min(many);
+            let to = ((band + 1) * deep).min(many);
+
+            let bubbles = &bubbles;
+
+            jobs.push(crew.spawn(move || {
+                let mut out = Vec::with_capacity((to - from) * many * 4);
+
+                for y in from..to {
+                    for x in 0..many {
+                        let one = (bubbles.at(x as i64, y as i64).clamp(0.0, 1.0) * 255.0) as u8;
+
+                        out.extend_from_slice(&[one, one, one, 255]);
+                    }
+                }
+
+                out
+            }));
+        }
+
+        for job in jobs {
+            bands.push(job.join().unwrap_or_default());
+        }
+    });
+
+    blitzkit::texture::TextureData::from_pixels(FACE_TEXELS, FACE_TEXELS, bands.concat())
+}
+
+/// Every bubble of one tile, as it stands at one moment of the churn.
+///
+/// **Because the lattice is 256 bubbles and the picture is 65,536
+/// texels.** Spec 0215. Read straight, each texel works out the middle,
+/// the size and the age of the 25 bubbles round it, so every bubble is
+/// worked out 256 times over and a painting took 8.1 ms on one thread.
+/// Built once and read, the same painting is the lattice plus a lookup.
+///
+/// One definition and not two: [`face_at`] is this, built for a single
+/// texel, so a test asking it a question is asking the picture's own
+/// arithmetic rather than a copy of it that can drift.
+pub struct Bubbles {
+    /// Where in its own cell each middle sits, nought to one, and how
+    /// heavy it is. Kept per cell rather than per place, so a middle in
+    /// unbounded space is this plus the cell it is in: wrapping the
+    /// middles instead puts a seam through the pattern at the tile's edge.
+    seeded: Vec<(Vec2, f32)>,
+}
+
+impl Bubbles {
+    pub fn at_moment(since: f32) -> Self {
+        let cells = FACE_CELLS as usize;
+        let mut seeded = Vec::with_capacity(cells * cells);
+
+        for seed in 0..cells * cells {
+            let seed = seed as u32;
+            // **Which bubble this is, and not only which place.** A place
+            // keeps its middle and its size for ever, so a bubble that
+            // pops would be replaced by the very bubble that just went.
+            // The turn it is on goes into the hash, so the one that grows
+            // where the last one was is somewhere else and some other
+            // size. It moves at the moment both are nothing, which is the
+            // only moment nobody can see it move.
+            let turn = since / FACE_LIVES + scattered(seed * 5 + 3);
+            let roll = (seed * 3).wrapping_add((turn as i64 as u32).wrapping_mul(2_654_435_761));
             // a weight, so they come in sizes: a heavier bubble holds its
-            // neighbours off and takes more of the sheet
+            // neighbours off and takes more of the sheet.
             // **Cubed and over a tenfold range.** Jake, 2026-12-08:
             // *now it looks like cobblestone.* One lattice with weights
-            // spanning three to one gives cells that are all much of a
-            // size, laid edge to edge, which is a paved street. Foam has
-            // a few fat bubbles with masses of small ones crowded round
-            // them, and a weight range this wide gives that from one
-            // lattice: a heavy middle swallows its neighbours whole and
-            // the light ones survive as slivers between.
-            let draw = scattered(seed * 3 + 2);
-            let fat = 0.22 + 2.60 * draw * draw * draw;
-            let far = (here - mid).length() / fat;
+            // spanning three to one gives cells all much of a size laid
+            // edge to edge, which is a paved street. Foam has a few fat
+            // bubbles with masses of small ones crowded round them.
+            let draw = scattered(roll.wrapping_add(2));
+            let fat = ((0.22 + 2.60 * draw * draw * draw) * swelling(turn.fract())).max(0.02);
 
-            if far < nearest {
-                next = nearest;
-                nearest = far;
-                own = seed;
-                own_mid = mid;
-            } else if far < next {
-                next = far;
-            }
+            seeded.push((
+                vec2(
+                    0.15 + 0.70 * scattered(roll),
+                    0.15 + 0.70 * scattered(roll.wrapping_add(1)),
+                ),
+                fat,
+            ));
         }
+
+        Self { seeded }
     }
 
-    // **The film is measured off the edge, not off the dome.** Taken as
-    // how far across its own bubble a texel is, the dark band is as wide
-    // as the bubble's shoulder and every cell is outlined: that is not
-    // foam, it is a net, or cracked mud. What makes a film a film is that
-    // it is thin. This is nought exactly where two bubbles meet and grows
-    // away from it, so the line can be as narrow as it should be while
-    // the dome stays free to be as broad as it likes.
-    let edge = (next - nearest) / (next + nearest).max(1e-4);
-    let film = crate::sky::smoothstep(0.0, 0.055, edge);
-    let across = (nearest / (nearest + next) * 2.0).min(1.0);
-    // **Barely any.** Bubbles in one tub are all the same water and
-    // differ by the light they catch, not by their colour; a sheet where
-    // each cell has its own shade is a sheet of different stones.
-    let tint = 0.975 + 0.05 * scattered(own * 7 + 11);
+    /// What one texel of [`foam_face`] comes to, at any coordinate at all.
+    ///
+    /// **Taking coordinates off the end of the tile on purpose**, so that
+    /// the tiling is a thing a test can ask about rather than infer. A
+    /// seam is not one line here but a grid of them, the face being laid
+    /// on the crust thirty times across, and reading the painted picture
+    /// for one is weak: a wrap broken two ways over passed a reading of
+    /// the join against the columns beside it, because a handful of
+    /// bubbles averaged over 256 rows is nothing. Asked of the arithmetic
+    /// instead it is an equality.
+    pub fn at(&self, x: i64, y: i64) -> f32 {
+        let cell = FACE_CELL;
+        let cells = FACE_CELLS;
+        let here = vec2(x as f32 + 0.5, y as f32 + 0.5);
+        let (mut nearest, mut next) = (f32::MAX, f32::MAX);
+        let mut own = 0u32;
+        let mut own_mid = Vec2::ZERO;
 
-    // **Each bubble lit as its own little sphere.** Jake, 2026-12-08:
-    // *now it looks like cobblestone. we want foam.* Three goes at the
-    // pattern could not have fixed that, because the pattern was never
-    // the fault. The face only ever said how bright a texel is, and every
-    // texel kept the crust's own normal: so every bubble in the tub was
-    // lit from the same angle by the same amount, which is a patterned
-    // floor whatever shape the cells are. What says sphere is that each
-    // one catches the light in its own place.
-    //
-    // Baked here rather than handed over as a bump map, because the
-    // engine's `push_bumped` carries no glow and this room is far too
-    // dark to light the crust at all; see spec 0205.
-    let dir = (here - own_mid).normalize_or_zero();
-    let up = (1.0 - across * across).max(0.0).sqrt();
-    let skin = glam::vec3(dir.x * across, up, dir.y * across);
-    let sun = glam::vec3(-0.48, 0.74, -0.47).normalize();
-    // looked at from straight above, near enough for a sheet lying flat
-    let half = (sun + glam::vec3(0.0, 1.0, 0.0)).normalize();
-    let lit = skin.dot(sun).max(0.0);
-    let glint = skin.dot(half).max(0.0).powi(48);
+        for dy in -2i64..=2 {
+            for dx in -2i64..=2 {
+                let ci = x.div_euclid(cell) + dx;
+                let cj = y.div_euclid(cell) + dy;
+                // **Only the hash wraps.** The middles stay in unbounded
+                // space, where they are continuous; wrapping those instead
+                // puts a seam through the pattern at the tile's edge.
+                // **The key is not the place.** The seed a bubble is
+                // drawn from spreads its row by 131 so that neighbours do
+                // not share a hash, and on a lattice of 16 by 16 that
+                // runs to 1,980. Read as an index into the lattice it
+                // walks off the end, which is how the first build of this
+                // ended: a panic on every thread at once.
+                let seed = cj.rem_euclid(cells) as u32 * 131 + ci.rem_euclid(cells) as u32;
+                let spot = cj.rem_euclid(cells) * cells + ci.rem_euclid(cells);
+                let (jitter, fat) = self.seeded[spot as usize];
+                let mid = vec2(
+                    (ci as f32 + jitter.x) * cell as f32,
+                    (cj as f32 + jitter.y) * cell as f32,
+                );
+                let far = (here - mid).length() / fat;
 
-    tint * (0.52 + 0.48 * lit) * (0.72 + 0.28 * film) + 0.55 * glint
+                if far < nearest {
+                    next = nearest;
+                    nearest = far;
+                    own = seed;
+                    own_mid = mid;
+                } else if far < next {
+                    next = far;
+                }
+            }
+        }
+
+        // **The film is measured off the edge, not off the dome.** Taken as
+        // how far across its own bubble a texel is, the dark band is as wide
+        // as the bubble's shoulder and every cell is outlined: that is not
+        // foam, it is a net, or cracked mud. What makes a film a film is that
+        // it is thin. This is nought exactly where two bubbles meet and grows
+        // away from it, so the line can be as narrow as it should be while
+        // the dome stays free to be as broad as it likes.
+        let edge = (next - nearest) / (next + nearest).max(1e-4);
+        let film = crate::sky::smoothstep(0.0, 0.055, edge);
+        let across = (nearest / (nearest + next) * 2.0).min(1.0);
+        // **Barely any.** Bubbles in one tub are all the same water and
+        // differ by the light they catch, not by their colour; a sheet where
+        // each cell has its own shade is a sheet of different stones.
+        let tint = 0.975 + 0.05 * scattered(own.wrapping_mul(7).wrapping_add(11));
+
+        // **Each bubble lit as its own little sphere.** Jake, 2026-12-08:
+        // *now it looks like cobblestone. we want foam.* Three goes at the
+        // pattern could not have fixed that, because the pattern was never
+        // the fault. The face only ever said how bright a texel is, and every
+        // texel kept the crust's own normal: so every bubble in the tub was
+        // lit from the same angle by the same amount, which is a patterned
+        // floor whatever shape the cells are. What says sphere is that each
+        // one catches the light in its own place.
+        //
+        // Baked here rather than handed over as a bump map, because the
+        // engine's `push_bumped` carries no glow and this room is far too
+        // dark to light the crust at all; see spec 0205.
+        let dir = (here - own_mid).normalize_or_zero();
+        let up = (1.0 - across * across).max(0.0).sqrt();
+        let skin = glam::vec3(dir.x * across, up, dir.y * across);
+        let sun = glam::vec3(-0.48, 0.74, -0.47).normalize();
+        // looked at from straight above, near enough for a sheet lying flat
+        let half = (sun + glam::vec3(0.0, 1.0, 0.0)).normalize();
+        let lit = skin.dot(sun).max(0.0);
+        let glint = skin.dot(half).max(0.0).powi(48);
+
+        tint * (0.52 + 0.48 * lit) * (0.72 + 0.28 * film) + 0.55 * glint
+    }
 }
 
 pub fn foam_skin(over: Vec3, wide: f32, since: f32, water: &dyn Fn(f32, f32) -> f32) -> MeshData {
@@ -4033,6 +4169,12 @@ mod tests {
 
     /// A reaches the room is laid out for, which is what the arcade runs with.
     const REACHES: f32 = 8.3;
+
+    /// A moment of the churn to read the painted face at.
+    ///
+    /// Not nought, which is every bubble at the same point of its life
+    /// and is the one arrangement the face never actually wears.
+    const WHEN: f32 = 6.7;
 
     /// Whether two boxes share any room at all.
     fn overlap(one: &Aabb, other: &Aabb) -> bool {
@@ -5862,6 +6004,76 @@ mod tests {
     /// water with a gap round each, which is what a glass of soda looks
     /// like from above. Foam is bubbles stuck to each other.
     ///
+    /// Spec 0215: the painted bubbles swell and go.
+    ///
+    /// **Because a grain that never changes is a printed cloth.** Jake,
+    /// 2026-12-09: *it moves as though it's just a sheet, real bubbles
+    /// grow and pop into and over each other.* The face was painted once
+    /// at start-up, so every bubble in the tub was the same bubble for as
+    /// long as the game ran and all the motion there was came from the
+    /// crust boiling under it and the grain sliding over the water.
+    ///
+    /// Two halves. A weight that runs from nothing up to all of it and
+    /// back, which is one bubble's life, and a face that is a different
+    /// face a second later, which is that life reaching the picture. The
+    /// second is paced against a span far shorter than a life, so what it
+    /// shows is the lives and not noise.
+    #[test]
+    fn the_painted_bubbles_swell_and_go() {
+        assert!(
+            (swelling(FACE_GROWS) - 1.0).abs() < 1e-3,
+            "a bubble is {:.3} of itself at the top of its life",
+            swelling(FACE_GROWS)
+        );
+        assert!(
+            swelling(0.0) < 0.1 && swelling(0.999) < 0.1,
+            "a bubble arrives at {:.3} and leaves at {:.3}, where both have \
+             to be near nothing or it does not grow and does not go",
+            swelling(0.0),
+            swelling(0.999)
+        );
+
+        let now = Bubbles::at_moment(WHEN);
+        let soon = Bubbles::at_moment(WHEN + FACE_LIVES / 500.0);
+        let later = Bubbles::at_moment(WHEN + 1.0);
+        let (mut moved, mut barely, mut asked) = (0, 0, 0);
+
+        for y in (0..FACE_TEXELS as i64).step_by(2) {
+            for x in (0..FACE_TEXELS as i64).step_by(2) {
+                let here = now.at(x, y);
+
+                asked += 1;
+
+                if (here - later.at(x, y)).abs() > 0.08 {
+                    moved += 1;
+                }
+
+                if (here - soon.at(x, y)).abs() > 0.08 {
+                    barely += 1;
+                }
+            }
+        }
+
+        assert!(
+            moved * 100 > asked * 15,
+            "only {} of {} texels change in a second, so the grain is still \
+             the one picture",
+            moved,
+            asked
+        );
+        // the control: a span a five hundredth of a life long moves
+        // almost nothing, so what the reading above sees is bubbles
+        // living rather than a face that differs from itself
+        assert!(
+            barely * 100 < asked * 3,
+            "{} of {} texels change over a five hundredth of a life, against \
+             {} over a second, so this reading is noise either way",
+            barely,
+            asked,
+            moved
+        );
+    }
+
     /// Spec 0210: every bubble on the face is lit as its own sphere.
     ///
     /// **Because that is what three rounds of pattern work kept missing.**
@@ -5877,12 +6089,13 @@ mod tests {
     #[test]
     fn every_bubble_on_the_face_is_lit_as_its_own_sphere() {
         let along = glam::vec2(-0.48, -0.47).normalize() * 3.0;
+        let face = Bubbles::at_moment(WHEN);
         let mut steps: Vec<f32> = Vec::new();
 
         for y in 0..FACE_TEXELS as i64 {
             for x in 0..FACE_TEXELS as i64 {
-                let near = face_at(x + along.x as i64, y + along.y as i64);
-                let far = face_at(x - along.x as i64, y - along.y as i64);
+                let near = face.at(x + along.x as i64, y + along.y as i64);
+                let far = face.at(x - along.x as i64, y - along.y as i64);
 
                 steps.push((near - far).abs());
             }
@@ -5907,8 +6120,8 @@ mod tests {
 
         for y in 0..FACE_TEXELS as i64 {
             for x in 0..FACE_TEXELS as i64 {
-                let one = face_at(x + across.x as i64, y + across.y as i64);
-                let two = face_at(x - across.x as i64, y - across.y as i64);
+                let one = face.at(x + across.x as i64, y + across.y as i64);
+                let two = face.at(x - across.x as i64, y - across.y as i64);
 
                 sideways.push((one - two).abs());
             }
@@ -6399,13 +6612,14 @@ mod tests {
     /// lines and not one. Read off the painted texture it hid: a wrap
     /// broken two different ways both passed a reading of the join
     /// against the columns beside it, because a handful of bubbles
-    /// averaged down a column of 256 is nothing. [`spa::face_at`] takes
+    /// averaged down a column of 256 is nothing. [`Bubbles::at`] takes
     /// any coordinate at all, so the claim is an equality.
     ///
-    /// [`spa::face_at`]: super::face_at
+    /// [`Bubbles::at`]: super::Bubbles::at
     #[test]
     fn the_painted_grain_repeats_exactly() {
         let many = FACE_TEXELS as i64;
+        let face = Bubbles::at_moment(WHEN);
 
         for n in 0..400 {
             let x = (scattered(n * 2) * many as f32) as i64;
@@ -6416,11 +6630,19 @@ mod tests {
             // out a millionth apart; what the texture holds is a byte, and
             // a byte is what a seam would have to show up in. The break
             // this caught read 0.70 against 0.92, which is 57 of them.
-            let texel = |x, y| (face_at(x, y).clamp(0.0, 1.0) * 255.0) as u8;
+            //
+            // **And within one of it, not equal to it.** Spec 0215 built
+            // the lattice once rather than at every texel, so the middle
+            // is now the cell plus a jitter worked out beforehand where
+            // it used to be the cell plus the jitter's two terms in a
+            // row. Same number, different order, and a float adds in the
+            // order it is given: one sample of 400 lands a byte apart.
+            // One is not a seam and 57 still is.
+            let texel = |x, y| (face.at(x, y).clamp(0.0, 1.0) * 255.0) as u8;
 
             for (dx, dy) in [(many, 0), (0, many), (-many, many), (many * 3, -many)] {
                 assert!(
-                    texel(x, y) == texel(x + dx, y + dy),
+                    texel(x, y).abs_diff(texel(x + dx, y + dy)) <= 1,
                     "the face reads {} at {},{} and {} a tile away at {},{}, \
                      so it does not repeat and the crust wears a grid of seams",
                     texel(x, y),
@@ -6441,7 +6663,7 @@ mod tests {
                 let x = (scattered(n * 2) * many as f32) as i64;
                 let y = (scattered(n * 2 + 1) * many as f32) as i64;
 
-                let texel = |x, y| (face_at(x, y).clamp(0.0, 1.0) * 255.0) as u8;
+                let texel = |x, y| (face.at(x, y).clamp(0.0, 1.0) * 255.0) as u8;
 
                 texel(x, y) != texel(x + many / 3, y + 7)
             })
@@ -6463,7 +6685,7 @@ mod tests {
     /// with bubbles in it.
     #[test]
     fn the_painted_grain_is_bright_and_is_grain() {
-        let face = foam_face();
+        let face = foam_face(WHEN);
         let reds: Vec<f32> = face.levels[0]
             .pixels
             .iter()

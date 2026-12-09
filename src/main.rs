@@ -1526,6 +1526,7 @@ struct Arcade {
     tub_corners_band: Option<MeshId>,
     tub_rail: Option<MeshId>,
     foam_cut_at: u32,
+    foam_painted_at: u32,
     foam_room: (usize, usize),
     basin: Option<MeshId>,
     stream: Option<MeshId>,
@@ -2429,6 +2430,7 @@ impl Arcade {
             tub_corners_band: None,
             tub_rail: None,
             foam_cut_at: u32::MAX,
+            foam_painted_at: u32::MAX,
             foam_room: (0, 0),
             basin: None,
             stream: None,
@@ -12206,6 +12208,17 @@ impl Game for Arcade {
             renderer.update_mesh(mesh, &skin);
         }
 
+        // and the grain on it painted again, so its bubbles swell and go
+        // rather than being the one picture the whole game long. Its own
+        // rate, per `spa::FACE_RATE`: the crust is cut to keep up with
+        // the water and this is cut to keep up with a bubble.
+        let painted = (self.since * spa::FACE_RATE) as u32;
+
+        if let (Some(face), true) = (self.foam_face, painted != self.foam_painted_at) {
+            self.foam_painted_at = painted;
+            renderer.write_texture(face, &spa::foam_face(self.since));
+        }
+
         if let Some(mesh) = self.tub_mesh {
             renderer.update_mesh(mesh, &self.tub.surface());
         }
@@ -12400,7 +12413,7 @@ impl Game for Arcade {
         self.pool_ray = Some(renderer.add_mesh(&spa::ray_mesh()));
         // the crust, which is rebuilt every frame the way the water under it
         // is: it moves because the water does. Spec 0205.
-        self.foam_face = Some(renderer.add_texture(&spa::foam_face()));
+        self.foam_face = Some(renderer.add_texture(&spa::foam_face(self.since)));
         self.tub_corners = Some(renderer.add_mesh(&spa::corners_mesh(self.room.reaches)));
         self.tub_corners_band = Some(renderer.add_mesh(&spa::corners_band_mesh(self.room.reaches)));
         self.tub_rail = Some(renderer.add_mesh(&spa::rail_mesh()));
