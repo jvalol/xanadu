@@ -132,7 +132,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "Space",
         keys: &[K::Space],
-        does: "jump [COPY - Jake]",
+        does: "jump",
         group: About,
         needs: Needs::Nothing,
     },

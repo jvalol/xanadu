@@ -1218,7 +1218,7 @@ pub const GRAVEL: Vec4 = vec4(0.78, 0.76, 0.70, 1.0);
 /// as instructions; told the other way round it reads as a description of a
 /// machine.
 pub const HELP: &str =
-    "Use WASD and the mouse to get about. Hold Shift to run, Space to jump. Press the arrow keys to look around, or to work the toy you are looking at. Press Escape to quit. [COPY - Jake]";
+    "Use WASD and the mouse to get about. Hold Shift to run, Space to jump. Press the arrow keys to look around, or to work the toy you are looking at. Press Escape to quit.";
 pub const SYSTEM_HELP: &str =
     "Use WASD and the mouse to get about. Hold Shift to run. Press L to switch modes. Press Escape to quit.";
 pub const WINK: &str = "If you know, you know. If you don't, play with one.";

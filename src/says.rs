@@ -82,7 +82,7 @@ pub const OPTIONS: Options = Options {
             name: "--go",
             also: "",
             takes: "<a landmark>",
-            says: "[COPY - Jake] start standing at a landmark rather than at the door: the pool, the pond, the cellar. Name one that is not a landmark and it lists the ones that are",
+            says: "start standing at a landmark rather than at the door: the pool, the pond, the cellar. Name one that is not a landmark and it lists the ones that are",
         },
         Asked {
             name: "--where",
