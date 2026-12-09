@@ -2228,10 +2228,30 @@ pub fn foam_ball() -> blitzkit::mesh::MeshData {
 /// what a ball can be here is a marble on open water, which is what it
 /// looked like.
 ///
-/// `FOAM_THICK` is how far the crust stands over the water where it is
-/// thickest. Two centimetres, because it is a crust: the mound this
-/// replaced stood 22 cm and read as a snowdrift.
-pub const FOAM_THICK: f32 = 0.165;
+/// `FOAM_THICK` is how far the crust stands over the water at its very
+/// deepest, and `FOAM_FILM` is what share of that is left where the crust
+/// has thinned to a film.
+///
+/// **The deepest, and it used to be the base of a multiply.** Jake,
+/// 2026-12-09: *this is unreadable as a hot tub.* It was 0.165 with a
+/// ridge term over it that ran from a tenth to 2.7, so what the crust
+/// actually stood was 0.35 where it piled. The tub's own rim stands 0.12
+/// over the water. The foam was nearly three times the height of the
+/// thing it sits in, so from anywhere at the rim it hid the far wall, the
+/// far rim and every bit of water past it: a white relief landscape with
+/// grey holes in it, which is not a vessel holding anything.
+///
+/// Three numbers said this one fact and all three disagreed. The comment
+/// here said two centimetres, the constant said 16.5, and the crust drew
+/// 35. The ridge term is normalised now, so `FOAM_THICK` is the number
+/// the crust reaches and nothing multiplies it afterwards.
+///
+/// Under the rim rather than derived from it. How deep foam lies and how
+/// high a tub's shell stands are two questions, so each says its own
+/// number and `the_crust_never_stands_higher_than_the_rim_it_sits_in`
+/// holds them together.
+pub const FOAM_THICK: f32 = 0.095;
+pub const FOAM_FILM: f32 = 0.037;
 
 /// How fine the crust's pattern is, in lumps to the metre.
 pub const FOAM_GRAIN: f32 = 1.05;
@@ -2488,7 +2508,7 @@ pub fn foam_at(over: Vec3, wide: f32, at: Vec3, since: f32) -> f32 {
     // photographs are mounds with valleys between them, steep enough that
     // the hollows are in shadow, which is a pattern that spends its time
     // at the ends of its range rather than the middle.
-    thick * FOAM_THICK * (0.1 + 2.6 * ridge * ridge * ridge)
+    thick * FOAM_THICK * (FOAM_FILM + (1.0 - FOAM_FILM) * ridge * ridge * ridge)
 }
 
 /// The crust itself, as one mesh standing on the water.
@@ -5898,6 +5918,59 @@ mod tests {
         );
     }
 
+    /// Spec 0211: the crust never stands higher than the rim it sits in.
+    ///
+    /// **Because a tub you cannot see is not a tub.** Jake, 2026-12-09:
+    /// *this is unreadable as a hottub.* The crust's depth was the base of
+    /// a multiply rather than the depth it reached: 0.165 with a ridge
+    /// term over it running to 2.7, so where it piled it stood 0.35 on a
+    /// shell whose rim is 0.12 above the water. Standing at the rim you
+    /// saw no far rim, no far wall and no water past the first few metres,
+    /// because the foam was nearly three times the height of the thing
+    /// holding it. A white relief landscape with grey holes in it.
+    ///
+    /// Two sided, because the easy way to pass the first half is to have
+    /// no crust at all. The crust has to reach `SEEN` somewhere as well as
+    /// stay under the rim, so flattening it breaks this the other way.
+    ///
+    /// `SEEN` is its own number and not a share of `FOAM_THICK`, which
+    /// would shrink with it and guard nothing. It is what relief has to
+    /// stand to be relief at all from the rim of a tub this wide, and it
+    /// only happens to sit near `FOAM_THICK`.
+    #[test]
+    fn the_crust_never_stands_higher_than_the_rim_it_sits_in() {
+        let (at, wide, _) = tub(9.0);
+        let mut deepest = 0.0f32;
+        let steps = 260;
+        for tick in 0..5 {
+            let since = 7.0 + tick as f32 * 3.3;
+            for i in 0..steps {
+                for j in 0..steps {
+                    let x = at.x + (i as f32 / steps as f32 - 0.5) * wide;
+                    let z = at.z + (j as f32 / steps as f32 - 0.5) * wide;
+                    deepest = deepest.max(foam_at(at, wide, vec3(x, at.y, z), since));
+                }
+            }
+        }
+
+        assert!(
+            deepest < TUB_RIM,
+            "the crust piles {:.3} m over the water and the rim stands \
+             {:.3} m, so the foam is taller than the tub",
+            deepest,
+            TUB_RIM
+        );
+        const SEEN: f32 = 0.045;
+        assert!(
+            deepest > SEEN,
+            "the crust only ever reaches {:.3} m, which is under the {:.3} \
+             it takes to read as relief, so it is a sheet of paper and the \
+             bar above it means nothing",
+            deepest,
+            SEEN
+        );
+    }
+
     /// Spec 0208: the crust's shape is coarser than the grid it is cut on.
     ///
     /// **Because relief finer than a cell is not relief, it is noise.**
@@ -5910,14 +5983,22 @@ mod tests {
     ///
     /// Measured along a line of cells, because that is the line the eye
     /// follows along the silhouette.
+    ///
+    /// **Rows, because spec 0211 shrank the crust's footprint.** The edge
+    /// is cut at an absolute 4 mm, so thinning the crust from 0.35 to
+    /// 0.075 took its coverage of the tub from about 65 per cent to about
+    /// 43 and the same sweep came back with 1,357 cells where the sample
+    /// guard wants 1,400. More rows, not a lower guard: what moved is how
+    /// much crust there is to sample, not how much of it has to be clean.
     #[test]
     fn the_crusts_shape_is_coarser_than_its_grid() {
         let (at, wide, _) = tub(9.0);
         let step = wide / FOAM_CELLS as f32;
         let mut steep = 0;
         let mut counted = 0;
+        let rows = 56;
 
-        for row in 0..40 {
+        for row in 0..rows {
             let z = at.z + (scattered(row * 7) - 0.5) * wide * 0.6;
 
             for n in 0..FOAM_CELLS {
@@ -5944,7 +6025,7 @@ mod tests {
             counted > FOAM_CELLS * 10,
             "only {} cells of crust were found over {} rows of {}",
             counted,
-            40,
+            rows,
             FOAM_CELLS
         );
         // **Six in a hundred and not one.** Some steep cells are the
