@@ -311,17 +311,26 @@ pub const BLOWN: f32 = 0.5;
 /// of the sauna's `x`, which took it off the aisle as well. Lowered, the
 /// roof is at -0.900 and the ribs clear it by 0.075.
 ///
-/// It loses nothing. A sauna wants a low ceiling, 2.1 is well over a body,
-/// and the bench and the stove are unchanged.
-pub const SAUNA: Vec3 = vec3(2.7, 2.1, 3.0);
+/// It loses nothing. A sauna wants a low ceiling and the bench and the
+/// stove are unchanged.
+///
+/// **Grown along z and up, because those are the ways that are free.**
+/// Jake, 2026-12-09: *the sauna could be bigger.* It cannot get wider:
+/// spec 0220 cut it to 2.7 to fit between the stairwell's side wall and
+/// the room's end wall, and that slot is 3.0. Length and height are not
+/// pinned by anything, so it went from 8.1 square metres of floor to 13,
+/// and from 2.1 of headroom to 2.4.
+pub const SAUNA: Vec3 = vec3(2.7, 2.4, 4.8);
 /// In the corner, where a timber box belongs. Stood out in the floor it was an
 /// object in a room; in the corner it is part of the building.
 ///
-/// **The x is not a free number.** Spec 0220. It is whatever puts the box's
-/// far face on the room's end wall, so it is written as half the width
-/// rather than as a figure that happens to equal half the width. Written as
-/// 1.7 it did equal it, until the width stopped being 3.4.
-pub const SAUNA_AT: Vec2 = vec2(SAUNA.x * 0.5, 2.0);
+/// **Neither number here is a free one.** Spec 0220 and 0221. The x is
+/// whatever puts the box's far face on the room's end wall and the z is
+/// whatever puts its near wall's outer face on the room's near end, so
+/// both are written as the thing they have to equal rather than as a
+/// figure that happens to equal it. Written as 1.7 and 2.0 they both did,
+/// until the box stopped being 3.4 by 3.0.
+pub const SAUNA_AT: Vec2 = vec2(SAUNA.x * 0.5, SAUNA.z * 0.5 + crate::room::THICK * 0.5);
 /// Wide enough to walk through. It was 0.85 for somebody 0.9 across, which is
 /// a door you can see and not use, and is the fault the nook's own way in had
 /// before anybody measured it.
@@ -1899,8 +1908,8 @@ pub fn sauna_leaf_box(reaches: f32, swing: f32) -> Aabb {
 /// were. Steam is not made of objects: it is a lot of very faint things that
 /// overlap, and what you see is where they pile up. So: three times as many, a
 /// third the size, and a third of the opacity each.
-pub const PUFFS: usize = 26;
-pub const PUFF: f32 = 0.24;
+pub const PUFFS: usize = 110;
+pub const PUFF: f32 = 0.155;
 pub const PUFF_LIVES: f32 = 7.0;
 pub const PUFF_RISES: f32 = 1.7;
 
@@ -1913,7 +1922,13 @@ pub const PUFF_RISES: f32 = 1.7;
 /// steam off a blown tub comes from anyway.
 pub const PUFF_FROM: f32 = 0.16;
 
-pub const PUFF_MOST: f32 = 0.055;
+/// How far a puff leans by the end of its life.
+///
+/// The whole column goes one way at once and the way swings slowly, which
+/// is what reads as air moving rather than as a fountain.
+pub const PUFF_LEANS: f32 = 0.55;
+
+pub const PUFF_MOST: f32 = 0.020;
 
 /// Where the steam over a surface is now: each puff as its middle, how big it
 /// is, and how much of it there is.
@@ -1924,7 +1939,7 @@ pub const PUFF_MOST: f32 = 0.055;
 ///
 /// Not particles. The engine has no particle system and this does not need
 /// one: steam over a tub is a lot of soft things going up slowly.
-pub fn steam(over: Vec3, wide: f32, since: f32) -> Vec<(Vec3, Vec3, f32)> {
+pub fn steam(over: Vec3, wide: f32, since: f32) -> Vec<(Vec3, glam::Quat, Vec3, f32)> {
     const GOLDEN: f32 = 0.618_034;
 
     (0..PUFFS)
@@ -1939,30 +1954,50 @@ pub fn steam(over: Vec3, wide: f32, since: f32) -> Vec<(Vec3, Vec3, f32)> {
             let away = wide * 0.34 * (seed * 7.0).fract();
             let drift = life * life * wide * 0.3;
 
+            // and a lean, the same way for all of them. A column that only
+            // spreads outwards is a fountain: the thing that reads as air
+            // moving is every puff going the same way at once, and the slow
+            // swing of it is what stops that being a conveyor belt.
+            let lean = (since * 0.07 + seed * 0.3).sin() * life * PUFF_LEANS;
+
             let at = over
                 + vec3(
-                    turn.cos() * (away + drift),
+                    turn.cos() * (away + drift) + lean,
                     PUFF_FROM + life * PUFF_RISES,
-                    turn.sin() * (away + drift),
+                    turn.sin() * (away + drift) + lean * 0.6,
                 );
 
-            // no two the same size, and all of them wider than they are tall.
-            // A ball reads as a ball however faint it is.
+            // **Three radii and not one.** Spec 0221. Jake, 2026-12-09:
+            // *the steam could be more realistic and less spherical.* It
+            // was 26 balls, each squashed by the same amount in y and by
+            // nothing at all in x or z, so every one of them was a sphere
+            // seen from any angle and 26 is few enough to count. It is 110
+            // now, each a third the volume and under half as thick, and
+            // each one longer one way than the other, turned so that its
+            // long axis is not the room's.
             let fat = 0.6 + (seed * 13.0).fract() * 0.9;
             let size = PUFF * fat * (0.5 + life * 1.6);
-
-            // in over the first fifth of its life and out over the rest, so
-            // nothing appears or vanishes
-            let thick = if life < 0.2 {
-                life / 0.2
-            } else {
-                1.0 - (life - 0.2) / 0.8
-            };
+            let (one, two) = ((seed * 23.0).fract(), (seed * 31.0).fract());
 
             (
                 at,
-                vec3(size, size * (0.45 + (seed * 5.0).fract() * 0.3), size),
-                PUFF_MOST * thick,
+                glam::Quat::from_euler(
+                    glam::EulerRot::YXZ,
+                    seed * std::f32::consts::TAU,
+                    (one - 0.5) * 0.9,
+                    (two - 0.5) * 0.9,
+                ),
+                vec3(
+                    size * (0.75 + one * 0.7),
+                    size * (0.40 + two * 0.3),
+                    size * (0.75 + (seed * 37.0).fract() * 0.7),
+                ),
+                PUFF_MOST
+                    * if life < 0.2 {
+                        life / 0.2
+                    } else {
+                        1.0 - (life - 0.2) / 0.8
+                    },
             )
         })
         .collect()
@@ -2952,7 +2987,7 @@ pub const FUG_MOST: f32 = 0.075;
 ///
 /// A pure function of the clock and of how full the room is, so there is
 /// nothing kept here either.
-pub fn fug(room: Aabb, since: f32, full: f32) -> Vec<(Vec3, Vec3, f32)> {
+pub fn fug(room: Aabb, since: f32, full: f32) -> Vec<(Vec3, glam::Quat, Vec3, f32)> {
     const GOLDEN: f32 = 0.618_034;
     let full = full.clamp(0.0, 1.0);
     if full <= 0.0 {
@@ -2981,12 +3016,27 @@ pub fn fug(room: Aabb, since: f32, full: f32) -> Vec<(Vec3, Vec3, f32)> {
                     ((seed * 17.0).fract() - 0.5) * 2.0 * half.z * 0.78 - drift * half.z * 0.2,
                 );
             let size = 0.3 + (seed * 13.0).fract() * 0.45;
+            let (one, two) = ((seed * 23.0).fract(), (seed * 31.0).fract());
 
             // thickest where it has stood longest, which is the top, and
             // thinning at the edge of where it has reached
             let reached = ((up - (1.0 - full)) / full.max(1e-3)).min(1.0);
 
-            Some((at, vec3(size, size * 0.7, size), FUG_MOST * reached * full))
+            Some((
+                at,
+                glam::Quat::from_euler(
+                    glam::EulerRot::YXZ,
+                    seed * std::f32::consts::TAU,
+                    (one - 0.5) * 0.8,
+                    (two - 0.5) * 0.8,
+                ),
+                vec3(
+                    size * (0.75 + one * 0.7),
+                    size * (0.45 + two * 0.35),
+                    size * (0.75 + (seed * 37.0).fract() * 0.7),
+                ),
+                FUG_MOST * reached * full,
+            ))
         })
         .collect()
 }
@@ -4987,6 +5037,59 @@ mod tests {
     ///
     /// A pure function of the clock, so there is nothing kept and nothing to
     /// reset. The same time gives the same steam, which is what makes it
+    /// Spec 0221: no puff is a ball.
+    ///
+    /// **Because every one of them was.** Jake, 2026-12-09: *the steam
+    /// could be more realistic and less spherical.* It was 26 ellipsoids,
+    /// each squashed by the same amount in y and by nothing at all in x
+    /// or z, so each was a sphere seen from any angle and all of them
+    /// were lined up with the room.
+    ///
+    /// Asked of the two radii that used to be equal, and of the turn,
+    /// which is what stops a hundred identical long axes being a grain.
+    ///
+    /// **A quarter and not none.** The radii are drawn independently, so
+    /// about a tenth of them land within a twentieth of each other by
+    /// chance, and a puff that happens to be round is not the fault: the
+    /// fault was that every one of them was, by construction. The old
+    /// shape reads 110 of 110 here and fails on the first line.
+    #[test]
+    fn no_puff_is_a_ball() {
+        let puffs = steam(vec3(0.0, 0.0, 0.0), 2.2, 3.25);
+        let mut round = 0;
+        let mut straight = 0;
+
+        for (_, turn, size, _) in &puffs {
+            if (size.x - size.z).abs() < size.x * 0.05 {
+                round += 1;
+            }
+            if turn.to_axis_angle().1.abs() < 1e-3 {
+                straight += 1;
+            }
+        }
+
+        assert!(
+            round * 4 < puffs.len(),
+            "{} of {} puffs are as wide as they are deep, so they are balls \
+             however they are turned",
+            round,
+            puffs.len()
+        );
+        assert!(
+            straight == 0,
+            "{} of {} puffs are not turned at all, so their long axis is the \
+             room's",
+            straight,
+            puffs.len()
+        );
+        assert!(
+            puffs.len() > 60,
+            "{} puffs is few enough to count, which is what made the old \
+             steam read as a bag of balls",
+            puffs.len()
+        );
+    }
+
     /// drawable without state.
     #[test]
     fn the_steam_rises_and_fades() {
@@ -5000,7 +5103,7 @@ mod tests {
         }
 
         for since in [0.0f32, 0.7, 2.4, 5.9, 11.3] {
-            for (at, size, thick) in steam(over, wide, since) {
+            for (at, _, size, thick) in steam(over, wide, since) {
                 assert!(at.y >= over.y - 1e-5, "steam fell to {}", at.y);
                 assert!(
                     at.y <= over.y + PUFF_FROM + PUFF_RISES,
@@ -5032,7 +5135,7 @@ mod tests {
         // and over a whole life nothing pops into being at full strength
         let most = (0..240)
             .map(|n| steam(over, wide, n as f32 * 0.05))
-            .flat_map(|puffs| puffs.into_iter().map(|(_, _, thick)| thick))
+            .flat_map(|puffs| puffs.into_iter().map(|(_, _, _, thick)| thick))
             .fold(0.0f32, f32::max);
         assert!(most <= PUFF_MOST + 1e-5, "steam reached {}", most);
     }
@@ -5211,7 +5314,7 @@ mod tests {
             !early.is_empty(),
             "a quarter full and there is nothing there"
         );
-        for (at, _, _) in &early {
+        for (at, _, _, _) in &early {
             assert!(
                 at.y > room.center().y,
                 "steam at {} in the bottom of a room whose middle is {}",
@@ -5230,17 +5333,17 @@ mod tests {
         );
         assert!(
             late.iter()
-                .map(|(at, _, _)| at.y)
+                .map(|(at, _, _, _)| at.y)
                 .fold(f32::INFINITY, f32::min)
                 < early
                     .iter()
-                    .map(|(at, _, _)| at.y)
+                    .map(|(at, _, _, _)| at.y)
                     .fold(f32::INFINITY, f32::min),
             "filling up did not reach any lower"
         );
 
         // all of it inside the room, and none of it opaque
-        for (at, _, thick) in &late {
+        for (at, _, _, thick) in &late {
             assert!(
                 at.x > room.min.x && at.x < room.max.x && at.z > room.min.z && at.z < room.max.z,
                 "steam at {:?} is outside the sauna",

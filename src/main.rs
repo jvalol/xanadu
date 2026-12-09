@@ -16008,21 +16008,21 @@ impl Game for Arcade {
 
             // and the fug standing in the sauna, which is what the room fills
             // with rather than what rises off the stove
-            for (at, size, thick) in
+            for (at, turn, size, thick) in
                 spa::fug(spa::sauna(self.room.reaches), self.since, self.steamy)
             {
                 scene.push_plain(
                     ball,
-                    &Transform::at(at).with_scale(size),
+                    &Transform::at(at).with_rotation(turn).with_scale(size),
                     aim::STEAM.truncate().extend(thick),
                 );
             }
 
             for (over, wide) in [(tub_at, tub_wide), (stove, spa::STOVE.x * 2.0)] {
-                for (at, size, thick) in spa::steam(over, wide, self.since) {
+                for (at, turn, size, thick) in spa::steam(over, wide, self.since) {
                     scene.push_plain(
                         ball,
-                        &Transform::at(at).with_scale(size),
+                        &Transform::at(at).with_rotation(turn).with_scale(size),
                         aim::STEAM.truncate().extend(thick),
                     );
                 }
