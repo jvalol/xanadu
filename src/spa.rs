@@ -2632,7 +2632,7 @@ pub fn foam_adrift(since: f32) -> Vec2 {
 /// the smallest bubble the face can draw is about 7 mm across. Jake's
 /// low-angle photographs have bubbles from about five millimetres to five
 /// centimetres, which is the range this fits.
-pub const FOAM_TILE: f32 = 0.42;
+pub const FOAM_TILE: f32 = 0.14;
 
 /// How many texels across one tile of [`foam_face`] is.
 pub const FACE_TEXELS: u32 = 256;
@@ -2704,7 +2704,7 @@ pub const FACE_DEEP: f32 = 0.30;
 ///
 /// So the middle of a bubble shows what is beneath it and the edge shows
 /// the film, and the higher this is the tighter the bright edge.
-pub const FACE_RIM: f32 = 1.3;
+pub const FACE_RIM: f32 = 2.4;
 
 /// How much of what is under a bubble comes through its middle.
 ///
@@ -2714,13 +2714,29 @@ pub const FACE_RIM: f32 = 1.3;
 /// brightest thing in this room stops being bright. The foam nearly
 /// vanished, measured 2026-12-09. What a bubble does is let a little of
 /// what is under it through, not replace itself with it.
-pub const FACE_CLEAR: f32 = 0.26;
+pub const FACE_CLEAR: f32 = 0.22;
 
 /// How much the film brightens as it turns edge-on.
-pub const FACE_EDGE_LIT: f32 = 0.55;
+pub const FACE_EDGE_LIT: f32 = 0.45;
 
 /// What is left of a bubble's own shading at its very middle.
-pub const FACE_THIN: f32 = 0.70;
+pub const FACE_THIN: f32 = 0.90;
+
+/// How much of a bubble's own shell is flat light rather than the side it
+/// happens to be lit on.
+///
+/// **Nearly all of it.** A film has no inside for light to fall off
+/// across: what shades it is the angle you see it at, which is the rim,
+/// not the angle the lamp is at. Shaded like a solid it comes out a
+/// pebble, which is what Jake saw.
+pub const FACE_FLAT: f32 = 0.45;
+
+/// How bright the one sharp highlight on a bubble is.
+///
+/// **A pinpoint and a bright one.** It is the other half of what says
+/// film: a wet curved surface throws back one small hard spot, where a
+/// stone of the same shape throws back a soft wide one.
+pub const FACE_GLINT: f32 = 0.90;
 
 /// How the film's own brightness becomes how solid it is, as a power.
 ///
@@ -3077,26 +3093,24 @@ impl Bubbles {
         let sun = glam::vec3(-0.48, 0.74, -0.47).normalize();
         let half = (sun + glam::vec3(0.0, 1.0, 0.0)).normalize();
         let lit = skin.dot(sun).max(0.0);
-        let glint = skin.dot(half).max(0.0).powi(48);
+        let glint = skin.dot(half).max(0.0).powi(160);
 
         // **A shell and not a pebble.** A soap bubble is a film: through
         // the middle you see what is under it, and near the rim the film
         // is edge-on, so the way through it is long and it goes bright.
         let rim = across.powf(FACE_RIM);
-        // **More of it is the light than used to be.** The old face ran
-        // 0.52 to 1.0 on `lit`, which was enough to tell a lit sheet from
-        // a patterned one when the only other contrast in the picture was
-        // the hairlines between cells. This paint has darks in it on
-        // purpose, and they are the same whichever way the sun is, so
-        // they dilute the one signal that says the bubbles are lit at all:
-        // `every_bubble_on_the_face_is_lit_as_its_own_sphere` measured
-        // 0.156 along the light against 0.128 across, a ratio of 1.22
-        // where it wants 1.25.
-        let shell = tint * (0.40 + 0.60 * lit);
+        // **Barely shaded across itself.** Jake, 2026-12-09: *they look
+        // like floating stones not bubbles.* This ran 0.40 to 1.0 on
+        // `lit`, which is a solid ball lit from one side, and a solid ball
+        // lit from one side is a pebble however round it is. What tells a
+        // bubble from a stone is not its shading, it is that you can see
+        // through it, so nearly all of this is flat now and the shape
+        // comes from the rim and the glint instead.
+        let shell = tint * (FACE_FLAT + (1.0 - FACE_FLAT) * lit);
         let seen = shell * (FACE_THIN + FACE_EDGE_LIT * rim) + under * FACE_CLEAR * (1.0 - rim);
 
         (
-            FACE_LAYERS[layer].1 * seen * film + under * (1.0 - film) + 0.55 * glint * film,
+            FACE_LAYERS[layer].1 * seen * film + under * (1.0 - film) + FACE_GLINT * glint * film,
             film,
         )
     }
@@ -6909,6 +6923,41 @@ mod tests {
             shore > 0,
             "nothing is in the band that is eaten hardest, so the sheet \
              still ends wherever it ends"
+        );
+    }
+
+    /// Spec 0228: a painted bubble is the size a bubble is.
+    ///
+    /// **Arithmetic and not a picture, because the size is arithmetic.**
+    /// Three constants decide how big one painted bubble comes out in the
+    /// world and nothing else does, so this reads them rather than
+    /// measuring blobs: the tile is laid over `FOAM_TILE` metres,
+    /// `FACE_TEXELS` texels across it, and a cap of the top layer is
+    /// `FACE_CELL` of those.
+    ///
+    /// Jake, 2026-12-09: *they look like floating stones not bubbles.* At
+    /// the time a cap came out 2.6 cm, which is a golf ball, and anything
+    /// that size lying in a drift is a cobble whatever it is shaded like.
+    /// Foam off a jet runs a few millimetres.
+    #[test]
+    fn a_painted_bubble_is_the_size_a_bubble_is() {
+        let across = FOAM_TILE / FACE_TEXELS as f32 * FACE_CELL as f32;
+
+        assert!(
+            (0.003..0.012).contains(&across),
+            "a painted bubble comes out {:.1} mm across, and foam off a \
+             jet runs three to twelve",
+            across * 1000.0
+        );
+
+        // and the smallest layer is still a texel or two, or it is noise
+        let least = FOAM_TILE / FACE_TEXELS as f32 * FACE_LAYERS[FACE_LAYERS.len() - 1].0 as f32;
+
+        assert!(
+            least * 1000.0 > 1.5,
+            "the finest layer paints bubbles {:.2} mm across, which is \
+             grain and not foam",
+            least * 1000.0
         );
     }
 
