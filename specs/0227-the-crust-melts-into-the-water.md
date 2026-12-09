@@ -45,11 +45,24 @@ which is what makes one look like it is going rather than gone.
 
 **The bands are set off the crust's own spread and not off its deepest point.**
 This is the fault that made the first build of this useless. Measured over a
-tub: half the wet grid is under 1.07 cm thick, a quarter under 0.68, a
-twentieth under 0.45, and the deepest drift is 9.0. The sheet is thin nearly
-everywhere, because its depth goes as the cube of a ridge pattern, so bands cut
-off the deepest point put three quarters of it in the band that is eaten
-hardest and dissolved the whole thing.
+tub: half the wet grid is under 1.06 cm thick and the deepest drift is 8.4. The
+sheet is thin nearly everywhere, because its depth goes as the cube of a ridge
+pattern, so bands cut off the deepest point put nearly all of it in the band
+that is eaten hardest and dissolved the whole thing.
+
+**And the crust covers less of the water than it did, to leave the melt
+somewhere to happen.** Jake, 2026-12-09: *the melt is barely noticeable, and
+maybe the percentage of the water covered with bubbles is too much to give room
+for the melt to be realistic.* He was right about the cause. At `FOAM_FROM` of
+0.36 the crust covered 62% of the tub, and what that leaves between one drift
+and the next is a channel rather than open water: a melt a hand's width across
+has nothing to melt into and reads as a slightly ragged join. At 0.42 it covers
+47%, the drifts still run into one another, and every edge has clear water
+beside it to come apart over.
+
+The bands are cut harder for the same reason, 0.30, 0.56 and 0.80 against the
+first build's 0.18, 0.38 and 0.60, and they are set at the thinnest 15, 35 and
+55 hundredths of the sheet rather than its thinnest fifth.
 
 Each triangle goes in exactly one band, chosen by its own corners, so the bands
 tile the sheet rather than lying over one another. A triangle with dry corners
