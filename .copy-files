@@ -3,26 +3,29 @@
 # Naming this file turns the default off, so the readme has to be listed
 # as well: it is copy too, and leaving it out signs nothing and says
 # everything is signed.
-# Four of these are Rust, because most of what this building says is
+# Five of these are Rust, because most of what this building says is
 # drawn on a screen rather than written in markdown. `says.rs` is what
 # `--help` prints, `keys.rs` is the list behind H, `aim.rs` holds the help
-# plate, which is the one line every player reads, and `tesseract.rs` holds
-# what the hypercube tells you when you are lost inside it.
+# plate, which is the one line every player reads, `tesseract.rs` holds
+# what the hypercube tells you when you are lost inside it, and `tells.rs`
+# holds every line said about the thing under your sight.
 #
-# The last two were added on 2026-12-09, when striking the plate's marker
-# left it held by nothing at all: a marker guards a string until it is
-# struck and then stops, which is the whole reason the signature exists.
+# The last three were added on 2026-12-09, when striking the plate's
+# marker left it held by nothing at all: a marker guards a string until it
+# is struck and then stops, which is the whole reason the signature
+# exists.
 #
-# **`main.rs` is not here and should not be.** It holds the toys' prompts,
-# about twenty of them, and it is also the file that changes most: put it
-# under the signature and every edit to anything in it unsigns twelve
-# thousand lines of Rust and holds the push until somebody sits through
-# the ceremony for prose nobody touched. A signature works because it
-# means the bytes were read. Pointed at bytes that move daily it becomes a
-# key you press to get past. Those strings want a file of their own first,
-# and then that file goes here.
+# **`main.rs` is not here and should not be.** It held the toys' prompts
+# until spec 0216 moved them to `tells.rs`, and it is the file that
+# changes most: put it under the signature and every edit to any of its
+# twelve thousand lines unsigns it and holds the push until somebody sits
+# through the ceremony for prose nobody touched. A signature works because
+# it means the bytes were read. Pointed at bytes that move daily it is a
+# key you press to get past. `tells.rs` holds still by construction, which
+# is what made the move worth doing.
 README.md
 src/says.rs
 src/keys.rs
 src/aim.rs
 src/tesseract.rs
+src/tells.rs

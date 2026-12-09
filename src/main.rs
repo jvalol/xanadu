@@ -56,6 +56,7 @@ mod sky;
 mod spa;
 mod standing;
 mod study;
+mod tells;
 mod tesseract;
 mod tour;
 mod trail;
@@ -3990,102 +3991,52 @@ impl Arcade {
     }
 
     /// What the line under the sight says about a toy.
+    ///
+    /// The sentences are in [`tells`], which is signed; what is here is
+    /// which one of them a toy is in a state to say. Spec 0216.
     fn about(&self, toy: &str) -> String {
         match toy {
             metronome::NAME => match self.metronome.ticking() {
-                Some(rate) => format!(
-                    "{:.0} beats a minute. Up and down move the weight. Higher is slower.",
-                    rate
-                ),
-                // about, because what the arithmetic works out and what the rods
-                // do are a few percent apart. Once it is going this says what it
-                // counted instead.
-                None => format!(
-                    "Click or press enter to start. The weight is on notch {} of {}, about {:.0} beats a minute.",
+                Some(rate) => tells::metronome_going(rate),
+                None => tells::metronome_still(
                     self.metronome.notch + 1,
                     metronome::NOTCHES,
-                    metronome::beats(self.metronome.notch)
+                    metronome::beats(self.metronome.notch),
                 ),
             },
-            globe::NAME => {
-                // verb first, like every other line under the sight. These two
-                // named the key and left you to work out what to do with it,
-                // which reads as a description of the toy rather than as an
-                // offer to work it.
-                if self.globe.going() {
-                    String::from("Spinning. Press the arrows to spin it faster, or click to stop it.")
-                } else {
-                    String::from("Press left or right to spin it.")
-                }
-            }
+            globe::NAME => String::from(if self.globe.going() {
+                tells::GLOBE_GOING
+            } else {
+                tells::GLOBE_STILL
+            }),
             gyro::NAME => {
-                let dial = format!("Spin {} of {}", self.gyro.notch + 1, gyro::SPINS);
+                let dial = tells::gyro_dial(self.gyro.notch + 1, gyro::SPINS);
+
                 if !self.gyro.going {
-                    format!(
-                        "Click or press enter to spin it up. {}, shift with up or down changes it.",
-                        dial
-                    )
+                    tells::gyro_still(&dial)
                 } else if self.gyro.moving_at() > 0.02 {
-                    format!(
-                        "The axis is moving {:.1} a second, sideways to your push. {}.",
-                        self.gyro.moving_at(),
-                        dial
-                    )
+                    tells::gyro_moving(self.gyro.moving_at(), &dial)
                 } else {
-                    format!(
-                        "{}. Hold an arrow to lean on the spindle and the axis should walk {:.1} a second, sideways.",
-                        dial,
-                        gyro::walks_at(self.gyro.notch)
-                    )
+                    tells::gyro_steady(&dial, gyro::walks_at(self.gyro.notch))
                 }
             }
-            // the rebuild is only offered when there is something to rebuild.
-            // rebuild_wall returns early on a whole wall, so a standing wall read
-            // as a toy that ignores you: the prompt was promising a click that
-            // could not do anything.
-            wrecker::NAME => format!(
-                "{} of {} standing. Swing the ball with arrow keys. Use shift with up and down keys to wind the chain up or down.{}",
+            wrecker::NAME => tells::wrecker(
                 self.wrecker.standing(),
                 wrecker::bricks(),
-                if self.wrecker.whole() {
-                    ""
-                } else {
-                    " Click or press enter to rebuild the wall."
-                }
+                self.wrecker.whole(),
             ),
             cellar::POOLHALL if !self.poolhall.is_built() => String::from(aim::NOT_BUILT),
-            cellar::POOLHALL => {
-                String::from("Pool, more or less. Click or press enter to play in its own window.")
-            }
+            cellar::POOLHALL => String::from(tells::POOLHALL),
             cascada::NAME if !self.cascada.is_built() => String::from(aim::NOT_BUILT),
-            cascada::NAME => String::from(
-                "Dominoes. Click or press enter to play in its own window.",
+            cascada::NAME => String::from(tells::CASCADA),
+            back::RIG => tells::rig(
+                back::CUBES[self.rig_step],
+                self.rig_many,
+                self.counted.0,
+                self.costs.middle_ms(),
             ),
-            // the rig in the back room, per spec 0024. It says the count and
-            // the two numbers that count costs, because a dial with no
-            // reading on it is a dial nobody has a reason to turn.
-            back::RIG => {
-                let count = back::CUBES[self.rig_step];
-
-                format!(
-                    "{} cubes, {}. Up and down change how many, enter changes how they are drawn. {} draws, {} of work.",
-                    count,
-                    if self.rig_many {
-                        "a mesh each"
-                    } else {
-                        "one mesh"
-                    },
-                    self.counted.0,
-                    match self.costs.middle_ms() {
-                        Some(ms) => format!("{:.2} ms", ms),
-                        None => String::from("--"),
-                    },
-                )
-            }
-            _ if cradle::stirring(&self.cradle) > 0.05 => {
-                String::from("Click or press enter to set it going again")
-            }
-            _ => String::from("Click or press enter to set it going"),
+            _ if cradle::stirring(&self.cradle) > 0.05 => String::from(tells::CRADLE_AGAIN),
+            _ => String::from(tells::CRADLE_STILL),
         }
     }
 
@@ -13936,10 +13887,7 @@ impl Game for Arcade {
         // sizes, because the name is what you are checking and the line under
         // it is what you are being told.
         let (name, detail) = match (&playing, self.seen) {
-            (Some(name), _) => (
-                Some(name.clone()),
-                Some(String::from("is playing. Quit to come back.")),
-            ),
+            (Some(name), _) => (Some(name.clone()), Some(String::from(tells::PLAYING))),
             // a facelet: which face you have your hand on, and what the
             // solver would do next from here. Spec 0105. The hint is the
             // first move of a whole solution, worked out from the cube
@@ -13953,18 +13901,16 @@ impl Game for Arcade {
                 // and the same rule the reach went in under: a key is named
                 // where it works.
                 let keys = if self.rolling().is_some() {
-                    "Left or right turns this face. Up or down rolls the column"
+                    tells::CUBE_FACE_AND_COLUMN
                 } else {
-                    "Left or right turns this face"
+                    tells::CUBE_FACE
                 };
 
                 (
                     Some(format!("{:?}", face).to_lowercase()),
                     Some(match next {
-                        Some(next) => {
-                            format!("{}. Shift and up plays the next move, {}", keys, next)
-                        }
-                        None => format!("{}. Enter scrambles it", keys),
+                        Some(next) => tells::cube_hint(keys, &next),
+                        None => tells::cube_scramble(keys),
                     }),
                 )
             }
@@ -13993,9 +13939,7 @@ impl Game for Arcade {
             // building has let you point at. Spec 0098.
             (None, Some(room::Seen::Ball(_))) => (
                 Some(String::from(cradle::NAME)),
-                Some(String::from(
-                    "Click or press enter to pull it back. Arrows to shove it along",
-                )),
+                Some(String::from(tells::CRADLE_BALL)),
             ),
             // the panel: how far in you are, and nothing else. Spec 0039.
             (None, Some(room::Seen::Mandel)) => (
@@ -14009,7 +13953,7 @@ impl Game for Arcade {
             // station has been given, and what he asked could be had by
             // turning round rather than by having walked anything.
             (None, Some(room::Seen::Watchman)) => (
-                Some(String::from("The watchman")),
+                Some(String::from(tells::WATCHMAN)),
                 Some(String::from(says::WATCHMAN_LETS_YOU_BY)),
             ),
             (None, Some(room::Seen::Cabinet(n))) => {
@@ -14017,7 +13961,7 @@ impl Game for Arcade {
                 (
                     Some(stood.cabinet.name.clone()),
                     Some(String::from(if stood.cabinet.is_built() {
-                        "Click or press enter to play"
+                        tells::CABINET_PLAY
                     } else {
                         aim::NOT_BUILT
                     })),
@@ -14036,7 +13980,7 @@ impl Game for Arcade {
                 // spec 0021's room rather than a thing you take hold of,
                 // which is spec 0090.
                 Some(if n == display::tesseract() {
-                    String::from("Click or press enter to enter it")
+                    String::from(tells::DISPLAY_ENTER)
                 } else if self.spin.holding() == Some(n) {
                     // every shape you can take hold of has a knob, and the
                     // one without is the tesseract, which Return takes you
@@ -14047,12 +13991,9 @@ impl Game for Arcade {
                     let knob = display::knob_says(n, self.knobs.get(n).copied().unwrap_or(0))
                         .unwrap_or_default();
 
-                    format!(
-                        "Use arrow keys to rotate it. Hold Shift and press up or down: {}. Press Enter to let go",
-                        knob
-                    )
+                    tells::display_holding(&knob)
                 } else {
-                    String::from("Click or press enter to take hold")
+                    String::from(tells::DISPLAY_TAKE_HOLD)
                 }),
             ),
             (None, Some(room::Seen::Bench(n))) => {
@@ -14064,35 +14005,35 @@ impl Game for Arcade {
             // a bookcase a book is the sentence the secret was built on used
             // backwards.
             (None, Some(room::Seen::Baths)) => (
-                Some(String::from("the door to the baths")),
+                Some(String::from(tells::BATHS_DOOR)),
                 Some(String::from(if self.room.baths_open {
-                    "Click or press enter to close it."
+                    tells::DOOR_CLOSE
                 } else {
-                    "Click or press enter to open it."
+                    tells::DOOR_OPEN
                 })),
             ),
             (None, Some(room::Seen::Sauna)) => (
-                Some(String::from("the sauna door")),
+                Some(String::from(tells::SAUNA_DOOR)),
                 Some(String::from(if self.room.sauna_open {
-                    "Click or press enter to close it."
+                    tells::DOOR_CLOSE
                 } else {
-                    "Click or press enter to open it."
+                    tells::DOOR_OPEN
                 })),
             ),
             (None, Some(room::Seen::MirrorCase)) => {
                 let (what, how) = if self.room.mirror_open {
-                    ("the bookcase", "Click or press enter to push it back.")
+                    (tells::CASE_OPEN, tells::CASE_PUSH_BACK)
                 } else {
-                    ("a bookcase", "another of these is not a book")
+                    (tells::CASE_SHUT, tells::MIRROR_CASE_HINT)
                 };
 
                 (Some(String::from(what)), Some(String::from(how)))
             }
             (None, Some(room::Seen::Case)) => {
                 let (what, how) = if self.room.open {
-                    ("the bookcase", "Click or press enter to push it back.")
+                    (tells::CASE_OPEN, tells::CASE_PUSH_BACK)
                 } else {
-                    ("a bookcase", "one of these is not a book, pull it")
+                    (tells::CASE_SHUT, tells::CASE_HINT)
                 };
 
                 (Some(String::from(what)), Some(String::from(how)))
