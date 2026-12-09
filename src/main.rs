@@ -1527,6 +1527,7 @@ struct Arcade {
     tub_corners_band: Option<MeshId>,
     tub_rail: Option<MeshId>,
     foam_cut_at: u32,
+    foam_room: (usize, usize),
     basin: Option<MeshId>,
     stream: Option<MeshId>,
     dish: Option<MeshId>,
@@ -2430,6 +2431,7 @@ impl Arcade {
             tub_corners_band: None,
             tub_rail: None,
             foam_cut_at: u32::MAX,
+            foam_room: (0, 0),
             basin: None,
             stream: None,
             dish: None,
@@ -12174,12 +12176,21 @@ impl Game for Arcade {
         if let (Some(mesh), true) = (self.foam_skin, due != self.foam_cut_at) {
             self.foam_cut_at = due;
 
-            renderer.update_mesh(
-                mesh,
-                &spa::foam_skin(self.tub.at, spa::TUB, self.since, &|x, z| {
-                    self.tub.height_at(x, z)
-                }),
+            let mut skin = spa::foam_skin(self.tub.at, spa::TUB, self.since, &|x, z| {
+                self.tub.height_at(x, z)
+            });
+
+            // **Held at a high water mark, with a tenth in hand.** See
+            // `spa::pad_crust`: a crust that comes out larger than the
+            // last one is given a new range by the engine and leaves its
+            // old one dead. Grown this way it settles after the first
+            // few seconds and is written in place from then on.
+            self.foam_room = (
+                self.foam_room.0.max(skin.vertices.len() * 11 / 10),
+                self.foam_room.1.max(skin.indices.len() * 11 / 10),
             );
+            spa::pad_crust(&mut skin, self.foam_room.0, self.foam_room.1);
+            renderer.update_mesh(mesh, &skin);
         }
 
         if let Some(mesh) = self.tub_mesh {

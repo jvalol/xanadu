@@ -2241,7 +2241,15 @@ pub const FOAM_GRAIN: f32 = 1.05;
 /// Its own number and not `FOAM_GRAIN`, which is the pattern that cuts the
 /// crust's outline and is a metre across. A ridge is a hand across, which
 /// is what makes it a ridge you can see rather than a swell you cannot.
-pub const FOAM_RIDGE_GRAIN: f32 = 2.6;
+/// **Coarse enough for the grid to carry it.** Jake, 2026-12-08: *the
+/// texture reads a little gravelly.* Part of that was the relief and not
+/// the paint. At 2.6 the swell's features were 38 cm and its second
+/// octave's were 17, on a grid whose cells are 13: the finer one was
+/// smaller than a cell, so it could not be drawn as a shape at all and
+/// came out as a spike on whichever cell happened to catch it. A sawtooth
+/// silhouette, which is what gravel is. The crust's shape is coarser than
+/// its grid now, and the fine detail is the painted face's job.
+pub const FOAM_RIDGE_GRAIN: f32 = 1.05;
 
 /// How far the pattern is dragged out of shape by a second one.
 ///
@@ -2427,8 +2435,8 @@ pub fn foam_at(over: Vec3, wide: f32, at: Vec3, since: f32) -> f32 {
     // metre, which is a slope of one in sixty and is a flat grey plate.
     // Foam stands in ridges a hand across, so the ridges are their own
     // pattern at their own size.
-    let ridge = lumpy(x * FOAM_RIDGE_GRAIN, z * FOAM_RIDGE_GRAIN) * 0.62
-        + lumpy(x * FOAM_RIDGE_GRAIN * 2.3 + 9.1, z * FOAM_RIDGE_GRAIN * 2.3) * 0.38;
+    let ridge = lumpy(x * FOAM_RIDGE_GRAIN, z * FOAM_RIDGE_GRAIN) * 0.72
+        + lumpy(x * FOAM_RIDGE_GRAIN * 1.7 + 9.1, z * FOAM_RIDGE_GRAIN * 1.7) * 0.28;
 
     // **Cubed, because a mound has shoulders.** Read straight, the ridge
     // term is a swell: it spends most of its range in the middle, so the
@@ -2515,6 +2523,32 @@ pub fn foam_face() -> blitzkit::texture::TextureData {
 /// a wrap broken two ways over passed a reading of the join against the
 /// columns beside it, because a handful of bubbles averaged over 256 rows
 /// is nothing. Asked of the function instead it is an equality.
+/// Soft mottling over a lattice of `cell` texels, wrapping with the tile.
+///
+/// **Because white noise one texel wide is grit.** Jake, 2026-12-08: *the
+/// texture reads a little gravelly.* The ground between the bubbles was a
+/// fresh hash at every texel, and a texel is two millimetres of tub: at
+/// any distance that is sandpaper, and further off it is a shimmer, since
+/// nothing that changes every texel survives being made smaller. Read off
+/// a lattice and eased between, the same noise is cloud instead.
+pub fn face_mottle(x: i64, y: i64, cell: i64, salt: u32) -> f32 {
+    let cells = FACE_TEXELS as i64 / cell;
+    let (i, j) = (x.div_euclid(cell), y.div_euclid(cell));
+    let ease = |t: f32| t * t * (3.0 - 2.0 * t);
+    let across = ease(x.rem_euclid(cell) as f32 / cell as f32);
+    let down = ease(y.rem_euclid(cell) as f32 / cell as f32);
+    let corner = |di: i64, dj: i64| {
+        let wi = (i + di).rem_euclid(cells) as u32;
+        let wj = (j + dj).rem_euclid(cells) as u32;
+
+        scattered(salt + wj * 131 + wi)
+    };
+    let top = corner(0, 0) + (corner(1, 0) - corner(0, 0)) * across;
+    let bottom = corner(0, 1) + (corner(1, 1) - corner(0, 1)) * across;
+
+    top + (bottom - top) * down
+}
+
 pub fn face_at(x: i64, y: i64) -> f32 {
     let many = FACE_TEXELS as i64;
     // Cell size in texels, and the share of it a bubble fills.
@@ -2523,7 +2557,14 @@ pub fn face_at(x: i64, y: i64) -> f32 {
     // tile and the pattern repeats on a period that is not the tile's. The
     // first build used 24, 11 and 5 into 256, which wrap at 240, 253 and
     // 255: three seams at three spacings, none of them the tile's own.
-    let sizes = [(32i64, 0.44f32, 0u32), (16, 0.46, 701), (8, 0.48, 1_409)];
+    //
+    // **Two sizes and not three.** The third was eight texels, which is
+    // under two centimetres of tub: a disc that small with a hard rim is
+    // a chip of gravel, and a tubful of them is the texture Jake called
+    // gravelly. What is left is seven and four centimetres, which is the
+    // size of a clump rather than of a bubble, and a clump is what you
+    // can actually see across a room this dark.
+    let sizes = [(32i64, 0.46f32, 0u32), (16, 0.48, 701)];
     // **Not wrapped here**, which was this function's own first build and
     // made the test below say nothing: a modulo at the door means the
     // reading repeats whatever the pattern inside does, so a broken wrap
@@ -2533,11 +2574,9 @@ pub fn face_at(x: i64, y: i64) -> f32 {
         {
             // the ground between the bubbles: foam that is too fine to
             // draw one at a time, which is most of what a crust is
-            let mut shade = 0.88
-                + 0.09
-                    * scattered(
-                        y.rem_euclid(many) as u32 * 977 + x.rem_euclid(many) as u32 * 13 + 5,
-                    );
+            let mut shade = 0.90
+                + 0.055 * (face_mottle(x, y, 16, 5) - 0.5)
+                + 0.030 * (face_mottle(x, y, 8, 3_301) - 0.5);
 
             for (cell, fills, salt) in sizes {
                 let cells = many / cell;
@@ -2567,8 +2606,15 @@ pub fn face_at(x: i64, y: i64) -> f32 {
                         // a bubble reads as round rather than as a disc
                         let up = (1.0 - far * far).max(0.0).sqrt();
                         let lit = (off.x * -0.5 + off.y * -0.5) / fat + up * 0.8;
+                        let dome = (0.74 + 0.30 * lit.clamp(-0.4, 1.0)) * (0.80 + 0.20 * up);
+                        // **Blended in over the last of the radius**, and
+                        // not written straight over what is under it. A
+                        // bubble that stops dead at its rim is a disc cut
+                        // out with scissors, and a few thousand of those
+                        // is the other half of gravel.
+                        let soft = crate::sky::smoothstep(1.0, 0.86, far);
 
-                        shade = (0.74 + 0.30 * lit.clamp(-0.4, 1.0)) * (0.80 + 0.20 * up);
+                        shade += (dome - shade) * soft;
                     }
                 }
             }
@@ -2618,7 +2664,20 @@ pub fn foam_skin(over: Vec3, wide: f32, since: f32, water: &dyn Fn(f32, f32) -> 
     let mut vertices: Vec<blitzkit::mesh::Vertex> = Vec::new();
     let mut indices = Vec::new();
     let gone = foam_adrift(since);
-    let mut put = |at: Vec3, normal: Vec3| {
+    // **The grid's own corners are shared and only the cuts are fresh.**
+    // Every triangle used to carry three brand new corners, so a grid of
+    // 140 sent 118,000 of them where it has 20,000: the crust cost 4.3 ms
+    // of frame time against a pose with it turned off, and only half a
+    // millisecond of that was work. The rest was sending it. Jake noticed
+    // it as a slower picture before any of this was measured.
+    let mut shared = vec![u32::MAX; nodes * nodes];
+    let mut want = |spot: Option<usize>, at: Vec3, normal: Vec3| {
+        if let Some(spot) = spot {
+            if shared[spot] != u32::MAX {
+                return shared[spot];
+            }
+        }
+
         vertices.push(blitzkit::mesh::Vertex {
             position: at.to_array(),
             normal: normal.to_array(),
@@ -2638,7 +2697,13 @@ pub fn foam_skin(over: Vec3, wide: f32, since: f32, water: &dyn Fn(f32, f32) -> 
             ],
         });
 
-        vertices.len() as u32 - 1
+        let made = vertices.len() as u32 - 1;
+
+        if let Some(spot) = spot {
+            shared[spot] = made;
+        }
+
+        made
     };
 
     // **Clipped to the crust's own edge and not to the grid's.** The first
@@ -2654,21 +2719,25 @@ pub fn foam_skin(over: Vec3, wide: f32, since: f32, water: &dyn Fn(f32, f32) -> 
                 [at(i, j), at(i, j + 1), at(i + 1, j)],
                 [at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)],
             ] {
-                let mut wet: Vec<(Vec3, Vec3)> = Vec::with_capacity(4);
+                let mut wet: Vec<u32> = Vec::with_capacity(4);
 
                 for n in 0..3 {
                     let (here, next) = (corners[three[n]], corners[three[(n + 1) % 3]]);
 
                     if here.2 >= FOAM_EDGE {
-                        wet.push((here.0, here.1));
+                        wet.push(want(Some(three[n]), here.0, here.1));
                     }
 
                     // and the point on this side where the crust ends, if it
-                    // ends between these two corners
+                    // ends between these two corners. This one is its own
+                    // every time: it belongs to the edge rather than to a
+                    // corner, and two cells meeting there cut at the same
+                    // place but are not the same triangle.
                     if (here.2 >= FOAM_EDGE) != (next.2 >= FOAM_EDGE) {
                         let how = ((FOAM_EDGE - here.2) / (next.2 - here.2)).clamp(0.0, 1.0);
 
-                        wet.push((
+                        wet.push(want(
+                            None,
                             here.0 + (next.0 - here.0) * how,
                             (here.1 + (next.1 - here.1) * how).normalize(),
                         ));
@@ -2679,19 +2748,43 @@ pub fn foam_skin(over: Vec3, wide: f32, since: f32, water: &dyn Fn(f32, f32) -> 
                     continue;
                 }
 
-                let first = put(wet[0].0, wet[0].1);
-
                 for n in 1..wet.len() - 1 {
-                    let a = put(wet[n].0, wet[n].1);
-                    let b = put(wet[n + 1].0, wet[n + 1].1);
-
-                    indices.extend_from_slice(&[first, a, b]);
+                    indices.extend_from_slice(&[wet[0], wet[n], wet[n + 1]]);
                 }
             }
         }
     }
 
     MeshData::new(vertices, indices)
+}
+
+/// Pad a rebuilt crust out to a fixed size, so it is written in place.
+///
+/// **Because a mesh that grows takes a new range every time.** The
+/// engine's `update_mesh` writes over a mesh's own range only while the
+/// new one is no bigger than the last, and the crust's size changes with
+/// every cut as the foam moves. So every rebuild that came out larger
+/// than the one before took a fresh allocation and abandoned its old
+/// range: eighteen times a second, half of them growing. That is why the
+/// crust cost 4.3 ms of frame time when its own work was half of one and
+/// its drawing half of another, and why Jake saw a slower picture.
+///
+/// The spare corners are the last one over again and the spare triangles
+/// name one corner three times, which draws nothing at all.
+pub fn pad_crust(crust: &mut MeshData, corners: usize, points: usize) {
+    let Some(last) = crust.vertices.last().copied() else {
+        return;
+    };
+
+    while crust.vertices.len() < corners {
+        crust.vertices.push(last);
+    }
+
+    let spare = crust.vertices.len() as u32 - 1;
+
+    while crust.indices.len() + 3 <= points {
+        crust.indices.extend_from_slice(&[spare, spare, spare]);
+    }
 }
 
 /// Each bubble as its middle, how wide it is, and how white.
@@ -5639,6 +5732,137 @@ mod tests {
     /// water with a gap round each, which is what a glass of soda looks
     /// like from above. Foam is bubbles stuck to each other.
     ///
+    /// Spec 0208: a padded crust is one size and draws the same thing.
+    ///
+    /// **Because the padding is the whole of the fix and is invisible.**
+    /// Nothing on screen changes when it works, which is how a fix like
+    /// this goes in broken and stays: the spare triangles name one corner
+    /// three times and have no area, so a crust padded wrongly would draw
+    /// a wedge nobody is looking for.
+    #[test]
+    fn a_padded_crust_is_one_size_and_draws_the_same_thing() {
+        let (at, wide, _) = tub(9.0);
+        let mut sizes = Vec::new();
+
+        for tick in 0..6 {
+            let mut skin = foam_skin(at, wide, 9.0 + tick as f32 * 0.4, &|_, _| at.y);
+            let was = skin.indices.len();
+
+            pad_crust(&mut skin, 40_000, 150_000);
+            sizes.push((skin.vertices.len(), skin.indices.len()));
+
+            let flat = skin.indices[was..]
+                .chunks(3)
+                .filter(|three| three[0] == three[1] && three[1] == three[2])
+                .count();
+
+            assert_eq!(
+                flat * 3,
+                skin.indices.len() - was,
+                "at {:.1} s the padding added {} spare corners and only {} of \
+                 its triangles draw nothing",
+                9.0 + tick as f32 * 0.4,
+                skin.indices.len() - was,
+                flat * 3
+            );
+            assert!(
+                skin.indices[was..]
+                    .iter()
+                    .all(|&n| n < skin.vertices.len() as u32),
+                "a spare triangle names a corner the crust does not have"
+            );
+        }
+
+        // the point of all of it: every cut comes out the same size, so
+        // the engine writes it over itself instead of finding new room
+        assert!(
+            sizes.windows(2).all(|two| two[0] == two[1]),
+            "the padded crust comes out at {:?}, which is more than one size",
+            sizes
+        );
+
+        // the control: unpadded, they differ, or this proves nothing
+        let loose: Vec<usize> = (0..6)
+            .map(|tick| {
+                foam_skin(at, wide, 9.0 + tick as f32 * 0.4, &|_, _| at.y)
+                    .indices
+                    .len()
+            })
+            .collect();
+
+        assert!(
+            loose.windows(2).any(|two| two[0] != two[1]),
+            "every cut is the same size before padding too, at {:?}, so this \
+             test would pass with no padding at all",
+            loose
+        );
+    }
+
+    /// Spec 0208: the crust's shape is coarser than the grid it is cut on.
+    ///
+    /// **Because relief finer than a cell is not relief, it is noise.**
+    /// Jake, 2026-12-08: *the texture reads a little gravelly.* The ridge
+    /// term's second octave had features 17 cm wide on a grid of 13 cm
+    /// cells, so no cell could hold its shape and each one took whatever
+    /// value the pattern happened to have there: a spike, next to another
+    /// spike, which is a sawtooth against the dark wall and reads as a
+    /// heap of gravel rather than as foam.
+    ///
+    /// Measured along a line of cells, because that is the line the eye
+    /// follows along the silhouette.
+    #[test]
+    fn the_crusts_shape_is_coarser_than_its_grid() {
+        let (at, wide, _) = tub(9.0);
+        let step = wide / FOAM_CELLS as f32;
+        let mut steep = 0;
+        let mut counted = 0;
+
+        for row in 0..40 {
+            let z = at.z + (scattered(row * 7) - 0.5) * wide * 0.6;
+
+            for n in 0..FOAM_CELLS {
+                let x = at.x - wide * 0.3 + n as f32 * step;
+                let here = foam_at(at, wide, vec3(x, at.y, z), 9.0);
+                let next = foam_at(at, wide, vec3(x + step, at.y, z), 9.0);
+
+                if here < FOAM_EDGE || next < FOAM_EDGE {
+                    continue;
+                }
+
+                counted += 1;
+
+                // a cell that climbs or falls by a third of the whole
+                // crust's depth is a cliff, and a run of them is a saw
+                if (next - here).abs() > FOAM_THICK * 0.33 {
+                    steep += 1;
+                }
+            }
+        }
+
+        // scaled off the grid, so changing it does not quietly gut this
+        assert!(
+            counted > FOAM_CELLS * 10,
+            "only {} cells of crust were found over {} rows of {}",
+            counted,
+            40,
+            FOAM_CELLS
+        );
+        // **Six in a hundred and not one.** Some steep cells are the
+        // crust's own shoreline, where foam meets water and is supposed
+        // to have an edge; those are not the fault. What Jake saw scores
+        // nine, this scores four, and squaring the ridge instead of
+        // cubing it moves nothing, which is how the shoreline's share
+        // was told apart from the sawtooth's.
+        assert!(
+            steep * 100 < counted * 6,
+            "{} of {} cells inside the crust climb or fall by a third of its \
+             depth in one cell, so its shape is finer than the grid can cut \
+             and the silhouette is a sawtooth",
+            steep,
+            counted
+        );
+    }
+
     /// Spec 0207: the foam moves, and its grain moves with it.
     ///
     /// **Because a still picture cannot show this and I kept judging it
