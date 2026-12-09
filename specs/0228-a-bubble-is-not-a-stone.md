@@ -37,12 +37,14 @@ because each looked right on the face and wrong in the room:
 
 ## Behavior
 
-A painted bubble is 8.8 mm. `FACE_FLAT` keeps most of a cap's shell flat
-rather than shading it like a solid, since the roundness that is left comes
-from the rim and the glint, and `FACE_GLINT` makes the highlight a bright
-pinpoint, which is a wet curved thing rather than a stone of the same shape.
-`FACE_THIN` holds the sheet pale, because what a drift of foam is, before it
-is anything else, is white.
+A painted bubble is 8.8 mm. `FACE_GLINT` makes the highlight a bright
+pinpoint, which is a wet curved thing rather than a stone of the same shape,
+and `FACE_THIN` holds the sheet pale, because what a drift of foam is, before
+it is anything else, is white.
+
+`FACE_FLAT` came in here to take the solid's shading off a cap, and spec 0229
+put most of it back: at a bubble's size that shading is roundness rather than
+cobbles, and it was the size doing the damage all along.
 
 ## Acceptance criteria
 

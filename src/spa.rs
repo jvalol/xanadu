@@ -2632,7 +2632,7 @@ pub fn foam_adrift(since: f32) -> Vec2 {
 /// the smallest bubble the face can draw is about 7 mm across. Jake's
 /// low-angle photographs have bubbles from about five millimetres to five
 /// centimetres, which is the range this fits.
-pub const FOAM_TILE: f32 = 0.14;
+pub const FOAM_TILE: f32 = 0.28;
 
 /// How many texels across one tile of [`foam_face`] is.
 pub const FACE_TEXELS: u32 = 256;
@@ -2645,7 +2645,7 @@ pub const FACE_TEXELS: u32 = 256;
 /// cell is in [`FACE_LAYERS`], and how many cells a layer holds each way
 /// follows from the tile, so there is one place a cell size is written
 /// and no second list to drift from it.
-pub const FACE_CELL: i64 = 16;
+pub const FACE_CELL: i64 = 8;
 
 /// How many texels a cell is on each layer of the lattice, and how much of
 /// its own light that layer keeps.
@@ -2666,7 +2666,7 @@ pub const FACE_CELL: i64 = 16;
 /// **Each divides 256**, so every layer wraps on the tile the way the first
 /// one does. A layer whose cells do not divide the tile puts a seam of its
 /// own across the crust, and the crust carries this face thirty times.
-pub const FACE_LAYERS: [(i64, f32); 3] = [(FACE_CELL, 1.0), (8, 0.80), (4, 0.62)];
+pub const FACE_LAYERS: [(i64, f32); 3] = [(FACE_CELL, 1.0), (4, 0.80), (2, 0.62)];
 
 /// How much film a layer needs before it is the thing you see.
 ///
@@ -2679,6 +2679,16 @@ pub const FACE_SHOWS: f32 = 0.5;
 /// **Enough to overlap and not enough to close.** Caps that always meet
 /// are a tessellation again; caps that rarely meet are a sprinkle of peas.
 pub const FACE_WIDE: f32 = 0.62;
+
+/// How far across its own cell a bubble may wander, as a share of the cell.
+///
+/// **Over one, so it leaves the cell.** At one it would fill its square
+/// and still never cross a line; what takes the grid out of the picture is
+/// bubbles sitting on top of the lines and in each other's squares.
+pub const FACE_WANDER: f32 = 1.7;
+
+/// How much of the lattice holds no bubble at all.
+pub const FACE_EMPTY: f32 = 0.17;
 
 /// What a gap between bubbles comes to, with no bubble of any layer in it.
 ///
@@ -2729,7 +2739,7 @@ pub const FACE_THIN: f32 = 0.90;
 /// across: what shades it is the angle you see it at, which is the rim,
 /// not the angle the lamp is at. Shaded like a solid it comes out a
 /// pebble, which is what Jake saw.
-pub const FACE_FLAT: f32 = 0.45;
+pub const FACE_FLAT: f32 = 0.30;
 
 /// How bright the one sharp highlight on a bubble is.
 ///
@@ -2946,12 +2956,30 @@ impl Bubbles {
             // edge to edge, which is a paved street. Foam has a few fat
             // bubbles with masses of small ones crowded round them.
             let draw = scattered(roll.wrapping_add(2));
-            let fat = ((0.22 + 2.60 * draw * draw * draw) * swelling(turn.fract())).max(0.02);
+            // **And some places hold nothing at all.** Jake, 2026-12-09:
+            // *it looks too regular, formulaic, crystal. there should be
+            // chaos in the bubbles themselves.* A bubble in every cell is
+            // a density that never varies, which is a crystal however the
+            // sizes are drawn: what breaks it is that some of the grid is
+            // simply empty and the layer below shows through there.
+            let fat = match draw < FACE_EMPTY {
+                true => 0.0,
+                false => ((0.22 + 2.60 * draw * draw * draw) * swelling(turn.fract())).max(0.02),
+            };
 
             seeded.push((
                 vec2(
-                    0.15 + 0.70 * scattered(roll),
-                    0.15 + 0.70 * scattered(roll.wrapping_add(1)),
+                    // **Right across its cell and out the other side.**
+                    // This ran 0.15 to 0.85, so every bubble sat in the
+                    // middle of its own square and none ever crossed a
+                    // line between two, which draws the grid as surely as
+                    // ruling it would: the eye is given a lattice of
+                    // bubble, gap, bubble, gap at a fixed pitch. Running
+                    // past the cell lets them crowd and leave holes, and
+                    // `on` already looks two cells out for an owner, so a
+                    // bubble that has wandered is still found.
+                    FACE_WANDER * (scattered(roll) - 0.5) + 0.5,
+                    FACE_WANDER * (scattered(roll.wrapping_add(1)) - 0.5) + 0.5,
                 ),
                 fat,
             ));
@@ -6958,6 +6986,77 @@ mod tests {
             "the finest layer paints bubbles {:.2} mm across, which is \
              grain and not foam",
             least * 1000.0
+        );
+    }
+
+    /// Spec 0229: a tile holds enough bubbles that its repeat is not a
+    /// pattern.
+    ///
+    /// **This is the one that was actually wrong.** Jake, 2026-12-09: *it
+    /// looks too regular, formulaic, crystal.* Spec 0228 had just taken
+    /// the tile down to 14 cm to get the bubbles to a bubble's size, which
+    /// left 16 of them across a tile, and a tile of 16 laid edge to edge
+    /// over a drift draws as a halftone screen at the far side of a tub.
+    /// The cell went down with the tile instead, so a bubble is still 8.8
+    /// mm and a tile holds 32 of them across a 28 cm square.
+    ///
+    /// A share of a tile and not a count of metres, because what the eye
+    /// finds is the pattern repeating, and how often that happens on
+    /// screen is how many bubbles are in it.
+    #[test]
+    fn a_tile_holds_enough_bubbles_to_not_read_as_a_screen() {
+        let across = FACE_TEXELS as i64 / FACE_CELL;
+
+        assert!(
+            across >= 32,
+            "a tile is {} bubbles across, and at 16 it draws as a halftone \
+             screen across a tub",
+            across
+        );
+
+        // and the tile still wraps, which it only does if the cells divide
+        // it exactly
+        for (cell, _) in FACE_LAYERS.iter() {
+            assert_eq!(
+                FACE_TEXELS as i64 % cell,
+                0,
+                "a layer of {} texel cells leaves {} over at the edge of \
+                 the tile, so the face has a seam in it",
+                cell,
+                FACE_TEXELS as i64 % cell
+            );
+        }
+    }
+
+    /// Spec 0229: the bubbles are not laid out one to a cell.
+    ///
+    /// **Off the lattice and not off the picture.** The face's own
+    /// autocorrelation was tried first and says nothing: pinned or loose
+    /// it falls away smoothly from 0.77 at one texel with no peak at the
+    /// cell at all, measured 2026-12-09, because the caps are many sizes
+    /// and overlap. What can be read is where the bubbles were put.
+    #[test]
+    fn the_bubbles_are_not_laid_out_one_to_a_cell() {
+        let seeded = Bubbles::lattice(1600.9, 0, FACE_CELL);
+        let empty = seeded.iter().filter(|(_, fat)| *fat <= 0.0).count();
+        let strayed = seeded
+            .iter()
+            .filter(|(mid, _)| (mid.x - 0.5).abs() > 0.5 || (mid.y - 0.5).abs() > 0.5)
+            .count();
+
+        assert!(
+            empty > seeded.len() / 20,
+            "only {} of {} places in the lattice are empty, so the foam is \
+             one bubble a cell everywhere and its density never varies",
+            empty,
+            seeded.len()
+        );
+        assert!(
+            strayed > seeded.len() / 10,
+            "only {} of {} bubbles stand outside their own cell, so none of \
+             them ever sits on a line between two and the grid is drawn",
+            strayed,
+            seeded.len()
         );
     }
 
