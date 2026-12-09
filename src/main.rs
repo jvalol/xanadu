@@ -9508,19 +9508,6 @@ impl Arcade {
             );
         }
 
-        // **And the sauna's own air, when you are standing in it.** Spec
-        // 0223. A room full of steam takes the far wall away; it does not
-        // hang soft balls in front of you, which is what forty-four puffs
-        // in a room 2.7 metres wide looked like from the bench. Spec 0140
-        // of the engine is the thing that was already here for it.
-        //
-        // Off the same `steamy` the puffs read, so the air thickens as the
-        // room fills and goes with the door opening, and there is no second
-        // clock to keep.
-        if let Some((lends, a_metre)) = spa::air_in_the_sauna(self.room.reaches, eye, self.steamy) {
-            scene.air_about_you(lends, a_metre);
-        }
-
         // **And a moon in it, hung off the eye like the sky is.** Jake
         // asked for one. It is drawn rather than painted into the
         // storm because the storm's picture drifts across the dome,

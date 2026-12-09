@@ -1327,7 +1327,14 @@ pub const LAMP_RANGE: f32 = 2.9;
 /// And the sauna's own, which is the opposite: close, low and orange, so that
 /// stepping into it is stepping into a different warmth.
 pub const SAUNA_LIT: f32 = 0.55;
-pub const SAUNA_RANGE: f32 = 3.2;
+/// **Far enough to reach the other end of its own room.** Spec 0223. It
+/// was 3.2 in a room whose furthest corner from the stove is 5.2 away, so
+/// the half of the sauna away
+/// from the stove had no light on it at all and read a mean of 15 of 255
+/// with a spread of 2: a black card. Every puff of steam in it was
+/// therefore the only lit thing in the picture, which is why they read as
+/// balls however they were shaped.
+pub const SAUNA_RANGE: f32 = 6.4;
 
 /// Where the sconces hang: down both long walls, clear of the way through.
 pub fn sconces(reaches: f32) -> Vec<Vec3> {
@@ -3033,41 +3040,12 @@ pub const CLEARS: f32 = 6.0;
 /// at it from across a pool. Jake sent a picture of it from the bench on
 /// 2026-12-09: the whole view was blobs.
 ///
-/// What a room full of steam actually does is take the far wall away, and
-/// the engine has that already. [`AIR_A_METRE`] is the fug now; these are
-/// what is left for a little movement near the stove.
-pub const FUG: usize = 12;
-pub const FUG_MOST: f32 = 0.030;
-
-/// How much of the sauna's air there is per metre when it is full, per spec
-/// 0140 of the engine.
-///
-/// **Enough to lose the far wall and not the bench in front of you.** The
-/// room is 4.8 deep, and `1 - exp(-4.8 * 0.08)` is a third: the end of the
-/// room softens, the bench you are about to sit on does not. Twice this
-/// washed the whole view flat grey at a metre and a half.
-pub const AIR_A_METRE: f32 = 0.07;
-
-/// And what a metre of it lends, which is not the colour of the puffs.
-///
-/// **A dim room's steam is dim, and a dark one's is not black.** The haze
-/// blends towards this colour rather than adding it, so `aim::STEAM` at
-/// full washed the room flat grey and a sixth of it put the room out
-/// altogether. Both are in the scratchpad and both were a surprise.
-pub const AIR_LENDS: f32 = 0.40;
-
-/// The air the eye is standing in, which is only ever the sauna's.
-///
-/// **Here rather than at the one place that calls it**, because what it
-/// answers is a question about the room: whether you are in the steam and
-/// how much of it there is. In the render it was a branch no test could
-/// reach.
-pub fn air_in_the_sauna(reaches: f32, eye: Vec3, steamy: f32) -> Option<(Vec3, f32)> {
-    let full = steamy.clamp(0.0, 1.0);
-
-    (full > 0.0 && sauna(reaches).contains_point(eye))
-        .then(|| (crate::aim::STEAM.truncate() * AIR_LENDS, AIR_A_METRE * full))
-}
+/// Engine spec 0140's haze was tried here first and taken back out: in a
+/// room this dark it is a grey card, costing a third of the picture's
+/// contrast and lifting the blacks by half. The measurements are in spec
+/// 0223. What the room wanted was its own light.
+pub const FUG: usize = 56;
+pub const FUG_MOST: f32 = 0.060;
 
 /// The steam standing in the sauna: each puff as its middle, its size and how
 /// much of it there is.
@@ -3106,7 +3084,7 @@ pub fn fug(room: Aabb, since: f32, full: f32) -> Vec<(Vec3, glam::Quat, Vec3, f3
                     (up - 0.5) * 2.0 * half.y * 0.82,
                     ((seed * 17.0).fract() - 0.5) * 2.0 * half.z * 0.78 - drift * half.z * 0.2,
                 );
-            let size = 0.16 + (seed * 13.0).fract() * 0.22;
+            let size = 0.26 + (seed * 13.0).fract() * 0.26;
             let (one, two) = ((seed * 23.0).fract(), (seed * 31.0).fract());
 
             // thickest where it has stood longest, which is the top, and
@@ -3121,10 +3099,14 @@ pub fn fug(room: Aabb, since: f32, full: f32) -> Vec<(Vec3, glam::Quat, Vec3, f3
                     (one - 0.5) * 0.8,
                     (two - 0.5) * 0.8,
                 ),
+                // **Flat, and much flatter than wide.** A puff of even
+                // height reads as a ball however it is turned, and in a
+                // room 2.7 metres wide you are inside it. Lens-shaped and
+                // overlapping, they read as layers of haze instead.
                 vec3(
-                    size * (0.75 + one * 0.7),
-                    size * (0.45 + two * 0.35),
-                    size * (0.75 + (seed * 37.0).fract() * 0.7),
+                    size * (0.85 + one * 0.8),
+                    size * (0.16 + two * 0.16),
+                    size * (0.85 + (seed * 37.0).fract() * 0.8),
                 ),
                 FUG_MOST * reached * full,
             ))
@@ -5255,47 +5237,58 @@ mod tests {
         );
     }
 
-    /// Spec 0223: the fug is no longer a bag of balls.
+    /// Spec 0223: no puff of the fug is as tall as it is wide.
     ///
     /// **Jake sent a picture of it from the bench**, 2026-12-09, and the
-    /// whole view was soft spheres. 44 puffs up to 1.1 metres across is a
-    /// bag of balls in a room 2.7 wide, and you stand inside this one
-    /// rather than looking at it from across a pool.
+    /// whole view was soft spheres. In a room 2.7 metres wide your head is
+    /// inside them, so what reads is the shape of each one and not the
+    /// column they make.
     ///
-    /// Its control is the old numbers: at `FUG = 44` and a size of
-    /// `0.3 + fract * 0.45` the widest puff reads 0.94 and this fails on
-    /// the first line.
+    /// Flatness rather than size, because size alone is the wrong question:
+    /// a big flat drift is haze and a small round one is a ball. Its
+    /// control is the old numbers, where the height reads 0.88 of the width
+    /// and this fails.
     #[test]
-    fn the_fug_is_no_longer_a_bag_of_balls() {
+    fn no_puff_of_the_fug_is_as_tall_as_it_is_wide() {
         let puffs = fug(sauna(REACHES), 40.0, 1.0);
-        let widest = puffs
+        let worst = puffs
             .iter()
-            .map(|(_, _, size, _)| size.max_element())
+            .map(|(_, _, size, _)| size.y / size.x.min(size.z))
             .fold(0.0f32, f32::max);
 
         assert!(
-            widest < 0.5,
-            "a puff {:.2} m across is furniture, not steam",
-            widest
+            worst < 0.5,
+            "a puff {:.2} as tall as it is wide is a ball, not a drift",
+            worst
         );
-        assert!(puffs.len() <= 16, "{} puffs is a crowd", puffs.len());
+        assert!(!puffs.is_empty(), "a full sauna has steam in it");
     }
 
-    /// Spec 0223: and the air is the sauna's, only while it is steamy.
+    /// Spec 0223: and the stove lights the whole of its own room.
     #[test]
-    fn the_saunas_air_is_only_inside_it_and_only_when_it_is_full() {
-        let inside = sauna(REACHES).center();
-        let outside = inside + Vec3::X * 6.0;
+    fn the_stove_reaches_the_far_end_of_the_sauna() {
+        let box_ = sauna(REACHES);
+        let lamp = stove_lamp(REACHES);
+        let (lo, hi) = (
+            box_.center() - box_.size() * 0.5,
+            box_.center() + box_.size() * 0.5,
+        );
+        let mut furthest = 0.0f32;
 
-        assert!(air_in_the_sauna(REACHES, outside, 1.0).is_none());
-        assert!(air_in_the_sauna(REACHES, inside, 0.0).is_none());
-
-        let (_, half) = air_in_the_sauna(REACHES, inside, 0.5).unwrap();
-        let (_, full) = air_in_the_sauna(REACHES, inside, 1.0).unwrap();
+        for x in [lo.x, hi.x] {
+            for y in [lo.y, hi.y] {
+                for z in [lo.z, hi.z] {
+                    furthest = furthest.max(lamp.distance(vec3(x, y, z)));
+                }
+            }
+        }
 
         assert!(
-            half < full,
-            "the air has to come in with the steam, not all at once"
+            SAUNA_RANGE >= furthest,
+            "a lamp reaching {:.1} m in a room {:.1} m across leaves the far \
+             end black, and then the steam is the only lit thing in it",
+            SAUNA_RANGE,
+            furthest
         );
     }
 
