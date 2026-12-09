@@ -3026,8 +3026,48 @@ pub const FILLS: f32 = 30.0;
 pub const CLEARS: f32 = 6.0;
 
 /// The fug: how many puffs it is made of and how thick any one of them gets.
-pub const FUG: usize = 44;
-pub const FUG_MOST: f32 = 0.075;
+///
+/// **Far fewer and far fainter than it was.** Spec 0223. 44 puffs at 0.075,
+/// each up to three quarters of a metre across, is a bag of soft balls in a
+/// room 2.7 metres wide, and you stand inside this one rather than looking
+/// at it from across a pool. Jake sent a picture of it from the bench on
+/// 2026-12-09: the whole view was blobs.
+///
+/// What a room full of steam actually does is take the far wall away, and
+/// the engine has that already. [`AIR_A_METRE`] is the fug now; these are
+/// what is left for a little movement near the stove.
+pub const FUG: usize = 12;
+pub const FUG_MOST: f32 = 0.030;
+
+/// How much of the sauna's air there is per metre when it is full, per spec
+/// 0140 of the engine.
+///
+/// **Enough to lose the far wall and not the bench in front of you.** The
+/// room is 4.8 deep, and `1 - exp(-4.8 * 0.08)` is a third: the end of the
+/// room softens, the bench you are about to sit on does not. Twice this
+/// washed the whole view flat grey at a metre and a half.
+pub const AIR_A_METRE: f32 = 0.07;
+
+/// And what a metre of it lends, which is not the colour of the puffs.
+///
+/// **A dim room's steam is dim, and a dark one's is not black.** The haze
+/// blends towards this colour rather than adding it, so `aim::STEAM` at
+/// full washed the room flat grey and a sixth of it put the room out
+/// altogether. Both are in the scratchpad and both were a surprise.
+pub const AIR_LENDS: f32 = 0.40;
+
+/// The air the eye is standing in, which is only ever the sauna's.
+///
+/// **Here rather than at the one place that calls it**, because what it
+/// answers is a question about the room: whether you are in the steam and
+/// how much of it there is. In the render it was a branch no test could
+/// reach.
+pub fn air_in_the_sauna(reaches: f32, eye: Vec3, steamy: f32) -> Option<(Vec3, f32)> {
+    let full = steamy.clamp(0.0, 1.0);
+
+    (full > 0.0 && sauna(reaches).contains_point(eye))
+        .then(|| (crate::aim::STEAM.truncate() * AIR_LENDS, AIR_A_METRE * full))
+}
 
 /// The steam standing in the sauna: each puff as its middle, its size and how
 /// much of it there is.
@@ -3066,7 +3106,7 @@ pub fn fug(room: Aabb, since: f32, full: f32) -> Vec<(Vec3, glam::Quat, Vec3, f3
                     (up - 0.5) * 2.0 * half.y * 0.82,
                     ((seed * 17.0).fract() - 0.5) * 2.0 * half.z * 0.78 - drift * half.z * 0.2,
                 );
-            let size = 0.3 + (seed * 13.0).fract() * 0.45;
+            let size = 0.16 + (seed * 13.0).fract() * 0.22;
             let (one, two) = ((seed * 23.0).fract(), (seed * 31.0).fract());
 
             // thickest where it has stood longest, which is the top, and
@@ -5212,6 +5252,50 @@ mod tests {
             "a seat {:.2} m long is a ledge, not somewhere to sit between \
              one thing and the next",
             long.x
+        );
+    }
+
+    /// Spec 0223: the fug is no longer a bag of balls.
+    ///
+    /// **Jake sent a picture of it from the bench**, 2026-12-09, and the
+    /// whole view was soft spheres. 44 puffs up to 1.1 metres across is a
+    /// bag of balls in a room 2.7 wide, and you stand inside this one
+    /// rather than looking at it from across a pool.
+    ///
+    /// Its control is the old numbers: at `FUG = 44` and a size of
+    /// `0.3 + fract * 0.45` the widest puff reads 0.94 and this fails on
+    /// the first line.
+    #[test]
+    fn the_fug_is_no_longer_a_bag_of_balls() {
+        let puffs = fug(sauna(REACHES), 40.0, 1.0);
+        let widest = puffs
+            .iter()
+            .map(|(_, _, size, _)| size.max_element())
+            .fold(0.0f32, f32::max);
+
+        assert!(
+            widest < 0.5,
+            "a puff {:.2} m across is furniture, not steam",
+            widest
+        );
+        assert!(puffs.len() <= 16, "{} puffs is a crowd", puffs.len());
+    }
+
+    /// Spec 0223: and the air is the sauna's, only while it is steamy.
+    #[test]
+    fn the_saunas_air_is_only_inside_it_and_only_when_it_is_full() {
+        let inside = sauna(REACHES).center();
+        let outside = inside + Vec3::X * 6.0;
+
+        assert!(air_in_the_sauna(REACHES, outside, 1.0).is_none());
+        assert!(air_in_the_sauna(REACHES, inside, 0.0).is_none());
+
+        let (_, half) = air_in_the_sauna(REACHES, inside, 0.5).unwrap();
+        let (_, full) = air_in_the_sauna(REACHES, inside, 1.0).unwrap();
+
+        assert!(
+            half < full,
+            "the air has to come in with the steam, not all at once"
         );
     }
 
