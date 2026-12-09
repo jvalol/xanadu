@@ -1520,7 +1520,6 @@ struct Arcade {
     pool_lens: Option<MeshId>,
     pool_ray: Option<MeshId>,
     ray_picture: Option<TextureId>,
-    foam_ball: Option<MeshId>,
     foam_skin: Option<MeshId>,
     foam_face: Option<TextureId>,
     tub_corners: Option<MeshId>,
@@ -2424,7 +2423,6 @@ impl Arcade {
             pool_lens: None,
             pool_ray: None,
             ray_picture: None,
-            foam_ball: None,
             foam_skin: None,
             foam_face: None,
             tub_corners: None,
@@ -12385,7 +12383,6 @@ impl Game for Arcade {
         self.sconce = Some(renderer.add_mesh(&spa::sconce_mesh()));
         self.pool_lens = Some(renderer.add_mesh(&spa::pool_lens_mesh()));
         self.pool_ray = Some(renderer.add_mesh(&spa::ray_mesh()));
-        self.foam_ball = Some(renderer.add_mesh(&spa::foam_ball()));
         // the crust, which is rebuilt every frame the way the water under it
         // is: it moves because the water does. Spec 0205.
         self.foam_face = Some(renderer.add_texture(&spa::foam_face()));
@@ -16134,22 +16131,6 @@ impl Game for Arcade {
                 aim::DULL,
                 spa::SKIN_GLOW,
             );
-        }
-
-        if let Some(ball) = self.foam_ball {
-            let (tub_at, tub_wide, _) = spa::tub(self.room.reaches);
-
-            for (at, fat, white) in spa::foam(tub_at, tub_wide, self.since, &|x, z| {
-                self.tub.height_at(x, z)
-            }) {
-                scene.push_glowing(
-                    ball,
-                    &Transform::at(at).with_scale(Vec3::splat(fat)),
-                    aim::FOAM * white,
-                    aim::NO_SHINE,
-                    spa::FOAM_GLOW,
-                );
-            }
         }
 
         // the stairwell's boarding, laid on the faces of its walls rather than

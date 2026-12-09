@@ -2108,63 +2108,6 @@ pub fn jets(at: Vec3, wide: f32) -> Vec<Vec3> {
     out
 }
 
-/// The foam on a blown tub: how many bubbles, how big one is, and how long
-/// one lasts.
-///
-/// **Bubbles and not a picture of bubbles.** The draft before this was a
-/// cutout picture on flat quads, and it worked at five metres and fell
-/// apart at one: a clump had a scalloped outline you could follow, the
-/// field was a mosaic of pieces with a dark seam round each, and lying in
-/// one plane it had no body. Jake, on walking up to it: *the foam looks
-/// terrible.* He is right, and the fault is the approach rather than the
-/// numbers in it.
-///
-/// Before that were three drafts of flattened balls, which also failed, and
-/// this is a ball again. What was wrong with them was never the ball. They
-/// were a tenth as tall as they were wide, so each was a disc; they were
-/// drawn at a tenth of their alpha, so the water came through and the whole
-/// field was a haze; they were lit by lamps that are all under the water,
-/// so they came out grey; they were pushed before the surface, so a sheet
-/// four tenths see through lay over them; and they floated 1.4 cm up, which
-/// is under the crests of a tub being blown. Fix those five and a ball is
-/// what foam is made of.
-///
-/// **Fifteen thousand and not four, which was measured rather than
-/// guessed.** Spec 0204. Four thousand bubbles spread over nine rafts is a
-/// scatter of separate balls whatever shape they are placed in, because
-/// nine rafts of this size are five square metres and four thousand
-/// bubbles of this size cover one of them. Foam is a mass, so the count has
-/// to cover the area it is spread over. Timed with `--cost` at the tub,
-/// twice each and interleaved: the work went 6.52 and 6.52 at four thousand
-/// against 7.60 and 8.06 at fifteen, and the GPU 6.63 and 6.26 against 6.97
-/// and 6.85. So it costs about 1.3 ms of a frame with 10 to spare, and the
-/// draws do not move, the engine drawing one ball fifteen thousand times
-/// over as one call.
-/// **A few big ones, and no more.** Spec 0205 painted the grain into
-/// [`foam_face`], where a bubble costs a texel rather than a draw and is
-/// there over every square metre of the tub. What is left for a sphere is
-/// the handful big enough to stand off the crust and catch the light on
-/// its own, which is what Jake's low-angle photographs have: a stipple
-/// everywhere, and a dozen in arm's reach you could point at. Fifteen
-/// thousand of them over a painted crust was hail lying on snow.
-pub const BUBBLES: usize = 1_600;
-pub const BUBBLE_THIN: f32 = 0.030;
-pub const BUBBLE_FAT: f32 = 0.075;
-pub const BUBBLE_LIVES: f32 = 3.6;
-
-pub const SUNK: f32 = 0.34;
-
-/// How much light of its own a bubble has.
-///
-/// **Not all of it, because the shading is the form.** Every lamp in the
-/// tub is under the water, so a bubble left to the room comes out a dim
-/// teal and four rounds of brightening its colour as far as a multiplier of
-/// six did nothing about that. All of it the other way is flat white, and a
-/// pile of flat white balls is one white blob with no pile in it. At this
-/// share there is enough of the room's own light left on them to tell one
-/// from the next.
-pub const FOAM_GLOW: f32 = 0.45;
-
 /// And how much the crust has, which is less. Spec 0205.
 ///
 /// **Less, because on a sheet the shading is all there is.** A ball has an
@@ -2186,30 +2129,6 @@ pub const SKIN_GLOW: f32 = 0.46;
 /// Under the foam's own, so the crust still reads as the brighter of the
 /// two, which is what a tub full of air looks like from outside it.
 pub const TUB_GLOW: f32 = 0.30;
-
-/// How much one bubble differs from the next in brightness.
-///
-/// A pile where every bubble is the same white reads as one object. This is
-/// small and it is most of what makes it read as many.
-pub const FOAM_VARIES: f32 = 0.16;
-
-/// What share of a bubble's life it spends arriving and what share leaving.
-///
-/// It goes by shrinking rather than by fading: a white thing at a third of
-/// its alpha over dark water is a smooth grey disc, and a third of the
-/// field reading as grey plates is a fault two drafts of this had.
-pub const FOAM_IN: f32 = 0.08;
-pub const FOAM_OUT: f32 = 0.14;
-pub const FOAM_SMALLEST: f32 = 0.30;
-
-/// A ball with few enough faces to draw a couple of thousand of.
-///
-/// The engine's own is eighteen by twelve, which is right for a thing you
-/// look at and wasteful for one that is a few pixels across and drawn two
-/// thousand times over.
-pub fn foam_ball() -> blitzkit::mesh::MeshData {
-    blitzkit::mesh::MeshData::sphere(9, 6)
-}
 
 /// How thick the foam lies, how fine its pattern is, and how it moves.
 ///
@@ -2881,74 +2800,6 @@ pub fn pad_crust(crust: &mut MeshData, corners: usize, points: usize) {
     while crust.indices.len() + 3 <= points {
         crust.indices.extend_from_slice(&[spare, spare, spare]);
     }
-}
-
-/// Each bubble as its middle, how wide it is, and how white.
-pub fn foam(
-    over: Vec3,
-    wide: f32,
-    since: f32,
-    water: &dyn Fn(f32, f32) -> f32,
-) -> Vec<(Vec3, f32, f32)> {
-    let room = wide * 0.5 - BUBBLE_FAT;
-
-    (0..BUBBLES)
-        .filter_map(|n| {
-            let seed = scattered(n as u32 * 4);
-            // **Over the whole crust and not in rafts.** Spec 0205. The
-            // rafts were nine places to put foam on open water, which is
-            // what foam looked like when a bubble was the only thing it
-            // was made of. The crust is the foam now and it covers most of
-            // the tub, so what a bubble is for is the grain of it: the
-            // photographs have countable bubbles everywhere the crust is
-            // thin and none at all where it has piled.
-            let flat = over
-                + vec3(
-                    (scattered(n as u32 * 4 + 1) - 0.5) * 2.0 * room,
-                    0.0,
-                    (scattered(n as u32 * 4 + 2) - 0.5) * 2.0 * room,
-                );
-            let crust = foam_at(over, wide, flat, since);
-
-            // nothing on open water, which is what the crust not being
-            // there means. Everywhere else, though: Jake's low-angle
-            // photographs are stippled with bubbles over the whole crust,
-            // the mounds included, and keeping them to the thin of it left
-            // the mounds bare.
-            if crust < FOAM_EDGE {
-                return None;
-            }
-
-            let fat = {
-                // **Mostly small ones.** Spread evenly, every bubble is near
-                // enough the same size and the pile reads as marshmallows.
-                // Foam is a few big ones with the gaps between them packed
-                // out by little ones, so the share is squared.
-                let draw = scattered(n as u32 * 4 + 3);
-                BUBBLE_THIN + (BUBBLE_FAT - BUBBLE_THIN) * draw * draw
-            };
-
-            let life = ((since / BUBBLE_LIVES) + (seed * 31.0).fract()).fract();
-            let grown = (life / FOAM_IN)
-                .min((1.0 - life) / FOAM_OUT)
-                .clamp(0.0, 1.0);
-
-            if grown <= 0.0 {
-                return None;
-            }
-
-            let white = 1.0 + ((seed * 17.0).fract() - 0.5) * FOAM_VARIES;
-            // sitting on the crust and sunk into it, which is what makes a
-            // field of balls a surface rather than a bag of marbles
-            let up = water(flat.x, flat.z) + crust + fat * (0.5 - SUNK);
-
-            Some((
-                vec3(flat.x, up, flat.z),
-                fat * grown.max(FOAM_SMALLEST),
-                white,
-            ))
-        })
-        .collect()
 }
 
 /// How long the sauna takes to fill with steam, and how long to clear.
@@ -6567,14 +6418,13 @@ mod tests {
 
     /// No foam hangs over the side, at any moment of the churn.
     ///
-    /// **And the crust and not only the balls.** Spec 0212. A ball is a
-    /// middle and a radius and was checked against the tub from the day
-    /// it existed; the crust was never asked, and it hung 15 cm past a
-    /// shell whose rim stands 12. It is cut where its own thickness
-    /// crosses `FOAM_EDGE`, found by walking between two grid corners,
-    /// and a corner outside the tub used to read as no foam rather than
-    /// as foam this far out, so the walk had nothing telling it where the
-    /// wall was.
+    /// **It used to be the balls and now it is only the crust.** A ball
+    /// was a middle and a radius and was checked against the tub from the
+    /// day it existed; the crust was never asked, and spec 0212 found it
+    /// hanging 15 cm past a shell whose rim stands 12. Spec 0213 then
+    /// took the 1,600 balls off the tub, so the crust is all that is left
+    /// to ask, and it is the claim specs 0200, 0201, 0204 and 0205 each
+    /// made of the balls: the foam stays in the tub.
     #[test]
     fn no_foam_hangs_over_the_tub() {
         let (at, wide, _) = tub(40.0);
@@ -6613,23 +6463,6 @@ mod tests {
             "not one corner of the grid the crust is cut over reads as \
              outside the tub, so this reading cannot tell one from the other"
         );
-
-        for tick in 0..160 {
-            let since = tick as f32 * 0.17;
-
-            for (middle, fat, _) in foam(at, wide, since, &|_, _| at.y) {
-                let off = (middle - at).abs();
-                let reaches = fat * 0.5;
-
-                assert!(
-                    off.x + reaches <= wide * 0.5 && off.z + reaches <= wide * 0.5,
-                    "a bubble reaches {:.3} by {:.3} out of a tub {:.2} across",
-                    off.x + reaches,
-                    off.z + reaches,
-                    wide
-                );
-            }
-        }
     }
 
     /// The crust lies thicker over a jet, which is where foam is made.
