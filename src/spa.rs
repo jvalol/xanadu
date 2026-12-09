@@ -1732,9 +1732,21 @@ pub fn jets(at: Vec3, wide: f32) -> Vec<Vec3> {
 /// four tenths see through lay over them; and they floated 1.4 cm up, which
 /// is under the crests of a tub being blown. Fix those five and a ball is
 /// what foam is made of.
-pub const BUBBLES: usize = 3850;
-pub const BUBBLE_THIN: f32 = 0.026;
-pub const BUBBLE_FAT: f32 = 0.115;
+///
+/// **Fifteen thousand and not four, which was measured rather than
+/// guessed.** Spec 0204. Four thousand bubbles spread over nine rafts is a
+/// scatter of separate balls whatever shape they are placed in, because
+/// nine rafts of this size are five square metres and four thousand
+/// bubbles of this size cover one of them. Foam is a mass, so the count has
+/// to cover the area it is spread over. Timed with `--cost` at the tub,
+/// twice each and interleaved: the work went 6.52 and 6.52 at four thousand
+/// against 7.60 and 8.06 at fifteen, and the GPU 6.63 and 6.26 against 6.97
+/// and 6.85. So it costs about 1.3 ms of a frame with 10 to spare, and the
+/// draws do not move, the engine drawing one ball fifteen thousand times
+/// over as one call.
+pub const BUBBLES: usize = 15_400;
+pub const BUBBLE_THIN: f32 = 0.018;
+pub const BUBBLE_FAT: f32 = 0.075;
 pub const BUBBLE_LIVES: f32 = 3.6;
 
 /// How far over the still surface the foam sits, and how deep a bubble
@@ -1760,8 +1772,16 @@ pub const SUNK: f32 = 0.34;
 /// 0201's eighteen made the falloff 3.6 metres wide and every bubble in the
 /// tub equally over a jet: the heap went flat because the heap was
 /// everywhere.
-pub const HEAP_HIGH: f32 = 0.34;
-pub const HEAP_WIDE: f32 = 0.55;
+///
+/// **And narrower than a raft, which is the same fault one size down.**
+/// Spec 0204 took a raft to 0.42 and left this at 0.55, so a raft was
+/// smaller than the mound it sat in and every bubble in it was over the
+/// jet: the heap was everywhere again, inside each raft this time, and the
+/// test that holds the pile found nowhere flat to read. At 0.20 a raft has
+/// a peak in the middle of it and a skirt lying flat round that, which is
+/// what Jake's photograph has.
+pub const HEAP_HIGH: f32 = 0.22;
+pub const HEAP_WIDE: f32 = 0.20;
 
 /// How many rafts the foam gathers into, how wide one is in metres, and
 /// how much they differ.
@@ -1787,7 +1807,7 @@ pub const HEAP_WIDE: f32 = 0.55;
 /// lot of open water between them. That is what a blown tub this big looks
 /// like.
 pub const RAFTS: usize = 9;
-pub const RAFT_WIDE: f32 = 0.95;
+pub const RAFT_WIDE: f32 = 0.42;
 pub const RAFT_VARIES: f32 = 0.50;
 
 /// How far a raft wanders from where it sits, and how fast it goes round.
@@ -1837,6 +1857,24 @@ pub fn foam_ball() -> blitzkit::mesh::MeshData {
     blitzkit::mesh::MeshData::sphere(9, 6)
 }
 
+/// A number between nought and one off a whole one, with nothing in the
+/// run of it to spot.
+///
+/// **A hash and not a sequence**, which is the whole of spec 0204. The
+/// plastic number and the golden angle cover a square evenly and they do it
+/// by stepping, so they are only even along the step they were built for. A
+/// hash has no step and so nothing to resonate with, and it is what a
+/// scatter wants anyway: foam clumps.
+///
+/// This is the integer hash out of PCG, which is three multiplies and three
+/// shifts and is as good as it needs to be for where a bubble sits.
+fn scattered(of: u32) -> f32 {
+    let state = of.wrapping_mul(747_796_405).wrapping_add(2_891_336_453);
+    let word = ((state >> ((state >> 28) + 4)) ^ state).wrapping_mul(277_803_737);
+
+    ((word >> 22) ^ word) as f32 / u32::MAX as f32
+}
+
 /// Each bubble as its middle, how wide it is, and how white.
 pub fn foam(over: Vec3, wide: f32, since: f32) -> Vec<(Vec3, f32, f32)> {
     use std::f32::consts::TAU;
@@ -1883,24 +1921,55 @@ pub fn foam(over: Vec3, wide: f32, since: f32) -> Vec<(Vec3, f32, f32)> {
 
     (0..BUBBLES)
         .filter_map(|n| {
-            let seed = ((n as f32 + 1.0) * GOLDEN).fract();
+            // **Four draws out of a hash and not four slices of one
+            // sequence.** Everything below used to be read off
+            // `((n + 1) * GOLDEN).fract()` and off `n * 2.399963`, which
+            // are a quasi-sequence's two standard tricks and are right only
+            // while `n` steps by one. These are taken `RAFTS` at a time, so
+            // the stride through both was nine: the golden angle came out
+            // at 2.7502 radians, which is seven sixteenths of a turn, and
+            // every raft was sixteen spiral arms. Along one arm `n` jumps
+            // by 144 and the seed drifts by eight thousandths, so the size
+            // crept smoothly from one bubble to the next and each arm was a
+            // tapered string. Jake, 2026-12-08: *this doesn't look like
+            // foam.* It looked like beads, because it was arithmetic in
+            // rows rather than foam.
+            //
+            // A hash has no stride to resonate with. Foam is not evenly
+            // spread anyway: it clumps, and a draw that clumps is the
+            // honest one here.
+            let seed = scattered(n as u32 * 4);
+
             let (middle, reaches) = rafts[n % RAFTS];
 
             // where in its raft it sits. The lobes make the raft's own edge
             // one you cannot follow.
-            let turn = n as f32 * 2.399_963;
+            //
+            // **One scatter and not two.** A draft between this and the
+            // sequence gave each bubble a knot and each knot a place, on
+            // the thought that foam is bubbles stuck to each other. It is,
+            // and the knots were the wrong way to get there: a hundred and
+            // forty knots is a hundred and forty places, so the raft went
+            // from a mass to a tray of popcorn with water showing round
+            // every lump. What makes a mass is the count against the area,
+            // which is one number, and a hash clumps on its own. Spec 0204.
+            let turn = scattered(n as u32 * 4 + 1) * TAU;
             let lobes = 1.0
                 + RAFT_LOBE * (turn * 3.0 + seed * TAU).sin()
                 + RAFT_LOBE * 0.55 * (turn * 5.0 + seed * 11.0).sin();
-            let out =
-                ((n / RAFTS) as f32 / (BUBBLES / RAFTS) as f32).sqrt() * reaches * lobes.max(0.0);
+            // **Pulled in a little.** The square root spreads them evenly
+            // over the disc, and evenly is not what a raft of foam is:
+            // it is thickest in the middle and ragged at the edge, and the
+            // middle is also where `deep` puts the pile, so an even spread
+            // thins the pile exactly where there is most of it to fill.
+            let out = scattered(n as u32 * 4 + 2).powf(0.65) * reaches * lobes.max(0.0);
 
             let fat = {
                 // **Mostly small ones.** Spread evenly, every bubble is near
                 // enough the same size and the pile reads as marshmallows.
                 // Foam is a few big ones with the gaps between them packed
                 // out by little ones, so the share is squared.
-                let draw = (seed * 13.0).fract();
+                let draw = seed;
                 BUBBLE_THIN + (BUBBLE_FAT - BUBBLE_THIN) * draw * draw
             };
 
@@ -1929,7 +1998,14 @@ pub fn foam(over: Vec3, wide: f32, since: f32) -> Vec<(Vec3, f32, f32)> {
             // where in that depth this bubble sits, so a jet has a mound
             // over it and a drifting raft is a layer.
             let deep = HEAP_HIGH * (-(near / HEAP_WIDE).powi(2)).exp();
-            let up = FOAM_UP + fat * (0.5 - SUNK) + deep * (seed * 7.0).fract();
+            // **Squared, so the pile is packed at the bottom.** Spread
+            // evenly through the depth of it, a pile a fifth of a metre
+            // deep is six layers of bubble thinned to a sixth each, which
+            // from above is a scatter again: the deeper the pile the worse
+            // it read, which is the opposite of what a pile should do.
+            // Foam is a crust on the water with a mound standing out of it.
+            let draw = scattered(n as u32 * 4 + 3);
+            let up = FOAM_UP + fat * (0.5 - SUNK) + deep * draw * draw;
 
             let life = ((since / BUBBLE_LIVES) + (seed * 31.0).fract()).fract();
             let grown = (life / FOAM_IN)
@@ -4714,6 +4790,149 @@ mod tests {
         assert!(
             SOURCE.contains("renderer.set_contact_shadows(false)"),
             "nothing turns the contact march off, so the bath house ceiling ripples"
+        );
+    }
+
+    /// Spec 0204: nothing in `scattered` falls into step, at any stride.
+    ///
+    /// **This is the fault itself, stated generally.** The foam was placed
+    /// off `((n + 1) * GOLDEN).fract()` and off the golden angle, which
+    /// cover a square evenly and do it by stepping: they are only even
+    /// along the step they were built for. The bubbles were read nine at a
+    /// time, one per raft, so the stride through both was nine; the golden
+    /// angle at that stride is 2.7502 radians, which is seven sixteenths of
+    /// a turn, and every raft came out as sixteen spiral arms of beads with
+    /// the size creeping smoothly along each one.
+    ///
+    /// So the thing to hold is not where the bubbles are, which is a
+    /// picture, but that the number they come off has no stride that makes
+    /// it periodic. A draw that is spread evenly has steps spread evenly
+    /// too, which is a spread of 0.289; one that has fallen into step has
+    /// the same gap every time, which is a spread of nothing.
+    ///
+    /// **Both ways round**, with the sequence this replaced run through the
+    /// same reading: a test that only says the hash is fine passes equally
+    /// well when it is testing nothing.
+    #[test]
+    fn the_scatter_has_no_stride_that_falls_into_step() {
+        const GOLDEN: f32 = 0.618_034;
+
+        let spread = |draws: &[f32]| {
+            let steps: Vec<f32> = draws
+                .windows(2)
+                .map(|two| (two[1] - two[0]).rem_euclid(1.0))
+                .collect();
+            let mean = steps.iter().sum::<f32>() / steps.len() as f32;
+
+            (steps.iter().map(|one| (one - mean).powi(2)).sum::<f32>() / steps.len() as f32).sqrt()
+        };
+
+        for stride in 1..=24u32 {
+            let draws: Vec<f32> = (0..512).map(|k| scattered(k * stride)).collect();
+            let how = spread(&draws);
+
+            assert!(
+                how > 0.20,
+                "read {} at a time the scatter steps by the same amount every \
+                 time, give or take {:.4}, where an even one gives 0.289",
+                stride,
+                how
+            );
+        }
+
+        // the control, which is what the foam was placed off and what the
+        // rafts read nine at a time
+        let was: Vec<f32> = (0..512)
+            .map(|k| ((k * 9) as f32 + 1.0) * GOLDEN)
+            .map(|one| one.fract())
+            .collect();
+
+        assert!(
+            spread(&was) < 0.02,
+            "the sequence this replaced reads as spread by {:.4} at a stride \
+             of nine, so this test cannot tell the two apart and is holding \
+             nothing",
+            spread(&was)
+        );
+    }
+
+    /// Spec 0204: the foam is a mass and not a scatter.
+    ///
+    /// **Because that is the half of it a picture of the right shape still
+    /// gets wrong.** Placed by a hash rather than by a sequence, the arms
+    /// went and what was left was four thousand separate balls floating on
+    /// water with a gap round each, which is what a glass of soda looks
+    /// like from above. Foam is bubbles stuck to each other.
+    ///
+    /// So: the bubble in the middle of the run touches several others.
+    /// Read as a middle and not as a share that touch nothing, because a
+    /// raft has a lacy edge on purpose and the bubbles out on it are
+    /// supposed to stand alone. What a share of loners measures is how
+    /// ragged the fringe is; what the middle measures is whether there is
+    /// a mass behind it.
+    ///
+    /// Read off a sample against the whole field, because fifteen thousand
+    /// against fifteen thousand is a quarter of a billion pairs and this
+    /// is a test.
+    ///
+    /// **Both ways round**, with the same bubbles pulled apart: a reading
+    /// that calls this foam has to call a scatter something else.
+    #[test]
+    fn the_foam_is_bubbles_stuck_to_each_other() {
+        let (at, wide, _) = tub(40.0);
+        let field = foam(at, wide, 9.0);
+
+        let neighbours = |spread: f32| {
+            let mut found: Vec<usize> = Vec::new();
+
+            for (n, (middle, fat, _)) in field.iter().enumerate() {
+                if n % 37 != 0 {
+                    continue;
+                }
+
+                let middle = at + (*middle - at) * spread;
+
+                found.push(
+                    field
+                        .iter()
+                        .enumerate()
+                        .filter(|(m, (other, wide, _))| {
+                            *m != n
+                                && ((at + (*other - at) * spread) - middle).length()
+                                    < (fat + wide) * 0.5
+                        })
+                        .count(),
+                );
+            }
+
+            found.sort_unstable();
+            (found.len(), found[found.len() / 2])
+        };
+
+        let (asked, touching) = neighbours(1.0);
+
+        assert!(
+            asked > 300,
+            "only {} bubbles read, which proves little",
+            asked
+        );
+        assert!(
+            touching >= 3,
+            "the middle bubble of {} touches {} others, so this is a \
+             scatter rather than foam",
+            asked,
+            touching
+        );
+
+        // the control: the same field pulled three times apart, which is a
+        // scatter of the same bubbles and has to read as one
+        let (_, apart) = neighbours(3.0);
+
+        assert!(
+            apart == 0,
+            "pulled three times apart the middle bubble still touches {} \
+             others, so this reading cannot tell foam from a scatter",
+            apart
         );
     }
 
