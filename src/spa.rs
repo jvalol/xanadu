@@ -2534,7 +2534,63 @@ pub fn foam_at(over: Vec3, wide: f32, at: Vec3, since: f32) -> f32 {
     thick * FOAM_THICK * (FOAM_FILM + (1.0 - FOAM_FILM) * ridge * ridge * ridge)
 }
 
-/// The crust itself, as one mesh standing on the water.
+/// How thick the crust has to be to go in each band, and how much of its
+/// own picture that band keeps.
+///
+/// **Because a sheet of foam does not end, it melts.** Spec 0227. Jake,
+/// 2026-12-09: *the bubbles should melt into the water, they are a part of
+/// and made from it. there should be froth, not balls.* The crust's
+/// outline cannot do that on its own. It is cut where the thickness
+/// crosses `FOAM_EDGE`, walked between corners 12.9 cm apart, and the
+/// field's finest octave has a 23 cm wavelength against that grid's
+/// Nyquist of 26, so there is no finer line to be had there: a finer
+/// octave aliases rather than draws, and a finer grid is what spec 0205
+/// measured at fifteen frames a second against fifty four.
+///
+/// What is wanted is the paint eaten away a little more the thinner the
+/// foam is, and no fragment can be told how thick the foam under it is:
+/// [`blitzkit::mesh::Vertex`] carries a place, a normal and a uv, and
+/// there is no fourth thing to put it in. So the sheet is drawn in bands
+/// instead, each band its own draw with its own cut, and which draw a
+/// triangle went in is the only thing that knows. Within a band the
+/// dissolve is at the texel, which is 2.6 cm, so what the eye is given is
+/// a fine lace thickening inwards rather than a line.
+///
+/// Thickest first, and the last one has to begin at nought or the
+/// shoreline itself has no band to go in.
+/// Set off the crust's own spread and not off its deepest point.
+/// Measured 2026-12-09 over a tub: half of the wet grid is under 1.07 cm
+/// thick, a quarter under 0.68, a twentieth under 0.45, and the deepest
+/// drift is 9.0. The sheet is thin nearly everywhere, because its depth
+/// goes as the cube of a ridge pattern, so bands set off its deepest point
+/// put three quarters of it in the band that is eaten hardest and
+/// dissolved the whole thing.
+pub const FOAM_BANDS: [(f32, f32); 4] = [
+    (0.0062, 0.00),
+    (0.0052, 0.18),
+    (0.0046, 0.38),
+    (0.0000, 0.60),
+];
+
+/// How wide the melt is at each band's own cut, in the picture's alpha.
+///
+/// **Soft and not a step.** The cut is a threshold on the painted bubble's
+/// own alpha, which falls off from the middle of each bubble to its rim,
+/// so a wide cut eats the rim of a bubble before its middle and a narrow
+/// one takes whole bubbles at once. Eating the rims is what makes a bubble
+/// look like it is going rather than gone.
+pub const FOAM_MELT: f32 = 0.34;
+
+/// What the band at `which` cuts its picture at.
+pub fn foam_cut(which: usize) -> blitzkit::renderer::scene::Cut {
+    blitzkit::renderer::scene::Cut {
+        at: FOAM_BANDS[which.min(FOAM_BANDS.len() - 1)].1,
+        over: FOAM_MELT,
+    }
+}
+
+/// The crust itself, in a mesh for each of [`FOAM_BANDS`], standing on the
+/// water.
 ///
 /// **One mesh and not a field of cutouts.** Spec 0200 tried foam as
 /// pictures on quads and found what every cutout finds: an outline you can
@@ -3088,7 +3144,12 @@ pub fn hold_water_in_the_tub(mesh: &mut MeshData, at: Vec3, wide: f32) {
     }
 }
 
-pub fn foam_skin(over: Vec3, wide: f32, since: f32, water: &dyn Fn(f32, f32) -> f32) -> MeshData {
+pub fn foam_skin(
+    over: Vec3,
+    wide: f32,
+    since: f32,
+    water: &dyn Fn(f32, f32) -> f32,
+) -> Vec<MeshData> {
     let step = wide / FOAM_CELLS as f32;
     let from = vec2(over.x - wide * 0.5, over.z - wide * 0.5);
     let nodes = FOAM_CELLS + 1;
@@ -3128,7 +3189,7 @@ pub fn foam_skin(over: Vec3, wide: f32, since: f32, water: &dyn Fn(f32, f32) -> 
     }
 
     let mut vertices: Vec<blitzkit::mesh::Vertex> = Vec::new();
-    let mut indices = Vec::new();
+    let mut banded: Vec<Vec<u32>> = vec![Vec::new(); FOAM_BANDS.len()];
     let gone = foam_adrift(since);
     // **The grid's own corners are shared and only the cuts are fresh.**
     // Every triangle used to carry three brand new corners, so a grid of
@@ -3214,14 +3275,45 @@ pub fn foam_skin(over: Vec3, wide: f32, since: f32, water: &dyn Fn(f32, f32) -> 
                     continue;
                 }
 
+                // **Which band by the triangle's own corners**, so every
+                // triangle goes in exactly one of them and the bands tile
+                // the sheet rather than lying over one another. A triangle
+                // with dry corners reads thin and lands in the outermost
+                // band, which is where the shoreline wants it.
+                let mean = (corners[three[0]].2 + corners[three[1]].2 + corners[three[2]].2) / 3.0;
+                let band = FOAM_BANDS
+                    .iter()
+                    .position(|(from, _)| mean >= *from)
+                    .unwrap_or(FOAM_BANDS.len() - 1);
+
                 for n in 1..wet.len() - 1 {
-                    indices.extend_from_slice(&[wet[0], wet[n], wet[n + 1]]);
+                    banded[band].extend_from_slice(&[wet[0], wet[n], wet[n + 1]]);
                 }
             }
         }
     }
 
-    MeshData::new(vertices, indices)
+    // and each band given only the corners it actually uses, since they
+    // were numbered across the whole sheet
+    banded
+        .into_iter()
+        .map(|was| {
+            let mut moved = vec![u32::MAX; vertices.len()];
+            let mut kept: Vec<blitzkit::mesh::Vertex> = Vec::new();
+            let mut now = Vec::with_capacity(was.len());
+
+            for one in was {
+                if moved[one as usize] == u32::MAX {
+                    moved[one as usize] = kept.len() as u32;
+                    kept.push(vertices[one as usize]);
+                }
+
+                now.push(moved[one as usize]);
+            }
+
+            MeshData::new(kept, now)
+        })
+        .collect()
 }
 
 /// Pad a rebuilt crust out to a fixed size, so it is written in place.
@@ -6726,6 +6818,83 @@ mod tests {
         );
     }
 
+    /// Every band of the crust as one mesh.
+    ///
+    /// **For the tests that ask about the sheet and not about how it is
+    /// drawn.** The bands tile it, so joined up they are exactly the crust
+    /// that one mesh used to be, and a test about where the crust stands
+    /// or how big it is should not have to know there are four of them.
+    fn sheet(over: Vec3, wide: f32, since: f32, water: &dyn Fn(f32, f32) -> f32) -> MeshData {
+        let mut vertices: Vec<blitzkit::mesh::Vertex> = Vec::new();
+        let mut indices: Vec<u32> = Vec::new();
+
+        for band in foam_skin(over, wide, since, water) {
+            let was = vertices.len() as u32;
+
+            vertices.extend_from_slice(&band.vertices);
+            indices.extend(band.indices.iter().map(|one| one + was));
+        }
+
+        MeshData::new(vertices, indices)
+    }
+
+    /// Spec 0227: the crust melts into the water rather than stopping on
+    /// a line.
+    ///
+    /// **The share is the claim, not the ordering.** Bands that each eat
+    /// more than the last are easy to write and say nothing on their own:
+    /// the first build had them set off the crust's deepest point, which
+    /// is a drift of 9 cm against a median of 1.07, so three quarters of
+    /// the sheet fell in the band eaten hardest and the whole thing
+    /// dissolved. What matters is that the body of it is in the band that
+    /// is not eaten at all, and only the thin margin melts. Run that way
+    /// the untouched band holds 201 corners of 102,318, measured
+    /// 2026-12-09, against better than three fifths as it stands.
+    #[test]
+    fn the_crust_melts_into_the_water_rather_than_stopping() {
+        let (at, wide, _) = tub(9.0);
+        let bands = foam_skin(at, wide, 9.0, &|_, _| at.y);
+
+        assert_eq!(bands.len(), FOAM_BANDS.len(), "a mesh for each band");
+
+        // thinner further out, and eaten harder for it
+        for two in FOAM_BANDS.windows(2) {
+            assert!(
+                two[1].0 < two[0].0 && two[1].1 > two[0].1,
+                "the bands run {:?} then {:?}, which is not thinner and \
+                 hungrier",
+                two[0],
+                two[1]
+            );
+        }
+
+        assert_eq!(FOAM_BANDS[0].1, 0.0, "the body of the crust is eaten");
+        assert_eq!(
+            foam_cut(FOAM_BANDS.len() - 1).at,
+            FOAM_BANDS[FOAM_BANDS.len() - 1].1,
+            "the shoreline's band is not given its own cut"
+        );
+
+        let whole: usize = bands.iter().map(|band| band.indices.len()).sum();
+        let body = bands[0].indices.len();
+        let shore = bands[bands.len() - 1].indices.len();
+
+        assert!(whole > 3_000, "only {} corners of crust to look at", whole);
+        assert!(
+            body as f32 > whole as f32 * 0.6,
+            "the band that is not eaten holds {} of {}, so the melt has \
+             the body of the sheet and not its margin",
+            body,
+            whole
+        );
+        assert!(
+            shore > 0 && (shore as f32) < whole as f32 * 0.2,
+            "the shoreline's band holds {} of {}",
+            shore,
+            whole
+        );
+    }
+
     /// Spec 0217: the water comes up through the foam that is thin.
     ///
     /// **The face is the only thing fine enough to cut the lace.** The
@@ -6917,8 +7086,12 @@ mod tests {
         let (at, wide, _) = tub(9.0);
         let mut sizes = Vec::new();
 
+        // **A band and not the whole sheet**, because that is what is
+        // padded: each band is its own mesh with its own high water mark,
+        // so the sheet joined back up is not a thing the engine is ever
+        // given. Spec 0227.
         for tick in 0..6 {
-            let mut skin = foam_skin(at, wide, 9.0 + tick as f32 * 0.4, &|_, _| at.y);
+            let mut skin = foam_skin(at, wide, 9.0 + tick as f32 * 0.4, &|_, _| at.y).remove(0);
             let was = skin.indices.len();
 
             pad_crust(&mut skin, 40_000, 150_000);
@@ -6958,6 +7131,7 @@ mod tests {
         let loose: Vec<usize> = (0..6)
             .map(|tick| {
                 foam_skin(at, wide, 9.0 + tick as f32 * 0.4, &|_, _| at.y)
+                    .remove(0)
                     .indices
                     .len()
             })
@@ -7149,7 +7323,7 @@ mod tests {
         // is big, and passes whether or not the sweep ever reads it,
         // which is the state the face was actually in.
         let uv_at = |since: f32| {
-            let skin = foam_skin(at, wide, since, &|_, _| at.y);
+            let skin = sheet(at, wide, since, &|_, _| at.y);
             let want = vec2(at.x + 2.0, at.z - 1.0);
 
             skin.vertices
@@ -7483,7 +7657,7 @@ mod tests {
     #[test]
     fn the_crusts_edge_is_its_own_and_not_the_grids() {
         let (at, wide, _) = tub(40.0);
-        let skin = foam_skin(at, wide, 9.0, &|_, _| at.y);
+        let skin = sheet(at, wide, 9.0, &|_, _| at.y);
         let step = wide / FOAM_CELLS as f32;
         let from = vec2(at.x - wide * 0.5, at.z - wide * 0.5);
         let between = |one: f32, off: f32| {
@@ -7541,7 +7715,7 @@ mod tests {
 
         for tick in 0..40 {
             let since = tick as f32 * 0.17;
-            let skin = foam_skin(at, wide, since, &|_, _| at.y);
+            let skin = sheet(at, wide, since, &|_, _| at.y);
 
             for one in &skin.vertices {
                 worst = worst.min(inside_tub(at, wide, one.position[0], one.position[2]));
@@ -7622,8 +7796,8 @@ mod tests {
     #[test]
     fn the_crust_rides_on_the_water() {
         let (at, wide, _) = tub(40.0);
-        let flat = foam_skin(at, wide, 9.0, &|_, _| at.y);
-        let heaved = foam_skin(at, wide, 9.0, &|_, _| at.y + 1.0);
+        let flat = sheet(at, wide, 9.0, &|_, _| at.y);
+        let heaved = sheet(at, wide, 9.0, &|_, _| at.y + 1.0);
 
         assert!(
             flat.vertices.len() == heaved.vertices.len() && !flat.vertices.is_empty(),

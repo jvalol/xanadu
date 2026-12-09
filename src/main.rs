@@ -1521,14 +1521,16 @@ struct Arcade {
     pool_lens: Option<MeshId>,
     pool_ray: Option<MeshId>,
     ray_picture: Option<TextureId>,
-    foam_skin: Option<MeshId>,
+    /// The crust, one mesh for each of `spa::FOAM_BANDS`, so each band can
+    /// be cut harder than the one inside it. Spec 0227.
+    foam_skin: Vec<MeshId>,
     foam_face: Option<TextureId>,
     tub_corners: Option<MeshId>,
     tub_corners_band: Option<MeshId>,
     tub_rail: Option<MeshId>,
     foam_cut_at: u32,
     foam_painted_at: u32,
-    foam_room: (usize, usize),
+    foam_room: Vec<(usize, usize)>,
     basin: Option<MeshId>,
     stream: Option<MeshId>,
     dish: Option<MeshId>,
@@ -2425,14 +2427,14 @@ impl Arcade {
             pool_lens: None,
             pool_ray: None,
             ray_picture: None,
-            foam_skin: None,
+            foam_skin: Vec::new(),
             foam_face: None,
             tub_corners: None,
             tub_corners_band: None,
             tub_rail: None,
             foam_cut_at: u32::MAX,
             foam_painted_at: u32::MAX,
-            foam_room: (0, 0),
+            foam_room: Vec::new(),
             basin: None,
             stream: None,
             dish: None,
@@ -12137,24 +12139,31 @@ impl Game for Arcade {
         // a mesh rebuilt and uploaded whole rather than a transform moved.
         let due = (self.since * spa::FOAM_RATE) as u32;
 
-        if let (Some(mesh), true) = (self.foam_skin, due != self.foam_cut_at) {
+        if !self.foam_skin.is_empty() && due != self.foam_cut_at {
             self.foam_cut_at = due;
 
-            let mut skin = spa::foam_skin(self.tub.at, spa::TUB, self.since, &|x, z| {
+            let bands = spa::foam_skin(self.tub.at, spa::TUB, self.since, &|x, z| {
                 self.tub.height_at(x, z)
             });
 
-            // **Held at a high water mark, with a tenth in hand.** See
-            // `spa::pad_crust`: a crust that comes out larger than the
-            // last one is given a new range by the engine and leaves its
-            // old one dead. Grown this way it settles after the first
-            // few seconds and is written in place from then on.
-            self.foam_room = (
-                self.foam_room.0.max(skin.vertices.len() * 11 / 10),
-                self.foam_room.1.max(skin.indices.len() * 11 / 10),
-            );
-            spa::pad_crust(&mut skin, self.foam_room.0, self.foam_room.1);
-            renderer.update_mesh(mesh, &skin);
+            for (band, mut skin) in bands.into_iter().enumerate() {
+                // **Held at a high water mark, with a tenth in hand.** See
+                // `spa::pad_crust`: a crust that comes out larger than the
+                // last one is given a new range by the engine and leaves
+                // its old one dead. Grown this way it settles after the
+                // first few seconds and is written in place from then on.
+                //
+                // **And a mark for each band**, because they are different
+                // sizes and the outermost is a fraction of the innermost:
+                // one mark over all of them would hold every band at the
+                // largest band's room.
+                self.foam_room[band] = (
+                    self.foam_room[band].0.max(skin.vertices.len() * 11 / 10),
+                    self.foam_room[band].1.max(skin.indices.len() * 11 / 10),
+                );
+                spa::pad_crust(&mut skin, self.foam_room[band].0, self.foam_room[band].1);
+                renderer.update_mesh(self.foam_skin[band], &skin);
+            }
         }
 
         // and the grain on it painted again, so its bubbles swell and go
@@ -12369,7 +12378,7 @@ impl Game for Arcade {
         // is: it moves because the water does. Spec 0205.
         self.foam_face = Some(renderer.add_texture(&spa::foam_face(self.since)));
         self.tub_rail = Some(renderer.add_mesh(&spa::rail_mesh()));
-        self.foam_skin = Some(renderer.add_mesh(&spa::foam_skin(
+        self.foam_skin = spa::foam_skin(
             self.tub.at,
             spa::TUB,
             self.since,
@@ -12377,7 +12386,11 @@ impl Game for Arcade {
             // off the still surface, which is the half of it the crust was
             // buried under the floor by.
             &|x, z| self.tub.height_at(x, z),
-        )));
+        )
+        .iter()
+        .map(|band| renderer.add_mesh(band))
+        .collect();
+        self.foam_room = vec![(0, 0); self.foam_skin.len()];
         self.ray_picture = Some(renderer.add_texture(&spa::ray_picture()));
         self.basin = Some(renderer.add_mesh(&spa::basin_mesh()));
         self.stream = Some(renderer.add_mesh(&spa::stream_mesh(0.0)));
@@ -16088,22 +16101,29 @@ impl Game for Arcade {
             }
         }
 
-        if let (Some(skin), Some(face)) = (self.foam_skin, self.foam_face) {
-            scene.push_glowing_textured(
-                skin,
-                face,
-                &Transform::at(Vec3::ZERO),
-                aim::FOAM,
-                // **Wet, and not matte.** Jake, 2026-12-08: *now it looks
-                // like cobblestone.* A packed field of pale cells with no
-                // highlight on any of them is a paved street, and three
-                // goes at the pattern could not have fixed that: what
-                // says bubble rather than stone is that it is shiny. A
-                // pinpoint, so each bubble catches its own rather than
-                // the whole sheet going bright together.
-                aim::DULL,
-                spa::SKIN_GLOW,
-            );
+        if let Some(face) = self.foam_face {
+            // **Band by band, each eaten further than the one inside it.**
+            // Spec 0227. This is the only thing that knows how thin the
+            // foam under a fragment is: a vertex carries a place, a normal
+            // and a uv, and there is no fourth thing to put it in.
+            for (band, skin) in self.foam_skin.iter().enumerate() {
+                scene.push_glowing_cut(
+                    *skin,
+                    face,
+                    &Transform::at(Vec3::ZERO),
+                    aim::FOAM,
+                    // **Wet, and not matte.** Jake, 2026-12-08: *now it looks
+                    // like cobblestone.* A packed field of pale cells with no
+                    // highlight on any of them is a paved street, and three
+                    // goes at the pattern could not have fixed that: what
+                    // says bubble rather than stone is that it is shiny. A
+                    // pinpoint, so each bubble catches its own rather than
+                    // the whole sheet going bright together.
+                    aim::DULL,
+                    spa::SKIN_GLOW,
+                    spa::foam_cut(band),
+                );
+            }
         }
 
         // the stairwell's boarding, laid on the faces of its walls rather than
