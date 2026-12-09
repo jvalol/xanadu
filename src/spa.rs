@@ -2571,14 +2571,90 @@ pub const FOAM_TILE: f32 = 0.42;
 /// How many texels across one tile of [`foam_face`] is.
 pub const FACE_TEXELS: u32 = 256;
 
-/// How many texels one bubble's cell of the lattice is, and so how many
-/// cells the tile holds each way.
+/// How many texels the top layer's cell of the lattice is.
 ///
 /// Its own name and not a number written inside the loop that reads it,
-/// since [`Bubbles`] builds the lattice and [`Bubbles::at`] walks it and
-/// the two have to agree about how big a cell is.
+/// since [`Bubbles`] builds the lattice and [`Bubbles::looking`] walks it
+/// and the two have to agree about how big a cell is. Each layer's own
+/// cell is in [`FACE_LAYERS`], and how many cells a layer holds each way
+/// follows from the tile, so there is one place a cell size is written
+/// and no second list to drift from it.
 pub const FACE_CELL: i64 = 16;
-pub const FACE_CELLS: i64 = FACE_TEXELS as i64 / FACE_CELL;
+
+/// How many texels a cell is on each layer of the lattice, and how much of
+/// its own light that layer keeps.
+///
+/// **Because foam is a mass and this was one layer.** Spec 0226. Jake,
+/// 2026-12-09: *reads like texture on a fluid surface, not volumes of air
+/// created by the turbulence of jets in water creating bubbles.* Magnified,
+/// the near crust was flat topped lozenges laid edge to edge in a single
+/// layer, with the lit water plane showing in the gaps between them.
+/// Nothing in foam shows the water between its bubbles. What is between two
+/// bubbles is more bubbles, further down and darker, and that darkening
+/// downwards is the whole of what says the stuff has a depth to it.
+///
+/// So where the top layer's film has run out the next is read instead, half
+/// the size and dimmer, and under that a third. The water shows only where
+/// all three have run out, which is the crust's own edge.
+///
+/// **Each divides 256**, so every layer wraps on the tile the way the first
+/// one does. A layer whose cells do not divide the tile puts a seam of its
+/// own across the crust, and the crust carries this face thirty times.
+pub const FACE_LAYERS: [(i64, f32); 3] = [(FACE_CELL, 1.0), (8, 0.80), (4, 0.62)];
+
+/// How much film a layer needs before it is the thing you see.
+///
+/// Below this the layer is lace rather than bubble, and the layer under it
+/// shows through: that gap is what the lower layers were added to fill.
+pub const FACE_SHOWS: f32 = 0.5;
+
+/// How wide a bubble's cap is, as a share of its cell times its weight.
+///
+/// **Enough to overlap and not enough to close.** Caps that always meet
+/// are a tessellation again; caps that rarely meet are a sprinkle of peas.
+pub const FACE_WIDE: f32 = 0.62;
+
+/// What a gap between bubbles comes to, with no bubble of any layer in it.
+///
+/// **Dark, because that is what a hole in foam is.** Dumped to a file and
+/// magnified, the old paint ran from 0.8 to 1.0 and had no dark in it
+/// anywhere, which is why a photograph of foam and this did not look alike:
+/// foam is white, and a photograph of it is full of shadow.
+pub const FACE_DEEP: f32 = 0.30;
+
+/// How sharply the bright rim of a bubble gathers at its edge.
+///
+/// **Because a bubble is a shell and this was drawing a pebble.** Spec
+/// 0226. Magnified, the near crust was domes: bright in the middle, dark
+/// at the rim, each one shaded like a wet stone, which is what a solid
+/// hemisphere lit from above looks like and is the opposite of a bubble.
+///
+/// A soap bubble is a film a few hundred nanometres thick. Looked at
+/// through the middle you are looking through two thicknesses of it at
+/// whatever is under, which is more foam and darker. Looked at near the
+/// rim the film is edge-on, so the path through it is long and it goes
+/// bright, and the border where three bubbles meet holds the most water
+/// and is the brightest thing in a photograph of foam.
+///
+/// So the middle of a bubble shows what is beneath it and the edge shows
+/// the film, and the higher this is the tighter the bright edge.
+pub const FACE_RIM: f32 = 1.3;
+
+/// How much of what is under a bubble comes through its middle.
+///
+/// **A quarter and not all of it.** Read as a straight mix between what is
+/// under and the film, the crust goes dark: the rim is a small part of a
+/// bubble's area, so most of the sheet becomes the dim layer below and the
+/// brightest thing in this room stops being bright. The foam nearly
+/// vanished, measured 2026-12-09. What a bubble does is let a little of
+/// what is under it through, not replace itself with it.
+pub const FACE_CLEAR: f32 = 0.26;
+
+/// How much the film brightens as it turns edge-on.
+pub const FACE_EDGE_LIT: f32 = 0.55;
+
+/// What is left of a bubble's own shading at its very middle.
+pub const FACE_THIN: f32 = 0.70;
 
 /// How the film's own brightness becomes how solid it is, as a power.
 ///
@@ -2704,8 +2780,9 @@ pub fn foam_face(since: f32) -> blitzkit::texture::TextureData {
 
                 for y in from..to {
                     for x in 0..many {
-                        let film = bubbles.at(x as i64, y as i64).clamp(0.0, 1.0);
-                        let one = (film * 255.0) as u8;
+                        let (shade, solid) = bubbles.looking(x as i64, y as i64);
+                        let film = solid.clamp(0.0, 1.0);
+                        let one = (shade.clamp(0.0, 1.0) * 255.0) as u8;
                         // and how solid it is, per `FACE_THROUGH`: a texel
                         // the film barely covers is one the water comes
                         // through, which is what cuts the lace
@@ -2743,16 +2820,33 @@ pub struct Bubbles {
     /// heavy it is. Kept per cell rather than per place, so a middle in
     /// unbounded space is this plus the cell it is in: wrapping the
     /// middles instead puts a seam through the pattern at the tile's edge.
-    seeded: Vec<(Vec2, f32)>,
+    /// One lattice per layer of [`FACE_LAYERS`], coarsest first.
+    seeded: Vec<Vec<(Vec2, f32)>>,
 }
 
 impl Bubbles {
     pub fn at_moment(since: f32) -> Self {
-        let cells = FACE_CELLS as usize;
+        Self {
+            seeded: FACE_LAYERS
+                .iter()
+                .enumerate()
+                .map(|(layer, (cell, _))| Self::lattice(since, layer as u32, *cell))
+                .collect(),
+        }
+    }
+
+    /// One layer's worth of bubbles.
+    ///
+    /// **The layer goes into every hash.** Otherwise the three are the
+    /// same foam at three sizes: their middles land on each other and
+    /// every gap holds a bubble inside a bubble inside a bubble, which is
+    /// a target rather than froth.
+    fn lattice(since: f32, layer: u32, cell: i64) -> Vec<(Vec2, f32)> {
+        let cells = (FACE_TEXELS as i64 / cell) as usize;
         let mut seeded = Vec::with_capacity(cells * cells);
 
         for seed in 0..cells * cells {
-            let seed = seed as u32;
+            let seed = seed as u32 ^ layer.wrapping_mul(0x9e37_79b9);
             // **Which bubble this is, and not only which place.** A place
             // keeps its middle and its size for ever, so a bubble that
             // pops would be replaced by the very bubble that just went.
@@ -2781,7 +2875,7 @@ impl Bubbles {
             ));
         }
 
-        Self { seeded }
+        seeded
     }
 
     /// What one texel of [`foam_face`] comes to, at any coordinate at all.
@@ -2794,84 +2888,151 @@ impl Bubbles {
     /// the join against the columns beside it, because a handful of
     /// bubbles averaged over 256 rows is nothing. Asked of the arithmetic
     /// instead it is an equality.
-    pub fn at(&self, x: i64, y: i64) -> f32 {
-        let cell = FACE_CELL;
-        let cells = FACE_CELLS;
+    /// What a texel comes to, and how much of it is foam at all.
+    ///
+    /// **Two answers, because they used to be one.** Spec 0226. The face
+    /// carried its own cut in its alpha, taken from the brightness: a dark
+    /// texel was a thin one and the crust was cut away there. That held
+    /// while the paint ran from 0.8 to 1.0 and its only darks were the
+    /// hairlines between cells. It stops holding the moment the paint has
+    /// a dark in it on purpose, because the shadow down a gap between two
+    /// bubbles is the one place the foam is deepest, and reading it as
+    /// thin punches the crust full of holes exactly where it is thickest.
+    ///
+    /// So brightness says how lit a texel is and this says whether there
+    /// is a bubble over it at all, on any layer.
+    pub fn looking(&self, x: i64, y: i64) -> (f32, f32) {
+        let last = FACE_LAYERS.len() - 1;
+        let mut solid = 0.0f32;
+
+        for layer in 0..=last {
+            let (shade, film) = self.on(layer, x, y);
+
+            solid = solid.max(film);
+
+            if film >= FACE_SHOWS || layer == last {
+                return (shade, solid);
+            }
+        }
+
+        unreachable!("FACE_LAYERS is never empty")
+    }
+
+    /// One layer of it, lit as though it were the only one, and how much
+    /// film that layer has over this texel.
+    fn on(&self, layer: usize, x: i64, y: i64) -> (f32, f32) {
+        let cell = FACE_LAYERS[layer].0;
+        let cells = FACE_TEXELS as i64 / cell;
+        let seeded = &self.seeded[layer];
         let here = vec2(x as f32 + 0.5, y as f32 + 0.5);
-        let (mut nearest, mut next) = (f32::MAX, f32::MAX);
+
+        // **The topmost cap that covers this texel, and nothing where
+        // none does.** Spec 0226. What was here was a Voronoi: every
+        // texel belongs to the nearest middle, so the bubbles tile the
+        // plane as polygons with no gap anywhere, which dumped to a file
+        // and magnified is crumpled paper. Dense foam is polygonal at its
+        // own surface, but what Jake is looking at is a heap of air, and
+        // a heap has holes in it you can see down into.
+        //
+        // So a bubble is a disc of its own size, bubbles overlap, and
+        // where no disc reaches you are looking into the mass.
+        let mut best = 0.0f32;
         let mut own = 0u32;
         let mut own_mid = Vec2::ZERO;
+        let mut own_wide = 1.0f32;
 
         for dy in -2i64..=2 {
             for dx in -2i64..=2 {
                 let ci = x.div_euclid(cell) + dx;
                 let cj = y.div_euclid(cell) + dy;
-                // **Only the hash wraps.** The middles stay in unbounded
-                // space, where they are continuous; wrapping those instead
-                // puts a seam through the pattern at the tile's edge.
-                // **The key is not the place.** The seed a bubble is
-                // drawn from spreads its row by 131 so that neighbours do
-                // not share a hash, and on a lattice of 16 by 16 that
-                // runs to 1,980. Read as an index into the lattice it
-                // walks off the end, which is how the first build of this
-                // ended: a panic on every thread at once.
+                // **Only the hash wraps**, as before: the middles stay in
+                // unbounded space where they are continuous, and wrapping
+                // those puts a seam through the pattern at the tile's edge.
                 let seed = cj.rem_euclid(cells) as u32 * 131 + ci.rem_euclid(cells) as u32;
                 let spot = cj.rem_euclid(cells) * cells + ci.rem_euclid(cells);
-                let (jitter, fat) = self.seeded[spot as usize];
+                let (jitter, fat) = seeded[spot as usize];
                 let mid = vec2(
                     (ci as f32 + jitter.x) * cell as f32,
                     (cj as f32 + jitter.y) * cell as f32,
                 );
-                let far = (here - mid).length() / fat;
+                let wide = fat * cell as f32 * FACE_WIDE;
+                let far = (here - mid).length() / wide.max(1e-3);
 
-                if far < nearest {
-                    next = nearest;
-                    nearest = far;
+                if far >= 1.0 {
+                    continue;
+                }
+
+                // how high this cap stands here, in texels, so the one
+                // that wins is the one whose shoulder is over the others
+                let stands = (1.0 - far * far).max(0.0).sqrt() * wide;
+
+                if stands > best {
+                    best = stands;
                     own = seed;
                     own_mid = mid;
-                } else if far < next {
-                    next = far;
+                    own_wide = wide;
                 }
             }
         }
 
-        // **The film is measured off the edge, not off the dome.** Taken as
-        // how far across its own bubble a texel is, the dark band is as wide
-        // as the bubble's shoulder and every cell is outlined: that is not
-        // foam, it is a net, or cracked mud. What makes a film a film is that
-        // it is thin. This is nought exactly where two bubbles meet and grows
-        // away from it, so the line can be as narrow as it should be while
-        // the dome stays free to be as broad as it likes.
-        let edge = (next - nearest) / (next + nearest).max(1e-4);
-        let film = crate::sky::smoothstep(0.0, 0.055, edge);
-        let across = (nearest / (nearest + next) * 2.0).min(1.0);
-        // **Barely any.** Bubbles in one tub are all the same water and
-        // differ by the light they catch, not by their colour; a sheet where
-        // each cell has its own shade is a sheet of different stones.
+        if best <= 0.0 {
+            // **The bottom layer is the mass, and the mass is solid.**
+            // Under the smallest bubbles there is still foam, so a texel
+            // no cap of any size reaches is a deep gap between bubbles
+            // and not a hole through the crust. Returning nothing there
+            // let the cut take it, which came out as blue water specked
+            // through the foam at exactly the places it is thickest.
+            return match layer + 1 < FACE_LAYERS.len() {
+                true => (0.0, 0.0),
+                false => (FACE_DEEP, 0.0),
+            };
+        }
+
+        let across = ((here - own_mid).length() / own_wide).min(1.0);
+        // soft only at the very edge, where a cap is almost edge-on
+        let film = crate::sky::smoothstep(1.0, 0.50, across);
         let tint = 0.975 + 0.05 * scattered(own.wrapping_mul(7).wrapping_add(11));
 
-        // **Each bubble lit as its own little sphere.** Jake, 2026-12-08:
-        // *now it looks like cobblestone. we want foam.* Three goes at the
-        // pattern could not have fixed that, because the pattern was never
-        // the fault. The face only ever said how bright a texel is, and every
-        // texel kept the crust's own normal: so every bubble in the tub was
-        // lit from the same angle by the same amount, which is a patterned
-        // floor whatever shape the cells are. What says sphere is that each
-        // one catches the light in its own place.
-        //
-        // Baked here rather than handed over as a bump map, because the
-        // engine's `push_bumped` carries no glow and this room is far too
-        // dark to light the crust at all; see spec 0205.
+        // **What is under this cap**, which is what shows through it and
+        // what fills the gaps between caps. The last layer has foam under
+        // it too and no lattice left to draw it with, so it ends on the
+        // dark of the mass rather than on the water.
+        let under = match layer + 1 < FACE_LAYERS.len() {
+            true => self.on(layer + 1, x, y).0,
+            false => FACE_DEEP,
+        };
+
+        // **Each cap lit as its own little sphere**, which is what says
+        // sphere rather than paving: every one catches the light in its
+        // own place.
         let dir = (here - own_mid).normalize_or_zero();
         let up = (1.0 - across * across).max(0.0).sqrt();
         let skin = glam::vec3(dir.x * across, up, dir.y * across);
         let sun = glam::vec3(-0.48, 0.74, -0.47).normalize();
-        // looked at from straight above, near enough for a sheet lying flat
         let half = (sun + glam::vec3(0.0, 1.0, 0.0)).normalize();
         let lit = skin.dot(sun).max(0.0);
         let glint = skin.dot(half).max(0.0).powi(48);
 
-        tint * (0.52 + 0.48 * lit) * (0.72 + 0.28 * film) + 0.55 * glint
+        // **A shell and not a pebble.** A soap bubble is a film: through
+        // the middle you see what is under it, and near the rim the film
+        // is edge-on, so the way through it is long and it goes bright.
+        let rim = across.powf(FACE_RIM);
+        // **More of it is the light than used to be.** The old face ran
+        // 0.52 to 1.0 on `lit`, which was enough to tell a lit sheet from
+        // a patterned one when the only other contrast in the picture was
+        // the hairlines between cells. This paint has darks in it on
+        // purpose, and they are the same whichever way the sun is, so
+        // they dilute the one signal that says the bubbles are lit at all:
+        // `every_bubble_on_the_face_is_lit_as_its_own_sphere` measured
+        // 0.156 along the light against 0.128 across, a ratio of 1.22
+        // where it wants 1.25.
+        let shell = tint * (0.40 + 0.60 * lit);
+        let seen = shell * (FACE_THIN + FACE_EDGE_LIT * rim) + under * FACE_CLEAR * (1.0 - rim);
+
+        (
+            FACE_LAYERS[layer].1 * seen * film + under * (1.0 - film) + 0.55 * glint * film,
+            film,
+        )
     }
 }
 
@@ -6646,15 +6807,15 @@ mod tests {
 
         for y in (0..FACE_TEXELS as i64).step_by(2) {
             for x in (0..FACE_TEXELS as i64).step_by(2) {
-                let here = now.at(x, y);
+                let here = now.looking(x, y).0;
 
                 asked += 1;
 
-                if (here - later.at(x, y)).abs() > 0.08 {
+                if (here - later.looking(x, y).0).abs() > 0.08 {
                     moved += 1;
                 }
 
-                if (here - soon.at(x, y)).abs() > 0.08 {
+                if (here - soon.looking(x, y).0).abs() > 0.08 {
                     barely += 1;
                 }
             }
@@ -6700,8 +6861,8 @@ mod tests {
 
         for y in 0..FACE_TEXELS as i64 {
             for x in 0..FACE_TEXELS as i64 {
-                let near = face.at(x + along.x as i64, y + along.y as i64);
-                let far = face.at(x - along.x as i64, y - along.y as i64);
+                let near = face.looking(x + along.x as i64, y + along.y as i64).0;
+                let far = face.looking(x - along.x as i64, y - along.y as i64).0;
 
                 steps.push((near - far).abs());
             }
@@ -6726,8 +6887,8 @@ mod tests {
 
         for y in 0..FACE_TEXELS as i64 {
             for x in 0..FACE_TEXELS as i64 {
-                let one = face.at(x + across.x as i64, y + across.y as i64);
-                let two = face.at(x - across.x as i64, y - across.y as i64);
+                let one = face.looking(x + across.x as i64, y + across.y as i64).0;
+                let two = face.looking(x - across.x as i64, y - across.y as i64).0;
 
                 sideways.push((one - two).abs());
             }
@@ -7181,7 +7342,7 @@ mod tests {
             // row. Same number, different order, and a float adds in the
             // order it is given: one sample of 400 lands a byte apart.
             // One is not a seam and 57 still is.
-            let texel = |x, y| (face.at(x, y).clamp(0.0, 1.0) * 255.0) as u8;
+            let texel = |x, y| (face.looking(x, y).0.clamp(0.0, 1.0) * 255.0) as u8;
 
             for (dx, dy) in [(many, 0), (0, many), (-many, many), (many * 3, -many)] {
                 assert!(
@@ -7206,7 +7367,7 @@ mod tests {
                 let x = (scattered(n * 2) * many as f32) as i64;
                 let y = (scattered(n * 2 + 1) * many as f32) as i64;
 
-                let texel = |x, y| (face.at(x, y).clamp(0.0, 1.0) * 255.0) as u8;
+                let texel = |x, y| (face.looking(x, y).0.clamp(0.0, 1.0) * 255.0) as u8;
 
                 texel(x, y) != texel(x + many / 3, y + 7)
             })
