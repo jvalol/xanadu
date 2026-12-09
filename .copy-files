@@ -3,9 +3,15 @@
 # Naming this file turns the default off, so the readme has to be listed
 # as well: it is copy too, and leaving it out signs nothing and says
 # everything is signed.
-# Two of these are Rust, because most of what this building says is drawn
-# on a screen rather than written in markdown. `says.rs` is what `--help`
-# prints and `keys.rs` is the list behind H.
+# Three of these are Rust, because most of what this building says is
+# drawn on a screen rather than written in markdown. `says.rs` is what
+# `--help` prints, `keys.rs` is the list behind H, and `aim.rs` holds the
+# help plate, which is the one line every player reads.
+#
+# The plate was added on 2026-12-09, when striking its marker left it
+# held by nothing at all: a marker guards a string until it is struck and
+# then stops, which is the whole reason the signature exists.
 README.md
 src/says.rs
 src/keys.rs
+src/aim.rs
