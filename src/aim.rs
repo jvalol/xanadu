@@ -930,7 +930,15 @@ pub const HORIZON: Vec4 = vec4(0.012, 0.010, 0.018, 1.0);
 /// holding green water beside a blue pool reads as two different liquids.
 /// Kept separate because they are not the same question: this one is hot,
 /// blown and half a metre deep, so it holds more of its own colour.
-pub const WATER_HOT: Vec4 = vec4(0.10, 0.40, 0.84, 0.40);
+///
+/// **And milky, since 2026-12-08.** Jake, of the tub with its crust on:
+/// *this looks terrible*, and what it looked like was pack ice, a white
+/// sheet with black leads through it. Clear water at four tenths over an
+/// unlit basin is ink, so every gap in the foam was a hole rather than a
+/// place you could see water. A blown tub is not clear: it is full of air
+/// all the way down, which is what makes the water in his photographs
+/// pale enough for the foam on it to read as foam and not as ice.
+pub const WATER_HOT: Vec4 = vec4(0.46, 0.58, 0.80, 0.88);
 /// The sauna's glass, and the steam over hot water.
 ///
 /// Both lean on spec 0018: alpha under one, drawn after everything solid. The

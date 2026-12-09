@@ -16063,12 +16063,18 @@ impl Game for Arcade {
         // and the water in it, last and see-through, so the basin under it
         // shows. Its vertices are already in the world, so it is drawn where it
         // is rather than placed.
-        for (mesh, colour) in [
-            (self.pool_mesh, aim::POOL_WATER),
-            (self.tub_mesh, aim::WATER_HOT),
+        //
+        // **The tub's own carries a glow and the pool's does not.** The
+        // tub is blown: it is full of air all the way down, which is both
+        // why it is pale and why it is not waiting on a lamp ten metres
+        // away to be seen at all. Lit only, every gap in the foam over it
+        // came out black and the whole thing read as pack ice.
+        for (mesh, colour, glow) in [
+            (self.pool_mesh, aim::POOL_WATER, 0.0),
+            (self.tub_mesh, aim::WATER_HOT, spa::TUB_GLOW),
         ] {
             if let Some(mesh) = mesh {
-                scene.push_material(mesh, &Transform::at(Vec3::ZERO), colour, 420.0);
+                scene.push_glowing(mesh, &Transform::at(Vec3::ZERO), colour, aim::WET, glow);
             }
         }
 

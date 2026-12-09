@@ -2173,6 +2173,20 @@ pub const FOAM_GLOW: f32 = 0.45;
 /// ball's share the whole tub came out one flat white with nothing in it.
 pub const SKIN_GLOW: f32 = 0.46;
 
+/// How much of its own light the tub's water gives off.
+///
+/// **Beside `SKIN_GLOW` because it is the same question**, which is why
+/// the tub looked the way it did. The foam carried a glow and the water
+/// did not, so in a room whose lamps are ten metres off and under the
+/// water the crust came out white and everything it did not cover came
+/// out black: pack ice with leads through it, which is what Jake said
+/// looked terrible. Painting the water paler did nothing at all, because
+/// nothing was lighting it.
+///
+/// Under the foam's own, so the crust still reads as the brighter of the
+/// two, which is what a tub full of air looks like from outside it.
+pub const TUB_GLOW: f32 = 0.30;
+
 /// How much one bubble differs from the next in brightness.
 ///
 /// A pile where every bubble is the same white reads as one object. This is
@@ -3612,30 +3626,66 @@ mod tests {
         }
     }
 
-    /// Spec 0082: the two waters are lit alike, so they read as one
-    /// liquid.
+    /// Spec 0082: the two waters are the same blue, and the blown one is
+    /// paler.
     ///
     /// **What this is really holding.** The tub and the pool sit six
-    /// metres apart in one room and are now both lit from inside their own
+    /// metres apart in one room and are both lit from inside their own
     /// walls. Their colours were one number until 2026-11-28 and are two
     /// on purpose, which is exactly the arrangement that drifts: this
     /// fails when one of them is moved and the other is not.
+    ///
+    /// **Read as a hue since 2026-12-08, and not channel by channel.**
+    /// Spec 0205 put a crust on the tub and the two together read as pack
+    /// ice: white sheet, black leads. Clear water is not what is in a
+    /// blown tub, which is full of air all the way down, and Jake's own
+    /// photograph has it both ways in one frame, the tub pale and the
+    /// pool behind it dark. So the tub is allowed to be the paler, and
+    /// what is held is that it is the same blue while being so: the fault
+    /// this guards is a green tub beside a blue pool, and that fault is
+    /// still caught.
     #[test]
     fn the_tub_and_the_pool_hold_the_same_water() {
         let (pool, tub) = (crate::aim::POOL_WATER, crate::aim::WATER_HOT);
+        // **The white taken out before the comparison**, because milky is
+        // white added to a colour and nothing else: read straight, a pale
+        // blue and a deep one differ in every channel and the reading
+        // says they are different liquids when what it has found is that
+        // one of them is full of air.
+        let hue = |one: glam::Vec4| {
+            let lo = one.x.min(one.y).min(one.z);
+            let spread = (one.x.max(one.y).max(one.z) - lo).max(1e-4);
 
-        for (n, (one, other)) in [(pool.x, tub.x), (pool.y, tub.y), (pool.z, tub.z)]
-            .iter()
-            .enumerate()
+            (glam::vec3(one.x, one.y, one.z) - glam::Vec3::splat(lo)) / spread
+        };
+
+        for (n, (one, other)) in [
+            (hue(pool).x, hue(tub).x),
+            (hue(pool).y, hue(tub).y),
+            (hue(pool).z, hue(tub).z),
+        ]
+        .iter()
+        .enumerate()
         {
             assert!(
                 (one - other).abs() < 0.20,
-                "channel {} of the pool is {:.2} and of the tub {:.2}, which is                  two different liquids in one room",
+                "channel {} of the pool reads {:.2} of its brightest and of \
+                 the tub {:.2}, which is two different liquids in one room",
                 n,
                 one,
                 other
             );
         }
+
+        // and the blown one is the paler and the more opaque of the two,
+        // which is the thing that stopped it reading as a hole in the foam
+        assert!(
+            tub.x > pool.x && tub.w > pool.w,
+            "the tub reads {:?} against the pool's {:?}, so the water in a \
+             tub full of air is no paler than still water",
+            tub,
+            pool
+        );
 
         assert!(
             pool.z > pool.y && pool.y > pool.x,
