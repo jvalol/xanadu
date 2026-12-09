@@ -5,9 +5,9 @@
 //! file that changes most in this repo: twelve thousand lines of camera,
 //! layout and frame work with the player's sentences scattered through it.
 //!
-//! The `[COPY - Jake]` marker guards a string until Jake strikes it and
-//! then stops, and `check-voice` guards a whole file by its hash, so a
-//! file has to hold still to be guarded that way. `main.rs` does not, and
+//! A copy marker guards a string until Jake strikes it and then stops,
+//! and `check-voice` guards a whole file by its hash, so a file has to
+//! hold still to be guarded that way. `main.rs` does not, and
 //! putting it under the signature would unsign twelve thousand lines of
 //! Rust on every edit and hold the push until somebody sat through the
 //! ceremony for prose nobody touched. A signature works because it means
