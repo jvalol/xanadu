@@ -404,8 +404,42 @@ pub const SPOUT: f32 = 0.09;
 
 /// The seat along the wall, which is where you sit between one thing and the
 /// next and is the one piece of furniture a bath house actually needs.
-pub const SEAT: Vec3 = vec3(2.6, 0.12, 0.6);
+///
+/// **Its length is not a constant and cannot be.** Spec 0222. It was 2.6,
+/// written when it ran from the doorway to an empty corner. The sauna
+/// stands in that corner, and 1.46 metres of stone bench was inside it,
+/// legs and moulding and all, which is what Jake saw lying through the
+/// sauna's own timber bench. Written as a figure it was right once and was
+/// never asked again: spec 0221 made the sauna longer and nothing noticed.
+///
+/// So the run is the gap, read from the two things that bound it, and
+/// neither of them can be moved into the other again.
+pub const SEAT_THICK: f32 = 0.12;
+pub const SEAT_DEEP: f32 = 0.6;
 pub const SEAT_UP: f32 = 0.46;
+
+/// How far the seat keeps off the doorway at one end and the sauna at the
+/// other. Stone against timber reads as a join rather than a gap under
+/// about five centimetres, and this is a hand's width.
+pub const SEAT_CLEARS: f32 = 0.08;
+
+/// Where the seat stands and how big it is: against the near wall, between
+/// the doorway and the sauna. See [`SEAT_THICK`] for why the length is here
+/// rather than beside the other two.
+pub fn seat(reaches: f32) -> (Vec3, Vec3) {
+    let door = doorway(reaches);
+    let from = door.x + DOOR * 0.5 + SEAT_CLEARS;
+    let to = sauna(reaches).center().x - SAUNA.x * 0.5 - crate::room::THICK * 0.5 - SEAT_CLEARS;
+
+    (
+        vec3(
+            (from + to) * 0.5,
+            floor() + SEAT_UP,
+            near(reaches) + SEAT_DEEP * 0.5 + PIER_OUT,
+        ),
+        vec3((to - from).max(0.0), SEAT_THICK, SEAT_DEEP),
+    )
+}
 
 /// What a box in this room is, so the drawing can tell a tiled floor from a
 /// basin from a timber wall without keeping a second list of them.
@@ -1343,6 +1377,23 @@ pub fn sconces(reaches: f32) -> Vec<Vec3> {
             ));
         }
     }
+
+    // **and none of them inside the sauna.** Spec 0222. The sauna is built
+    // against the room's end wall and has no timber of its own on that
+    // side, so a sconce on that wall is a brass bracket and a lit bowl
+    // standing in the steam. `lamps` comes off this list, so a sconce left
+    // out here takes its light with it and there is nothing to remember.
+    let box_ = sauna(reaches);
+    let (lo, hi) = (
+        box_.center() - box_.size() * 0.5,
+        box_.center() + box_.size() * 0.5,
+    );
+
+    out.retain(|at| {
+        let bowl = Aabb::from_center_size(*at, SCONCE + Vec3::splat(PIER_OUT));
+
+        (bowl.max.min(hi) - bowl.min.max(lo)).min_element() <= 1e-3
+    });
 
     out
 }
@@ -3578,6 +3629,58 @@ pub fn fittings(reaches: f32) -> Vec<(Aabb, Made)> {
         ),
     ];
 
+    // **Nothing of the wall's articulation where the sauna stands.** A pier
+    // is ten centimetres of stone proud of the wall, and the sauna's far
+    // side has no timber of its own: spec 0220 built it against the room's
+    // end wall to fit the slot at all. So a pier on that wall stands inside
+    // the sauna rather than behind it, and being the room's full height it
+    // runs on up through the roof. Jake, 2026-12-09: *clipping in the
+    // sauna.* The floor's border below already steps round it for exactly
+    // this reason.
+    let in_the_sauna = {
+        let box_ = sauna(reaches);
+
+        Aabb::new(
+            box_.center() - box_.size() * 0.5,
+            box_.center() + box_.size() * 0.5,
+        )
+    };
+    let stands_inside = |piece: &Aabb| {
+        (piece.max.min(in_the_sauna.max) - piece.min.max(in_the_sauna.min)).min_element() > 1e-3
+    };
+    // A pier is short enough to leave out. A dado, its band and the cornice
+    // run the whole wall, so they are cut instead and carry on past.
+    let cut_short = |at: Vec3, size: Vec3, along: bool| -> Vec<(Vec3, Vec3)> {
+        let piece = Aabb::from_center_size(at, size);
+
+        if !stands_inside(&piece) {
+            return vec![(at, size)];
+        }
+
+        let (lo, hi) = (piece.min, piece.max);
+        let (ends, blocked) = match along {
+            true => ((lo.x, hi.x), (in_the_sauna.min.x, in_the_sauna.max.x)),
+            false => ((lo.z, hi.z), (in_the_sauna.min.z, in_the_sauna.max.z)),
+        };
+
+        [
+            (ends.0, blocked.0.clamp(ends.0, ends.1)),
+            (blocked.1.clamp(ends.0, ends.1), ends.1),
+        ]
+        .iter()
+        .copied()
+        .filter(|(from, to)| to - from > 1e-3)
+        .map(|(from, to)| {
+            let middle = (from + to) * 0.5;
+
+            match along {
+                true => (vec3(middle, at.y, at.z), vec3(to - from, size.y, size.z)),
+                false => (vec3(at.x, at.y, middle), vec3(size.x, size.y, to - from)),
+            }
+        })
+        .collect()
+    };
+
     for (face, looks, from, to) in walls {
         if to - from <= 1e-3 {
             continue;
@@ -3603,7 +3706,9 @@ pub fn fittings(reaches: f32) -> Vec<(Aabb, Made)> {
                 vec3(out_by, deep, run)
             };
 
-            out.push((Aabb::from_center_size(at, size), made));
+            for (at, size) in cut_short(at, size, along) {
+                out.push((Aabb::from_center_size(at, size), made));
+            }
         }
 
         // and the piers, which are what stops a long wall reading as one slab
@@ -3635,7 +3740,13 @@ pub fn fittings(reaches: f32) -> Vec<(Aabb, Made)> {
                 vec3(PIER_OUT, TALL - CORNICE, PIER)
             };
 
-            out.push((Aabb::from_center_size(at, size), Made::Pier));
+            let piece = Aabb::from_center_size(at, size);
+
+            if stands_inside(&piece) {
+                continue;
+            }
+
+            out.push((piece, Made::Pier));
         }
     }
 
@@ -3728,18 +3839,15 @@ pub fn fittings(reaches: f32) -> Vec<(Aabb, Made)> {
         ));
     }
 
-    // and a seat along the near wall, between the door and the corner
-    let seat = vec3(
-        door.x + DOOR * 0.5 + SEAT.x * 0.6,
-        floor + SEAT_UP,
-        side + SEAT.z * 0.5 + PIER_OUT,
-    );
+    // and a seat along the near wall, between the door and the sauna
+    let (seat, long) = seat(reaches);
+
     // a slab with a moulding under its edge, which is what stone furniture is
-    out.push((Aabb::from_center_size(seat, SEAT), Made::Cut));
+    out.push((Aabb::from_center_size(seat, long), Made::Cut));
     out.push((
         Aabb::from_center_size(
-            seat - Vec3::Y * SEAT.y,
-            vec3(SEAT.x - 0.14, SEAT.y * 0.7, SEAT.z - 0.1),
+            seat - Vec3::Y * SEAT_THICK,
+            vec3(long.x - 0.14, SEAT_THICK * 0.7, SEAT_DEEP - 0.1),
         ),
         Made::Band,
     ));
@@ -3747,11 +3855,11 @@ pub fn fittings(reaches: f32) -> Vec<(Aabb, Made)> {
         out.push((
             Aabb::from_center_size(
                 vec3(
-                    door.x + DOOR * 0.5 + SEAT.x * 0.6 + across * (SEAT.x * 0.5 - 0.12),
+                    seat.x + across * (long.x * 0.5 - 0.12),
                     floor + SEAT_UP * 0.5,
-                    side + SEAT.z * 0.5 + PIER_OUT,
+                    seat.z,
                 ),
-                vec3(0.16, SEAT_UP, SEAT.z * 0.8),
+                vec3(0.16, SEAT_UP, SEAT_DEEP * 0.8),
             ),
             Made::Cut,
         ));
@@ -5037,6 +5145,76 @@ mod tests {
     ///
     /// A pure function of the clock, so there is nothing kept and nothing to
     /// reset. The same time gives the same steam, which is what makes it
+    /// Spec 0222: nothing of the baths stands inside the sauna.
+    ///
+    /// **The seat did, and had since the sauna was put in that corner.**
+    /// `SEAT` was 2.6 long, written when the run from the doorway ended in
+    /// an empty corner. 1.46 metres of it was inside the sauna, with its
+    /// legs and its moulding, and spec 0221 made the sauna longer without
+    /// anything noticing. Jake, 2026-12-09, standing in it: *clipping in
+    /// the sauna.*
+    ///
+    /// Asked of everything the room draws except the sauna's own pieces,
+    /// which lap each other on purpose, and asked of the air the sauna
+    /// encloses rather than of its timber, because a thing touching the
+    /// outside of the wall is furniture against a wall and a thing inside
+    /// it is in the room with you.
+    ///
+    /// **Its control is that it failed four times writing it**, each on
+    /// something different and each real: the seat at 1.46 m, a pier at
+    /// 0.10, the dado's band at 0.075 and a sconce's bracket at 0.06. The
+    /// room's end wall is the sauna's fourth wall, per spec 0220, so
+    /// everything that stands proud of that wall stands inside the sauna.
+    #[test]
+    fn nothing_of_the_baths_stands_in_the_sauna() {
+        let box_ = sauna(REACHES);
+        let inner = Aabb::new(
+            box_.center() - box_.size() * 0.5,
+            box_.center() + box_.size() * 0.5,
+        );
+        let mut worst = (0.0f32, String::new());
+
+        for (one, made) in built(REACHES)
+            .into_iter()
+            .chain(fittings(REACHES))
+            .chain(ceiling(REACHES))
+        {
+            if matches!(made, Made::Timber | Made::Bench | Made::Stove) {
+                continue;
+            }
+            let over = (one.max.min(inner.max) - one.min.max(inner.min)).min_element();
+
+            if over > worst.0 {
+                worst = (over, format!("{:?} {:.2?}..{:.2?}", made, one.min, one.max));
+            }
+        }
+
+        assert!(
+            worst.0 < 1e-3,
+            "{:.3} m of the baths stands inside the sauna: {}",
+            worst.0,
+            worst.1
+        );
+    }
+
+    /// Spec 0222: and the seat is still a seat.
+    ///
+    /// **Because the other way to pass the test above is no seat at all.**
+    /// The length is a gap now, and a gap can close: move the sauna or the
+    /// doorway and this is what says so, rather than the room quietly
+    /// losing its only furniture.
+    #[test]
+    fn the_seat_is_long_enough_to_sit_on() {
+        let (_, long) = seat(REACHES);
+
+        assert!(
+            long.x >= 0.9,
+            "a seat {:.2} m long is a ledge, not somewhere to sit between \
+             one thing and the next",
+            long.x
+        );
+    }
+
     /// Spec 0221: no puff is a ball.
     ///
     /// **Because every one of them was.** Jake, 2026-12-09: *the steam
