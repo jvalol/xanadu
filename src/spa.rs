@@ -2285,7 +2285,15 @@ pub const FOAM_WARP: f32 = 1.45;
 /// **Low, because most of the tub is covered.** Jake's photographs have
 /// clear water in channels through the foam rather than foam in rafts on
 /// clear water, which is the other way up from what this had.
-pub const FOAM_FROM: f32 = 0.44;
+///
+/// **And lower again, because two changes to the crust's depth took
+/// coverage with them.** Spec 0212. The edge is cut at an absolute 4 mm,
+/// so spec 0211 thinning the crust shrank its footprint from 65 per cent
+/// of the tub to 43, and the shore ramp here took it to 40, which is the
+/// floor `the_crust_covers_much_of_the_tub_and_not_all_of_it` sets and
+/// is rafts on open water. Neither change was about coverage. At 0.36 it
+/// is back to 65 and 58 over the churn.
+pub const FOAM_FROM: f32 = 0.36;
 pub const FOAM_SOFT: f32 = 0.38;
 
 /// How fast the crust goes round and how fast it churns, in metres and in
@@ -2344,6 +2352,26 @@ pub const FOAM_BANKS: f32 = 2.0;
 
 /// How much thicker the foam reads right against the wall.
 pub const FOAM_BANK_UP: f32 = 0.30;
+
+/// How far either side of the wall the crust's depth is still being read
+/// as a slope, in metres.
+///
+/// **Wider than a cell, because a cell is what reads it.** Spec 0212.
+/// `FOAM_BANKS` above is the ring of thicker foam and is two metres; this
+/// is the few centimetres about the wall over which the depth runs from
+/// full down through nothing and out the other side. Set from the grid
+/// and not from the look of it: the crust's edge is found by walking
+/// between two grid corners, a cell is `TUB` over `FOAM_CELLS` at 12.9
+/// cm, and a ramp narrower than the cell reading it puts the crossing
+/// wherever the two corners happen to fall rather than on the wall.
+///
+/// Swept rather than derived, because the two corners being walked
+/// between carry different noise as well as different depths, so the
+/// crossing is only as true as the ramp is wide against that difference.
+/// Over the whole churn the furthest any corner of the crust lands past
+/// the wall is 15 cm with no ramp, 2.1 cm at 0.22, 4 mm at 0.35 and
+/// nothing at all from 0.50. This is 0.55.
+pub const FOAM_SHORE: f32 = 0.55;
 
 /// How many times a second the crust is cut again, where everything else
 /// in this building is drawn every frame.
@@ -2474,16 +2502,25 @@ pub fn foam_at(over: Vec3, wide: f32, at: Vec3, since: f32) -> f32 {
     // one reading, so there is one of them.
     let in_by = inside_tub(over, wide, at.x, at.z);
 
-    if in_by <= 0.0 {
-        return 0.0;
-    }
-
-    let banked = (1.0 - (in_by / FOAM_BANKS).min(1.0)).powi(2);
+    let banked = (1.0 - (in_by.max(0.0) / FOAM_BANKS).min(1.0)).powi(2);
     let thick = crate::sky::smoothstep(
         FOAM_FROM,
         FOAM_FROM + FOAM_SOFT,
         raw + blown * 0.09 + banked * FOAM_BANK_UP,
-    );
+    )
+        // **And it is signed through the wall.** Spec 0212. The crust is
+        // cut where its thickness crosses `FOAM_EDGE`, found by reading
+        // the thickness at two grid corners and walking between them. A
+        // corner outside the tub used to return nothing at all, so the
+        // walk ran from a corner at full depth to one at zero and landed
+        // wherever that arithmetic put it, which was up to 15 cm past a
+        // shell whose rim stands 12. Returning how far out a corner is,
+        // and not just that it is out, puts the crossing on the wall.
+        //
+        // Linear and not a smoothstep, because what reads this is a
+        // straight line between two corners and only a straight ramp is
+        // reproduced by one exactly.
+        * (in_by / FOAM_SHORE).clamp(-1.0, 1.0);
 
     // **And it goes on getting thicker past the threshold.** Cut at one, a
     // crust is the same depth everywhere it exists, which is a sheet of
@@ -2694,7 +2731,9 @@ pub fn foam_skin(over: Vec3, wide: f32, since: f32, water: &dyn Fn(f32, f32) -> 
             let deep = foam_at(over, wide, vec3(x, over.y, z), since);
 
             thick.push(deep);
-            up.push(water(x, z) + deep);
+            // the depth is signed past the wall so the edge lands on it,
+            // but no corner stands below the water it floats on
+            up.push(water(x, z) + deep.max(0.0));
         }
     }
 
@@ -6526,10 +6565,54 @@ mod tests {
         );
     }
 
-    /// No bubble hangs over the side, at any moment of the churn.
+    /// No foam hangs over the side, at any moment of the churn.
+    ///
+    /// **And the crust and not only the balls.** Spec 0212. A ball is a
+    /// middle and a radius and was checked against the tub from the day
+    /// it existed; the crust was never asked, and it hung 15 cm past a
+    /// shell whose rim stands 12. It is cut where its own thickness
+    /// crosses `FOAM_EDGE`, found by walking between two grid corners,
+    /// and a corner outside the tub used to read as no foam rather than
+    /// as foam this far out, so the walk had nothing telling it where the
+    /// wall was.
     #[test]
     fn no_foam_hangs_over_the_tub() {
         let (at, wide, _) = tub(40.0);
+        let mut worst = f32::MAX;
+
+        for tick in 0..40 {
+            let since = tick as f32 * 0.17;
+            let skin = foam_skin(at, wide, since, &|_, _| at.y);
+
+            for one in &skin.vertices {
+                worst = worst.min(inside_tub(at, wide, one.position[0], one.position[2]));
+            }
+        }
+
+        assert!(
+            worst >= 0.0,
+            "a corner of the crust stands {:.3} m past the tub's wall",
+            -worst
+        );
+
+        // the control: the crust is cut over a square grid and the tub's
+        // corners are turned, so the reading has to call the grid's own
+        // outer corners out, or it would call anything in
+        let step = wide / FOAM_CELLS as f32;
+        let outside = (0..=FOAM_CELLS)
+            .flat_map(|i| (0..=FOAM_CELLS).map(move |j| (i, j)))
+            .filter(|(i, j)| {
+                let x = at.x - wide * 0.5 + *i as f32 * step;
+                let z = at.z - wide * 0.5 + *j as f32 * step;
+                inside_tub(at, wide, x, z) < 0.0
+            })
+            .count();
+
+        assert!(
+            outside > 0,
+            "not one corner of the grid the crust is cut over reads as \
+             outside the tub, so this reading cannot tell one from the other"
+        );
 
         for tick in 0..160 {
             let since = tick as f32 * 0.17;
