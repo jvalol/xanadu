@@ -2262,8 +2262,15 @@ pub const FOAM_SOFT: f32 = 0.38;
 
 /// How fast the crust goes round and how fast it churns, in metres and in
 /// turns a second.
-pub const FOAM_DRIFT: f32 = 0.035;
-pub const FOAM_CHURN: f32 = 0.045;
+///
+/// **Both were a tenth of what they are, and the foam read as still.**
+/// Jake, 2026-12-08: *the bubbles look static.* Three and a half
+/// centimetres a second across a tub eighteen metres wide is nothing you
+/// can see: the pattern was moving and the distance it moved in the time
+/// anybody watches it was under the width of one of its own channels.
+/// A blown tub boils.
+pub const FOAM_DRIFT: f32 = 0.60;
+pub const FOAM_CHURN: f32 = 1.60;
 
 /// How fine the crust is cut, in cells across the tub.
 ///
@@ -2277,7 +2284,7 @@ pub const FOAM_CHURN: f32 = 0.045;
 /// four it had. At 150 it is a cell of twelve centimetres, which is still
 /// finer than the crust's own ridges, and `FOAM_RATE` pays for it fewer
 /// times a second.
-pub const FOAM_CELLS: usize = 180;
+pub const FOAM_CELLS: usize = 140;
 
 /// How thin the crust gets before it is nothing at all, in metres.
 ///
@@ -2309,7 +2316,7 @@ pub const FOAM_BANK_UP: f32 = 0.30;
 /// second the crust is never more than a twentieth of a second behind one
 /// of those, which is a millimetre of lag on a thing five centimetres
 /// thick.
-pub const FOAM_RATE: f32 = 10.0;
+pub const FOAM_RATE: f32 = 18.0;
 
 /// A number between nought and one off a whole one, with nothing in the
 /// run of it to spot.
@@ -2370,9 +2377,10 @@ fn lumpier(x: f32, z: f32) -> f32 {
 /// **Thickest over a jet**, where the air comes up, which is the one thing
 /// spec 0200 had right about the shape of it.
 pub fn foam_at(over: Vec3, wide: f32, at: Vec3, since: f32) -> f32 {
+    let gone = foam_adrift(since);
     let (x, z) = (
-        (at.x - over.x) * FOAM_GRAIN + since * FOAM_DRIFT,
-        (at.z - over.z) * FOAM_GRAIN - since * FOAM_DRIFT * 0.7,
+        (at.x - over.x) * FOAM_GRAIN + gone.x,
+        (at.z - over.z) * FOAM_GRAIN + gone.y,
     );
     let warp = vec2(
         lumpy(x * 0.5 + since * FOAM_CHURN, z * 0.5),
@@ -2445,6 +2453,18 @@ pub fn foam_at(over: Vec3, wide: f32, at: Vec3, since: f32) -> f32 {
 /// shows through in channels rather than being covered by a sheet of
 /// nothing lying in the same plane as it, which is this building's
 /// oldest fault.
+/// Where the painted grain has drifted to by now, in metres.
+///
+/// **Because the grain was nailed to the room.** Jake, 2026-12-08: *the
+/// bubbles look static*, and they were. The crust's own pattern drifts,
+/// but the face laid on it was read off world position alone, so the
+/// bubbles stayed exactly where they were while the foam slid over them.
+/// One answer, read by [`foam_at`] and by the sweep's corners alike, so
+/// the grain and the crust it is painted on cannot come apart.
+pub fn foam_adrift(since: f32) -> Vec2 {
+    vec2(since * FOAM_DRIFT, -since * FOAM_DRIFT * 0.7)
+}
+
 /// How much of the tub one tile of [`foam_face`] covers, in metres.
 ///
 /// **Six hundred millimetres over 256 texels**, so a texel is 2.3 mm and
@@ -2597,6 +2617,7 @@ pub fn foam_skin(over: Vec3, wide: f32, since: f32, water: &dyn Fn(f32, f32) -> 
 
     let mut vertices: Vec<blitzkit::mesh::Vertex> = Vec::new();
     let mut indices = Vec::new();
+    let gone = foam_adrift(since);
     let mut put = |at: Vec3, normal: Vec3| {
         vertices.push(blitzkit::mesh::Vertex {
             position: at.to_array(),
@@ -2606,7 +2627,15 @@ pub fn foam_skin(over: Vec3, wide: f32, since: f32, water: &dyn Fn(f32, f32) -> 
             // take a uv from: the ones on the clipped edges are between
             // two of them. Read off where the corner stands, every corner
             // gets one the same way and the face tiles at a real size.
-            uv: [at.x / FOAM_TILE, at.z / FOAM_TILE],
+            //
+            // **And off the drift, so the grain travels with the crust.**
+            // Pinned to the room alone, the bubbles stayed where they
+            // were while the foam slid over them, which is what Jake saw
+            // when he said they look static.
+            uv: [
+                (at.x - gone.x / FOAM_GRAIN) / FOAM_TILE,
+                (at.z - gone.y / FOAM_GRAIN) / FOAM_TILE,
+            ],
         });
 
         vertices.len() as u32 - 1
@@ -5610,6 +5639,104 @@ mod tests {
     /// water with a gap round each, which is what a glass of soda looks
     /// like from above. Foam is bubbles stuck to each other.
     ///
+    /// Spec 0207: the foam moves, and its grain moves with it.
+    ///
+    /// **Because a still picture cannot show this and I kept judging it
+    /// from one.** Jake, 2026-12-08: *the bubbles look static.* They were,
+    /// twice over. The crust drifted three and a half centimetres a second
+    /// across a tub eighteen metres wide, which is less than the width of
+    /// one of its own channels in the time anybody looks at it; and the
+    /// painted grain was read off world position alone, so every bubble
+    /// stayed exactly where it was while the foam slid over it.
+    ///
+    /// Both halves get a bar in metres rather than a nod, because both
+    /// were moving and neither was moving enough to see.
+    #[test]
+    fn the_foam_moves_and_its_grain_moves_with_it() {
+        let (at, wide, _) = tub(9.0);
+        let places = 2000;
+        let where_ = |n: u32| {
+            vec3(
+                at.x + (scattered(n * 2) - 0.5) * wide * 0.7,
+                at.y,
+                at.z + (scattered(n * 2 + 1) - 0.5) * wide * 0.7,
+            )
+        };
+        // **How much of the tub swapped between foam and water**, which
+        // is the thing an eye follows. Read instead as how far the depth
+        // moved, a crust that has shifted a centimetre scores almost as
+        // well as one that has crossed the tub, because most of the
+        // surface is saturated either way: the old drift and the new one
+        // came out at one per cent against ten, where this tells them
+        // apart five against thirty nine.
+        let swapped = (0..places)
+            .filter(|n| {
+                let on = where_(*n);
+
+                (foam_at(at, wide, on, 9.0) >= FOAM_EDGE)
+                    != (foam_at(at, wide, on, 10.0) >= FOAM_EDGE)
+            })
+            .count() as f32
+            / places as f32;
+
+        assert!(
+            swapped > 0.25,
+            "in a second {:.0}% of the tub swaps between foam and water, so \
+             it is a photograph of foam",
+            swapped * 100.0
+        );
+
+        // **And the grain travels with it, read off the mesh's own uv.**
+        // Asked of `foam_adrift` instead, this says only that the number
+        // is big, and passes whether or not the sweep ever reads it,
+        // which is the state the face was actually in.
+        let uv_at = |since: f32| {
+            let skin = foam_skin(at, wide, since, &|_, _| at.y);
+            let want = vec2(at.x + 2.0, at.z - 1.0);
+
+            skin.vertices
+                .iter()
+                .map(|one| {
+                    (
+                        (vec2(one.position[0], one.position[2]) - want).length(),
+                        vec2(one.uv[0], one.uv[1]),
+                    )
+                })
+                .min_by(|a, b| a.0.partial_cmp(&b.0).expect("no corner is a nan"))
+                .expect("the crust has corners")
+                .1
+        };
+        let went = (uv_at(10.0) - uv_at(9.0)).length() * FOAM_TILE;
+        let fattest = FOAM_TILE * 0.44 / 2.0;
+
+        assert!(
+            went > fattest,
+            "in a second the grain travels {:.3} m and its biggest bubble is \
+             {:.3} m across, so the bubbles sit still while the foam moves \
+             over them",
+            went,
+            fattest
+        );
+
+        // the control: the crust is not simply different everywhere from
+        // one moment to the next, which a hash of the time would also pass
+        let near = (0..places)
+            .filter(|n| {
+                let on = where_(*n);
+
+                (foam_at(at, wide, on, 9.0) - foam_at(at, wide, on, 9.02)).abs() < FOAM_THICK * 0.1
+            })
+            .count();
+
+        assert!(
+            near > places as usize * 9 / 10,
+            "only {} of {} places are near where they were a fiftieth of a \
+             second ago, so the crust is not moving, it is being redrawn",
+            near,
+            places
+        );
+    }
+
     /// Spec 0206: a handrail starts on the deck and lands in the water.
     ///
     /// **Both ends, because each was wrong on its own first.** Read as a

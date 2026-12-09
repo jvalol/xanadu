@@ -61,6 +61,10 @@ thousand over a painted crust was hail lying on snow, so the count is 1600.
 They are scattered over the whole tub now rather than gathered into rafts,
 rafts having been nine places to put foam on open water.
 
+**It is cut rather than drawn, so it is cut a few times a second and not
+sixty.** Spec 0207 moved the rate and the grid again when the foam
+started moving; the numbers below are this spec's own.
+
 **It is cut ten times a second and not sixty.** A mesh sent whole to the
 card is an upload, and this one is megabytes. What it has to keep up with is
 the water under it, whose ripples in a blown tub are a centimetre or two. At
