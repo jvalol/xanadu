@@ -2277,8 +2277,19 @@ pub const FOAM_SOFT: f32 = 0.38;
 /// can see: the pattern was moving and the distance it moved in the time
 /// anybody watches it was under the width of one of its own channels.
 /// A blown tub boils.
-pub const FOAM_DRIFT: f32 = 0.60;
-pub const FOAM_CHURN: f32 = 1.60;
+pub const FOAM_DRIFT: f32 = 0.16;
+pub const FOAM_CHURN: f32 = 0.55;
+
+/// How many times a second the lumps turn over where they stand.
+///
+/// **This is the motion, and the drift is only a current under it.**
+/// Spec 0207 made the whole field slide at 0.60 m/s to answer *static*,
+/// and Jake, 2026-12-08: *it looks like a field of gravel moving
+/// transversally.* He is right and sliding was the wrong answer: a field
+/// that translates is the one motion in which no clump ever changes. The
+/// drift is a sixth of what it was, enough to read as a current, and the
+/// boiling does the work.
+pub const FOAM_BOIL: f32 = 0.85;
 
 /// How fine the crust is cut, in cells across the tub.
 ///
@@ -2350,6 +2361,11 @@ fn scattered(of: u32) -> f32 {
 /// out of it at a threshold, so what matters is that it is smooth and has
 /// no grain of its own, and the hash already has no grain.
 fn lumpy(x: f32, z: f32) -> f32 {
+    lumpy_salted(x, z, 0)
+}
+
+/// The same lumps, off a different draw of the hash.
+fn lumpy_salted(x: f32, z: f32, salt: u32) -> f32 {
     let (ix, iz) = (x.floor(), z.floor());
     let (fx, fz) = (x - ix, z - iz);
     // the smoothstep, so neighbouring cells meet with no crease along the
@@ -2359,7 +2375,8 @@ fn lumpy(x: f32, z: f32) -> f32 {
         scattered(
             (i as i32 as u32)
                 .wrapping_mul(73_856_093)
-                .wrapping_add((j as i32 as u32).wrapping_mul(19_349_663)),
+                .wrapping_add((j as i32 as u32).wrapping_mul(19_349_663))
+                .wrapping_add(salt),
         )
     };
     let near = corner(ix, iz) + (corner(ix + 1.0, iz) - corner(ix, iz)) * sx;
@@ -2368,9 +2385,32 @@ fn lumpy(x: f32, z: f32) -> f32 {
     near + (far - near) * sz
 }
 
-/// Three sizes of lump at once, the finest worth an eighth of the coarsest.
-fn lumpier(x: f32, z: f32) -> f32 {
-    (lumpy(x, z) * 4.0 + lumpy(x * 2.1, z * 2.1) * 2.0 + lumpy(x * 4.3, z * 4.3)) / 7.0
+/// Lumps that change where they stand, rather than sliding past.
+///
+/// **Because a pattern that only slides is a conveyor belt.** Jake,
+/// 2026-12-08: *it looks like a field of gravel moving transversally.*
+/// Spec 0207 answered *static* by moving the whole field sideways, which
+/// is the one kind of motion that leaves every clump exactly as it was:
+/// nothing forms, nothing breaks up, the sheet just travels. Read at a
+/// slice of time and eased to the next one, the same lumps swell and go
+/// where they stand, which is what a blown tub does.
+fn churning(x: f32, z: f32, t: f32) -> f32 {
+    let slice = t.floor();
+    let along = t - slice;
+    let ease = along * along * (3.0 - 2.0 * along);
+    let draw = |n: f32| (n as i32 as u32).wrapping_mul(83_492_791);
+    let now = lumpy_salted(x, z, draw(slice));
+    let next = lumpy_salted(x, z, draw(slice + 1.0));
+
+    now + (next - now) * ease
+}
+
+/// Three sizes of churning lump, the fine ones turning over the faster.
+fn churnier(x: f32, z: f32, t: f32) -> f32 {
+    (churning(x, z, t) * 4.0
+        + churning(x * 2.1, z * 2.1, t * 1.7 + 11.3) * 2.0
+        + churning(x * 4.3, z * 4.3, t * 2.8 + 4.9))
+        / 7.0
 }
 
 /// How thick the crust of foam lies at a place, in metres, and nought
@@ -2394,7 +2434,11 @@ pub fn foam_at(over: Vec3, wide: f32, at: Vec3, since: f32) -> f32 {
         lumpy(x * 0.5 + since * FOAM_CHURN, z * 0.5),
         lumpy(x * 0.5 + 5.2, z * 0.5 + 1.3 - since * FOAM_CHURN),
     ) - Vec2::splat(0.5);
-    let raw = lumpier(x + warp.x * FOAM_WARP, z + warp.y * FOAM_WARP);
+    let raw = churnier(
+        x + warp.x * FOAM_WARP,
+        z + warp.y * FOAM_WARP,
+        since * FOAM_BOIL,
+    );
 
     // and more of it where the air comes up, which is where foam is made
     let near = jets(over, wide)
@@ -2479,7 +2523,7 @@ pub fn foam_adrift(since: f32) -> Vec2 {
 /// the smallest bubble the face can draw is about 7 mm across. Jake's
 /// low-angle photographs have bubbles from about five millimetres to five
 /// centimetres, which is the range this fits.
-pub const FOAM_TILE: f32 = 0.6;
+pub const FOAM_TILE: f32 = 0.85;
 
 /// How many texels across one tile of [`foam_face`] is.
 pub const FACE_TEXELS: u32 = 256;
@@ -2550,78 +2594,68 @@ pub fn face_mottle(x: i64, y: i64, cell: i64, salt: u32) -> f32 {
 }
 
 pub fn face_at(x: i64, y: i64) -> f32 {
-    let many = FACE_TEXELS as i64;
-    // Cell size in texels, and the share of it a bubble fills.
-    //
-    // **Each one divides `FACE_TEXELS`**, or its own grid does not fit the
-    // tile and the pattern repeats on a period that is not the tile's. The
-    // first build used 24, 11 and 5 into 256, which wrap at 240, 253 and
-    // 255: three seams at three spacings, none of them the tile's own.
-    //
-    // **Two sizes and not three.** The third was eight texels, which is
-    // under two centimetres of tub: a disc that small with a hard rim is
-    // a chip of gravel, and a tubful of them is the texture Jake called
-    // gravelly. What is left is seven and four centimetres, which is the
-    // size of a clump rather than of a bubble, and a clump is what you
-    // can actually see across a room this dark.
-    let sizes = [(32i64, 0.46f32, 0u32), (16, 0.48, 701)];
-    // **Not wrapped here**, which was this function's own first build and
-    // made the test below say nothing: a modulo at the door means the
-    // reading repeats whatever the pattern inside does, so a broken wrap
-    // passed it. Everything that takes a hash wraps its own index instead,
-    // and the geometry stays in unbounded space, where it is continuous.
-    {
-        {
-            // the ground between the bubbles: foam that is too fine to
-            // draw one at a time, which is most of what a crust is
-            let mut shade = 0.90
-                + 0.055 * (face_mottle(x, y, 16, 5) - 0.5)
-                + 0.030 * (face_mottle(x, y, 8, 3_301) - 0.5);
+    // **Bubbles packed against each other, with no ground between them.**
+    // Jake, 2026-12-08: *it looks like a field of gravel.* Three rounds of
+    // softening the paint missed why. The face drew discs of foam scattered
+    // over a plain, each one isolated, each with its own shadow round it,
+    // and evenly sized discs lying apart on a flat ground are gravel
+    // whatever you shade them with. Foam has no ground: every point of it
+    // belongs to some bubble, and what you see between them is the film
+    // where two meet. So the picture is the lattice itself, each texel
+    // taken by whichever middle is nearest, and the dark lines fall out of
+    // that rather than being drawn.
+    let cell = 16i64;
+    let cells = FACE_TEXELS as i64 / cell;
+    let here = vec2(x as f32 + 0.5, y as f32 + 0.5);
+    let (mut nearest, mut next) = (f32::MAX, f32::MAX);
+    let mut own = 0u32;
 
-            for (cell, fills, salt) in sizes {
-                let cells = many / cell;
+    for dy in -2i64..=2 {
+        for dx in -2i64..=2 {
+            let ci = x.div_euclid(cell) + dx;
+            let cj = y.div_euclid(cell) + dy;
+            // **Only the hash wraps.** The middles stay in unbounded
+            // space, where they are continuous; wrapping those instead
+            // puts a seam through the pattern at the tile's edge.
+            let seed = cj.rem_euclid(cells) as u32 * 131 + ci.rem_euclid(cells) as u32;
+            let mid = vec2(
+                (ci as f32 + 0.15 + 0.70 * scattered(seed * 3)) * cell as f32,
+                (cj as f32 + 0.15 + 0.70 * scattered(seed * 3 + 1)) * cell as f32,
+            );
+            // a weight, so they come in sizes: a heavier bubble holds its
+            // neighbours off and takes more of the sheet
+            // squared, so most are small and a few are big, which is
+            // how a sheet of foam is sized rather than evenly
+            let draw = scattered(seed * 3 + 2);
+            let fat = 0.58 + 1.25 * draw * draw;
+            let far = (here - mid).length() / fat;
 
-                for dy in -1i64..=1 {
-                    for dx in -1i64..=1 {
-                        let ci = x.div_euclid(cell) + dx;
-                        let cj = y.div_euclid(cell) + dy;
-                        // wrapped, so the tile has no seam
-                        let wi = ci.rem_euclid(cells) as u32;
-                        let wj = cj.rem_euclid(cells) as u32;
-                        let seed = salt + wj * 131 + wi;
-                        let fat = cell as f32 * fills * (0.45 + 0.55 * scattered(seed * 3));
-
-                        // the centre, jittered off the cell's own middle
-                        let mx = (ci as f32 + scattered(seed * 3 + 1)) * cell as f32;
-                        let my = (cj as f32 + scattered(seed * 3 + 2)) * cell as f32;
-                        let off = vec2(x as f32 + 0.5 - mx, y as f32 + 0.5 - my);
-                        let far = off.length() / fat;
-
-                        if far >= 1.0 {
-                            continue;
-                        }
-
-                        // a dome: bright where it faces the light, with a
-                        // dark ring at the rim, which is the whole of why
-                        // a bubble reads as round rather than as a disc
-                        let up = (1.0 - far * far).max(0.0).sqrt();
-                        let lit = (off.x * -0.5 + off.y * -0.5) / fat + up * 0.8;
-                        let dome = (0.74 + 0.30 * lit.clamp(-0.4, 1.0)) * (0.80 + 0.20 * up);
-                        // **Blended in over the last of the radius**, and
-                        // not written straight over what is under it. A
-                        // bubble that stops dead at its rim is a disc cut
-                        // out with scissors, and a few thousand of those
-                        // is the other half of gravel.
-                        let soft = crate::sky::smoothstep(1.0, 0.86, far);
-
-                        shade += (dome - shade) * soft;
-                    }
-                }
+            if far < nearest {
+                next = nearest;
+                nearest = far;
+                own = seed;
+            } else if far < next {
+                next = far;
             }
-
-            shade
         }
     }
+
+    // **The film is measured off the edge, not off the dome.** Taken as
+    // how far across its own bubble a texel is, the dark band is as wide
+    // as the bubble's shoulder and every cell is outlined: that is not
+    // foam, it is a net, or cracked mud. What makes a film a film is that
+    // it is thin. This is nought exactly where two bubbles meet and grows
+    // away from it, so the line can be as narrow as it should be while
+    // the dome stays free to be as broad as it likes.
+    let edge = (next - nearest) / (next + nearest).max(1e-4);
+    let film = crate::sky::smoothstep(0.0, 0.055, edge);
+    let across = (nearest / (nearest + next) * 2.0).min(1.0);
+    let up = (1.0 - across * across * across).max(0.0).sqrt();
+    // and a little variety between them, so a sheet of bubbles is not a
+    // sheet of one bubble repeated
+    let tint = 0.94 + 0.13 * scattered(own * 7 + 11);
+
+    (0.80 + 0.20 * up) * tint * (0.70 + 0.30 * film) + 0.025 * (face_mottle(x, y, 8, 3_301) - 0.5)
 }
 
 pub fn foam_skin(over: Vec3, wide: f32, since: f32, water: &dyn Fn(f32, f32) -> f32) -> MeshData {
@@ -5931,15 +5965,20 @@ mod tests {
                 .1
         };
         let went = (uv_at(10.0) - uv_at(9.0)).length() * FOAM_TILE;
-        let fattest = FOAM_TILE * 0.44 / 2.0;
+        // **Against the drift and not against a bubble's width.** Written
+        // as *further than a bubble is wide*, this said the sheet slides
+        // fast, which spec 0209 is the undoing of: the foam boils where it
+        // stands now and the drift is a current under it. What has to hold
+        // either way is that the grain goes where the crust goes.
+        let with_it = (foam_adrift(10.0) - foam_adrift(9.0)).length() / FOAM_GRAIN;
 
+        assert!(with_it > 0.05, "the crust has no drift to travel with");
         assert!(
-            went > fattest,
-            "in a second the grain travels {:.3} m and its biggest bubble is \
-             {:.3} m across, so the bubbles sit still while the foam moves \
-             over them",
-            went,
-            fattest
+            (went - with_it).abs() < with_it * 0.1,
+            "in a second the crust drifts {:.3} m and its grain travels \
+             {:.3}, so the bubbles are not going where the foam goes",
+            with_it,
+            went
         );
 
         // the control: the crust is not simply different everywhere from
