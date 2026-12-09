@@ -2444,6 +2444,43 @@ fn churnier(x: f32, z: f32, t: f32) -> f32 {
         / 7.0
 }
 
+/// How far the foam field stands over its own threshold at a place:
+/// positive where there is crust, negative out in clear water, and
+/// nought on the shoreline itself.
+///
+/// **Because [`foam_at`] bottoms out and this does not.** Spec 0227. The
+/// thickness is a smoothstep, so every point in open water reads exactly
+/// nought however far from the foam it is, and anything asking how near
+/// the shoreline it is gets the same answer at the water's edge and in
+/// the middle of a clear channel. The loose bubbles asked, and scattered
+/// themselves evenly over every open patch in the tub at one density,
+/// which is dots on water and not a fringe.
+pub fn foam_rising(over: Vec3, wide: f32, at: Vec3, since: f32) -> f32 {
+    let gone = foam_adrift(since);
+    let (x, z) = (
+        (at.x - over.x) * FOAM_GRAIN + gone.x,
+        (at.z - over.z) * FOAM_GRAIN + gone.y,
+    );
+    let warp = vec2(
+        lumpy(x * 0.5 + since * FOAM_CHURN, z * 0.5),
+        lumpy(x * 0.5 + 5.2, z * 0.5 + 1.3 - since * FOAM_CHURN),
+    ) - Vec2::splat(0.5);
+    let raw = churnier(
+        x + warp.x * FOAM_WARP,
+        z + warp.y * FOAM_WARP,
+        since * FOAM_BOIL,
+    );
+    let near = jets(over, wide)
+        .iter()
+        .map(|jet| (*jet - at).length())
+        .fold(f32::INFINITY, f32::min);
+    let blown = (-(near / (JET_STEP * 0.45)).powi(2)).exp();
+    let in_by = inside_tub(over, wide, at.x, at.z);
+    let banked = (1.0 - (in_by.max(0.0) / FOAM_BANKS).min(1.0)).powi(2);
+
+    raw + blown * 0.09 + banked * FOAM_BANK_UP - FOAM_FROM
+}
+
 /// How thick the crust of foam lies at a place, in metres, and nought
 /// where the water is clear. Spec 0205.
 ///
@@ -2461,36 +2498,13 @@ pub fn foam_at(over: Vec3, wide: f32, at: Vec3, since: f32) -> f32 {
         (at.x - over.x) * FOAM_GRAIN + gone.x,
         (at.z - over.z) * FOAM_GRAIN + gone.y,
     );
-    let warp = vec2(
-        lumpy(x * 0.5 + since * FOAM_CHURN, z * 0.5),
-        lumpy(x * 0.5 + 5.2, z * 0.5 + 1.3 - since * FOAM_CHURN),
-    ) - Vec2::splat(0.5);
-    let raw = churnier(
-        x + warp.x * FOAM_WARP,
-        z + warp.y * FOAM_WARP,
-        since * FOAM_BOIL,
-    );
-
-    // and more of it where the air comes up, which is where foam is made
-    let near = jets(over, wide)
-        .iter()
-        .map(|jet| (*jet - at).length())
-        .fold(f32::INFINITY, f32::min);
-    let blown = (-(near / (JET_STEP * 0.45)).powi(2)).exp();
-
-    // **And it heaps against the wall, and stops at it.** Jake, 2026-12-08,
-    // with a photograph of a tub from outside: the foam in it rings the
-    // rim, thickest where the water has nowhere further to go, and the
-    // wall it stops at is turned rather than square. Both halves are the
-    // one reading, so there is one of them.
-    let in_by = inside_tub(over, wide, at.x, at.z);
-
-    let banked = (1.0 - (in_by.max(0.0) / FOAM_BANKS).min(1.0)).powi(2);
-    let thick = crate::sky::smoothstep(
-        FOAM_FROM,
-        FOAM_FROM + FOAM_SOFT,
-        raw + blown * 0.09 + banked * FOAM_BANK_UP,
-    )
+    // **The field is read in one place**, by [`foam_rising`], which is
+    // where the warp, the churn, the jets and the bank all live. Written
+    // out again here they would be the same reading twice and the fringe
+    // would come adrift from the shoreline it is meant to be fringing the
+    // first time either copy was touched.
+    let standing = foam_rising(over, wide, at, since);
+    let thick = crate::sky::smoothstep(0.0, FOAM_SOFT, standing)
         // **And it is signed through the wall.** Spec 0212. The crust is
         // cut where its thickness crosses `FOAM_EDGE`, found by reading
         // the thickness at two grid corners and walking between them. A
@@ -2503,22 +2517,8 @@ pub fn foam_at(over: Vec3, wide: f32, at: Vec3, since: f32) -> f32 {
         // Linear and not a smoothstep, because what reads this is a
         // straight line between two corners and only a straight ramp is
         // reproduced by one exactly.
-        * (in_by / FOAM_SHORE).clamp(-1.0, 1.0);
+        * (inside_tub(over, wide, at.x, at.z) / FOAM_SHORE).clamp(-1.0, 1.0);
 
-    // **And it goes on getting thicker past the threshold.** Cut at one, a
-    // crust is the same depth everywhere it exists, which is a sheet of
-    // paper laid on the water: no ridge in it anywhere, nothing for the
-    // light to find, and the whole tub one flat white. What the
-    // photographs have is a crust that is a film at its edges and stands
-    // in ridges where it has piled, so the pattern keeps being read after
-    // it has said there is foam here.
-    // **And a ridge term of its own, at its own size.** The pattern that
-    // cuts the outline is a metre across and three octaves averaged, so it
-    // only ever strays a sixth from the middle of its range: read as a
-    // depth as well, it gave the crust eight millimetres of relief over a
-    // metre, which is a slope of one in sixty and is a flat grey plate.
-    // Foam stands in ridges a hand across, so the ridges are their own
-    // pattern at their own size.
     let ridge = lumpy(x * FOAM_RIDGE_GRAIN, z * FOAM_RIDGE_GRAIN) * 0.72
         + lumpy(
             x * FOAM_RIDGE_GRAIN * 1.25 + 9.1,
@@ -2532,6 +2532,153 @@ pub fn foam_at(over: Vec3, wide: f32, at: Vec3, since: f32) -> f32 {
     // the hollows are in shadow, which is a pattern that spends its time
     // at the ends of its range rather than the middle.
     thick * FOAM_THICK * (FOAM_FILM + (1.0 - FOAM_FILM) * ridge * ridge * ridge)
+}
+
+/// How far past the crust's own edge loose bubbles are still found, as a
+/// share of the width of the field's own ramp.
+///
+/// **Because a sheet of foam does not end, it breaks up.** Spec 0227.
+/// Jake, 2026-12-09: *the bubbles have a hard edge against the water. it's
+/// abrupt. it should be subtle, faded, naturally, almost fractally.*
+///
+/// The crust's outline cannot answer that. It is cut where `foam_at`
+/// crosses [`FOAM_EDGE`], walked between the corners of a grid whose cells
+/// are 12.9 cm, and the field's finest octave is 4.3 a metre, a wavelength
+/// of 23 cm against a Nyquist of 26. There is no detail left to find
+/// there: a finer octave in the field would alias rather than draw, and a
+/// finer grid is what spec 0205 measured at fifteen frames a second.
+///
+/// So the fade is what is actually there at the edge of real foam, which
+/// is bubbles. The mass thins, breaks into clumps, and ends in ones and
+/// twos floating free, and each of those is a thing with its own outline
+/// at whatever size it happens to be.
+pub const FRINGE_OUT: f32 = 0.55;
+
+/// How many loose bubbles are tried per cell of the crust's grid.
+pub const FRINGE_PER_CELL: usize = 5;
+
+/// How far from the eye loose bubbles are built, in metres.
+///
+/// **Not the whole tub.** A 3 cm bubble at 20 m is a fifth of a pixel, so
+/// building one there costs a draw and buys a flicker.
+pub const FRINGE_NEAR: f32 = 9.0;
+
+/// How big a loose bubble is, smallest and largest, in metres.
+///
+/// **The size the paint says they are.** The face draws them 2 to 9 cm, so
+/// a fringe of 15 cm balls would be a different foam from the sheet they
+/// came off, which is half of why spec 0213 took the last spheres off.
+/// How many clumps of loose bubbles there are to a metre.
+pub const FRINGE_CLUMP: f32 = 1.6;
+
+/// How much of a loose bubble stands above the water.
+pub const FRINGE_PROUD: f32 = 0.10;
+
+pub const FRINGE_SMALL: f32 = 0.018;
+pub const FRINGE_BIG: f32 = 0.038;
+
+/// How much of its own light a loose bubble gives off.
+///
+/// **Its own number, and lower than the crust's.** The crust is
+/// `SKIN_GLOW` times a picture, and that picture averages about three
+/// quarters, so a plain ball carrying the same glow and no picture comes
+/// out brighter than the sheet it broke off. Set to match instead of
+/// guessed: at 0.86 the fringe was blown out white discs floating on grey
+/// foam, measured 2026-12-09.
+pub const FRINGE_GLOW: f32 = 0.35;
+
+/// The loose bubbles at and past the crust's edge.
+///
+/// **Thinning outwards, which is the whole of it.** A bubble is kept where
+/// a hash of its own place falls under how much foam is there, so the band
+/// just inside the crust's edge is nearly full, the water just outside it
+/// holds a scatter, and further out there is nothing. Nowhere is there a
+/// line.
+pub fn fringe(
+    over: Vec3,
+    wide: f32,
+    since: f32,
+    eye: Vec3,
+    water: &dyn Fn(f32, f32) -> f32,
+) -> Vec<(Vec3, f32)> {
+    let step = wide / FOAM_CELLS as f32;
+    let from = vec2(over.x - wide * 0.5, over.z - wide * 0.5);
+    let near = FRINGE_NEAR * FRINGE_NEAR;
+    // **The band is in the signed field and not in metres of foam.**
+    // Thickness bottoms out at nought, so a band measured in it is the
+    // whole of the open water at one density. Spec 0227.
+    let reach = FOAM_SOFT * FRINGE_OUT;
+    let mut out = Vec::new();
+
+    for i in 0..FOAM_CELLS {
+        for j in 0..FOAM_CELLS {
+            let (x, z) = (from.x + i as f32 * step, from.y + j as f32 * step);
+            // **Judged flat.** The eye stands over the water rather than
+            // in it, so taking the height in makes the ring round the
+            // player an ellipse that moves when he looks down.
+            let away = (x - eye.x) * (x - eye.x) + (z - eye.z) * (z - eye.z);
+
+            if away > near {
+                continue;
+            }
+
+            let standing = foam_rising(over, wide, vec3(x, over.y, z), since);
+
+            if standing.abs() >= reach {
+                continue;
+            }
+
+            // one at the inside of the band, nothing at the outside of it
+            let holds = ((standing + reach) / (2.0 * reach)).clamp(0.0, 1.0);
+
+            // **And gathered, not sprinkled.** An even scatter that
+            // thins outwards is a gradient of dots and reads as one:
+            // what comes off the edge of real foam is clumps with clear
+            // water between them, because the water is moving and
+            // carries them together. Its own pattern at its own size, a
+            // clump being a hand or two across.
+            let gone = foam_adrift(since);
+            let clump = lumpy(
+                (x - over.x) * FRINGE_CLUMP + gone.x,
+                (z - over.z) * FRINGE_CLUMP + gone.y,
+            );
+
+            for n in 0..FRINGE_PER_CELL {
+                let seed = (i as u32).wrapping_mul(73_856_093)
+                    ^ (j as u32).wrapping_mul(19_349_663)
+                    ^ (n as u32).wrapping_mul(83_492_791);
+                let (one, two, three, four) = (
+                    scattered(seed),
+                    scattered(seed ^ 0x9e37_79b9),
+                    scattered(seed ^ 0x85eb_ca6b),
+                    scattered(seed ^ 0xc2b2_ae35),
+                );
+
+                // **Squared, so the scatter thins faster than it moves
+                // out.** Taken straight, the band's outer half is still
+                // half full of bubbles and reads as a second edge a hand
+                // further out, which is the fault being fixed with extra
+                // steps.
+                if four > holds * holds * clump * clump {
+                    continue;
+                }
+
+                let fat = FRINGE_SMALL + (FRINGE_BIG - FRINGE_SMALL) * three * three;
+                let (bx, bz) = (x + (one - 0.5) * step, z + (two - 0.5) * step);
+
+                // floating, so most of it is under and the cap is proud,
+                // which is what a bubble on water does
+                // **Low in the water.** A bubble on water floats with
+                // most of itself under: standing a whole sphere on the
+                // surface gives beads on a table, and at this size a
+                // smooth ball of a dozen pixels is a white disc with
+                // nothing on it to say otherwise.
+                out.push((vec3(bx, water(bx, bz) + fat * FRINGE_PROUD, bz), fat));
+            }
+        }
+    }
+
+    out
 }
 
 /// The crust itself, as one mesh standing on the water.
@@ -6723,6 +6870,80 @@ mod tests {
             loose.vertices.len(),
             "holding the water in changed how many vertices it has, so the \
              engine gives it a new range every frame"
+        );
+    }
+
+    /// Spec 0227: the loose bubbles thin out as they go, so the crust's
+    /// edge has no line in it anywhere.
+    ///
+    /// **Against an even scatter and not against nothing.** Every site the
+    /// band offers is counted as well as every bubble kept, so what this
+    /// measures is the thinning itself rather than the band's own shape.
+    /// Measured 2026-12-09: 253 bubbles outside the shoreline against
+    /// 6,591 inside, a share of 0.038. Keeping every site the band offers
+    /// instead gives 5,553 against 38,992, a share of 0.142, which is the
+    /// hard edge moved outwards rather than softened. The bar sits
+    /// between the two, so a fringe that stopped thinning would fail it.
+    #[test]
+    fn the_loose_bubbles_thin_out_as_they_leave_the_crust() {
+        let (at, wide, _) = tub(9.0);
+        let loose = fringe(at, wide, 1600.9, at, &|_, _| at.y);
+
+        assert!(
+            loose.len() > 200,
+            "only {} loose bubbles, so there is nothing here to measure",
+            loose.len()
+        );
+
+        // the band runs from FOAM_EDGE * FRINGE_OUT inside the crust's own
+        // edge to as far outside it
+        let edge = FOAM_SOFT * FRINGE_OUT;
+        let (mut inner, mut outer) = (0usize, 0usize);
+
+        for (middle, _) in &loose {
+            match foam_rising(at, wide, vec3(middle.x, at.y, middle.z), 1600.9) >= 0.0 {
+                true => inner += 1,
+                false => outer += 1,
+            }
+        }
+
+        assert!(
+            inner > 0 && outer > 0,
+            "the fringe is all on one side of the shoreline: {} in, {} out",
+            inner,
+            outer
+        );
+        assert!(
+            (outer as f32) < inner as f32 * 0.08,
+            "{} loose bubbles outside the crust's edge against {} inside, \
+             so the scatter is not thinning, it is a second edge a hand \
+             further out",
+            outer,
+            inner
+        );
+
+        // and nothing of it is far past the band
+        //
+        // **With the jitter allowed for.** The band is tested at a cell's
+        // own corner and the bubble is then thrown up to half a cell from
+        // it, so a bubble can stand a little outside a band its site was
+        // inside. Half a cell is 6.5 cm and the field's slope over that
+        // is what this slack is: measured, the worst in a tub comes to
+        // 1.35 of the band.
+        let mut worst = 0.0f32;
+
+        for (middle, _) in &loose {
+            let deep = foam_rising(at, wide, vec3(middle.x, at.y, middle.z), 1600.9);
+
+            worst = worst.max(deep.abs());
+        }
+
+        assert!(
+            worst < edge * 1.45,
+            "a loose bubble sits where the field reads {:.4}, against a \
+             band of {:.4}, so the fringe is not following the shoreline",
+            worst,
+            edge
         );
     }
 

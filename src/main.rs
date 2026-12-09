@@ -1523,6 +1523,18 @@ struct Arcade {
     ray_picture: Option<TextureId>,
     foam_skin: Option<MeshId>,
     foam_face: Option<TextureId>,
+    /// One bubble, instanced for all the loose ones at the crust's edge.
+    /// Spec 0227.
+    fringe_mesh: Option<MeshId>,
+    /// Where those loose bubbles are, built when the crust is and not
+    /// every frame.
+    ///
+    /// **Because it is the crust's own work.** Walking the grid for them
+    /// costs 1.9 ms, measured 2026-12-09, which is an eighth of a frame
+    /// spent on the thing the crust has just spent its own on. The crust
+    /// only changes `FOAM_RATE` times a second, so nothing under it can
+    /// have changed faster.
+    fringe: Vec<(Vec3, f32)>,
     tub_corners: Option<MeshId>,
     tub_corners_band: Option<MeshId>,
     tub_rail: Option<MeshId>,
@@ -2427,6 +2439,8 @@ impl Arcade {
             ray_picture: None,
             foam_skin: None,
             foam_face: None,
+            fringe_mesh: None,
+            fringe: Vec::new(),
             tub_corners: None,
             tub_corners_band: None,
             tub_rail: None,
@@ -12144,6 +12158,13 @@ impl Game for Arcade {
                 self.tub.height_at(x, z)
             });
 
+            // and the loose bubbles off its edge, off the same field at
+            // the same moment, so the fringe cannot belong to a different
+            // shoreline from the one it is fringing
+            self.fringe = spa::fringe(self.tub.at, spa::TUB, self.since, self.at, &|x, z| {
+                self.tub.height_at(x, z)
+            });
+
             // **Held at a high water mark, with a tenth in hand.** See
             // `spa::pad_crust`: a crust that comes out larger than the
             // last one is given a new range by the engine and leaves its
@@ -12368,6 +12389,11 @@ impl Game for Arcade {
         // the crust, which is rebuilt every frame the way the water under it
         // is: it moves because the water does. Spec 0205.
         self.foam_face = Some(renderer.add_texture(&spa::foam_face(self.since)));
+        // **Coarse on purpose.** A loose bubble is 2 to 5 cm and is never
+        // more than a few dozen pixels across, so the rings and segments
+        // are what a cap needs to read round at arm's length and not one
+        // more.
+        self.fringe_mesh = Some(renderer.add_mesh(&MeshData::sphere(10, 6)));
         self.tub_rail = Some(renderer.add_mesh(&spa::rail_mesh()));
         self.foam_skin = Some(renderer.add_mesh(&spa::foam_skin(
             self.tub.at,
@@ -16104,6 +16130,30 @@ impl Game for Arcade {
                 aim::DULL,
                 spa::SKIN_GLOW,
             );
+        }
+
+        // and the loose bubbles at its edge, so the sheet breaks up into
+        // ones and twos instead of stopping on a line. Spec 0227.
+        //
+        // **Plain, and not wearing the crust's face.** One of these is
+        // one bubble, and the face is a picture of a hand's width of
+        // foam: laid on a 3 cm ball it puts a dozen painted bubbles on a
+        // single one, which comes out as a berry. What it takes from the
+        // crust instead is a glow chosen to match how bright the sheet
+        // it came off reads, since the crust's brightness is not its
+        // colour but each bubble's own light baked into the picture.
+        if let Some(loose) = self.fringe_mesh {
+            for (middle, fat) in &self.fringe {
+                let (middle, fat) = (*middle, *fat);
+
+                scene.push_glowing(
+                    loose,
+                    &Transform::at(middle).with_scale(Vec3::splat(fat)),
+                    aim::FOAM,
+                    aim::DULL,
+                    spa::FRINGE_GLOW,
+                );
+            }
         }
 
         // the stairwell's boarding, laid on the faces of its walls rather than
