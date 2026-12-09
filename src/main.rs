@@ -2287,7 +2287,7 @@ impl Arcade {
             spa::TUB_CELLS,
         );
         // the tub's own lip is its rim, which is what the water sits below
-        tub.rises_to = spa::TUB_RIM;
+        tub.rises_to = spa::TUB_FREEBOARD;
         tub.chop = spa::TUB_RIPPLE;
 
         Self {
@@ -9090,20 +9090,6 @@ impl Arcade {
             ));
         }
 
-        // and the line of it under the cap's lip, which is the only thing
-        // that can light the shell's outside: every lamp of the tub's own
-        // is inside it, facing in, and a face pointing out of the tub
-        // points away from all of them.
-        for under_lip in spa::tub_wash(self.room.reaches) {
-            shades.push((
-                eye.distance_squared(under_lip),
-                under_lip,
-                aim::SPA_LAMP,
-                spa::TUB_WASH_LIT,
-                spa::TUB_WASH_RANGE,
-            ));
-        }
-
         // and the tub's, which had none at all until 2026-11-28 and read as
         // a crate of black water once the room went dark round it.
         for (lamp, _) in spa::tub_lights(self.room.reaches) {
@@ -12370,8 +12356,6 @@ impl Game for Arcade {
         // the crust, which is rebuilt every frame the way the water under it
         // is: it moves because the water does. Spec 0205.
         self.foam_face = Some(renderer.add_texture(&spa::foam_face(self.since)));
-        self.tub_corners = Some(renderer.add_mesh(&spa::corners_mesh(self.room.reaches)));
-        self.tub_corners_band = Some(renderer.add_mesh(&spa::corners_band_mesh(self.room.reaches)));
         self.tub_rail = Some(renderer.add_mesh(&spa::rail_mesh()));
         self.foam_skin = Some(renderer.add_mesh(&spa::foam_skin(
             self.tub.at,

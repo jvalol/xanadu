@@ -1,6 +1,6 @@
 # 0206 Corners like this
 
-**Status:** implemented
+**Status:** superseded in part by [0219](0219-sink-the-tub.md)
 **Date:** 2026-12-08
 
 ## Goal
@@ -57,9 +57,9 @@ thickest there and thinnest out in the middle. Both halves read
 
 ## Acceptance criteria
 
-- The tub is turned at its corners, inside and out, where a square base is not — `spa::tests::the_tub_is_turned_at_its_corners`
+- ~~The tub is turned at its corners, inside and out, where a square base is not.~~ Spec 0219 sank the tub and squared it, with Jake's word that the turn is deferred rather than dropped. The test went with the geometry.
 - A handrail starts on the deck clear of the steps and lands in the water, and there are two of them — `spa::tests::a_handrail_starts_on_the_deck_and_lands_in_the_water`
-- The tiled course rings the tub at one height, round the turns as well as along the runs — `spa::tests::the_tiled_course_rings_the_tub_at_one_height`
+- The course rings the tub at one height — `spa::tests::the_border_rings_the_tub_at_one_height_and_stands_on_the_floor`, renamed by spec 0219 when the course became a border laid on the floor and the turns it also had to ring stopped existing
 - You can still get into the tub, past the rails now standing in front of its steps — `spa::tests::you_can_climb_into_the_tub`, which spec 0008 wrote and which this spec had to keep passing
 
 ## Out of scope

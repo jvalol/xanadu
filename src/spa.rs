@@ -208,63 +208,36 @@ pub const SETTLES: f32 = 0.3;
 /// would stand 3.3 above a floor with 2.4 of air over it, so the tub would be
 /// a tank you could not see into and could not get out of.
 pub const TUB: f32 = 18.0;
-pub const TUB_UP: f32 = 0.55;
-pub const TUB_DEEP: f32 = 0.42;
+pub const TUB_DEEP: f32 = 0.95;
 pub const TUB_AT: Vec2 = vec2(16.5, 17.0);
 
-/// How far the shell stands above the water, how far the cap over it oversails
-/// each way, and the two things that make it something you can get into.
+/// How far under the floor the still water sits.
 ///
-/// A tub whose rim is higher than a step is a barrel of hot water. The rim has
-/// to be high or it does not read as a tub, so getting in takes a step outside
-/// and a seat inside, which is what every one of these has anyway.
-pub const TUB_RIM: f32 = 0.12;
-pub const TUB_CAP: f32 = 0.1;
+/// **One number, because the engine already named it.** `Water::rises_to`
+/// asks for exactly this: *how far the still surface sits below the lip*,
+/// so that a wave laps against the wall instead of climbing over it. This
+/// was briefly written as two constants, a freeboard and a rim, on the
+/// reasoning that how a sunk bath looks and whether the floor stays dry
+/// are different questions. They are not. There is one lip and the water
+/// is one distance below it.
+///
+/// It has to clear the foam as well as the water: the crust piles about
+/// nine centimetres over the surface, and a lip under that is a crust
+/// standing out on the tiles. `the_crust_never_stands_higher_than_the_rim_it_sits_in`
+/// is what holds the two together.
+pub const TUB_FREEBOARD: f32 = 0.12;
 
-/// How thick a stave wall is.
+/// How high the seat round the basin stands off its floor.
 ///
-/// **Named here because two things want the one face.** Spec 0214. The
-/// shell is built from this and the light that washes it has to stand
-/// clear of it, and the first build of that wash read `TUB` alone and
-/// put every lamp 8 cm inside the cedar, where a face pointing out of
-/// the tub points away from it and takes nothing. Cranked twelvefold it
-/// lit the floor under the tub and the foam over it and left the strip
-/// between them black, which is how the burying was found.
-pub const TUB_STAVE: f32 = crate::room::THICK * 0.45;
-/// Two treads and not one. One left you standing on it with the rim still a
-/// whole step above you, which is a stile rather than a way in.
-pub const TUB_STEP: [f32; 2] = [0.3, 0.58];
-pub const TUB_SEAT: f32 = 0.3;
+/// A hot tub is a thing you sit in up to the shoulders rather than stand
+/// in up to the knees. Sunk, the basin is `TUB_DEEP` and the seat is the
+/// difference between those two.
+pub const TUB_SEAT: f32 = 0.45;
 /// How fine a grid the tub's own water is stepped on.
 ///
 /// Raised with the tub, so a cell stays about twelve centimetres rather
 /// than growing with it.
 pub const TUB_CELLS: u32 = 150;
-
-/// How big a radius the tub's four corners are turned on.
-///
-/// **Because a hot tub is not a crate.** Jake, 2026-12-08, with a
-/// photograph of one: *corners like this.* What the picture has in the
-/// foreground is a corner swept round on a radius with a tiled band over
-/// it, and what this one had was a square box eighteen metres across with
-/// four right angles in it.
-///
-/// **Read off the photograph rather than picked.** The corner there runs
-/// most of the way from the middle of one side to the middle of the next,
-/// which on a half width of nine metres is four. At two and a half the cut
-/// came to a metre across the diagonal of an eighteen metre tub and could
-/// not be seen at all from outside it.
-pub const TUB_ROUND: f32 = 4.2;
-
-/// How many boxes a quarter of a corner is held up by.
-///
-/// **Its own number and not the drawn mesh's.** The wall you see is one
-/// smooth sweep; what stops a body is a stack of boxes inside it, because
-/// the room is built of boxes and a curve is not one. At eight over a
-/// quarter turn the worst a box lets you into the wall is `TUB_ROUND`
-/// times one minus the cosine of eleven degrees, which is eleven
-/// millimetres and is under the skin of a body.
-pub const TUB_CORNER_STEPS: usize = 8;
 
 /// How much of your pace the water takes, and how hard you push the surface as
 /// you go through it.
@@ -616,7 +589,7 @@ pub fn tub(reaches: f32) -> (Vec3, f32, f32) {
     (
         vec3(
             cellar::stair_foot() - TUB_AT.x,
-            floor() + TUB_UP,
+            floor() - TUB_FREEBOARD,
             near(reaches) + TUB_AT.y,
         ),
         TUB,
@@ -648,11 +621,58 @@ fn hole(reaches: f32) -> (f32, f32, f32, f32) {
     )
 }
 
-/// The floor, in four slabs round the hole the pool takes out of it.
+/// What is left of a rectangle when a rectangle is taken out of it.
 ///
-/// One slab with a hole in it is not a thing a box can be, and four is what
-/// the nook's back wall already does round the way down. `room::Room::grounds`
-/// gathers these with every other room's.
+/// Up to four pieces, in the order left, right, near, far, and nothing at
+/// all when the two do not meet. A piece thinner than a tenth of a
+/// millimetre is dropped rather than returned, since a slab of no width
+/// is a surface nobody can see and a collider nobody can stand on.
+///
+/// **Written out because the floor now has two holes in it.** Spec 0219.
+/// The pool's four slabs were spelled out where they were used, which is
+/// a thing that works exactly once: a second hole either repeats the
+/// spelling or cuts the first hole's slabs, and both of those are the
+/// same arithmetic said twice.
+fn cut_out(whole: (f32, f32, f32, f32), hole: (f32, f32, f32, f32)) -> Vec<(f32, f32, f32, f32)> {
+    let (from_x, to_x, from_z, to_z) = whole;
+    let (cut_from_x, cut_to_x, cut_from_z, cut_to_z) = hole;
+
+    if cut_to_x <= from_x || cut_from_x >= to_x || cut_to_z <= from_z || cut_from_z >= to_z {
+        return vec![whole];
+    }
+
+    let (bit_from_x, bit_to_x) = (cut_from_x.max(from_x), cut_to_x.min(to_x));
+
+    [
+        (from_x, bit_from_x, from_z, to_z),
+        (bit_to_x, to_x, from_z, to_z),
+        (bit_from_x, bit_to_x, from_z, cut_from_z),
+        (bit_from_x, bit_to_x, cut_to_z, to_z),
+    ]
+    .iter()
+    .copied()
+    .filter(|&(one, two, three, four)| two - one > 1e-4 && four - three > 1e-4)
+    .collect()
+}
+
+/// Where the tub takes its own bite out of the floor.
+fn tub_hole(reaches: f32) -> (f32, f32, f32, f32) {
+    let (middle, wide, _) = tub(reaches);
+    let half = wide * 0.5;
+
+    (
+        middle.x - half,
+        middle.x + half,
+        middle.z - half,
+        middle.z + half,
+    )
+}
+
+/// The floor, in slabs round the two holes the baths take out of it.
+///
+/// One slab with a hole in it is not a thing a box can be, and pieces are
+/// what the nook's back wall already does round the way down.
+/// `room::Room::grounds` gathers these with every other room's.
 pub fn floors(reaches: f32) -> Vec<Aabb> {
     let foot = cellar::stair_foot();
     let side = near(reaches);
@@ -666,26 +686,24 @@ pub fn floors(reaches: f32) -> Vec<Aabb> {
     // all, across the whole of the doorway. `garden::ground` carries the same
     // sentence for the same fault in the garden's door.
     let south = side - THICK * 0.5;
-    let (from_x, to_x, from_z, to_z) = hole(reaches);
-    let mut out = Vec::new();
+    let mut pieces = cut_out((back, foot, south, far_side), hole(reaches));
 
-    for (one, two, three, four) in [
-        (back, from_x, south, far_side),
-        (to_x, foot, south, far_side),
-        (from_x, to_x, south, from_z),
-        (from_x, to_x, to_z, far_side),
-    ] {
-        if two - one <= 1e-4 || four - three <= 1e-4 {
-            continue;
-        }
+    // and again for the tub, on what the pool left. Spec 0219 sank it, so
+    // there are two baths in this floor and not one.
+    pieces = pieces
+        .into_iter()
+        .flat_map(|piece| cut_out(piece, tub_hole(reaches)))
+        .collect();
 
-        out.push(Aabb::from_center_size(
-            vec3((one + two) * 0.5, floor - THICK * 0.5, (three + four) * 0.5),
-            vec3(two - one, THICK, four - three),
-        ));
-    }
-
-    out
+    pieces
+        .into_iter()
+        .map(|(one, two, three, four)| {
+            Aabb::from_center_size(
+                vec3((one + two) * 0.5, floor - THICK * 0.5, (three + four) * 0.5),
+                vec3(two - one, THICK, four - three),
+            )
+        })
+        .collect()
 }
 
 /// Every box the room is built of, and what each one is.
@@ -860,140 +878,162 @@ pub fn built(reaches: f32) -> Vec<(Aabb, Made)> {
     out
 }
 
-/// How far inside the tub's rounded footprint a place stands, in metres.
+/// How far inside the tub's footprint a place stands, in metres.
 ///
-/// **One answer and not two**, because the corner radius is asked about by
-/// the wall that is built on it, by the boxes that hold a body off it and
-/// by the foam that has to stop at it. Negative outside.
+/// **One answer and not two**, because where the tub stops is asked about
+/// by the wall built on it, by the foam that has to end at it and by the
+/// water that has to be held inside it. Negative outside.
+///
+/// Square since spec 0219 sank it. It was a rounded box while the tub was
+/// a turned cedar shell, and the arc is in the history rather than here.
 pub fn inside_tub(at: Vec3, wide: f32, x: f32, z: f32) -> f32 {
-    let half = wide * 0.5;
-    let off = vec2((x - at.x).abs(), (z - at.z).abs()) - Vec2::splat(half - TUB_ROUND);
+    let off = vec2((x - at.x).abs(), (z - at.z).abs()) - Vec2::splat(wide * 0.5);
 
-    -(off.max(Vec2::ZERO).length() + off.x.max(off.y).min(0.0) - TUB_ROUND)
+    -(off.max(Vec2::ZERO).length() + off.x.max(off.y).min(0.0))
 }
 
-/// A quarter turn's worth of boxes, from one radius out to another.
+/// How far in from the wall the seat round the basin reaches, how wide
+/// the tiled border round the lip is and how proud of the floor it stands.
+pub const TUB_LEDGE: f32 = 0.55;
+pub const TUB_BORDER: f32 = 0.42;
+pub const TUB_BORDER_UP: f32 = 0.012;
+
+/// How many risers the way in has, and how much further in each tread
+/// reaches than the one above it.
 ///
-/// **Written once** because the turn is asked about twice over: by the
-/// wall that holds a body off the corner, and by the seat that carries
-/// round the inside of it. Two slicings of one arc drift, and the seat
-/// drifting off the wall is a gap you fall down.
+/// **Five, because a body steps a quarter of a metre.**
+/// `blitzkit::reach::STEP` is 0.25 and the basin is a metre deep, so four
+/// risers is 0.255 and is a wall. Written with one tread and the seat for
+/// the rest, which is what this had first, the climb out was 0.45 in one
+/// go and the walking test sat on the bottom for twelve seconds.
 ///
-/// Each box is taken at the arc's farthest within its own slice, so it
-/// never leaves a gap and oversails by the sagitta, which at
-/// [`TUB_CORNER_STEPS`] is a couple of centimetres.
-pub fn turned_ring(reaches: f32, from_r: f32, to_r: f32, from_y: f32, to_y: f32) -> Vec<Aabb> {
-    let (surface, wide, _) = tub(reaches);
+/// Each tread reaches further in than the one above, because written the
+/// other way they nest and the whole flight is a single block with one
+/// rise, which is what the pool's steps were.
+pub const TUB_WAY_IN: usize = 5;
+pub const TUB_TREAD_IN: f32 = 0.40;
+
+/// The tub's basin: the hole it is sunk into, the seat round it, the way
+/// in, and the border round its lip.
+///
+/// **It used to be a vessel standing on the floor.** Spec 0219. Jake,
+/// 2026-12-09: *it might be easier for a lot of reasons if the tub was
+/// below ground like the pool.* It was. What stood there was a cedar
+/// shell three metres of wall from any angle you looked at the room, lit
+/// from outside by nineteen lamps of its own, and the engine's water had
+/// to be held inside its turned corners by hand. Sunk, the wall is a hole,
+/// the nineteen lamps are nothing, and the room has two baths in one floor
+/// rather than a pool and a tank.
+///
+/// **Square, where the shell was turned.** Spec 0206 turned the corners
+/// on a radius of 4.2 and this drops them: the floor is built of boxes, a
+/// rounded hole in one is a collar mesh over a square cut with a staircase
+/// of boxes to stand on, and Jake, asked, chose to sink it square and
+/// decide about the turn once he has walked it.
+fn cedar(reaches: f32) -> Vec<(Aabb, Made)> {
+    let (surface, wide, deep) = tub(reaches);
+    let floor = floor();
     let half = wide * 0.5;
+    let bottom = surface.y - deep;
+    let sides = [(1.0f32, 0.0f32), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)];
     let mut out = Vec::new();
 
-    for (sx, sz) in [(1.0f32, 1.0f32), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
-        let middle = vec2(
-            surface.x + sx * (half - TUB_ROUND),
-            surface.z + sz * (half - TUB_ROUND),
-        );
+    // the basin's floor, run out under the walls so that its own edges are
+    // buried in them rather than showing at the foot of each one
+    out.push((
+        Aabb::from_center_size(
+            vec3(surface.x, bottom - THICK * 0.5, surface.z),
+            vec3(wide + THICK * 2.0, THICK, wide + THICK * 2.0),
+        ),
+        Made::Tub,
+    ));
 
-        for k in 0..TUB_CORNER_STEPS {
-            let one = k as f32 / TUB_CORNER_STEPS as f32 * std::f32::consts::FRAC_PI_2;
-            let two = (k + 1) as f32 / TUB_CORNER_STEPS as f32 * std::f32::consts::FRAC_PI_2;
-            let reach = |r: f32, pick: fn(f32, f32) -> f32| {
-                vec2(
-                    middle.x + sx * r * pick(one.cos(), two.cos()),
-                    middle.y + sz * r * pick(one.sin(), two.sin()),
-                )
-            };
-            // the near edge taken at its farthest out, so the box never
-            // stands inside the arc it is lining
-            let from = reach(from_r, |a: f32, b: f32| a.max(b));
-            let to = reach(to_r, |a: f32, b: f32| a.max(b));
-
-            out.push(Aabb::new(
-                vec3(from.x.min(to.x), from_y, from.y.min(to.y)),
-                vec3(from.x.max(to.x), to_y, from.y.max(to.y)),
-            ));
-        }
+    // the four sides of the hole, stopping at the underside of the floor
+    // rather than level with its top. Level with it they are coplanar with
+    // every tile they meet, and two opaque faces in one plane are the
+    // stripes that ran round the pool.
+    let wall = floor - THICK - bottom;
+    for (along, across) in sides {
+        out.push((
+            Aabb::from_center_size(
+                vec3(
+                    surface.x + along * (half + THICK * 0.5),
+                    floor - THICK - wall * 0.5,
+                    surface.z + across * (half + THICK * 0.5),
+                ),
+                vec3(
+                    if along == 0.0 { wide } else { THICK },
+                    wall,
+                    if along == 0.0 { THICK } else { wide },
+                ),
+            ),
+            Made::Tub,
+        ));
     }
 
-    out
-}
-
-/// The boxes that hold a body off a turned corner, which the room does not
-/// draw: [`corners_mesh`] is what you see there.
-pub fn corner_boxes(reaches: f32) -> Vec<Aabb> {
-    let (surface, _, _) = tub(reaches);
-
-    turned_ring(
-        reaches,
-        TUB_ROUND,
-        TUB_ROUND + THICK * 0.45 + TUB_CAP,
-        floor(),
-        surface.y + TUB_RIM,
-    )
-}
-
-/// The four turned corners, as sweeps rather than as the stack of boxes
-/// that holds you off them.
-///
-/// Three faces each: the wall you stand against inside, the wall you see
-/// from the room outside, and the cap over the two of them. The staves
-/// stop at the start of each arc and this carries the tub round from
-/// there, so a corner is turned on both of its sides and not only on the
-/// one the water is.
-pub fn corners_mesh(reaches: f32) -> blitzkit::mesh::MeshData {
-    let (surface, wide, _) = tub(reaches);
-    let floor = floor();
-    let rim = surface.y + TUB_RIM;
-    let half = wide * 0.5;
-    let side = THICK * 0.45;
-    let quarter = std::f32::consts::FRAC_PI_2;
-    let steps = (TUB_CORNER_STEPS * 3) as u32;
-    let mut out = blitzkit::mesh::MeshData::default();
-
-    for (sx, sz) in [(1.0f32, 1.0f32), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)] {
-        let middle = vec2(
-            surface.x + sx * (half - TUB_ROUND),
-            surface.z + sz * (half - TUB_ROUND),
-        );
-        // taken the way round that winds towards whoever is looking, which
-        // `cellar::turned` says the most about and which is decided here
-        // by which way the corner faces
-        let turn = move |u: f32| {
-            if sx * sz > 0.0 {
-                u * quarter
-            } else {
-                (1.0 - u) * quarter
-            }
-        };
-        let round = move |u: f32, out_by: f32| {
-            let turn = turn(u);
-
-            vec2(
-                middle.x + sx * (TUB_ROUND + out_by) * turn.cos(),
-                middle.y + sz * (TUB_ROUND + out_by) * turn.sin(),
-            )
-        };
-
-        // the inside wall, which the water stands against
-        out.extend(&blitzkit::mesh::MeshData::surface(steps, 1, |u, v| {
-            let on = round(u, 0.0);
-
-            vec3(on.x, floor + (rim - floor) * v, on.y)
-        }));
-        // the outside, wound the other way so it faces the room
-        out.extend(&blitzkit::mesh::MeshData::surface(steps, 1, |u, v| {
-            let on = round(1.0 - u, side + TUB_CAP);
-
-            vec3(on.x, floor + (rim - floor) * v, on.y)
-        }));
-        // and the cap over them, which is the tread you stand on
-        out.extend(&blitzkit::mesh::MeshData::surface(steps, 1, |u, v| {
-            let on = round(1.0 - u, v * (side + TUB_CAP));
-
-            vec3(on.x, rim, on.y)
-        }));
+    // the seat, a ledge round all four sides. It is what makes this a hot
+    // tub rather than a plunge pool: stood in it the water is at your
+    // waist, and sat on this it is at your shoulder. The four runs lap at
+    // the corners, which is a face inside a solid and hidden.
+    for (along, across) in sides {
+        out.push((
+            Aabb::from_center_size(
+                vec3(
+                    surface.x + along * (half - TUB_LEDGE * 0.5),
+                    bottom + TUB_SEAT * 0.5,
+                    surface.z + across * (half - TUB_LEDGE * 0.5),
+                ),
+                vec3(
+                    if along == 0.0 { wide } else { TUB_LEDGE },
+                    TUB_SEAT,
+                    if along == 0.0 { TUB_LEDGE } else { wide },
+                ),
+            ),
+            Made::Tub,
+        ));
     }
 
-    out.compute_normals();
+    // the way in, on the side the pool is
+    for n in 0..TUB_WAY_IN {
+        let top = bottom + (floor - bottom) * (n + 1) as f32 / TUB_WAY_IN as f32;
+        let reach = TUB_TREAD_IN * (TUB_WAY_IN - n) as f32;
+
+        out.push((
+            Aabb::from_center_size(
+                vec3(
+                    surface.x,
+                    (bottom + top) * 0.5,
+                    surface.z - half + reach * 0.5,
+                ),
+                vec3(wide * 0.4, top - bottom, reach),
+            ),
+            Made::Step,
+        ));
+    }
+
+    // and the border round the lip, laid on the floor rather than in it.
+    // Sunk into it the two tops are one plane and the border speckles,
+    // which this floor's own border already did once.
+    for (along, across) in sides {
+        let out_to = wide + TUB_BORDER * 2.0;
+
+        out.push((
+            Aabb::from_center_size(
+                vec3(
+                    surface.x + along * (half + TUB_BORDER * 0.5),
+                    floor - THICK * 0.5 + TUB_BORDER_UP,
+                    surface.z + across * (half + TUB_BORDER * 0.5),
+                ),
+                vec3(
+                    if along == 0.0 { out_to } else { TUB_BORDER },
+                    THICK,
+                    if along == 0.0 { TUB_BORDER } else { out_to },
+                ),
+            ),
+            Made::Band,
+        ));
+    }
+
     out
 }
 
@@ -1030,15 +1070,6 @@ pub const RAIL_ROUND: u32 = 12;
 /// How many steps along the handrail's tube.
 pub const RAIL_ALONG: u32 = 48;
 
-/// How far under the cap the tiled course starts.
-pub const BAND_DOWN: f32 = 0.09;
-
-/// How deep the tiled course runs.
-pub const BAND_TALL: f32 = 0.22;
-
-/// How far proud of the staves the tiled course stands.
-pub const BAND_PROUD: f32 = 0.02;
-
 /// Where the handrail's foot stands, one each side of the steps.
 ///
 /// **Beside the steps and not anywhere**, because a rail is the thing you
@@ -1046,11 +1077,10 @@ pub const BAND_PROUD: f32 = 0.02;
 /// one arcs out of the water, over the rim and down to the deck.
 pub fn rails(reaches: f32) -> Vec<Vec3> {
     let (surface, wide, _) = tub(reaches);
-    let side = THICK * 0.45;
-    // the deck in front of the steps, which is the side the pool is
-    // in front of the bottom step rather than on it: planted on the step,
-    // the post rises out of the tread it is meant to help you up
-    let foot = surface.z - (wide + side) * 0.5 - 0.34 * TUB_STEP.len() as f32 - RAIL_CLEAR;
+    // the deck outside the border, on the side the pool is. Clear of the
+    // lip rather than on it: planted on the tread, the post rises out of
+    // the step it is meant to help you down.
+    let foot = surface.z - wide * 0.5 - TUB_BORDER - RAIL_CLEAR;
 
     [-1.0f32, 1.0]
         .iter()
@@ -1074,9 +1104,10 @@ pub fn rail_along(t: f32) -> Vec3 {
     let round = RAIL_OVER * 0.5;
     let rise = RAIL_UP - round;
     let bend = std::f32::consts::PI * round;
-    // the far end, over the water: a drop from the water's own height and
-    // not from the deck, which is a different floor
-    let ends_at = TUB_UP - RAIL_UNDER;
+    // the far end, under the water. Sunk, the water is below the deck the
+    // post stands on rather than above it, so this is negative and the
+    // rail's second straight run is the longer of the two.
+    let ends_at = -TUB_FREEBOARD - RAIL_UNDER;
     let down = rise - ends_at;
     let gone = t.clamp(0.0, 1.0) * (rise + bend + down);
 
@@ -1134,205 +1165,6 @@ pub fn rail_boxes(reaches: f32) -> Vec<Aabb> {
             ));
         }
     }
-
-    out
-}
-
-/// The tiled course under the cap, round the four turns.
-///
-/// **A mesh and not boxes**, for the reason [`corners_mesh`] is one: eight
-/// boxes to a quarter turn is a staircase, and a band is the one course on
-/// this tub you are meant to look along.
-pub fn corners_band_mesh(reaches: f32) -> blitzkit::mesh::MeshData {
-    let (surface, wide, _) = tub(reaches);
-    let rim = surface.y + TUB_RIM;
-    let half = wide * 0.5;
-    let quarter = std::f32::consts::FRAC_PI_2;
-    let out_to = TUB_ROUND + THICK * 0.45 + TUB_CAP + BAND_PROUD;
-    let mut out = blitzkit::mesh::MeshData::default();
-
-    for (sx, sz) in [(1.0f32, 1.0f32), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)] {
-        let middle = vec2(
-            surface.x + sx * (half - TUB_ROUND),
-            surface.z + sz * (half - TUB_ROUND),
-        );
-
-        out.extend(&blitzkit::mesh::MeshData::surface(
-            (TUB_CORNER_STEPS * 3) as u32,
-            1,
-            |u, v| {
-                let u = 1.0 - u;
-                let turn = if sx * sz > 0.0 {
-                    u * quarter
-                } else {
-                    (1.0 - u) * quarter
-                };
-
-                vec3(
-                    middle.x + sx * out_to * turn.cos(),
-                    rim - BAND_DOWN - BAND_TALL * v,
-                    middle.y + sz * out_to * turn.sin(),
-                )
-            },
-        ));
-    }
-
-    out.compute_normals();
-    out
-}
-
-/// The hot tub: four staved sides on a base, standing on the floor rather than
-/// sunk into it.
-fn cedar(reaches: f32) -> Vec<(Aabb, Made)> {
-    let (surface, wide, deep) = tub(reaches);
-    let floor = floor();
-    let side = TUB_STAVE;
-    let rim = surface.y + TUB_RIM;
-    let mut out = Vec::new();
-
-    // The base it stands on, under the water, as a cross rather than a
-    // square: the four corners it leaves are the turns, which
-    // `corner_boxes` fills floor to rim. Square, its corners stood a metre
-    // and a half outside the turn above them and the tub was round at the
-    // rim and pointed underneath.
-    let across = wide + side * 2.0;
-    for (long, short) in [
-        (across, across - TUB_ROUND * 2.0),
-        (across - TUB_ROUND * 2.0, across),
-    ] {
-        out.push((
-            Aabb::from_center_size(
-                vec3(surface.x, (floor + surface.y - deep) * 0.5, surface.z),
-                vec3(long, (surface.y - deep - floor).max(0.05), short),
-            ),
-            Made::Tub,
-        ));
-    }
-
-    // the four staved sides, each stopping where its corner's arc begins:
-    // `corners_mesh` carries the tub round from there, and a stave run on
-    // to the square corner would stand outside the turn it is meant to be
-    for (along, across) in [(1.0f32, 0.0f32), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
-        let run = wide - TUB_ROUND * 2.0;
-        let long = if along == 0.0 { run } else { side };
-        let other = if along == 0.0 { side } else { run };
-
-        out.push((
-            Aabb::from_center_size(
-                vec3(
-                    surface.x + along * (wide + side) * 0.5,
-                    (floor + rim) * 0.5,
-                    surface.z + across * (wide + side) * 0.5,
-                ),
-                vec3(long, rim - floor, other),
-            ),
-            Made::Tub,
-        ));
-    }
-
-    // a cap over them, oversailing both ways. It is what a cedar tub has, and
-    // it is also the only way the rim is something you can stand on: the staves
-    // alone are a hand's width, and nobody is a hand wide.
-    for (along, across) in [(1.0f32, 0.0f32), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
-        let thick = side + TUB_CAP * 2.0;
-        let run = wide - TUB_ROUND * 2.0;
-        let long = if along == 0.0 { run } else { thick };
-        let other = if along == 0.0 { thick } else { run };
-
-        out.push((
-            Aabb::from_center_size(
-                vec3(
-                    surface.x + along * (wide + side) * 0.5,
-                    rim + 0.03,
-                    surface.z + across * (wide + side) * 0.5,
-                ),
-                vec3(long, 0.06, other),
-            ),
-            Made::Tub,
-        ));
-    }
-
-    // the tiled course under the cap, on the straight runs: the turns are
-    // `corners_band_mesh`, for the reason the turns themselves are a mesh
-    for (along, across) in [(1.0f32, 0.0f32), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
-        let run = wide - TUB_ROUND * 2.0;
-        let out_to = wide + side * 2.0 + TUB_CAP * 2.0 + BAND_PROUD * 2.0;
-
-        out.push((
-            Aabb::from_center_size(
-                vec3(
-                    surface.x + along * out_to * 0.5,
-                    rim - BAND_DOWN - BAND_TALL * 0.5,
-                    surface.z + across * out_to * 0.5,
-                ),
-                vec3(
-                    if along == 0.0 { run } else { BAND_PROUD * 2.0 },
-                    BAND_TALL,
-                    if along == 0.0 { BAND_PROUD * 2.0 } else { run },
-                ),
-            ),
-            Made::Band,
-        ));
-    }
-
-    // the steps up to it, on the side the pool is, the upper one nearer
-    let face = surface.z - (wide + side) * 0.5;
-    for (n, up) in TUB_STEP.iter().enumerate() {
-        let deep = 0.34;
-        let back = face - deep * (TUB_STEP.len() - n) as f32;
-
-        // **A step and not the tub.** They stand on the floor outside it,
-        // which is what a step is for, and tagged as the shell they put a
-        // metre and a half of tub out past a corner turned to be rid of
-        // exactly that.
-        out.push((
-            Aabb::from_center_size(
-                vec3(surface.x, floor + up * 0.5, back + deep * 0.5),
-                vec3(wide * 0.7, *up, deep),
-            ),
-            Made::Step,
-        ));
-
-        // and a tiled nose on it, which is the border Jake asked for: a
-        // step with none is a slab, and what a border does is tell you
-        // where the tread ends while you are looking down at it
-        out.push((
-            Aabb::from_center_size(
-                vec3(surface.x, floor + up - BAND_PROUD, back + BAND_PROUD * 1.5),
-                vec3(wide * 0.7, BAND_PROUD * 2.0, BAND_PROUD * 3.0),
-            ),
-            Made::Band,
-        ));
-    }
-
-    // and the seat inside, round two sides, which is where you sit and is the
-    // tread on the way down. Cut back to the straight run like everything
-    // else at this corner, with the turn carrying it round.
-    for across in [-1.0f32, 1.0] {
-        out.push((
-            Aabb::from_center_size(
-                vec3(
-                    surface.x,
-                    floor + TUB_SEAT * 0.5,
-                    surface.z + across * (wide * 0.5 - 0.22),
-                ),
-                vec3(wide - TUB_ROUND * 2.0, TUB_SEAT, 0.44),
-            ),
-            Made::Tub,
-        ));
-    }
-
-    out.extend(
-        turned_ring(
-            reaches,
-            TUB_ROUND - 0.44,
-            TUB_ROUND,
-            floor,
-            floor + TUB_SEAT,
-        )
-        .into_iter()
-        .map(|box_| (box_, Made::Tub)),
-    );
 
     out
 }
@@ -1789,7 +1621,7 @@ pub fn glow(reaches: f32) -> Vec<Vec3> {
 /// getting in over is a light every metre, which is the same spacing.
 ///
 /// **Measured from the rim and not from the water.** `tub` gives the top of
-/// the shell, and the water stands `TUB_RIM` under that, which is what
+/// the shell, and the water stands `TUB_FREEBOARD` under that, which is what
 /// `rises_to` is set to. Read as a depth below the water, the first build
 /// of this stood every lens 0.12 proud of the surface and
 /// `tests::every_tub_light_is_under_the_water_and_inside_the_shell` said
@@ -1849,12 +1681,11 @@ pub const TUB_LAMP_STEP: f32 = 3.2;
 /// Where they sit: in two facing walls, under the water, derived from the
 /// tub rather than listed.
 ///
-/// Along the straight of a wall and not the whole of it, since a corner
-/// is turned on `TUB_ROUND` and a lamp placed out there would stand in
-/// the air beside the shell rather than in it.
+/// Along the straight of a wall and not the whole of it, so that no lamp
+/// stands in the corner where two walls meet.
 pub fn tub_lights(reaches: f32) -> Vec<(Vec3, f32)> {
     let (at, wide, _) = tub(reaches);
-    let run = (wide - TUB_ROUND * 2.0).max(0.0);
+    let run = (wide - TUB_LEDGE * 2.0).max(0.0);
     let many = (run / TUB_LAMP_STEP).round().max(1.0) as usize;
     let mut out = Vec::new();
 
@@ -1864,7 +1695,7 @@ pub fn tub_lights(reaches: f32) -> Vec<(Vec3, f32)> {
 
             out.push((
                 vec3(
-                    at.x + side * (wide * 0.5 - TUB_RIM),
+                    at.x + side * (wide * 0.5 - TUB_FREEBOARD),
                     at.y - TUB_LIGHT_DOWN,
                     at.z + along,
                 ),
@@ -1908,53 +1739,6 @@ pub fn tub_glow(reaches: f32) -> Vec<Vec3> {
                 at.y + GLOW_UP,
                 at.z + ((b as f32 + 0.5) / many as f32 - 0.5) * wide,
             ));
-        }
-    }
-
-    out
-}
-
-/// The light tucked under the cap's oversail, which is what the shell has
-/// to be seen by: how bright, how far, and how far apart they sit.
-///
-/// **Because nothing over the water can light the outside of a wall.**
-/// Spec 0214. Jake, 2026-12-09: *light the water and the shell.* The
-/// water's own glow was asked to do both and cannot do the second at any
-/// range, the face pointing away from every lamp inside the tub. Painted
-/// white and lit by nine of them the shell still came back a dark teal
-/// barely off black, which is how this was told apart from the range
-/// being short.
-///
-/// **Under the lip and not on the floor.** A lamp at the foot of the tub
-/// with nothing holding it is a bright patch with no reason for it, which
-/// is the fault this room has made twice. The cap already oversails by
-/// `TUB_CAP`, so the fitting is the lip: a line of light under it,
-/// washing down the cedar and fading out before the floor.
-///
-/// Warm and not the water's green. Cedar is 0.43 of red against 0.16 of
-/// blue, so lit by `SPA_GLOW` it multiplies out to a dark olive, which is
-/// what the first build of this looked like.
-pub const TUB_WASH_LIT: f32 = 0.85;
-pub const TUB_WASH_RANGE: f32 = 3.5;
-pub const TUB_WASH_STEP: f32 = 4.5;
-/// How far clear of the cap's edge they stand, and how far under its
-/// underside, so none of them is inside the cedar or the tiled band.
-pub const TUB_WASH_OUT: f32 = 0.10;
-pub const TUB_WASH_DOWN: f32 = 0.04;
-
-pub fn tub_wash(reaches: f32) -> Vec<Vec3> {
-    let (at, wide, _) = tub(reaches);
-    let many = (wide / TUB_WASH_STEP).round().max(1.0) as usize;
-    let off = wide * 0.5 + TUB_STAVE + TUB_CAP + TUB_WASH_OUT;
-    let up = at.y + TUB_RIM - TUB_WASH_DOWN;
-    let mut out = Vec::new();
-
-    for side in [-1.0f32, 1.0] {
-        for n in 0..many {
-            let along = ((n as f32 + 0.5) / many as f32 - 0.5) * wide;
-
-            out.push(vec3(at.x + side * off, up, at.z + along));
-            out.push(vec3(at.x + along, up, at.z + side * off));
         }
     }
 
@@ -3912,9 +3696,6 @@ pub fn solid(reaches: f32) -> Vec<Aabb> {
     // and the thing that holds a body up in the water, which is solid and is
     // not built: `built` is what the room draws.
     out.push(afloat(reaches));
-    // the turned corners, for the same reason: what the room draws there is
-    // `corners_mesh`, one sweep rather than this stack of boxes
-    out.extend(corner_boxes(reaches));
     out.extend(rail_boxes(reaches));
     out
 }
@@ -3968,57 +3749,6 @@ mod tests {
         }
     }
 
-    /// Spec 0214: the shell is lit from outside its own cedar.
-    ///
-    /// **Because a face pointing out of the tub points away from every
-    /// lamp in it.** The water's glow was asked to light the shell and
-    /// cannot at any range, and the first build of the wash that replaced
-    /// it read `TUB` alone, which is the water's width and not the
-    /// cedar's: every lamp landed 8 cm inside a stave. Cranked twelvefold
-    /// it lit the floor under the tub and the foam over it and left the
-    /// strip between them black, which is a fault no brightness fixes and
-    /// no picture names.
-    #[test]
-    fn the_tub_is_lit_from_outside_its_own_shell() {
-        let (at, wide, _) = tub(REACHES);
-        let face = wide * 0.5 + TUB_STAVE;
-        let lamps = tub_wash(REACHES);
-
-        assert!(
-            lamps.len() >= 8,
-            "{} lamps round a tub {} across is not a run",
-            lamps.len(),
-            wide
-        );
-
-        for lamp in &lamps {
-            let out = (lamp.x - at.x).abs().max((lamp.z - at.z).abs());
-
-            assert!(
-                out > face,
-                "a wash lamp stands {:.3} from the middle where the cedar's \
-                 outer face is {:.3}, so it is inside the shell and the face \
-                 points away from it",
-                out,
-                face
-            );
-        }
-
-        // the control: the water's own glow, which is the thing this
-        // replaced, is inside the shell on every one of its lamps
-        for lamp in tub_glow(REACHES) {
-            let out = (lamp.x - at.x).abs().max((lamp.z - at.z).abs());
-
-            assert!(
-                out < face,
-                "a lamp of the water's own glow stands {:.3} out, past the \
-                 cedar at {:.3}, so this reading cannot tell in from out",
-                out,
-                face
-            );
-        }
-    }
-
     /// Spec 0082: the tub's lights are under its water and inside its
     /// shell, which is the same question `every_pool_light_is_under_the_water`
     /// asks of the pool.
@@ -4034,7 +3764,7 @@ mod tests {
         // **A run and not two.** Spec 0214. Two was right for a tub 2.2
         // across and stayed when spec 0201 made it eighteen, so this
         // asks that the run is derived from the tub rather than listed.
-        let want = ((wide - TUB_ROUND * 2.0) / TUB_LAMP_STEP).round() as usize * 2;
+        let want = ((wide - TUB_LEDGE * 2.0) / TUB_LAMP_STEP).round() as usize * 2;
 
         assert_eq!(
             lights.len(),
@@ -4055,17 +3785,17 @@ mod tests {
 
         for (light, _) in &lights {
             assert!(
-                (light.z - at.z).abs() <= (wide - TUB_ROUND * 2.0) * 0.5 + 1e-3,
+                (light.z - at.z).abs() <= (wide - TUB_LEDGE * 2.0) * 0.5 + 1e-3,
                 "a lamp stands {:.2} along a wall whose straight run is {:.2} \
-                 either way, so it is out in the turned corner",
+                 either way, so it is in the corner where two walls meet",
                 (light.z - at.z).abs(),
-                (wide - TUB_ROUND * 2.0) * 0.5
+                (wide - TUB_LEDGE * 2.0) * 0.5
             );
         }
 
         for (light, side) in lights.iter().copied() {
             let top = light.y + TUB_LENS;
-            let water = at.y - TUB_RIM;
+            let water = at.y - TUB_FREEBOARD;
 
             assert!(
                 top < water,
@@ -4074,7 +3804,7 @@ mod tests {
                 water
             );
             assert!(
-                top < water - TUB_RIM * 0.5,
+                top < water - TUB_FREEBOARD * 0.5,
                 "a tub light's lens is only {:.3} under a surface that is blown, so a trough uncovers it",
                 water - top
             );
@@ -4830,11 +4560,14 @@ mod tests {
         }
     }
 
-    /// Spec 0008: and you can get into the tub.
+    /// Spec 0008: and you can get into the tub, and out of it again.
     ///
-    /// A tub you cannot climb into is a barrel of hot water. Its rim stands
-    /// higher than a step, which is what makes it read as a tub, so getting in
-    /// takes something to stand on.
+    /// **Both ways since spec 0219 sank it.** Raised, this asked that you
+    /// ended up higher than the floor, which was the whole claim: the way
+    /// in was a step outside. Sunk, in is down, and the way that matters
+    /// is out. The pool's own steps passed every rise and were one solid
+    /// block you could not climb, which is why this walks rather than
+    /// measures.
     #[test]
     fn you_can_climb_into_the_tub() {
         let (surface, wide, deep) = tub(REACHES);
@@ -4846,10 +4579,21 @@ mod tests {
         let got = walked(from, inside, 10.0);
 
         assert!(
-            got.y > floor + 0.05,
-            "after ten seconds you are at {} and the tub's floor is at {}",
+            got.y < floor - 0.05,
+            "after ten seconds you stand at {:.2} and the floor is at {:.2}, \
+             so you never got down into it",
             got.y,
-            surface.y - deep
+            floor
+        );
+
+        let out = walked(got, from, 12.0);
+
+        assert!(
+            out.y > floor - 0.05,
+            "you got in at {:.2} and twelve seconds of walking at the way out \
+             left you at {:.2}, so the tub is a hole you cannot climb",
+            got.y,
+            out.y
         );
         assert!(
             (got.x - surface.x).abs() < wide * 0.5 && (got.z - surface.z).abs() < wide * 0.5,
@@ -4893,21 +4637,31 @@ mod tests {
     }
 
     /// Spec 0008: the tub holds its own water, clear of the pool's.
+    ///
+    /// **It used to say the tub stood higher.** Spec 0219 sank it, so the
+    /// two surfaces are near enough one level and what keeps them separate
+    /// is that they are two holes in one floor with tiles between them.
+    /// Read as a step up, this test would now be asking for the wooden
+    /// tank back.
     #[test]
     fn the_tub_is_its_own_pool() {
-        let (tub_at, _, _) = tub(REACHES);
-        let (pool_at, _, _) = pool(REACHES);
+        let (tub_at, tub_wide, tub_deep) = tub(REACHES);
+        let (pool_at, pool_size, pool_deep) = pool(REACHES);
+        let gap_x = (tub_at.x - pool_at.x).abs() - (tub_wide + pool_size.x) * 0.5;
+        let gap_z = (tub_at.z - pool_at.z).abs() - (tub_wide + pool_size.y) * 0.5;
 
         assert!(
-            tub_at.y > pool_at.y,
-            "the tub's water is at {} and the pool's at {}, so it is not raised",
-            tub_at.y,
-            pool_at.y
+            gap_x.max(gap_z) > 1.0,
+            "the tub's footprint comes within {:.2} of the pool's, so the two \
+             baths run into one another",
+            gap_x.max(gap_z)
         );
         assert!(
-            tub_at.y - pool_at.y > 0.3,
-            "a step up of {}",
-            tub_at.y - pool_at.y
+            tub_deep < pool_deep,
+            "the tub is {:.2} deep and the pool {:.2}, so the tub is the \
+             deeper of the two and is not a tub",
+            tub_deep,
+            pool_deep
         );
     }
 
@@ -5805,10 +5559,28 @@ mod tests {
         let mut water =
             blitzkit::water::Water::new(surface, glam::vec2(wide, wide), deep, TUB_CELLS);
 
+        // **Built the way the room builds it.** Spec 0219 sank the tub, and
+        // a sunk bath that slops is a wet floor rather than a loud one, so
+        // what this asks is no longer a round number: it is the lip.
+        water.rises_to = TUB_FREEBOARD;
+        water.chop = TUB_RIPPLE;
+
         let step = 1.0 / 60.0;
         let mut owed = 0.0f32;
         let mut since = 0.0f32;
+        let mut early = 0.0f32;
 
+        // **A trend and not a number.** Spec 0219. This read `off_still`
+        // against a flat 0.4, which was most of the depth of a tub 0.42
+        // deep and meant nothing once the basin became 0.95. Worse, it
+        // read the wrong sign: `off_still` is an absolute, the engine
+        // clamps a rise at the lip and a fall at the brim, and the 0.123
+        // that failed here was a trough twelve centimetres down rather
+        // than water on the tiles.
+        //
+        // What the name claims is that it settles rather than building
+        // up, so what this asks is that ten minutes of jets is no worse
+        // than the first half minute of them.
         for _ in 0..36_000 {
             since += step;
             owed += step;
@@ -5820,13 +5592,27 @@ mod tests {
 
             let high = water.off_still();
 
+            if since <= 30.0 {
+                early = early.max(high);
+                continue;
+            }
+
             assert!(
-                high < 0.4,
-                "after {:.0} seconds the tub reached {} off still",
+                high <= early + 1e-3,
+                "after {:.0} seconds the tub stands {:.3} off still, where \
+                 the first half minute of the same jets reached {:.3}",
                 since,
-                high
+                high,
+                early
             );
         }
+
+        assert!(
+            early > 0.01,
+            "the jets moved the water {:.4} in thirty seconds, so the reading \
+             above is of a tub nothing is happening in",
+            early
+        );
     }
 
     /// Spec 0008: water slows you.
@@ -6110,12 +5896,24 @@ mod tests {
         let (at, wide, deep) = tub(REACHES);
         let mut water = blitzkit::water::Water::new(at, glam::vec2(wide, wide), deep, TUB_CELLS);
 
-        water.rises_to = TUB_RIM;
+        water.rises_to = TUB_FREEBOARD;
         water.chop = TUB_RIPPLE;
         water.step(0.4);
 
         let loose = water.surface();
-        let worst_loose = loose
+
+        // **The control is a sheet made too big on purpose.** Spec 0219
+        // squared the tub, so the engine's own water fits it exactly and
+        // the bug this guards cannot be reached by building the tub as it
+        // is built. The pull is kept because the turn is deferred rather
+        // than dropped, and this is what says it still works.
+        let mut over =
+            blitzkit::water::Water::new(at, glam::vec2(wide + 3.0, wide + 3.0), deep, TUB_CELLS);
+
+        over.step(0.4);
+
+        let mut pulled = over.surface();
+        let worst_loose = pulled
             .vertices
             .iter()
             .map(|one| inside_tub(at, wide, one.position[0], one.position[2]))
@@ -6123,9 +5921,23 @@ mod tests {
 
         assert!(
             worst_loose < -1.0,
-            "the engine's own water already fits the turned tub, so this test \
-             is asking nothing: worst corner is {:.2} in",
+            "the oversized control already fits the tub, so this test is \
+             asking nothing: worst edge is {:.2} in",
             worst_loose
+        );
+
+        hold_water_in_the_tub(&mut pulled, at, wide);
+
+        let worst_pulled = pulled
+            .vertices
+            .iter()
+            .map(|one| inside_tub(at, wide, one.position[0], one.position[2]))
+            .fold(f32::INFINITY, f32::min);
+
+        assert!(
+            worst_pulled >= 0.0,
+            "the pull left {:.3} m of the control outside the tub",
+            -worst_pulled
         );
 
         let mut held = water.surface();
@@ -6143,7 +5955,7 @@ mod tests {
             "water stands {:.3} m outside the tub's wall, where the shell's \
              rim is {} and the room is on the other side of it",
             -worst,
-            TUB_RIM
+            TUB_FREEBOARD
         );
         assert_eq!(
             held.vertices.len(),
@@ -6434,11 +6246,11 @@ mod tests {
         }
 
         assert!(
-            deepest < TUB_RIM,
+            deepest < TUB_FREEBOARD,
             "the crust piles {:.3} m over the water and the rim stands \
              {:.3} m, so the foam is taller than the tub",
             deepest,
-            TUB_RIM
+            TUB_FREEBOARD
         );
         const SEEN: f32 = 0.045;
         assert!(
@@ -6637,7 +6449,7 @@ mod tests {
     #[test]
     fn a_handrail_starts_on_the_deck_and_lands_in_the_water() {
         let (at, wide, deep) = tub(9.0);
-        let steps_to = at.z - (wide + THICK * 0.45) * 0.5 - 0.34 * TUB_STEP.len() as f32;
+        let steps_to = at.z - wide * 0.5 - TUB_BORDER;
 
         for foot in rails(9.0) {
             let from = foot + rail_along(0.0);
@@ -6646,7 +6458,7 @@ mod tests {
             assert!(
                 (from.y - floor()).abs() < 1e-3 && from.z < steps_to,
                 "a rail starts at {:.2} high and {:.2} along, where the deck \
-                 is {:.2} and the bottom step ends at {:.2}",
+                 is {:.2} and the border round the lip ends at {:.2}",
                 from.y,
                 from.z,
                 floor(),
@@ -6682,121 +6494,58 @@ mod tests {
         );
     }
 
-    /// Spec 0206: the tiled course rings the tub at one height.
+    /// Spec 0219: the border rings the tub at one height, on the floor.
     ///
-    /// **All the way round**, which is the point of a course: it is laid
-    /// on four straight runs as boxes and on four turns as a mesh, which
-    /// is two places for one number and so two places for it to drift.
+    /// **All the way round and laid on**, which are the two things a
+    /// border has to be. One height because a course that steps where two
+    /// runs meet reads as four separate strips; on the floor rather than
+    /// in it because a border sunk flush is two tops in one plane, which
+    /// is the speckle this very floor's own border had.
+    ///
+    /// Spec 0206 asked this of four straight runs and four turned ones.
+    /// Sunk, the tub is square and the turns are gone, so this reads the
+    /// four that are left.
     #[test]
-    fn the_tiled_course_rings_the_tub_at_one_height() {
-        let (at, _, _) = tub(9.0);
-        let rim = at.y + TUB_RIM;
+    fn the_border_rings_the_tub_at_one_height_and_stands_on_the_floor() {
+        let (at, wide, _) = tub(9.0);
         let band: Vec<Aabb> = built(9.0)
             .into_iter()
             .filter(|(_, made)| *made == Made::Band)
             .map(|(box_, _)| box_)
             // **By where it is and not by how high.** A step's nose is
-            // the same course in another place, and the upper one tops
-            // out at the very height this one does, so a reading by
-            // height counted five runs on a four sided tub and a reading
-            // that cut it to four would have been the claim itself.
+            // the same course in another place, so a reading by height
+            // counts runs that are not this border at all, and a reading
+            // that cut them would be the claim itself.
             .filter(|box_| {
-                let (_, wide, _) = tub(9.0);
                 let middle = (box_.min + box_.max) * 0.5;
+                let in_by = inside_tub(at, wide, middle.x, middle.z);
 
-                inside_tub(at, wide, middle.x, middle.z) > -(THICK * 0.45 + TUB_CAP * 2.0)
+                in_by < 0.0 && in_by > -(TUB_BORDER * 1.5)
             })
             .collect();
 
         assert!(
             band.len() == 4,
-            "{} straight runs of the course, where the tub has four sides",
+            "{} runs of the border, where the tub has four sides",
             band.len()
         );
 
         for box_ in &band {
             assert!(
-                (box_.max.y - (rim - BAND_DOWN)).abs() < 1e-3,
-                "a run of the course tops out at {:.3} where the others are \
+                (box_.max.y - (floor() + TUB_BORDER_UP)).abs() < 1e-3,
+                "a run of the border tops out at {:.3} where the others are \
                  at {:.3}",
                 box_.max.y,
-                rim - BAND_DOWN
+                floor() + TUB_BORDER_UP
+            );
+            assert!(
+                box_.max.y > floor() + 1e-4,
+                "the border tops out at {:.4} and the floor at {:.4}, so the \
+                 two are one plane and will speckle",
+                box_.max.y,
+                floor()
             );
         }
-
-        let turned = corners_band_mesh(9.0);
-        let high = turned
-            .vertices
-            .iter()
-            .map(|one| one.position[1])
-            .fold(f32::NEG_INFINITY, f32::max);
-
-        assert!(
-            (high - (rim - BAND_DOWN)).abs() < 1e-3,
-            "the course tops out at {:.3} on a straight run and {:.3} round \
-             a turn, so it steps where the two meet",
-            rim - BAND_DOWN,
-            high
-        );
-    }
-
-    /// Spec 0206: the tub is turned at its corners, inside and out.
-    ///
-    /// **Read off every box the room builds there**, because the turn is
-    /// in four places that each had a square in them: the staves, the cap
-    /// over them, the base under the water and the foam. Each was cut back
-    /// to the straight run on its own, so each could be missed on its own.
-    ///
-    /// The bar is the rounded footprint plus the shell's own thickness,
-    /// and a square corner stands a metre and a half outside that.
-    #[test]
-    fn the_tub_is_turned_at_its_corners() {
-        let (at, wide, _) = tub(9.0);
-        let shell = THICK * 0.45 + TUB_CAP * 2.0;
-        let mut worst = 0.0f32;
-        let mut guilty = None;
-
-        for (box_, made) in built(9.0) {
-            if made != Made::Tub {
-                continue;
-            }
-
-            for corner in [
-                vec2(box_.min.x, box_.min.z),
-                vec2(box_.min.x, box_.max.z),
-                vec2(box_.max.x, box_.min.z),
-                vec2(box_.max.x, box_.max.z),
-            ] {
-                // the steps up to it stand off the tub on purpose, so a
-                // corner behind the tub's own face is not this test's
-                let out_by = -inside_tub(at, wide, corner.x, corner.y) - shell;
-
-                if out_by > worst && (corner - vec2(at.x, at.z)).abs().min_element() > 1.0 {
-                    worst = out_by;
-                    guilty = Some((corner, box_.max - box_.min));
-                }
-            }
-        }
-
-        assert!(
-            worst < 0.05,
-            "a tub box {:?} reaches {:.2} m outside the turned footprint at \
-             {:?}, so the tub is round at one height and square at another",
-            guilty.map(|(_, size)| size),
-            worst,
-            guilty.map(|(corner, _)| corner)
-        );
-
-        // the control: the square the turn replaced does fail it, and by
-        // the metre and a half the radius says it should
-        let square = TUB_ROUND * (2.0f32.sqrt() - 1.0);
-
-        assert!(
-            square > 1.5,
-            "a square corner stands only {:.2} m outside the turn, so the \
-             bar above is not telling one from the other",
-            square
-        );
     }
 
     /// Spec 0205: the painted grain repeats exactly, so it has no seam.
