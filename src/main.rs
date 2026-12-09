@@ -9127,14 +9127,29 @@ impl Arcade {
 
         // and what the tub throws back, so that its own shell is lit by
         // something. Its lamps are inside it facing in.
-        let over_tub = spa::tub_glow(self.room.reaches);
-        shades.push((
-            eye.distance_squared(over_tub),
-            over_tub,
-            aim::SPA_GLOW,
-            spa::TUB_GLOW_LIT,
-            spa::TUB_GLOW_RANGE,
-        ));
+        for over_tub in spa::tub_glow(self.room.reaches) {
+            shades.push((
+                eye.distance_squared(over_tub),
+                over_tub,
+                aim::SPA_GLOW,
+                spa::TUB_GLOW_LIT,
+                spa::TUB_GLOW_RANGE,
+            ));
+        }
+
+        // and the line of it under the cap's lip, which is the only thing
+        // that can light the shell's outside: every lamp of the tub's own
+        // is inside it, facing in, and a face pointing out of the tub
+        // points away from all of them.
+        for under_lip in spa::tub_wash(self.room.reaches) {
+            shades.push((
+                eye.distance_squared(under_lip),
+                under_lip,
+                aim::SPA_LAMP,
+                spa::TUB_WASH_LIT,
+                spa::TUB_WASH_RANGE,
+            ));
+        }
 
         // and the tub's, which had none at all until 2026-11-28 and read as
         // a crate of black water once the room went dark round it.

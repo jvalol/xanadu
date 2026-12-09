@@ -220,6 +220,17 @@ pub const TUB_AT: Vec2 = vec2(16.5, 17.0);
 /// and a seat inside, which is what every one of these has anyway.
 pub const TUB_RIM: f32 = 0.12;
 pub const TUB_CAP: f32 = 0.1;
+
+/// How thick a stave wall is.
+///
+/// **Named here because two things want the one face.** Spec 0214. The
+/// shell is built from this and the light that washes it has to stand
+/// clear of it, and the first build of that wash read `TUB` alone and
+/// put every lamp 8 cm inside the cedar, where a face pointing out of
+/// the tub points away from it and takes nothing. Cranked twelvefold it
+/// lit the floor under the tub and the foam over it and left the strip
+/// between them black, which is how the burying was found.
+pub const TUB_STAVE: f32 = crate::room::THICK * 0.45;
 /// Two treads and not one. One left you standing on it with the rim still a
 /// whole step above you, which is a stile rather than a way in.
 pub const TUB_STEP: [f32; 2] = [0.3, 0.58];
@@ -1175,7 +1186,7 @@ pub fn corners_band_mesh(reaches: f32) -> blitzkit::mesh::MeshData {
 fn cedar(reaches: f32) -> Vec<(Aabb, Made)> {
     let (surface, wide, deep) = tub(reaches);
     let floor = floor();
-    let side = THICK * 0.45;
+    let side = TUB_STAVE;
     let rim = surface.y + TUB_RIM;
     let mut out = Vec::new();
 
@@ -1793,7 +1804,7 @@ pub fn glow(reaches: f32) -> Vec<Vec3> {
 pub const TUB_LIGHT_DOWN: f32 = 0.26;
 pub const TUB_LENS: f32 = 0.06;
 pub const TUB_LIT: f32 = 1.4;
-pub const TUB_RANGE: f32 = 1.3;
+pub const TUB_RANGE: f32 = 4.0;
 
 /// How far the tub's rays reach, against the pool's.
 ///
@@ -1821,42 +1832,133 @@ pub const TUB_EDGE_ON: f32 = 0.72;
 pub const TUB_RAY_UP: f32 = 0.46;
 pub const TUB_RAY_OUT: f32 = 0.50;
 
+/// How far apart the lamps stand along a wall, in metres.
+///
+/// **A spacing and not a count.** Spec 0214. Two lamps, one in each of
+/// two facing walls, was right for a tub 2.2 metres across. Spec 0201
+/// took the tub to eighteen and left them where they were, so a tub of
+/// 324 square metres was lit by two lamps reaching 1.3 metres each. The
+/// shell was the one thing in the room with nothing on it at all, which
+/// is the fault this function's own doc warned about when there was one
+/// lamp fewer.
+///
+/// 3.2 because that is a lamp every three metres or so along the straight
+/// of a wall, which on this tub is three a side.
+pub const TUB_LAMP_STEP: f32 = 3.2;
+
 /// Where they sit: in two facing walls, under the water, derived from the
 /// tub rather than listed.
+///
+/// Along the straight of a wall and not the whole of it, since a corner
+/// is turned on `TUB_ROUND` and a lamp placed out there would stand in
+/// the air beside the shell rather than in it.
 pub fn tub_lights(reaches: f32) -> Vec<(Vec3, f32)> {
     let (at, wide, _) = tub(reaches);
+    let run = (wide - TUB_ROUND * 2.0).max(0.0);
+    let many = (run / TUB_LAMP_STEP).round().max(1.0) as usize;
+    let mut out = Vec::new();
 
-    [-1.0f32, 1.0]
-        .iter()
-        .copied()
-        .map(|side| {
-            (
+    for side in [-1.0f32, 1.0] {
+        for n in 0..many {
+            let along = ((n as f32 + 0.5) / many as f32 - 0.5) * run;
+
+            out.push((
                 vec3(
                     at.x + side * (wide * 0.5 - TUB_RIM),
                     at.y - TUB_LIGHT_DOWN,
-                    at.z,
+                    at.z + along,
                 ),
                 side,
-            )
-        })
-        .collect()
+            ));
+        }
+    }
+
+    out
 }
 
-/// What the tub throws back into the room, as [`glow`] does for the pool.
+/// What the tub throws back into the room, as [`glow`] does for the pool:
+/// how bright, how far, and how far apart they sit.
 ///
-/// **One, over the middle of it.** The pool takes six because it is eight
-/// metres long and one lamp over the middle of that lights the middle and
-/// leaves both ends. The tub is 2.2 square, which is one lamp's worth.
+/// **A grid and not one over the middle.** Spec 0214. The pool takes six
+/// because one lamp over the middle of a long one lights the middle and
+/// leaves both ends; the tub took one because it was 2.2 square, and when
+/// spec 0201 made it eighteen the one stayed. A single lamp reaching 2.4
+/// metres in a tub nine metres from the middle to any wall lit no part of
+/// the shell, which is exactly what this doc said would happen without
+/// it: its own lamps are inside it, facing in, so nothing else can.
 ///
-/// Without it the shell of the tub is the one thing in this room with no
-/// light on it at all: its own lamps are inside it, facing in.
+/// **And a grid rather than one.** The pool takes six because one lamp
+/// over the middle of a long one lights the middle and leaves both ends;
+/// the tub took one because it was 2.2 square, and when spec 0201 made it
+/// eighteen the one stayed, reaching 2.4 metres in a tub that is nine
+/// from the middle to any wall.
 pub const TUB_GLOW_LIT: f32 = 0.34;
-pub const TUB_GLOW_RANGE: f32 = 2.4;
+pub const TUB_GLOW_RANGE: f32 = 7.0;
+pub const TUB_GLOW_STEP: f32 = 9.0;
 
-pub fn tub_glow(reaches: f32) -> Vec3 {
-    let (at, _, _) = tub(reaches);
+pub fn tub_glow(reaches: f32) -> Vec<Vec3> {
+    let (at, wide, _) = tub(reaches);
+    let many = (wide / TUB_GLOW_STEP).round().max(1.0) as usize;
+    let mut out = Vec::new();
 
-    vec3(at.x, at.y + GLOW_UP, at.z)
+    for a in 0..many {
+        for b in 0..many {
+            out.push(vec3(
+                at.x + ((a as f32 + 0.5) / many as f32 - 0.5) * wide,
+                at.y + GLOW_UP,
+                at.z + ((b as f32 + 0.5) / many as f32 - 0.5) * wide,
+            ));
+        }
+    }
+
+    out
+}
+
+/// The light tucked under the cap's oversail, which is what the shell has
+/// to be seen by: how bright, how far, and how far apart they sit.
+///
+/// **Because nothing over the water can light the outside of a wall.**
+/// Spec 0214. Jake, 2026-12-09: *light the water and the shell.* The
+/// water's own glow was asked to do both and cannot do the second at any
+/// range, the face pointing away from every lamp inside the tub. Painted
+/// white and lit by nine of them the shell still came back a dark teal
+/// barely off black, which is how this was told apart from the range
+/// being short.
+///
+/// **Under the lip and not on the floor.** A lamp at the foot of the tub
+/// with nothing holding it is a bright patch with no reason for it, which
+/// is the fault this room has made twice. The cap already oversails by
+/// `TUB_CAP`, so the fitting is the lip: a line of light under it,
+/// washing down the cedar and fading out before the floor.
+///
+/// Warm and not the water's green. Cedar is 0.43 of red against 0.16 of
+/// blue, so lit by `SPA_GLOW` it multiplies out to a dark olive, which is
+/// what the first build of this looked like.
+pub const TUB_WASH_LIT: f32 = 0.85;
+pub const TUB_WASH_RANGE: f32 = 3.5;
+pub const TUB_WASH_STEP: f32 = 4.5;
+/// How far clear of the cap's edge they stand, and how far under its
+/// underside, so none of them is inside the cedar or the tiled band.
+pub const TUB_WASH_OUT: f32 = 0.10;
+pub const TUB_WASH_DOWN: f32 = 0.04;
+
+pub fn tub_wash(reaches: f32) -> Vec<Vec3> {
+    let (at, wide, _) = tub(reaches);
+    let many = (wide / TUB_WASH_STEP).round().max(1.0) as usize;
+    let off = wide * 0.5 + TUB_STAVE + TUB_CAP + TUB_WASH_OUT;
+    let up = at.y + TUB_RIM - TUB_WASH_DOWN;
+    let mut out = Vec::new();
+
+    for side in [-1.0f32, 1.0] {
+        for n in 0..many {
+            let along = ((n as f32 + 0.5) / many as f32 - 0.5) * wide;
+
+            out.push(vec3(at.x + side * off, up, at.z + along));
+            out.push(vec3(at.x + along, up, at.z + side * off));
+        }
+    }
+
+    out
 }
 
 /// Where the lights sit: in the two long walls of the basin, facing each
@@ -3643,6 +3745,57 @@ mod tests {
         }
     }
 
+    /// Spec 0214: the shell is lit from outside its own cedar.
+    ///
+    /// **Because a face pointing out of the tub points away from every
+    /// lamp in it.** The water's glow was asked to light the shell and
+    /// cannot at any range, and the first build of the wash that replaced
+    /// it read `TUB` alone, which is the water's width and not the
+    /// cedar's: every lamp landed 8 cm inside a stave. Cranked twelvefold
+    /// it lit the floor under the tub and the foam over it and left the
+    /// strip between them black, which is a fault no brightness fixes and
+    /// no picture names.
+    #[test]
+    fn the_tub_is_lit_from_outside_its_own_shell() {
+        let (at, wide, _) = tub(REACHES);
+        let face = wide * 0.5 + TUB_STAVE;
+        let lamps = tub_wash(REACHES);
+
+        assert!(
+            lamps.len() >= 8,
+            "{} lamps round a tub {} across is not a run",
+            lamps.len(),
+            wide
+        );
+
+        for lamp in &lamps {
+            let out = (lamp.x - at.x).abs().max((lamp.z - at.z).abs());
+
+            assert!(
+                out > face,
+                "a wash lamp stands {:.3} from the middle where the cedar's \
+                 outer face is {:.3}, so it is inside the shell and the face \
+                 points away from it",
+                out,
+                face
+            );
+        }
+
+        // the control: the water's own glow, which is the thing this
+        // replaced, is inside the shell on every one of its lamps
+        for lamp in tub_glow(REACHES) {
+            let out = (lamp.x - at.x).abs().max((lamp.z - at.z).abs());
+
+            assert!(
+                out < face,
+                "a lamp of the water's own glow stands {:.3} out, past the \
+                 cedar at {:.3}, so this reading cannot tell in from out",
+                out,
+                face
+            );
+        }
+    }
+
     /// Spec 0082: the tub's lights are under its water and inside its
     /// shell, which is the same question `every_pool_light_is_under_the_water`
     /// asks of the pool.
@@ -3655,9 +3808,39 @@ mod tests {
         let (at, wide, deep) = tub(REACHES);
         let lights = tub_lights(REACHES);
 
-        assert_eq!(lights.len(), 2, "{} lights in a tub", lights.len());
+        // **A run and not two.** Spec 0214. Two was right for a tub 2.2
+        // across and stayed when spec 0201 made it eighteen, so this
+        // asks that the run is derived from the tub rather than listed.
+        let want = ((wide - TUB_ROUND * 2.0) / TUB_LAMP_STEP).round() as usize * 2;
 
-        for (light, side) in lights {
+        assert_eq!(
+            lights.len(),
+            want,
+            "{} lights in a tub {} across, where its own straight runs at \
+             one every {} come to {}",
+            lights.len(),
+            wide,
+            TUB_LAMP_STEP,
+            want
+        );
+        assert!(
+            lights.len() > 2,
+            "a tub {} across is lit by {} lamps, which is what a tub of 2.2 had",
+            wide,
+            lights.len()
+        );
+
+        for (light, _) in &lights {
+            assert!(
+                (light.z - at.z).abs() <= (wide - TUB_ROUND * 2.0) * 0.5 + 1e-3,
+                "a lamp stands {:.2} along a wall whose straight run is {:.2} \
+                 either way, so it is out in the turned corner",
+                (light.z - at.z).abs(),
+                (wide - TUB_ROUND * 2.0) * 0.5
+            );
+        }
+
+        for (light, side) in lights.iter().copied() {
             let top = light.y + TUB_LENS;
             let water = at.y - TUB_RIM;
 
