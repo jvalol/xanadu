@@ -2615,6 +2615,36 @@ pub const FACE_TEXELS: u32 = 256;
 pub const FACE_CELL: i64 = 16;
 pub const FACE_CELLS: i64 = FACE_TEXELS as i64 / FACE_CELL;
 
+/// How the film's own brightness becomes how solid it is, as a power.
+///
+/// **Because the lace cannot come from the crust.** Spec 0217. Jake,
+/// 2026-12-09, with a photograph of his own tub: *still far off the
+/// reference picture i sent you.* What the photograph has and the crust
+/// did not is that foam and water interleave. There is almost no open
+/// water in it at all: what looks like water is tendrils and seams
+/// threaded through foam, one to five centimetres across, and the foam
+/// ends in a fringe rather than on a line.
+///
+/// The crust cannot draw that and never could. It is a grid of 150 over
+/// eighteen metres, so one cell is 12 cm and the finest thing its outline
+/// can hold is two of them. The painted face is 1.6 mm a texel, which is
+/// thirty times finer, so the lace is cut there: the film's own value
+/// goes into the face's alpha and the engine cuts every texel of it under
+/// `blitzkit::text::CUTOUT`, which is spec 0119 of the engine and was
+/// already there.
+///
+/// Raised, because the value is a brightness and this is a thickness. Read
+/// straight, the thin places are not thin enough to go and nothing is cut
+/// at all; the power is how far down the film has to be before the water
+/// comes through it. Jake picked 2.2 off two pictures.
+///
+/// **And not as translucency**, which was the first thing tried: an alpha
+/// below one on the colour moves the whole draw into the pass that blends,
+/// where it loses to the water under it and the crust goes from the tub
+/// altogether. 0.80 and 0.97 came out pixel for pixel the same, so it is
+/// not a number to tune.
+pub const FACE_THROUGH: f32 = 2.2;
+
 /// Paints the grain of the foam: packed bubbles of mixed sizes, tiling.
 ///
 /// **Because the stipple cannot be spheres and never could have been.**
@@ -2709,9 +2739,14 @@ pub fn foam_face(since: f32) -> blitzkit::texture::TextureData {
 
                 for y in from..to {
                     for x in 0..many {
-                        let one = (bubbles.at(x as i64, y as i64).clamp(0.0, 1.0) * 255.0) as u8;
+                        let film = bubbles.at(x as i64, y as i64).clamp(0.0, 1.0);
+                        let one = (film * 255.0) as u8;
+                        // and how solid it is, per `FACE_THROUGH`: a texel
+                        // the film barely covers is one the water comes
+                        // through, which is what cuts the lace
+                        let through = (film.powf(FACE_THROUGH) * 255.0) as u8;
 
-                        out.extend_from_slice(&[one, one, one, 255]);
+                        out.extend_from_slice(&[one, one, one, through]);
                     }
                 }
 
@@ -6004,6 +6039,51 @@ mod tests {
     /// water with a gap round each, which is what a glass of soda looks
     /// like from above. Foam is bubbles stuck to each other.
     ///
+    /// Spec 0217: the water comes up through the foam that is thin.
+    ///
+    /// **The face is the only thing fine enough to cut the lace.** The
+    /// crust is a grid of 12 cm cells and the tendrils in Jake's
+    /// photograph are one to five, so the outline of the mesh can never
+    /// hold them; the face is 1.6 mm a texel. Its alpha is read by the
+    /// engine's own cutout, so what this asks is the engine's question:
+    /// [`blitzkit::texture::TextureData::has_holes`] is what decides which
+    /// pass the crust is drawn in.
+    ///
+    /// Read off the baked texture and not off the curve again, so a bake
+    /// that stopped writing alpha would fail this rather than passing a
+    /// test that had the formula written in it twice.
+    ///
+    /// Two sided, because both ends are a tub with no lace in it: nothing
+    /// cut is the hard shoreline this replaced, and everything cut is no
+    /// foam at all.
+    #[test]
+    fn the_water_comes_up_through_the_foam_that_is_thin() {
+        let face = foam_face(WHEN);
+
+        assert!(
+            face.has_holes(),
+            "the engine does not read the crust as holed, so it is drawn in \
+             the pass that fills them in and the lace never reaches the tub"
+        );
+
+        let texels = &face.levels[0].pixels;
+        let many = texels.len() / 4;
+        let gone = texels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|texel| f32::from(texel[3]) / 255.0 < blitzkit::text::CUTOUT)
+            .count();
+
+        assert!(
+            gone * 100 > many * 15 && gone * 100 < many * 70,
+            "{} of {} texels of the face are cut away, where a crust with a \
+             lacy edge wants between a seventh and two thirds",
+            gone,
+            many
+        );
+    }
+
     /// Spec 0215: the painted bubbles swell and go.
     ///
     /// **Because a grain that never changes is a printed cloth.** Jake,
