@@ -160,7 +160,7 @@ and ran backwards.
 - You float rather than stand, and your eye stays over the water — `spa::tests::you_float_rather_than_stand_in_the_pool`
 - From anywhere in it you can get out — `spa::tests::you_can_climb_out_of_the_pool`
 - Every rise in a flight is one you can take — `spa::tests::the_steps_are_steps_you_can_take`
-- The foam floats over what the water actually does — `spa::tests::the_foam_floats_over_the_chop`
+- The foam is never drowned by what the water does — `spa::tests::the_crust_rides_on_the_water`, which replaced `the_foam_floats_over_the_chop` under spec 0205.
 - The foam heaps over a jet and lies flat away from one — `spa::tests::the_foam_heaps_where_the_air_comes_up`
 - Nothing of the foam hangs over the side — `spa::tests::no_foam_hangs_over_the_tub`
 - Every fitting is inside the room — `spa::tests::the_fittings_are_in_the_room`

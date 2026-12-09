@@ -93,7 +93,7 @@ tub's rim and the steam over it.
 
 ## Acceptance criteria
 
-- The foam floats over what the tub's surface actually reaches, asked of the water rather than guessed. — `spa::tests::the_foam_floats_over_the_chop`
+- The foam is never drowned by what the tub's surface actually does — `spa::tests::the_crust_rides_on_the_water`, which replaced this spec's `the_foam_floats_over_the_chop` when spec 0205 took the fixed height away: the crust reads the water under each of its own corners, so there is no height left for a crest to beat.
 - No bubble hangs over the side, at any moment of the churn. — `spa::tests::no_foam_hangs_over_the_tub`
 - The foam stands in a pile over a jet and lies flat away from one. — `spa::tests::the_foam_heaps_where_the_air_comes_up`
 

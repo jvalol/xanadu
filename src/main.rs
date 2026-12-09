@@ -1521,6 +1521,8 @@ struct Arcade {
     pool_ray: Option<MeshId>,
     ray_picture: Option<TextureId>,
     foam_ball: Option<MeshId>,
+    foam_skin: Option<MeshId>,
+    foam_cut_at: u32,
     basin: Option<MeshId>,
     stream: Option<MeshId>,
     dish: Option<MeshId>,
@@ -2418,6 +2420,8 @@ impl Arcade {
             pool_ray: None,
             ray_picture: None,
             foam_ball: None,
+            foam_skin: None,
+            foam_cut_at: u32::MAX,
             basin: None,
             stream: None,
             dish: None,
@@ -12155,6 +12159,21 @@ impl Game for Arcade {
         if let Some(mesh) = self.pool_mesh {
             renderer.update_mesh(mesh, &self.pool.surface());
         }
+        // cut again only when it is due, per `spa::FOAM_RATE`: this one is
+        // a mesh rebuilt and uploaded whole rather than a transform moved.
+        let due = (self.since * spa::FOAM_RATE) as u32;
+
+        if let (Some(mesh), true) = (self.foam_skin, due != self.foam_cut_at) {
+            self.foam_cut_at = due;
+
+            renderer.update_mesh(
+                mesh,
+                &spa::foam_skin(self.tub.at, spa::TUB, self.since, &|x, z| {
+                    self.tub.height_at(x, z)
+                }),
+            );
+        }
+
         if let Some(mesh) = self.tub_mesh {
             renderer.update_mesh(mesh, &self.tub.surface());
         }
@@ -12348,6 +12367,17 @@ impl Game for Arcade {
         self.pool_lens = Some(renderer.add_mesh(&spa::pool_lens_mesh()));
         self.pool_ray = Some(renderer.add_mesh(&spa::ray_mesh()));
         self.foam_ball = Some(renderer.add_mesh(&spa::foam_ball()));
+        // the crust, which is rebuilt every frame the way the water under it
+        // is: it moves because the water does. Spec 0205.
+        self.foam_skin = Some(renderer.add_mesh(&spa::foam_skin(
+            self.tub.at,
+            spa::TUB,
+            self.since,
+            // `height_at` is already the world's height and not an offset
+            // off the still surface, which is the half of it the crust was
+            // buried under the floor by.
+            &|x, z| self.tub.height_at(x, z),
+        )));
         self.ray_picture = Some(renderer.add_texture(&spa::ray_picture()));
         self.basin = Some(renderer.add_mesh(&spa::basin_mesh()));
         self.stream = Some(renderer.add_mesh(&spa::stream_mesh(0.0)));
@@ -16035,10 +16065,22 @@ impl Game for Arcade {
         // **After, because the water is a sheet and not a surface.** The hot
         // tub draws at four tenths see through, so a bubble laid under it
         // wore that blue and came out teal however white it was painted.
+        if let Some(skin) = self.foam_skin {
+            scene.push_glowing(
+                skin,
+                &Transform::at(Vec3::ZERO),
+                aim::FOAM,
+                aim::NO_SHINE,
+                spa::SKIN_GLOW,
+            );
+        }
+
         if let Some(ball) = self.foam_ball {
             let (tub_at, tub_wide, _) = spa::tub(self.room.reaches);
 
-            for (at, fat, white) in spa::foam(tub_at, tub_wide, self.since) {
+            for (at, fat, white) in spa::foam(tub_at, tub_wide, self.since, &|x, z| {
+                self.tub.height_at(x, z)
+            }) {
                 scene.push_glowing(
                     ball,
                     &Transform::at(at).with_scale(Vec3::splat(fat)),

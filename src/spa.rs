@@ -15,6 +15,7 @@
 use crate::cellar;
 use crate::room::THICK;
 use blitzkit::collision::Aabb;
+use blitzkit::mesh::MeshData;
 use glam::{vec2, vec3, Vec2, Vec3};
 
 /// How far the room runs along the cellar, how far across, and how high.
@@ -1749,78 +1750,7 @@ pub const BUBBLE_THIN: f32 = 0.018;
 pub const BUBBLE_FAT: f32 = 0.075;
 pub const BUBBLE_LIVES: f32 = 3.6;
 
-/// How far over the still surface the foam sits, and how deep a bubble
-/// rides in what is under it.
-///
-/// **Over the crests.** The surface of a blown tub stands well off still,
-/// and anything floating under that is drawn over by the water that reaches
-/// it: the quads at 1.4 cm had the crests coming through them as smooth
-/// grey bowls. `the_foam_floats_over_the_chop` holds this against what the
-/// water actually does.
-///
-/// `SUNK` is how much of a bubble is under its neighbours' waterline, which
-/// is what makes a field of balls a mass rather than a bag of marbles.
-pub const FOAM_UP: f32 = 0.15;
 pub const SUNK: f32 = 0.34;
-
-/// How high the foam piles over a jet and how wide that pile is.
-///
-/// Jake's photograph has standing peaks where the air comes up. A pile is
-/// the thing the quads could not do at all, every one of them lying in one
-/// plane, and is most of why a ball is worth the instances.
-/// `HEAP_WIDE` is in metres. It was a share of the tub, which at spec
-/// 0201's eighteen made the falloff 3.6 metres wide and every bubble in the
-/// tub equally over a jet: the heap went flat because the heap was
-/// everywhere.
-///
-/// **And narrower than a raft, which is the same fault one size down.**
-/// Spec 0204 took a raft to 0.42 and left this at 0.55, so a raft was
-/// smaller than the mound it sat in and every bubble in it was over the
-/// jet: the heap was everywhere again, inside each raft this time, and the
-/// test that holds the pile found nowhere flat to read. At 0.20 a raft has
-/// a peak in the middle of it and a skirt lying flat round that, which is
-/// what Jake's photograph has.
-pub const HEAP_HIGH: f32 = 0.22;
-pub const HEAP_WIDE: f32 = 0.20;
-
-/// How many rafts the foam gathers into, how wide one is in metres, and
-/// how much they differ.
-///
-/// **Foam clumps, it does not carpet.** Jake, looking at a tub filled rim
-/// to rim: *not fill the whole tub. clump and cluster like they naturally
-/// do.* Every bubble placed on its own over the square covers the square,
-/// however the count is tuned, because an even sequence is exactly what it
-/// says it is. These belong to a raft instead, so what the surface has is
-/// patches of foam with open water between them.
-///
-/// Each is pinned over a jet, because that is where foam comes from, and
-/// they are spread round the grid of jets rather than taken in order so
-/// they do not all land in one row. Pinned loosely: a raft still goes
-/// round its own small circle, or the heaps are discs nailed to the water.
-///
-/// **A raft is a metre across and not a share of the tub.** As a share it
-/// was 0.42 of the half width, which on a three metre tub is 0.63 and on
-/// spec 0201's eighteen is 3.78: seven rafts of that size are the whole
-/// surface again, which is the thing Jake asked to stop. A raft of foam is
-/// a raft of foam whatever it is floating in, and at eighteen metres what
-/// four thousand bubbles can honestly cover is a handful of patches with a
-/// lot of open water between them. That is what a blown tub this big looks
-/// like.
-pub const RAFTS: usize = 9;
-pub const RAFT_WIDE: f32 = 0.42;
-pub const RAFT_VARIES: f32 = 0.50;
-
-/// How far a raft wanders from where it sits, and how fast it goes round.
-pub const RAFT_WANDER: f32 = 0.22;
-pub const RAFT_SWIRL: f32 = 0.11;
-
-/// How ragged a raft's own edge is.
-///
-/// At nought a raft is a disc, and a disc of bubbles has an outline you can
-/// follow, which is the fault that sank the drafts before this one in
-/// another form. Three wanders round, so no two directions out of a raft's
-/// middle reach the same distance.
-pub const RAFT_LOBE: f32 = 0.30;
 
 /// How much light of its own a bubble has.
 ///
@@ -1832,6 +1762,14 @@ pub const RAFT_LOBE: f32 = 0.30;
 /// share there is enough of the room's own light left on them to tell one
 /// from the next.
 pub const FOAM_GLOW: f32 = 0.45;
+
+/// And how much the crust has, which is less. Spec 0205.
+///
+/// **Less, because on a sheet the shading is all there is.** A ball has an
+/// outline and the light only has to say which ball; a crust is one surface
+/// and the only thing that says a ridge is a ridge is how it is lit. At the
+/// ball's share the whole tub came out one flat white with nothing in it.
+pub const SKIN_GLOW: f32 = 0.42;
 
 /// How much one bubble differs from the next in brightness.
 ///
@@ -1857,6 +1795,94 @@ pub fn foam_ball() -> blitzkit::mesh::MeshData {
     blitzkit::mesh::MeshData::sphere(9, 6)
 }
 
+/// How thick the foam lies, how fine its pattern is, and how it moves.
+///
+/// **A skin and not a bag of balls.** Spec 0205. Jake, 2026-12-08, with
+/// three photographs of a tub being blown: what is on the water is a
+/// continuous white crust with sinuous clear channels cut through it,
+/// ridged where it is thick and thinning to a film at its edges, and the
+/// only bubbles you can count are the ones lying one deep where the crust
+/// has run out.
+///
+/// Spec 0204's bubbles cannot be that, and the reason is the tub's size
+/// rather than the bubbles. Spec 0201 took it to eighteen metres, which is
+/// 324 square metres of water. Foam at the size in the photographs, five to
+/// ten millimetres, needs four to sixteen million bubbles to cover that
+/// once; fifteen thousand of them at 37 mm cover five per cent of it. So
+/// what a ball can be here is a marble on open water, which is what it
+/// looked like.
+///
+/// `FOAM_THICK` is how far the crust stands over the water where it is
+/// thickest. Two centimetres, because it is a crust: the mound this
+/// replaced stood 22 cm and read as a snowdrift.
+pub const FOAM_THICK: f32 = 0.055;
+
+/// How fine the crust's pattern is, in lumps to the metre.
+pub const FOAM_GRAIN: f32 = 1.05;
+
+/// How fine the ridges in the crust are, in ridges to the metre.
+///
+/// Its own number and not `FOAM_GRAIN`, which is the pattern that cuts the
+/// crust's outline and is a metre across. A ridge is a hand across, which
+/// is what makes it a ridge you can see rather than a swell you cannot.
+pub const FOAM_RIDGE_GRAIN: f32 = 3.4;
+
+/// How far the pattern is dragged out of shape by a second one.
+///
+/// **This is what makes it foam rather than cloud.** Plain lumpy noise cut
+/// at a threshold gives rounded islands, which is a map of the Hebrides.
+/// Foam curls: its channels are drawn out and folded over by whatever the
+/// water under them is doing, the way cream is in coffee. Warping where the
+/// pattern is read, by a second pattern, is what draws them out.
+pub const FOAM_WARP: f32 = 1.45;
+
+/// Where in the pattern the crust begins and over how much it comes in.
+///
+/// **Low, because most of the tub is covered.** Jake's photographs have
+/// clear water in channels through the foam rather than foam in rafts on
+/// clear water, which is the other way up from what this had.
+pub const FOAM_FROM: f32 = 0.44;
+pub const FOAM_SOFT: f32 = 0.38;
+
+/// How fast the crust goes round and how fast it churns, in metres and in
+/// turns a second.
+pub const FOAM_DRIFT: f32 = 0.035;
+pub const FOAM_CHURN: f32 = 0.045;
+
+/// How fine the crust is cut, in cells across the tub.
+///
+/// Its own and not `TUB_CELLS`, which is a water simulation's grid and is
+/// paid for every frame whether or not anything is drawn on it.
+///
+/// **And paid for twice, which is what holds it down.** Spec 0205. The
+/// crust is cut fresh and sent to the card whole, so a cell costs a build
+/// and an upload: at 240 across it came to 180,000 corners and 5.8 MB a
+/// frame, and the tub ran at fifteen frames a second against the fifty
+/// four it had. At 150 it is a cell of twelve centimetres, which is still
+/// finer than the crust's own ridges, and `FOAM_RATE` pays for it fewer
+/// times a second.
+pub const FOAM_CELLS: usize = 120;
+
+/// How thin the crust gets before it is nothing at all, in metres.
+///
+/// The line a cell is cut on. Not nought: a wedge a tenth of a millimetre
+/// thick draws as solidly as the thick of the crust, since nothing here
+/// carries alpha, so the edge has to be cut somewhere it has a thickness
+/// worth drawing.
+pub const FOAM_EDGE: f32 = 0.004;
+
+/// How many times a second the crust is cut again, where everything else
+/// in this building is drawn every frame.
+///
+/// **Because it is the one thing here that is rebuilt rather than moved.**
+/// A mesh sent whole to the card every frame is an upload every frame, and
+/// this one is megabytes. What it has to keep up with is the water under
+/// it, whose ripples in a blown tub are a centimetre or two; at twenty a
+/// second the crust is never more than a twentieth of a second behind one
+/// of those, which is a millimetre of lag on a thing five centimetres
+/// thick.
+pub const FOAM_RATE: f32 = 12.0;
+
 /// A number between nought and one off a whole one, with nothing in the
 /// run of it to spot.
 ///
@@ -1875,137 +1901,242 @@ fn scattered(of: u32) -> f32 {
     ((word >> 22) ^ word) as f32 / u32::MAX as f32
 }
 
+/// Lumps between nought and one over a flat patch, smooth between them.
+///
+/// Value noise off [`scattered`], which is all this wants: the crust is cut
+/// out of it at a threshold, so what matters is that it is smooth and has
+/// no grain of its own, and the hash already has no grain.
+fn lumpy(x: f32, z: f32) -> f32 {
+    let (ix, iz) = (x.floor(), z.floor());
+    let (fx, fz) = (x - ix, z - iz);
+    // the smoothstep, so neighbouring cells meet with no crease along the
+    // line between them
+    let (sx, sz) = (fx * fx * (3.0 - 2.0 * fx), fz * fz * (3.0 - 2.0 * fz));
+    let corner = |i: f32, j: f32| {
+        scattered(
+            (i as i32 as u32)
+                .wrapping_mul(73_856_093)
+                .wrapping_add((j as i32 as u32).wrapping_mul(19_349_663)),
+        )
+    };
+    let near = corner(ix, iz) + (corner(ix + 1.0, iz) - corner(ix, iz)) * sx;
+    let far = corner(ix, iz + 1.0) + (corner(ix + 1.0, iz + 1.0) - corner(ix, iz + 1.0)) * sx;
+
+    near + (far - near) * sz
+}
+
+/// Three sizes of lump at once, the finest worth an eighth of the coarsest.
+fn lumpier(x: f32, z: f32) -> f32 {
+    (lumpy(x, z) * 4.0 + lumpy(x * 2.1, z * 2.1) * 2.0 + lumpy(x * 4.3, z * 4.3)) / 7.0
+}
+
+/// How thick the crust of foam lies at a place, in metres, and nought
+/// where the water is clear. Spec 0205.
+///
+/// **Warped, which is the whole of why it reads as foam.** A threshold cut
+/// through plain lumps gives rounded islands with clean coasts, which is a
+/// map rather than a surface. Reading the pattern at a place the pattern
+/// itself has moved draws the channels out into curls and folds them over,
+/// which is what the water under a crust of foam does to it.
+///
+/// **Thickest over a jet**, where the air comes up, which is the one thing
+/// spec 0200 had right about the shape of it.
+pub fn foam_at(over: Vec3, wide: f32, at: Vec3, since: f32) -> f32 {
+    let (x, z) = (
+        (at.x - over.x) * FOAM_GRAIN + since * FOAM_DRIFT,
+        (at.z - over.z) * FOAM_GRAIN - since * FOAM_DRIFT * 0.7,
+    );
+    let warp = vec2(
+        lumpy(x * 0.5 + since * FOAM_CHURN, z * 0.5),
+        lumpy(x * 0.5 + 5.2, z * 0.5 + 1.3 - since * FOAM_CHURN),
+    ) - Vec2::splat(0.5);
+    let raw = lumpier(x + warp.x * FOAM_WARP, z + warp.y * FOAM_WARP);
+
+    // and more of it where the air comes up, which is where foam is made
+    let near = jets(over, wide)
+        .iter()
+        .map(|jet| (*jet - at).length())
+        .fold(f32::INFINITY, f32::min);
+    let blown = (-(near / (JET_STEP * 0.45)).powi(2)).exp();
+    let thick = crate::sky::smoothstep(FOAM_FROM, FOAM_FROM + FOAM_SOFT, raw + blown * 0.09);
+
+    // **And it goes on getting thicker past the threshold.** Cut at one, a
+    // crust is the same depth everywhere it exists, which is a sheet of
+    // paper laid on the water: no ridge in it anywhere, nothing for the
+    // light to find, and the whole tub one flat white. What the
+    // photographs have is a crust that is a film at its edges and stands
+    // in ridges where it has piled, so the pattern keeps being read after
+    // it has said there is foam here.
+    // **And a ridge term of its own, at its own size.** The pattern that
+    // cuts the outline is a metre across and three octaves averaged, so it
+    // only ever strays a sixth from the middle of its range: read as a
+    // depth as well, it gave the crust eight millimetres of relief over a
+    // metre, which is a slope of one in sixty and is a flat grey plate.
+    // Foam stands in ridges a hand across, so the ridges are their own
+    // pattern at their own size.
+    let ridge = lumpy(x * FOAM_RIDGE_GRAIN, z * FOAM_RIDGE_GRAIN) * 0.6
+        + lumpy(x * FOAM_RIDGE_GRAIN * 2.3 + 9.1, z * FOAM_RIDGE_GRAIN * 2.3) * 0.4;
+
+    thick * FOAM_THICK * (0.25 + 1.5 * ridge)
+}
+
+/// The crust itself, as one mesh standing on the water.
+///
+/// **One mesh and not a field of cutouts.** Spec 0200 tried foam as
+/// pictures on quads and found what every cutout finds: an outline you can
+/// follow, a seam round every piece, and no body, since they all lie in one
+/// plane. A single sheet laid over the water has none of those. It has no
+/// outline because its edge is where its own thickness runs out, no seams
+/// because there is one of it, and body because it is raised and lit off
+/// its own slope.
+///
+/// Cells where the crust has run out everywhere are left out, so the water
+/// shows through in channels rather than being covered by a sheet of
+/// nothing lying in the same plane as it, which is this building's
+/// oldest fault.
+pub fn foam_skin(over: Vec3, wide: f32, since: f32, water: &dyn Fn(f32, f32) -> f32) -> MeshData {
+    let step = wide / FOAM_CELLS as f32;
+    let from = vec2(over.x - wide * 0.5, over.z - wide * 0.5);
+    let nodes = FOAM_CELLS + 1;
+    let mut thick = Vec::with_capacity(nodes * nodes);
+    let mut up = Vec::with_capacity(nodes * nodes);
+
+    for i in 0..nodes {
+        for j in 0..nodes {
+            let (x, z) = (from.x + i as f32 * step, from.y + j as f32 * step);
+            let deep = foam_at(over, wide, vec3(x, over.y, z), since);
+
+            thick.push(deep);
+            up.push(water(x, z) + deep);
+        }
+    }
+
+    let at = |i: usize, j: usize| i * nodes + j;
+    let mut corners = Vec::with_capacity(nodes * nodes);
+
+    for i in 0..nodes {
+        for j in 0..nodes {
+            let (x, z) = (from.x + i as f32 * step, from.y + j as f32 * step);
+            // off the sheet's own slope, so a ridge of it is lit as a ridge
+            let along_x =
+                (up[at((i + 1).min(nodes - 1), j)] - up[at(i.saturating_sub(1), j)]) / (2.0 * step);
+            let along_z =
+                (up[at(i, (j + 1).min(nodes - 1))] - up[at(i, j.saturating_sub(1))]) / (2.0 * step);
+
+            corners.push((
+                vec3(x, up[at(i, j)], z),
+                vec3(-along_x, 1.0, -along_z).normalize(),
+                thick[at(i, j)],
+            ));
+        }
+    }
+
+    let mut vertices: Vec<blitzkit::mesh::Vertex> = Vec::new();
+    let mut indices = Vec::new();
+    let mut put = |at: Vec3, normal: Vec3| {
+        vertices.push(blitzkit::mesh::Vertex {
+            position: at.to_array(),
+            normal: normal.to_array(),
+            uv: [0.0, 0.0],
+        });
+
+        vertices.len() as u32 - 1
+    };
+
+    // **Clipped to the crust's own edge and not to the grid's.** The first
+    // build dropped a whole cell where the crust had run out of all four of
+    // its corners, which draws the edge as a staircase of eight centimetre
+    // steps: an outline you can follow, which is the fault spec 0200 found
+    // in cutouts, arriving by another road. A triangle with some corners
+    // dry is cut on the line where the crust actually ends, and the corners
+    // that go are replaced by points on that line.
+    for i in 0..FOAM_CELLS {
+        for j in 0..FOAM_CELLS {
+            for three in [
+                [at(i, j), at(i, j + 1), at(i + 1, j)],
+                [at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)],
+            ] {
+                let mut wet: Vec<(Vec3, Vec3)> = Vec::with_capacity(4);
+
+                for n in 0..3 {
+                    let (here, next) = (corners[three[n]], corners[three[(n + 1) % 3]]);
+
+                    if here.2 >= FOAM_EDGE {
+                        wet.push((here.0, here.1));
+                    }
+
+                    // and the point on this side where the crust ends, if it
+                    // ends between these two corners
+                    if (here.2 >= FOAM_EDGE) != (next.2 >= FOAM_EDGE) {
+                        let how = ((FOAM_EDGE - here.2) / (next.2 - here.2)).clamp(0.0, 1.0);
+
+                        wet.push((
+                            here.0 + (next.0 - here.0) * how,
+                            (here.1 + (next.1 - here.1) * how).normalize(),
+                        ));
+                    }
+                }
+
+                if wet.len() < 3 {
+                    continue;
+                }
+
+                let first = put(wet[0].0, wet[0].1);
+
+                for n in 1..wet.len() - 1 {
+                    let a = put(wet[n].0, wet[n].1);
+                    let b = put(wet[n + 1].0, wet[n + 1].1);
+
+                    indices.extend_from_slice(&[first, a, b]);
+                }
+            }
+        }
+    }
+
+    MeshData::new(vertices, indices)
+}
+
 /// Each bubble as its middle, how wide it is, and how white.
-pub fn foam(over: Vec3, wide: f32, since: f32) -> Vec<(Vec3, f32, f32)> {
-    use std::f32::consts::TAU;
-
-    // the plastic number's sequence, which covers a square evenly with
-    // nothing in it to spot. A spiral laid out and turned reads as arcs.
-    const ONE: f32 = 0.754_877_7;
-    const TWO: f32 = 0.569_840_3;
-    const GOLDEN: f32 = 0.618_034;
-
-    let jets = jets(over, wide);
-    let room = wide * 0.5;
-
-    // where the rafts are, worked out once rather than once a bubble
-    let rafts: Vec<(Vec3, f32)> = (0..RAFTS)
-        .map(|r| {
-            let seed = ((r as f32 + 1.0) * GOLDEN).fract();
-            let orbit = since * RAFT_SWIRL + seed * TAU;
-            let drift = vec3(orbit.cos(), 0.0, orbit.sin()) * RAFT_WANDER;
-
-            // spread round the grid of jets rather than taken in order, so
-            // nine rafts over thirty six jets are not the first nine of a row
-            let sits = if jets.is_empty() {
-                over + vec3(
-                    (0.5 + ONE * r as f32).fract() - 0.5,
-                    0.0,
-                    (0.5 + TWO * r as f32).fract() - 0.5,
-                ) * 2.0
-                    * room
-                    * 0.72
-            } else {
-                // **By the golden ratio over the whole grid, not by a
-                // stride.** A stride of seven over six rows is a stride of
-                // one in each coordinate, so the nine rafts came out on one
-                // diagonal and the tub had a sash of foam across it.
-                jets[(((r as f32 + 0.5) * 0.618_034 * jets.len() as f32) as usize) % jets.len()]
-            };
-
-            let fat = RAFT_WIDE * (1.0 - RAFT_VARIES * 0.5 + (seed * 7.0).fract() * RAFT_VARIES);
-
-            (sits + drift, fat)
-        })
-        .collect();
+pub fn foam(
+    over: Vec3,
+    wide: f32,
+    since: f32,
+    water: &dyn Fn(f32, f32) -> f32,
+) -> Vec<(Vec3, f32, f32)> {
+    let room = wide * 0.5 - BUBBLE_FAT;
 
     (0..BUBBLES)
         .filter_map(|n| {
-            // **Four draws out of a hash and not four slices of one
-            // sequence.** Everything below used to be read off
-            // `((n + 1) * GOLDEN).fract()` and off `n * 2.399963`, which
-            // are a quasi-sequence's two standard tricks and are right only
-            // while `n` steps by one. These are taken `RAFTS` at a time, so
-            // the stride through both was nine: the golden angle came out
-            // at 2.7502 radians, which is seven sixteenths of a turn, and
-            // every raft was sixteen spiral arms. Along one arm `n` jumps
-            // by 144 and the seed drifts by eight thousandths, so the size
-            // crept smoothly from one bubble to the next and each arm was a
-            // tapered string. Jake, 2026-12-08: *this doesn't look like
-            // foam.* It looked like beads, because it was arithmetic in
-            // rows rather than foam.
-            //
-            // A hash has no stride to resonate with. Foam is not evenly
-            // spread anyway: it clumps, and a draw that clumps is the
-            // honest one here.
             let seed = scattered(n as u32 * 4);
+            // **Over the whole crust and not in rafts.** Spec 0205. The
+            // rafts were nine places to put foam on open water, which is
+            // what foam looked like when a bubble was the only thing it
+            // was made of. The crust is the foam now and it covers most of
+            // the tub, so what a bubble is for is the grain of it: the
+            // photographs have countable bubbles everywhere the crust is
+            // thin and none at all where it has piled.
+            let flat = over
+                + vec3(
+                    (scattered(n as u32 * 4 + 1) - 0.5) * 2.0 * room,
+                    0.0,
+                    (scattered(n as u32 * 4 + 2) - 0.5) * 2.0 * room,
+                );
+            let crust = foam_at(over, wide, flat, since);
 
-            let (middle, reaches) = rafts[n % RAFTS];
-
-            // where in its raft it sits. The lobes make the raft's own edge
-            // one you cannot follow.
-            //
-            // **One scatter and not two.** A draft between this and the
-            // sequence gave each bubble a knot and each knot a place, on
-            // the thought that foam is bubbles stuck to each other. It is,
-            // and the knots were the wrong way to get there: a hundred and
-            // forty knots is a hundred and forty places, so the raft went
-            // from a mass to a tray of popcorn with water showing round
-            // every lump. What makes a mass is the count against the area,
-            // which is one number, and a hash clumps on its own. Spec 0204.
-            let turn = scattered(n as u32 * 4 + 1) * TAU;
-            let lobes = 1.0
-                + RAFT_LOBE * (turn * 3.0 + seed * TAU).sin()
-                + RAFT_LOBE * 0.55 * (turn * 5.0 + seed * 11.0).sin();
-            // **Pulled in a little.** The square root spreads them evenly
-            // over the disc, and evenly is not what a raft of foam is:
-            // it is thickest in the middle and ragged at the edge, and the
-            // middle is also where `deep` puts the pile, so an even spread
-            // thins the pile exactly where there is most of it to fill.
-            let out = scattered(n as u32 * 4 + 2).powf(0.65) * reaches * lobes.max(0.0);
+            // nothing on open water, which is what the crust not being
+            // there means, and nothing on the thick of it either
+            if !(FOAM_EDGE..FOAM_THICK * 0.75).contains(&crust) {
+                return None;
+            }
 
             let fat = {
                 // **Mostly small ones.** Spread evenly, every bubble is near
                 // enough the same size and the pile reads as marshmallows.
                 // Foam is a few big ones with the gaps between them packed
                 // out by little ones, so the share is squared.
-                let draw = seed;
+                let draw = scattered(n as u32 * 4 + 3);
                 BUBBLE_THIN + (BUBBLE_FAT - BUBBLE_THIN) * draw * draw
             };
-
-            let flat = middle + vec3(turn.cos(), 0.0, turn.sin()) * out;
-
-            // and nothing of it over the side. A raft can drift against the
-            // wall of the tub and pile against it, which is what foam does,
-            // but no bubble hangs outside.
-            // a hair inside, because clamped exactly to the line a bubble
-            // comes out at the rim to the last bit of a float and the test
-            // that holds it reads that as hanging over
-            let hold = (room - fat * 0.5 - 1e-3).max(0.0);
-            let flat = over
-                + vec3(
-                    (flat.x - over.x).clamp(-hold, hold),
-                    0.0,
-                    (flat.z - over.z).clamp(-hold, hold),
-                );
-
-            let near = jets
-                .iter()
-                .map(|jet| (*jet - flat).length())
-                .fold(f32::INFINITY, f32::min);
-
-            // **The pile is the point.** How deep the foam is here, and
-            // where in that depth this bubble sits, so a jet has a mound
-            // over it and a drifting raft is a layer.
-            let deep = HEAP_HIGH * (-(near / HEAP_WIDE).powi(2)).exp();
-            // **Squared, so the pile is packed at the bottom.** Spread
-            // evenly through the depth of it, a pile a fifth of a metre
-            // deep is six layers of bubble thinned to a sixth each, which
-            // from above is a scatter again: the deeper the pile the worse
-            // it read, which is the opposite of what a pile should do.
-            // Foam is a crust on the water with a mound standing out of it.
-            let draw = scattered(n as u32 * 4 + 3);
-            let up = FOAM_UP + fat * (0.5 - SUNK) + deep * draw * draw;
 
             let life = ((since / BUBBLE_LIVES) + (seed * 31.0).fract()).fract();
             let grown = (life / FOAM_IN)
@@ -2017,10 +2148,13 @@ pub fn foam(over: Vec3, wide: f32, since: f32) -> Vec<(Vec3, f32, f32)> {
             }
 
             let white = 1.0 + ((seed * 17.0).fract() - 0.5) * FOAM_VARIES;
+            // sitting on the crust and sunk into it, which is what makes a
+            // field of balls a surface rather than a bag of marbles
+            let up = water(flat.x, flat.z) + crust + fat * (0.5 - SUNK);
 
             Some((
-                vec3(flat.x, over.y + up, flat.z),
-                fat * (FOAM_SMALLEST + (1.0 - FOAM_SMALLEST) * grown),
+                vec3(flat.x, up, flat.z),
+                fat * grown.max(FOAM_SMALLEST),
                 white,
             ))
         })
@@ -4864,75 +4998,97 @@ mod tests {
     /// water with a gap round each, which is what a glass of soda looks
     /// like from above. Foam is bubbles stuck to each other.
     ///
-    /// So: the bubble in the middle of the run touches several others.
-    /// Read as a middle and not as a share that touch nothing, because a
-    /// raft has a lacy edge on purpose and the bubbles out on it are
-    /// supposed to stand alone. What a share of loners measures is how
-    /// ragged the fringe is; what the middle measures is whether there is
-    /// a mass behind it.
+    /// Spec 0205: the crust covers much of the tub and not all of it.
     ///
-    /// Read off a sample against the whole field, because fifteen thousand
-    /// against fifteen thousand is a quarter of a billion pairs and this
-    /// is a test.
-    ///
-    /// **Both ways round**, with the same bubbles pulled apart: a reading
-    /// that calls this foam has to call a scatter something else.
+    /// **Both bars, because both are faults this has had.** Nine rafts on
+    /// open water is what the bubbles could manage and is not what a blown
+    /// tub looks like; a sheet over the whole surface was the crust's own
+    /// first build and is a tablecloth. What Jake's photographs have is
+    /// foam with channels of clear water cut through it.
     #[test]
-    fn the_foam_is_bubbles_stuck_to_each_other() {
+    fn the_crust_covers_much_of_the_tub_and_not_all_of_it() {
         let (at, wide, _) = tub(40.0);
-        let field = foam(at, wide, 9.0);
+        let mut covered = 0;
+        let mut asked = 0;
 
-        let neighbours = |spread: f32| {
-            let mut found: Vec<usize> = Vec::new();
+        for i in 0..90 {
+            for j in 0..90 {
+                let x = at.x - wide * 0.5 + wide * (i as f32 + 0.5) / 90.0;
+                let z = at.z - wide * 0.5 + wide * (j as f32 + 0.5) / 90.0;
 
-            for (n, (middle, fat, _)) in field.iter().enumerate() {
-                if n % 37 != 0 {
-                    continue;
+                asked += 1;
+
+                if foam_at(at, wide, vec3(x, at.y, z), 9.0) >= FOAM_EDGE {
+                    covered += 1;
                 }
-
-                let middle = at + (*middle - at) * spread;
-
-                found.push(
-                    field
-                        .iter()
-                        .enumerate()
-                        .filter(|(m, (other, wide, _))| {
-                            *m != n
-                                && ((at + (*other - at) * spread) - middle).length()
-                                    < (fat + wide) * 0.5
-                        })
-                        .count(),
-                );
             }
+        }
 
-            found.sort_unstable();
-            (found.len(), found[found.len() / 2])
+        let share = covered as f32 / asked as f32;
+
+        assert!(
+            (0.40..0.88).contains(&share),
+            "the crust covers {:.2} of the tub, where under 0.40 is rafts on \
+             open water and over 0.88 is a tablecloth",
+            share
+        );
+    }
+
+    /// Spec 0205: the crust's edge is its own and not the grid's.
+    ///
+    /// **This is the fault the clipping exists for.** The first build drew
+    /// a cell or left it out whole, so every edge ran along grid lines and
+    /// the channels had staircase banks eight centimetres to a step: an
+    /// outline you can follow, which is what spec 0200 threw the cutouts
+    /// out for, arriving by another road.
+    ///
+    /// Read as the share of the crust's corners that stand between grid
+    /// lines rather than on them. Cut by cell, that share is nothing.
+    ///
+    /// **Both ways round**, with the same mesh read against the grid it
+    /// would have been cut on.
+    #[test]
+    fn the_crusts_edge_is_its_own_and_not_the_grids() {
+        let (at, wide, _) = tub(40.0);
+        let skin = foam_skin(at, wide, 9.0, &|_, _| at.y);
+        let step = wide / FOAM_CELLS as f32;
+        let from = vec2(at.x - wide * 0.5, at.z - wide * 0.5);
+        let between = |one: f32, off: f32| {
+            let how = ((one - off) / step).fract().abs();
+
+            (1e-3..1.0 - 1e-3).contains(&how)
         };
-
-        let (asked, touching) = neighbours(1.0);
+        let off_grid = skin
+            .vertices
+            .iter()
+            .filter(|one| between(one.position[0], from.x) || between(one.position[2], from.y))
+            .count();
 
         assert!(
-            asked > 300,
-            "only {} bubbles read, which proves little",
-            asked
+            skin.vertices.len() > 1000,
+            "only {} corners in the crust, which proves little",
+            skin.vertices.len()
         );
         assert!(
-            touching >= 3,
-            "the middle bubble of {} touches {} others, so this is a \
-             scatter rather than foam",
-            asked,
-            touching
+            off_grid > skin.vertices.len() / 12,
+            "{} of {} corners stand between grid lines, so the crust is cut \
+             on the grid and its channels have staircase banks",
+            off_grid,
+            skin.vertices.len()
         );
 
-        // the control: the same field pulled three times apart, which is a
-        // scatter of the same bubbles and has to read as one
-        let (_, apart) = neighbours(3.0);
+        // the control: every corner of the grid it is cut over is on that
+        // grid, so a reading that called those off it would call anything
+        // off it
+        let on_grid = (0..=FOAM_CELLS)
+            .filter(|i| between(from.x + *i as f32 * step, from.x))
+            .count();
 
         assert!(
-            apart == 0,
-            "pulled three times apart the middle bubble still touches {} \
-             others, so this reading cannot tell foam from a scatter",
-            apart
+            on_grid == 0,
+            "{} of the grid's own lines read as off the grid, so this \
+             reading cannot tell one from the other",
+            on_grid
         );
     }
 
@@ -4944,7 +5100,7 @@ mod tests {
         for tick in 0..160 {
             let since = tick as f32 * 0.17;
 
-            for (middle, fat, _) in foam(at, wide, since) {
+            for (middle, fat, _) in foam(at, wide, since, &|_, _| at.y) {
                 let off = (middle - at).abs();
                 let reaches = fat * 0.5;
 
@@ -4959,102 +5115,69 @@ mod tests {
         }
     }
 
-    /// The foam piles over a jet and lies flat away from one.
+    /// The crust lies thicker over a jet, which is where foam is made.
     ///
-    /// **The pile is what the quads could not do**, every one of them lying
-    /// in a single plane. Measured as the highest bubble over a jet against
-    /// the highest out at a corner, so it fails if the heap goes flat.
+    /// **Measured between the jets and not at a corner.** Spec 0200
+    /// measured the pile against the far end of the tub and spec 0204
+    /// found the same reading give nothing at all, the mound having grown
+    /// wider than anywhere there was foam. The jets are on a grid, so the
+    /// place with least foam is the middle of four of them, and that is a
+    /// place there is always one of.
     #[test]
     fn the_foam_heaps_where_the_air_comes_up() {
         let (at, wide, _) = tub(40.0);
-        // every jet and not the first of them, which is what the foam
-        // itself asks: a bubble far from one jet can be sitting on another,
-        // and bucketing by `jets[0]` put heaped bubbles in the flat bucket
-        // and said the heap did nothing
-        let all = jets(at, wide);
-        let (mut over_jet, mut out_flat) = (f32::MIN, f32::MIN);
-        let (mut at_jet, mut on_flat) = (0, 0);
+        let jets = jets(at, wide);
+        let mut over_jet = 0.0f32;
+        let mut between = 0.0f32;
 
-        for tick in 0..60 {
-            for (middle, fat, _) in foam(at, wide, tick as f32 * 0.31) {
-                let top = middle.y + fat * 0.5;
-                let near = all
-                    .iter()
-                    .map(|jet| (*jet - vec3(middle.x, jet.y, middle.z)).length())
-                    .fold(f32::INFINITY, f32::min);
-
-                if near < HEAP_WIDE * 0.5 {
-                    over_jet = over_jet.max(top);
-                    at_jet += 1;
-                } else if near > HEAP_WIDE * 1.8 {
-                    out_flat = out_flat.max(top);
-                    on_flat += 1;
-                }
-            }
+        for jet in &jets {
+            over_jet += foam_at(at, wide, *jet, 9.0);
+            between += foam_at(
+                at,
+                wide,
+                *jet + vec3(JET_STEP * 0.5, 0.0, JET_STEP * 0.5),
+                9.0,
+            );
         }
 
-        assert!(
-            at_jet > 0 && on_flat > 0,
-            "nothing fell in one of the two places: {} at a jet, {} on the flat",
-            at_jet,
-            on_flat
-        );
-        // **Its own bar and not a share of [`HEAP_HIGH`].** Written off that
-        // constant, the bar goes to nought with it and the test passes with
-        // the heap switched off entirely, which is what the control did.
-        // This is how much of a pile is worth calling a pile.
-        const A_PILE: f32 = 0.12;
+        over_jet /= jets.len() as f32;
+        between /= jets.len() as f32;
 
         assert!(
-            over_jet > out_flat + A_PILE,
-            "the foam stands {:.3} over a jet and {:.3} out on the flat",
-            over_jet - at.y,
-            out_flat - at.y
+            over_jet > between * 1.08,
+            "the crust lies {:.4} over a jet and {:.4} between four of \
+             them, so the air coming up makes no difference to it",
+            over_jet,
+            between
         );
     }
 
-    /// The foam floats over the crests and not through them.
+    /// The crust rides on the water rather than at a height of its own.
     ///
-    /// **The water is asked rather than guessed.** A clump sits at a fixed
-    /// height and the surface under it moves, so anything the surface
-    /// reaches draws over the foam: at 1.4 cm the crests came through as
-    /// smooth grey bowls lying in the white. This blows the tub the way the
-    /// game does and asks how far off still it got.
+    /// **Which is what spec 0200's `FOAM_UP` was for and no longer has to
+    /// be.** Foam that floats at a fixed height over the still surface is
+    /// drowned by any crest taller than that, and a blown tub is nothing
+    /// but crests: the quads at 1.4 cm had the water coming through them
+    /// as smooth grey bowls. The crust reads the water under each of its
+    /// corners instead, so there is no height for a crest to beat.
     #[test]
-    fn the_foam_floats_over_the_chop() {
-        let (at, wide, deep) = tub(40.0);
-        let mut water = blitzkit::water::Water::new(at, glam::vec2(wide, wide), deep, TUB_CELLS);
-
-        water.rises_to = TUB_RIM;
-        water.chop = TUB_RIPPLE;
-
-        let mut blew = 0.0;
-        let mut most = 0.0f32;
-
-        for _ in 0..600 {
-            let dt = 1.0 / 60.0;
-
-            blew += dt;
-            if blew >= BLOWS {
-                blew -= BLOWS;
-
-                // the same two calls the game makes, named once each: a
-                // test that writes its own push size is a test of a number
-                // nobody uses
-                for jet in jets(at, wide) {
-                    water.push(jet, JET_WIDE, -BLOWN);
-                }
-            }
-
-            water.step(dt);
-            most = most.max(water.off_still());
-        }
+    fn the_crust_rides_on_the_water() {
+        let (at, wide, _) = tub(40.0);
+        let flat = foam_skin(at, wide, 9.0, &|_, _| at.y);
+        let heaved = foam_skin(at, wide, 9.0, &|_, _| at.y + 1.0);
 
         assert!(
-            FOAM_UP > most,
-            "the foam floats at {} and the tub's surface reaches {:.3}",
-            FOAM_UP,
-            most
+            flat.vertices.len() == heaved.vertices.len() && !flat.vertices.is_empty(),
+            "the two crusts are cut differently, so nothing below compares \
+             like with like"
         );
+
+        for (still, risen) in flat.vertices.iter().zip(heaved.vertices.iter()) {
+            assert!(
+                (risen.position[1] - still.position[1] - 1.0).abs() < 1e-3,
+                "the water rose a metre and the crust over it rose {:.3}",
+                risen.position[1] - still.position[1]
+            );
+        }
     }
 }

@@ -68,7 +68,7 @@ test that holds the pile found nowhere flat to read it against.
 ## Acceptance criteria
 
 - Nothing in the scatter falls into step, at any stride, where the sequence it replaced does — `spa::tests::the_scatter_has_no_stride_that_falls_into_step`
-- The foam is bubbles stuck to each other, where the same bubbles pulled apart are not — `spa::tests::the_foam_is_bubbles_stuck_to_each_other`
+- The foam is a mass and not a scatter — `spa::tests::the_crust_covers_much_of_the_tub_and_not_all_of_it`, which replaced this spec's `the_foam_is_bubbles_stuck_to_each_other` when spec 0205 made the crust the mass and left the bubbles as its grain.
 - The foam still piles where the air comes up — `spa::tests::the_foam_heaps_where_the_air_comes_up`
 - No bubble hangs over the side — `spa::tests::no_foam_hangs_over_the_tub`
 
