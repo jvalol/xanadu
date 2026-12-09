@@ -1523,6 +1523,9 @@ struct Arcade {
     foam_ball: Option<MeshId>,
     foam_skin: Option<MeshId>,
     foam_face: Option<TextureId>,
+    tub_corners: Option<MeshId>,
+    tub_corners_band: Option<MeshId>,
+    tub_rail: Option<MeshId>,
     foam_cut_at: u32,
     basin: Option<MeshId>,
     stream: Option<MeshId>,
@@ -2423,6 +2426,9 @@ impl Arcade {
             foam_ball: None,
             foam_skin: None,
             foam_face: None,
+            tub_corners: None,
+            tub_corners_band: None,
+            tub_rail: None,
             foam_cut_at: u32::MAX,
             basin: None,
             stream: None,
@@ -12372,6 +12378,9 @@ impl Game for Arcade {
         // the crust, which is rebuilt every frame the way the water under it
         // is: it moves because the water does. Spec 0205.
         self.foam_face = Some(renderer.add_texture(&spa::foam_face()));
+        self.tub_corners = Some(renderer.add_mesh(&spa::corners_mesh(self.room.reaches)));
+        self.tub_corners_band = Some(renderer.add_mesh(&spa::corners_band_mesh(self.room.reaches)));
+        self.tub_rail = Some(renderer.add_mesh(&spa::rail_mesh()));
         self.foam_skin = Some(renderer.add_mesh(&spa::foam_skin(
             self.tub.at,
             spa::TUB,
@@ -16068,6 +16077,30 @@ impl Game for Arcade {
         // **After, because the water is a sheet and not a surface.** The hot
         // tub draws at four tenths see through, so a bubble laid under it
         // wore that blue and came out teal however white it was painted.
+        // the tub's turned corners, which the room does not draw as boxes:
+        // what holds a body off them is a stack of boxes inside this.
+        // `push_plain`, which is what every box of this room is drawn
+        // with: the turn is the same cedar as the staves either side of
+        // it, so it asks for its surface the same way rather than naming
+        // the number again beside them.
+        if let Some(corners) = self.tub_corners {
+            scene.push_plain(corners, &Transform::at(Vec3::ZERO), aim::SPA_TUB);
+        }
+
+        if let Some(band) = self.tub_corners_band {
+            scene.push_plain(band, &Transform::at(Vec3::ZERO), aim::SPA_BAND);
+        }
+
+        // the two handrails beside the steps, each a swept tube standing
+        // at its own foot. Steel takes a highlight where the cedar does
+        // not, and on a tube a tight one is the line down it that says the
+        // thing is round.
+        if let Some(rail) = self.tub_rail {
+            for foot in spa::rails(self.room.reaches) {
+                scene.push_material(rail, &Transform::at(foot), aim::STEEL, aim::DULL);
+            }
+        }
+
         if let (Some(skin), Some(face)) = (self.foam_skin, self.foam_face) {
             scene.push_glowing_textured(
                 skin,

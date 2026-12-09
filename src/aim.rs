@@ -654,6 +654,13 @@ pub const NET: Vec4 = vec4(0.30, 0.23, 0.17, 1.0);
 /// with nothing on it is a shelf, and the one thing a room with a fire in it
 /// always has is a few things lined up over the fire.
 pub const BRASS: Vec4 = vec4(0.60, 0.44, 0.17, 1.0);
+
+/// Stainless, for a handrail. Spec 0206.
+///
+/// **Not [`BRASS`], which is what this room's other metal is.** The rail
+/// in Jake's photograph is a dull steel tube, and brass beside a tiled
+/// band reads as a fitting from a different building.
+pub const STEEL: Vec4 = vec4(0.62, 0.65, 0.68, 1.0);
 pub const WAX: Vec4 = vec4(0.86, 0.80, 0.66, 1.0);
 pub const WICK: Vec4 = vec4(2.8, 1.5, 0.5, 1.0);
 pub const CLOCK_CASE: Vec4 = vec4(0.22, 0.10, 0.07, 1.0);
