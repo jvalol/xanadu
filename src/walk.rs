@@ -20,6 +20,22 @@ use glam::{vec3, Vec3, Vec3Swizzles};
 pub const FALL: f32 = 22.0;
 pub const FASTEST: f32 = 9.0;
 
+/// How hard a jump pushes off, in the same units as [`FASTEST`] and against
+/// the same [`FALL`]. Spec 0203.
+///
+/// **Measured off the one jump that has to work**, which is out of the pool.
+/// Spec 0201 made that basin two metres deep and `spa::afloat` floats you
+/// with your eyes over the water, so your feet in the water are 1.52 under
+/// the deck, and [`STEP`] takes the last 0.42 of that. Seven gives a rise of
+/// 1.11, which clears it with a hand's breadth to spare and nothing like
+/// enough to reach anything a room keeps out of reach.
+///
+/// It is a tall jump by the world's standards and an ordinary one by this
+/// kind of game's: the number works out within a centimetre of the jump
+/// every first-person game of the nineties had, which is not a coincidence
+/// so much as the same problem being solved against the same obstacle.
+pub const JUMP: f32 = 7.0;
+
 /// How high a thing you walk over rather than into.
 ///
 /// The whole of why this file exists. `move_and_slide` turns the part of a
@@ -349,7 +365,18 @@ pub fn walk_turned(
     let falling = (falling + FALL * dt).min(FASTEST);
     let under = move_and_slide_turned(body(at, radius), Vec3::NEG_Y * falling, dt, solid)
         - Vec3::Y * radius;
-    let landed = under.y >= at.y - falling * dt * 0.5;
+    // **Both ends of it**, since `falling` runs negative on the way up and
+    // the reading has to turn round with it. Written only as "did you get
+    // as far down as you asked", a jump reported itself landed on its own
+    // first frame, because rising is further up than standing still is:
+    // space pressed and the floor stayed under your feet.
+    let asked_to = at.y - falling * dt * 0.5;
+    let landed = if falling < 0.0 {
+        // your head, and the rest of the rise is gravity's
+        under.y < asked_to
+    } else {
+        under.y >= asked_to
+    };
 
     (under, if landed { 0.0 } else { falling })
 }

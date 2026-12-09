@@ -3270,6 +3270,84 @@ mod tests {
         at
     }
 
+    /// The same walk with the space bar held down. Spec 0203.
+    ///
+    /// **Pressed whenever `falling` is nothing**, which is what the game
+    /// does with the key: `Arcade::process_keyboard` jumps on a press and
+    /// only from the ground, and `falling` at nothing is its one account of
+    /// being on the ground. Held down, that is a jump every time you land,
+    /// which is what somebody trying to get out of a pool actually does.
+    fn jumped(from: Vec3, to: Vec3, seconds: f32) -> Vec3 {
+        let solid: Vec<Aabb> = solid(REACHES)
+            .into_iter()
+            .chain(cellar::solid(REACHES))
+            .collect();
+        let step = 1.0 / 60.0;
+        let mut at = from;
+        let mut falling = 0.0;
+
+        for _ in 0..(seconds / step) as u32 {
+            if falling == 0.0 {
+                falling = -crate::walk::JUMP;
+            }
+
+            let way = vec3(to.x - at.x, 0.0, to.z - at.z);
+            let wish = if way.length_squared() > 1e-4 {
+                way.normalize() * pace(REACHES, at, crate::SPEED)
+            } else {
+                Vec3::ZERO
+            };
+
+            let (next, fell) =
+                crate::walk::walk(at, wish, falling, crate::RADIUS, step, &solid, true);
+            at = next;
+            falling = fell;
+        }
+
+        at
+    }
+
+    /// Spec 0203: you can jump out of the pool.
+    ///
+    /// **And cannot walk out of it**, which is the second half and is the
+    /// reason the first half exists. Jake, 2026-12-08, on the Olympic
+    /// basin: *hard to get in and out of. the space key should be a jump
+    /// that can get you out.*
+    ///
+    /// Two metres of water with `AFLOAT` floating you at the surface puts
+    /// your feet 1.52 under the deck, and `walk::STEP` is 0.42 of that. The
+    /// steps are at one end of a basin fifty long, so from the middle of it
+    /// the only way out is up.
+    ///
+    /// Walked from the middle and across the width, which is the short way
+    /// to an edge and the one somebody in the water actually takes.
+    #[test]
+    fn you_can_jump_out_of_the_pool() {
+        let (middle, size, _) = pool(REACHES);
+        let afloat = afloat(REACHES).max.y;
+        let from = vec3(middle.x, afloat, middle.z);
+        // the deck off the long side, well clear of the coping
+        let out = vec3(middle.x - size.x * 0.5 - 1.5, floor(), middle.z);
+
+        let swum = walked(from, out, 8.0);
+        assert!(
+            swum.y < floor() - 1.0,
+            "a walk alone got you out of the water, to {:.2}, which leaves \
+             nothing for the jump to be for",
+            swum.y
+        );
+
+        let sprung = jumped(from, out, 8.0);
+        assert!(
+            sprung.y > floor() - crate::walk::STEP * 0.5,
+            "jumping from {:.2} in the water left you at {:.2}, where the \
+             deck is {:.2}",
+            afloat,
+            sprung.y,
+            floor()
+        );
+    }
+
     /// Spec 0201. The ceiling is `DUG` and `TALL` together and neither of
     /// them says it alone, so what has to hold is written where it can be
     /// checked: this room's roof tops out under the cellar's own floor slab.

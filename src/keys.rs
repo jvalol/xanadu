@@ -130,6 +130,13 @@ pub const BOUND: &[Bound] = &[
         needs: Needs::Nothing,
     },
     Bound {
+        shown: "Space",
+        keys: &[K::Space],
+        does: "jump [COPY - Jake]",
+        group: About,
+        needs: Needs::Nothing,
+    },
+    Bound {
         shown: "arrow keys",
         keys: &[K::Up, K::Down, K::Left, K::Right],
         does: "look around, or work the toy you are looking at",
@@ -499,6 +506,7 @@ mod tests {
         const OUT_THERE: &[&str] = &[
             "WASD",
             "Shift",
+            "Space",
             "arrow keys",
             "Return",
             "R",

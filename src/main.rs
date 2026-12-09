@@ -17881,6 +17881,31 @@ impl Game for Arcade {
             self.shifted = held;
         }
 
+        // **Space jumps.** Jake, 2026-12-08, on spec 0201's pool and tub:
+        // *hard to get in and out of. the space key should be a jump that
+        // can get you out.* Spec 0203.
+        //
+        // Read here rather than held as a fourth walking slot, because a
+        // jump is a push and not a direction: held down it should get you
+        // one jump, which a press does and a flag read every frame does
+        // not.
+        //
+        // **Only from the ground**, which `falling` at nothing is the one
+        // account of: on a tread, on a floor or standing on the water,
+        // `walk` has just reset it, and anywhere else it has not. So this
+        // is what stops a second jump in the air without a second flag to
+        // say whether you are in one.
+        //
+        // Nothing to do in a flight, where there is no floor to push off
+        // and `falling` is not what holds you up.
+        if input.key == KeyboardKey::Space {
+            if held && !self.flying && self.falling == 0.0 {
+                self.falling = -walk::JUMP;
+            }
+
+            return;
+        }
+
         // the arrows work whatever toy the sight is on, and walk you about when
         // it is on nothing. WASD walks whatever you are looking at, so there is
         // never nothing that does.
