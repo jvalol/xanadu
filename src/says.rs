@@ -79,6 +79,12 @@ pub const OPTIONS: Options = Options {
             says: "stand here, at this moment, rather than at the door in the afternoon: the line the plate prints under M, with or without commas",
         },
         Asked {
+            name: "--go",
+            also: "",
+            takes: "<a landmark>",
+            says: "[COPY - Jake] start standing at a landmark rather than at the door: the pool, the pond, the cellar. Name one that is not a landmark and it lists the ones that are",
+        },
+        Asked {
             name: "--where",
             also: "",
             takes: "",

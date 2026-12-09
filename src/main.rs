@@ -25,6 +25,7 @@ mod gyro;
 mod kept;
 mod keys;
 mod land;
+mod landmark;
 mod layers;
 // **Allowed to be unused until the bench exists.** Spec 0050's cube is being
 // built state first: what a turn does to twenty pieces is provable without a
@@ -386,6 +387,13 @@ fn done_already() -> bool {
         || staged_as()
             .and_then(|slug| rooms::of(room::Room::of(games()).reaches, &slug))
             .is_some_and(|shot| shot.at_the_end)
+        // **And the same of a landmark `--go` names.** Spec 0202 asks the
+        // same question of the same hall by a different word, and a
+        // landmark that only exists at the end is a landmark somebody will
+        // name on a fresh game.
+        || blitzkit::one_argument("--go")
+            .and_then(|slug| landmark::of(room::Room::of(games()).reaches, slug.trim()))
+            .is_some_and(|place| place.at_the_end)
 }
 
 /// Whether this run opens with nothing answered, whatever the building
@@ -730,6 +738,47 @@ fn starting_hour() -> Option<f32> {
 /// rather than fought with.
 fn posed_at() -> Option<Pose> {
     read_pose(&blitzkit::one_argument("--pose")?)
+}
+
+/// Where `--go` puts you: a landmark by name rather than by seven numbers.
+/// Spec 0202.
+///
+/// **The sixth of the set, after `--fly`, `--pose`, `--at`, `--cost` and
+/// `--layer`.** Those get a camera to a place somebody already wrote down.
+/// This one gets a body to a place the building works out for itself, which
+/// is what makes it the one that survives the building moving: spec 0201
+/// moved the pool twice in an afternoon and seven kept numbers would have
+/// pointed at the floor both times.
+///
+/// Nothing here says where anything is. `landmark::of` reads the module
+/// that owns the thing it names.
+///
+/// **It keeps the clock**, where `--pose` sets it. A landmark is somewhere
+/// to start rather than a frame to reproduce, so the run opens on whatever
+/// day it would have opened on.
+///
+/// A word that names nothing prints what it would have taken and stops,
+/// rather than opening at the door and leaving somebody to wonder.
+fn going_to(reaches: f32) -> Option<Pose> {
+    let said = blitzkit::one_argument("--go")?;
+    let Some(place) = landmark::of(reaches, said.trim()) else {
+        eprintln!("xanadu: --go has no {:?}. It has:", said.trim());
+
+        for slug in landmark::slugs(reaches) {
+            eprintln!("        {}", slug);
+        }
+
+        std::process::exit(1);
+    };
+    let (yaw, pitch) = rooms::aimed(place.at, place.looking);
+
+    Some(Pose {
+        at: place.at,
+        eye: EYE,
+        yaw,
+        pitch,
+        since: 0.0,
+    })
 }
 
 /// Which layer this run stands on. `--layer 1`. Spec 0134.
@@ -13261,7 +13310,17 @@ impl Game for Arcade {
                 self.wall_clock = hour_to_keep(making_a_reference());
             }
 
-            if let Some(pose) = posed_at() {
+            // **`--pose` wins**, because it is the exact frame and a
+            // landmark is a place: given both, the one that says more is
+            // the one that was meant.
+            if let Some(pose) = posed_at().or_else(|| {
+                // `main` has already refused a word that names nothing, so
+                // this one either answers or there was no `--go`.
+                going_to(self.room.reaches).map(|pose| Pose {
+                    since: self.since,
+                    ..pose
+                })
+            }) {
                 self.stand(pose);
             }
         }
@@ -18492,6 +18551,18 @@ fn main() {
     // steps around.
     blitzkit::refuse_unknown(&says::OPTIONS);
 
+    // **And a landmark that is not one, before a window opens.** Spec 0202.
+    // Read on the first frame instead, `--go pol` built the whole building,
+    // opened it full screen and then printed a list behind it.
+    //
+    // Said here and not in `going_to`, which the first frame calls again:
+    // said there, every run with a landmark announced itself twice.
+    if let Some(slug) = blitzkit::one_argument("--go") {
+        going_to(room::Room::of(games()).reaches);
+
+        eprintln!("xanadu: standing at the {}", slug.trim());
+    }
+
     // asked what it can photograph rather than told, so the list lives in one
     // place and that place is the game
     // and walked rather than told, for the same reason: the rule about which
@@ -21704,6 +21775,73 @@ mod tests {
     /// tests then fill the trail by hand, which leaves the deck where it
     /// was: seven of them walked off a stub and said the bridge had a hole
     /// in it.
+    /// Spec 0202: you can stand in every landmark.
+    ///
+    /// **Here and not in `landmark`**, because the list of what holds you
+    /// up out of doors is `Arcade::standing_on` and nothing else gathers
+    /// it: `room::solid` is the building, and four of these are in a
+    /// field, on a bridge, in a village and past the end of the trail.
+    ///
+    /// **Walked and not measured**, which is the rule this building keeps
+    /// learning. Spec 0008's pool had four legal rises and was one block
+    /// you could not climb out of, and every rise passed. A landmark is a
+    /// place somebody is put down in, so the question is what the game's
+    /// own walk does with a body put down there.
+    ///
+    /// Dropped in from half a metre up rather than placed, since a point
+    /// on the floor can be inside the furniture standing on it.
+    #[test]
+    fn you_can_stand_in_every_landmark() {
+        let mut one = on_a_finished_bridge();
+        let reaches = one.room.reaches;
+        let dt = 1.0 / 60.0;
+        let mut slid = Vec::new();
+
+        for place in landmark::all(reaches) {
+            let from = world::placed(place.at + Vec3::Y * 0.5);
+
+            one.at = from;
+            one.falling = 0.0;
+
+            for _ in 0..120 {
+                let went = world::walked(
+                    one.at,
+                    Vec3::ZERO,
+                    one.falling,
+                    dt,
+                    &one.standing_on(),
+                    true,
+                );
+
+                one.at = went.0;
+                one.falling = went.1;
+            }
+
+            let there = world::flattened(one.at);
+            let asked = world::flattened(from);
+            let across = glam::vec2(there.x - asked.x, there.z - asked.z).length();
+
+            if across > 1.0 || there.y < asked.y - 2.5 {
+                slid.push((place.slug, across, there.y - asked.y));
+            }
+        }
+
+        assert!(
+            slid.is_empty(),
+            "{} landmarks are not somewhere you can stand (the word, how far \
+             it slid, how far it fell): {:?}",
+            slid.len(),
+            slid
+        );
+        // the control: an empty list passes the assertion above and asks
+        // nothing at all.
+        assert!(
+            landmark::all(reaches).len() > 8,
+            "only {} landmarks, so this is asking nothing",
+            landmark::all(reaches).len()
+        );
+    }
+
     fn on_a_finished_bridge() -> Arcade {
         let mut one = Arcade::new();
         let mut walked = trail::Trail::new();
