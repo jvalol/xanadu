@@ -2910,6 +2910,58 @@ impl Bubbles {
     }
 }
 
+/// How far inside the shell the water's own edge is held.
+///
+/// Two centimetres, so the sheet and the stave it stops against are not
+/// two faces in one plane, which is the fault this building has hit seven
+/// times.
+pub const TUB_WATER_IN: f32 = 0.02;
+
+/// Pulls a water mesh in to the tub's wall, corners and all.
+///
+/// **Because the water is a rectangle and the tub is not.** Spec 0218.
+/// Jake, 2026-12-09, off a clip: *the water seems to not be clipped by the
+/// tub's walls.* The engine's `Water` is a box: its size is a `Vec2`, its
+/// `holds` is two comparisons, and its mesh is a grid with a skirt hung
+/// off the rim. Spec 0206 turned the tub's corners and nothing told the
+/// water, so each of the four corners of an eighteen metre square hung
+/// 1.74 m past a wall whose arc is 4.2, with the skirt and the whole depth
+/// of the body showing out in the room.
+///
+/// **A pull and not a cut.** Dropping the triangles that fall outside
+/// leaves the water ending on the grid rather than on the wall, in steps
+/// of 12 cm, and changes how many indices the mesh has, which costs the
+/// engine a new range every frame. Moving the vertices instead keeps the
+/// mesh exactly the size it was: [`inside_tub`] is an exact signed
+/// distance to the turned wall, so a vertex outside walks straight in
+/// along its gradient and lands on it in one step.
+///
+/// Every vertex and not only the sheet's, because the skirt's nodes stand
+/// at the same places and would otherwise be left hanging where the
+/// corners used to be.
+pub fn hold_water_in_the_tub(mesh: &mut MeshData, at: Vec3, wide: f32) {
+    const STEP: f32 = 0.01;
+
+    for vertex in mesh.vertices.iter_mut() {
+        let (x, z) = (vertex.position[0], vertex.position[2]);
+        let in_by = inside_tub(at, wide, x, z);
+
+        if in_by >= TUB_WATER_IN {
+            continue;
+        }
+
+        let toward = vec2(
+            inside_tub(at, wide, x + STEP, z) - inside_tub(at, wide, x - STEP, z),
+            inside_tub(at, wide, x, z + STEP) - inside_tub(at, wide, x, z - STEP),
+        )
+        .normalize_or_zero();
+        let walk = toward * (TUB_WATER_IN - in_by);
+
+        vertex.position[0] += walk.x;
+        vertex.position[2] += walk.y;
+    }
+}
+
 pub fn foam_skin(over: Vec3, wide: f32, since: f32, water: &dyn Fn(f32, f32) -> f32) -> MeshData {
     let step = wide / FOAM_CELLS as f32;
     let from = vec2(over.x - wide * 0.5, over.z - wide * 0.5);
@@ -6039,6 +6091,68 @@ mod tests {
     /// water with a gap round each, which is what a glass of soda looks
     /// like from above. Foam is bubbles stuck to each other.
     ///
+    /// Spec 0218: no water hangs over the tub.
+    ///
+    /// **Four specs guarded the crust and none guarded the water.** The
+    /// crust has had `no_foam_hangs_over_the_tub` since spec 0206 and the
+    /// water, which is the thing the crust floats on, had nothing: the
+    /// engine's `Water` is a box, spec 0206 turned the tub's corners, and
+    /// nothing told it. Jake found it off a clip.
+    ///
+    /// Read off the mesh that is drawn, sheet and skirt together, because
+    /// the skirt's nodes stand where the rim's do and hang in the room
+    /// just as far.
+    ///
+    /// The control is the bug: the same mesh before it is held reads a
+    /// long way outside, so this fails the moment the holding stops.
+    #[test]
+    fn no_water_hangs_over_the_tub() {
+        let (at, wide, deep) = tub(REACHES);
+        let mut water = blitzkit::water::Water::new(at, glam::vec2(wide, wide), deep, TUB_CELLS);
+
+        water.rises_to = TUB_RIM;
+        water.chop = TUB_RIPPLE;
+        water.step(0.4);
+
+        let loose = water.surface();
+        let worst_loose = loose
+            .vertices
+            .iter()
+            .map(|one| inside_tub(at, wide, one.position[0], one.position[2]))
+            .fold(f32::INFINITY, f32::min);
+
+        assert!(
+            worst_loose < -1.0,
+            "the engine's own water already fits the turned tub, so this test \
+             is asking nothing: worst corner is {:.2} in",
+            worst_loose
+        );
+
+        let mut held = water.surface();
+
+        hold_water_in_the_tub(&mut held, at, wide);
+
+        let worst = held
+            .vertices
+            .iter()
+            .map(|one| inside_tub(at, wide, one.position[0], one.position[2]))
+            .fold(f32::INFINITY, f32::min);
+
+        assert!(
+            worst >= 0.0,
+            "water stands {:.3} m outside the tub's wall, where the shell's \
+             rim is {} and the room is on the other side of it",
+            -worst,
+            TUB_RIM
+        );
+        assert_eq!(
+            held.vertices.len(),
+            loose.vertices.len(),
+            "holding the water in changed how many vertices it has, so the \
+             engine gives it a new range every frame"
+        );
+    }
+
     /// Spec 0217: the water comes up through the foam that is thin.
     ///
     /// **The face is the only thing fine enough to cut the lace.** The

@@ -12171,7 +12171,12 @@ impl Game for Arcade {
         }
 
         if let Some(mesh) = self.tub_mesh {
-            renderer.update_mesh(mesh, &self.tub.surface());
+            let mut sheet = self.tub.surface();
+
+            // and held inside the tub's turned wall, per spec 0218: the
+            // engine's water is a box and this one is not.
+            spa::hold_water_in_the_tub(&mut sheet, self.tub.at, spa::TUB);
+            renderer.update_mesh(mesh, &sheet);
         }
 
         // and the fountain's thread, whose beads run down it. Written over
@@ -13146,7 +13151,10 @@ impl Game for Arcade {
         self.named = Some(renderer.add_texture(&blitzkit::text::drawn(neon::SAYS, neon::TEXELS)));
         self.baths = Some(renderer.add_texture(&blitzkit::text::drawn(spa::SAYS, spa::TEXELS)));
         self.pool_mesh = Some(renderer.add_water_mesh(&self.pool.surface()));
-        self.tub_mesh = Some(renderer.add_water_mesh(&self.tub.surface()));
+        let mut sheet = self.tub.surface();
+
+        spa::hold_water_in_the_tub(&mut sheet, self.tub.at, spa::TUB);
+        self.tub_mesh = Some(renderer.add_water_mesh(&sheet));
         self.point_mesh = Some(renderer.add_mesh(&sign::point_mesh()));
         self.hung = Some(renderer.add_mesh(&room::hung_mesh()));
         // counted off the nook rather than off the quad, so a plank is the same
