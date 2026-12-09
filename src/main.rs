@@ -9169,6 +9169,18 @@ impl Arcade {
             spa::SAUNA_RANGE,
         ));
 
+        // and the shade in the corner over the benches, which is the one
+        // that puts light on them. Spec 0223: the stove sits below the
+        // upper bench's top, so on its own it lit every bench edge-on.
+        let lantern = spa::lantern_lamp(self.room.reaches);
+        shades.push((
+            eye.distance_squared(lantern),
+            lantern,
+            aim::SAUNA_LAMP,
+            spa::LANTERN_LIT,
+            spa::LANTERN_RANGE,
+        ));
+
         // and the one over the pool table, in the same list as everything else.
         // The cellar had no light of its own at all, which is why it came out
         // as flat grey surfaces with no shape to any of them.

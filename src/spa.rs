@@ -1294,7 +1294,58 @@ fn timber(reaches: f32) -> Vec<(Aabb, Made)> {
         Made::Stove,
     ));
 
+    // and a shaded lamp in the corner over the benches, which is where a
+    // sauna's light actually is. See `lantern_at` for why the stove alone
+    // could not be it.
+    let shade = lantern_at(reaches);
+    out.push((Aabb::from_center_size(shade, LANTERN), Made::Timber));
+    out.push((
+        Aabb::from_center_size(
+            shade - Vec3::Y * LANTERN.y * 0.46,
+            vec3(LANTERN.x * 0.72, LANTERN.y * 0.12, LANTERN.z * 0.72),
+        ),
+        Made::Brass,
+    ));
+
     out
+}
+
+/// The sauna's lamp, in the corner over the benches, and the slatted shade
+/// it sits behind.
+///
+/// **Because the stove is at the wrong height to be a room's only light.**
+/// Spec 0223 gave it the range to reach the far end, and the far end lit
+/// up, but every upward face stayed black: the stove's lamp sits 0.89 above
+/// the floor and the upper bench's top is at 1.0, so the one surface you
+/// actually sit on was lit edge-on at best and from underneath at worst.
+/// Jake sent the picture of it, 2026-12-09, with two benches drawn as
+/// voids.
+///
+/// A real sauna's light is high in a corner behind a wooden shade, so that
+/// is what this is, and [`lantern_lamp`] comes off it rather than being
+/// listed beside it.
+pub const LANTERN: Vec3 = vec3(0.26, 0.30, 0.26);
+pub const LANTERN_LIT: f32 = 0.28;
+pub const LANTERN_RANGE: f32 = 5.2;
+
+pub fn lantern_at(reaches: f32) -> Vec3 {
+    let box_ = sauna(reaches);
+    let (lo, hi) = (
+        box_.center() - box_.size() * 0.5,
+        box_.center() + box_.size() * 0.5,
+    );
+    let wall = crate::room::THICK * 0.5;
+
+    vec3(
+        hi.x - LANTERN.x * 0.5 - wall,
+        hi.y - LANTERN.y * 0.5 - wall,
+        lo.z + LANTERN.z * 0.5 + wall,
+    )
+}
+
+/// Where its light comes from, which is the open underside of the shade.
+pub fn lantern_lamp(reaches: f32) -> Vec3 {
+    lantern_at(reaches) - Vec3::Y * LANTERN.y * 0.5
 }
 
 /// How many sconces run down each long wall, what they throw, and how far.
@@ -3659,13 +3710,22 @@ pub fn fittings(reaches: f32) -> Vec<(Aabb, Made)> {
     // runs on up through the roof. Jake, 2026-12-09: *clipping in the
     // sauna.* The floor's border below already steps round it for exactly
     // this reason.
+    // **Its outside, not the air it holds.** Spec 0223. Asked of the inner
+    // air, a pier standing `PIER_OUT` proud of the stairwell's wall has its
+    // face in exactly the plane of the sauna's back timber, overlaps it by
+    // nothing at all, and passes: two exposed faces in one plane, which
+    // showed as a pale strip hanging the full height of the back wall in
+    // the picture Jake sent on 2026-12-09. Grown by the sauna's own wall,
+    // the dressing stops at its outside and the question does not arise.
+    //
+    // Safe to grow here and nowhere else: this box is asked only of the
+    // dado, the band, the cornice and the piers below. The room's own walls
+    // touch the sauna by design and are not built in this loop.
     let in_the_sauna = {
         let box_ = sauna(reaches);
+        let grown = box_.size() * 0.5 + Vec3::splat(crate::room::THICK);
 
-        Aabb::new(
-            box_.center() - box_.size() * 0.5,
-            box_.center() + box_.size() * 0.5,
-        )
+        Aabb::new(box_.center() - grown, box_.center() + grown)
     };
     let stands_inside = |piece: &Aabb| {
         (piece.max.min(in_the_sauna.max) - piece.min.max(in_the_sauna.min)).min_element() > 1e-3
@@ -5176,8 +5236,8 @@ mod tests {
     /// anything noticing. Jake, 2026-12-09, standing in it: *clipping in
     /// the sauna.*
     ///
-    /// Asked of everything the room draws except the sauna's own pieces,
-    /// which lap each other on purpose, and asked of the air the sauna
+    /// Asked of everything the room draws except the pieces the sauna is
+    /// built from, which lap each other on purpose, and asked of the air the sauna
     /// encloses rather than of its timber, because a thing touching the
     /// outside of the wall is furniture against a wall and a thing inside
     /// it is in the room with you.
@@ -5195,13 +5255,22 @@ mod tests {
             box_.center() + box_.size() * 0.5,
         );
         let mut worst = (0.0f32, String::new());
+        // **The sauna's own pieces, asked of the sauna rather than of their
+        // material.** Spec 0223. This read `Timber | Bench | Stove`, which
+        // let the sauna's own lantern through as `Brass` and would have let
+        // any later fitting through too, while a stray sconce bracket in
+        // the same material had to stay catchable.
+        let own = timber(REACHES);
 
         for (one, made) in built(REACHES)
             .into_iter()
             .chain(fittings(REACHES))
             .chain(ceiling(REACHES))
         {
-            if matches!(made, Made::Timber | Made::Bench | Made::Stove) {
+            if own
+                .iter()
+                .any(|(mine, _)| mine.min == one.min && mine.max == one.max)
+            {
                 continue;
             }
             let over = (one.max.min(inner.max) - one.min.max(inner.min)).min_element();
@@ -5289,6 +5358,43 @@ mod tests {
              end black, and then the steam is the only lit thing in it",
             SAUNA_RANGE,
             furthest
+        );
+    }
+
+    /// Spec 0223: no dressing of the room stands in the sauna's wall.
+    ///
+    /// **Flush counts.** `nothing_of_the_baths_stands_in_the_sauna` asks
+    /// whether a thing is in the sauna's air, and a pier whose face lands
+    /// exactly in the plane of the sauna's back timber is not: it overlaps
+    /// by nothing. It still fights, because two exposed faces in one plane
+    /// always do, and it showed as a pale strip hanging the full height of
+    /// the back wall. So this one asks of the sauna's outside instead.
+    ///
+    /// Its control is a margin of zero, which is what the build used and
+    /// which puts the pier back.
+    #[test]
+    fn no_dressing_of_the_room_stands_in_the_saunas_wall() {
+        let box_ = sauna(REACHES);
+        let grown = box_.size() * 0.5 + Vec3::splat(crate::room::THICK);
+        let (lo, hi) = (box_.center() - grown, box_.center() + grown);
+        let mut worst = (0.0f32, String::new());
+
+        for (one, made) in fittings(REACHES) {
+            if !matches!(made, Made::Pier | Made::Dado | Made::Band) {
+                continue;
+            }
+            let over = (one.max.min(hi) - one.min.max(lo)).min_element();
+
+            if over > worst.0 {
+                worst = (over, format!("{:?} {:.2?}..{:.2?}", made, one.min, one.max));
+            }
+        }
+
+        assert!(
+            worst.0 < 1e-3,
+            "{:.3} m of the room's wall dressing is in the sauna's own wall: {}",
+            worst.0,
+            worst.1
         );
     }
 
