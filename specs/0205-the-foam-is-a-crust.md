@@ -47,18 +47,28 @@ alpha, so the cut is at a thickness worth drawing rather than at nothing.
 spec 0200's `FOAM_UP` was for and no longer has to be: there is no fixed
 height for a crest to beat.
 
-**The bubbles are the grain of it.** They are scattered over the whole tub
-now rather than gathered into rafts, kept only where the crust is thin, and
-sat on top of it. Rafts were nine places to put foam on open water, which is
-what foam had to be when a ball was the only thing it was made of.
+**The grain of it is painted on, and had to be.** `spa::foam_face` is a
+tiling picture of packed bubbles at three sizes, each shaded as a little
+dome with a dark rim, laid on the crust at 0.6 m a tile. A bubble there
+costs a texel rather than a draw, so there are bubbles over every square
+metre of the tub rather than over five per cent of it, which is the whole
+of what the arithmetic above says a sphere can never do.
 
-**It is cut twelve times a second and not sixty.** A mesh sent whole to the
+The spheres stay for the few big enough to stand off the crust and catch
+the light on their own, which is what Jake's low-angle photographs have: a
+stipple everywhere, and a dozen in arm's reach you could point at. Fifteen
+thousand over a painted crust was hail lying on snow, so the count is 1600.
+They are scattered over the whole tub now rather than gathered into rafts,
+rafts having been nine places to put foam on open water.
+
+**It is cut ten times a second and not sixty.** A mesh sent whole to the
 card is an upload, and this one is megabytes. What it has to keep up with is
 the water under it, whose ripples in a blown tub are a centimetre or two. At
 240 cells and every frame the tub ran at fifteen frames a second against the
-fifty four it had; at 120 cells and twelve a second it costs 2.6 ms of frame
-time, measured at the tub with `--cost`: 20.11 ms between frames against a
-17.5 ms baseline, and work 8.26 against 6.52.
+fifty four it had. At 180 cells and ten a second it costs 1.4 ms of frame
+time, measured at the tub with `--cost`: 18.94 ms between frames against a
+17.5 ms baseline, and work 6.88 against 6.52. The finer grid is paid for by
+the 13,800 spheres the painted face replaced.
 
 ## Acceptance criteria
 
@@ -67,15 +77,17 @@ time, measured at the tub with `--cost`: 20.11 ms between frames against a
 - It rides on the water — `spa::tests::the_crust_rides_on_the_water`
 - It lies thicker over a jet — `spa::tests::the_foam_heaps_where_the_air_comes_up`
 - No bubble hangs over the side — `spa::tests::no_foam_hangs_over_the_tub`
+- The painted grain repeats exactly, where a clamped wrap and a cell that does not divide the tile both do not — `spa::tests::the_painted_grain_repeats_exactly`
+- The painted grain is bright, and is grain — `spa::tests::the_painted_grain_is_bright_and_is_grain`
 
 ## Out of scope
 
-**Making the crust's relief visible.** It has ridges and they are built, and
-under this room's light they cannot be seen: every lamp in the baths is ten
-metres away and under the water, so an eighteen degree change of slope moves
-the diffuse term by about a twentieth, and the crust reads as flat white.
-Giving it form means a light that rakes across it or a thickness the shading
-can read, and neither is this spec.
+**Lighting the relief.** The mounds are taller than the first build's, steep
+enough to show on the crust's own skyline, and they still take almost no
+shading: every lamp in the baths is ten metres away and under the water, so
+a slope reads as about a twentieth of a diffuse term. What gives the crust
+its surface is the painted face, not the light. A light that rakes across
+the tub would do it properly and is not this spec.
 
 **Alpha.** Real foam is see-through where it is thin, and the pale water
 showing through the film is a good half of what the photographs look like.

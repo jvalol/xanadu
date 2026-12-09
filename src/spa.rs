@@ -1745,8 +1745,15 @@ pub fn jets(at: Vec3, wide: f32) -> Vec<Vec3> {
 /// and 6.85. So it costs about 1.3 ms of a frame with 10 to spare, and the
 /// draws do not move, the engine drawing one ball fifteen thousand times
 /// over as one call.
-pub const BUBBLES: usize = 15_400;
-pub const BUBBLE_THIN: f32 = 0.018;
+/// **A few big ones, and no more.** Spec 0205 painted the grain into
+/// [`foam_face`], where a bubble costs a texel rather than a draw and is
+/// there over every square metre of the tub. What is left for a sphere is
+/// the handful big enough to stand off the crust and catch the light on
+/// its own, which is what Jake's low-angle photographs have: a stipple
+/// everywhere, and a dozen in arm's reach you could point at. Fifteen
+/// thousand of them over a painted crust was hail lying on snow.
+pub const BUBBLES: usize = 1_600;
+pub const BUBBLE_THIN: f32 = 0.030;
 pub const BUBBLE_FAT: f32 = 0.075;
 pub const BUBBLE_LIVES: f32 = 3.6;
 
@@ -1769,7 +1776,7 @@ pub const FOAM_GLOW: f32 = 0.45;
 /// outline and the light only has to say which ball; a crust is one surface
 /// and the only thing that says a ridge is a ridge is how it is lit. At the
 /// ball's share the whole tub came out one flat white with nothing in it.
-pub const SKIN_GLOW: f32 = 0.42;
+pub const SKIN_GLOW: f32 = 0.46;
 
 /// How much one bubble differs from the next in brightness.
 ///
@@ -1815,7 +1822,7 @@ pub fn foam_ball() -> blitzkit::mesh::MeshData {
 /// `FOAM_THICK` is how far the crust stands over the water where it is
 /// thickest. Two centimetres, because it is a crust: the mound this
 /// replaced stood 22 cm and read as a snowdrift.
-pub const FOAM_THICK: f32 = 0.055;
+pub const FOAM_THICK: f32 = 0.165;
 
 /// How fine the crust's pattern is, in lumps to the metre.
 pub const FOAM_GRAIN: f32 = 1.05;
@@ -1825,7 +1832,7 @@ pub const FOAM_GRAIN: f32 = 1.05;
 /// Its own number and not `FOAM_GRAIN`, which is the pattern that cuts the
 /// crust's outline and is a metre across. A ridge is a hand across, which
 /// is what makes it a ridge you can see rather than a swell you cannot.
-pub const FOAM_RIDGE_GRAIN: f32 = 3.4;
+pub const FOAM_RIDGE_GRAIN: f32 = 2.6;
 
 /// How far the pattern is dragged out of shape by a second one.
 ///
@@ -1861,7 +1868,7 @@ pub const FOAM_CHURN: f32 = 0.045;
 /// four it had. At 150 it is a cell of twelve centimetres, which is still
 /// finer than the crust's own ridges, and `FOAM_RATE` pays for it fewer
 /// times a second.
-pub const FOAM_CELLS: usize = 120;
+pub const FOAM_CELLS: usize = 180;
 
 /// How thin the crust gets before it is nothing at all, in metres.
 ///
@@ -1881,7 +1888,7 @@ pub const FOAM_EDGE: f32 = 0.004;
 /// second the crust is never more than a twentieth of a second behind one
 /// of those, which is a millimetre of lag on a thing five centimetres
 /// thick.
-pub const FOAM_RATE: f32 = 12.0;
+pub const FOAM_RATE: f32 = 10.0;
 
 /// A number between nought and one off a whole one, with nothing in the
 /// run of it to spot.
@@ -1974,10 +1981,16 @@ pub fn foam_at(over: Vec3, wide: f32, at: Vec3, since: f32) -> f32 {
     // metre, which is a slope of one in sixty and is a flat grey plate.
     // Foam stands in ridges a hand across, so the ridges are their own
     // pattern at their own size.
-    let ridge = lumpy(x * FOAM_RIDGE_GRAIN, z * FOAM_RIDGE_GRAIN) * 0.6
-        + lumpy(x * FOAM_RIDGE_GRAIN * 2.3 + 9.1, z * FOAM_RIDGE_GRAIN * 2.3) * 0.4;
+    let ridge = lumpy(x * FOAM_RIDGE_GRAIN, z * FOAM_RIDGE_GRAIN) * 0.62
+        + lumpy(x * FOAM_RIDGE_GRAIN * 2.3 + 9.1, z * FOAM_RIDGE_GRAIN * 2.3) * 0.38;
 
-    thick * FOAM_THICK * (0.25 + 1.5 * ridge)
+    // **Cubed, because a mound has shoulders.** Read straight, the ridge
+    // term is a swell: it spends most of its range in the middle, so the
+    // crust is nearly one depth with a gentle roll on it. Jake's low-angle
+    // photographs are mounds with valleys between them, steep enough that
+    // the hollows are in shadow, which is a pattern that spends its time
+    // at the ends of its range rather than the middle.
+    thick * FOAM_THICK * (0.1 + 2.6 * ridge * ridge * ridge)
 }
 
 /// The crust itself, as one mesh standing on the water.
@@ -1994,6 +2007,119 @@ pub fn foam_at(over: Vec3, wide: f32, at: Vec3, since: f32) -> f32 {
 /// shows through in channels rather than being covered by a sheet of
 /// nothing lying in the same plane as it, which is this building's
 /// oldest fault.
+/// How much of the tub one tile of [`foam_face`] covers, in metres.
+///
+/// **Six hundred millimetres over 256 texels**, so a texel is 2.3 mm and
+/// the smallest bubble the face can draw is about 7 mm across. Jake's
+/// low-angle photographs have bubbles from about five millimetres to five
+/// centimetres, which is the range this fits.
+pub const FOAM_TILE: f32 = 0.6;
+
+/// How many texels across one tile of [`foam_face`] is.
+pub const FACE_TEXELS: u32 = 256;
+
+/// Paints the grain of the foam: packed bubbles of mixed sizes, tiling.
+///
+/// **Because the stipple cannot be spheres and never could have been.**
+/// Spec 0205. At eighteen metres the tub is 324 square metres, and the
+/// bubbles in Jake's photographs are five to fifty millimetres: covering
+/// that once takes millions of them, where the whole budget is fifteen
+/// thousand. Painted into the crust's own face they cost one texture and
+/// nothing a frame, and they are there over every square metre of it
+/// rather than over five per cent.
+///
+/// Three sizes on jittered grids, each wrapped, so the tile repeats with
+/// no seam and no row you can follow. A bubble is shaded as a little dome
+/// with a dark ring at its rim, which is what the photographs have: the
+/// light comes off the top of each one and the rims between them are the
+/// dark that gives a crust its texture.
+pub fn foam_face() -> blitzkit::texture::TextureData {
+    let many = FACE_TEXELS as usize;
+    let mut pixels = Vec::with_capacity(many * many * 4);
+
+    for y in 0..many as i64 {
+        for x in 0..many as i64 {
+            let one = (face_at(x, y).clamp(0.0, 1.0) * 255.0) as u8;
+
+            pixels.extend_from_slice(&[one, one, one, 255]);
+        }
+    }
+
+    blitzkit::texture::TextureData::from_pixels(FACE_TEXELS, FACE_TEXELS, pixels)
+}
+
+/// What one texel of [`foam_face`] comes to, at any coordinate at all.
+///
+/// **Taking coordinates off the end of the tile on purpose**, so that the
+/// tiling is a thing a test can ask about rather than infer. A seam is not
+/// one line here but a grid of them, the face being laid on the crust
+/// thirty times across, and reading the painted picture for one is weak:
+/// a wrap broken two ways over passed a reading of the join against the
+/// columns beside it, because a handful of bubbles averaged over 256 rows
+/// is nothing. Asked of the function instead it is an equality.
+pub fn face_at(x: i64, y: i64) -> f32 {
+    let many = FACE_TEXELS as i64;
+    // Cell size in texels, and the share of it a bubble fills.
+    //
+    // **Each one divides `FACE_TEXELS`**, or its own grid does not fit the
+    // tile and the pattern repeats on a period that is not the tile's. The
+    // first build used 24, 11 and 5 into 256, which wrap at 240, 253 and
+    // 255: three seams at three spacings, none of them the tile's own.
+    let sizes = [(32i64, 0.44f32, 0u32), (16, 0.46, 701), (8, 0.48, 1_409)];
+    // **Not wrapped here**, which was this function's own first build and
+    // made the test below say nothing: a modulo at the door means the
+    // reading repeats whatever the pattern inside does, so a broken wrap
+    // passed it. Everything that takes a hash wraps its own index instead,
+    // and the geometry stays in unbounded space, where it is continuous.
+    {
+        {
+            // the ground between the bubbles: foam that is too fine to
+            // draw one at a time, which is most of what a crust is
+            let mut shade = 0.88
+                + 0.09
+                    * scattered(
+                        y.rem_euclid(many) as u32 * 977 + x.rem_euclid(many) as u32 * 13 + 5,
+                    );
+
+            for (cell, fills, salt) in sizes {
+                let cells = many / cell;
+
+                for dy in -1i64..=1 {
+                    for dx in -1i64..=1 {
+                        let ci = x.div_euclid(cell) + dx;
+                        let cj = y.div_euclid(cell) + dy;
+                        // wrapped, so the tile has no seam
+                        let wi = ci.rem_euclid(cells) as u32;
+                        let wj = cj.rem_euclid(cells) as u32;
+                        let seed = salt + wj * 131 + wi;
+                        let fat = cell as f32 * fills * (0.45 + 0.55 * scattered(seed * 3));
+
+                        // the centre, jittered off the cell's own middle
+                        let mx = (ci as f32 + scattered(seed * 3 + 1)) * cell as f32;
+                        let my = (cj as f32 + scattered(seed * 3 + 2)) * cell as f32;
+                        let off = vec2(x as f32 + 0.5 - mx, y as f32 + 0.5 - my);
+                        let far = off.length() / fat;
+
+                        if far >= 1.0 {
+                            continue;
+                        }
+
+                        // a dome: bright where it faces the light, with a
+                        // dark ring at the rim, which is the whole of why
+                        // a bubble reads as round rather than as a disc
+                        let up = (1.0 - far * far).max(0.0).sqrt();
+                        let lit = (off.x * -0.5 + off.y * -0.5) / fat + up * 0.8;
+
+                        shade = (0.74 + 0.30 * lit.clamp(-0.4, 1.0)) * (0.80 + 0.20 * up);
+                    }
+                }
+            }
+
+            shade
+        }
+    }
+}
+
 pub fn foam_skin(over: Vec3, wide: f32, since: f32, water: &dyn Fn(f32, f32) -> f32) -> MeshData {
     let step = wide / FOAM_CELLS as f32;
     let from = vec2(over.x - wide * 0.5, over.z - wide * 0.5);
@@ -2037,7 +2163,12 @@ pub fn foam_skin(over: Vec3, wide: f32, since: f32, water: &dyn Fn(f32, f32) -> 
         vertices.push(blitzkit::mesh::Vertex {
             position: at.to_array(),
             normal: normal.to_array(),
-            uv: [0.0, 0.0],
+            // **Off the world and not off the grid.** The crust is cut
+            // rather than laid out, so a corner has no row and column to
+            // take a uv from: the ones on the clipped edges are between
+            // two of them. Read off where the corner stands, every corner
+            // gets one the same way and the face tiles at a real size.
+            uv: [at.x / FOAM_TILE, at.z / FOAM_TILE],
         });
 
         vertices.len() as u32 - 1
@@ -2124,8 +2255,11 @@ pub fn foam(
             let crust = foam_at(over, wide, flat, since);
 
             // nothing on open water, which is what the crust not being
-            // there means, and nothing on the thick of it either
-            if !(FOAM_EDGE..FOAM_THICK * 0.75).contains(&crust) {
+            // there means. Everywhere else, though: Jake's low-angle
+            // photographs are stippled with bubbles over the whole crust,
+            // the mounds included, and keeping them to the thin of it left
+            // the mounds bare.
+            if crust < FOAM_EDGE {
                 return None;
             }
 
@@ -4998,6 +5132,101 @@ mod tests {
     /// water with a gap round each, which is what a glass of soda looks
     /// like from above. Foam is bubbles stuck to each other.
     ///
+    /// Spec 0205: the painted grain repeats exactly, so it has no seam.
+    ///
+    /// **Asked of the function and not of the picture.** The face is laid
+    /// on the crust thirty times in each direction, so a seam is a grid of
+    /// lines and not one. Read off the painted texture it hid: a wrap
+    /// broken two different ways both passed a reading of the join
+    /// against the columns beside it, because a handful of bubbles
+    /// averaged down a column of 256 is nothing. [`spa::face_at`] takes
+    /// any coordinate at all, so the claim is an equality.
+    ///
+    /// [`spa::face_at`]: super::face_at
+    #[test]
+    fn the_painted_grain_repeats_exactly() {
+        let many = FACE_TEXELS as i64;
+
+        for n in 0..400 {
+            let x = (scattered(n * 2) * many as f32) as i64;
+            let y = (scattered(n * 2 + 1) * many as f32) as i64;
+
+            // **The texel and not the float.** A place a whole tile over
+            // is the same arithmetic on bigger numbers, so the two come
+            // out a millionth apart; what the texture holds is a byte, and
+            // a byte is what a seam would have to show up in. The break
+            // this caught read 0.70 against 0.92, which is 57 of them.
+            let texel = |x, y| (face_at(x, y).clamp(0.0, 1.0) * 255.0) as u8;
+
+            for (dx, dy) in [(many, 0), (0, many), (-many, many), (many * 3, -many)] {
+                assert!(
+                    texel(x, y) == texel(x + dx, y + dy),
+                    "the face reads {} at {},{} and {} a tile away at {},{}, \
+                     so it does not repeat and the crust wears a grid of seams",
+                    texel(x, y),
+                    x,
+                    y,
+                    texel(x + dx, y + dy),
+                    x + dx,
+                    y + dy
+                );
+            }
+        }
+
+        // the control: a step that is not a whole tile does change it,
+        // so the equality above is a property of the tiling rather than
+        // of a face that reads the same everywhere
+        let moved = (0..400)
+            .filter(|n| {
+                let x = (scattered(n * 2) * many as f32) as i64;
+                let y = (scattered(n * 2 + 1) * many as f32) as i64;
+
+                let texel = |x, y| (face_at(x, y).clamp(0.0, 1.0) * 255.0) as u8;
+
+                texel(x, y) != texel(x + many / 3, y + 7)
+            })
+            .count();
+
+        assert!(
+            moved > 380,
+            "only {} of 400 places read differently a third of a tile away, \
+             so the face is nearly flat and repeating proves nothing",
+            moved
+        );
+    }
+
+    /// Spec 0205: the painted grain is bright, and is grain.
+    ///
+    /// **Both halves, because each on its own passes something wrong.** A
+    /// flat white sheet is bright and has no grain; a sheet of noise has
+    /// grain and reads as dirt. What the photographs have is pale foam
+    /// with bubbles in it.
+    #[test]
+    fn the_painted_grain_is_bright_and_is_grain() {
+        let face = foam_face();
+        let reds: Vec<f32> = face.levels[0]
+            .pixels
+            .iter()
+            .step_by(4)
+            .map(|p| *p as f32)
+            .collect();
+        let mean = reds.iter().sum::<f32>() / reds.len() as f32;
+        let spread =
+            (reds.iter().map(|r| (r - mean).powi(2)).sum::<f32>() / reds.len() as f32).sqrt();
+
+        assert!(
+            mean > 200.0,
+            "the face averages {:.0} of 255, so the crust is painted grey",
+            mean
+        );
+        assert!(
+            (6.0..60.0).contains(&spread),
+            "the face varies by {:.1}, where under 6 is a flat sheet with no \
+             bubbles in it and over 60 is dirt",
+            spread
+        );
+    }
+
     /// Spec 0205: the crust covers much of the tub and not all of it.
     ///
     /// **Both bars, because both are faults this has had.** Nine rafts on

@@ -1522,6 +1522,7 @@ struct Arcade {
     ray_picture: Option<TextureId>,
     foam_ball: Option<MeshId>,
     foam_skin: Option<MeshId>,
+    foam_face: Option<TextureId>,
     foam_cut_at: u32,
     basin: Option<MeshId>,
     stream: Option<MeshId>,
@@ -2421,6 +2422,7 @@ impl Arcade {
             ray_picture: None,
             foam_ball: None,
             foam_skin: None,
+            foam_face: None,
             foam_cut_at: u32::MAX,
             basin: None,
             stream: None,
@@ -12369,6 +12371,7 @@ impl Game for Arcade {
         self.foam_ball = Some(renderer.add_mesh(&spa::foam_ball()));
         // the crust, which is rebuilt every frame the way the water under it
         // is: it moves because the water does. Spec 0205.
+        self.foam_face = Some(renderer.add_texture(&spa::foam_face()));
         self.foam_skin = Some(renderer.add_mesh(&spa::foam_skin(
             self.tub.at,
             spa::TUB,
@@ -16065,9 +16068,10 @@ impl Game for Arcade {
         // **After, because the water is a sheet and not a surface.** The hot
         // tub draws at four tenths see through, so a bubble laid under it
         // wore that blue and came out teal however white it was painted.
-        if let Some(skin) = self.foam_skin {
-            scene.push_glowing(
+        if let (Some(skin), Some(face)) = (self.foam_skin, self.foam_face) {
+            scene.push_glowing_textured(
                 skin,
+                face,
                 &Transform::at(Vec3::ZERO),
                 aim::FOAM,
                 aim::NO_SHINE,
