@@ -83,12 +83,18 @@ pub fn all(reaches: f32) -> Vec<Landmark> {
     // is in. Each of these reads the geometry rather than a position.
     let (pool, pool_size, _) = spa::pool(reaches);
 
-    // in the water and not beside it, which is what `spa::afloat` is for:
-    // two metres is over your head and that plane is what holds you at the
-    // surface. Looking the length of it, which is the fifty.
+    // **On the deck at the shallow end, looking the length of it.** Jake,
+    // 2026-12-08: *the starting point for the pool shouldn’t be in it. it
+    // should on the ground facing it.* The first build put you in the
+    // water, on `spa::afloat`, which is a place to be rather than a place
+    // to arrive: you cannot see the room you have just been dropped into
+    // with your chin at the surface of it.
+    //
+    // A metre and a half back from the coping, which is far enough that
+    // the near lip is in the frame and not under your feet.
     out.push(Landmark {
         slug: "pool",
-        at: vec3(pool.x, pool.y, pool.z - pool_size.y * 0.25),
+        at: vec3(pool.x, spa::floor(), pool.z - pool_size.y * 0.5 - 1.5),
         looking: vec3(pool.x, pool.y, pool.z + pool_size.y * 0.5),
         at_the_end: false,
     });
