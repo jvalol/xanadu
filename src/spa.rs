@@ -2239,7 +2239,20 @@ pub const FOAM_GRAIN: f32 = 1.05;
 /// came out as a spike on whichever cell happened to catch it. A sawtooth
 /// silhouette, which is what gravel is. The crust's shape is coarser than
 /// its grid now, and the fine detail is the painted face's job.
-pub const FOAM_RIDGE_GRAIN: f32 = 1.05;
+///
+/// **And as fine as the grid will actually carry.** Spec 0225. Jake,
+/// 2026-12-09: *bubbles still look like texture on the water without their
+/// own volume.* They are: the painted face's bubbles are 2.6 cm and the
+/// crust's cells are 12.9, so nothing in the geometry is within a factor
+/// of five of a bubble. Bubble-scale relief would need a grid of about
+/// 1800 across, and the repo has already measured 240: fifteen frames a
+/// second against fifty four.
+///
+/// What the grid can carry is about two and a half cells, so 2.4 lumps to
+/// the metre is 42 cm of feature over 3.2 cells. The second octave is the
+/// part that gave gravel at 2.6, because at 1.7 times it was finer than a
+/// cell; at 1.25 it is 33 cm and still a shape.
+pub const FOAM_RIDGE_GRAIN: f32 = 2.4;
 
 /// How far the pattern is dragged out of shape by a second one.
 ///
@@ -2507,7 +2520,10 @@ pub fn foam_at(over: Vec3, wide: f32, at: Vec3, since: f32) -> f32 {
     // Foam stands in ridges a hand across, so the ridges are their own
     // pattern at their own size.
     let ridge = lumpy(x * FOAM_RIDGE_GRAIN, z * FOAM_RIDGE_GRAIN) * 0.72
-        + lumpy(x * FOAM_RIDGE_GRAIN * 1.7 + 9.1, z * FOAM_RIDGE_GRAIN * 1.7) * 0.28;
+        + lumpy(
+            x * FOAM_RIDGE_GRAIN * 1.25 + 9.1,
+            z * FOAM_RIDGE_GRAIN * 1.25,
+        ) * 0.28;
 
     // **Cubed, because a mound has shoulders.** Read straight, the ridge
     // term is a swell: it spends most of its range in the middle, so the
