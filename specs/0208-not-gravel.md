@@ -68,6 +68,11 @@ smallest bubbles are gone, leaving 7 cm and 4 cm, which is the size of a
 clump rather than of a bubble, and each blends in over the last seventh of
 its radius instead of being stamped on.
 
+*Superseded the same day.* Specs 0209 and 0210 took the scattered bubbles
+and the ground between them out altogether, and `face_mottle` went with
+them: there is no ground left to mottle. What holds from this spec is the
+relief being coarser than the grid, and the padding.
+
 ## Acceptance criteria
 
 - The crust's shape is coarser than the grid it is cut on, where what Jake saw is not — `spa::tests::the_crusts_shape_is_coarser_than_its_grid`

@@ -16124,7 +16124,14 @@ impl Game for Arcade {
                 face,
                 &Transform::at(Vec3::ZERO),
                 aim::FOAM,
-                aim::NO_SHINE,
+                // **Wet, and not matte.** Jake, 2026-12-08: *now it looks
+                // like cobblestone.* A packed field of pale cells with no
+                // highlight on any of them is a paved street, and three
+                // goes at the pattern could not have fixed that: what
+                // says bubble rather than stone is that it is shiny. A
+                // pinpoint, so each bubble catches its own rather than
+                // the whole sheet going bright together.
+                aim::DULL,
                 spa::SKIN_GLOW,
             );
         }

@@ -2523,7 +2523,7 @@ pub fn foam_adrift(since: f32) -> Vec2 {
 /// the smallest bubble the face can draw is about 7 mm across. Jake's
 /// low-angle photographs have bubbles from about five millimetres to five
 /// centimetres, which is the range this fits.
-pub const FOAM_TILE: f32 = 0.85;
+pub const FOAM_TILE: f32 = 0.42;
 
 /// How many texels across one tile of [`foam_face`] is.
 pub const FACE_TEXELS: u32 = 256;
@@ -2567,32 +2567,6 @@ pub fn foam_face() -> blitzkit::texture::TextureData {
 /// a wrap broken two ways over passed a reading of the join against the
 /// columns beside it, because a handful of bubbles averaged over 256 rows
 /// is nothing. Asked of the function instead it is an equality.
-/// Soft mottling over a lattice of `cell` texels, wrapping with the tile.
-///
-/// **Because white noise one texel wide is grit.** Jake, 2026-12-08: *the
-/// texture reads a little gravelly.* The ground between the bubbles was a
-/// fresh hash at every texel, and a texel is two millimetres of tub: at
-/// any distance that is sandpaper, and further off it is a shimmer, since
-/// nothing that changes every texel survives being made smaller. Read off
-/// a lattice and eased between, the same noise is cloud instead.
-pub fn face_mottle(x: i64, y: i64, cell: i64, salt: u32) -> f32 {
-    let cells = FACE_TEXELS as i64 / cell;
-    let (i, j) = (x.div_euclid(cell), y.div_euclid(cell));
-    let ease = |t: f32| t * t * (3.0 - 2.0 * t);
-    let across = ease(x.rem_euclid(cell) as f32 / cell as f32);
-    let down = ease(y.rem_euclid(cell) as f32 / cell as f32);
-    let corner = |di: i64, dj: i64| {
-        let wi = (i + di).rem_euclid(cells) as u32;
-        let wj = (j + dj).rem_euclid(cells) as u32;
-
-        scattered(salt + wj * 131 + wi)
-    };
-    let top = corner(0, 0) + (corner(1, 0) - corner(0, 0)) * across;
-    let bottom = corner(0, 1) + (corner(1, 1) - corner(0, 1)) * across;
-
-    top + (bottom - top) * down
-}
-
 pub fn face_at(x: i64, y: i64) -> f32 {
     // **Bubbles packed against each other, with no ground between them.**
     // Jake, 2026-12-08: *it looks like a field of gravel.* Three rounds of
@@ -2609,6 +2583,7 @@ pub fn face_at(x: i64, y: i64) -> f32 {
     let here = vec2(x as f32 + 0.5, y as f32 + 0.5);
     let (mut nearest, mut next) = (f32::MAX, f32::MAX);
     let mut own = 0u32;
+    let mut own_mid = Vec2::ZERO;
 
     for dy in -2i64..=2 {
         for dx in -2i64..=2 {
@@ -2624,16 +2599,23 @@ pub fn face_at(x: i64, y: i64) -> f32 {
             );
             // a weight, so they come in sizes: a heavier bubble holds its
             // neighbours off and takes more of the sheet
-            // squared, so most are small and a few are big, which is
-            // how a sheet of foam is sized rather than evenly
+            // **Cubed and over a tenfold range.** Jake, 2026-12-08:
+            // *now it looks like cobblestone.* One lattice with weights
+            // spanning three to one gives cells that are all much of a
+            // size, laid edge to edge, which is a paved street. Foam has
+            // a few fat bubbles with masses of small ones crowded round
+            // them, and a weight range this wide gives that from one
+            // lattice: a heavy middle swallows its neighbours whole and
+            // the light ones survive as slivers between.
             let draw = scattered(seed * 3 + 2);
-            let fat = 0.58 + 1.25 * draw * draw;
+            let fat = 0.22 + 2.60 * draw * draw * draw;
             let far = (here - mid).length() / fat;
 
             if far < nearest {
                 next = nearest;
                 nearest = far;
                 own = seed;
+                own_mid = mid;
             } else if far < next {
                 next = far;
             }
@@ -2650,12 +2632,33 @@ pub fn face_at(x: i64, y: i64) -> f32 {
     let edge = (next - nearest) / (next + nearest).max(1e-4);
     let film = crate::sky::smoothstep(0.0, 0.055, edge);
     let across = (nearest / (nearest + next) * 2.0).min(1.0);
-    let up = (1.0 - across * across * across).max(0.0).sqrt();
-    // and a little variety between them, so a sheet of bubbles is not a
-    // sheet of one bubble repeated
-    let tint = 0.94 + 0.13 * scattered(own * 7 + 11);
+    // **Barely any.** Bubbles in one tub are all the same water and
+    // differ by the light they catch, not by their colour; a sheet where
+    // each cell has its own shade is a sheet of different stones.
+    let tint = 0.975 + 0.05 * scattered(own * 7 + 11);
 
-    (0.80 + 0.20 * up) * tint * (0.70 + 0.30 * film) + 0.025 * (face_mottle(x, y, 8, 3_301) - 0.5)
+    // **Each bubble lit as its own little sphere.** Jake, 2026-12-08:
+    // *now it looks like cobblestone. we want foam.* Three goes at the
+    // pattern could not have fixed that, because the pattern was never
+    // the fault. The face only ever said how bright a texel is, and every
+    // texel kept the crust's own normal: so every bubble in the tub was
+    // lit from the same angle by the same amount, which is a patterned
+    // floor whatever shape the cells are. What says sphere is that each
+    // one catches the light in its own place.
+    //
+    // Baked here rather than handed over as a bump map, because the
+    // engine's `push_bumped` carries no glow and this room is far too
+    // dark to light the crust at all; see spec 0205.
+    let dir = (here - own_mid).normalize_or_zero();
+    let up = (1.0 - across * across).max(0.0).sqrt();
+    let skin = glam::vec3(dir.x * across, up, dir.y * across);
+    let sun = glam::vec3(-0.48, 0.74, -0.47).normalize();
+    // looked at from straight above, near enough for a sheet lying flat
+    let half = (sun + glam::vec3(0.0, 1.0, 0.0)).normalize();
+    let lit = skin.dot(sun).max(0.0);
+    let glint = skin.dot(half).max(0.0).powi(48);
+
+    tint * (0.52 + 0.48 * lit) * (0.72 + 0.28 * film) + 0.55 * glint
 }
 
 pub fn foam_skin(over: Vec3, wide: f32, since: f32, water: &dyn Fn(f32, f32) -> f32) -> MeshData {
@@ -5766,6 +5769,69 @@ mod tests {
     /// water with a gap round each, which is what a glass of soda looks
     /// like from above. Foam is bubbles stuck to each other.
     ///
+    /// Spec 0210: every bubble on the face is lit as its own sphere.
+    ///
+    /// **Because that is what three rounds of pattern work kept missing.**
+    /// Jake, 2026-12-08: *now it looks like cobblestone. we want foam.*
+    /// The face said only how bright a texel is, and every texel carried
+    /// the crust's own normal, so every bubble in the tub was lit from
+    /// the same angle by the same amount. Packed or scattered, round or
+    /// square, a sheet lit that way is a patterned floor.
+    ///
+    /// Read as the step across a bubble along the light, which is nothing
+    /// at all when brightness depends only on how far out from a middle a
+    /// texel is, and large when each bubble has a near side and a far one.
+    #[test]
+    fn every_bubble_on_the_face_is_lit_as_its_own_sphere() {
+        let along = glam::vec2(-0.48, -0.47).normalize() * 3.0;
+        let mut steps: Vec<f32> = Vec::new();
+
+        for y in 0..FACE_TEXELS as i64 {
+            for x in 0..FACE_TEXELS as i64 {
+                let near = face_at(x + along.x as i64, y + along.y as i64);
+                let far = face_at(x - along.x as i64, y - along.y as i64);
+
+                steps.push((near - far).abs());
+            }
+        }
+
+        steps.sort_by(|a, b| a.partial_cmp(b).expect("no texel is a nan"));
+
+        let middling = steps[steps.len() / 2];
+
+        // a floor, so a blank face does not pass the comparison below by
+        // having nothing to compare
+        assert!(middling > 0.06, "the face hardly changes at all");
+
+        // **The same step taken across the light.** This is the whole
+        // test. The absolute step alone says nothing: a face of flat
+        // cells moves 0.095 either way, because its film lines are steps
+        // too. What a lit sheet has and a patterned one does not is that
+        // the two directions differ, and this one does, 0.152 along
+        // against 0.101 across.
+        let across = glam::vec2(-0.47, 0.48).normalize() * 3.0;
+        let mut sideways: Vec<f32> = Vec::new();
+
+        for y in 0..FACE_TEXELS as i64 {
+            for x in 0..FACE_TEXELS as i64 {
+                let one = face_at(x + across.x as i64, y + across.y as i64);
+                let two = face_at(x - across.x as i64, y - across.y as i64);
+
+                sideways.push((one - two).abs());
+            }
+        }
+
+        sideways.sort_by(|a, b| a.partial_cmp(b).expect("no texel is a nan"));
+
+        assert!(
+            sideways[sideways.len() / 2] * 1.25 < middling,
+            "a step across the light moves the face {:.4} and a step along it \
+             {:.4}, so the face is not lit, it is only noisy",
+            sideways[sideways.len() / 2],
+            middling
+        );
+    }
+
     /// Spec 0208: a padded crust is one size and draws the same thing.
     ///
     /// **Because the padding is the whole of the fix and is invisible.**
@@ -6254,9 +6320,27 @@ mod tests {
         let spread =
             (reds.iter().map(|r| (r - mean).powi(2)).sum::<f32>() / reds.len() as f32).sqrt();
 
+        // **The lit end, and then the whole.** This asked only that the
+        // face averages over 200, which was right while it was a nearly
+        // uniform sheet and wrong from spec 0210 on: a bubble lit as a
+        // sphere has a far side, and a tubful of them averages 187 while
+        // every one of them still has white on it. What a grey crust
+        // actually looks like is one with no white anywhere.
+        let mut sorted = reds.clone();
+        sorted.sort_by(|a, b| a.partial_cmp(b).expect("no texel is a nan"));
+
+        let lit = sorted[sorted.len() * 9 / 10];
+
         assert!(
-            mean > 200.0,
-            "the face averages {:.0} of 255, so the crust is painted grey",
+            lit > 225.0,
+            "the brightest tenth of the face reaches only {:.0} of 255, so \
+             the crust is painted grey",
+            lit
+        );
+        assert!(
+            mean > 150.0,
+            "the face averages {:.0} of 255, so the crust is in shadow all \
+             over however white its highlights are",
             mean
         );
         assert!(
