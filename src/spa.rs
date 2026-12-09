@@ -313,10 +313,15 @@ pub const BLOWN: f32 = 0.5;
 ///
 /// It loses nothing. A sauna wants a low ceiling, 2.1 is well over a body,
 /// and the bench and the stove are unchanged.
-pub const SAUNA: Vec3 = vec3(3.4, 2.1, 3.0);
+pub const SAUNA: Vec3 = vec3(2.7, 2.1, 3.0);
 /// In the corner, where a timber box belongs. Stood out in the floor it was an
 /// object in a room; in the corner it is part of the building.
-pub const SAUNA_AT: Vec2 = vec2(1.7, 2.0);
+///
+/// **The x is not a free number.** Spec 0220. It is whatever puts the box's
+/// far face on the room's end wall, so it is written as half the width
+/// rather than as a figure that happens to equal half the width. Written as
+/// 1.7 it did equal it, until the width stopped being 3.4.
+pub const SAUNA_AT: Vec2 = vec2(SAUNA.x * 0.5, 2.0);
 /// Wide enough to walk through. It was 0.85 for somebody 0.9 across, which is
 /// a door you can see and not use, and is the fault the nook's own way in had
 /// before anybody measured it.
@@ -1177,7 +1182,11 @@ fn timber(reaches: f32) -> Vec<(Aabb, Made)> {
     let wall = THICK * 0.5;
     let mut out = Vec::new();
 
-    // three walls whole and a roof
+    // two walls whole, and the roof over them.
+    //
+    // **No timber on the far side.** Spec 0220. The box's far face is the
+    // room's end wall, so a wall built there is a second wall in one place,
+    // which is the stippled grey rectangle this building has drawn twice.
     for (at, size) in [
         (
             vec3(lo.x - wall * 0.5, middle.y, middle.z),
@@ -1187,30 +1196,39 @@ fn timber(reaches: f32) -> Vec<(Aabb, Made)> {
             vec3(middle.x, middle.y, lo.z - wall * 0.5),
             vec3(SAUNA.x, SAUNA.y, wall),
         ),
-        (
-            vec3(middle.x, middle.y, hi.z + wall * 0.5),
-            vec3(SAUNA.x, SAUNA.y, wall),
-        ),
-        (
-            vec3(middle.x, hi.y + wall * 0.5, middle.z),
-            vec3(SAUNA.x + wall * 2.0, wall, SAUNA.z + wall * 2.0),
-        ),
     ] {
         out.push((Aabb::from_center_size(at, size), Made::Timber));
     }
 
-    // and the fourth, facing back the way you came in, in two pieces with the
-    // way in between them
-    let rest = (SAUNA.z - SAUNA_DOOR) * 0.5;
+    // the roof, oversailing the three sides it has and stopping dead at the
+    // room's wall on the fourth, which it used to carry on 15 cm into
+    out.push((
+        Aabb::new(
+            vec3(lo.x - wall, hi.y, lo.z - wall),
+            vec3(hi.x, hi.y + wall, hi.z + wall),
+        ),
+        Made::Timber,
+    ));
+
+    // and the fourth side, in two pieces with the way in between them.
+    //
+    // **The only side it can be.** Spec 0220. The far side is the room's
+    // end wall, and the near side is 15 cm off the stairwell's, so a door
+    // on either opens onto masonry. Built on the far side, which is where
+    // it was, the two jambs stood inside the room's wall and the sauna was
+    // sealed: a walk at it from four metres away stopped dead outside.
+    // `the_sauna_has_a_door_you_fit_through` passed throughout, because it
+    // measured the gap and never asked what was on the other side of it.
+    let rest = (SAUNA.x - SAUNA_DOOR) * 0.5;
     for across in [-1.0f32, 1.0] {
         out.push((
             Aabb::from_center_size(
                 vec3(
-                    hi.x + wall * 0.5,
+                    middle.x + across * (SAUNA_DOOR + rest) * 0.5,
                     middle.y,
-                    middle.z + across * (SAUNA_DOOR + rest) * 0.5,
+                    hi.z + wall * 0.5,
                 ),
-                vec3(wall, SAUNA.y, rest),
+                vec3(rest, SAUNA.y, wall),
             ),
             Made::Timber,
         ));
@@ -1229,14 +1247,7 @@ fn timber(reaches: f32) -> Vec<(Aabb, Made)> {
 
     // and the stove in the corner by the door
     out.push((
-        Aabb::from_center_size(
-            vec3(
-                hi.x - STOVE.x * 0.5 - wall,
-                lo.y + STOVE.y * 0.5,
-                hi.z - STOVE.z * 0.5 - wall,
-            ),
-            STOVE,
-        ),
+        Aabb::from_center_size(stove_at(reaches), STOVE),
         Made::Stove,
     ));
 
@@ -1801,18 +1812,28 @@ pub fn stream(reaches: f32) -> (Vec3, f32) {
 
 /// Where the sauna's own lamp sits: over the stove, which is where the light in
 /// one of these comes from.
-pub fn stove_lamp(reaches: f32) -> Vec3 {
+/// Where the stove stands, which is the corner by the door.
+///
+/// **Named once.** Spec 0220. The stove's place was written where it is
+/// built and again in `stove_lamp`, so moving it to the door's own corner
+/// would have left its fire burning in the opposite corner of the sauna.
+pub fn stove_at(reaches: f32) -> Vec3 {
     let box_ = sauna(reaches);
-    let (lo, hi) = (
-        box_.center() - box_.size() * 0.5,
-        box_.center() + box_.size() * 0.5,
-    );
+    let middle = box_.center();
+    let (lo, hi) = (middle - box_.size() * 0.5, middle + box_.size() * 0.5);
+    let wall = THICK * 0.5;
 
     vec3(
-        hi.x - STOVE.x * 0.5 - THICK * 0.25,
-        lo.y + STOVE.y + STONE,
-        hi.z - STOVE.z * 0.5 - THICK * 0.25,
+        lo.x + STOVE.x * 0.5 + wall,
+        lo.y + STOVE.y * 0.5,
+        hi.z - STOVE.z * 0.5 - wall,
     )
+}
+
+pub fn stove_lamp(reaches: f32) -> Vec3 {
+    let on = stove_at(reaches);
+
+    vec3(on.x, on.y + STOVE.y * 0.5 + STONE, on.z)
 }
 
 /// The sauna's door: how thick the glass is, how wide a frame it carries, how
@@ -1840,13 +1861,13 @@ pub fn sauna_leaf(reaches: f32, swing: f32) -> (Vec3, glam::Quat, Vec3) {
     let lo = middle - box_.size() * 0.5;
 
     let tall = SAUNA.y - SAUNA_CLEARS * 2.0;
-    let half = vec3(PANE * 0.5, tall * 0.5, SAUNA_DOOR * 0.5);
+    let half = vec3(SAUNA_DOOR * 0.5, tall * 0.5, PANE * 0.5);
     let shut = vec3(
-        hi.x + PANE * 0.5,
+        middle.x,
         lo.y + SAUNA_CLEARS + tall * 0.5,
-        middle.z,
+        hi.z + PANE * 0.5,
     );
-    let hinge = vec3(shut.x, shut.y, middle.z - SAUNA_DOOR * 0.5);
+    let hinge = vec3(middle.x - SAUNA_DOOR * 0.5, shut.y, shut.z);
     let turn = glam::Quat::from_rotation_y(swing * std::f32::consts::FRAC_PI_2);
 
     (hinge + turn * (shut - hinge), turn, half)
@@ -4688,6 +4709,100 @@ mod tests {
         );
     }
 
+    /// Spec 0220: nothing of the sauna stands inside a wall.
+    ///
+    /// **Because it stood inside three of them.** Jake saw it from across
+    /// the room on 2026-12-09: *this box is clipping through.* The sauna
+    /// was 3.4 across in a slot 3.0 wide, between the stairwell's side and
+    /// the room's end wall, so its two long walls were driven 15 cm into
+    /// the stairwell, its roof 15 cm into both, and even its benches 9 cm
+    /// into one. Eight overlaps, every one of them exactly one timber
+    /// thick.
+    ///
+    /// Asked of the walls and not of the sauna's own pieces, which lap
+    /// each other on purpose: a roof sits on the walls it covers.
+    #[test]
+    fn nothing_of_the_sauna_stands_in_a_wall() {
+        let built = built(REACHES);
+        let mut worst = (0.0f32, String::new());
+
+        for (one, made) in &built {
+            if !matches!(made, Made::Timber | Made::Bench | Made::Stove) {
+                continue;
+            }
+            for (two, other) in &built {
+                if !matches!(other, Made::Wall) {
+                    continue;
+                }
+                let over = (one.max.min(two.max) - one.min.max(two.min)).min_element();
+
+                if over > worst.0 {
+                    worst = (
+                        over,
+                        format!(
+                            "{:?} {:.2?}..{:.2?} in a wall {:.2?}..{:.2?}",
+                            made, one.min, one.max, two.min, two.max
+                        ),
+                    );
+                }
+            }
+        }
+
+        assert!(
+            worst.0 < 1e-3,
+            "{:.3} m of the sauna stands inside a wall: {}",
+            worst.0,
+            worst.1
+        );
+    }
+
+    /// Spec 0220: and you can walk into it.
+    ///
+    /// **The measuring test passed the whole time.**
+    /// `the_sauna_has_a_door_you_fit_through` reads the gap between the
+    /// jambs and never asks what is on the other side of it, so it was
+    /// green while the doorway opened onto the room's end wall and the
+    /// sauna could not be entered at all. The same shape as the pool's
+    /// steps, which passed every rise and were one block you could not
+    /// climb, and the reason the tests in this room walk.
+    ///
+    /// The control walks on through, at a point three metres out the far
+    /// side. The back wall has to stop it, or this is reading a body that
+    /// goes through timber and the first reading means nothing. It is put
+    /// that way round because the sauna is in a corner: there is nowhere
+    /// to stand against a closed side of it, the stairwell being 15 cm off
+    /// one and the room's end wall being another.
+    #[test]
+    fn you_can_walk_into_the_sauna() {
+        let box_ = sauna(REACHES);
+        let middle = box_.center();
+        let floor = at(REACHES).y;
+        let inside = vec3(middle.x, floor, middle.z);
+        let got = walked(vec3(middle.x, floor, box_.max.z + 4.0), inside, 14.0);
+
+        assert!(
+            box_.min.x < got.x && got.x < box_.max.x && box_.min.z < got.z && got.z < box_.max.z,
+            "fourteen seconds of walking at the sauna's door left you at \
+             {:.2?}, outside a box {:.2?} to {:.2?}",
+            got,
+            box_.min,
+            box_.max
+        );
+
+        let through = walked(
+            vec3(middle.x, floor, box_.max.z + 4.0),
+            vec3(middle.x, floor, box_.min.z - 3.0),
+            14.0,
+        );
+
+        assert!(
+            through.z > box_.min.z,
+            "you walked out the sauna's back wall to {:.2?}, so this test \
+             walks a body that goes through timber",
+            through
+        );
+    }
+
     /// Spec 0008: its benches are under its ceiling and clear of its stove.
     #[test]
     fn the_benches_fit_in_the_sauna() {
@@ -4805,14 +4920,20 @@ mod tests {
     /// A pane that does not fill the hole is a hole with glass beside it, which
     /// is what the first one was: hinged at the middle of the opening rather
     /// than its edge, it covered half.
+    ///
+    /// **Read across x since spec 0220.** The doorway used to be in a wall
+    /// facing along x and is now in one facing along z, so the width of a
+    /// door and the thickness of it have swapped axes. Read the old way
+    /// this came back as a pane 4.5 cm across a door 1.1 wide, which is
+    /// the thickness of the glass.
     #[test]
     fn the_glass_fills_the_doorway_when_it_is_shut() {
         let shut = sauna_leaf_box(REACHES, 0.0);
 
         assert!(
-            shut.size().z >= SAUNA_DOOR - 1e-4,
+            shut.size().x >= SAUNA_DOOR - 1e-4,
             "a pane {} across a door {} wide",
-            shut.size().z,
+            shut.size().x,
             SAUNA_DOOR
         );
         assert!(
@@ -4824,10 +4945,10 @@ mod tests {
         // and it is in the opening rather than beside it
         let box_ = sauna(REACHES);
         assert!(
-            (shut.center().z - box_.center().z).abs() < 1e-4,
+            (shut.center().x - box_.center().x).abs() < 1e-4,
             "the glass is at {} and the doorway at {}",
-            shut.center().z,
-            box_.center().z
+            shut.center().x,
+            box_.center().x
         );
     }
 
@@ -4837,11 +4958,11 @@ mod tests {
         let box_ = sauna(REACHES);
         let open = sauna_leaf_box(REACHES, 1.0);
         let hole = Aabb::from_center_size(
-            vec3(box_.max.x, box_.center().y, box_.center().z),
+            vec3(box_.center().x, box_.center().y, box_.max.z),
             vec3(
-                THICK,
-                SAUNA.y - SAUNA_CLEARS * 2.0,
                 SAUNA_DOOR - crate::RADIUS * 2.0,
+                SAUNA.y - SAUNA_CLEARS * 2.0,
+                THICK,
             ),
         );
 
@@ -4854,10 +4975,10 @@ mod tests {
         // and it is hinged rather than slid: it is still touching its own edge
         let shut = sauna_leaf_box(REACHES, 0.0);
         assert!(
-            (open.min.z - shut.min.z).abs() < 0.2,
+            (open.min.x - shut.min.x).abs() < 0.2,
             "the door moved sideways from {} to {}",
-            shut.min.z,
-            open.min.z
+            shut.min.x,
+            open.min.x
         );
     }
 
@@ -5189,7 +5310,6 @@ mod tests {
         }
     }
 
-    /// Spec 0008: and the sauna is in a corner rather than out in the floor.
     #[test]
     fn the_sauna_is_in_a_corner() {
         let box_ = sauna(REACHES);
