@@ -2634,6 +2634,23 @@ pub fn foam_adrift(since: f32) -> Vec2 {
 /// centimetres, which is the range this fits.
 pub const FOAM_TILE: f32 = 0.28;
 
+/// How many times a metre the field that swims the face about turns over.
+///
+/// **A few metres across, between the tile and the tub.** Faster than this
+/// and it stretches a bubble inside its own cap, which is a smear. Slower
+/// and whole stretches of the tub share one offset, which is the wallpaper
+/// again with the paper hung crooked.
+pub const FOAM_SWIRL: f32 = 0.33;
+
+/// How far that field pushes the face about, in tiles.
+///
+/// **Over one, so the offset itself tiles nothing.** Under a whole tile
+/// the same part of the picture would still fall in roughly the same
+/// place everywhere; past one, two places a few metres apart are reading
+/// opposite ends of it, and the slope of the field between them changes
+/// the spacing as well as the offset.
+pub const FOAM_SWIM: f32 = 1.6;
+
 /// How many texels across one tile of [`foam_face`] is.
 pub const FACE_TEXELS: u32 = 256;
 
@@ -3257,6 +3274,11 @@ pub fn foam_skin(
             }
         }
 
+        let swum = vec2(
+            lumpy(at.x * FOAM_SWIRL, at.z * FOAM_SWIRL),
+            lumpy(at.x * FOAM_SWIRL + 7.3, at.z * FOAM_SWIRL + 2.1),
+        ) * FOAM_SWIM;
+
         vertices.push(blitzkit::mesh::Vertex {
             position: at.to_array(),
             normal: normal.to_array(),
@@ -3270,9 +3292,21 @@ pub fn foam_skin(
             // Pinned to the room alone, the bubbles stayed where they
             // were while the foam slid over them, which is what Jake saw
             // when he said they look static.
+            //
+            // **And swum about, so the tile does not draw as wallpaper.**
+            // Jake, 2026-12-09, standing over the tub: *the bubbles/foam
+            // look like repeated patterns, like a carpet or wallpaper.* A
+            // tile of 28 cm goes into an 18 m tub sixty four times, and
+            // from up there you see all of them at once: however chaotic
+            // one tile is, sixty four of it in rows is a pattern. The uv
+            // is pushed about by a slow field a few metres across, so no
+            // two places in the tub read the same part of the tile at the
+            // same spacing. It is anchored to the room and not to the
+            // drift, so the foam swims through a distortion that stays
+            // put, which is what moving water does to what floats on it.
             uv: [
-                (at.x - gone.x / FOAM_GRAIN) / FOAM_TILE,
-                (at.z - gone.y / FOAM_GRAIN) / FOAM_TILE,
+                (at.x - gone.x / FOAM_GRAIN) / FOAM_TILE + swum.x,
+                (at.z - gone.y / FOAM_GRAIN) / FOAM_TILE + swum.y,
             ],
         });
 
@@ -7057,6 +7091,65 @@ mod tests {
              them ever sits on a line between two and the grid is drawn",
             strayed,
             seeded.len()
+        );
+    }
+
+    /// Spec 0230: the face does not land in the same place twice.
+    ///
+    /// **Both halves, because each on its own passes something useless.**
+    /// A warp that is big enough to break the repeat and too steep to walk
+    /// over stretches a bubble inside its own cap, which is a smear, and a
+    /// warp gentle enough to never smear anything can be too small to
+    /// break anything either. So this measures how far the face is pushed
+    /// about over the whole tub, and how fast it is pushed between two
+    /// corners of the crust's own grid.
+    #[test]
+    fn the_face_does_not_land_in_the_same_place_twice() {
+        let (at, wide, _) = tub(9.0);
+        let skin = sheet(at, wide, 9.0, &|_, _| at.y);
+
+        // how far the tile has been slid, at each corner, in tiles
+        let slid: Vec<f32> = skin
+            .vertices
+            .iter()
+            .map(|one| one.uv[0] - one.position[0] / FOAM_TILE)
+            .collect();
+        let low = slid.iter().copied().fold(f32::INFINITY, f32::min);
+        let high = slid.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+
+        assert!(
+            high - low > 1.0,
+            "the face is slid over a range of {:.2} of a tile across the \
+             whole tub, so the same part of it falls in the same place \
+             everywhere and sixty four tiles in rows are wallpaper",
+            high - low
+        );
+
+        // and how much of that happens between one corner and the next,
+        // which is what stretches a bubble rather than moving it
+        let step = wide / FOAM_CELLS as f32;
+        let mut worst = 0.0f32;
+
+        for i in 0..FOAM_CELLS {
+            for j in 0..FOAM_CELLS {
+                let (x, z) = (
+                    at.x - wide * 0.5 + i as f32 * step,
+                    at.z - wide * 0.5 + j as f32 * step,
+                );
+                let here = lumpy(x * FOAM_SWIRL, z * FOAM_SWIRL) * FOAM_SWIM;
+                let next = lumpy((x + step) * FOAM_SWIRL, z * FOAM_SWIRL) * FOAM_SWIM;
+
+                // the face's own step over that distance is step / FOAM_TILE
+                worst = worst.max((next - here).abs() / (step / FOAM_TILE));
+            }
+        }
+
+        assert!(
+            worst < 0.35,
+            "between two corners the warp changes the face's own step by \
+             {:.0}%, which stretches a bubble inside its cap rather than \
+             moving the tile",
+            worst * 100.0
         );
     }
 
