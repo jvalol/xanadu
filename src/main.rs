@@ -16119,7 +16119,7 @@ impl Game for Arcade {
 
                 for (over, wide, how) in [
                     (tub_at, tub_wide, &spa::TUB_STEAM),
-                    (stove, spa::STOVE.x * 2.0, &spa::STOVE_STEAM),
+                    (stove, spa::STOVE.x, &spa::STOVE_STEAM),
                 ] {
                     for (at, turn, size, thick, face) in
                         spa::steam(over, wide, self.since, self.looking_from(), how)

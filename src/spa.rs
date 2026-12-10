@@ -2466,13 +2466,32 @@ pub const TUB_STEAM: Steam = Steam {
     thick: 0.16,
 };
 
-/// The stove's, which is the old steam at about the old size: a metre-wide
-/// box in a small room wants a wisp and not a bank.
+/// The stove's: a column off the stones and not a bank over them.
+///
+/// **It was a wisp against an empty room and the room is not empty any
+/// more.** Spec 0247. 34 puffs at a twentieth each were set by arithmetic
+/// when spec 0241 rewrote this and never looked at; spec 0244 then put
+/// 210 puffs at 0.068 of fug standing in the same air. Measured off the
+/// stove on 2026-12-10, the plume was 34 against 210 and thinner per puff
+/// than the fug it stood in, which is a wisp inside a cloud: a camera a
+/// metre and a half from the stones showed nothing at all over them.
+///
+/// **And 1.10 of rise, which is what the roof leaves.** A puff starts
+/// `PUFF_FROM` over the stones and is up to 21 cm tall at the top of its
+/// climb, and the stones sit 1.51 under the ceiling. At 1.25 two of the
+/// 72 stood through the roof, which is the thing thickening a plume makes
+/// visible: at a twentieth nobody would have seen them.
+///
+/// So it is thicker than the fug rather than thinner, and it is narrow.
+/// What tells you a stove is hot is a column going up off it, and a
+/// column is only a column if it is tighter than the room. Its footprint
+/// is the stove's own width now, not twice it, which held the base of the
+/// plume wider than the thing it was rising from.
 pub const STOVE_STEAM: Steam = Steam {
-    many: 34,
-    fat: 0.30,
-    rises: 1.4,
-    thick: 0.06,
+    many: 72,
+    fat: 0.26,
+    rises: 1.10,
+    thick: 0.45,
 };
 
 /// How many pictures the steam is drawn with and how wide one is.
@@ -7388,6 +7407,56 @@ mod tests {
             got.len(),
             LUMP_FROM,
             worst
+        );
+    }
+
+    /// Spec 0247: the stove's plume reads against the fug it stands in,
+    /// and stays under the roof.
+    ///
+    /// **Thicker than the room, or it is not a plume.** The numbers were
+    /// set by arithmetic when spec 0241 rewrote this steam, and nobody
+    /// looked; spec 0244 then put 210 puffs of fug in the same air at
+    /// 0.068 apiece against the plume's 34 at 0.05. A camera a metre and
+    /// a half from the stones showed nothing over them at all. Its
+    /// control is `thick` back at 0.06.
+    ///
+    /// The roof half is here because thickening a plume is the change
+    /// that makes it poke through one: `rises` at 1.4 puts the top puff's
+    /// own top 3 cm over the ceiling, and that is its control.
+    #[test]
+    fn the_stoves_plume_reads_against_the_fug() {
+        let over = stove_lamp(REACHES);
+        let eye = over + vec3(1.4, 0.3, 1.4);
+        let room = sauna(REACHES);
+        let plume = steam(over, STOVE.x, 40.0, eye, &STOVE_STEAM);
+        let standing = fug(room, 40.0, 1.0, eye);
+        let thickest = |of: &[(Vec3, glam::Quat, Vec3, f32, usize)]| {
+            of.iter().map(|(_, _, _, t, _)| *t).fold(0.0f32, f32::max)
+        };
+        let (hot, round) = (thickest(&plume), thickest(&standing));
+
+        assert!(
+            hot > round * 2.0,
+            "a plume {:.3} thick in a fug {:.3} thick is a wisp inside a \
+             cloud",
+            hot,
+            round
+        );
+
+        let mut over_the_roof = 0;
+        for (at, _, size, _, _) in &plume {
+            if at.y + size.z * 0.5 > room.max.y {
+                over_the_roof += 1;
+            }
+        }
+
+        assert_eq!(
+            over_the_roof,
+            0,
+            "{} of {} puffs stand through a roof at {:.2}",
+            over_the_roof,
+            plume.len(),
+            room.max.y
         );
     }
 
