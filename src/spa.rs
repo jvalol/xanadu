@@ -358,6 +358,29 @@ pub const BENCH: f32 = 0.6;
 pub const BENCH_CLEARS: f32 = 0.18;
 pub const BENCH_LOW: f32 = 0.45;
 pub const BENCH_HIGH: f32 = 0.95;
+/// How thick a seat is. It was the literal 0.09 in one place and is named
+/// because the legs are cut from the same stock, which is what makes them
+/// look like one piece of furniture rather than a slab and some sticks.
+pub const BENCH_SLAB: f32 = 0.09;
+/// The legs: how square a post is, how far the seat oversails it, how far
+/// apart they stand and how far in from the end of a run.
+///
+/// **A post under the open edge, not under the middle.** Jake, 2026-12-10:
+/// *give the benches legs.* The weight is at the front of a seat and so is
+/// the eye, and a post set back under the middle of one is a post you
+/// cannot see holding anything up. The 5 cm of oversail is the whole of
+/// why it reads: it puts a shadow line under the front edge, which is what
+/// tells you the top is a board and not a painted face.
+///
+/// The high tier's posts stand on the low tier rather than carrying on to
+/// the floor. Both tiers have the same footprint, so a post to the floor
+/// would run through the low seat; standing it on that seat is how the
+/// thing is actually built, and it lines the two up into one upright with
+/// a bench through the middle of it.
+pub const LEG: f32 = 0.09;
+pub const LEG_SET: f32 = 0.05;
+pub const LEG_EVERY: f32 = 1.5;
+pub const LEG_END: f32 = 0.22;
 pub const STOVE: Vec3 = vec3(0.55, 0.8, 0.55);
 pub const STONE: f32 = 0.09;
 
@@ -778,6 +801,38 @@ pub fn floors(reaches: f32) -> Vec<Aabb> {
 /// through by `cellar::shell`. Built here as well it would be two walls in one
 /// place, which is the stippled grey rectangle this building has already drawn
 /// twice.
+/// The legs under one bench, standing on `stands_on`, with `front` the way
+/// its open edge faces.
+///
+/// See `LEG`. The run is whichever way the seat is long, which is the axis
+/// `front` is not.
+fn bench_legs(top: &Aabb, stands_on: f32, front: Vec3) -> Vec<(Aabb, Made)> {
+    let middle = top.center();
+    let size = top.size();
+    // the horizontal axis `front` is not, as a mask
+    let along = vec3(front.z.abs(), 0.0, front.x.abs());
+    let run = (size * along).max_element();
+    let deep = (size * front.abs()).max_element();
+    let span = run - LEG_END * 2.0;
+    let many = (span / LEG_EVERY).round().max(1.0) as usize + 1;
+    let under = middle + front * (deep * 0.5 - LEG * 0.5 - LEG_SET);
+    let mut out = Vec::new();
+
+    for n in 0..many {
+        let at = under + along * (span * (n as f32 / (many - 1) as f32 - 0.5));
+
+        out.push((
+            Aabb::from_center_size(
+                vec3(at.x, (stands_on + top.min.y) * 0.5, at.z),
+                vec3(LEG, top.min.y - stands_on, LEG),
+            ),
+            Made::Bench,
+        ));
+    }
+
+    out
+}
+
 pub fn built(reaches: f32) -> Vec<(Aabb, Made)> {
     let foot = cellar::stair_foot();
     let side = near(reaches);
@@ -1310,14 +1365,21 @@ fn timber(reaches: f32) -> Vec<(Aabb, Made)> {
     let starts = lo.z + wall + BENCH;
     let ends = stove_at(reaches).z - STOVE.z * 0.5 - BENCH_CLEARS;
 
-    for up in [BENCH_LOW, BENCH_HIGH] {
-        out.push((
-            Aabb::from_center_size(
-                vec3(middle.x, lo.y + up, lo.z + BENCH * 0.5 + wall),
-                vec3(SAUNA.x, 0.09, BENCH),
-            ),
-            Made::Bench,
-        ));
+    for (tier, up) in [BENCH_LOW, BENCH_HIGH].iter().copied().enumerate() {
+        // what this tier's legs stand on: the floor for the low one, the
+        // low one's own seat for the high one. See `LEG`.
+        let stands_on = match tier {
+            0 => lo.y,
+            _ => lo.y + BENCH_LOW + BENCH_SLAB * 0.5,
+        };
+
+        let back = Aabb::from_center_size(
+            vec3(middle.x, lo.y + up, lo.z + BENCH * 0.5 + wall),
+            vec3(SAUNA.x, BENCH_SLAB, BENCH),
+        );
+
+        out.extend(bench_legs(&back, stands_on, Vec3::Z));
+        out.push((back, Made::Bench));
 
         // **Both sides the same length, and only one of them has the stove
         // on it.** The other could run on to the door and does not: two
@@ -1325,17 +1387,17 @@ fn timber(reaches: f32) -> Vec<(Aabb, Made)> {
         // one of them stopping a metre short of the other is a thing you
         // would notice sitting on it.
         for across in [-1.0f32, 1.0] {
-            out.push((
-                Aabb::from_center_size(
-                    vec3(
-                        middle.x + across * (SAUNA.x - BENCH) * 0.5,
-                        lo.y + up,
-                        (starts + ends) * 0.5,
-                    ),
-                    vec3(BENCH, 0.09, ends - starts),
+            let side = Aabb::from_center_size(
+                vec3(
+                    middle.x + across * (SAUNA.x - BENCH) * 0.5,
+                    lo.y + up,
+                    (starts + ends) * 0.5,
                 ),
-                Made::Bench,
-            ));
+                vec3(BENCH, BENCH_SLAB, ends - starts),
+            );
+
+            out.extend(bench_legs(&side, stands_on, Vec3::X * -across));
+            out.push((side, Made::Bench));
         }
     }
 
@@ -6687,6 +6749,72 @@ mod tests {
         );
     }
 
+    /// Spec 0243: every seat in the sauna has legs under it that reach
+    /// something.
+    ///
+    /// **Reach something, not reach the floor.** The high tier stands on
+    /// the low one, so a test that asked for the floor would be asking the
+    /// build to run a post through a seat. What it asks instead is that
+    /// each post's foot lands on the floor or on a seat, which is the same
+    /// claim without the assumption.
+    ///
+    /// Its control is `bench_legs` returning nothing, which is where this
+    /// started.
+    #[test]
+    fn every_bench_has_legs_under_it() {
+        let box_ = sauna(REACHES);
+        let floor = box_.min.y;
+        let benches: Vec<Aabb> = built(REACHES)
+            .into_iter()
+            .filter(|(_, made)| *made == Made::Bench)
+            .map(|(one, _)| one)
+            .collect();
+        let (seats, legs): (Vec<&Aabb>, Vec<&Aabb>) = benches
+            .iter()
+            .partition(|one| one.size().y < BENCH_SLAB * 1.5);
+
+        for seat in &seats {
+            let under: Vec<&&Aabb> = legs
+                .iter()
+                .filter(|leg| {
+                    (leg.max.y - seat.min.y).abs() < 1e-3
+                        && leg.min.x >= seat.min.x - 1e-3
+                        && leg.max.x <= seat.max.x + 1e-3
+                        && leg.min.z >= seat.min.z - 1e-3
+                        && leg.max.z <= seat.max.z + 1e-3
+                })
+                .collect();
+
+            assert!(
+                under.len() >= 2,
+                "a seat {:.2?}..{:.2?} stands on {} legs",
+                seat.min,
+                seat.max,
+                under.len()
+            );
+        }
+
+        for leg in &legs {
+            let stands = (leg.min.y - floor).abs() < 1e-3
+                || seats
+                    .iter()
+                    .any(|seat| (seat.max.y - leg.min.y).abs() < 1e-3);
+
+            assert!(
+                stands,
+                "a leg {:.2?}..{:.2?} ends in mid air, with the floor at                  {:.2}",
+                leg.min, leg.max, floor
+            );
+        }
+
+        assert!(
+            legs.len() >= seats.len() * 2,
+            "{} legs under {} seats",
+            legs.len(),
+            seats.len()
+        );
+    }
+
     /// Spec 0008: its benches are under its ceiling and clear of its stove.
     #[test]
     fn the_benches_fit_in_the_sauna() {
@@ -6702,9 +6830,13 @@ mod tests {
             .map(|(one, _)| one)
             .collect();
 
+        let seats = benches
+            .iter()
+            .filter(|one| one.size().y < BENCH_SLAB * 1.5)
+            .count();
+
         assert_eq!(
-            benches.len(),
-            6,
+            seats, 6,
             "a sauna has two tiers, across the back and down both sides"
         );
         for bench in &benches {
