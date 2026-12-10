@@ -2165,7 +2165,13 @@ pub fn jets(at: Vec3, wide: f32) -> Vec<Vec3> {
 /// outline and the light only has to say which ball; a crust is one surface
 /// and the only thing that says a ridge is a ridge is how it is lit. At the
 /// ball's share the whole tub came out one flat white with nothing in it.
-pub const SKIN_GLOW: f32 = 0.46;
+///
+/// **And less again since spec 0233**, which took the crust's colour below
+/// one through [`FOAM_LIT`] so it stops giving off light of its own. This
+/// is the other half of the same number: the glow is added to the ambient
+/// before the colour multiplies it, so leaving it where it was would have
+/// put most of the brightness back.
+pub const SKIN_GLOW: f32 = 0.30;
 
 /// How much of its own light the tub's water gives off.
 ///
@@ -2651,13 +2657,44 @@ pub const LUMP_THROUGH: f32 = 0.46;
 /// number comes out brighter than the sheet it is standing on.
 pub const LUMP_GLOW: f32 = 0.35;
 
-/// The colour one is drawn in, white foam at [`LUMP_THROUGH`].
+/// How much of `aim::FOAM` the foam is actually drawn in.
+///
+/// **Short of a half, so the crust gives off nothing of its own.** Colour
+/// is an unclamped multiplier in this engine, so `aim::FOAM` at 1.55 was
+/// foam brighter than white before any light reached it: a lamp rather
+/// than a surface, and a lamp is paint. Measured against Jake's close
+/// photograph of 2026-12-09, his foam sits at 0.60 of the open water
+/// beside it in the same frame, where this tub's sat at 1.20 of its own.
+/// Foam is not a pigment. It is water with air in it, and it is darker
+/// than the surface it floats on because it scatters what that surface
+/// was reflecting.
+///
+/// **0.79 of the water and not his 0.60.** This reaches 0.58 at a half of
+/// this and a `SKIN_GLOW` of 0.18, and it is wrong: his number comes from
+/// a daylit pool whose surface is a mirror, where these baths are dim and
+/// the water under the crust is dark, so matching the ratio took the foam
+/// down to a grey gravel with the standing bubbles popping out of it as
+/// dots. The ratio was worth measuring and not worth matching.
+///
+/// **Here and not in `aim`,** which holds the hue and is under the voice
+/// signature, where a colour constant would cost Jake a reading of the
+/// whole file to change a number that is not copy. `aim::FOAM` is drawn
+/// by nothing but the two tints below, so there is still one place that
+/// says how bright the foam is.
+pub const FOAM_LIT: f32 = 0.50;
+
+/// The crust's own colour.
+pub fn skin_tint() -> glam::Vec4 {
+    (crate::aim::FOAM * FOAM_LIT).truncate().extend(1.0)
+}
+
+/// The colour one bubble is drawn in, the crust's at [`LUMP_THROUGH`].
 ///
 /// **Here and not where it is pushed,** so there is one place that says
 /// how see-through a bubble is and the test can ask the same place the
 /// game does.
 pub fn lump_tint() -> glam::Vec4 {
-    crate::aim::FOAM.truncate().extend(LUMP_THROUGH)
+    skin_tint().truncate().extend(LUMP_THROUGH)
 }
 
 /// The big bubbles that stand on the crust and break its outline.
@@ -7246,6 +7283,27 @@ mod tests {
              them ever sits on a line between two and the grid is drawn",
             strayed,
             seeded.len()
+        );
+    }
+
+    /// Spec 0233: the foam gives off no light of its own.
+    ///
+    /// **Asked of the engine, not of the number.** What decides is
+    /// `Instance::glows`, which is any channel past one, and past one is
+    /// a surface brighter than white before any light reaches it. That is
+    /// a lamp, and a lamp lying on water is paint.
+    #[test]
+    fn the_crust_is_lit_and_does_not_light_itself() {
+        let one = blitzkit::renderer::scene::Instance::new(
+            &blitzkit::mesh::Transform::at(Vec3::ZERO),
+            skin_tint(),
+            crate::aim::DULL,
+        );
+
+        assert!(
+            !one.glows(),
+            "the crust is brighter than white before the room touches it, \
+             so it reads as pigment laid on the water rather than as water"
         );
     }
 

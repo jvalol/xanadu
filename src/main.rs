@@ -16126,7 +16126,7 @@ impl Game for Arcade {
                     *skin,
                     face,
                     &Transform::at(Vec3::ZERO),
-                    aim::FOAM,
+                    spa::skin_tint(),
                     // **Wet, and not matte.** Jake, 2026-12-08: *now it looks
                     // like cobblestone.* A packed field of pale cells with no
                     // highlight on any of them is a paved street, and three
