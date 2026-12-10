@@ -2226,7 +2226,7 @@ pub const TUB_GLOW: f32 = 0.30;
 /// high a tub's shell stands are two questions, so each says its own
 /// number and `the_crust_never_stands_higher_than_the_rim_it_sits_in`
 /// holds them together.
-pub const FOAM_THICK: f32 = 0.095;
+pub const FOAM_THICK: f32 = 0.12;
 pub const FOAM_FILM: f32 = 0.037;
 
 /// How fine the crust's pattern is, in lumps to the metre.
@@ -2338,7 +2338,7 @@ pub const FOAM_CELLS: usize = 140;
 /// thick draws as solidly as the thick of the crust, since nothing here
 /// carries alpha, so the edge has to be cut somewhere it has a thickness
 /// worth drawing.
-pub const FOAM_EDGE: f32 = 0.004;
+pub const FOAM_EDGE: f32 = 0.010;
 
 /// How far in from the tub's wall the foam is still banked against it.
 ///
@@ -2541,13 +2541,21 @@ pub fn foam_at(over: Vec3, wide: f32, at: Vec3, since: f32) -> f32 {
             z * FOAM_RIDGE_GRAIN * 1.25,
         ) * 0.28;
 
-    // **Cubed, because a mound has shoulders.** Read straight, the ridge
-    // term is a swell: it spends most of its range in the middle, so the
-    // crust is nearly one depth with a gentle roll on it. Jake's low-angle
-    // photographs are mounds with valleys between them, steep enough that
-    // the hollows are in shadow, which is a pattern that spends its time
-    // at the ends of its range rather than the middle.
-    thick * FOAM_THICK * (FOAM_FILM + (1.0 - FOAM_FILM) * ridge * ridge * ridge)
+    // **Squared, where this was cubed, and the cube was wrong.** It was
+    // put there to push the ridge to the ends of its range so the crust
+    // would be mounds with valleys between them rather than one depth
+    // with a roll on it. A cube on nought to one does not do that. It
+    // pushes towards nought and nothing else, and the measurement says so:
+    // with it, the median point of the crust stood 5.3 mm of a possible
+    // 95, and climbed 1.9 mm across a cell 129 mm wide, which is a slope
+    // of one in seventy. That is not a mound with a valley. That is a
+    // film.
+    //
+    // Jake's night photograph of 2026-12-09 is the one that matches these
+    // baths, lamp-lit and close to the water, and it is a landscape: banks
+    // and hollows deep enough to shadow themselves. Squared, at the same
+    // coverage, the median stands 25 mm and climbs 8 mm a cell.
+    thick * FOAM_THICK * (FOAM_FILM + (1.0 - FOAM_FILM) * ridge * ridge)
 }
 
 /// How thick the crust has to be to go in each band, and how much of its
@@ -2582,9 +2590,9 @@ pub fn foam_at(over: Vec3, wide: f32, at: Vec3, since: f32) -> f32 {
 /// put three quarters of it in the band that is eaten hardest and
 /// dissolved the whole thing.
 pub const FOAM_BANDS: [(f32, f32); 4] = [
-    (0.0106, 0.00),
-    (0.0074, 0.30),
-    (0.0052, 0.56),
+    (0.0249, 0.00),
+    (0.0180, 0.30),
+    (0.0128, 0.56),
     (0.0000, 0.80),
 ];
 
@@ -2631,7 +2639,7 @@ pub const LUMP_CLUMP: f32 = 1.3;
 /// were: a ball by itself on a flat surface is an object, where the same
 /// ball among a thousand others on a heap of foam is the heap's own
 /// lumpiness.
-pub const LUMP_FROM: f32 = 0.009;
+pub const LUMP_FROM: f32 = 0.0296;
 
 /// How see-through one bubble is.
 ///
@@ -2772,7 +2780,14 @@ pub fn lumps(
                 // sitting on the pool. Deep inside the mass the corner
                 // answers for the whole cell, which is why this is not
                 // asked every time.
-                let stood = match deep < LUMP_FROM * 3.0 {
+                //
+                // **A quarter of the crust's whole depth**, which is what
+                // it can climb or fall over one cell: measured, the
+                // steepest twentieth moves 23 mm where the crust is 120 mm
+                // at its deepest. This was three times `LUMP_FROM` until
+                // spec 0234 made the crust six times steeper, and then one
+                // bubble in 24,299 outran it.
+                let stood = match deep < LUMP_FROM + FOAM_THICK * 0.25 {
                     true => foam_at(over, wide, vec3(bx, over.y, bz), since),
                     false => deep,
                 };
