@@ -14495,14 +14495,27 @@ impl Game for Arcade {
         // has.
         scene.light.fill_in_the_shadow = sky::shadowed_share(scene.light.ambient);
 
-        // and a strike on top of the day, per spec 0016.
+        // and a strike on top of the day, per spec 0016, as far as the sky
+        // reaches you and no further, per spec 0250.
         //
-        // **On the sun and not on the ambient**, which is the whole reason it
-        // can be done at all. The ambient is added everywhere and a flash that
-        // rode on it would light the cellar. The sun is shadowed by the roof,
-        // already measured in `room::outline` as reaching no room but the
-        // garden, so the one light in this building that can flash without
-        // getting indoors is the one that is already kept out.
+        // **On the sun and not on the ambient**, which is what lets it be
+        // done at all. The ambient is added everywhere and a flash that rode
+        // on it would light the cellar.
+        //
+        // **And through the gate the sun goes through, which it was walking
+        // straight past.** `strength` is set to nought thirty lines up in
+        // any room with no sky, and this block then wrote
+        // `intensity = strength + flash` and put the sun back on at the
+        // strike's own brightness. Riding the sun was gate enough when the
+        // sun had no gate of its own and was only shadowed; it stopped being
+        // enough the day the gate went in, and nothing here followed it.
+        //
+        // `share` is one under the open sky and nought in a roofed room, and
+        // is the number the fill already rides, because how much of the sky
+        // reaches a spot is one question and not two. Wound rather than
+        // switched, for the fill's reason and not the sun's: a strike is on
+        // every surface at once, so stepping through a door mid-flash would
+        // itself read as a flash.
         //
         // The direction leans toward the strike by how much of the light the
         // strike is. At noon the sun carries it and nothing swings; at night
@@ -14515,15 +14528,15 @@ impl Game for Arcade {
             // from inside. What reaches the garden falls off the way light
             // falls off, so a near strike throws the trees against the walls
             // and a far one lights nothing but the sky.
-            let flash = aim::FLASH_STRENGTH * fade * sky::flash_fills(strike.away);
-            let share = flash / (flash + strength).max(1e-4);
+            let flash = sky::flash_on_the_sun(fade, strike.away, share);
+            let leans = flash / (flash + strength).max(1e-4);
 
             scene.light.direction = scene
                 .light
                 .direction
-                .lerp(sky::flashlight(&strike), share)
+                .lerp(sky::flashlight(&strike), leans)
                 .normalize_or(scene.light.direction);
-            scene.light.color = colour.lerp(aim::FLASH_LIGHT, share);
+            scene.light.color = colour.lerp(aim::FLASH_LIGHT, leans);
             scene.light.intensity = strength + flash;
         }
 

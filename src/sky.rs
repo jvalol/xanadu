@@ -883,6 +883,27 @@ pub fn flash_fills(away: f32) -> f32 {
     (away / NEAR).max(1.0).powi(-2)
 }
 
+/// What a strike puts on the sun, where you are standing. Spec 0250.
+///
+/// **The last term is the one that was missing.** Spec 0016 put the flash
+/// on the sun rather than on the ambient so it could not get indoors, the
+/// sun being shadowed by the roof, and that was the whole of the gate.
+/// Later the sun stopped relying on the shadow: `main` switches it off
+/// outright in any room `noise::Room::sees_the_sky` says has none. The
+/// flash never followed, and since it is written as `strength + flash` it
+/// put the sun back on in exactly the rooms that line had just taken it
+/// out of. In the baths, at one instant, with the strike switched off and
+/// nothing else moved, it lifted 11,325 pixels by up to 19 of 255, over
+/// the whole frame.
+///
+/// `sky_reaches` is one under the open sky and nought in a roofed room,
+/// and is the number the sky's own fill already rides: how much of the sky
+/// reaches a spot is one question and not two. A doorway winds rather than
+/// switching, so a strike seen from a door is a strike seen from a door.
+pub fn flash_on_the_sun(fade: f32, away: f32, sky_reaches: f32) -> f32 {
+    crate::aim::FLASH_STRENGTH * fade * flash_fills(away) * sky_reaches
+}
+
 /// The ramp everything here softens with.
 ///
 /// **One account of it**, in the file the rest of the building's shared
@@ -4654,6 +4675,88 @@ fn shell_cover(
 ///
 #[cfg(test)]
 mod tests {
+
+    /// Spec 0250: a strike reaches a room no more than the sky does, and
+    /// a room with no window, no open wall and no open ceiling takes none
+    /// of it.
+    ///
+    /// **Every room, not the baths.** Jake asked for the baths and then
+    /// for the rule, and the rule is the one the sun already follows:
+    /// `noise::Room::sees_the_sky`. The rooms are listed here rather than
+    /// walked, because there is no list to walk; `sees_the_sky` matches
+    /// exhaustively, so a new room is a decision somebody makes there and
+    /// adding it here is the second half of that decision.
+    ///
+    /// **The nearest and brightest strike in the storm**, so the claim is
+    /// not resting on a far one being faint anyway. Its control is the last
+    /// term taken out, which is what spec 0016 shipped.
+    #[test]
+    fn a_strike_does_not_reach_a_roofed_room() {
+        let near = (0..400)
+            .map(strike)
+            .fold(f32::MAX, |so_far, s| so_far.min(s.away));
+        let brightest = flash_on_the_sun(1.0, near, 1.0);
+
+        assert!(
+            brightest > 0.2,
+            "the nearest strike in the storm puts {} on the sun, which is \
+             too little for this test to be saying anything",
+            brightest
+        );
+
+        assert_eq!(
+            flash_on_the_sun(1.0, near, 0.0),
+            0.0,
+            "a roofed room takes {} of it",
+            flash_on_the_sun(1.0, near, 0.0)
+        );
+
+        // and under the open sky it is what spec 0016 gave, to the bit, so
+        // the garden's storm is the storm it was
+        assert_eq!(
+            brightest,
+            crate::aim::FLASH_STRENGTH * flash_fills(near),
+            "the open sky takes {} where it took {}",
+            brightest,
+            crate::aim::FLASH_STRENGTH * flash_fills(near)
+        );
+
+        // and every room the sun is switched off in, by the same table the
+        // sun reads
+        for room in [
+            crate::noise::Room::Garden,
+            crate::noise::Room::Hall,
+            crate::noise::Room::Field,
+            crate::noise::Room::Nook,
+            crate::noise::Room::Stair,
+            crate::noise::Room::Cellar,
+            crate::noise::Room::Baths,
+            crate::noise::Room::Behind,
+            crate::noise::Room::Gallery,
+        ] {
+            let reaches = match room.sees_the_sky() {
+                true => 1.0,
+                false => 0.0,
+            };
+            let got = flash_on_the_sun(1.0, near, reaches);
+
+            match room.sees_the_sky() {
+                true => assert!(got > 0.2, "{:?} sees the sky and takes {}", room, got),
+                false => assert_eq!(got, 0.0, "{:?} has no sky and takes {}", room, got),
+            }
+        }
+
+        // and a doorway winds rather than switching
+        let half = flash_on_the_sun(1.0, near, 0.5);
+
+        assert!(
+            (half - brightest * 0.5).abs() < 1e-5,
+            "a doorway at half open takes {} of the {} a yard outside it \
+             takes",
+            half,
+            brightest
+        );
+    }
     use super::*;
 
     /// Spec 0186: the sunset is a hump on the horizon, and the horizon is
