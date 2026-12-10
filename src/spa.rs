@@ -1951,18 +1951,36 @@ pub const CAUSTIC_RUN: f32 = 0.42;
 /// through a rippled surface piles up along the folds of it, so what
 /// lands on a wall is bright curved threads with dark between them. A
 /// soft blotchy field read as damp.
-pub const CAUSTIC_GRAIN: f32 = 21.0;
+pub const CAUSTIC_GRAIN: f32 = 9.0;
 pub const CAUSTIC_SHARP: f32 = 6.5;
 
 /// How fast it dies away going up the wall.
 pub const CAUSTIC_FADE: f32 = 1.5;
+
+/// How much of the band is a plain wash of light, under the threads.
+///
+/// **Because a lit pool lights the wall, and then ripples it.** Jake,
+/// 2026-12-09, on the second build: *not quite as simply elegant as the
+/// reference picture, the walls are doing too much.* The net alone is all
+/// structure and no light: thread, dark wall, thread, which reads as
+/// something written on the wall rather than something shining on it. His
+/// photograph is a soft wash with a little movement riding on it, and
+/// most of what it does is simply be bright near the water.
+pub const CAUSTIC_WASH: f32 = 0.42;
 
 /// How much of its own light it gives off, and how see-through it is.
 ///
 /// **Glowing, because it is light and not paint.** It stands in front of
 /// a wall the room's own lamps have already lit, and what it adds has to
 /// arrive whether or not a sconce is near.
-pub const CAUSTIC_GLOW: f32 = 1.35;
+pub const CAUSTIC_GLOW: f32 = 0.95;
+
+/// How much the second field crosses the first.
+///
+/// **A hint and not an equal.** Two fields at equal weight make a net,
+/// which is a lattice, which is the thing every round of this work has
+/// been about not having.
+pub const CAUSTIC_CROSS: f32 = 0.30;
 pub const CAUSTIC_THROUGH: f32 = 0.62;
 
 /// The light the water throws on the walls around it.
@@ -2015,7 +2033,14 @@ pub fn caustic_at(u: f32, v: f32, since: f32) -> (f32, f32) {
 
     // and weaker the further up the wall it is thrown. The picture's
     // first row is the sheet's top, so the sheet's foot is the last one.
-    ((one + two * 0.7).min(1.0), v.powf(CAUSTIC_FADE))
+    // the wash first, and the threads on it: a pool lights a wall before
+    // it ripples it
+    let threads = (one + two * CAUSTIC_CROSS).min(1.0);
+
+    (
+        CAUSTIC_WASH + (1.0 - CAUSTIC_WASH) * threads,
+        v.powf(CAUSTIC_FADE),
+    )
 }
 
 /// The colour of it, which is the water's own.
@@ -4729,32 +4754,50 @@ mod caustics {
         );
     }
 
-    /// **Thin threads and not a damp patch.** The light through a rippled
-    /// surface piles up on the folds, so most of the wall is dark and a
-    /// little of it is bright. A field that is mostly half lit is a stain,
-    /// which is what grain 2.6 and sharpness 3.8 painted on the first
-    /// build: soft blobs a metre across.
+    /// **The threads stand clear of the wash, and most of the band is
+    /// the wash.**
+    ///
+    /// This asked the opposite until 2026-12-09: that most of the wall be
+    /// dark and a little of it bright, which is true of a caustic alone
+    /// and false of a wall. Jake, on the net with nothing under it: *the
+    /// walls are doing too much.* A pool lights a wall and then ripples
+    /// it, so the band is a wash with movement riding on it, and what is
+    /// worth holding is no longer the share that is bright but that the
+    /// movement is still visible over the wash it rides on.
+    ///
+    /// The bound is 0.20 over the wash because the band as built measures
+    /// 0.135 over it: `ridge` is a continuous field, so even the dark
+    /// between two threads carries a little light and the middle of the
+    /// band never sits at the wash exactly.
+    ///
+    /// Negative control: `CAUSTIC_WASH` to 0.95 and the second assert
+    /// fails; `CAUSTIC_SHARP` to 0.4 and the first does.
     #[test]
-    fn the_net_is_threads_rather_than_a_wash() {
+    fn the_threads_stand_clear_of_the_wash() {
         let many = CAUSTIC_TEXELS as usize;
-        let mut lit = 0usize;
+        let mut all: Vec<f32> = Vec::with_capacity(many * many);
 
         for y in 0..many {
             for x in 0..many {
-                let (one, _) = caustic_at(x as f32 / many as f32, y as f32 / many as f32, 12.0);
-
-                if one > 0.63 {
-                    lit += 1;
-                }
+                all.push(caustic_at(x as f32 / many as f32, y as f32 / many as f32, 12.0).0);
             }
         }
 
-        let share = lit as f32 / (many * many) as f32;
+        all.sort_by(f32::total_cmp);
+        let middle = all[all.len() / 2];
+        let top = all[all.len() * 95 / 100];
 
         assert!(
-            (0.04..0.30).contains(&share),
-            "{:.1}% of the net is bright, which is a wash rather than threads",
-            share * 100.0
+            middle < CAUSTIC_WASH + 0.20,
+            "the middle of the band sits at {:.3} against a wash of {:.3}, so the threads have spread into a stain",
+            middle,
+            CAUSTIC_WASH
+        );
+        assert!(
+            top > CAUSTIC_WASH + 0.35,
+            "the brightest twentieth reaches {:.3} against a wash of {:.3}, so nothing rides on it",
+            top,
+            CAUSTIC_WASH
         );
     }
 

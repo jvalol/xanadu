@@ -50,13 +50,19 @@ stonework are two questions that only happen to have similar answers, so
 each says its own number. At 9.7 a turn runs across two and a third panels
 and the wall takes five turns rather than fifteen.
 
-**Threads and not a wash.** Grain 2.6 and sharpness 3.8 painted soft blobs
-a metre across, which read as damp. 7.5 and 6.5 paint the net.
+**A wash, with threads riding on it.** Grain 2.6 and sharpness 3.8 painted
+soft blobs a metre across, which read as damp, so the net went fine and
+sharp. That was the other error: all structure and no light, thread then
+dark wall then thread, which reads as something written on the wall rather
+than something shining on it. Jake, on that build: *not quite as simply
+elegant as the reference picture, the walls are doing too much.* A pool
+lights a wall and then ripples it, so `CAUSTIC_WASH` of the band is plain
+light and the threads ride on the rest, fewer and longer than they were.
 
 ## Acceptance criteria
 
 - the net is brightest at its foot and dies as it climbs — `spa::caustics::the_net_is_brightest_at_its_foot`
-- most of the wall is dark and a little of it is bright — `spa::caustics::the_net_is_threads_rather_than_a_wash`
+- the threads stand clear of the wash, and most of the band is the wash — `spa::caustics::the_threads_stand_clear_of_the_wash`
 - every sheet stands clear of its wall and inside the room — `spa::caustics::every_sheet_stands_clear_of_its_wall_and_inside_the_room`
 - the picture is not in step with the piers that cut it — `spa::caustics::the_picture_is_not_in_step_with_the_piers`
 - it moves — `spa::caustics::the_net_is_never_the_same_twice`
