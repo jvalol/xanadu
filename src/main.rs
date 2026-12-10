@@ -1524,6 +1524,11 @@ struct Arcade {
     /// The crust, one mesh for each of `spa::FOAM_BANDS`, so each band can
     /// be cut harder than the one inside it. Spec 0227.
     foam_skin: Vec<MeshId>,
+    /// One bubble, instanced for all the big ones standing on the crust.
+    /// Spec 0231.
+    lump_mesh: Option<MeshId>,
+    /// Where they stand, worked out when the crust is and not every frame.
+    lumps: Vec<(Vec3, f32)>,
     foam_face: Option<TextureId>,
     tub_corners: Option<MeshId>,
     tub_corners_band: Option<MeshId>,
@@ -2428,6 +2433,8 @@ impl Arcade {
             pool_ray: None,
             ray_picture: None,
             foam_skin: Vec::new(),
+            lump_mesh: None,
+            lumps: Vec::new(),
             foam_face: None,
             tub_corners: None,
             tub_corners_band: None,
@@ -12146,6 +12153,13 @@ impl Game for Arcade {
                 self.tub.height_at(x, z)
             });
 
+            // and the big bubbles standing on it, off the same field at
+            // the same moment, so they cannot be sitting where the crust
+            // no longer is
+            self.lumps = spa::lumps(self.tub.at, spa::TUB, self.since, self.at, &|x, z| {
+                self.tub.height_at(x, z)
+            });
+
             for (band, mut skin) in bands.into_iter().enumerate() {
                 // **Held at a high water mark, with a tenth in hand.** See
                 // `spa::pad_crust`: a crust that comes out larger than the
@@ -12391,6 +12405,7 @@ impl Game for Arcade {
         .map(|band| renderer.add_mesh(band))
         .collect();
         self.foam_room = vec![(0, 0); self.foam_skin.len()];
+        self.lump_mesh = Some(renderer.add_mesh(&MeshData::sphere(10, 6)));
         self.ray_picture = Some(renderer.add_texture(&spa::ray_picture()));
         self.basin = Some(renderer.add_mesh(&spa::basin_mesh()));
         self.stream = Some(renderer.add_mesh(&spa::stream_mesh(0.0)));
@@ -16122,6 +16137,20 @@ impl Game for Arcade {
                     aim::DULL,
                     spa::SKIN_GLOW,
                     spa::foam_cut(band),
+                );
+            }
+        }
+
+        // and the big bubbles standing on it, which are what stop the
+        // whole thing reading as a picture laid on the water. Spec 0231.
+        if let Some(one) = self.lump_mesh {
+            for (middle, fat) in &self.lumps {
+                scene.push_glowing(
+                    one,
+                    &Transform::at(*middle).with_scale(Vec3::splat(*fat)),
+                    aim::FOAM,
+                    aim::DULL,
+                    spa::LUMP_GLOW,
                 );
             }
         }

@@ -2599,6 +2599,135 @@ pub fn foam_cut(which: usize) -> blitzkit::renderer::scene::Cut {
     }
 }
 
+/// How far from the eye bubbles are still stood on the crust.
+pub const LUMP_NEAR: f32 = 9.0;
+
+/// How many are tried for each cell of the crust's grid.
+pub const LUMP_PER_CELL: usize = 7;
+
+/// The smallest and largest of them.
+///
+/// **Centimetres and not millimetres.** The paint draws the foam at 8.8
+/// mm, which is the size foam is, and nothing that size standing on a
+/// sheet is visible from across a room. These are the few big ones that
+/// sit on top of any mass of foam, and their whole job is to be in the
+/// outline of it.
+pub const LUMP_SMALL: f32 = 0.020;
+pub const LUMP_BIG: f32 = 0.052;
+
+/// How many clumps of them there are to a metre.
+pub const LUMP_CLUMP: f32 = 1.3;
+
+/// How thick the crust has to be before any stand on it.
+///
+/// **On the mass and not on the water.** Spec 0227 tried these loose on
+/// the open water and Jake called them balls floating on it, which they
+/// were: a ball by itself on a flat surface is an object, where the same
+/// ball among a thousand others on a heap of foam is the heap's own
+/// lumpiness.
+pub const LUMP_FROM: f32 = 0.009;
+
+/// How much of its own light one gives off, matched to the crust.
+///
+/// **Lower than `SKIN_GLOW`,** which is that glow times a picture
+/// averaging about three quarters: a plain ball carrying the crust's own
+/// number comes out brighter than the sheet it is standing on.
+pub const LUMP_GLOW: f32 = 0.35;
+
+/// The big bubbles that stand on the crust and break its outline.
+///
+/// **Because a sheet with a picture on it is a picture.** Jake,
+/// 2026-12-09: *still looks formulaic, repetitive. like wallpaper*, and
+/// asked which scale it reads at, *all of it at once*, which is his first
+/// complaint of the day unchanged: foam that is a texture laid on water
+/// rather than a substance sitting in it. Three things were ruled out by
+/// building each without it and finding the picture unchanged: the jets'
+/// own grid feeding the field, the field having nothing in it bigger than
+/// a metre, and the tile repeating every 28 cm. What is left is that the
+/// crust is smooth. Its edge against the water is a lace with no
+/// thickness, its top is flat, and nothing anywhere stands up off it, so
+/// whatever is painted on it is wallpaper by construction.
+pub fn lumps(
+    over: Vec3,
+    wide: f32,
+    since: f32,
+    eye: Vec3,
+    water: &dyn Fn(f32, f32) -> f32,
+) -> Vec<(Vec3, f32)> {
+    let step = wide / FOAM_CELLS as f32;
+    let from = vec2(over.x - wide * 0.5, over.z - wide * 0.5);
+    let near = LUMP_NEAR * LUMP_NEAR;
+    let gone = foam_adrift(since);
+    let mut out = Vec::new();
+
+    for i in 0..FOAM_CELLS {
+        for j in 0..FOAM_CELLS {
+            let (x, z) = (from.x + i as f32 * step, from.y + j as f32 * step);
+            let away = (x - eye.x) * (x - eye.x) + (z - eye.z) * (z - eye.z);
+
+            if away > near {
+                continue;
+            }
+
+            let deep = foam_at(over, wide, vec3(x, over.y, z), since);
+
+            if deep < LUMP_FROM {
+                continue;
+            }
+
+            // gathered, so the top of the mass is lumpy in places and
+            // smooth in others rather than evenly pebbled
+            let clump = lumpy(
+                (x - over.x) * LUMP_CLUMP + gone.x,
+                (z - over.z) * LUMP_CLUMP + gone.y,
+            );
+
+            for n in 0..LUMP_PER_CELL {
+                let seed = (i as u32)
+                    .wrapping_mul(73_856_093)
+                    .wrapping_add((j as u32).wrapping_mul(19_349_663))
+                    .wrapping_add((n as u32).wrapping_mul(83_492_791))
+                    .wrapping_add((since / FACE_LIVES) as u32);
+                let (one, two, three, four) = (
+                    scattered(seed),
+                    scattered(seed ^ 0x9e37_79b9),
+                    scattered(seed ^ 0x85eb_ca6b),
+                    scattered(seed ^ 0xc2b2_ae35),
+                );
+
+                if four > clump {
+                    continue;
+                }
+
+                let fat = LUMP_SMALL + (LUMP_BIG - LUMP_SMALL) * three * three * three;
+                let (bx, bz) = (x + (one - 0.5) * step, z + (two - 0.5) * step);
+
+                // **Near the edge, asked again where it actually stands.**
+                // The cell's own corner is tested but the bubble is thrown
+                // up to half a cell off it, and half a cell from the
+                // shoreline is open water: 44 of the first 12,217 were
+                // sitting on the pool. Deep inside the mass the corner
+                // answers for the whole cell, which is why this is not
+                // asked every time.
+                let stood = match deep < LUMP_FROM * 3.0 {
+                    true => foam_at(over, wide, vec3(bx, over.y, bz), since),
+                    false => deep,
+                };
+
+                if stood < LUMP_FROM {
+                    continue;
+                }
+
+                // sunk to its middle in the sheet it stands on, so it is a
+                // lump of the mass and not a ball laid on it
+                out.push((vec3(bx, water(bx, bz) + stood, bz), fat));
+            }
+        }
+    }
+
+    out
+}
+
 /// The crust itself, in a mesh for each of [`FOAM_BANDS`], standing on the
 /// water.
 ///
@@ -7091,6 +7220,37 @@ mod tests {
              them ever sits on a line between two and the grid is drawn",
             strayed,
             seeded.len()
+        );
+    }
+
+    /// Spec 0231: no bubble stands on open water.
+    ///
+    /// **Which is the whole difference from spec 0227.** That round put
+    /// loose bubbles on the water off the crust's edge and Jake called
+    /// them balls floating on it, which they were. A ball by itself on a
+    /// flat surface is an object; the same ball among a thousand others
+    /// on a heap of foam is the heap being lumpy.
+    #[test]
+    fn every_bubble_stands_on_the_mass_and_none_on_the_water() {
+        let (at, wide, _) = tub(9.0);
+        let stood = lumps(at, wide, 1600.9, at, &|_, _| at.y);
+
+        assert!(!stood.is_empty(), "nothing stands on the crust at all");
+
+        let adrift = stood
+            .iter()
+            .filter(|(one, _)| {
+                foam_at(at, wide, vec3(one.x, at.y, one.z), 1600.9) < LUMP_FROM * 0.5
+            })
+            .count();
+
+        assert_eq!(
+            adrift,
+            0,
+            "{} of {} stand on water the crust has no mass on, which is a \
+             ball floating on a pool and not foam",
+            adrift,
+            stood.len()
         );
     }
 
