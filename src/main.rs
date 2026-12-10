@@ -11472,11 +11472,6 @@ impl Arcade {
         )
     }
 
-    /// Where the camera stands: your feet, with the eased height put back
-    /// along your own up and `EYE` on top of it.
-    ///
-    /// With your frame at nought this is `(at.x, eye + EYE, at.z)`, which
-    /// is what it has always been.
     /// Puts the game where a `Pose` says, which is the inverse of
     /// `where_you_are` and the one place `POSE` lands.
     ///
@@ -11493,6 +11488,11 @@ impl Arcade {
         self.since = pose.since;
     }
 
+    /// Where the camera stands: your feet, with the eased height put back
+    /// along your own up and `EYE` on top of it.
+    ///
+    /// With your frame at nought this is `(at.x, eye + EYE, at.z)`, which
+    /// is what it has always been.
     fn looking_from(&self) -> Vec3 {
         let over = self.over();
 
