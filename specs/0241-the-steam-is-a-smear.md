@@ -62,9 +62,25 @@ The steam is drawn at `STEAM_OVER`, which is blitzkit's spec 0146: over the
 water, over the crust and over the bubbles standing in it. That is the fourth
 rung, and the engine's `OVER_ALL` went from three to four to carry it.
 
-It is drawn glowing. Lit alone it comes out the colour of the room, which in
-the baths is the colour of the water behind it: at ten times the alpha it is
-drawn at, 18% of the frame moved and none of it was visible.
+It is its own light, per blitzkit's spec 0147, and `STEAM_GLOW` is how much.
+Lit by the room alone it comes out the colour of the room, which in the baths
+is the colour of the water behind it: at ten times the alpha it is drawn at,
+18% of the frame moved and none of it was visible.
+
+**And taking none of the room's light is what makes it affordable.** The
+first build asked for the room's and its own together, which cost 7.2 ms of
+GPU a frame at Jake's pose and took the baths past the 16.7 a sixtieth of a
+second allows. Jake, 2026-12-10, on a clip: *the steam looks good but the
+framerate dropped.* It is 0.6 ms now and not one pixel of it moved, the steam
+having been saturated all along, so the room's light was adding nothing to it
+that could be seen.
+
+## What it measures
+
+At Jake's pose, median GPU over 300 frames, three interleaved runs each: 17.5,
+17.0 and 16.0 ms with the steam lit by the room, 10.8, 11.0 and 10.5 with it
+its own light, against 10.4, 9.3 and 10.4 for the same frame with no steam in
+it at all.
 
 ## Out of scope
 

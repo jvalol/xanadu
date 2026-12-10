@@ -16114,12 +16114,11 @@ impl Game for Arcade {
                     for (at, turn, size, thick, face) in
                         spa::steam(over, wide, self.since, self.looking_from(), how)
                     {
-                        scene.push_glowing_textured(
+                        scene.push_its_own_light(
                             quad,
                             self.steam_faces[face],
                             &Transform::at(at).with_rotation(turn).with_scale(size),
                             aim::STEAM.truncate().extend(thick),
-                            aim::NO_SHINE,
                             spa::STEAM_GLOW,
                         );
                     }
