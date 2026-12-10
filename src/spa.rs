@@ -1720,13 +1720,13 @@ pub const TUB_RIPPLE: f32 = 0.30;
 /// A pool reads as the light in the room only when the room is darker than
 /// the pool, and the cellar and the gallery want the fill they have.
 ///
-/// **Spec 0252 took it from 0.11 to 0.30.** At a ninth the room had almost
-/// no light of its own, so the only thing on the walls between the
-/// sconces' own pools was a wide specular lobe, and Jake read that off
-/// twice as the walls being highly reflective. The fill is the one light
-/// here that reaches a wall three metres from any fitting without
-/// reaching the cellar as well.
-pub const DIM: f32 = 0.30;
+/// **Spec 0252 took it to 0.30 and spec 0253 put it back.** The room barely
+/// answers this number: at 0.11, at 0.30 and at 0.60 the same frame comes
+/// out the same to look at, and only switching the fill off outright
+/// blacks the room. So the lift bought nothing, and a number that does
+/// nothing is one more thing to explain. Why the room is so deaf to it is
+/// written up in 0253 and is not yet understood.
+pub const DIM: f32 = 0.11;
 
 /// The rays each pool light throws up through the surface.
 ///
