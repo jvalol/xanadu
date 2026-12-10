@@ -2844,19 +2844,22 @@ pub fn foam_at(over: Vec3, wide: f32, at: Vec3, since: f32) -> f32 {
 /// dissolved the whole thing.
 pub const FOAM_BANDS: [(f32, f32); 4] = [
     (0.0249, 0.00),
-    (0.0180, 0.30),
-    (0.0128, 0.56),
-    (0.0000, 0.80),
+    (0.0180, 0.32),
+    (0.0128, 0.61),
+    (0.0000, 0.88),
 ];
 
 /// How wide the melt is at each band's own cut, in the picture's alpha.
 ///
-/// **Soft and not a step.** The cut is a threshold on the painted bubble's
-/// own alpha, which falls off from the middle of each bubble to its rim,
-/// so a wide cut eats the rim of a bubble before its middle and a narrow
-/// one takes whole bubbles at once. Eating the rims is what makes a bubble
-/// look like it is going rather than gone.
-pub const FOAM_MELT: f32 = 0.26;
+/// **A step, and narrow, because the engine draws the in-between badly.**
+/// This was 0.26 and soft, to eat the rim of a bubble before its middle
+/// so that one looked like it was going rather than gone. What that costs
+/// is every texel it leaves part way, which `face_clear` says why of.
+///
+/// So the rim is gone and the softness is in the skin's own pattern
+/// instead, per `Bubbles::skin`, which breaks into islands as it thins
+/// rather than going part way everywhere at once.
+pub const FOAM_MELT: f32 = 0.01;
 
 /// What the band at `which` cuts its picture at.
 pub fn foam_cut(which: usize) -> blitzkit::renderer::scene::Cut {
@@ -3321,13 +3324,73 @@ pub fn swelling(age: f32) -> f32 {
     }
 }
 
-/// The face, painted for one moment of the churn.
+/// How solid the skin between the caps is, where it has not broken, how
+/// coarse its own pattern is in cells across the picture, and how fast it
+/// works.
 ///
-/// **In bands on as many threads as there are.** One painting is 65,536
-/// texels each reading 25 bubbles, which is 4.9 ms on one thread: at ten
-/// a second that is a hitch you can see on a frame of 18. The bands are
-/// rows, so each writes its own run of the picture and they go together
-/// in order with nothing to merge.
+/// **Because calm foam is a film and not a bed of bubbles.** Jake,
+/// 2026-12-09, with two clips of his own tub: *in calmer areas it should
+/// look like this*, and what they show is a smooth milky sheet carrying a
+/// few beads, where the paint was caps and holes at every depth. Spec
+/// 0231 put twelve thousand real bubbles on the churned parts, which is
+/// where a tub is actually blown, so the paint no longer has to be the
+/// bubbles. It is the cream they sit in.
+///
+/// Under the deepest band's own cut, so the shoreline is caps alone and
+/// the skin is a thing the crust has only once it has some depth.
+pub const FACE_SKIN: f32 = 0.86;
+pub const FACE_SKIN_GRAIN: f32 = 34.0;
+pub const FACE_SKIN_RATE: f32 = 0.30;
+
+/// How pale the skin is where no cap is lighting it, and how dark the
+/// deepest crease in it can get.
+///
+/// **Because foam has no holes in it, only shadows.** The paint's dark
+/// was nought: where caps overlap, a texel is fully covered and
+/// completely unlit, so it drew black at full opacity. Named by its
+/// colour on 2026-12-09, rgb 0,0,0 and perfectly neutral, which is
+/// neither the water nor anything else in this room.
+pub const FACE_CREAM_LIT: f32 = 0.62;
+pub const FACE_SHADOW: f32 = 0.30;
+
+/// The painted alpha, moved clear of every band's cut.
+///
+/// **Because a cut catching a texel part way draws it worse than either
+/// end.** `skin_tint` is opaque, so the crust takes the cutout path in
+/// `mesh.wgsl`: a fragment over `CUTOUT` writes depth like a solid one,
+/// hides the water behind it, then puts back only its own share of the
+/// colour. It draws as black. Shown on 2026-12-09 by drawing the sample
+/// itself, which is never dark anywhere, and by taking the draw off that
+/// path, which took the black to the count of a frame with no crust in
+/// it at all.
+///
+/// Each band's cut spans `FOAM_MELT` of the alpha and only that much, so
+/// a texel outside all four windows is whole or gone in every band. The
+/// paint keeps its own shape everywhere else.
+///
+/// **The window is a level wider than the cut at each end, and so is what
+/// the value is moved to.** The picture is eight bits and rounding moves
+/// a value by up to half a level either way: put exactly on the cut's
+/// edge it rounds back in about half the time, and left alone just
+/// outside it rounds in. Both were still leaving paint part way, 0.71%
+/// and then 0.15%.
+pub fn face_clear(raw: f32) -> f32 {
+    let level = 1.0 / 255.0;
+
+    FOAM_BANDS.iter().fold(raw, |alpha, (_, at)| {
+        let low = at - level;
+        let high = at + FOAM_MELT + level;
+
+        match alpha > low && alpha < high {
+            false => alpha,
+            true => match alpha - low < high - alpha {
+                true => low.max(0.0),
+                false => high.min(1.0),
+            },
+        }
+    })
+}
+
 /// One texel of the crust's paint: how lit it is, and how much of it is
 /// there.
 ///
@@ -3339,14 +3402,33 @@ fn face_at(bubbles: &Bubbles, x: usize, y: usize) -> (u8, u8) {
     let (shade, solid) = bubbles.looking(x as i64, y as i64);
     let film = solid.clamp(0.0, 1.0);
 
-    // how solid it is, per `FACE_THROUGH`: a texel the film barely covers
-    // is one the water comes through, which is what cuts the lace
-    (
-        (shade.clamp(0.0, 1.0) * 255.0) as u8,
-        (film.powf(FACE_THROUGH) * 255.0) as u8,
-    )
+    // how much of this texel a cap covers, per `FACE_THROUGH`: a texel the
+    // film barely covers is one the water comes through
+    let caps = film.powf(FACE_THROUGH);
+
+    // **The skin breaks rather than fades.** A band cuts this picture at
+    // its own height, so the one way the skin can thin out is by losing
+    // texels: given a pattern of its own it dissolves into islands, each
+    // of them whole, which is what a drying film does anyway. Fading it
+    // instead puts every texel part way, which is the one thing
+    // `face_clear` is here to stop.
+    let there = face_clear(caps.max(bubbles.skin(x, y)));
+
+    // the colour mixed by how much of the texel a cap covers, since the
+    // skin is under the cap and what you see is whichever is there
+    let creamed = shade.clamp(0.0, 1.0) * caps + FACE_CREAM_LIT * (1.0 - caps);
+    let creamed = FACE_SHADOW + (1.0 - FACE_SHADOW) * creamed;
+
+    ((creamed * 255.0) as u8, (there * 255.0).round() as u8)
 }
 
+/// The face, painted for one moment of the churn.
+///
+/// **In bands on as many threads as there are.** One painting is 65,536
+/// texels each reading 25 bubbles, which is 4.9 ms on one thread: at ten
+/// a second that is a hitch you can see on a frame of 18. The bands are
+/// rows, so each writes its own run of the picture and they go together
+/// in order with nothing to merge.
 pub fn foam_face(since: f32) -> blitzkit::texture::TextureData {
     let many = FACE_TEXELS as usize;
     let crews = std::thread::available_parallelism()
@@ -3407,6 +3489,8 @@ pub struct Bubbles {
     /// middles instead puts a seam through the pattern at the tile's edge.
     /// One lattice per layer of [`FACE_LAYERS`], coarsest first.
     seeded: Vec<Vec<(Vec2, f32)>>,
+    /// When this is, so the skin's own pattern works with the caps.
+    moment: f32,
 }
 
 impl Bubbles {
@@ -3417,7 +3501,22 @@ impl Bubbles {
                 .enumerate()
                 .map(|(layer, (cell, _))| Self::lattice(since, layer as u32, *cell))
                 .collect(),
+            moment: since,
         }
+    }
+
+    /// How much of the skin is still here, nought where it has broken
+    /// through to the water and [`FACE_SKIN`] where it is whole.
+    pub fn skin(&self, x: usize, y: usize) -> f32 {
+        let across = FACE_TEXELS as f32;
+
+        churning(
+            x as f32 / across * FACE_SKIN_GRAIN,
+            y as f32 / across * FACE_SKIN_GRAIN,
+            self.moment * FACE_SKIN_RATE,
+        )
+        .clamp(0.0, 1.0)
+            * FACE_SKIN
     }
 
     /// One layer's worth of bubbles.
@@ -4837,6 +4936,70 @@ fn dump_greys(path: &str, wide: usize, greys: &[u8]) {
     }
 
     std::fs::write(path, out).unwrap_or_else(|e| panic!("could not write {}: {}", path, e));
+}
+
+#[cfg(test)]
+mod shaped {
+    use super::*;
+
+    /// What the engine draws worse than either end: over `CUTOUT` in
+    /// `mesh.wgsl`, and under whole.
+    const BAD: (f32, f32) = (0.35, 1.0);
+
+    /// Spec 0239.
+    ///
+    /// The negative control is `face_clear` taken out of `face_at`, which
+    /// is what the paint did before this and what the black along every
+    /// drift was.
+    #[test]
+    fn no_band_leaves_the_paint_part_way() {
+        let bubbles = Bubbles::at_moment(40.0);
+        let many = FACE_TEXELS as usize;
+        let mut worst = 0.0f32;
+        let mut said = Vec::new();
+
+        for band in 0..FOAM_BANDS.len() {
+            let cut = foam_cut(band);
+            let mut between = 0usize;
+
+            for y in 0..many {
+                for x in 0..many {
+                    let (_, through) = face_at(&bubbles, x, y);
+                    let alpha = through as f32 / 255.0;
+                    let out = ((alpha - cut.at) / cut.over.max(1e-6)).clamp(0.0, 1.0);
+
+                    if out > BAD.0 && out < BAD.1 {
+                        between += 1;
+                    }
+                }
+            }
+
+            let share = between as f32 / (many * many) as f32;
+            said.push(format!("band {} leaves {:.2}%", band, share * 100.0));
+            worst = worst.max(share);
+        }
+
+        assert!(
+            worst == 0.0,
+            "a band leaves {:.3}% of the paint part way, which draws as black: {}",
+            worst * 100.0,
+            said.join(", ")
+        );
+    }
+
+    /// And the skin never reaches as far as the shoreline band's cut, so
+    /// the thinnest crust is caps and nothing else.
+    #[test]
+    fn the_shoreline_is_caps_alone() {
+        let shoreline = FOAM_BANDS[FOAM_BANDS.len() - 1].1;
+
+        assert!(
+            FACE_SKIN < shoreline,
+            "the skin reaches {} and the shoreline cuts at {}",
+            FACE_SKIN,
+            shoreline
+        );
+    }
 }
 
 #[cfg(test)]
@@ -8103,6 +8266,13 @@ mod tests {
     /// Two sided, because both ends are a tub with no lace in it: nothing
     /// cut is the hard shoreline this replaced, and everything cut is no
     /// foam at all.
+    ///
+    /// **Asked of each band and not of the paint**, since spec 0239. The
+    /// paint used to be the lace, and this read its alpha straight: a
+    /// seventh to two thirds of it under `CUTOUT`. The paint is now the
+    /// skin the caps sit in, whole wherever it has not broken, and the
+    /// thinning is the band's own cut. Read the old way it comes to 8.9%,
+    /// which is the film and not a fault.
     #[test]
     fn the_water_comes_up_through_the_foam_that_is_thin() {
         let face = foam_face(WHEN);
@@ -8115,18 +8285,38 @@ mod tests {
 
         let texels = &face.levels[0].pixels;
         let many = texels.len() / 4;
-        let gone = texels
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .filter(|texel| f32::from(texel[3]) / 255.0 < blitzkit::text::CUTOUT)
-            .count();
+        let gone = |band: usize| {
+            let cut = foam_cut(band);
+
+            texels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|texel| {
+                    let alpha = f32::from(texel[3]) / 255.0;
+                    let out = ((alpha - cut.at) / cut.over.max(1e-6)).clamp(0.0, 1.0);
+
+                    out < blitzkit::text::CUTOUT
+                })
+                .count()
+        };
+
+        let deepest = gone(0);
+        let shoreline = gone(FOAM_BANDS.len() - 1);
 
         assert!(
-            gone * 100 > many * 15 && gone * 100 < many * 70,
-            "{} of {} texels of the face are cut away, where a crust with a \
-             lacy edge wants between a seventh and two thirds",
-            gone,
+            deepest * 100 < many * 12,
+            "{} of {} texels are cut away where the crust is deepest, which \
+             is not a film",
+            deepest,
+            many
+        );
+
+        assert!(
+            shoreline * 100 > many * 40,
+            "{} of {} texels are left at the shoreline, where the water \
+             should be coming up through it",
+            many - shoreline,
             many
         );
     }

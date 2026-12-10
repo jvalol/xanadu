@@ -246,3 +246,4 @@ not a priority, and it never changes once a spec exists.
 | [0236](0236-the-water-should-light-the-walls.md) | The water should light the walls | implemented | A moving net of light on the walls beside both basins, drawn as sheets because no lamp in the engine carries a picture. |
 | [0237](0237-the-pool-lights-its-ceiling-too.md) | The pool lights its ceiling too | implemented | One grid and one reach for both basins, the pool having kept a count fitted when it was eight metres by five. |
 | [0238](0238-look-at-the-paint.md) | Look at the paint | implemented | A committed dumper for the painted faces, after two rounds of guessing at one from the renders it appears in. |
+| [0239](0239-the-crust-is-a-film-and-the-bands-cut-it.md) | The crust is a film and the bands cut it | implemented | A skin under the caps that breaks into islands, and every band's cut moved clear of the paint, the engine drawing a part-way texel worse than either end. |
