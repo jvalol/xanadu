@@ -1982,6 +1982,16 @@ pub const CAUSTIC_FADE: f32 = 1.5;
 /// most of what it does is simply be bright near the water.
 pub const CAUSTIC_WASH: f32 = 0.42;
 
+/// How near a wall has to be to a basin to carry its light.
+///
+/// **A rule and not a list of walls.** Jake, 2026-12-09: *only two walls
+/// are affected.* The first build named the two long walls, and said in
+/// its spec that the ends were too far off to matter, which was not
+/// true of either: the pool stops 5 m from the far end wall and the tub
+/// 7.95 from the near one, against the 4 m from each long wall. Nine
+/// metres takes all four and leaves the far end of the room alone.
+pub const CAUSTIC_REACH: f32 = 9.0;
+
 /// How much of its own light it gives off, and how see-through it is.
 ///
 /// **Glowing, because it is light and not paint.** It stands in front of
@@ -2073,12 +2083,22 @@ fn caustic_sheet(from: Vec3, along: Vec3, up: Vec3, looks: Vec3) -> MeshData {
         (from + up, [0.0, 0.0]),
     ];
 
+    // **Wound to match its own normal.** Winding and normals are decided
+    // by the same choice and are not the same thing, and a triangle wound
+    // away from you is drawn nowhere at all. With two walls facing one
+    // way this was a fifty-fifty guess that happened to come up right;
+    // with four it would not have.
+    let wound = match along.cross(up).dot(looks) > 0.0 {
+        true => vec![0, 1, 2, 0, 2, 3],
+        false => vec![0, 2, 1, 0, 3, 2],
+    };
+
     MeshData::new(
         corners
             .iter()
             .map(|(at, uv)| blitzkit::mesh::Vertex::new([at.x, at.y, at.z], face, *uv))
             .collect(),
-        vec![0, 2, 1, 0, 3, 2],
+        wound,
     )
 }
 
@@ -2089,27 +2109,57 @@ fn caustic_sheet(from: Vec3, along: Vec3, up: Vec3, looks: Vec3) -> MeshData {
 /// crossed that much air is the ambient rather than a net.
 pub fn caustic_sheets(reaches: f32) -> Vec<MeshData> {
     let foot = cellar::stair_foot();
+    let side = near(reaches);
     let (pool_at, pool_size, _) = pool(reaches);
     let (tub_at, tub_wide, _) = tub(reaches);
-    let mut out = Vec::new();
 
     // **From the floor and not from the water.** The water stands a
-    // freeboard below the coping and the coping is where the wall starts,
-    // so a sheet based on the surface spends its brightest band behind the
-    // rim: the first build put the lit end out of sight and read as a
-    // strip hung along the sconces.
-    let foot_up = floor();
+    // freeboard below the coping, and the coping, the dado and the piers
+    // all stand proud of the wall, so a sheet based on the surface spends
+    // its brightest band behind them: the first build put the lit end out
+    // of sight and read as a strip hung along the sconces.
+    let up = floor();
+    let mut out = Vec::new();
 
-    for (middle, run, _) in [
-        (pool_at.z, pool_size.y, pool_at.y),
-        (tub_at.z, tub_wide, tub_at.y),
+    for (middle, size) in [
+        (pool_at, pool_size),
+        (tub_at, glam::vec2(tub_wide, tub_wide)),
     ] {
-        for (wall, looks) in [(foot, -1.0f32), (foot - DEEP, 1.0)] {
+        // every wall of the room, as the plane it stands on and the way
+        // it faces inward
+        for (plane, looks, runs_along_x) in [
+            (foot, -1.0f32, false),
+            (foot - DEEP, 1.0, false),
+            (side + SKIN, 1.0, true),
+            (side + SPAN, -1.0, true),
+        ] {
+            let (away, run, middling) = match runs_along_x {
+                false => ((middle.x - plane).abs() - size.x * 0.5, size.y, middle.z),
+                true => ((middle.z - plane).abs() - size.y * 0.5, size.x, middle.x),
+            };
+
+            if away > CAUSTIC_REACH {
+                continue;
+            }
+
+            let (corner, along, face) = match runs_along_x {
+                false => (
+                    vec3(plane + looks * CAUSTIC_OFF, up, middling - run * 0.5),
+                    vec3(0.0, 0.0, run),
+                    vec3(looks, 0.0, 0.0),
+                ),
+                true => (
+                    vec3(middling - run * 0.5, up, plane + looks * CAUSTIC_OFF),
+                    vec3(run, 0.0, 0.0),
+                    vec3(0.0, 0.0, looks),
+                ),
+            };
+
             out.push(caustic_sheet(
-                vec3(wall + looks * CAUSTIC_OFF, foot_up, middle - run * 0.5),
-                vec3(0.0, 0.0, run),
+                corner,
+                along,
                 vec3(0.0, CAUSTIC_UP, 0.0),
-                vec3(looks, 0.0, 0.0),
+                face,
             ));
         }
     }
@@ -4870,34 +4920,72 @@ mod caustics {
         );
     }
 
-    /// **Off the wall, on the room's side of it.** Two faces in one plane
-    /// fight, and this room has lost that argument four times.
+    /// **Off the wall, on the room's side of it.** Two faces in one
+    /// plane fight, and this room has lost that argument four times.
+    ///
+    /// Six and not four: both long walls take both basins, the near end
+    /// wall takes the tub at 7.95 m and the far end wall takes the pool
+    /// at 5, and no wall is within `CAUSTIC_REACH` of the basin at the
+    /// other end of the room. Negative control: `CAUSTIC_REACH` to 4.5
+    /// and the count drops to two.
     #[test]
     fn every_sheet_stands_clear_of_its_wall_and_inside_the_room() {
         let foot = cellar::stair_foot();
+        let side = near(9.0);
         let sheets = caustic_sheets(9.0);
 
-        assert_eq!(sheets.len(), 4, "a sheet for each long wall of each basin");
+        assert_eq!(sheets.len(), 6, "a sheet for every wall near a basin");
 
         for (n, sheet) in sheets.iter().enumerate() {
             for one in &sheet.vertices {
-                let x = one.position[0];
-                let off = (x - foot).abs().min((x - (foot - DEEP)).abs());
+                let (x, z) = (one.position[0], one.position[2]);
+                let off = [
+                    x - foot,
+                    x - (foot - DEEP),
+                    z - (side + SKIN),
+                    z - (side + SPAN),
+                ]
+                .iter()
+                .map(|one| one.abs())
+                .fold(f32::INFINITY, f32::min);
 
                 assert!(
                     (off - CAUSTIC_OFF).abs() < 1e-4,
-                    "sheet {} stands {:.4} m off its wall rather than {:.4}",
+                    "sheet {} stands {:.4} m off the nearest wall rather than {:.4}",
                     n,
                     off,
                     CAUSTIC_OFF
                 );
                 assert!(
-                    x > foot - DEEP && x < foot,
-                    "sheet {} is at x {:.2}, which is outside the room",
+                    x > foot - DEEP && x < foot && z > side + SKIN && z < side + SPAN,
+                    "sheet {} is at {:.2} {:.2}, which is outside the room",
                     n,
-                    x
+                    x,
+                    z
                 );
             }
+        }
+    }
+
+    /// **And each one faces the room.** A triangle wound away from you is
+    /// drawn nowhere at all, and with two walls both facing across the
+    /// same axis the winding was a guess that happened to come up right.
+    #[test]
+    fn every_sheet_is_wound_the_way_it_faces() {
+        for (n, sheet) in caustic_sheets(9.0).iter().enumerate() {
+            let at = |i: usize| {
+                let one = sheet.vertices[sheet.indices[i] as usize].position;
+                vec3(one[0], one[1], one[2])
+            };
+            let face = sheet.vertices[0].normal;
+            let looks = vec3(face[0], face[1], face[2]);
+            let wound = (at(1) - at(0)).cross(at(2) - at(0));
+
+            assert!(
+                wound.dot(looks) > 0.0,
+                "sheet {} is wound away from the room it faces",
+                n
+            );
         }
     }
 
