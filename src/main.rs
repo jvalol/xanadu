@@ -1879,6 +1879,8 @@ struct Arcade {
     /// own count of tiles on it. Spec 0008.
     tiled: Option<TextureId>,
     lining: Vec<MeshId>,
+    /// A tiled quad per run of the baths' walls. Spec 0252.
+    facing: Vec<MeshId>,
     /// One picture of plaster per wall of the garden, and the quad each is
     /// laid on. Spec 0010.
     plaster: Vec<TextureId>,
@@ -2601,6 +2603,7 @@ impl Arcade {
             skins: Vec::new(),
             tiled: None,
             lining: Vec::new(),
+            facing: Vec::new(),
             plaster: Vec::new(),
             plaster_mesh: Vec::new(),
             way_out: None,
@@ -13050,6 +13053,12 @@ impl Game for Arcade {
             .into_iter()
             .map(|(_, size, _)| renderer.add_mesh(&room::tiled_plane(size / spa::TILE)))
             .collect();
+        // and the walls above the dado, off the same picture and the same
+        // counting. Spec 0252.
+        self.facing = spa::facing(self.room.reaches)
+            .into_iter()
+            .map(|(_, size, _)| renderer.add_mesh(&room::tiled_plane(size / spa::TILE)))
+            .collect();
         // one picture per wall and one quad to lay it on, both counted off the
         // wall itself. A seed apiece, so no two walls in the garden wear the
         // same stains.
@@ -15433,8 +15442,13 @@ impl Game for Arcade {
         {
             let laid = Transform::at(box_.center()).with_scale(box_.size());
 
-            scene.push_plain(
+            // **`push_surface` and not `push_plain`, per spec 0252.** Every
+            // other push hands out a strength of one at a shininess of 32,
+            // and down the length of this room that lobe was most of what
+            // lit the walls.
+            scene.push_surface(
                 cube,
+                TextureId::FLAT,
                 &laid,
                 match made {
                     spa::Made::Tile => aim::SPA_TILE,
@@ -15455,6 +15469,8 @@ impl Game for Arcade {
                     spa::Made::Brass => aim::BRASS,
                     spa::Made::Cut => aim::SPA_CUT,
                 },
+                spa::STONE_SHINE,
+                spa::STONE_GLOSS,
             );
         }
 
@@ -15801,6 +15817,34 @@ impl Game for Arcade {
                         .with_rotation(turn)
                         .with_scale(vec3(size.x, 1.0, size.y)),
                     aim::SPA_BASIN,
+                    90.0,
+                );
+            }
+
+            // and the walls above the dado, which were one flat colour and
+            // read as polish for it. Spec 0252. The same picture, the same
+            // counting and the same lay as the basin's, because it is the
+            // same tile: what told them apart was that nobody had laid any
+            // up here.
+            for ((middle, size, looks), mesh) in
+                spa::facing(self.room.reaches).into_iter().zip(&self.facing)
+            {
+                let turn = if looks.y > 0.5 {
+                    glam::Quat::IDENTITY
+                } else if looks.x.abs() > 0.5 {
+                    glam::Quat::from_rotation_z(looks.x * std::f32::consts::FRAC_PI_2)
+                        * glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)
+                } else {
+                    glam::Quat::from_rotation_x(-looks.z * std::f32::consts::FRAC_PI_2)
+                };
+
+                scene.push_textured(
+                    *mesh,
+                    tiled,
+                    &Transform::at(middle)
+                        .with_rotation(turn)
+                        .with_scale(vec3(size.x, 1.0, size.y)),
+                    aim::SPA_WALL,
                     90.0,
                 );
             }

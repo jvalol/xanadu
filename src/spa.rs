@@ -1497,8 +1497,37 @@ pub fn lantern_lamp(reaches: f32) -> Vec3 {
 /// walls had no fitting on them at all: the picture came back a dark hall
 /// with four lamps at one end of it.
 pub const SCONCE_STEP: f32 = 5.5;
-pub const LAMP_LIT: f32 = 0.45;
+///
+/// **Spec 0252 put the strength up and left the reach alone.** A reach of
+/// 2.9 against a `SCONCE_STEP` of 5.5 is a bubble that does not meet its
+/// neighbour, so the wall between two sconces had nothing on it and a
+/// shininess-32 highlight was standing in for the room's light. Nine
+/// metres lights the wall properly and is wrong: a lamp here casts no
+/// shadow, only two in the building may, so past the thickness of a wall
+/// it lights the next room through it. At nine the bridge, the cellar,
+/// the field, the garden, the pond and the skies all moved, and the
+/// picture tests are what said so. 2.9 is how far a lamp in this room can
+/// reach and stay in it.
+///
+/// The light the wall needed came from `DIM` instead, which is the room's
+/// own share of the fill and goes nowhere.
+pub const LAMP_LIT: f32 = 1.2;
 pub const LAMP_RANGE: f32 = 2.9;
+
+/// How the baths' stonework takes a highlight.
+///
+/// **Glazed tile and not a mirror.** One and 32 is what every push in the
+/// engine hands out, and 32 is a wide enough lobe to smear across a whole
+/// wall at a grazing angle: looking down the length of this room, that
+/// smear was most of what lit it, and Jake read it off twice as the walls
+/// being highly reflective. 110 is a defined highlight rather than a
+/// sheen, and 0.22 is tile rather than glass.
+///
+/// This is not the whole of what he was seeing. With the strength at
+/// exactly nought the wall still read as polish, because a wall of one
+/// flat colour does. The tiling in `facing` is the other half.
+pub const STONE_SHINE: f32 = 110.0;
+pub const STONE_GLOSS: f32 = 0.22;
 
 /// And the sauna's own, which is the opposite: close, low and orange, so that
 /// stepping into it is stepping into a different warmth.
@@ -1690,7 +1719,14 @@ pub const TUB_RIPPLE: f32 = 0.30;
 /// **Its own, because the fill is one number for every windowless room.**
 /// A pool reads as the light in the room only when the room is darker than
 /// the pool, and the cellar and the gallery want the fill they have.
-pub const DIM: f32 = 0.11;
+///
+/// **Spec 0252 took it from 0.11 to 0.30.** At a ninth the room had almost
+/// no light of its own, so the only thing on the walls between the
+/// sconces' own pools was a wide specular lobe, and Jake read that off
+/// twice as the walls being highly reflective. The fill is the one light
+/// here that reaches a wall three metres from any fitting without
+/// reaching the cellar as well.
+pub const DIM: f32 = 0.30;
 
 /// The rays each pool light throws up through the surface.
 ///
@@ -5071,18 +5107,77 @@ pub fn basin_mesh() -> blitzkit::mesh::MeshData {
 /// None of it is solid. A dado a hand's depth proud of a wall you cannot walk
 /// into anyway is a collider for nothing, and every one of these boxes would be
 /// another thing for somebody to get wedged behind.
-pub fn fittings(reaches: f32) -> Vec<(Aabb, Made)> {
+/// Whether a piece of the walls' dressing stands in the sauna rather than
+/// behind it.
+///
+/// **Its outside, not the air it holds.** Spec 0223. Asked of the inner
+/// air, a pier standing `PIER_OUT` proud of the stairwell's wall has its
+/// face in exactly the plane of the sauna's back timber, overlaps it by
+/// nothing at all, and passes: two exposed faces in one plane, which showed
+/// as a pale strip hanging the full height of the back wall in the picture
+/// Jake sent on 2026-12-09. Grown by the sauna's own wall, the dressing
+/// stops at its outside and the question does not arise.
+pub fn in_the_sauna(reaches: f32, piece: &Aabb) -> bool {
+    let box_ = sauna(reaches);
+    let grown = box_.size() * 0.5 + Vec3::splat(crate::room::THICK);
+    let round = Aabb::new(box_.center() - grown, box_.center() + grown);
+
+    (piece.max.min(round.max) - piece.min.max(round.min)).min_element() > 1e-3
+}
+
+/// A run of wall dressing, in the pieces the sauna leaves of it.
+///
+/// A pier is short enough to leave out. A dado, its band, the cornice and
+/// the tiling run the whole wall, so they are cut instead and carry on past.
+pub fn cut_round_the_sauna(reaches: f32, at: Vec3, size: Vec3, along: bool) -> Vec<(Vec3, Vec3)> {
+    let piece = Aabb::from_center_size(at, size);
+
+    if !in_the_sauna(reaches, &piece) {
+        return vec![(at, size)];
+    }
+
+    let box_ = sauna(reaches);
+    let grown = box_.size() * 0.5 + Vec3::splat(crate::room::THICK);
+    let round = Aabb::new(box_.center() - grown, box_.center() + grown);
+    let (lo, hi) = (piece.min, piece.max);
+    let (ends, blocked) = match along {
+        true => ((lo.x, hi.x), (round.min.x, round.max.x)),
+        false => ((lo.z, hi.z), (round.min.z, round.max.z)),
+    };
+
+    [
+        (ends.0, blocked.0.clamp(ends.0, ends.1)),
+        (blocked.1.clamp(ends.0, ends.1), ends.1),
+    ]
+    .iter()
+    .copied()
+    .filter(|(from, to)| to - from > 1e-3)
+    .map(|(from, to)| {
+        let middle = (from + to) * 0.5;
+
+        match along {
+            true => (vec3(middle, at.y, at.z), vec3(to - from, size.y, size.z)),
+            false => (vec3(at.x, at.y, middle), vec3(size.x, size.y, to - from)),
+        }
+    })
+    .collect()
+}
+
+/// The four walls of the baths, each as its face, which way it looks, and
+/// the run along it. The near one is in two pieces because the way through
+/// is in it.
+///
+/// **Said once**, because the dressing and the tiling are both laid on
+/// these and two lists of one wall would come apart the first time a door
+/// moved.
+pub fn wall_runs(reaches: f32) -> Vec<(Vec3, Vec3, f32, f32)> {
     let foot = cellar::stair_foot();
     let side = near(reaches);
-    let floor = floor();
     let back = foot - DEEP;
     let far_side = side + SPAN;
     let door = doorway(reaches);
-    let mut out = Vec::new();
 
-    // the four walls, each as its face, which way it looks, and the run along
-    // it. The near one is in two pieces because the way through is in it.
-    let walls: Vec<(Vec3, Vec3, f32, f32)> = vec![
+    vec![
         // the runs along z start at the near wall's own face and not at the
         // wall behind it, so a dado stops in the corner rather than running
         // into the skin it meets there
@@ -5103,7 +5198,84 @@ pub fn fittings(reaches: f32) -> Vec<(Aabb, Made)> {
             door.x + DOOR * 0.5,
             foot,
         ),
-    ];
+    ]
+}
+
+/// How far the tiling stands off the wall it is laid on.
+///
+/// **Laid on it and not in it**, the same rule the floor's border and the
+/// tub's border are both under, and for the same reason: a quad in the
+/// plane of the wall is two faces in one plane and speckles. Well under
+/// `PIER_OUT`, so the piers and the dado still stand in front of it.
+pub const FACING_PROUD: f32 = 0.006;
+
+/// Where the wall tiling goes: a quad on each run of wall, between the band
+/// over the dado and the cornice, as a middle, a size along and up, and the
+/// axis the wall lies on.
+///
+/// **The axis it lies on, not the way it faces**, which is the convention
+/// `lining` is already read with and is the opposite of what it sounds
+/// like: the turn built from it in `main` takes a plane looking up and
+/// lands its face on the far side. Written the way it sounds, all five
+/// quads drew and none of them was visible, with no complaint from
+/// anywhere, because what was on screen was their backs.
+///
+/// **Because a wall of one flat colour reads as polish.** Jake, twice, on
+/// 2026-12-10: the walls look highly reflective. The first read was the
+/// specular, and it was wrong; rendered with the specular at exactly nought
+/// the wall looked the same. What says tile is the tile, and the only tiled
+/// surface in this room was the pool's own lining.
+pub fn facing(reaches: f32) -> Vec<(Vec3, Vec2, Vec3)> {
+    let floor = floor();
+    let from = floor + DADO + BAND;
+    let to = floor + TALL - CORNICE;
+    let tall = to - from;
+    let mut out = Vec::new();
+
+    if tall <= 1e-3 {
+        return out;
+    }
+
+    for (face, looks, starts, ends) in wall_runs(reaches) {
+        if ends - starts <= 1e-3 {
+            continue;
+        }
+
+        let along = looks.z.abs() > 0.5;
+        let middle = (starts + ends) * 0.5;
+        let run = ends - starts;
+        let at = match along {
+            true => vec3(middle, (from + to) * 0.5, face.z + looks.z * FACING_PROUD),
+            false => vec3(face.x + looks.x * FACING_PROUD, (from + to) * 0.5, middle),
+        };
+        // a flat box standing in for the quad, so the sauna cuts it the way
+        // it cuts everything else on these walls
+        let size = match along {
+            true => vec3(run, tall, FACING_PROUD),
+            false => vec3(FACING_PROUD, tall, run),
+        };
+
+        for (at, size) in cut_round_the_sauna(reaches, at, size, along) {
+            let run = match along {
+                true => size.x,
+                false => size.z,
+            };
+
+            out.push((at, vec2(run, tall), -looks));
+        }
+    }
+
+    out
+}
+
+pub fn fittings(reaches: f32) -> Vec<(Aabb, Made)> {
+    let foot = cellar::stair_foot();
+    let side = near(reaches);
+    let floor = floor();
+    let back = foot - DEEP;
+    let far_side = side + SPAN;
+    let mut out = Vec::new();
+    let walls = wall_runs(reaches);
 
     // **Nothing of the wall's articulation where the sauna stands.** A pier
     // is ten centimetres of stone proud of the wall, and the sauna's far
@@ -5124,47 +5296,9 @@ pub fn fittings(reaches: f32) -> Vec<(Aabb, Made)> {
     // Safe to grow here and nowhere else: this box is asked only of the
     // dado, the band, the cornice and the piers below. The room's own walls
     // touch the sauna by design and are not built in this loop.
-    let in_the_sauna = {
-        let box_ = sauna(reaches);
-        let grown = box_.size() * 0.5 + Vec3::splat(crate::room::THICK);
-
-        Aabb::new(box_.center() - grown, box_.center() + grown)
-    };
-    let stands_inside = |piece: &Aabb| {
-        (piece.max.min(in_the_sauna.max) - piece.min.max(in_the_sauna.min)).min_element() > 1e-3
-    };
-    // A pier is short enough to leave out. A dado, its band and the cornice
-    // run the whole wall, so they are cut instead and carry on past.
-    let cut_short = |at: Vec3, size: Vec3, along: bool| -> Vec<(Vec3, Vec3)> {
-        let piece = Aabb::from_center_size(at, size);
-
-        if !stands_inside(&piece) {
-            return vec![(at, size)];
-        }
-
-        let (lo, hi) = (piece.min, piece.max);
-        let (ends, blocked) = match along {
-            true => ((lo.x, hi.x), (in_the_sauna.min.x, in_the_sauna.max.x)),
-            false => ((lo.z, hi.z), (in_the_sauna.min.z, in_the_sauna.max.z)),
-        };
-
-        [
-            (ends.0, blocked.0.clamp(ends.0, ends.1)),
-            (blocked.1.clamp(ends.0, ends.1), ends.1),
-        ]
-        .iter()
-        .copied()
-        .filter(|(from, to)| to - from > 1e-3)
-        .map(|(from, to)| {
-            let middle = (from + to) * 0.5;
-
-            match along {
-                true => (vec3(middle, at.y, at.z), vec3(to - from, size.y, size.z)),
-                false => (vec3(at.x, at.y, middle), vec3(size.x, size.y, to - from)),
-            }
-        })
-        .collect()
-    };
+    let stands_inside = |piece: &Aabb| in_the_sauna(reaches, piece);
+    let cut_short =
+        |at: Vec3, size: Vec3, along: bool| cut_round_the_sauna(reaches, at, size, along);
 
     for (face, looks, from, to) in walls {
         if to - from <= 1e-3 {
@@ -7671,6 +7805,80 @@ mod tests {
              held-back cut may cost",
             worst
         );
+    }
+
+    /// Spec 0252: the wall tiling lies on its wall rather than in it, faces
+    /// into the room, and steps round the sauna.
+    ///
+    /// **The middle claim is the one that bit.** All five quads drew and
+    /// none was visible: `looks` is the axis the wall lies on, which reads
+    /// like the way it faces, so written the way it sounds every quad
+    /// showed the room its back and nothing complained anywhere. Held
+    /// against `wall_runs`, which is the one place that says which side of
+    /// a wall the room is on. Its control is the sign.
+    ///
+    /// `FACING_PROUD` at nought is the control for the first claim, and
+    /// the sauna sitting against a wall is what the third is for.
+    #[test]
+    fn the_wall_tiling_lies_on_the_wall_and_not_in_it() {
+        let runs = wall_runs(REACHES);
+        let quads = facing(REACHES);
+
+        assert!(!quads.is_empty(), "no tiling on any wall of the baths");
+
+        for (at, size, looks) in &quads {
+            // the run this quad is on: the one whose face it stands off, and
+            // whose way into the room is the way this quad faces
+            let on = runs.iter().find(|(face, into, _, _)| {
+                *into == -*looks
+                    && match looks.x.abs() > 0.5 {
+                        true => (at.x - face.x).abs() < PIER_OUT,
+                        false => (at.z - face.z).abs() < PIER_OUT,
+                    }
+            });
+            let Some((face, into, _, _)) = on else {
+                panic!(
+                    "the tile quad at {:.2?} faces {:.1?}, which is no wall \
+                     of this room: written with the sign of `looks` the way \
+                     it reads, every one of them faces its own wall",
+                    at, looks
+                );
+            };
+
+            let off = match looks.x.abs() > 0.5 {
+                true => (at.x - face.x) * into.x,
+                false => (at.z - face.z) * into.z,
+            };
+
+            // off the wall by something, and by less than the dressing, so
+            // the tiling is not in the wall's plane and the piers and the
+            // dado still stand in front of it. Against a number of its own
+            // and not against `FACING_PROUD`, which is the constant this is
+            // here to hold: read off the thing it guards, nought passed.
+            assert!(
+                off > 1e-4 && off < PIER_OUT,
+                "the tile quad at {:.2?} stands {} off its wall, which wants \
+                 to be more than nothing and less than the {} a pier stands",
+                at,
+                off,
+                PIER_OUT
+            );
+
+            // the quad as the thin slab it is, laid the way its wall runs
+            let box_ = Aabb::from_center_size(
+                *at,
+                match looks.x.abs() > 0.5 {
+                    true => vec3(FACING_PROUD, size.y, size.x),
+                    false => vec3(size.x, size.y, FACING_PROUD),
+                },
+            );
+
+            assert!(
+                !in_the_sauna(REACHES, &box_),
+                "a tile quad at {:.2?} runs through the sauna",
+                at
+            );
+        }
     }
 
     #[test]
