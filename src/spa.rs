@@ -3172,6 +3172,17 @@ pub const LUMP_CLUMP: f32 = 1.3;
 /// ball among a thousand others on a heap of foam is the heap's own
 /// lumpiness.
 pub const LUMP_FROM: f32 = 0.0296;
+/// How far out of its own cell a bubble may be thrown, in cells.
+///
+/// **Because half a cell is a lattice.** Spec 0246. Seven bubbles jittered
+/// inside a square and never leaving it is a stratified sample, and a
+/// stratified sample has the grid in it: every cell holds about the same
+/// number and none of them reaches its neighbour, so the field reads as
+/// rows 12.8 cm apart however well each cell is shuffled. Jake, on a clip,
+/// 2026-12-10: *the bubbles have weird angular structure to their
+/// clumping.* Thrown a whole cell, nine cells reach any given point and
+/// there is no row left to see.
+pub const LUMP_THROW: f32 = 1.0;
 
 /// How see-through one bubble is.
 ///
@@ -3351,13 +3362,6 @@ pub fn lumps(
                 continue;
             }
 
-            // gathered, so the top of the mass is lumpy in places and
-            // smooth in others rather than evenly pebbled
-            let clump = lumpy(
-                (x - over.x) * LUMP_CLUMP + gone.x,
-                (z - over.z) * LUMP_CLUMP + gone.y,
-            );
-
             for n in 0..LUMP_PER_CELL {
                 let seed = (i as u32)
                     .wrapping_mul(73_856_093)
@@ -3371,31 +3375,42 @@ pub fn lumps(
                     scattered(seed ^ 0xc2b2_ae35),
                 );
 
+                let fat = LUMP_SMALL + (LUMP_BIG - LUMP_SMALL) * three * three * three;
+                let (bx, bz) = (
+                    x + (one - 0.5) * step * LUMP_THROW * 2.0,
+                    z + (two - 0.5) * step * LUMP_THROW * 2.0,
+                );
+
+                // gathered, so the top of the mass is lumpy in places and
+                // smooth in others rather than evenly pebbled.
+                //
+                // **Asked where the bubble stands, not where its cell
+                // starts.** Spec 0246. One reading at the corner decided
+                // all seven of a cell's bubbles, and a cell is 12.8 cm
+                // against a clump field whose own lumps are 77, so what
+                // came out was that smooth field in square steps: blocks
+                // of crowded foam with straight edges between them and
+                // square clearings round the big bubbles. Jake, on a
+                // clip, 2026-12-10: *the bubbles have weird angular
+                // structure to their clumping.*
+                let clump = lumpy(
+                    (bx - over.x) * LUMP_CLUMP + gone.x,
+                    (bz - over.z) * LUMP_CLUMP + gone.y,
+                );
+
                 if four > clump {
                     continue;
                 }
 
-                let fat = LUMP_SMALL + (LUMP_BIG - LUMP_SMALL) * three * three * three;
-                let (bx, bz) = (x + (one - 0.5) * step, z + (two - 0.5) * step);
-
-                // **Near the edge, asked again where it actually stands.**
-                // The cell's own corner is tested but the bubble is thrown
-                // up to half a cell off it, and half a cell from the
-                // shoreline is open water: 44 of the first 12,217 were
-                // sitting on the pool. Deep inside the mass the corner
-                // answers for the whole cell, which is why this is not
-                // asked every time.
-                //
-                // **A quarter of the crust's whole depth**, which is what
-                // it can climb or fall over one cell: measured, the
-                // steepest twentieth moves 23 mm where the crust is 120 mm
-                // at its deepest. This was three times `LUMP_FROM` until
-                // spec 0234 made the crust six times steeper, and then one
-                // bubble in 24,299 outran it.
-                let stood = match deep < LUMP_FROM + FOAM_THICK * 0.25 {
-                    true => foam_at(over, wide, vec3(bx, over.y, bz), since),
-                    false => deep,
-                };
+                // **Asked where it actually stands, every time.** The
+                // cell's own corner is tested first, which is what skips
+                // the open water cheaply, but the bubble is thrown a
+                // whole cell off that corner now and a cell from the
+                // shoreline is the pool. The old shortcut let the corner
+                // answer for the cell once the crust was deep enough
+                // there, which was true while the throw was half a cell
+                // and is not true at twice that.
+                let stood = foam_at(over, wide, vec3(bx, over.y, bz), since);
 
                 if stood < LUMP_FROM {
                     continue;
@@ -7291,6 +7306,91 @@ mod tests {
     /// the turn. A quad has one pair of radii and its turn is no longer
     /// free, so both questions are put differently: wider than it is tall,
     /// and pointing at the eye.
+    /// Spec 0246: the bubbles do not lie in rows on the crust's own grid.
+    ///
+    /// **Jake, on a clip, 2026-12-10:** *the bubbles have weird angular
+    /// structure to their clumping.* Seven of them jittered inside a cell
+    /// and never leaving it is a stratified sample: every cell holds
+    /// about the same number and none reaches its neighbour, so what
+    /// comes out is rows 12.8 cm apart however well each cell is
+    /// shuffled.
+    ///
+    /// Asked of where a bubble sits inside a cell, pooled over both axes
+    /// because one axis alone is too few to read. Flat is the claim. Its
+    /// control is `LUMP_THROW` back at 0.5, where the middle of a cell
+    /// holds a fifth more than its edge, which is the row.
+    #[test]
+    fn the_bubbles_do_not_lie_in_rows() {
+        let (over, wide, _) = tub(REACHES);
+        let eye = over + vec3(0.0, 1.4, 4.0);
+        let flat = |_: f32, _: f32| over.y;
+        let got = lumps(over, wide, 40.0, eye, &flat);
+        let step = wide / FOAM_CELLS as f32;
+        let from = vec2(over.x - wide * 0.5, over.z - wide * 0.5);
+        let mut bins = [0usize; 10];
+
+        assert!(got.len() > 2000, "only {} bubbles to read", got.len());
+
+        for (at, _) in &got {
+            for along in [(at.x - from.x) / step, (at.z - from.y) / step] {
+                bins[((along + 0.5).rem_euclid(1.0) * 10.0) as usize % 10] += 1;
+            }
+        }
+
+        let edge = (bins[0] + bins[9]) as f32 * 0.5;
+        let middle = (bins[4] + bins[5]) as f32 * 0.5;
+
+        assert!(
+            middle / edge < 1.10,
+            "the middle of a cell holds {:.2} times what its edge does, so \
+             the bubbles are in rows: {:?}",
+            middle / edge,
+            bins
+        );
+    }
+
+    /// Spec 0246: no bubble stands on open water.
+    ///
+    /// **The net under `LUMP_THROW`.** A bubble may be thrown a whole
+    /// cell out of the one that was tested now, and a cell from the
+    /// shoreline is the pool, so the reading that lets it stand has to be
+    /// taken where it stands. There was never a test on this: the note in
+    /// `lumps` says 44 of the first 12,217 were sitting on open water
+    /// when the throw was half what it is now, and that was found by
+    /// counting once and fixed without one.
+    ///
+    /// Its control is the old shortcut, where the cell's corner answers
+    /// for everything thrown off it once the crust is deep enough there.
+    #[test]
+    fn no_bubble_stands_on_open_water() {
+        let (over, wide, _) = tub(REACHES);
+        let eye = over + vec3(0.0, 1.4, 4.0);
+        let flat = |_: f32, _: f32| over.y;
+        let got = lumps(over, wide, 40.0, eye, &flat);
+        let mut adrift = 0;
+        let mut worst = f32::INFINITY;
+
+        for (at, _) in &got {
+            let deep = foam_at(over, wide, vec3(at.x, over.y, at.z), 40.0);
+
+            if deep < LUMP_FROM {
+                adrift += 1;
+                worst = worst.min(deep);
+            }
+        }
+
+        assert_eq!(
+            adrift,
+            0,
+            "{} of {} bubbles stand where the crust is under {:.4} deep, \
+             the thinnest on {:.4}",
+            adrift,
+            got.len(),
+            LUMP_FROM,
+            worst
+        );
+    }
+
     #[test]
     fn no_puff_is_a_disc() {
         let over = vec3(0.0, 0.0, 0.0);
