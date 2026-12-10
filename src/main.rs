@@ -1532,16 +1532,14 @@ struct Arcade {
     foam_face: Option<TextureId>,
     caustic_face: Option<TextureId>,
     caustic_sheets: Vec<MeshId>,
-    caustic_painted_at: u32,
     tub_corners: Option<MeshId>,
     tub_corners_band: Option<MeshId>,
     tub_rail: Option<MeshId>,
-    foam_cut_at: u32,
     /// The moment the crust was last cut at, so the big bubbles standing on
     /// it can be cut off that same field a frame later. Spec 0251.
+    /// Frames drawn, for the baths' cutting schedule. Spec 0254.
+    cut_frame: usize,
     foam_cut_since: f32,
-    lumps_cut_at: u32,
-    foam_painted_at: u32,
     foam_room: Vec<(usize, usize)>,
     basin: Option<MeshId>,
     stream: Option<MeshId>,
@@ -2450,14 +2448,11 @@ impl Arcade {
             foam_face: None,
             caustic_face: None,
             caustic_sheets: Vec::new(),
-            caustic_painted_at: u32::MAX,
             tub_corners: None,
             tub_corners_band: None,
             tub_rail: None,
-            foam_cut_at: u32::MAX,
+            cut_frame: 0,
             foam_cut_since: 0.0,
-            lumps_cut_at: u32::MAX,
-            foam_painted_at: u32::MAX,
             foam_room: Vec::new(),
             basin: None,
             stream: None,
@@ -12168,22 +12163,16 @@ impl Game for Arcade {
         // together is nearly 10 ms of processor work on top of the 10.8
         // the baths already take on the card.
         //
-        // **The tick is marked whether or not the work runs.** A rebuild
-        // whose mesh is not loaded yet still has its turn; left unmarked
-        // it would stay the one furthest behind for ever and the other
-        // two would never get a frame.
-        let cut = spa::what_to_cut(
-            self.since,
-            [
-                self.foam_cut_at,
-                self.lumps_cut_at,
-                self.foam_painted_at,
-                self.caustic_painted_at,
-            ],
-        );
+        // **Nothing is tracked and nothing can starve**, per spec 0254.
+        // The second is laid out in advance, so a clock's turn comes round
+        // whether or not the last one did any work, and a mesh that is not
+        // loaded yet costs its clock one slot rather than the rest of them
+        // every slot after.
+        self.cut_frame = self.cut_frame.wrapping_add(1);
 
-        if let Some((spa::CUT_CRUST, due)) = cut {
-            self.foam_cut_at = due;
+        let cut = spa::what_to_cut(self.cut_frame);
+
+        if cut == Some(spa::CUT_CRUST) {
             self.foam_cut_since = self.since;
         }
 
@@ -12194,21 +12183,17 @@ impl Game for Arcade {
         //
         // `foam_cut_since` and not `self.since`, so the moment is the
         // crust's and they still cannot stand where the crust no longer is.
-        if let Some((spa::CUT_LUMPS, due)) = cut {
-            self.lumps_cut_at = due;
-
-            if !self.foam_skin.is_empty() {
-                self.lumps = spa::lumps(
-                    self.tub.at,
-                    spa::TUB,
-                    self.foam_cut_since,
-                    self.at,
-                    &|x, z| self.tub.height_at(x, z),
-                );
-            }
+        if cut == Some(spa::CUT_LUMPS) && !self.foam_skin.is_empty() {
+            self.lumps = spa::lumps(
+                self.tub.at,
+                spa::TUB,
+                self.foam_cut_since,
+                self.at,
+                &|x, z| self.tub.height_at(x, z),
+            );
         }
 
-        if matches!(cut, Some((spa::CUT_CRUST, _))) && !self.foam_skin.is_empty() {
+        if cut == Some(spa::CUT_CRUST) && !self.foam_skin.is_empty() {
             let bands = spa::foam_skin(self.tub.at, spa::TUB, self.since, &|x, z| {
                 self.tub.height_at(x, z)
             });
@@ -12235,27 +12220,16 @@ impl Game for Arcade {
 
         // and the grain on it painted again, so its bubbles swell and go
         // rather than being the one picture the whole game long. Its own
-        // rate, per `spa::FACE_RATE`: the crust is cut to keep up with
+        // rate, per `spa::CUT_EVERY`: the crust is cut to keep up with
         // the water and this is cut to keep up with a bubble.
-        if let Some((spa::CUT_FACE, painted)) = cut {
-            self.foam_painted_at = painted;
-        }
-
-        if let (Some(face), true) = (self.foam_face, matches!(cut, Some((spa::CUT_FACE, _)))) {
+        if let (Some(face), true) = (self.foam_face, cut == Some(spa::CUT_FACE)) {
             renderer.write_texture(face, &spa::foam_face(self.since));
         }
 
         // and the net of light the water throws on the walls, which runs
         // on its own clock because it is the surface's folds and not its
-        // bubbles, per `spa::CAUSTIC_RATE`
-        if let Some((spa::CUT_CAUSTIC, swum)) = cut {
-            self.caustic_painted_at = swum;
-        }
-
-        if let (Some(face), true) = (
-            self.caustic_face,
-            matches!(cut, Some((spa::CUT_CAUSTIC, _))),
-        ) {
+        // bubbles, per `spa::CUT_EVERY`
+        if let (Some(face), true) = (self.caustic_face, cut == Some(spa::CUT_CAUSTIC)) {
             renderer.write_texture(face, &spa::caustic_face(self.since));
         }
 

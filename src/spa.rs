@@ -2122,8 +2122,6 @@ pub const CAUSTIC_OFF: f32 = 0.03;
 /// panels and the wall takes five turns rather than fifteen.
 pub const CAUSTIC_TILE: f32 = 9.7;
 
-/// How many times a second the net is redrawn, and how fast it runs.
-pub const CAUSTIC_RATE: f32 = 11.0;
 pub const CAUSTIC_RUN: f32 = 0.42;
 
 /// How coarse the net is, and how thin its lines are.
@@ -2922,7 +2920,7 @@ pub const FOAM_BOIL: f32 = 0.85;
 /// and an upload: at 240 across it came to 180,000 corners and 5.8 MB a
 /// frame, and the tub ran at fifteen frames a second against the fifty
 /// four it had. At 150 it is a cell of twelve centimetres, which is still
-/// finer than the crust's own ridges, and `FOAM_RATE` pays for it fewer
+/// finer than the crust's own ridges, and its slot pays for it fewer
 /// times a second.
 pub const FOAM_CELLS: usize = 140;
 
@@ -2966,34 +2964,6 @@ pub const FOAM_BANK_UP: f32 = 0.30;
 /// nothing at all from 0.50. This is 0.55.
 pub const FOAM_SHORE: f32 = 0.55;
 
-/// The baths' three rebuilds, and the rate each runs at.
-///
-/// **One a frame, because three of them on one frame is the chop Jake
-/// felt.** Each of these was written on its own clock for its own good
-/// reason, and each reason still holds; what nobody had looked at was the
-/// three of them together. Cutting the crust costs 2.94 ms and the big
-/// bubbles standing on it another 1.80, painting the face 3.26, painting
-/// the caustic net 1.80, all on the processor and all on top of the 10.8
-/// the baths take on the card. At 18, 10 and 11 a second against 60
-/// frames that is 39 cuts, so half the frames carry one and an eighth
-/// carry two or three: a frame costing 11 ms and the next 21, over and
-/// over, which reads as chop rather than as a lower rate.
-///
-/// So `what_to_cut` hands out one a frame. A rebuild held back is one
-/// sixtieth late and nothing can see it.
-///
-/// **And the crust's bubbles are their own slot, per spec 0251.** One a
-/// frame was not enough on its own: the crust cut is `foam_skin` at 2.94,
-/// `lumps` at 1.80 and the upload of 39,327 vertices at 1.54, which is
-/// 6.28 ms on one frame against a sixtieth's 16.7 and the card's 10.8.
-/// Every crust frame was over, eighteen times a second, which is the chop
-/// that was left after the three clocks stopped colliding. Split off, the
-/// worst frame is 4.48.
-///
-/// 57 wanted of 60 offered, which fits. It is tight enough that a fifth
-/// clock does not, and the next thing to come off the crust is one of its
-/// four bands rather than another whole rebuild.
-pub const CUT_RATES: [f32; 4] = [FOAM_RATE, FOAM_RATE, FACE_RATE, CAUSTIC_RATE];
 pub const CUT_CRUST: usize = 0;
 pub const CUT_LUMPS: usize = 1;
 pub const CUT_FACE: usize = 2;
@@ -3011,49 +2981,38 @@ pub const CUT_CAUSTIC: usize = 3;
 /// `done` starts at `u32::MAX`, which is not a tick anybody reached, so a
 /// clock that has never run counts as one behind rather than as four
 /// billion ahead.
-pub fn what_to_cut(since: f32, done: [u32; 4]) -> Option<(usize, u32)> {
-    let mut pick = None;
-    let mut behind = 0;
+/// How many frames apart each of the four clocks cuts, and which frame of
+/// that run it takes.
+///
+/// **Spec 0254: a rule applied each frame cannot space a whole second.**
+/// Two were tried. Picking whichever clock was furthest behind starved the
+/// slow ones, and picking whichever fell due first left the caustic's gaps
+/// running 3 to 8 frames against a nominal 5. By the time two clocks both
+/// want the same frame the spacing is already lost, and no tie-break
+/// recovers it: the choice is made one frame at a time and the thing being
+/// spaced is sixty of them.
+///
+/// So each clock gets a period that divides the second's sixty frames and
+/// an offset no
+/// other clock lands on, and the gaps are its period, always. Four and
+/// four take every even frame between them; six and six take every fourth
+/// odd one. **Which is why the caustic is ten a second and not eleven or
+/// twelve**: a period of five or six frames with an odd length alternates
+/// parity and walks into the fast pair, and an even gap at ten beats a
+/// ragged one at twelve.
+pub const CUT_EVERY: [usize; 4] = [4, 4, 6, 6];
+pub const CUT_ON: [usize; 4] = [0, 2, 1, 3];
 
-    for (n, rate) in CUT_RATES.iter().copied().enumerate() {
-        let want = (since * rate) as u32;
-        let late = match want == done[n] {
-            true => 0,
-            false => want.saturating_sub(done[n]).max(1),
-        };
-
-        if late > behind {
-            behind = late;
-            pick = Some((n, want));
-        }
-    }
-
-    pick
+/// Which clock cuts on this frame, if any.
+///
+/// **A counted frame and not a time**, because the two are not the same
+/// thing and this wants the one that steps exactly once. Worked out from
+/// `since` the gaps came out 4, 4, 4 and then a 1 and a 16: a second of
+/// game time is not sixty exact sixtieths, so some frames landed on the
+/// slot their neighbour had and some on none.
+pub fn what_to_cut(frame: usize) -> Option<usize> {
+    (0..CUT_EVERY.len()).find(|&n| frame % CUT_EVERY[n] == CUT_ON[n])
 }
-
-/// How many times a second the crust is cut again, where everything else
-/// in this building is drawn every frame.
-///
-/// **Because it is the one thing here that is rebuilt rather than moved.**
-/// A mesh sent whole to the card every frame is an upload every frame, and
-/// this one is megabytes. What it has to keep up with is the water under
-/// it, whose ripples in a blown tub are a centimetre or two; at twenty a
-/// second the crust is never more than a twentieth of a second behind one
-/// of those, which is a millimetre of lag on a thing five centimetres
-/// thick.
-///
-/// **Fifteen rather than eighteen, per spec 0251, because a cut is two
-/// frames now.** The crust and the bubbles standing on it are handed out
-/// on separate frames, so each cut wants two of the sixty a second and
-/// eighteen of them wanted 36 beside the grain's 10 and the net's 11.
-/// Fifty-seven of sixty sounds like room and is not: the two halves of a
-/// cut come due on the same tick, so they bunch, and the net came out
-/// 600 of its 660 over a measured minute. Fifteen makes it 51 and the
-/// test passes with slack.
-///
-/// A fifteenth of a second is 1.3 mm of lag by the arithmetic above
-/// rather than 1.1, which is nothing on a crust five centimetres thick.
-pub const FOAM_RATE: f32 = 15.0;
 
 /// A number between nought and one off a whole one, with nothing in the
 /// run of it to spot.
@@ -3803,14 +3762,6 @@ pub const FACE_LIVES: f32 = 4.0;
 pub const FACE_GROWS: f32 = 0.35;
 pub const FACE_POPS: f32 = 0.10;
 pub const FACE_SMALLEST: f32 = 0.05;
-
-/// How many times a second the face is painted again.
-///
-/// **Its own and not `FOAM_RATE`.** The crust is cut eighteen times a
-/// second to keep up with the water under it. This is the grain on it,
-/// whose fastest event is a bubble going in four tenths of a second, so
-/// ten paintings cover one with four.
-pub const FACE_RATE: f32 = 10.0;
 
 /// What a bubble's weight is worth at this point in its life.
 ///
@@ -5914,7 +5865,7 @@ mod caustics {
     #[test]
     fn the_net_is_never_the_same_twice() {
         let many = CAUSTIC_TEXELS as usize;
-        let later = 12.0 + 1.0 / CAUSTIC_RATE;
+        let later = 12.0 + CUT_EVERY[CUT_CAUSTIC] as f32 / 60.0;
         let mut moved = 0usize;
 
         for y in 0..many {
@@ -7751,43 +7702,45 @@ mod tests {
         );
     }
 
-    /// Spec 0249: the baths hand out one rebuild a frame, and none of the
-    /// three falls behind for it.
+    /// Spec 0254: every clock's gaps are within a frame of each other, so
+    /// a painted thing that moves does not run at a third speed and then
+    /// at triple.
     ///
-    /// **Both halves, because either alone is easy and wrong.** One a
-    /// frame on its own is satisfied by a chooser that always picks the
-    /// crust, which is its control here. Keeping all three current on its
-    /// own is what the code already did, by running them all whenever
-    /// they were due, which is the chop.
+    /// **Both halves, because either alone is easy and wrong.** One cut a
+    /// frame on its own is satisfied by a schedule that only ever cuts the
+    /// crust, and each clock getting its count on its own is satisfied by
+    /// cutting everything owed whenever it falls due, which is the chop
+    /// spec 0249 was about. The control for the spacing is the chooser
+    /// this replaced, whose caustic gaps ran 3, 4, 5, 7, 8 and 9 frames.
     ///
-    /// Sixty seconds at sixty frames, from a cold `u32::MAX` the way the
-    /// game starts.
+    /// A minute at sixty frames.
     #[test]
     fn the_baths_cut_once_a_frame_and_nothing_falls_behind() {
         let frames = 3600;
-        let mut done = [u32::MAX; 4];
         let mut ran = [0u32; 4];
-        let mut worst = 0;
+        let mut last = [None; 4];
+        let mut gaps: Vec<Vec<usize>> = vec![Vec::new(); 4];
 
-        for n in 0..frames {
-            let since = n as f32 / 60.0;
+        for frame in 0..frames {
+            let Some(which) = what_to_cut(frame) else {
+                continue;
+            };
 
-            if let Some((which, tick)) = what_to_cut(since, done) {
-                done[which] = tick;
-                ran[which] += 1;
+            ran[which] += 1;
+
+            // from the clock's own first cut, since the gap before that one
+            // is the gap to the start of the run and not to a cut
+            if let Some(was) = last[which] {
+                gaps[which].push(frame - was);
             }
 
-            // after this frame's one cut, how far behind the others are
-            for (n, rate) in CUT_RATES.iter().copied().enumerate() {
-                let want = (since * rate) as u32;
-
-                if done[n] != u32::MAX {
-                    worst = worst.max(want.saturating_sub(done[n]));
-                }
-            }
+            last[which] = Some(frame);
         }
 
-        for (n, rate) in CUT_RATES.iter().copied().enumerate() {
+        for n in 0..CUT_EVERY.len() {
+            // the period said the other way up, which is the only place
+            // a rate is wanted now
+            let rate = 60.0 / CUT_EVERY[n] as f32;
             let wanted = (frames as f32 / 60.0 * rate) as u32;
 
             assert!(
@@ -7797,14 +7750,22 @@ mod tests {
                 wanted,
                 ran[n]
             );
-        }
 
-        assert!(
-            worst <= 1,
-            "a rebuild fell {} ticks behind, and one frame is the most a \
-             held-back cut may cost",
-            worst
-        );
+            let short = *gaps[n].iter().min().unwrap();
+            let long = *gaps[n].iter().max().unwrap();
+
+            assert_eq!(
+                long,
+                short,
+                "{}",
+                format_args!(
+                    "clock {} at {} a second runs {} frames between cuts at \
+                     its tightest and {} at its loosest, and anything it \
+                     paints steps",
+                    n, rate, short, long
+                )
+            );
+        }
     }
 
     /// Spec 0252: the wall tiling lies on its wall rather than in it, faces
