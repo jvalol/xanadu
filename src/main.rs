@@ -12153,13 +12153,30 @@ impl Game for Arcade {
         if let Some(mesh) = self.pool_mesh {
             renderer.update_mesh(mesh, &self.pool.surface());
         }
-        // cut again only when it is due, per `spa::FOAM_RATE`: this one is
-        // a mesh rebuilt and uploaded whole rather than a transform moved.
-        let due = (self.since * spa::FOAM_RATE) as u32;
+        // one rebuild a frame, per `spa::what_to_cut`. Each of the three
+        // below has its own rate and its own reason for it; what they do
+        // not have is any reason to land on one frame, and three of them
+        // together is nearly 10 ms of processor work on top of the 10.8
+        // the baths already take on the card.
+        //
+        // **The tick is marked whether or not the work runs.** A rebuild
+        // whose mesh is not loaded yet still has its turn; left unmarked
+        // it would stay the one furthest behind for ever and the other
+        // two would never get a frame.
+        let cut = spa::what_to_cut(
+            self.since,
+            [
+                self.foam_cut_at,
+                self.foam_painted_at,
+                self.caustic_painted_at,
+            ],
+        );
 
-        if !self.foam_skin.is_empty() && due != self.foam_cut_at {
+        if let Some((spa::CUT_CRUST, due)) = cut {
             self.foam_cut_at = due;
+        }
 
+        if matches!(cut, Some((spa::CUT_CRUST, _))) && !self.foam_skin.is_empty() {
             let bands = spa::foam_skin(self.tub.at, spa::TUB, self.since, &|x, z| {
                 self.tub.height_at(x, z)
             });
@@ -12195,20 +12212,25 @@ impl Game for Arcade {
         // rather than being the one picture the whole game long. Its own
         // rate, per `spa::FACE_RATE`: the crust is cut to keep up with
         // the water and this is cut to keep up with a bubble.
-        let painted = (self.since * spa::FACE_RATE) as u32;
-
-        if let (Some(face), true) = (self.foam_face, painted != self.foam_painted_at) {
+        if let Some((spa::CUT_FACE, painted)) = cut {
             self.foam_painted_at = painted;
+        }
+
+        if let (Some(face), true) = (self.foam_face, matches!(cut, Some((spa::CUT_FACE, _)))) {
             renderer.write_texture(face, &spa::foam_face(self.since));
         }
 
         // and the net of light the water throws on the walls, which runs
         // on its own clock because it is the surface's folds and not its
         // bubbles, per `spa::CAUSTIC_RATE`
-        let swum = (self.since * spa::CAUSTIC_RATE) as u32;
-
-        if let (Some(face), true) = (self.caustic_face, swum != self.caustic_painted_at) {
+        if let Some((spa::CUT_CAUSTIC, swum)) = cut {
             self.caustic_painted_at = swum;
+        }
+
+        if let (Some(face), true) = (
+            self.caustic_face,
+            matches!(cut, Some((spa::CUT_CAUSTIC, _))),
+        ) {
             renderer.write_texture(face, &spa::caustic_face(self.since));
         }
 

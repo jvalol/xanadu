@@ -2930,6 +2930,59 @@ pub const FOAM_BANK_UP: f32 = 0.30;
 /// nothing at all from 0.50. This is 0.55.
 pub const FOAM_SHORE: f32 = 0.55;
 
+/// The baths' three rebuilds, and the rate each runs at.
+///
+/// **One a frame, because three of them on one frame is the chop Jake
+/// felt.** Each of these was written on its own clock for its own good
+/// reason, and each reason still holds; what nobody had looked at was the
+/// three of them together. Cutting the crust costs 2.94 ms and the big
+/// bubbles standing on it another 1.80, painting the face 3.26, painting
+/// the caustic net 1.80, all on the processor and all on top of the 10.8
+/// the baths take on the card. At 18, 10 and 11 a second against 60
+/// frames that is 39 cuts, so half the frames carry one and an eighth
+/// carry two or three: a frame costing 11 ms and the next 21, over and
+/// over, which reads as chop rather than as a lower rate.
+///
+/// So `what_to_cut` hands out one a frame. A rebuild held back is one
+/// sixtieth late and nothing can see it; 39 wanted of 60 offered leaves
+/// room for every one of them.
+pub const CUT_RATES: [f32; 3] = [FOAM_RATE, FACE_RATE, CAUSTIC_RATE];
+pub const CUT_CRUST: usize = 0;
+pub const CUT_FACE: usize = 1;
+pub const CUT_CAUSTIC: usize = 2;
+
+/// Which rebuild this frame does, and the tick to mark it done at.
+///
+/// **The one furthest behind, rather than the first in the list.** Fixed
+/// order starves nothing at these rates, but it lets the last in the list
+/// sit two frames behind whenever the two above it both come due, and a
+/// thing that falls behind by one and then by two is the drift that is
+/// hard to see and harder to find later. Furthest-behind self-corrects:
+/// a clock that misses twice outranks one that has missed once.
+///
+/// `done` starts at `u32::MAX`, which is not a tick anybody reached, so a
+/// clock that has never run counts as one behind rather than as four
+/// billion ahead.
+pub fn what_to_cut(since: f32, done: [u32; 3]) -> Option<(usize, u32)> {
+    let mut pick = None;
+    let mut behind = 0;
+
+    for (n, rate) in CUT_RATES.iter().copied().enumerate() {
+        let want = (since * rate) as u32;
+        let late = match want == done[n] {
+            true => 0,
+            false => want.saturating_sub(done[n]).max(1),
+        };
+
+        if late > behind {
+            behind = late;
+            pick = Some((n, want));
+        }
+    }
+
+    pick
+}
+
 /// How many times a second the crust is cut again, where everything else
 /// in this building is drawn every frame.
 ///
@@ -7537,6 +7590,62 @@ mod tests {
             "{} faces of a border lie in a face of the floor:\n  {}",
             flush.len(),
             flush.join("\n  ")
+        );
+    }
+
+    /// Spec 0249: the baths hand out one rebuild a frame, and none of the
+    /// three falls behind for it.
+    ///
+    /// **Both halves, because either alone is easy and wrong.** One a
+    /// frame on its own is satisfied by a chooser that always picks the
+    /// crust, which is its control here. Keeping all three current on its
+    /// own is what the code already did, by running them all whenever
+    /// they were due, which is the chop.
+    ///
+    /// Sixty seconds at sixty frames, from a cold `u32::MAX` the way the
+    /// game starts.
+    #[test]
+    fn the_baths_cut_once_a_frame_and_nothing_falls_behind() {
+        let frames = 3600;
+        let mut done = [u32::MAX; 3];
+        let mut ran = [0u32; 3];
+        let mut worst = 0;
+
+        for n in 0..frames {
+            let since = n as f32 / 60.0;
+
+            if let Some((which, tick)) = what_to_cut(since, done) {
+                done[which] = tick;
+                ran[which] += 1;
+            }
+
+            // after this frame's one cut, how far behind the others are
+            for (n, rate) in CUT_RATES.iter().copied().enumerate() {
+                let want = (since * rate) as u32;
+
+                if done[n] != u32::MAX {
+                    worst = worst.max(want.saturating_sub(done[n]));
+                }
+            }
+        }
+
+        for (n, rate) in CUT_RATES.iter().copied().enumerate() {
+            let wanted = (frames as f32 / 60.0 * rate) as u32;
+
+            assert!(
+                ran[n] + 2 >= wanted && ran[n] <= wanted + 2,
+                "clock {} wanted {} cuts in the minute and got {}",
+                n,
+                wanted,
+                ran[n]
+            );
+        }
+
+        assert!(
+            worst <= 1,
+            "a rebuild fell {} ticks behind, and one frame is the most a \
+             held-back cut may cost",
+            worst
         );
     }
 
