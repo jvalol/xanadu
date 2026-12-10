@@ -1956,6 +1956,9 @@ struct Arcade {
     /// frame's.
     owed: f32,
     ball_mesh: Option<MeshId>,
+    /// The steam's own quad and the pictures it wears, per spec 0241.
+    steam_quad: Option<MeshId>,
+    steam_faces: Vec<TextureId>,
     metronome: metronome::Metronome,
     wrecker: wrecker::Wrecker,
     gyro: gyro::Gyro,
@@ -2630,6 +2633,8 @@ impl Arcade {
             solver: cradle::solver(),
             owed: 0.0,
             ball_mesh: None,
+            steam_quad: None,
+            steam_faces: Vec::new(),
             metronome: metronome::Metronome::new(),
             wrecker: wrecker::Wrecker::new(),
             gyro: gyro::Gyro::new(),
@@ -13238,6 +13243,15 @@ impl Game for Arcade {
             Some(renderer.add_texture(&carpet::mottled(carpet::CABINET_SEED, [228, 228, 228], 22)));
         self.screen = Some(renderer.add_mesh(&room::screen_mesh()));
         self.ball_mesh = Some(renderer.add_mesh(&MeshData::sphere(18, 12)));
+        // the steam's quad, kept square to the eye where it is pushed, and
+        // over everything else see-through in this room. Spec 0241.
+        let steam_quad = renderer.add_mesh(&blitzkit::mesh::MeshData::plane());
+
+        renderer.draw_over(steam_quad, spa::STEAM_OVER);
+        self.steam_quad = Some(steam_quad);
+        self.steam_faces = (0..spa::STEAM_FACES)
+            .map(|n| renderer.add_texture(&spa::steam_face(n as u32)))
+            .collect();
         self.wheel_mesh = Some(renderer.add_mesh(&gyro::wheel_mesh(28)));
         // finer than the room's other sphere, because this one is read rather
         // than glanced at: a coastline on a twelve ring ball is a staircase
@@ -16092,13 +16106,23 @@ impl Game for Arcade {
                 );
             }
 
-            for (over, wide) in [(tub_at, tub_wide), (stove, spa::STOVE.x * 2.0)] {
-                for (at, turn, size, thick) in spa::steam(over, wide, self.since) {
-                    scene.push_plain(
-                        ball,
-                        &Transform::at(at).with_rotation(turn).with_scale(size),
-                        aim::STEAM.truncate().extend(thick),
-                    );
+            if let Some(quad) = self.steam_quad {
+                for (over, wide, how) in [
+                    (tub_at, tub_wide, &spa::TUB_STEAM),
+                    (stove, spa::STOVE.x * 2.0, &spa::STOVE_STEAM),
+                ] {
+                    for (at, turn, size, thick, face) in
+                        spa::steam(over, wide, self.since, self.looking_from(), how)
+                    {
+                        scene.push_glowing_textured(
+                            quad,
+                            self.steam_faces[face],
+                            &Transform::at(at).with_rotation(turn).with_scale(size),
+                            aim::STEAM.truncate().extend(thick),
+                            aim::NO_SHINE,
+                            spa::STEAM_GLOW,
+                        );
+                    }
                 }
             }
         }

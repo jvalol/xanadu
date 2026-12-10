@@ -2263,25 +2263,15 @@ pub fn sauna_leaf_box(reaches: f32, swing: f32) -> Aabb {
     )
 }
 
-/// The steam: how many puffs, how wide one gets, how long it lives, how far it
-/// rises, and the most of any one of them there ever is.
-///
-/// Eight fat ones at a sixth opacity read as eight balls, which is what they
-/// were. Steam is not made of objects: it is a lot of very faint things that
-/// overlap, and what you see is where they pile up. So: three times as many, a
-/// third the size, and a third of the opacity each.
-pub const PUFFS: usize = 110;
-pub const PUFF: f32 = 0.155;
-pub const PUFF_LIVES: f32 = 7.0;
-pub const PUFF_RISES: f32 = 1.7;
-
-/// How far over the water a puff is born.
+/// How long one puff of steam lives and how far over the water it is
+/// born.
 ///
 /// **Not at nought.** Steam rising off a tub starts at the surface, which
 /// was right until there was foam on it: a puff at the water line lies in
 /// among the clumps, and a grey ball among white foam reads as soot rather
 /// than as steam. It leaves from over the foam instead, which is where
 /// steam off a blown tub comes from anyway.
+pub const PUFF_LIVES: f32 = 7.0;
 pub const PUFF_FROM: f32 = 0.16;
 
 /// How far a puff leans by the end of its life.
@@ -2290,76 +2280,241 @@ pub const PUFF_FROM: f32 = 0.16;
 /// is what reads as air moving rather than as a fountain.
 pub const PUFF_LEANS: f32 = 0.55;
 
-pub const PUFF_MOST: f32 = 0.020;
-
-/// Where the steam over a surface is now: each puff as its middle, how big it
-/// is, and how much of it there is.
+/// How the climb is weighted, how flat a puff is when it is born, and how
+/// far it can tilt by the time it is going.
 ///
-/// A pure function of the time, so there is nothing to keep, nothing to seed
-/// and nothing to reset. Each puff is on its own clock, offset by the golden
-/// ratio so they neither pulse together nor ever line up.
+/// **Because steam over hot water is thickest where it leaves it.** Jake,
+/// 2026-12-10: *thicker near the surface of the water, and wafting through
+/// the air like a smear.* A puff rises at `life` to this power, so above
+/// one the column crowds the water and thins upward without anything
+/// having to count it. Flat at the bottom and standing up as it goes is
+/// the other half of the same picture: what lies on hot water is a sheet,
+/// and what leaves it is a wisp.
+pub const PUFF_CLIMB: f32 = 1.9;
+pub const PUFF_FLAT: f32 = 0.26;
+pub const PUFF_TILT: f32 = 1.1;
+
+/// How fast a puff gives out, against its life.
+///
+/// Over one, so it is thickest for the first part of the climb and spends
+/// the rest going. The fade in at birth is a twentieth of a life and is
+/// there only so nothing arrives at full strength.
+pub const PUFF_THINS: f32 = 2.1;
+
+/// Which layer the steam is drawn in, per blitzkit's spec 0146: over the
+/// water, over the crust and over the bubbles standing in it.
+pub const STEAM_OVER: u8 = 3;
+
+/// How much light the steam has of its own.
+///
+/// **Because lit alone it is the room's own grey.** The baths are a dim
+/// room and steam is nearly white, so a puff taking only what the sconces
+/// give it comes out the colour of the water behind it and reads as
+/// nothing at all: at a thick of 0.95, which is ten times what it is
+/// drawn at, 18% of the frame moved and none of it was visible. Beside
+/// [`SKIN_GLOW`] and [`LUMP_GLOW`], which are the same question asked of
+/// the foam.
+pub const STEAM_GLOW: f32 = 0.95;
+
+/// What one surface's steam is: how many puffs it carries, how wide one is
+/// when it is born, and how far it gets before it is gone.
+///
+/// **Four numbers and not one scale.** The tub is eighteen metres across
+/// and the sauna's stove is a metre, so a puff off one is nothing like a
+/// puff off the other; but how high steam climbs is about how hot the
+/// water is and not about how much of it there is, so the rise cannot
+/// come off the width either, and nor can how much of it there is to see.
+/// Each surface says its own.
+///
+/// [`STEAM_GLOW`] is not among them, because the light steam has of its
+/// own is a fact about steam rather than about the water under it.
+pub struct Steam {
+    pub many: usize,
+    pub fat: f32,
+    pub rises: f32,
+    /// the most one puff of it ever is
+    pub thick: f32,
+}
+
+/// **Because the tub had no steam you could see.** 110 puffs 15 cm across
+/// at a fiftieth each, over a surface eighteen metres wide: rendered at
+/// Jake's own pose on 2026-12-10 there was not one visible pixel of it.
+/// The numbers were written when the tub was a tub.
+pub const TUB_STEAM: Steam = Steam {
+    many: 180,
+    fat: 2.6,
+    rises: 2.9,
+    thick: 0.16,
+};
+
+/// The stove's, which is the old steam at about the old size: a metre-wide
+/// box in a small room wants a wisp and not a bank.
+pub const STOVE_STEAM: Steam = Steam {
+    many: 34,
+    fat: 0.30,
+    rises: 1.4,
+    thick: 0.06,
+};
+
+/// How many pictures the steam is drawn with and how wide one is.
+///
+/// Four, so no two neighbouring puffs wear the same outline. One would be
+/// a stamp, and a stamp repeated is the thing that reads as objects.
+pub const STEAM_FACES: usize = 4;
+pub const STEAM_FACE: u32 = 128;
+
+/// How much flatter the grain of a puff's picture is than it is tall.
+///
+/// The quad is stretched flat as well, so this is the smear the picture
+/// has of its own: stretching a round grain draws streaks that all run the
+/// same way, where a grain that is already flat keeps some structure
+/// across the smear.
+pub const STEAM_GRAIN: f32 = 0.38;
+
+/// One puff's own picture: a flat wisp with no edge to it.
+///
+/// **A quad with a soft picture and not a ball.** Jake, 2026-12-10: *not
+/// blobs of steam, not spheroids.* They were ellipsoids pushed at one flat
+/// alpha, and a solid of constant alpha is a disc: the blend is the same
+/// all the way out to the silhouette and then stops, so every puff had an
+/// outline however faint it was. What takes the outline away is the alpha
+/// falling off inside the shape, which a picture can do and a solid
+/// cannot.
+///
+/// White, since the tint carries the colour, and unshaded: steam has no
+/// side facing the light.
+pub fn steam_face(seed: u32) -> blitzkit::texture::TextureData {
+    let wide = STEAM_FACE;
+    let salt = seed.wrapping_mul(0x9e37_79b9) | 1;
+    let mut pixels = Vec::with_capacity((wide * wide * 4) as usize);
+
+    for y in 0..wide {
+        for x in 0..wide {
+            // nought to one across the picture, and minus one to one off
+            // its middle, which is what the window is measured in
+            let (u, v) = (
+                (x as f32 + 0.5) / wide as f32,
+                (y as f32 + 0.5) / wide as f32,
+            );
+            let out =
+                ((u * 2.0 - 1.0) * (u * 2.0 - 1.0) + (v * 2.0 - 1.0) * (v * 2.0 - 1.0)).sqrt();
+
+            let grain: f32 = [(2.0f32, 0.44f32), (4.3, 0.28), (9.1, 0.18), (19.0, 0.10)]
+                .iter()
+                .map(|(cells, weight)| {
+                    lumpy_salted(
+                        u * cells * STEAM_GRAIN,
+                        v * cells,
+                        salt.wrapping_add((*cells * 97.0) as u32),
+                    ) * weight
+                })
+                .sum();
+
+            // **The window reaches in a long way.** A falloff that only
+            // softens the last tenth is a disc with a blurred rim, which
+            // is the thing this is here to stop: it is full only at the
+            // very middle and nothing at all by the quad's own edge.
+            let along = ((1.0 - out) / 0.9).clamp(0.0, 1.0);
+            let window = along * along * (3.0 - 2.0 * along);
+            let shape = ((grain - 0.30) / 0.45).clamp(0.0, 1.0);
+
+            pixels.extend_from_slice(&[255, 255, 255, (shape * window * 255.0) as u8]);
+        }
+    }
+
+    blitzkit::texture::TextureData::from_pixels(wide, wide, pixels)
+}
+
+/// Where the steam over a surface is now: each puff as its middle, the way
+/// it is turned, how big it is, how much of it there is, and which of
+/// [`STEAM_FACES`] it wears.
+///
+/// A pure function of the time and the eye, so there is nothing to keep,
+/// nothing to seed and nothing to reset. Each puff is on its own clock,
+/// offset by the golden ratio so they neither pulse together nor ever line
+/// up.
+///
+/// **Turned to face the eye, which is why the eye is an argument.** Every
+/// puff is one quad, and a quad has a side: left in the world it is a
+/// sheet of paper you can walk round the edge of. Kept square to the eye
+/// it is the smear it is painted as from anywhere in the room, and its
+/// long axis stays level, which is what the low ones want. The roll comes
+/// off the puff's own seed and grows with the climb, so the sheet on the
+/// water lies flat and the wisps leaving it tilt.
 ///
 /// Not particles. The engine has no particle system and this does not need
 /// one: steam over a tub is a lot of soft things going up slowly.
-pub fn steam(over: Vec3, wide: f32, since: f32) -> Vec<(Vec3, glam::Quat, Vec3, f32)> {
+pub fn steam(
+    over: Vec3,
+    wide: f32,
+    since: f32,
+    eye: Vec3,
+    how: &Steam,
+) -> Vec<(Vec3, glam::Quat, Vec3, f32, usize)> {
     const GOLDEN: f32 = 0.618_034;
 
-    (0..PUFFS)
+    (0..how.many)
         .map(|n| {
             let seed = (n as f32 + 1.0) * GOLDEN;
             let life = ((since / PUFF_LIVES) + seed).fract();
+            let up = life.powf(PUFF_CLIMB);
 
             // where it started, which does not move with the clock, and the
             // drift it picks up as it goes. Steam spreads as it rises, so the
-            // drift is on the life and the start is not.
+            // drift is on the climb and the start is not.
+            //
+            // The root on the start, so the puffs are spread evenly over the
+            // water rather than crowded into the middle of it: a share of a
+            // disc's area goes as the square of how far out it is.
             let turn = seed * std::f32::consts::TAU;
-            let away = wide * 0.34 * (seed * 7.0).fract();
-            let drift = life * life * wide * 0.3;
+            let away = wide * 0.42 * (seed * 7.0).fract().sqrt();
+            let drift = up * wide * 0.09;
 
             // and a lean, the same way for all of them. A column that only
             // spreads outwards is a fountain: the thing that reads as air
             // moving is every puff going the same way at once, and the slow
             // swing of it is what stops that being a conveyor belt.
-            let lean = (since * 0.07 + seed * 0.3).sin() * life * PUFF_LEANS;
+            let lean = (since * 0.07 + seed * 0.3).sin() * up * PUFF_LEANS;
 
             let at = over
                 + vec3(
                     turn.cos() * (away + drift) + lean,
-                    PUFF_FROM + life * PUFF_RISES,
+                    PUFF_FROM + up * how.rises,
                     turn.sin() * (away + drift) + lean * 0.6,
                 );
 
-            // **Three radii and not one.** Spec 0221. Jake, 2026-12-09:
-            // *the steam could be more realistic and less spherical.* It
-            // was 26 balls, each squashed by the same amount in y and by
-            // nothing at all in x or z, so every one of them was a sphere
-            // seen from any angle and 26 is few enough to count. It is 110
-            // now, each a third the volume and under half as thick, and
-            // each one longer one way than the other, turned so that its
-            // long axis is not the room's.
-            let fat = 0.6 + (seed * 13.0).fract() * 0.9;
-            let size = PUFF * fat * (0.5 + life * 1.6);
-            let (one, two) = ((seed * 23.0).fract(), (seed * 31.0).fract());
+            // flat and wide where it leaves the water, taller and wider as
+            // it goes: what lies on hot water is a sheet and what rises off
+            // it is a wisp
+            let fat = how.fat * (0.65 + (seed * 13.0).fract() * 0.8);
+            let across = fat * (1.0 + up * 1.1);
+            let tall = fat * (PUFF_FLAT + up * 0.85);
+
+            let look = eye - at;
+            // straight overhead there is no level direction across the
+            // view, so the quad keeps the room's own
+            let look = look.normalize_or(Vec3::Z);
+            let right = Vec3::Y.cross(look);
+            let right = match right.length_squared() < 1e-6 {
+                true => Vec3::X,
+                false => right.normalize(),
+            };
+            // `-right` and `look.cross(right)`, which is the right handed
+            // basis of the two: the other pairing mirrors the picture top
+            // to bottom, and on a grain with no up in it that would not
+            // show, which is exactly why it is worth writing down.
+            let facing =
+                glam::Quat::from_mat3(&glam::Mat3::from_cols(-right, look, look.cross(right)));
+            let roll = ((seed * 23.0).fract() - 0.5) * PUFF_TILT * up;
+
+            let fade = (life / 0.05).min(1.0);
 
             (
                 at,
-                glam::Quat::from_euler(
-                    glam::EulerRot::YXZ,
-                    seed * std::f32::consts::TAU,
-                    (one - 0.5) * 0.9,
-                    (two - 0.5) * 0.9,
-                ),
-                vec3(
-                    size * (0.75 + one * 0.7),
-                    size * (0.40 + two * 0.3),
-                    size * (0.75 + (seed * 37.0).fract() * 0.7),
-                ),
-                PUFF_MOST
-                    * if life < 0.2 {
-                        life / 0.2
-                    } else {
-                        1.0 - (life - 0.2) / 0.8
-                    },
+                glam::Quat::from_axis_angle(look, roll) * facing,
+                vec3(across, 1.0, tall),
+                how.thick * fade * (1.0 - life).powf(PUFF_THINS),
+                ((seed * 19.0).fract() * STEAM_FACES as f32) as usize % STEAM_FACES,
             )
         })
         .collect()
@@ -6800,76 +6955,175 @@ mod tests {
         );
     }
 
-    /// Spec 0221: no puff is a ball.
+    /// Spec 0241: a puff is a smear, it lies down on the water, and it is
+    /// square to the eye.
     ///
-    /// **Because every one of them was.** Jake, 2026-12-09: *the steam
-    /// could be more realistic and less spherical.* It was 26 ellipsoids,
-    /// each squashed by the same amount in y and by nothing at all in x
-    /// or z, so each was a sphere seen from any angle and all of them
-    /// were lined up with the room.
+    /// **Because every one of them was a ball, and then a disc.** Jake,
+    /// 2026-12-09: *the steam could be more realistic and less spherical*,
+    /// which made them ellipsoids; and 2026-12-10: *not blobs of steam, not
+    /// spheroids*, which is what an ellipsoid of one flat alpha still reads
+    /// as from any angle. The half of that answer which is arithmetic is
+    /// here. The other half is the picture a puff wears, which
+    /// [`the_face_has_no_edge_to_it`] holds.
     ///
-    /// Asked of the two radii that used to be equal, and of the turn,
-    /// which is what stops a hundred identical long axes being a grain.
-    ///
-    /// **A quarter and not none.** The radii are drawn independently, so
-    /// about a tenth of them land within a twentieth of each other by
-    /// chance, and a puff that happens to be round is not the fault: the
-    /// fault was that every one of them was, by construction. The old
-    /// shape reads 110 of 110 here and fails on the first line.
+    /// Spec 0221's test asked of the two radii that used to be equal and of
+    /// the turn. A quad has one pair of radii and its turn is no longer
+    /// free, so both questions are put differently: wider than it is tall,
+    /// and pointing at the eye.
     #[test]
-    fn no_puff_is_a_ball() {
-        let puffs = steam(vec3(0.0, 0.0, 0.0), 2.2, 3.25);
-        let mut round = 0;
-        let mut straight = 0;
+    fn no_puff_is_a_disc() {
+        let over = vec3(0.0, 0.0, 0.0);
+        let eye = vec3(5.0, 1.3, 4.0);
+        let puffs = steam(over, 18.0, 3.25, eye, &TUB_STEAM);
+        let mut square = 0;
+        let mut askew = 0.0f32;
 
-        for (_, turn, size, _) in &puffs {
-            if (size.x - size.z).abs() < size.x * 0.05 {
-                round += 1;
+        for (at, turn, size, _, face) in &puffs {
+            if size.x <= size.z {
+                square += 1;
             }
-            if turn.to_axis_angle().1.abs() < 1e-3 {
-                straight += 1;
-            }
+            assert!(*face < STEAM_FACES, "a puff wearing picture {}", face);
+
+            // the quad's own up, which the turn puts along the way to the eye
+            let facing = (*turn * Vec3::Y).dot((eye - *at).normalize());
+
+            askew = askew.max(1.0 - facing);
         }
 
         assert!(
-            round * 4 < puffs.len(),
-            "{} of {} puffs are as wide as they are deep, so they are balls \
-             however they are turned",
-            round,
+            square == 0,
+            "{} of {} puffs are as tall as they are wide, so they are discs \
+             and not smears",
+            square,
             puffs.len()
         );
         assert!(
-            straight == 0,
-            "{} of {} puffs are not turned at all, so their long axis is the \
-             room's",
-            straight,
-            puffs.len()
+            askew < 1e-3,
+            "a puff is turned {:.4} off the eye, so you can walk round the \
+             edge of it",
+            askew
+        );
+
+        // and the sheet on the water is flatter than the wisps leaving it
+        let flatness = |puff: &(Vec3, glam::Quat, Vec3, f32, usize)| puff.2.z / puff.2.x;
+        let low: Vec<f32> = puffs
+            .iter()
+            .filter(|puff| puff.0.y < over.y + PUFF_FROM + TUB_STEAM.rises * 0.1)
+            .map(flatness)
+            .collect();
+        let high: Vec<f32> = puffs
+            .iter()
+            .filter(|puff| puff.0.y > over.y + PUFF_FROM + TUB_STEAM.rises * 0.7)
+            .map(flatness)
+            .collect();
+        let mean = |of: &[f32]| of.iter().sum::<f32>() / of.len() as f32;
+
+        assert!(
+            low.len() > 10 && high.len() > 10,
+            "{} low puffs and {} high ones is too few to compare",
+            low.len(),
+            high.len()
         );
         assert!(
-            puffs.len() > 60,
-            "{} puffs is few enough to count, which is what made the old \
-             steam read as a bag of balls",
-            puffs.len()
+            mean(&low) * 1.5 < mean(&high),
+            "the sheet on the water is {:.2} as tall as it is wide and the \
+             wisps over it are {:.2}, which is the same shape at two sizes",
+            mean(&low),
+            mean(&high)
         );
     }
 
-    /// drawable without state.
+    /// Spec 0241: the puff's picture is soft all the way out, and holds
+    /// together in the middle.
+    ///
+    /// **Both halves, because either one alone is wrong.** A picture that
+    /// only fades at the rim is a disc with a blurred edge, which is the
+    /// shape this is here to stop; and a picture thresholded until it is
+    /// lace is a spatter, which was the first thing tried for the crust and
+    /// came back as chips. So: nothing survives at the quad's own edge, and
+    /// the middle is mostly covered.
+    #[test]
+    fn the_face_has_no_edge_to_it() {
+        let face = steam_face(0);
+        let wide = STEAM_FACE as usize;
+        let alpha = |x: usize, y: usize| face.levels[0].pixels[(y * wide + x) * 4 + 3];
+
+        let mut rim = 0u8;
+        for n in 0..wide {
+            for (x, y) in [(n, 0), (n, wide - 1), (0, n), (wide - 1, n)]
+                .iter()
+                .copied()
+            {
+                rim = rim.max(alpha(x, y));
+            }
+        }
+        assert_eq!(rim, 0, "the picture reaches its own edge at {}", rim);
+
+        // the middle quarter, which is where the body of it is
+        let (from, to) = (wide * 3 / 8, wide * 5 / 8);
+        let middle: Vec<u8> = (from..to)
+            .flat_map(|y| (from..to).map(move |x| (x, y)))
+            .map(|(x, y)| alpha(x, y))
+            .collect();
+        let covered = middle.iter().filter(|a| **a > 80).count();
+
+        assert!(
+            covered * 2 > middle.len(),
+            "only {} of the middle {} is covered, so the puff is lace",
+            covered,
+            middle.len()
+        );
+
+        // and it gets there gradually: a quarter of the way out it is
+        // already well short of the middle's own
+        let mean = |of: &[u8]| of.iter().map(|a| *a as u32).sum::<u32>() / of.len() as u32;
+        let ring: Vec<u8> = (0..wide)
+            .flat_map(|y| (0..wide).map(move |x| (x, y)))
+            .filter(|(x, y)| {
+                let (dx, dy) = (
+                    *x as f32 / wide as f32 * 2.0 - 1.0,
+                    *y as f32 / wide as f32 * 2.0 - 1.0,
+                );
+                let out = (dx * dx + dy * dy).sqrt();
+
+                (0.6..0.7).contains(&out)
+            })
+            .map(|(x, y)| alpha(x, y))
+            .collect();
+
+        assert!(
+            mean(&ring) * 2 < mean(&middle),
+            "the picture is {} at the middle and still {} two thirds of the \
+             way out, which is a disc",
+            mean(&middle),
+            mean(&ring)
+        );
+    }
+
+    /// Spec 0008: the steam rises off the water and gives out as it goes,
+    /// and spec 0241: it is thickest where it leaves it.
+    ///
+    /// Drawable without state: a pure function of the clock and the eye, so
+    /// there is nothing to seed and nothing to reset.
     #[test]
     fn the_steam_rises_and_fades() {
         let over = vec3(0.0, 0.0, 0.0);
-        let wide = 2.2;
+        let eye = vec3(5.0, 1.3, 4.0);
+        let wide = 18.0;
+        let how = &TUB_STEAM;
+        let at_now = || steam(over, wide, 3.25, eye, how);
 
         // the same moment gives the same steam
-        assert_eq!(steam(over, wide, 3.25).len(), steam(over, wide, 3.25).len());
-        for (one, other) in steam(over, wide, 3.25).iter().zip(steam(over, wide, 3.25)) {
+        assert_eq!(at_now().len(), at_now().len());
+        for (one, other) in at_now().iter().zip(at_now()) {
             assert_eq!(one.0, other.0);
         }
 
         for since in [0.0f32, 0.7, 2.4, 5.9, 11.3] {
-            for (at, _, size, thick) in steam(over, wide, since) {
+            for (at, _, size, thick, _) in steam(over, wide, since, eye, how) {
                 assert!(at.y >= over.y - 1e-5, "steam fell to {}", at.y);
                 assert!(
-                    at.y <= over.y + PUFF_FROM + PUFF_RISES,
+                    at.y <= over.y + PUFF_FROM + how.rises + 1e-5,
                     "steam reached {}",
                     at.y
                 );
@@ -6880,15 +7134,8 @@ mod tests {
                     wide
                 );
                 assert!(size.min_element() > 0.0, "a puff of no size");
-                // wider than it is tall: a ball reads as a ball however faint
                 assert!(
-                    size.y < size.x,
-                    "a puff {} tall and {} across",
-                    size.y,
-                    size.x
-                );
-                assert!(
-                    (0.0..=PUFF_MOST + 1e-5).contains(&thick),
+                    (0.0..=how.thick + 1e-5).contains(&thick),
                     "steam at {} thick",
                     thick
                 );
@@ -6896,11 +7143,51 @@ mod tests {
         }
 
         // and over a whole life nothing pops into being at full strength
+        let every = |since: f32| steam(over, wide, since, eye, how);
         let most = (0..240)
-            .map(|n| steam(over, wide, n as f32 * 0.05))
-            .flat_map(|puffs| puffs.into_iter().map(|(_, _, _, thick)| thick))
+            .map(|n| every(n as f32 * 0.05))
+            .flat_map(|puffs| puffs.into_iter().map(|(_, _, _, thick, _)| thick))
             .fold(0.0f32, f32::max);
-        assert!(most <= PUFF_MOST + 1e-5, "steam reached {}", most);
+        assert!(most <= how.thick + 1e-5, "steam reached {}", most);
+
+        // **Thicker near the surface of the water**, which is Jake's own
+        // words on 2026-12-10 and the whole of why the shape of the fade
+        // turned over. It used to come in over the first fifth of a life
+        // and go out over the rest, so the thinnest steam in the room was
+        // the steam on the water.
+        let share = |low: f32, high: f32| {
+            let puffs = every(3.25);
+            let band: Vec<f32> = puffs
+                .iter()
+                .filter(|puff| {
+                    let up = (puff.0.y - over.y - PUFF_FROM) / how.rises;
+
+                    (low..high).contains(&up)
+                })
+                .map(|puff| puff.3)
+                .collect();
+
+            (band.iter().sum::<f32>() / band.len() as f32, band.len())
+        };
+        let (near, many) = share(0.0, 0.2);
+        let (far, few) = share(0.6, 1.0);
+        // per metre of column, since the two bands are not the same depth
+        let (thick, thin) = (many as f32 / 0.2, few as f32 / 0.4);
+
+        assert!(
+            thick > thin * 2.0,
+            "{:.0} puffs to the fifth of the column at the water against \
+             {:.0} at the top, so the steam is not crowded onto the water",
+            thick * 0.2,
+            thin * 0.2
+        );
+        assert!(
+            near > far * 2.0,
+            "steam on the water is {:.3} thick and steam at the top is \
+             {:.3}, so it is not thickest where it leaves the water",
+            near,
+            far
+        );
     }
 
     /// Spec 0008: the water fills the hole in the floor and no more.
