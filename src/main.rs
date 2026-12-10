@@ -13252,6 +13252,9 @@ impl Game for Arcade {
         self.steam_faces = (0..spa::STEAM_FACES)
             .map(|n| renderer.add_texture(&spa::steam_face(n as u32)))
             .collect();
+        // and the sauna starts as its own door leaves it, rather than cold.
+        // See `spa::steamy`.
+        self.steamy = spa::steamy(self.room.sauna_open);
         self.wheel_mesh = Some(renderer.add_mesh(&gyro::wheel_mesh(28)));
         // finer than the room's other sphere, because this one is read rather
         // than glanced at: a coastline on a twelve ring ball is a staircase
@@ -13881,7 +13884,7 @@ impl Game for Arcade {
         // the sauna fills with steam while its door is shut and empties when
         // it is opened, much faster: a door is a hole and steam is lighter than
         // air. Spec 0008.
-        let to = if self.room.sauna_open { 0.0 } else { 1.0 };
+        let to = spa::steamy(self.room.sauna_open);
         let by = dt
             / if self.room.sauna_open {
                 spa::CLEARS

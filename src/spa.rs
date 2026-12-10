@@ -4313,6 +4313,27 @@ pub fn pad_crust(crust: &mut MeshData, corners: usize, points: usize) {
     }
 }
 
+/// How full of steam a sauna whose door is in this state ends up.
+///
+/// **Named once because two places want it and they drifted.** The clock
+/// walks `steamy` toward this every frame, and the building has to start
+/// at it: a sauna that has been standing with its door shut is full, and
+/// one that opens at nought and takes `FILLS` to get there is a sauna
+/// nobody sees. Jake looked at it twice on 2026-12-10, both times within
+/// twelve seconds of launch and both times at a room four fifths empty,
+/// and the second time the answer was *this is not thicker steam.* It
+/// was; he had never seen it.
+///
+/// Every other state in this room is already a pure function of the
+/// clock. This one is integrated, because filling has to be watchable, so
+/// it is the one that needs saying where it starts.
+pub fn steamy(open: bool) -> f32 {
+    match open {
+        true => 0.0,
+        false => 1.0,
+    }
+}
+
 /// How long the sauna takes to fill with steam, and how long to clear.
 ///
 /// Shut, it fills; open, it empties, and much faster. A door is a hole and
@@ -7105,6 +7126,24 @@ mod tests {
             "a seat {:.2} m long is a ledge, not somewhere to sit between \
              one thing and the next",
             long.x
+        );
+    }
+
+    /// Spec 0245: a sauna whose door is shut is full of steam.
+    ///
+    /// **The weakest test in this file and it is still the right one.**
+    /// What broke was not the arithmetic, it was that the start and the
+    /// target were written out separately and only one of them was a
+    /// settled room. There is no assertion that can say "and nobody wrote
+    /// the number down a third time"; what holds that is both callers
+    /// going through this function. This pins what it answers.
+    #[test]
+    fn a_shut_sauna_is_full_of_steam() {
+        assert_eq!(steamy(false), 1.0, "a shut sauna is not full");
+        assert_eq!(steamy(true), 0.0, "an open sauna holds its steam");
+        assert!(
+            !fug(sauna(REACHES), 40.0, steamy(false), Vec3::ZERO).is_empty(),
+            "a shut sauna has nothing in it"
         );
     }
 
