@@ -1518,12 +1518,25 @@ pub const POOL_LIT: f32 = 3.2;
 pub const POOL_RANGE: f32 = 2.1;
 pub const POOL_LIGHTS: usize = 3;
 
-/// The light the pool itself throws into the room: how bright, how far, and
-/// how many across the water each way.
+/// The light a basin itself throws into the room: how bright the pool's
+/// are, how far either basin's carry, and how far apart they sit.
+///
+/// **One step and one reach for both basins.** Jake, 2026-12-09: *the
+/// ceiling above the hottub looks good but the pool should have the same
+/// treatment.* They were two sets of numbers answering one question and
+/// they had drifted exactly as far apart as the two basins' histories.
+/// The pool's six lamps reaching three metres were fitted when it was
+/// eight by five; spec 0201 made it twenty-five by fifty and the six
+/// stayed. That is the same fault spec 0214 found on the tub and fixed
+/// there, left sitting on the pool.
+///
+/// **And the reach is set by the ceiling.** `TALL` is 4 m over a floor
+/// these sit half a metre above, so three never touched it and seven
+/// does. How far a lamp over water has to carry to light the ceiling is
+/// one question whatever it is floating on.
 pub const GLOW_LIT: f32 = 0.40;
-pub const GLOW_RANGE: f32 = 3.0;
-pub const GLOW_ALONG: usize = 3;
-pub const GLOW_ACROSS: usize = 2;
+pub const GLOW_RANGE: f32 = 7.0;
+pub const GLOW_STEP: f32 = 9.0;
 /// How far over the water they sit.
 pub const GLOW_UP: f32 = 0.60;
 
@@ -1719,17 +1732,30 @@ pub fn ray_picture() -> blitzkit::texture::TextureData {
 /// than listed, the way [`lamps`] comes off [`sconces`].
 pub fn glow(reaches: f32) -> Vec<Vec3> {
     let (middle, size, _) = pool(reaches);
+
+    glow_grid(middle, size)
+}
+
+/// Lamps on a [`GLOW_STEP`] grid over a basin, [`GLOW_UP`] above its
+/// water.
+///
+/// **Written once because both basins ask it.** Two accounts of this came
+/// apart over three specs: the tub's was fixed by spec 0214 and the
+/// pool's was not, and nothing could see that they disagreed.
+fn glow_grid(middle: Vec3, size: glam::Vec2) -> Vec<Vec3> {
+    let across = (size.x / GLOW_STEP).round().max(1.0) as usize;
+    let along = (size.y / GLOW_STEP).round().max(1.0) as usize;
     let mut out = Vec::new();
 
-    for a in 0..GLOW_ALONG {
-        for b in 0..GLOW_ACROSS {
-            let along = (a as f32 + 0.5) / GLOW_ALONG as f32 - 0.5;
-            let across = (b as f32 + 0.5) / GLOW_ACROSS as f32 - 0.5;
+    for a in 0..across {
+        for b in 0..along {
+            let one = (a as f32 + 0.5) / across as f32 - 0.5;
+            let two = (b as f32 + 0.5) / along as f32 - 0.5;
 
             out.push(vec3(
-                middle.x + along * size.x,
+                middle.x + one * size.x,
                 middle.y + GLOW_UP,
-                middle.z + across * size.y,
+                middle.z + two * size.y,
             ));
         }
     }
@@ -1852,26 +1878,14 @@ pub fn tub_lights(reaches: f32) -> Vec<(Vec3, f32)> {
 /// the tub took one because it was 2.2 square, and when spec 0201 made it
 /// eighteen the one stayed, reaching 2.4 metres in a tub that is nine
 /// from the middle to any wall.
+/// The tub's own brightness. Its step and its reach are [`GLOW_STEP`] and
+/// [`GLOW_RANGE`], which it shares with the pool.
 pub const TUB_GLOW_LIT: f32 = 0.34;
-pub const TUB_GLOW_RANGE: f32 = 7.0;
-pub const TUB_GLOW_STEP: f32 = 9.0;
 
 pub fn tub_glow(reaches: f32) -> Vec<Vec3> {
     let (at, wide, _) = tub(reaches);
-    let many = (wide / TUB_GLOW_STEP).round().max(1.0) as usize;
-    let mut out = Vec::new();
 
-    for a in 0..many {
-        for b in 0..many {
-            out.push(vec3(
-                at.x + ((a as f32 + 0.5) / many as f32 - 0.5) * wide,
-                at.y + GLOW_UP,
-                at.z + ((b as f32 + 0.5) / many as f32 - 0.5) * wide,
-            ));
-        }
-    }
-
-    out
+    glow_grid(at, glam::vec2(wide, wide))
 }
 
 /// Where the lights sit: in the two long walls of the basin, facing each
@@ -4713,6 +4727,61 @@ pub fn solid(reaches: f32) -> Vec<Aabb> {
     out.push(afloat(reaches));
     out.extend(rail_boxes(reaches));
     out
+}
+
+#[cfg(test)]
+mod basin_glow {
+    use super::*;
+
+    /// **The discs they throw on the ceiling have to overlap.**
+    ///
+    /// The pool's lamps reached 3 m and sat half a metre over a floor
+    /// with a 4 m ceiling, so they never touched it at all: Jake,
+    /// 2026-12-09, *the ceiling above the hottub looks good but the pool
+    /// should have the same treatment.* The pool's numbers were fitted
+    /// when it was eight by five, spec 0201 made it twenty-five by fifty,
+    /// and the tub's half of the same question was fixed by spec 0214
+    /// without the pool's.
+    ///
+    /// Negative control: `GLOW_RANGE` back to 3.0 and both basins fail on
+    /// the reach; `GLOW_STEP` to 14.0 and both fail on the gap.
+    #[test]
+    fn a_lamp_over_either_basin_lights_the_ceiling_without_leaving_a_gap() {
+        let up = TALL - FREEBOARD - GLOW_UP;
+
+        assert!(
+            GLOW_RANGE > up,
+            "a lamp reaches {:.1} m and the ceiling is {:.2} over it, so it never touches it",
+            GLOW_RANGE,
+            up
+        );
+
+        // the disc one throws up there, which is the circle its sphere of
+        // light cuts out of the ceiling
+        let disc = (GLOW_RANGE * GLOW_RANGE - up * up).sqrt();
+
+        assert!(
+            GLOW_STEP < disc * 2.0,
+            "they stand {:.1} m apart and each lights {:.2} m of ceiling across, so there is dark between them",
+            GLOW_STEP,
+            disc * 2.0
+        );
+    }
+
+    /// **And both basins are on it.** Two accounts of one grid came apart
+    /// over three specs without anything being able to see it.
+    #[test]
+    fn both_basins_take_the_same_grid() {
+        let (_, size, _) = pool(9.0);
+        let (_, wide, _) = tub(9.0);
+
+        let wanted = |x: f32, y: f32| {
+            (x / GLOW_STEP).round().max(1.0) as usize * (y / GLOW_STEP).round().max(1.0) as usize
+        };
+
+        assert_eq!(glow(9.0).len(), wanted(size.x, size.y), "the pool's grid");
+        assert_eq!(tub_glow(9.0).len(), wanted(wide, wide), "the tub's grid");
+    }
 }
 
 #[cfg(test)]

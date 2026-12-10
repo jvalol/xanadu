@@ -9101,7 +9101,7 @@ impl Arcade {
                 over_tub,
                 aim::SPA_GLOW,
                 spa::TUB_GLOW_LIT,
-                spa::TUB_GLOW_RANGE,
+                spa::GLOW_RANGE,
             ));
         }
 
