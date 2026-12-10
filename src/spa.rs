@@ -3328,6 +3328,25 @@ pub fn swelling(age: f32) -> f32 {
 /// a second that is a hitch you can see on a frame of 18. The bands are
 /// rows, so each writes its own run of the picture and they go together
 /// in order with nothing to merge.
+/// One texel of the crust's paint: how lit it is, and how much of it is
+/// there.
+///
+/// **Its own function because two accounts of it drift.** The dumper
+/// `faces::the_faces_as_pictures` worked this out a second time to write
+/// a picture of it, which is a picture of the dumper rather than of the
+/// paint the moment either changes.
+fn face_at(bubbles: &Bubbles, x: usize, y: usize) -> (u8, u8) {
+    let (shade, solid) = bubbles.looking(x as i64, y as i64);
+    let film = solid.clamp(0.0, 1.0);
+
+    // how solid it is, per `FACE_THROUGH`: a texel the film barely covers
+    // is one the water comes through, which is what cuts the lace
+    (
+        (shade.clamp(0.0, 1.0) * 255.0) as u8,
+        (film.powf(FACE_THROUGH) * 255.0) as u8,
+    )
+}
+
 pub fn foam_face(since: f32) -> blitzkit::texture::TextureData {
     let many = FACE_TEXELS as usize;
     let crews = std::thread::available_parallelism()
@@ -3352,13 +3371,7 @@ pub fn foam_face(since: f32) -> blitzkit::texture::TextureData {
 
                 for y in from..to {
                     for x in 0..many {
-                        let (shade, solid) = bubbles.looking(x as i64, y as i64);
-                        let film = solid.clamp(0.0, 1.0);
-                        let one = (shade.clamp(0.0, 1.0) * 255.0) as u8;
-                        // and how solid it is, per `FACE_THROUGH`: a texel
-                        // the film barely covers is one the water comes
-                        // through, which is what cuts the lace
-                        let through = (film.powf(FACE_THROUGH) * 255.0) as u8;
+                        let (one, through) = face_at(bubbles, x, y);
 
                         out.extend_from_slice(&[one, one, one, through]);
                     }
@@ -4777,6 +4790,106 @@ pub fn solid(reaches: f32) -> Vec<Aabb> {
     out.push(afloat(reaches));
     out.extend(rail_boxes(reaches));
     out
+}
+
+/// Writes a square of greys to `path` as a BMP, for looking at.
+///
+/// **Because the only way to see what a painter paints is to look at
+/// it.** Four rounds of foam work guessed at `foam_face` from the frames
+/// it ended up in, and the last two guesses were wrong in a way one
+/// glance would have settled. Each of those rounds added a scaffold test
+/// to dump it and deleted it again, so the next round started blind.
+///
+/// **A BMP and not a PNG.** `image` is a build dependency here, for
+/// shrinking the cabinet screenshots, and is not linked into the binary
+/// or the tests. A BMP is a 54 byte header and the rows backwards, so it
+/// costs a dependency of nothing. `sips` converts it.
+#[cfg(test)]
+fn dump_greys(path: &str, wide: usize, greys: &[u8]) {
+    let line = wide * 3;
+    let pad = (4 - line % 4) % 4;
+    let body = (line + pad) * wide;
+    let mut out: Vec<u8> = Vec::with_capacity(54 + body);
+
+    out.extend_from_slice(b"BM");
+    out.extend_from_slice(&((54 + body) as u32).to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(&54u32.to_le_bytes());
+    out.extend_from_slice(&40u32.to_le_bytes());
+    out.extend_from_slice(&(wide as i32).to_le_bytes());
+    out.extend_from_slice(&(wide as i32).to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&24u16.to_le_bytes());
+
+    for one in [0u32, body as u32, 2835, 2835, 0, 0] {
+        out.extend_from_slice(&one.to_le_bytes());
+    }
+
+    // backwards, because a BMP of a positive height starts at the bottom
+    for y in (0..wide).rev() {
+        for x in 0..wide {
+            let one = greys[y * wide + x];
+
+            out.extend_from_slice(&[one, one, one]);
+        }
+
+        out.extend(std::iter::repeat_n(0, pad));
+    }
+
+    std::fs::write(path, out).unwrap_or_else(|e| panic!("could not write {}: {}", path, e));
+}
+
+#[cfg(test)]
+mod faces {
+    use super::*;
+
+    /// Writes the crust's paint and the net on the walls where `FACES_TO`
+    /// says, as `<there>/foam-lit.bmp`, `foam-alpha.bmp` and
+    /// `caustic-lit.bmp`.
+    ///
+    /// Ignored, because it writes files and answers no question on its
+    /// own. Run it with
+    /// `FACES_TO=/tmp cargo test --release --bin xanadu the_faces -- --ignored`.
+    #[test]
+    #[ignore]
+    fn the_faces_as_pictures() {
+        let Ok(there) = std::env::var("FACES_TO") else {
+            eprintln!("set FACES_TO to a folder to write them");
+            return;
+        };
+
+        let many = FACE_TEXELS as usize;
+        let bubbles = Bubbles::at_moment(12.0);
+        let mut lit = Vec::with_capacity(many * many);
+        let mut through = Vec::with_capacity(many * many);
+
+        for y in 0..many {
+            for x in 0..many {
+                let (one, solid) = face_at(&bubbles, x, y);
+
+                lit.push(one);
+                through.push(solid);
+            }
+        }
+
+        dump_greys(&format!("{}/foam-lit.bmp", there), many, &lit);
+        dump_greys(&format!("{}/foam-alpha.bmp", there), many, &through);
+
+        let wide = CAUSTIC_TEXELS as usize;
+        let mut net = Vec::with_capacity(wide * wide);
+
+        for y in 0..wide {
+            for x in 0..wide {
+                let (one, _) = caustic_at(x as f32 / wide as f32, y as f32 / wide as f32, 12.0);
+
+                net.push((one * 255.0) as u8);
+            }
+        }
+
+        dump_greys(&format!("{}/caustic-lit.bmp", there), wide, &net);
+
+        eprintln!("wrote three faces to {}", there);
+    }
 }
 
 #[cfg(test)]
