@@ -2171,7 +2171,7 @@ pub fn jets(at: Vec3, wide: f32) -> Vec<Vec3> {
 /// is the other half of the same number: the glow is added to the ambient
 /// before the colour multiplies it, so leaving it where it was would have
 /// put most of the brightness back.
-pub const SKIN_GLOW: f32 = 0.30;
+pub const SKIN_GLOW: f32 = 0.40;
 
 /// How much of its own light the tub's water gives off.
 ///
@@ -2667,29 +2667,32 @@ pub const LUMP_GLOW: f32 = 0.35;
 
 /// How much of `aim::FOAM` the foam is actually drawn in.
 ///
-/// **Short of a half, so the crust gives off nothing of its own.** Colour
-/// is an unclamped multiplier in this engine, so `aim::FOAM` at 1.55 was
-/// foam brighter than white before any light reached it: a lamp rather
-/// than a surface, and a lamp is paint. Measured against Jake's close
-/// photograph of 2026-12-09, his foam sits at 0.60 of the open water
-/// beside it in the same frame, where this tub's sat at 1.20 of its own.
-/// Foam is not a pigment. It is water with air in it, and it is darker
-/// than the surface it floats on because it scatters what that surface
-/// was reflecting.
+/// **Down from the whole of it, because the crust was a lamp.** Colour is
+/// an unclamped multiplier in this engine, so `aim::FOAM` at 1.55 was foam
+/// brighter than white before any light reached it, and a lamp lying on
+/// water is paint. Measured against Jake's close daylit photograph of
+/// 2026-12-09, his foam sits at 0.60 of the open water beside it in the
+/// same frame, where this tub's sat at 1.20 of its own.
 ///
-/// **0.79 of the water and not his 0.60.** This reaches 0.58 at a half of
-/// this and a `SKIN_GLOW` of 0.18, and it is wrong: his number comes from
-/// a daylit pool whose surface is a mirror, where these baths are dim and
-/// the water under the crust is dark, so matching the ratio took the foam
-/// down to a grey gravel with the standing bubbles popping out of it as
-/// dots. The ratio was worth measuring and not worth matching.
+/// **Three quarters and not the half that measurement asked for** (Jake,
+/// 2026-12-09). Spec 0233 took it to a half on that photograph and spec
+/// 0235 put it back up, because the photograph was the wrong one: it is a
+/// daylit pool whose surface is a mirror, and these baths are dim and
+/// lamp-lit. Jake's night photograph of the same evening is the matching
+/// reference and the foam in it is the brightest thing in the frame. At a
+/// half, seen from low down, the new relief read as wet gravel.
+///
+/// So this is still past white and the crust still gives off a little
+/// light of its own, which is Jake's call on a thing that is his: the
+/// measurement was sound and the reference was wrong, and no measurement
+/// of a pool at noon says what a tub under lamps should look like.
 ///
 /// **Here and not in `aim`,** which holds the hue and is under the voice
 /// signature, where a colour constant would cost Jake a reading of the
 /// whole file to change a number that is not copy. `aim::FOAM` is drawn
 /// by nothing but the two tints below, so there is still one place that
 /// says how bright the foam is.
-pub const FOAM_LIT: f32 = 0.50;
+pub const FOAM_LIT: f32 = 0.75;
 
 /// The crust's own colour.
 pub fn skin_tint() -> glam::Vec4 {
@@ -7301,24 +7304,25 @@ mod tests {
         );
     }
 
-    /// Spec 0233: the foam gives off no light of its own.
+    /// Spec 0235: the foam gives off little light of its own.
     ///
-    /// **Asked of the engine, not of the number.** What decides is
-    /// `Instance::glows`, which is any channel past one, and past one is
-    /// a surface brighter than white before any light reaches it. That is
-    /// a lamp, and a lamp lying on water is paint.
+    /// **A bound and not a ban, which is the change from spec 0233.**
+    /// That spec asked `Instance::glows`, which is any channel past one,
+    /// and held the crust under it. Jake's call of 2026-12-09 put the
+    /// brightness back to three quarters, which is past one, so the crust
+    /// does glow a little and the engine will say so. What is still worth
+    /// holding is the distance: it was more than half again past white,
+    /// which is a lamp, and a quarter past is a bright wet surface.
     #[test]
-    fn the_crust_is_lit_and_does_not_light_itself() {
-        let one = blitzkit::renderer::scene::Instance::new(
-            &blitzkit::mesh::Transform::at(Vec3::ZERO),
-            skin_tint(),
-            crate::aim::DULL,
-        );
+    fn the_crust_is_lit_and_barely_lights_itself() {
+        let tint = skin_tint();
+        let most = tint.x.max(tint.y).max(tint.z);
 
         assert!(
-            !one.glows(),
-            "the crust is brighter than white before the room touches it, \
-             so it reads as pigment laid on the water rather than as water"
+            most < 1.25,
+            "the crust stands {:.2} past white before the room touches it, \
+             so it is a lamp lying on water and reads as pigment",
+            most
         );
     }
 
