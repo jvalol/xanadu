@@ -1915,7 +1915,7 @@ pub fn pool_lamps(reaches: f32) -> Vec<Vec3> {
 }
 
 /// How wide the picture of the water's light on the wall is, in texels.
-pub const CAUSTIC_TEXELS: u32 = 192;
+pub const CAUSTIC_TEXELS: u32 = 256;
 
 /// How far up the wall it reaches, and how far it stands off it.
 ///
@@ -1926,7 +1926,20 @@ pub const CAUSTIC_UP: f32 = 2.6;
 pub const CAUSTIC_OFF: f32 = 0.03;
 
 /// How many metres of wall one turn of the picture covers.
-pub const CAUSTIC_TILE: f32 = 3.4;
+///
+/// **Not the piers' own step, nor near it.** Jake, 2026-12-09, on the
+/// first build: *each wall panel seems to have its own.* The piers stand
+/// every `PIER_STEP` and jut `PIER_OUT`, which is three times this
+/// sheet's standoff, so they cut the net into panels. At 3.4 m a turn
+/// against their 4.2 each panel showed the same turn and a quarter of one
+/// small picture, so every panel on a fifty metre wall carried the same
+/// net with a slight lean on it.
+///
+/// These are two questions that only happen to have similar answers, so
+/// each says its own: this is the length of the picture and that is the
+/// spacing of the stonework. At 9.7 a turn runs across two and a third
+/// panels and the wall takes five turns rather than fifteen.
+pub const CAUSTIC_TILE: f32 = 9.7;
 
 /// How many times a second the net is redrawn, and how fast it runs.
 pub const CAUSTIC_RATE: f32 = 11.0;
@@ -1938,7 +1951,7 @@ pub const CAUSTIC_RUN: f32 = 0.42;
 /// through a rippled surface piles up along the folds of it, so what
 /// lands on a wall is bright curved threads with dark between them. A
 /// soft blotchy field read as damp.
-pub const CAUSTIC_GRAIN: f32 = 7.5;
+pub const CAUSTIC_GRAIN: f32 = 21.0;
 pub const CAUSTIC_SHARP: f32 = 6.5;
 
 /// How fast it dies away going up the wall.
@@ -4774,6 +4787,41 @@ mod caustics {
                 );
             }
         }
+    }
+
+    /// **And the picture is not in step with the stonework.** Jake,
+    /// 2026-12-09: *each wall panel seems to have its own.* The piers jut
+    /// three times the sheet's standoff, so they cut the net into panels,
+    /// and at 3.4 m a turn against their 4.2 every panel on a fifty metre
+    /// wall carried the same turn and a quarter of the same small
+    /// picture. Negative control: `CAUSTIC_TILE` back to 3.4 and both
+    /// asserts fail.
+    #[test]
+    fn the_picture_is_not_in_step_with_the_piers() {
+        // through a black box, both of them, because clippy will not have
+        // an assert whose answer it can work out without running it
+        let (turn, panel) = (
+            std::hint::black_box(CAUSTIC_TILE),
+            std::hint::black_box(PIER_STEP),
+        );
+
+        assert!(
+            turn > panel * 1.5,
+            "a turn of the picture covers {:.1} m against a panel's {:.1}, so a panel is the unit the eye sees",
+            turn,
+            panel
+        );
+
+        // how far the picture has moved on by the time the next pier
+        // comes round, counted from whichever whole turn is nearest
+        let step = panel / turn;
+        let drift = (step - step.round()).abs();
+
+        assert!(
+            drift > 0.25,
+            "each panel starts {:.3} of a turn from a whole one, so every panel shows nearly the same piece",
+            drift
+        );
     }
 
     /// **And it moves.** A caustic that holds still is wallpaper, which is

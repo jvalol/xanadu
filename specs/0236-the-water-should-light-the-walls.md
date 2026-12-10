@@ -40,6 +40,16 @@ wall. A sheet based on the surface spends its brightest band behind them:
 the first build read as a strip of light hung along the sconces with the
 water dark underneath.
 
+**And the picture out of step with the stonework.** The piers stand every
+`PIER_STEP` and jut `PIER_OUT`, which is three times the sheet's standoff,
+so they cut the net into panels. At 3.4 m a turn against their 4.2, every
+panel on a fifty metre wall showed the same turn and a quarter of the same
+small picture, and Jake's clip of 2026-12-09 says so: *each wall panel
+seems to have its own.* The length of the picture and the spacing of the
+stonework are two questions that only happen to have similar answers, so
+each says its own number. At 9.7 a turn runs across two and a third panels
+and the wall takes five turns rather than fifteen.
+
 **Threads and not a wash.** Grain 2.6 and sharpness 3.8 painted soft blobs
 a metre across, which read as damp. 7.5 and 6.5 paint the net.
 
@@ -48,6 +58,7 @@ a metre across, which read as damp. 7.5 and 6.5 paint the net.
 - the net is brightest at its foot and dies as it climbs — `spa::caustics::the_net_is_brightest_at_its_foot`
 - most of the wall is dark and a little of it is bright — `spa::caustics::the_net_is_threads_rather_than_a_wash`
 - every sheet stands clear of its wall and inside the room — `spa::caustics::every_sheet_stands_clear_of_its_wall_and_inside_the_room`
+- the picture is not in step with the piers that cut it — `spa::caustics::the_picture_is_not_in_step_with_the_piers`
 - it moves — `spa::caustics::the_net_is_never_the_same_twice`
 
 ## Out of scope
