@@ -1014,10 +1014,19 @@ pub fn inside_tub(at: Vec3, wide: f32, x: f32, z: f32) -> f32 {
 }
 
 /// How far in from the wall the seat round the basin reaches, how wide
-/// the tiled border round the lip is and how proud of the floor it stands.
+/// the tiled border round the lip is, how proud of the floor it stands and
+/// how far back from the lip it starts.
+///
+/// **Spec 0248: the last one is the inner face, and it is a separate
+/// question from the top.** Lifting the border by `TUB_BORDER_UP` took its
+/// top out of the floor's plane and the two stopped fighting there, which
+/// is what spec 0219 was after. Its inner face was still flush with the
+/// floor slab's cut face at the lip, 29 cm of it over 18.8 m on each side,
+/// and that speckled instead.
 pub const TUB_LEDGE: f32 = 0.55;
 pub const TUB_BORDER: f32 = 0.42;
 pub const TUB_BORDER_UP: f32 = 0.012;
+pub const TUB_BORDER_BACK: f32 = 0.06;
 
 /// How many risers the way in has, and how much further in each tread
 /// reaches than the one above it.
@@ -1132,18 +1141,21 @@ fn cedar(reaches: f32) -> Vec<(Aabb, Made)> {
         ));
     }
 
-    // and the border round the lip, laid on the floor rather than in it.
-    // Sunk into it the two tops are one plane and the border speckles,
-    // which this floor's own border already did once.
+    // and the border round the lip, laid on the floor rather than in it
+    // and standing back from the lip rather than running to it. Sunk into
+    // the floor the two tops are one plane; run to the lip the two inner
+    // faces are one plane. Both speckle, and this border has now done
+    // each of them once.
     for (along, across) in sides {
-        let out_to = wide + TUB_BORDER * 2.0;
+        let from_lip = TUB_BORDER_BACK + TUB_BORDER * 0.5;
+        let out_to = wide + (TUB_BORDER + TUB_BORDER_BACK) * 2.0;
 
         out.push((
             Aabb::from_center_size(
                 vec3(
-                    surface.x + along * (half + TUB_BORDER * 0.5),
+                    surface.x + along * (half + from_lip),
                     floor - THICK * 0.5 + TUB_BORDER_UP,
-                    surface.z + across * (half + TUB_BORDER * 0.5),
+                    surface.z + across * (half + from_lip),
                 ),
                 vec3(
                     if along == 0.0 { out_to } else { TUB_BORDER },
@@ -7457,6 +7469,74 @@ mod tests {
             over_the_roof,
             plume.len(),
             room.max.y
+        );
+    }
+
+    /// Spec 0248: no border round a bath shares a plane with the floor it
+    /// is laid on.
+    ///
+    /// **Both faces, not just the top.** Spec 0219 lifted the tub's border
+    /// out of the floor's top plane and stopped it speckling there, and
+    /// left its inner face flush with the slab's cut face at the lip: 29 cm
+    /// of it, 18.8 m along each of the four sides. That is the band Jake
+    /// photographed. Its control is `TUB_BORDER_BACK` at 0.
+    ///
+    /// Written over every Tile and Band in the room rather than over the
+    /// tub's four, so the pool's border is held to the same thing without
+    /// anybody remembering to come back.
+    #[test]
+    fn no_border_shares_a_plane_with_its_floor() {
+        let built: Vec<(Aabb, Made)> = built(REACHES)
+            .into_iter()
+            .chain(fittings(REACHES))
+            .chain(ceiling(REACHES))
+            .collect();
+        let mut flush = Vec::new();
+
+        for (i, (a, what)) in built.iter().enumerate() {
+            for (b, other) in built.iter().skip(i + 1) {
+                if !matches!(
+                    (what, other),
+                    (Made::Tile, Made::Band) | (Made::Band, Made::Tile)
+                ) {
+                    continue;
+                }
+
+                // every pairing of the two boxes' faces in one axis, near
+                // and far alike: a border can be flush with the slab it is
+                // laid in on either side of it
+                let lap = a.max.min(b.max) - a.min.max(b.min);
+                let faces = [
+                    ("x", a.min.x, b.max.x, lap.y.min(lap.z)),
+                    ("x", a.max.x, b.min.x, lap.y.min(lap.z)),
+                    ("x", a.min.x, b.min.x, lap.y.min(lap.z)),
+                    ("x", a.max.x, b.max.x, lap.y.min(lap.z)),
+                    ("y", a.min.y, b.max.y, lap.x.min(lap.z)),
+                    ("y", a.max.y, b.min.y, lap.x.min(lap.z)),
+                    ("y", a.min.y, b.min.y, lap.x.min(lap.z)),
+                    ("y", a.max.y, b.max.y, lap.x.min(lap.z)),
+                    ("z", a.min.z, b.max.z, lap.x.min(lap.y)),
+                    ("z", a.max.z, b.min.z, lap.x.min(lap.y)),
+                    ("z", a.min.z, b.min.z, lap.x.min(lap.y)),
+                    ("z", a.max.z, b.max.z, lap.x.min(lap.y)),
+                ];
+
+                for (name, pa, pb, over) in faces.iter().copied() {
+                    if (pa - pb).abs() < 1e-3 && over > 1e-3 {
+                        flush.push(format!(
+                            "{} at {:.3}, {:.2} m of it, between {:?} and {:?}",
+                            name, pa, over, what, other
+                        ));
+                    }
+                }
+            }
+        }
+
+        assert!(
+            flush.is_empty(),
+            "{} faces of a border lie in a face of the floor:\n  {}",
+            flush.len(),
+            flush.join("\n  ")
         );
     }
 
