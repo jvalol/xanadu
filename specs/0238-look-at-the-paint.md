@@ -32,7 +32,12 @@ not a rim.
 and says so. Ignored, because it writes files and answers no question on
 its own.
 
-    FACES_TO=/tmp cargo test --release --bin xanadu the_faces -- --ignored
+    FACES_TO=/tmp cargo test --release --bin xanadu the_faces -- --ignored --nocapture
+
+`--nocapture` is not optional. The harness eats both of a test's streams
+without it, so the line saying where the files went never arrives and a run
+that wrote three files reads as having done nothing. Written down without
+it first, and that is exactly how it came back.
 
 A BMP rather than a PNG. `image` is a build dependency here, for shrinking
 the cabinet screenshots, and is linked into neither the binary nor the

@@ -4848,8 +4848,17 @@ mod faces {
     /// `caustic-lit.bmp`.
     ///
     /// Ignored, because it writes files and answers no question on its
-    /// own. Run it with
-    /// `FACES_TO=/tmp cargo test --release --bin xanadu the_faces -- --ignored`.
+    /// own:
+    ///
+    /// ```text
+    /// FACES_TO=/tmp cargo test --release --bin xanadu the_faces -- --ignored --nocapture
+    /// ```
+    ///
+    /// **`--nocapture` and not without it.** The harness eats both of a
+    /// test's streams otherwise, so the line below saying where the files
+    /// went never reaches anybody and the run reads as having done
+    /// nothing. Jake ran the command as it was first written down on
+    /// 2026-12-09 and got a passing test and no word of three files.
     #[test]
     #[ignore]
     fn the_faces_as_pictures() {
