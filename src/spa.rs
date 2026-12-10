@@ -2944,12 +2944,24 @@ pub const FOAM_SHORE: f32 = 0.55;
 /// over, which reads as chop rather than as a lower rate.
 ///
 /// So `what_to_cut` hands out one a frame. A rebuild held back is one
-/// sixtieth late and nothing can see it; 39 wanted of 60 offered leaves
-/// room for every one of them.
-pub const CUT_RATES: [f32; 3] = [FOAM_RATE, FACE_RATE, CAUSTIC_RATE];
+/// sixtieth late and nothing can see it.
+///
+/// **And the crust's bubbles are their own slot, per spec 0251.** One a
+/// frame was not enough on its own: the crust cut is `foam_skin` at 2.94,
+/// `lumps` at 1.80 and the upload of 39,327 vertices at 1.54, which is
+/// 6.28 ms on one frame against a sixtieth's 16.7 and the card's 10.8.
+/// Every crust frame was over, eighteen times a second, which is the chop
+/// that was left after the three clocks stopped colliding. Split off, the
+/// worst frame is 4.48.
+///
+/// 57 wanted of 60 offered, which fits. It is tight enough that a fifth
+/// clock does not, and the next thing to come off the crust is one of its
+/// four bands rather than another whole rebuild.
+pub const CUT_RATES: [f32; 4] = [FOAM_RATE, FOAM_RATE, FACE_RATE, CAUSTIC_RATE];
 pub const CUT_CRUST: usize = 0;
-pub const CUT_FACE: usize = 1;
-pub const CUT_CAUSTIC: usize = 2;
+pub const CUT_LUMPS: usize = 1;
+pub const CUT_FACE: usize = 2;
+pub const CUT_CAUSTIC: usize = 3;
 
 /// Which rebuild this frame does, and the tick to mark it done at.
 ///
@@ -2963,7 +2975,7 @@ pub const CUT_CAUSTIC: usize = 2;
 /// `done` starts at `u32::MAX`, which is not a tick anybody reached, so a
 /// clock that has never run counts as one behind rather than as four
 /// billion ahead.
-pub fn what_to_cut(since: f32, done: [u32; 3]) -> Option<(usize, u32)> {
+pub fn what_to_cut(since: f32, done: [u32; 4]) -> Option<(usize, u32)> {
     let mut pick = None;
     let mut behind = 0;
 
@@ -2993,7 +3005,19 @@ pub fn what_to_cut(since: f32, done: [u32; 3]) -> Option<(usize, u32)> {
 /// second the crust is never more than a twentieth of a second behind one
 /// of those, which is a millimetre of lag on a thing five centimetres
 /// thick.
-pub const FOAM_RATE: f32 = 18.0;
+///
+/// **Fifteen rather than eighteen, per spec 0251, because a cut is two
+/// frames now.** The crust and the bubbles standing on it are handed out
+/// on separate frames, so each cut wants two of the sixty a second and
+/// eighteen of them wanted 36 beside the grain's 10 and the net's 11.
+/// Fifty-seven of sixty sounds like room and is not: the two halves of a
+/// cut come due on the same tick, so they bunch, and the net came out
+/// 600 of its 660 over a measured minute. Fifteen makes it 51 and the
+/// test passes with slack.
+///
+/// A fifteenth of a second is 1.3 mm of lag by the arithmetic above
+/// rather than 1.1, which is nothing on a crust five centimetres thick.
+pub const FOAM_RATE: f32 = 15.0;
 
 /// A number between nought and one off a whole one, with nothing in the
 /// run of it to spot.
@@ -7607,8 +7631,8 @@ mod tests {
     #[test]
     fn the_baths_cut_once_a_frame_and_nothing_falls_behind() {
         let frames = 3600;
-        let mut done = [u32::MAX; 3];
-        let mut ran = [0u32; 3];
+        let mut done = [u32::MAX; 4];
+        let mut ran = [0u32; 4];
         let mut worst = 0;
 
         for n in 0..frames {

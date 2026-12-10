@@ -1537,6 +1537,10 @@ struct Arcade {
     tub_corners_band: Option<MeshId>,
     tub_rail: Option<MeshId>,
     foam_cut_at: u32,
+    /// The moment the crust was last cut at, so the big bubbles standing on
+    /// it can be cut off that same field a frame later. Spec 0251.
+    foam_cut_since: f32,
+    lumps_cut_at: u32,
     foam_painted_at: u32,
     foam_room: Vec<(usize, usize)>,
     basin: Option<MeshId>,
@@ -2449,6 +2453,8 @@ impl Arcade {
             tub_corners_band: None,
             tub_rail: None,
             foam_cut_at: u32::MAX,
+            foam_cut_since: 0.0,
+            lumps_cut_at: u32::MAX,
             foam_painted_at: u32::MAX,
             foam_room: Vec::new(),
             basin: None,
@@ -12167,6 +12173,7 @@ impl Game for Arcade {
             self.since,
             [
                 self.foam_cut_at,
+                self.lumps_cut_at,
                 self.foam_painted_at,
                 self.caustic_painted_at,
             ],
@@ -12174,17 +12181,32 @@ impl Game for Arcade {
 
         if let Some((spa::CUT_CRUST, due)) = cut {
             self.foam_cut_at = due;
+            self.foam_cut_since = self.since;
+        }
+
+        // and the big bubbles standing on the crust, off the same field at
+        // the same moment but on the frame after it. Spec 0251: the cut and
+        // the bubbles together were 6.28 ms on one frame, which is over a
+        // sixtieth on its own once the card's 10.8 is under it.
+        //
+        // `foam_cut_since` and not `self.since`, so the moment is the
+        // crust's and they still cannot stand where the crust no longer is.
+        if let Some((spa::CUT_LUMPS, due)) = cut {
+            self.lumps_cut_at = due;
+
+            if !self.foam_skin.is_empty() {
+                self.lumps = spa::lumps(
+                    self.tub.at,
+                    spa::TUB,
+                    self.foam_cut_since,
+                    self.at,
+                    &|x, z| self.tub.height_at(x, z),
+                );
+            }
         }
 
         if matches!(cut, Some((spa::CUT_CRUST, _))) && !self.foam_skin.is_empty() {
             let bands = spa::foam_skin(self.tub.at, spa::TUB, self.since, &|x, z| {
-                self.tub.height_at(x, z)
-            });
-
-            // and the big bubbles standing on it, off the same field at
-            // the same moment, so they cannot be sitting where the crust
-            // no longer is
-            self.lumps = spa::lumps(self.tub.at, spa::TUB, self.since, self.at, &|x, z| {
                 self.tub.height_at(x, z)
             });
 
