@@ -1530,6 +1530,9 @@ struct Arcade {
     /// Where they stand, worked out when the crust is and not every frame.
     lumps: Vec<(Vec3, f32)>,
     foam_face: Option<TextureId>,
+    caustic_face: Option<TextureId>,
+    caustic_sheets: Vec<MeshId>,
+    caustic_painted_at: u32,
     tub_corners: Option<MeshId>,
     tub_corners_band: Option<MeshId>,
     tub_rail: Option<MeshId>,
@@ -2436,6 +2439,9 @@ impl Arcade {
             lump_mesh: None,
             lumps: Vec::new(),
             foam_face: None,
+            caustic_face: None,
+            caustic_sheets: Vec::new(),
+            caustic_painted_at: u32::MAX,
             tub_corners: None,
             tub_corners_band: None,
             tub_rail: None,
@@ -12191,6 +12197,16 @@ impl Game for Arcade {
             renderer.write_texture(face, &spa::foam_face(self.since));
         }
 
+        // and the net of light the water throws on the walls, which runs
+        // on its own clock because it is the surface's folds and not its
+        // bubbles, per `spa::CAUSTIC_RATE`
+        let swum = (self.since * spa::CAUSTIC_RATE) as u32;
+
+        if let (Some(face), true) = (self.caustic_face, swum != self.caustic_painted_at) {
+            self.caustic_painted_at = swum;
+            renderer.write_texture(face, &spa::caustic_face(self.since));
+        }
+
         if let Some(mesh) = self.tub_mesh {
             let mut sheet = self.tub.surface();
 
@@ -12391,6 +12407,11 @@ impl Game for Arcade {
         // the crust, which is rebuilt every frame the way the water under it
         // is: it moves because the water does. Spec 0205.
         self.foam_face = Some(renderer.add_texture(&spa::foam_face(self.since)));
+        self.caustic_face = Some(renderer.add_texture(&spa::caustic_face(self.since)));
+        self.caustic_sheets = spa::caustic_sheets(self.room.reaches)
+            .iter()
+            .map(|one| renderer.add_mesh(one))
+            .collect();
         self.tub_rail = Some(renderer.add_mesh(&spa::rail_mesh()));
         self.foam_skin = spa::foam_skin(
             self.tub.at,
@@ -16143,6 +16164,22 @@ impl Game for Arcade {
 
         // and the big bubbles standing on it, which are what stop the
         // whole thing reading as a picture laid on the water. Spec 0231.
+        // the net of light the water throws up the walls, which is a
+        // drawn sheet because the engine has no lamp that carries a
+        // picture
+        if let Some(face) = self.caustic_face {
+            for sheet in &self.caustic_sheets {
+                scene.push_glowing_textured(
+                    *sheet,
+                    face,
+                    &Transform::at(Vec3::ZERO),
+                    spa::caustic_tint(),
+                    aim::NO_SHINE,
+                    spa::CAUSTIC_GLOW,
+                );
+            }
+        }
+
         if let Some(one) = self.lump_mesh {
             for (middle, fat) in &self.lumps {
                 scene.push_glowing(

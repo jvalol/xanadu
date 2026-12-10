@@ -1914,6 +1914,157 @@ pub fn pool_lamps(reaches: f32) -> Vec<Vec3> {
         .collect()
 }
 
+/// How wide the picture of the water's light on the wall is, in texels.
+pub const CAUSTIC_TEXELS: u32 = 192;
+
+/// How far up the wall it reaches, and how far it stands off it.
+///
+/// **Off the wall and not on it.** Two faces in one plane fight, and this
+/// room has lost that argument four times. Three centimetres is under the
+/// skirting's own relief, so nothing can be seen edge on.
+pub const CAUSTIC_UP: f32 = 2.6;
+pub const CAUSTIC_OFF: f32 = 0.03;
+
+/// How many metres of wall one turn of the picture covers.
+pub const CAUSTIC_TILE: f32 = 3.4;
+
+/// How many times a second the net is redrawn, and how fast it runs.
+pub const CAUSTIC_RATE: f32 = 11.0;
+pub const CAUSTIC_RUN: f32 = 0.42;
+
+/// How coarse the net is, and how thin its lines are.
+///
+/// **Thin, because a caustic is the edges and not the middle.** Light
+/// through a rippled surface piles up along the folds of it, so what
+/// lands on a wall is bright curved threads with dark between them. A
+/// soft blotchy field read as damp.
+pub const CAUSTIC_GRAIN: f32 = 7.5;
+pub const CAUSTIC_SHARP: f32 = 6.5;
+
+/// How fast it dies away going up the wall.
+pub const CAUSTIC_FADE: f32 = 1.5;
+
+/// How much of its own light it gives off, and how see-through it is.
+///
+/// **Glowing, because it is light and not paint.** It stands in front of
+/// a wall the room's own lamps have already lit, and what it adds has to
+/// arrive whether or not a sconce is near.
+pub const CAUSTIC_GLOW: f32 = 1.35;
+pub const CAUSTIC_THROUGH: f32 = 0.62;
+
+/// The light the water throws on the walls around it.
+///
+/// **Because a lit pool lights the room and this one lit nothing.** Jake,
+/// 2026-12-09, with a photograph of an indoor pool at night: *the walls
+/// should have lighting from water reflections like this.* The baths run
+/// 33 by 84 metres and the pool is 25 by 50 of that, standing 4 m off each
+/// long wall, so there is 50 m of wall at arm's length from lit water with
+/// nothing on it.
+///
+/// The engine has no light that carries a picture, so this is drawn: a
+/// sheet standing just off each wall, painted with the net and given light
+/// of its own.
+pub fn caustic_face(since: f32) -> blitzkit::texture::TextureData {
+    let many = CAUSTIC_TEXELS as usize;
+    let mut out = Vec::with_capacity(many * many * 4);
+
+    for y in 0..many {
+        for x in 0..many {
+            let (lit, reach) = caustic_at(x as f32 / many as f32, y as f32 / many as f32, since);
+            let shade = (lit * 255.0) as u8;
+
+            out.extend_from_slice(&[shade, shade, shade, (lit * reach * 255.0) as u8]);
+        }
+    }
+
+    blitzkit::texture::TextureData::from_pixels(CAUSTIC_TEXELS, CAUSTIC_TEXELS, out)
+}
+
+/// One texel of the net: how bright it is, and how much of it reaches the
+/// wall there.
+///
+/// **Its own function because the tests cannot read a texture.**
+/// `TextureData` hands out its width and its height and nothing else, so
+/// a test of what was painted has to paint it again. Written once here
+/// and called from both, rather than a second account of it in the tests
+/// that would agree until somebody changed one.
+pub fn caustic_at(u: f32, v: f32, since: f32) -> (f32, f32) {
+    let turn = since * CAUSTIC_RUN;
+    // the folds of a rippled surface, which is where the light piles up
+    let ridge = |n: f32| (1.0 - (2.0 * n - 1.0).abs()).powf(CAUSTIC_SHARP);
+
+    let one = ridge(churning(u * CAUSTIC_GRAIN, v * CAUSTIC_GRAIN, turn));
+    let two = ridge(churning(
+        u * CAUSTIC_GRAIN * 1.7 + 5.1,
+        v * CAUSTIC_GRAIN * 1.7 + 2.3,
+        turn * 1.3 + 7.0,
+    ));
+
+    // and weaker the further up the wall it is thrown. The picture's
+    // first row is the sheet's top, so the sheet's foot is the last one.
+    ((one + two * 0.7).min(1.0), v.powf(CAUSTIC_FADE))
+}
+
+/// The colour of it, which is the water's own.
+pub fn caustic_tint() -> glam::Vec4 {
+    (crate::aim::SPA_GLOW * CAUSTIC_GLOW).extend(CAUSTIC_THROUGH)
+}
+
+/// One sheet of it, standing off a wall.
+fn caustic_sheet(from: Vec3, along: Vec3, up: Vec3, looks: Vec3) -> MeshData {
+    let wide = along.length() / CAUSTIC_TILE;
+    let face = [looks.x, looks.y, looks.z];
+    let corners = [
+        (from, [0.0, 1.0]),
+        (from + along, [wide, 1.0]),
+        (from + along + up, [wide, 0.0]),
+        (from + up, [0.0, 0.0]),
+    ];
+
+    MeshData::new(
+        corners
+            .iter()
+            .map(|(at, uv)| blitzkit::mesh::Vertex::new([at.x, at.y, at.z], face, *uv))
+            .collect(),
+        vec![0, 2, 1, 0, 3, 2],
+    )
+}
+
+/// Every sheet of it: one for each long wall beside each basin.
+///
+/// **The long walls only.** The short ones are 33 m away from the pool's
+/// own length and 84 from the far end of the room, and light that has
+/// crossed that much air is the ambient rather than a net.
+pub fn caustic_sheets(reaches: f32) -> Vec<MeshData> {
+    let foot = cellar::stair_foot();
+    let (pool_at, pool_size, _) = pool(reaches);
+    let (tub_at, tub_wide, _) = tub(reaches);
+    let mut out = Vec::new();
+
+    // **From the floor and not from the water.** The water stands a
+    // freeboard below the coping and the coping is where the wall starts,
+    // so a sheet based on the surface spends its brightest band behind the
+    // rim: the first build put the lit end out of sight and read as a
+    // strip hung along the sconces.
+    let foot_up = floor();
+
+    for (middle, run, _) in [
+        (pool_at.z, pool_size.y, pool_at.y),
+        (tub_at.z, tub_wide, tub_at.y),
+    ] {
+        for (wall, looks) in [(foot, -1.0f32), (foot - DEEP, 1.0)] {
+            out.push(caustic_sheet(
+                vec3(wall + looks * CAUSTIC_OFF, foot_up, middle - run * 0.5),
+                vec3(0.0, 0.0, run),
+                vec3(0.0, CAUSTIC_UP, 0.0),
+                vec3(looks, 0.0, 0.0),
+            ));
+        }
+    }
+
+    out
+}
+
 /// Where the fountain's stream leaves the spout, and how far it falls.
 ///
 /// A fountain that does not run is a stone shelf. The water is drawn and not
@@ -4524,6 +4675,133 @@ pub fn solid(reaches: f32) -> Vec<Aabb> {
     out.push(afloat(reaches));
     out.extend(rail_boxes(reaches));
     out
+}
+
+#[cfg(test)]
+mod caustics {
+    use super::*;
+
+    /// The light of one row of the net, averaged, as it lands on the wall.
+    fn row(v: f32, since: f32) -> f32 {
+        let many = CAUSTIC_TEXELS as usize;
+        let sum: f32 = (0..many)
+            .map(|x| {
+                let (lit, reach) = caustic_at(x as f32 / many as f32, v, since);
+                lit * reach
+            })
+            .sum();
+
+        sum / many as f32
+    }
+
+    /// Got backwards twice on 2026-12-09, each time costing a render to
+    /// see, because the picture's first row is the sheet's top and reads
+    /// like its bottom. Negative control: `v.powf` back to
+    /// `(1.0 - v).powf` and this fails on the first assert.
+    #[test]
+    fn the_net_is_brightest_at_its_foot() {
+        let foot = row(1.0, 12.0);
+        let head = row(0.0, 12.0);
+
+        assert!(
+            foot > head * 8.0,
+            "the foot of the net is {:.3} and its head {:.3}, which is not a wash dying as it climbs",
+            foot,
+            head
+        );
+        assert!(
+            foot > 0.08,
+            "the foot of the net averages {:.3} of one, which is nothing at all",
+            foot
+        );
+    }
+
+    /// **Thin threads and not a damp patch.** The light through a rippled
+    /// surface piles up on the folds, so most of the wall is dark and a
+    /// little of it is bright. A field that is mostly half lit is a stain,
+    /// which is what grain 2.6 and sharpness 3.8 painted on the first
+    /// build: soft blobs a metre across.
+    #[test]
+    fn the_net_is_threads_rather_than_a_wash() {
+        let many = CAUSTIC_TEXELS as usize;
+        let mut lit = 0usize;
+
+        for y in 0..many {
+            for x in 0..many {
+                let (one, _) = caustic_at(x as f32 / many as f32, y as f32 / many as f32, 12.0);
+
+                if one > 0.63 {
+                    lit += 1;
+                }
+            }
+        }
+
+        let share = lit as f32 / (many * many) as f32;
+
+        assert!(
+            (0.04..0.30).contains(&share),
+            "{:.1}% of the net is bright, which is a wash rather than threads",
+            share * 100.0
+        );
+    }
+
+    /// **Off the wall, on the room's side of it.** Two faces in one plane
+    /// fight, and this room has lost that argument four times.
+    #[test]
+    fn every_sheet_stands_clear_of_its_wall_and_inside_the_room() {
+        let foot = cellar::stair_foot();
+        let sheets = caustic_sheets(9.0);
+
+        assert_eq!(sheets.len(), 4, "a sheet for each long wall of each basin");
+
+        for (n, sheet) in sheets.iter().enumerate() {
+            for one in &sheet.vertices {
+                let x = one.position[0];
+                let off = (x - foot).abs().min((x - (foot - DEEP)).abs());
+
+                assert!(
+                    (off - CAUSTIC_OFF).abs() < 1e-4,
+                    "sheet {} stands {:.4} m off its wall rather than {:.4}",
+                    n,
+                    off,
+                    CAUSTIC_OFF
+                );
+                assert!(
+                    x > foot - DEEP && x < foot,
+                    "sheet {} is at x {:.2}, which is outside the room",
+                    n,
+                    x
+                );
+            }
+        }
+    }
+
+    /// **And it moves.** A caustic that holds still is wallpaper, which is
+    /// the fault spec 0230 and spec 0231 were both about.
+    #[test]
+    fn the_net_is_never_the_same_twice() {
+        let many = CAUSTIC_TEXELS as usize;
+        let later = 12.0 + 1.0 / CAUSTIC_RATE;
+        let mut moved = 0usize;
+
+        for y in 0..many {
+            for x in 0..many {
+                let (u, v) = (x as f32 / many as f32, y as f32 / many as f32);
+
+                if (caustic_at(u, v, 12.0).0 - caustic_at(u, v, later).0).abs() > 0.03 {
+                    moved += 1;
+                }
+            }
+        }
+
+        let share = moved as f32 / (many * many) as f32;
+
+        assert!(
+            share > 0.10,
+            "only {:.1}% of the net moved in a tick of it, which is a still picture",
+            share * 100.0
+        );
+    }
 }
 
 #[cfg(test)]

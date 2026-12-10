@@ -1,0 +1,63 @@
+# 0236 — The water should light the walls
+
+**Status:** implemented
+**Date:** 2026-12-09
+
+## Goal
+
+The light a lit pool throws on the walls around it: a moving net of bright
+threads rising from the coping and dying out as it climbs.
+
+## Why there is anything to fix
+
+Jake, 2026-12-09, with a photograph of an indoor pool at night: *the walls
+should have lighting from water reflections like this.*
+
+The baths run 33 by 84 metres. The pool is 25 by 50 of that and stands 4 m
+off each long wall, so there is 50 m of wall at arm's length from lit water
+with nothing on it at all. The room's own sconces threw their own pools of
+light and the water threw none, which is the one thing that says the big
+dark shape in the middle is water rather than a floor.
+
+The engine has no light that carries a picture. `SpotLight` is a cone with
+a colour and two angles, and nothing in `blitzkit` projects a texture from
+a lamp. So this is drawn rather than lit: a sheet standing 3 cm off each
+wall, painted with the net and given light of its own.
+
+## Behavior
+
+`spa::caustic_at` gives one texel of the net: two ridged fields of
+`churning` crossed, which puts the light on the folds of a rippled surface
+the way a real caustic does, times a fade that counts down the wall.
+`spa::caustic_face` paints that into a 192 square texture, repainted
+`CAUSTIC_RATE` times a second. `spa::caustic_sheets` gives four sheets, one
+for each long wall beside each basin, tiling one turn of the picture every
+`CAUSTIC_TILE` metres along the wall.
+
+**From the coping and not from the water.** The water stands a freeboard
+below the rim, and the rim, the dado and the piers all stand proud of the
+wall. A sheet based on the surface spends its brightest band behind them:
+the first build read as a strip of light hung along the sconces with the
+water dark underneath.
+
+**Threads and not a wash.** Grain 2.6 and sharpness 3.8 painted soft blobs
+a metre across, which read as damp. 7.5 and 6.5 paint the net.
+
+## Acceptance criteria
+
+- the net is brightest at its foot and dies as it climbs — `spa::caustics::the_net_is_brightest_at_its_foot`
+- most of the wall is dark and a little of it is bright — `spa::caustics::the_net_is_threads_rather_than_a_wash`
+- every sheet stands clear of its wall and inside the room — `spa::caustics::every_sheet_stands_clear_of_its_wall_and_inside_the_room`
+- it moves — `spa::caustics::the_net_is_never_the_same_twice`
+
+## Out of scope
+
+The short walls. They are 33 m from the pool's own length and 84 from the
+far end of the room, and light that has crossed that much air is the
+ambient rather than a net.
+
+The ceiling. A real pool throws its net up there too, but the baths' ceiling
+is 5 m over the water and the same argument applies at a weaker angle.
+
+Whether the bubbles on the hot tub's foam carry a white highlight, which is
+Jake's other note of the same evening and is not this.
