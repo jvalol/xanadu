@@ -320,7 +320,22 @@ pub const BLOWN: f32 = 0.5;
 /// the room's end wall, and that slot is 3.0. Length and height are not
 /// pinned by anything, so it went from 8.1 square metres of floor to 13,
 /// and from 2.1 of headroom to 2.4.
-pub const SAUNA: Vec3 = vec3(2.7, 2.4, 4.8);
+///
+/// **And 7.2 the day after, with bench down both long walls.** Jake,
+/// 2026-12-10: *the sauna could still be bigger*, which is the same note
+/// twice, and the first answer had been length on its own. That is what
+/// was wrong with it. A bench 2.4 m long across the end of a box 4.8 deep
+/// leaves three and a half metres of bare floor to cross to reach it, so
+/// the room got longer and emptier at once and read as a corridor with
+/// somewhere to sit at the end. The length is only worth having if it is
+/// seating, so the sides carry bench now too: 2.4 m of it before, 13.6 a
+/// tier now, over 19 square metres of floor.
+///
+/// Height stayed at 2.4 and that is not an oversight. The room is 4.0 and
+/// the roof has 1.6 of air over it, so this one is free as well, and a
+/// sauna wants a low ceiling: the heat is at the top and a tall one puts
+/// it out of reach of anybody sitting down.
+pub const SAUNA: Vec3 = vec3(2.7, 2.4, 7.2);
 /// In the corner, where a timber box belongs. Stood out in the floor it was an
 /// object in a room; in the corner it is part of the building.
 ///
@@ -338,6 +353,9 @@ pub const SAUNA_DOOR: f32 = 1.1;
 
 /// Its two tiers of bench, and the stove.
 pub const BENCH: f32 = 0.6;
+/// How far the side benches stop short of the stove. Enough to see that
+/// they have stopped, and not so much that it reads as a missing piece.
+pub const BENCH_CLEARS: f32 = 0.18;
 pub const BENCH_LOW: f32 = 0.45;
 pub const BENCH_HIGH: f32 = 0.95;
 pub const STOVE: Vec3 = vec3(0.55, 0.8, 0.55);
@@ -1277,15 +1295,48 @@ fn timber(reaches: f32) -> Vec<(Aabb, Made)> {
         ));
     }
 
-    // two tiers of bench along the back
+    // two tiers of bench along the back, and down both long walls with
+    // them.
+    //
+    // **The sides are what the length is for.** See `SAUNA`. Across the
+    // back on its own, a longer sauna was a longer walk to the only seat
+    // in it.
+    //
+    // The back one runs wall to wall rather than stopping `wall` short of
+    // each side, which is what it used to do and which left a 15 cm slot
+    // behind nothing. The sides start where it ends, so no two of them
+    // share a top: two bench tops in one plane is the speckle this
+    // building has drawn seven times.
+    let starts = lo.z + wall + BENCH;
+    let ends = stove_at(reaches).z - STOVE.z * 0.5 - BENCH_CLEARS;
+
     for up in [BENCH_LOW, BENCH_HIGH] {
         out.push((
             Aabb::from_center_size(
                 vec3(middle.x, lo.y + up, lo.z + BENCH * 0.5 + wall),
-                vec3(SAUNA.x - wall * 2.0, 0.09, BENCH),
+                vec3(SAUNA.x, 0.09, BENCH),
             ),
             Made::Bench,
         ));
+
+        // **Both sides the same length, and only one of them has the stove
+        // on it.** The other could run on to the door and does not: two
+        // benches facing each other across a gangway are one bench, and
+        // one of them stopping a metre short of the other is a thing you
+        // would notice sitting on it.
+        for across in [-1.0f32, 1.0] {
+            out.push((
+                Aabb::from_center_size(
+                    vec3(
+                        middle.x + across * (SAUNA.x - BENCH) * 0.5,
+                        lo.y + up,
+                        (starts + ends) * 0.5,
+                    ),
+                    vec3(BENCH, 0.09, ends - starts),
+                ),
+                Made::Bench,
+            ));
+        }
     }
 
     // and the stove in the corner by the door
@@ -1385,7 +1436,13 @@ pub const SAUNA_LIT: f32 = 0.55;
 /// with a spread of 2: a black card. Every puff of steam in it was
 /// therefore the only lit thing in the picture, which is why they read as
 /// balls however they were shaped.
-pub const SAUNA_RANGE: f32 = 6.4;
+///
+/// **7.6 since the room went to 7.2 long.** The furthest corner from the
+/// stove is 7.3 away now. This number is the one that has to follow the
+/// box: it is written as a reach and the test is what holds it to the
+/// diagonal, since a reach and a diagonal are two questions that happen
+/// to have close answers.
+pub const SAUNA_RANGE: f32 = 7.6;
 
 /// Where the sconces hang: down both long walls, clear of the way through.
 pub fn sconces(reaches: f32) -> Vec<Vec3> {
@@ -6600,6 +6657,36 @@ mod tests {
         );
     }
 
+    /// Spec 0242: you can walk the length of the sauna to the back bench.
+    ///
+    /// **The thing the side benches could take away.** `SAUNA` is 7.2 long
+    /// now because the length is seating, and the seating is 0.6 deep down
+    /// each of two walls 2.7 apart. That leaves 1.5 of gangway for a body
+    /// 0.9 across, which is enough and is not obviously enough: another
+    /// 0.3 of bench either side would read fine in a picture and would
+    /// close the room.
+    ///
+    /// It walks rather than subtracting, because the stove stands in the
+    /// gangway's mouth and arithmetic on `BENCH` would not know.
+    #[test]
+    fn you_can_walk_the_length_of_the_sauna() {
+        let box_ = sauna(REACHES);
+        let middle = box_.center();
+        let floor = at(REACHES).y;
+        let wall = crate::room::THICK * 0.5;
+        // where you stand to sit down on the back bench
+        let seat = vec3(middle.x, floor, box_.min.z + wall + BENCH + 0.55);
+        let got = walked(vec3(middle.x, floor, box_.max.z + 4.0), seat, 20.0);
+
+        assert!(
+            got.distance(seat) < 0.45,
+            "twenty seconds of walking from the sauna's door to the back              bench left you at {:.2?}, which is {:.2} m short of {:.2?}:              the gangway between the side benches is blocked",
+            got,
+            got.distance(seat),
+            seat
+        );
+    }
+
     /// Spec 0008: its benches are under its ceiling and clear of its stove.
     #[test]
     fn the_benches_fit_in_the_sauna() {
@@ -6615,7 +6702,11 @@ mod tests {
             .map(|(one, _)| one)
             .collect();
 
-        assert_eq!(benches.len(), 2, "a sauna has two tiers");
+        assert_eq!(
+            benches.len(),
+            6,
+            "a sauna has two tiers, across the back and down both sides"
+        );
         for bench in &benches {
             assert!(
                 bench.max.y < box_.max.y,
