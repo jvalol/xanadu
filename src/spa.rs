@@ -2844,22 +2844,24 @@ pub fn foam_at(over: Vec3, wide: f32, at: Vec3, since: f32) -> f32 {
 /// dissolved the whole thing.
 pub const FOAM_BANDS: [(f32, f32); 4] = [
     (0.0249, 0.00),
-    (0.0180, 0.32),
-    (0.0128, 0.61),
-    (0.0000, 0.88),
+    (0.0180, 0.30),
+    (0.0128, 0.56),
+    (0.0000, 0.80),
 ];
 
 /// How wide the melt is at each band's own cut, in the picture's alpha.
 ///
-/// **A step, and narrow, because the engine draws the in-between badly.**
-/// This was 0.26 and soft, to eat the rim of a bubble before its middle
-/// so that one looked like it was going rather than gone. What that costs
-/// is every texel it leaves part way, which `face_clear` says why of.
+/// Soft rather than a step, so a band eats the rim of a bubble before its
+/// middle and one on the way out looks like it is going rather than gone.
 ///
-/// So the rim is gone and the softness is in the skin's own pattern
-/// instead, per `Bubbles::skin`, which breaks into islands as it thins
-/// rather than going part way everywhere at once.
-pub const FOAM_MELT: f32 = 0.01;
+/// **Narrowed to a step for a day, and widened again by spec 0240.** A
+/// part-way texel used to draw as a black chip: the crust was opaque, so
+/// it took the cutout path in `mesh.wgsl`, where a fragment over `CUTOUT`
+/// writes depth like a solid one, hides the water behind it, and then
+/// puts back only its own share of the colour. [`SKIN_SOLID`] takes the
+/// crust out of that path, and with it out the whole range is drawn the
+/// way it reads.
+pub const FOAM_MELT: f32 = 0.26;
 
 /// What the band at `which` cuts its picture at.
 pub fn foam_cut(which: usize) -> blitzkit::renderer::scene::Cut {
@@ -2912,7 +2914,16 @@ pub const LUMP_FROM: f32 = 0.0296;
 /// off (blitzkit's spec 0018). So one of these is a clear dome with a
 /// highlight on it, and six of them piled up come out nearly solid,
 /// without anything having to count them.
-pub const LUMP_THROUGH: f32 = 0.46;
+///
+/// **Was 0.46, and is the same stack.** Spec 0240. A bubble was a ball
+/// and went down twice, its far half in one pass and its near half in
+/// the other, so what the eye got for one bubble was two coats of 0.46.
+/// It is a dome now, per [`lump_mesh`], and the crust is drawn between
+/// the two passes, so the far half is painted over where it used to
+/// show: one coat where there were two. Two coats of 0.46 is one of
+/// 0.708, and n bubbles come to the same number either way, `1 - 0.54 ^
+/// 2n` being `1 - 0.292 ^ n`, so the pile thickens exactly as it did.
+pub const LUMP_THROUGH: f32 = 0.71;
 
 /// How much of its own light one gives off, matched to the crust.
 ///
@@ -2950,9 +2961,70 @@ pub const LUMP_GLOW: f32 = 0.35;
 /// says how bright the foam is.
 pub const FOAM_LIT: f32 = 0.75;
 
+/// How solid the crust is drawn where its paint is whole.
+///
+/// **Short of full, which is what puts it in the see-through pass.** Spec
+/// 0240. An instance at full alpha takes the cutout path in `mesh.wgsl`,
+/// where a fragment over `CUTOUT` writes depth like a solid one, hides the
+/// water behind it, and then puts back only its own share of the colour.
+/// Everything the band cuts part way came out black, so the crust had to
+/// be painted to land either side of that range and never in it, which
+/// cost it its soft edge.
+///
+/// **And no shorter, because foam is not see-through.** This is the one
+/// hundredth that moves the draw into the other pass and nothing more: at
+/// a hundredth the water under a whole texel of crust is worth a tenth of
+/// a level of eight-bit colour.
+pub const SKIN_SOLID: f32 = 0.99;
+
+/// Which layer each of the baths' see-through things is drawn in, per
+/// blitzkit's spec 0146.
+///
+/// **Because the order they have otherwise is the order their meshes were
+/// made in.** The water's mesh is made after the crust's, in the same
+/// function, so with the crust see-through the water painted over it and
+/// the tub read as having no foam at all. Both of these are off
+/// [`blitzkit::renderer::OVER_ALL`]'s nought, which is where the water
+/// stays.
+pub const SKIN_OVER: u8 = 1;
+pub const LUMP_OVER: u8 = 2;
+
 /// The crust's own colour.
 pub fn skin_tint() -> glam::Vec4 {
-    (crate::aim::FOAM * FOAM_LIT).truncate().extend(1.0)
+    (crate::aim::FOAM * FOAM_LIT).truncate().extend(SKIN_SOLID)
+}
+
+/// One bubble: the half of a ball that stands above the crust.
+///
+/// **A dome and not a ball, because the other half is inside the foam.**
+/// Spec 0240. A bubble is pushed sunk to its middle in the sheet, per
+/// [`lumps`], and until the crust was drawn see-through the crust's own
+/// depth cut the ball there: what was under the surface failed the test
+/// and was never drawn. A see-through crust writes no depth, so the
+/// sunk half came back, and at a low angle it reads as a pale streak
+/// hanging below every bubble.
+///
+/// Cutting it in the mesh is the same picture and needs no depth at all.
+/// Ten round and three up, which is spec 0231's ball with the rings below
+/// its equator left off.
+///
+/// **`surface` and not `cellar::turned`**, which is the other wheel in
+/// this building: `turned` finishes by averaging the normals of the
+/// faces round each corner, which is what a barrel's creases want, and a
+/// bubble wants the ball's own normals instead or it reads as a cut gem.
+pub fn lump_mesh() -> blitzkit::mesh::MeshData {
+    blitzkit::mesh::MeshData::surface(10, 3, |round, up| {
+        // negated, so the triangles come out wound outwards: `surface`
+        // winds them counter-clockwise about u crossed into v
+        let round = -round * std::f32::consts::TAU;
+        let up = up * std::f32::consts::FRAC_PI_2;
+
+        vec3(
+            round.cos() * up.cos() * 0.5,
+            up.sin() * 0.5,
+            round.sin() * up.cos() * 0.5,
+        )
+    })
 }
 
 /// The colour one bubble is drawn in, the crust's at [`LUMP_THROUGH`].
@@ -3254,11 +3326,13 @@ pub const FACE_GLINT: f32 = 0.90;
 /// at all; the power is how far down the film has to be before the water
 /// comes through it. Jake picked 2.2 off two pictures.
 ///
-/// **And not as translucency**, which was the first thing tried: an alpha
-/// below one on the colour moves the whole draw into the pass that blends,
-/// where it loses to the water under it and the crust goes from the tub
-/// altogether. 0.80 and 0.97 came out pixel for pixel the same, so it is
-/// not a number to tune.
+/// **And not as translucency**, which is a different question and was
+/// confused with this one for a day. An alpha below one moves the whole
+/// draw into the pass that blends, and the crust went from the tub
+/// altogether: not because blending loses to the water, but because the
+/// water's mesh is made later and was therefore drawn later. Spec 0240
+/// says which is over which and the crust is see-through now. This
+/// number is still a thickness and still 2.2.
 pub const FACE_THROUGH: f32 = 2.2;
 
 /// Paints the grain of the foam: packed bubbles of mixed sizes, tiling.
@@ -3336,8 +3410,9 @@ pub fn swelling(age: f32) -> f32 {
 /// where a tub is actually blown, so the paint no longer has to be the
 /// bubbles. It is the cream they sit in.
 ///
-/// Under the deepest band's own cut, so the shoreline is caps alone and
-/// the skin is a thing the crust has only once it has some depth.
+/// Thin enough that the shoreline band takes nearly all of it: where the
+/// crust is at its thinnest it is caps standing in a sheen, and the skin
+/// is a thing the crust has properly only once it has some depth.
 pub const FACE_SKIN: f32 = 0.86;
 pub const FACE_SKIN_GRAIN: f32 = 34.0;
 pub const FACE_SKIN_RATE: f32 = 0.30;
@@ -3352,44 +3427,6 @@ pub const FACE_SKIN_RATE: f32 = 0.30;
 /// neither the water nor anything else in this room.
 pub const FACE_CREAM_LIT: f32 = 0.62;
 pub const FACE_SHADOW: f32 = 0.30;
-
-/// The painted alpha, moved clear of every band's cut.
-///
-/// **Because a cut catching a texel part way draws it worse than either
-/// end.** `skin_tint` is opaque, so the crust takes the cutout path in
-/// `mesh.wgsl`: a fragment over `CUTOUT` writes depth like a solid one,
-/// hides the water behind it, then puts back only its own share of the
-/// colour. It draws as black. Shown on 2026-12-09 by drawing the sample
-/// itself, which is never dark anywhere, and by taking the draw off that
-/// path, which took the black to the count of a frame with no crust in
-/// it at all.
-///
-/// Each band's cut spans `FOAM_MELT` of the alpha and only that much, so
-/// a texel outside all four windows is whole or gone in every band. The
-/// paint keeps its own shape everywhere else.
-///
-/// **The window is a level wider than the cut at each end, and so is what
-/// the value is moved to.** The picture is eight bits and rounding moves
-/// a value by up to half a level either way: put exactly on the cut's
-/// edge it rounds back in about half the time, and left alone just
-/// outside it rounds in. Both were still leaving paint part way, 0.71%
-/// and then 0.15%.
-pub fn face_clear(raw: f32) -> f32 {
-    let level = 1.0 / 255.0;
-
-    FOAM_BANDS.iter().fold(raw, |alpha, (_, at)| {
-        let low = at - level;
-        let high = at + FOAM_MELT + level;
-
-        match alpha > low && alpha < high {
-            false => alpha,
-            true => match alpha - low < high - alpha {
-                true => low.max(0.0),
-                false => high.min(1.0),
-            },
-        }
-    })
-}
 
 /// One texel of the crust's paint: how lit it is, and how much of it is
 /// there.
@@ -3406,13 +3443,9 @@ fn face_at(bubbles: &Bubbles, x: usize, y: usize) -> (u8, u8) {
     // film barely covers is one the water comes through
     let caps = film.powf(FACE_THROUGH);
 
-    // **The skin breaks rather than fades.** A band cuts this picture at
-    // its own height, so the one way the skin can thin out is by losing
-    // texels: given a pattern of its own it dissolves into islands, each
-    // of them whole, which is what a drying film does anyway. Fading it
-    // instead puts every texel part way, which is the one thing
-    // `face_clear` is here to stop.
-    let there = face_clear(caps.max(bubbles.skin(x, y)));
+    // the skin under the caps, where it has not broken through to the
+    // water. Whichever of the two is there is what the band cuts.
+    let there = caps.max(bubbles.skin(x, y));
 
     // the colour mixed by how much of the texel a cap covers, since the
     // skin is under the cap and what you see is whichever is there
@@ -4942,62 +4975,55 @@ fn dump_greys(path: &str, wide: usize, greys: &[u8]) {
 mod shaped {
     use super::*;
 
-    /// What the engine draws worse than either end: over `CUTOUT` in
-    /// `mesh.wgsl`, and under whole.
-    const BAD: (f32, f32) = (0.35, 1.0);
-
-    /// Spec 0239.
+    /// Spec 0240: the crust is drawn see-through, so a texel its band
+    /// catches part way is blended and not thrown at the cutout.
     ///
-    /// The negative control is `face_clear` taken out of `face_at`, which
-    /// is what the paint did before this and what the black along every
-    /// drift was.
+    /// **Asked of the engine and not of the number.** What decides is
+    /// `Instance::is_translucent`, which is any alpha short of full, so
+    /// this builds the instance the game builds and asks it.
     #[test]
-    fn no_band_leaves_the_paint_part_way() {
-        let bubbles = Bubbles::at_moment(40.0);
-        let many = FACE_TEXELS as usize;
-        let mut worst = 0.0f32;
-        let mut said = Vec::new();
-
-        for band in 0..FOAM_BANDS.len() {
-            let cut = foam_cut(band);
-            let mut between = 0usize;
-
-            for y in 0..many {
-                for x in 0..many {
-                    let (_, through) = face_at(&bubbles, x, y);
-                    let alpha = through as f32 / 255.0;
-                    let out = ((alpha - cut.at) / cut.over.max(1e-6)).clamp(0.0, 1.0);
-
-                    if out > BAD.0 && out < BAD.1 {
-                        between += 1;
-                    }
-                }
-            }
-
-            let share = between as f32 / (many * many) as f32;
-            said.push(format!("band {} leaves {:.2}%", band, share * 100.0));
-            worst = worst.max(share);
-        }
+    fn the_crust_is_drawn_see_through() {
+        let drawn = blitzkit::renderer::scene::Instance::new(
+            &blitzkit::mesh::Transform::default(),
+            skin_tint(),
+            crate::aim::DULL,
+        );
 
         assert!(
-            worst == 0.0,
-            "a band leaves {:.3}% of the paint part way, which draws as black: {}",
-            worst * 100.0,
-            said.join(", ")
+            drawn.is_translucent(),
+            "the crust is pushed at alpha {}, which the engine draws as a \
+             cutout: every texel a band catches part way comes out black",
+            skin_tint().w
+        );
+        assert!(
+            skin_tint().w > 0.95,
+            "the crust is only {} solid, and foam is not see-through",
+            skin_tint().w
         );
     }
 
-    /// And the skin never reaches as far as the shoreline band's cut, so
-    /// the thinnest crust is caps and nothing else.
+    /// And the thinnest band leaves the skin as a sheen with the caps
+    /// standing in it, rather than as a sheet.
+    ///
+    /// The negative control is [`FACE_SKIN`] raised past the band's whole
+    /// cut, at and over, where the skin comes through at its full
+    /// thickness and the shoreline is a sheet again.
     #[test]
-    fn the_shoreline_is_caps_alone() {
-        let shoreline = FOAM_BANDS[FOAM_BANDS.len() - 1].1;
+    fn the_shoreline_is_caps_in_a_sheen() {
+        let cut = foam_cut(FOAM_BANDS.len() - 1);
+        let through = |alpha: f32| ((alpha - cut.at) / cut.over).clamp(0.0, 1.0);
 
         assert!(
-            FACE_SKIN < shoreline,
-            "the skin reaches {} and the shoreline cuts at {}",
-            FACE_SKIN,
-            shoreline
+            through(FACE_SKIN) < 0.35,
+            "the skin alone comes through the thinnest band at {:.2}, which \
+             is a sheet and not a sheen",
+            through(FACE_SKIN)
+        );
+        assert!(
+            through(1.0) > 0.5,
+            "a whole cap comes through the thinnest band at only {:.2}, so \
+             there is nothing standing in the sheen",
+            through(1.0)
         );
     }
 }
@@ -8254,25 +8280,26 @@ mod tests {
     /// **The face is the only thing fine enough to cut the lace.** The
     /// crust is a grid of 12 cm cells and the tendrils in Jake's
     /// photograph are one to five, so the outline of the mesh can never
-    /// hold them; the face is 1.6 mm a texel. Its alpha is read by the
-    /// engine's own cutout, so what this asks is the engine's question:
-    /// [`blitzkit::texture::TextureData::has_holes`] is what decides which
-    /// pass the crust is drawn in.
+    /// hold them; the face is 1.6 mm a texel. The thinning is in its
+    /// alpha and nowhere else.
     ///
     /// Read off the baked texture and not off the curve again, so a bake
     /// that stopped writing alpha would fail this rather than passing a
     /// test that had the formula written in it twice.
     ///
     /// Two sided, because both ends are a tub with no lace in it: nothing
-    /// cut is the hard shoreline this replaced, and everything cut is no
+    /// gone is the hard shoreline this replaced, and everything gone is no
     /// foam at all.
     ///
     /// **Asked of each band and not of the paint**, since spec 0239. The
-    /// paint used to be the lace, and this read its alpha straight: a
-    /// seventh to two thirds of it under `CUTOUT`. The paint is now the
-    /// skin the caps sit in, whole wherever it has not broken, and the
-    /// thinning is the band's own cut. Read the old way it comes to 8.9%,
-    /// which is the film and not a fault.
+    /// paint used to be the lace, and this read its alpha straight. The
+    /// paint is now the skin the caps sit in, whole wherever it has not
+    /// broken, and the thinning is the band's own cut.
+    ///
+    /// **And asked at a half rather than at `CUTOUT`**, since spec 0240
+    /// draws the crust see-through: a texel the band catches part way is
+    /// blended now, so there is no value at which the engine throws one
+    /// away and the question is how much of it the eye still reads.
     #[test]
     fn the_water_comes_up_through_the_foam_that_is_thin() {
         let face = foam_face(WHEN);
@@ -8282,6 +8309,9 @@ mod tests {
             "the engine does not read the crust as holed, so it is drawn in \
              the pass that fills them in and the lace never reaches the tub"
         );
+
+        /// Half gone, which is the most of it the eye still reads as water.
+        const FAINT: f32 = 0.5;
 
         let texels = &face.levels[0].pixels;
         let many = texels.len() / 4;
@@ -8296,7 +8326,7 @@ mod tests {
                     let alpha = f32::from(texel[3]) / 255.0;
                     let out = ((alpha - cut.at) / cut.over.max(1e-6)).clamp(0.0, 1.0);
 
-                    out < blitzkit::text::CUTOUT
+                    out < FAINT
                 })
                 .count()
         };
@@ -8305,8 +8335,8 @@ mod tests {
         let shoreline = gone(FOAM_BANDS.len() - 1);
 
         assert!(
-            deepest * 100 < many * 12,
-            "{} of {} texels are cut away where the crust is deepest, which \
+            deepest * 100 < many * 5,
+            "{} of {} texels are faint where the crust is deepest, which \
              is not a film",
             deepest,
             many

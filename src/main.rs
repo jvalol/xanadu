@@ -12423,10 +12423,23 @@ impl Game for Arcade {
             &|x, z| self.tub.height_at(x, z),
         )
         .iter()
-        .map(|band| renderer.add_mesh(band))
+        .map(|band| {
+            let band = renderer.add_mesh(band);
+
+            renderer.draw_over(band, spa::SKIN_OVER);
+            band
+        })
         .collect();
         self.foam_room = vec![(0, 0); self.foam_skin.len()];
-        self.lump_mesh = Some(renderer.add_mesh(&MeshData::sphere(10, 6)));
+        self.lump_mesh = Some(renderer.add_mesh(&spa::lump_mesh()));
+
+        // **Said where the meshes are made, and not where they are
+        // pushed.** The crust lies over the water and the bubbles stand on
+        // the crust, which is a fact about the baths and not about one
+        // frame of them.
+        if let Some(lump) = self.lump_mesh {
+            renderer.draw_over(lump, spa::LUMP_OVER);
+        }
         self.ray_picture = Some(renderer.add_texture(&spa::ray_picture()));
         self.basin = Some(renderer.add_mesh(&spa::basin_mesh()));
         self.stream = Some(renderer.add_mesh(&spa::stream_mesh(0.0)));

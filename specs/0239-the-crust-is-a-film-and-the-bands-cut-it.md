@@ -1,6 +1,11 @@
 # 0239 — The crust is a film and the bands cut it
 
-**Status:** implemented
+**Status:** half superseded on 2026-12-10 by [0240](0240-the-crust-is-see-through.md).
+The cause this spec found is the cause, and 0240 is built on it; the fix is
+undone. Shaping the paint to miss every cut was the answer while the crust was
+opaque, and the crust is drawn see-through now, so there is no cut to miss and
+the melt that shaping cost is back. The skin and its colour stay. The two tests
+cited below went out of the suite with `face_clear`.
 **Date:** 2026-12-09
 
 ## Goal
