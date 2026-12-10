@@ -16148,7 +16148,7 @@ impl Game for Arcade {
                 scene.push_glowing(
                     one,
                     &Transform::at(*middle).with_scale(Vec3::splat(*fat)),
-                    aim::FOAM,
+                    spa::lump_tint(),
                     aim::DULL,
                     spa::LUMP_GLOW,
                 );

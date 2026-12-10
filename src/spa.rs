@@ -2627,12 +2627,38 @@ pub const LUMP_CLUMP: f32 = 1.3;
 /// lumpiness.
 pub const LUMP_FROM: f32 = 0.009;
 
+/// How see-through one bubble is.
+///
+/// **Because one bubble is nearly clear and a heap of them is not.** Jake,
+/// 2026-12-09, with two photographs of his own tub: *see the way the
+/// bubbles merge and blend with the water they're made from? And how
+/// translucent they are alone but when together in clumps the transparency
+/// thickens?* They were opaque white balls, so a single one standing off
+/// the mass was as solid as the middle of a bank, which is the thing he
+/// rejected in spec 0227 by another road.
+///
+/// The engine wants no more than the alpha: any instance short of full
+/// goes in its see-through pass, far side then near with the depth write
+/// off (blitzkit's spec 0018). So one of these is a clear dome with a
+/// highlight on it, and six of them piled up come out nearly solid,
+/// without anything having to count them.
+pub const LUMP_THROUGH: f32 = 0.46;
+
 /// How much of its own light one gives off, matched to the crust.
 ///
 /// **Lower than `SKIN_GLOW`,** which is that glow times a picture
 /// averaging about three quarters: a plain ball carrying the crust's own
 /// number comes out brighter than the sheet it is standing on.
 pub const LUMP_GLOW: f32 = 0.35;
+
+/// The colour one is drawn in, white foam at [`LUMP_THROUGH`].
+///
+/// **Here and not where it is pushed,** so there is one place that says
+/// how see-through a bubble is and the test can ask the same place the
+/// game does.
+pub fn lump_tint() -> glam::Vec4 {
+    crate::aim::FOAM.truncate().extend(LUMP_THROUGH)
+}
 
 /// The big bubbles that stand on the crust and break its outline.
 ///
@@ -7220,6 +7246,28 @@ mod tests {
              them ever sits on a line between two and the grid is drawn",
             strayed,
             seeded.len()
+        );
+    }
+
+    /// Spec 0232: and the engine draws each of them see-through.
+    ///
+    /// **Asked of the engine, not of the number.** What decides is
+    /// `Instance::is_translucent`, which is any alpha short of full, so
+    /// this builds the instance the game builds and asks it. A test that
+    /// read `LUMP_THROUGH < 1.0` would be reading its own arithmetic
+    /// back.
+    #[test]
+    fn a_bubble_is_drawn_see_through() {
+        let one = blitzkit::renderer::scene::Instance::new(
+            &blitzkit::mesh::Transform::at(Vec3::ZERO),
+            lump_tint(),
+            crate::aim::DULL,
+        );
+
+        assert!(
+            one.is_translucent(),
+            "the engine draws these solid, so one bubble alone is as white \
+             as the middle of a bank and a clump is no thicker than one"
         );
     }
 
