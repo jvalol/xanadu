@@ -51,7 +51,7 @@ dark room will suggest the same fix.
 
 ## Acceptance criteria
 
-- no puff of the fug is as tall as it is wide — `spa::tests::no_puff_of_the_fug_is_as_tall_as_it_is_wide`
+- no puff of the fug has a shape you can walk round — `spa::tests::every_puff_of_the_fug_is_square_to_the_eye`
 - the stove lights the far end of its own room — `spa::tests::the_stove_reaches_the_far_end_of_the_sauna`
 - the tub's steam is unchanged — `spa::tests::no_puff_is_a_ball`, `spa::tests::the_steam_rises_and_fades`
 

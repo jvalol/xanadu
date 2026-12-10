@@ -16090,23 +16090,30 @@ impl Game for Arcade {
         // steam, over the tub and over the stove. Translucent and soft edged,
         // which is the whole of it: the engine has no particle system and this
         // does not need one.
-        if let Some(ball) = self.ball_mesh {
+        {
             let (tub_at, tub_wide, _) = spa::tub(self.room.reaches);
             let stove = spa::stove_lamp(self.room.reaches);
 
-            // and the fug standing in the sauna, which is what the room fills
-            // with rather than what rises off the stove
-            for (at, turn, size, thick) in
-                spa::fug(spa::sauna(self.room.reaches), self.since, self.steamy)
-            {
-                scene.push_plain(
-                    ball,
-                    &Transform::at(at).with_rotation(turn).with_scale(size),
-                    aim::STEAM.truncate().extend(thick),
-                );
-            }
-
             if let Some(quad) = self.steam_quad {
+                // the fug standing in the sauna, which is what the room
+                // fills with rather than what rises off the stove. On the
+                // same faces as the tub's steam since spec 0244: it was a
+                // squashed sphere and read as one.
+                for (at, turn, size, thick, face) in spa::fug(
+                    spa::sauna(self.room.reaches),
+                    self.since,
+                    self.steamy,
+                    self.looking_from(),
+                ) {
+                    scene.push_its_own_light(
+                        quad,
+                        self.steam_faces[face],
+                        &Transform::at(at).with_rotation(turn).with_scale(size),
+                        aim::STEAM.truncate().extend(thick),
+                        spa::STEAM_GLOW,
+                    );
+                }
+
                 for (over, wide, how) in [
                     (tub_at, tub_wide, &spa::TUB_STEAM),
                     (stove, spa::STOVE.x * 2.0, &spa::STOVE_STEAM),

@@ -4320,7 +4320,8 @@ pub fn pad_crust(crust: &mut MeshData, corners: usize, points: usize) {
 pub const FILLS: f32 = 30.0;
 pub const CLEARS: f32 = 6.0;
 
-/// The fug: how many puffs it is made of and how thick any one of them gets.
+/// The fug: how much of it there is in a cubic metre, how wide a puff of it
+/// is and how thick any one of them gets.
 ///
 /// **Far fewer and far fainter than it was.** Spec 0223. 44 puffs at 0.075,
 /// each up to three quarters of a metre across, is a bag of soft balls in a
@@ -4332,8 +4333,21 @@ pub const CLEARS: f32 = 6.0;
 /// room this dark it is a grey card, costing a third of the picture's
 /// contrast and lifting the blacks by half. The measurements are in spec
 /// 0223. What the room wanted was its own light.
-pub const FUG: usize = 56;
-pub const FUG_MOST: f32 = 0.060;
+///
+/// **And far more of it again since it stopped being balls.** Spec 0244.
+/// Jake, 2026-12-10: *the steam in the sauna should be denser, thicker.*
+/// Fewer and fainter was the only way out of the blobs while a puff was a
+/// squashed sphere, because a sphere has an edge and more of them is more
+/// edges. On spec 0241's soft faces there is no edge to count, so the way
+/// to thicken it is the way the tub's was thickened: many more, each of
+/// them still almost not there.
+///
+/// **A count per cubic metre and not a count.** The room went from 4.8
+/// long to 7.2 this morning and a flat 56 puffs thinned by a third
+/// without anybody touching the fug. Volume is what it is made of.
+pub const FUG_PER: f32 = 4.5;
+pub const FUG_FAT: f32 = 1.05;
+pub const FUG_MOST: f32 = 0.068;
 
 /// The steam standing in the sauna: each puff as its middle, its size and how
 /// much of it there is.
@@ -4344,7 +4358,12 @@ pub const FUG_MOST: f32 = 0.060;
 ///
 /// A pure function of the clock and of how full the room is, so there is
 /// nothing kept here either.
-pub fn fug(room: Aabb, since: f32, full: f32) -> Vec<(Vec3, glam::Quat, Vec3, f32)> {
+pub fn fug(
+    room: Aabb,
+    since: f32,
+    full: f32,
+    eye: Vec3,
+) -> Vec<(Vec3, glam::Quat, Vec3, f32, usize)> {
     const GOLDEN: f32 = 0.618_034;
     let full = full.clamp(0.0, 1.0);
     if full <= 0.0 {
@@ -4353,8 +4372,9 @@ pub fn fug(room: Aabb, since: f32, full: f32) -> Vec<(Vec3, glam::Quat, Vec3, f3
 
     let middle = room.center();
     let half = room.size() * 0.5;
+    let many = (room.size().x * room.size().y * room.size().z * FUG_PER).round() as usize;
 
-    (0..FUG)
+    (0..many)
         .filter_map(|n| {
             let seed = (n as f32 + 1.0) * GOLDEN;
             let up = (seed * 3.0).fract();
@@ -4372,31 +4392,33 @@ pub fn fug(room: Aabb, since: f32, full: f32) -> Vec<(Vec3, glam::Quat, Vec3, f3
                     (up - 0.5) * 2.0 * half.y * 0.82,
                     ((seed * 17.0).fract() - 0.5) * 2.0 * half.z * 0.78 - drift * half.z * 0.2,
                 );
-            let size = 0.26 + (seed * 13.0).fract() * 0.26;
             let (one, two) = ((seed * 23.0).fract(), (seed * 31.0).fract());
+            let wide = FUG_FAT * (0.7 + one * 0.7);
 
             // thickest where it has stood longest, which is the top, and
             // thinning at the edge of where it has reached
             let reached = ((up - (1.0 - full)) / full.max(1e-3)).min(1.0);
 
+            // **Square to the eye, like spec 0241's.** A puff that is a
+            // shape in the world is a shape you can walk round, and in a
+            // room this size you walk round all of them. Square to the
+            // eye there is nothing to walk round: what is left is how
+            // much of it is in the way, which is what steam is.
+            let look = (eye - at).normalize_or(Vec3::Z);
+            let right = Vec3::Y.cross(look).normalize_or(Vec3::X);
+            let facing =
+                glam::Quat::from_mat3(&glam::Mat3::from_cols(-right, look, look.cross(right)));
+            let roll = (two - 0.5) * std::f32::consts::TAU;
+
             Some((
                 at,
-                glam::Quat::from_euler(
-                    glam::EulerRot::YXZ,
-                    seed * std::f32::consts::TAU,
-                    (one - 0.5) * 0.8,
-                    (two - 0.5) * 0.8,
-                ),
-                // **Flat, and much flatter than wide.** A puff of even
-                // height reads as a ball however it is turned, and in a
-                // room 2.7 metres wide you are inside it. Lens-shaped and
-                // overlapping, they read as layers of haze instead.
-                vec3(
-                    size * (0.85 + one * 0.8),
-                    size * (0.16 + two * 0.16),
-                    size * (0.85 + (seed * 37.0).fract() * 0.8),
-                ),
+                glam::Quat::from_axis_angle(look, roll) * facing,
+                // wider than it is high, which is what a layer of standing
+                // steam is. The middle one is the quad's own thickness and
+                // a quad has none.
+                vec3(wide, 1.0, wide * 0.62),
                 FUG_MOST * reached * full,
+                ((seed * 19.0).fract() * STEAM_FACES as f32) as usize % STEAM_FACES,
             ))
         })
         .collect()
@@ -7086,29 +7108,66 @@ mod tests {
         );
     }
 
-    /// Spec 0223: no puff of the fug is as tall as it is wide.
+    /// Spec 0244: the fug is a density and not a count, so it follows the
+    /// room it fills.
+    ///
+    /// **Because the room grew this morning and the fug did not.** Spec
+    /// 0242 took the sauna from 4.8 long to 7.2 and the flat 56 puffs in
+    /// it thinned by a third without anybody touching them. Jake, an hour
+    /// later: *the steam in the sauna should be denser, thicker.* Part of
+    /// that was a change nobody made.
+    ///
+    /// Its control is a count, which reads 1.00 here and fails.
+    #[test]
+    fn the_fug_follows_the_room_it_fills() {
+        let eye = vec3(0.0, 0.0, 9.0);
+        let how_many = |long: f32| {
+            fug(
+                Aabb::from_center_size(Vec3::ZERO, vec3(2.7, 2.4, long)),
+                40.0,
+                1.0,
+                eye,
+            )
+            .len() as f32
+        };
+        let grew = how_many(7.2) / how_many(4.8);
+
+        assert!(
+            (grew - 1.5).abs() < 0.05,
+            "a room half as long again holds {:.2} times the fug",
+            grew
+        );
+    }
+
+    /// Spec 0223, as spec 0244 rewrote it: no puff of the fug has a shape
+    /// you can walk round.
     ///
     /// **Jake sent a picture of it from the bench**, 2026-12-09, and the
     /// whole view was soft spheres. In a room 2.7 metres wide your head is
     /// inside them, so what reads is the shape of each one and not the
-    /// column they make.
+    /// column they make. Spec 0223 answered that by flattening the sphere
+    /// and this one by taking it away: a puff is a face square to the eye,
+    /// which has no shape of its own from anywhere.
     ///
-    /// Flatness rather than size, because size alone is the wrong question:
-    /// a big flat drift is haze and a small round one is a ball. Its
-    /// control is the old numbers, where the height reads 0.88 of the width
-    /// and this fails.
+    /// So the claim moved with it. It was the height against the width,
+    /// which a quad does not have; it is now the face's normal against the
+    /// way to the eye. The control is dropping `facing` from the turn,
+    /// which leaves the roll and fails at once.
     #[test]
-    fn no_puff_of_the_fug_is_as_tall_as_it_is_wide() {
-        let puffs = fug(sauna(REACHES), 40.0, 1.0);
+    fn every_puff_of_the_fug_is_square_to_the_eye() {
+        let eye = vec3(-18.9, -6.4, -8.0);
+        let puffs = fug(sauna(REACHES), 40.0, 1.0, eye);
         let worst = puffs
             .iter()
-            .map(|(_, _, size, _)| size.y / size.x.min(size.z))
-            .fold(0.0f32, f32::max);
+            .map(|(at, turn, _, _, _)| (*turn * Vec3::Y).dot((eye - *at).normalize_or(Vec3::Z)))
+            .fold(1.0f32, f32::min);
 
         assert!(
-            worst < 0.5,
-            "a puff {:.2} as tall as it is wide is a ball, not a drift",
-            worst
+            worst > 0.999,
+            "a puff whose face reads {:.3} against the way to the eye is \
+             turned {:.1} degrees away from it",
+            worst,
+            worst.clamp(-1.0, 1.0).acos().to_degrees()
         );
         assert!(!puffs.is_empty(), "a full sauna has steam in it");
     }
@@ -7577,17 +7636,17 @@ mod tests {
         let room = sauna(REACHES);
 
         assert!(
-            fug(room, 4.0, 0.0).is_empty(),
+            fug(room, 4.0, 0.0, Vec3::ZERO).is_empty(),
             "an open sauna has steam in it"
         );
 
         // part full, every puff is in the top of the room
-        let early = fug(room, 4.0, 0.25);
+        let early = fug(room, 4.0, 0.25, Vec3::ZERO);
         assert!(
             !early.is_empty(),
             "a quarter full and there is nothing there"
         );
-        for (at, _, _, _) in &early {
+        for (at, _, _, _, _) in &early {
             assert!(
                 at.y > room.center().y,
                 "steam at {} in the bottom of a room whose middle is {}",
@@ -7597,7 +7656,7 @@ mod tests {
         }
 
         // and full, it reaches further down and there is more of it
-        let late = fug(room, 4.0, 1.0);
+        let late = fug(room, 4.0, 1.0, Vec3::ZERO);
         assert!(
             late.len() > early.len(),
             "a full room holds {} puffs and a quarter full holds {}",
@@ -7606,17 +7665,17 @@ mod tests {
         );
         assert!(
             late.iter()
-                .map(|(at, _, _, _)| at.y)
+                .map(|(at, _, _, _, _)| at.y)
                 .fold(f32::INFINITY, f32::min)
                 < early
                     .iter()
-                    .map(|(at, _, _, _)| at.y)
+                    .map(|(at, _, _, _, _)| at.y)
                     .fold(f32::INFINITY, f32::min),
             "filling up did not reach any lower"
         );
 
         // all of it inside the room, and none of it opaque
-        for (at, _, _, thick) in &late {
+        for (at, _, _, thick, _) in &late {
             assert!(
                 at.x > room.min.x && at.x < room.max.x && at.z > room.min.z && at.z < room.max.z,
                 "steam at {:?} is outside the sauna",
