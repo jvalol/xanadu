@@ -3016,8 +3016,30 @@ pub const CUT_CAUSTIC: usize = 3;
 /// twelve**: a period of five or six frames with an odd length alternates
 /// parity and walks into the fast pair, and an even gap at ten beats a
 /// ragged one at twelve.
-pub const CUT_EVERY: [usize; 4] = [4, 4, 6, 6];
-pub const CUT_ON: [usize; 4] = [0, 2, 1, 3];
+///
+/// **And the crust at thirty, per spec 0261.** Jake, 2026-12-11, on a
+/// clip taken standing in the tub: *the steam is smooth but the bubbles
+/// move jerkily.* Filmed at his own position and measured frame against
+/// frame, the foam changed by 1.2 levels a pixel on three frames in four
+/// and by 22 on the fourth, while the steam ran a steady 1.8 every frame.
+/// A surface that moves once in four frames inside a picture of sixty is
+/// a surface that steps, and this is where the four was written.
+///
+/// Freezing each clock in turn says which one it is: with the lumps held
+/// still the spike is 22.3 where it was 22.4, and with the crust held
+/// still it is gone and the foam runs a flat 1.1 to 3.0. So the thing
+/// stepping is the sheet, and the bubbles standing on it only ride.
+///
+/// **What pays for it is the lumps, which is what they are worth.** Four
+/// clocks and one cut a frame: the crust at two takes every even frame,
+/// and the three left share the odd ones. Giving the lumps a period of
+/// four would hold them at fifteen and push the face and the caustic to
+/// seven and a half, and the face is the grain whose bubbles swell. The
+/// lumps are the one of the three that freezing outright could not be
+/// measured against the crust, so they take the cut: ten a second, like
+/// the other two.
+pub const CUT_EVERY: [usize; 4] = [2, 6, 6, 6];
+pub const CUT_ON: [usize; 4] = [0, 5, 1, 3];
 
 /// Which clock cuts on this frame, if any.
 ///
@@ -3862,12 +3884,21 @@ fn face_at(bubbles: &Bubbles, x: usize, y: usize) -> (u8, u8) {
 /// a second that is a hitch you can see on a frame of 18. The bands are
 /// rows, so each writes its own run of the picture and they go together
 /// in order with nothing to merge.
-pub fn foam_face(since: f32) -> blitzkit::texture::TextureData {
-    let many = FACE_TEXELS as usize;
-    let crews = std::thread::available_parallelism()
+/// How many threads a cut is split over.
+///
+/// **Named, because two cuts now split.** [`foam_face`] worked this out
+/// for itself and [`foam_skin`] wanted the same answer, which is the two
+/// lists of one thing this building keeps writing down.
+pub fn crews() -> usize {
+    std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(4)
-        .clamp(1, 8);
+        .clamp(1, 8)
+}
+
+pub fn foam_face(since: f32) -> blitzkit::texture::TextureData {
+    let many = FACE_TEXELS as usize;
+    let crews = crews();
     let deep = many.div_ceil(crews);
     let bubbles = Bubbles::at_moment(since);
     let mut bands: Vec<Vec<u8>> = Vec::with_capacity(crews);
@@ -4225,24 +4256,67 @@ pub fn foam_skin(
     over: Vec3,
     wide: f32,
     since: f32,
-    water: &dyn Fn(f32, f32) -> f32,
+    water: &(dyn Fn(f32, f32) -> f32 + Sync),
 ) -> Vec<MeshData> {
     let step = wide / FOAM_CELLS as f32;
     let from = vec2(over.x - wide * 0.5, over.z - wide * 0.5);
     let nodes = FOAM_CELLS + 1;
+    // **In rows on as many threads as there are**, the way [`foam_face`]
+    // is painted, and for the same reason. Timed on this machine with the
+    // cut split into its parts, reading the field was 1.70 ms of a cut
+    // that ran 3.5: a grid of 141 by 141 asking `foam_at` at every node,
+    // and nothing in it reads anything another node wrote. The rows are
+    // whole, so each thread fills its own run of the two columns and they
+    // go together in order with nothing to merge.
+    //
+    // **And `Sync` on the water, which is what this costs.** The height
+    // under a node comes from the caller, so the closure is read from
+    // every thread at once. Nothing passed one here holds a lock or a
+    // cell, and a caller that wanted to would now be told at the compiler
+    // rather than on a frame.
+    let crew_count = crews();
+    let deep_rows = nodes.div_ceil(crew_count);
+    let mut parts: Vec<(Vec<f32>, Vec<f32>)> = Vec::with_capacity(crew_count);
+
+    std::thread::scope(|crew| {
+        let mut jobs = Vec::with_capacity(crew_count);
+
+        for run in 0..crew_count {
+            let first = (run * deep_rows).min(nodes);
+            let last = ((run + 1) * deep_rows).min(nodes);
+
+            jobs.push(crew.spawn(move || {
+                let mut thick = Vec::with_capacity((last - first) * nodes);
+                let mut up = Vec::with_capacity((last - first) * nodes);
+
+                for i in first..last {
+                    for j in 0..nodes {
+                        let (x, z) = (from.x + i as f32 * step, from.y + j as f32 * step);
+                        let deep = foam_at(over, wide, vec3(x, over.y, z), since);
+
+                        thick.push(deep);
+                        // the depth is signed past the wall so the edge
+                        // lands on it, but no corner stands below the
+                        // water it floats on
+                        up.push(water(x, z) + deep.max(0.0));
+                    }
+                }
+
+                (thick, up)
+            }));
+        }
+
+        for job in jobs {
+            parts.push(job.join().unwrap_or_default());
+        }
+    });
+
     let mut thick = Vec::with_capacity(nodes * nodes);
     let mut up = Vec::with_capacity(nodes * nodes);
 
-    for i in 0..nodes {
-        for j in 0..nodes {
-            let (x, z) = (from.x + i as f32 * step, from.y + j as f32 * step);
-            let deep = foam_at(over, wide, vec3(x, over.y, z), since);
-
-            thick.push(deep);
-            // the depth is signed past the wall so the edge lands on it,
-            // but no corner stands below the water it floats on
-            up.push(water(x, z) + deep.max(0.0));
-        }
+    for (rows_thick, rows_up) in parts {
+        thick.extend_from_slice(&rows_thick);
+        up.extend_from_slice(&rows_up);
     }
 
     let at = |i: usize, j: usize| i * nodes + j;
@@ -4389,25 +4463,47 @@ pub fn foam_skin(
 
     // and each band given only the corners it actually uses, since they
     // were numbered across the whole sheet
-    banded
-        .into_iter()
-        .map(|was| {
-            let mut moved = vec![u32::MAX; vertices.len()];
-            let mut kept: Vec<blitzkit::mesh::Vertex> = Vec::new();
-            let mut now = Vec::with_capacity(was.len());
+    //
+    // **A thread a band**, which is the second half of what the field
+    // above gained. Timed in its parts, this was 0.8 ms of the 3.5 the
+    // cut ran, and a band walks its own indices into its own two vectors
+    // with nothing shared but the sheet's corners, which are only read.
+    // Four bands, so this is the one split in here whose width is set by
+    // the work rather than by the machine.
+    let vertices = &vertices;
+    let mut out: Vec<MeshData> = Vec::with_capacity(banded.len());
 
-            for one in was {
-                if moved[one as usize] == u32::MAX {
-                    moved[one as usize] = kept.len() as u32;
-                    kept.push(vertices[one as usize]);
+    std::thread::scope(|crew| {
+        let mut jobs = Vec::with_capacity(banded.len());
+
+        for was in banded {
+            jobs.push(crew.spawn(move || {
+                let mut moved = vec![u32::MAX; vertices.len()];
+                let mut kept: Vec<blitzkit::mesh::Vertex> = Vec::new();
+                let mut now = Vec::with_capacity(was.len());
+
+                for one in was {
+                    if moved[one as usize] == u32::MAX {
+                        moved[one as usize] = kept.len() as u32;
+                        kept.push(vertices[one as usize]);
+                    }
+
+                    now.push(moved[one as usize]);
                 }
 
-                now.push(moved[one as usize]);
-            }
+                MeshData::new(kept, now)
+            }));
+        }
 
-            MeshData::new(kept, now)
-        })
-        .collect()
+        for job in jobs {
+            out.push(
+                job.join()
+                    .unwrap_or_else(|_| MeshData::new(Vec::new(), Vec::new())),
+            );
+        }
+    });
+
+    out
 }
 
 /// Pad a rebuilt crust out to a fixed size, so it is written in place.
@@ -7784,6 +7880,87 @@ mod tests {
         }
     }
 
+    /// Spec 0261: the crust is cut thirty times a second and the other
+    /// three clocks ten, which is what stops the foam stepping.
+    ///
+    /// **Held as gaps and not as a count**, because a count is satisfied
+    /// by thirty cuts in a row and then a second of nothing, and what the
+    /// eye reads is the gap. Its control is the schedule this replaced:
+    /// at `[4, 4, 6, 6]` the crust's gap was 4 and this fails on the
+    /// first assert.
+    #[test]
+    fn the_crust_is_cut_twice_as_often_as_anything_else() {
+        let mut last = [None; 4];
+        let mut gaps: Vec<Vec<usize>> = vec![Vec::new(); 4];
+
+        for frame in 0..600 {
+            for which in 0..CUT_EVERY.len() {
+                if !what_to_cut(frame).is_some_and(|got| got == which) {
+                    continue;
+                }
+
+                if let Some(was) = last[which] {
+                    gaps[which].push(frame - was);
+                }
+
+                last[which] = Some(frame);
+            }
+        }
+
+        assert_eq!(
+            gaps[CUT_CRUST],
+            vec![2; gaps[CUT_CRUST].len()],
+            "the crust is cut every other frame, which is thirty a second"
+        );
+
+        for which in [CUT_LUMPS, CUT_FACE, CUT_CAUSTIC] {
+            assert_eq!(
+                gaps[which],
+                vec![6; gaps[which].len()],
+                "clock {} is cut every sixth frame, which is ten a second",
+                which
+            );
+        }
+    }
+
+    /// Spec 0261: the threaded cut reads every node of the grid exactly
+    /// once.
+    ///
+    /// **The one thing splitting the field could get wrong.** The rows
+    /// are handed out in runs and the last run is short, so an off-by-one
+    /// at either end drops a band of the crust or reads it twice, and
+    /// neither shows in a vertex count: a dropped band is foam that is
+    /// not there and a doubled one is foam drawn over itself. Counted at
+    /// the water, which the cut asks once a node.
+    ///
+    /// Its control is the arithmetic: `div_ceil` to `div_floor` in
+    /// `foam_skin` and the last rows go unread.
+    #[test]
+    fn every_node_of_the_crust_is_read_once() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let (at, _, _) = tub(12.0);
+        let asked = AtomicUsize::new(0);
+
+        let _ = foam_skin(at, TUB, 9.0, &|_x, _z| {
+            asked.fetch_add(1, Ordering::Relaxed);
+            at.y
+        });
+
+        let nodes = FOAM_CELLS + 1;
+
+        assert_eq!(
+            asked.load(Ordering::Relaxed),
+            nodes * nodes,
+            "{}",
+            format_args!(
+                "the cut is split over {} threads and between them they                  should read the grid's {} nodes once each",
+                crews(),
+                nodes * nodes
+            )
+        );
+    }
+
     /// Spec 0252: the wall tiling lies on its wall rather than in it, faces
     /// into the room, and steps round the sauna.
     ///
@@ -9164,7 +9341,12 @@ mod tests {
     /// drawn.** The bands tile it, so joined up they are exactly the crust
     /// that one mesh used to be, and a test about where the crust stands
     /// or how big it is should not have to know there are four of them.
-    fn sheet(over: Vec3, wide: f32, since: f32, water: &dyn Fn(f32, f32) -> f32) -> MeshData {
+    fn sheet(
+        over: Vec3,
+        wide: f32,
+        since: f32,
+        water: &(dyn Fn(f32, f32) -> f32 + Sync),
+    ) -> MeshData {
         let mut vertices: Vec<blitzkit::mesh::Vertex> = Vec::new();
         let mut indices: Vec<u32> = Vec::new();
 
