@@ -247,8 +247,30 @@ pub fn open(reaches: f32, at: Vec3) -> bool {
 /// on is not the globe, it is the building's pad, which `base` lays flat at
 /// nought. The two part company as soon as a room is long enough for the
 /// world's curve to matter, which is what spec 0201 made the baths.
+///
+/// **And not in the wall's own thickness**, since spec 0270. Jake,
+/// 2026-12-11, with a picture of blades of grass standing out of a blank
+/// wall: *there are some artifacts through the wall here.* `open` stops
+/// at `starts`, which is the wall's east face, so the 0.55 m the wall
+/// itself occupies read as field and was sown. A tuft planted in the
+/// middle of it came out of both sides.
+///
+/// **The whole strip and not only the stretches `wall` builds.** Along
+/// the garden's own span the garden's west wall stands in the same
+/// plane, so the question is the same question there, and asking it of
+/// one list and not the other is the two-lists fault this building has
+/// fought a dozen times. In the gap it leaves 0.55 m of bare ground
+/// across a doorway, which is what the floor of a doorway is.
 pub fn bears(reaches: f32, at: Vec3) -> bool {
-    open(reaches, at) && !roofed(reaches, at)
+    open(reaches, at) && !roofed(reaches, at) && !in_the_wall(reaches, at)
+}
+
+/// Whether a spot is inside the thickness of the wall the field runs up
+/// against. Spec 0270.
+pub fn in_the_wall(reaches: f32, at: Vec3) -> bool {
+    let face = starts(reaches);
+
+    face - crate::garden::WALL_THICK <= at.x && at.x <= face
 }
 
 /// Whether a spot out here has a room of the building under it.
@@ -2219,6 +2241,63 @@ mod tests {
         }
 
         assert!(held > 20, "only {} of 144 cells held anything", held);
+    }
+
+    /// Spec 0270: nothing is sown in the wall's own thickness.
+    ///
+    /// **Jake, 2026-12-11, with a picture of grass standing out of a
+    /// blank wall:** *there are some artifacts through the wall here.*
+    /// `open` stops at `starts`, which is the wall's east face, so the
+    /// 0.55 m the wall itself occupies read as field and was sown.
+    ///
+    /// **The cells it actually sows and not a grid of made-up points.**
+    /// A sweep of `bears` alone would pass on the predicate and say
+    /// nothing about whether anything is really planted there, which is
+    /// how this got in: `cover` asks `bears` and `bears` was the thing
+    /// that was wrong. So this walks the cells either side of the wall
+    /// and reads what came out of them.
+    ///
+    /// Its control is `bears` without its last clause, which plants 20
+    /// things in the wall over this stretch.
+    #[test]
+    fn nothing_is_sown_inside_the_wall() {
+        let reaches = reaches();
+        let face = starts(reaches);
+        let mut inside = Vec::new();
+        let mut beside = 0;
+
+        let (wall_x, _) = cell_of(vec3(face, 0.0, 0.0));
+
+        for z in -10..30 {
+            for x in wall_x - 1..=wall_x + 1 {
+                let cell = (x, z);
+
+                for stood in cover(reaches, cell).into_iter().chain(trees(reaches, cell)) {
+                    if in_the_wall(reaches, stood.at) {
+                        inside.push(stood.at);
+                    } else if (stood.at.x - face).abs() < 8.0 {
+                        beside += 1;
+                    }
+                }
+            }
+        }
+
+        assert!(
+            inside.is_empty(),
+            "{}",
+            format_args!(
+                "{} things are planted in the wall's own thickness, the \
+                 first at {:?}, and they come out of both of its faces",
+                inside.len(),
+                inside.first()
+            )
+        );
+        assert!(
+            beside > 50,
+            "only {} things grow anywhere near the wall, so this swept \
+             nothing and the first half of it means nothing",
+            beside
+        );
     }
 
     /// Spec 0201: nothing of the field stands over a room of the building.
