@@ -1918,19 +1918,26 @@ impl Room {
         out.extend(crate::back::solid(self.reaches));
         out.extend(crate::mirrors::solid());
         out.extend(crate::glass::solid(self.reaches));
-        // and the roof, per spec 0256. Every other room in this building is
-        // stopped overhead by its own ceiling slab, and the hall and the
-        // nook were stopped by nothing: their lid is drawn and was not
-        // solid, so flying up in either went through the roof and out over
-        // the building. The stairwell is already cut out of `lids`, so the
-        // way up to the imaginarium stays open.
+        // and the roof, per specs 0256 and 0257. Every other room in this
+        // building is stopped overhead by its own ceiling slab, and the
+        // hall and the nook were stopped by nothing: their lid is drawn
+        // and was not solid, so flying up in either went through the roof
+        // and out over the building.
+        //
+        // **`lids` and not `ceiling`.** 0256 took the hall's and the
+        // nook's alone, on the grounds that nobody had reported flying
+        // through the other two. Jake reported it the same evening: the
+        // well is cut through the hall's lid on purpose, so flying up it
+        // puts you in the room over the nook, and that room's own lid was
+        // one of the two left out. A roof with one pane missing is a roof
+        // you fly through.
         //
         // **Stood on its own underside rather than taken as drawn.** The
         // lid is two centimetres and a flier crosses that inside a frame,
         // so what is drawn says where the stop is and `THICK` says how much
         // of a stop it takes to catch somebody.
         out.extend(
-            self.ceiling()
+            self.lids()
                 .into_iter()
                 .map(|lid| Aabb::new(lid.min, vec3(lid.max.x, lid.min.y + THICK, lid.max.z))),
         );
@@ -4021,7 +4028,7 @@ mod tests {
             "the building has no roof to check"
         );
 
-        for lid in room.ceiling() {
+        for lid in room.lids() {
             // nine places across each piece, since a lid with a hole in the
             // middle passes a test that only looks at corners
             for down in 0..3 {
@@ -4050,6 +4057,37 @@ mod tests {
                         at.x, at.z
                     );
                 }
+            }
+        }
+
+        // and the one hole in it, which is cut on purpose for the way up.
+        // Something has to be over that too, or the hole is the way out.
+        // Spec 0257: this is how Jake got through a roof that 0256 had
+        // just made solid.
+        let well = crate::glass::well(room.reaches);
+
+        for down in 0..3 {
+            for across in 0..3 {
+                let at = vec3(
+                    well.min.x + (well.max.x - well.min.x) * (across as f32 + 0.5) / 3.0,
+                    TALL,
+                    well.min.z + (well.max.z - well.min.z) * (down as f32 + 0.5) / 3.0,
+                );
+                let stops = solid.iter().any(|box_| {
+                    box_.min.x <= at.x
+                        && at.x <= box_.max.x
+                        && box_.min.z <= at.z
+                        && at.z <= box_.max.z
+                        && box_.min.y >= at.y
+                        && box_.max.y - box_.min.y >= THICK - 1e-4
+                });
+
+                assert!(
+                    stops,
+                    "the well at {:.2} {:.2} goes up through the roof and \
+                     out of the building",
+                    at.x, at.z
+                );
             }
         }
     }
@@ -4082,7 +4120,7 @@ mod tests {
                 // and the room over the nook, per spec 0064
                 + crate::glass::solid(room.reaches).len()
                 // and the roof, per spec 0256
-                + room.ceiling().len()
+                + room.lids().len()
                 // the sauna's glass door and the baths' own, both solid
                 // wherever they are
                 + 2
@@ -4824,7 +4862,7 @@ mod tests {
         let plinths: Vec<Aabb> = room.displays.iter().map(Room::plinth_box).collect();
         // the underside of the lowest lid, which is where the roof starts
         let lids = room
-            .ceiling()
+            .lids()
             .into_iter()
             .map(|lid| lid.min.y)
             .fold(f32::MAX, f32::min);
@@ -4975,7 +5013,7 @@ mod tests {
                 // and the room over the nook, per spec 0064
                 + crate::glass::solid(room.reaches).len()
                 // and the roof, per spec 0256
-                + room.ceiling().len()
+                + room.lids().len()
                 // the sauna's glass door and the baths' own, both solid
                 // wherever they are
                 + 2
