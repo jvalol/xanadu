@@ -230,7 +230,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "G",
         keys: &[K::G],
-        does: "fly, and walk again",
+        does: "walk, fly, and fly through things",
         group: Looking,
         needs: Needs::Nothing,
     },
