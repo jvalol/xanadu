@@ -1,6 +1,6 @@
 # 0216 — What the arcade says
 
-**Status:** done
+**Status:** implemented
 **Date:** 2026-12-09
 
 ## Goal

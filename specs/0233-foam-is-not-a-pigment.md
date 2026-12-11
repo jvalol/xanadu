@@ -1,6 +1,6 @@
 # 0233 — Foam is not a pigment
 
-**Status:** done
+**Status:** implemented
 **Date:** 2026-12-09
 
 ## Goal
@@ -52,7 +52,14 @@ place that says how bright the foam is.
 
 ## Acceptance criteria
 
-- the foam gives off no light of its own — `spa::tests::the_crust_is_lit_and_does_not_light_itself`
+- the foam gives off no light of its own — `spa::tests::the_crust_is_lit_and_barely_lights_itself`
+
+  Softened by spec 0235 and renamed with the claim. This spec asked
+  `Instance::glows`, which is any channel past one, and held the crust
+  under it. Jake's call of 2026-12-09 put the brightness back to three
+  quarters, which is past one, so the test now holds a distance instead:
+  a quarter past white is a wet surface and half again past is a lamp.
+
 
 ## Out of scope
 

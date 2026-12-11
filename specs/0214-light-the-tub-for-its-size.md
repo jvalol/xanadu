@@ -1,6 +1,6 @@
 # 0214 — Light the tub for the size it is now
 
-**Status:** done
+**Status:** implemented, and superseded in part by [0219](0219-sink-the-tub.md)
 **Date:** 2026-12-09
 
 ## Goal
@@ -56,7 +56,16 @@ landed 8 cm inside the cedar.
 
 ## Acceptance criteria
 
-- the shell's light stands outside the cedar, where the water's own glow does not — `spa::tests::the_tub_is_lit_from_outside_its_own_shell`
+- ~~the shell's light stands outside the cedar, where the water's own glow does not~~
+
+  Struck, with `tub_wash` and its five constants and the test that held
+  them, by [0219](0219-sink-the-tub.md) the same day. That spec put the tub
+  below the floor, so the three metres of blank cedar this criterion was
+  written to light stopped standing in the room. Nothing replaced it: there
+  is no shell above ground to wash.
+
+  The citation sat dead for two days because this spec said "done" rather
+  than "implemented" and `check-specs` reads the one word.
 - the lamps in the walls are a run derived from the tub, and none stands out in a turned corner — `spa::tests::every_tub_light_is_under_the_water_and_inside_the_shell`
 
 ## Out of scope

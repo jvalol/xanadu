@@ -1,6 +1,6 @@
 # 0215 — The bubbles live
 
-**Status:** done
+**Status:** implemented
 **Date:** 2026-12-09
 
 ## Goal

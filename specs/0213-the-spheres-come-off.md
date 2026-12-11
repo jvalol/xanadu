@@ -1,6 +1,6 @@
 # 0213 — The spheres come off
 
-**Status:** done
+**Status:** implemented
 **Date:** 2026-12-09
 
 ## Goal

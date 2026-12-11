@@ -1,6 +1,6 @@
 # 0221 — A bigger sauna, and steam that is not a bag of balls
 
-**Status:** done
+**Status:** implemented
 **Date:** 2026-12-09
 
 ## Goal
@@ -51,7 +51,12 @@ other half of what Jake was looking at.
 
 ## Acceptance criteria
 
-- no puff is a ball, and none has the room's own axes — `spa::tests::no_puff_is_a_ball`
+- no puff is a disc, and none has the room's own axes — `spa::tests::no_puff_is_a_disc`
+
+  Renamed with the claim when the puffs stopped being spheres and became
+  quads turned to the eye. The test holds both halves of the line above:
+  none is as tall as it is wide, and none is turned off the eye.
+
 - the steam still rises off the foam and fades, and is still the same at the same moment — `spa::tests::the_steam_rises_and_fades`
 - the sauna still fills from the ceiling down — `spa::tests::the_sauna_fills_from_the_ceiling_down`
 - the sauna still fits its slot with nothing inside a wall — `spa::tests::nothing_of_the_sauna_stands_in_a_wall`

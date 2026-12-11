@@ -1,6 +1,6 @@
 # 0229 — A tile of sixteen is a halftone
 
-**Status:** done
+**Status:** implemented
 **Date:** 2026-12-09
 
 ## Goal

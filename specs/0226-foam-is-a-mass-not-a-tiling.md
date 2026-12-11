@@ -1,6 +1,6 @@
 # 0226 — Foam is a mass, not a tiling
 
-**Status:** done
+**Status:** implemented
 **Date:** 2026-12-09
 
 ## Goal

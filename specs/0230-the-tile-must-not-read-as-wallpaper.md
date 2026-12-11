@@ -1,6 +1,6 @@
 # 0230 — The tile must not read as wallpaper
 
-**Status:** done
+**Status:** implemented
 **Date:** 2026-12-09
 
 ## Goal

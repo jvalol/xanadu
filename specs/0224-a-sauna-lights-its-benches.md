@@ -1,6 +1,6 @@
 # 0224 — A sauna lights its benches
 
-**Status:** done
+**Status:** implemented
 **Date:** 2026-12-09
 
 ## Goal

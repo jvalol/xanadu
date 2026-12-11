@@ -1,6 +1,6 @@
 # 0232 — One bubble is clear and a heap of them is not
 
-**Status:** done
+**Status:** implemented
 **Date:** 2026-12-09
 
 ## Goal

@@ -1,6 +1,6 @@
 # 0231 — A sheet with a picture on it is a picture
 
-**Status:** done
+**Status:** implemented
 **Date:** 2026-12-09
 
 ## Goal

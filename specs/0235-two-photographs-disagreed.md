@@ -1,6 +1,6 @@
 # 0235 — Two photographs disagreed
 
-**Status:** done
+**Status:** implemented
 **Date:** 2026-12-09
 
 ## Goal

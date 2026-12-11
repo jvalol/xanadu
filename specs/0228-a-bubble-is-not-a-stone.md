@@ -1,6 +1,6 @@
 # 0228 — A bubble is not a stone
 
-**Status:** done
+**Status:** implemented
 **Date:** 2026-12-09
 
 ## Goal

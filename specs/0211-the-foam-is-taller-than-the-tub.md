@@ -1,6 +1,6 @@
 # 0211 — The foam is taller than the tub
 
-**Status:** done
+**Status:** implemented
 **Date:** 2026-12-09
 
 ## Goal

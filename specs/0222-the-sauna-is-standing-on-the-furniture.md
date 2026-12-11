@@ -1,6 +1,6 @@
 # 0222 — The sauna is standing on the furniture
 
-**Status:** done
+**Status:** implemented
 **Date:** 2026-12-09
 
 ## Goal

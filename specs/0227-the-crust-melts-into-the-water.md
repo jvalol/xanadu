@@ -1,6 +1,6 @@
 # 0227 — The crust melts into the water
 
-**Status:** done
+**Status:** implemented
 **Date:** 2026-12-09
 
 ## Goal

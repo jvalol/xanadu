@@ -1,6 +1,6 @@
 # 0217 — The water comes up through it
 
-**Status:** done
+**Status:** implemented
 **Date:** 2026-12-09
 
 ## Goal

@@ -1,6 +1,6 @@
 # 0220 — The sauna was sealed, and built through a wall
 
-**Status:** done
+**Status:** implemented
 **Date:** 2026-12-09
 
 ## Goal

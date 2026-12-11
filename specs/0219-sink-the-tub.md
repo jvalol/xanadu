@@ -1,6 +1,6 @@
 # 0219 — Sink the tub
 
-**Status:** done
+**Status:** implemented
 **Date:** 2026-12-09
 
 ## Goal
@@ -62,6 +62,21 @@ One lip, one number.
 - the border rings the lip at one height and stands on the floor — `spa::tests::the_border_rings_the_tub_at_one_height_and_stands_on_the_floor`
 - the crust never stands higher than the lip it sits in — `spa::tests::the_crust_never_stands_higher_than_the_rim_it_sits_in`
 - no water hangs over the tub, held against a sheet made too big on purpose — `spa::tests::no_water_hangs_over_the_tub`
+
+## What this takes out
+
+`spa::tub_wash`, `TUB_WASH_LIT`, `TUB_WASH_RANGE`, `TUB_WASH_STEP`,
+`TUB_WASH_OUT`, `TUB_WASH_DOWN`, and the test that held them, which was
+called the_tub_is_lit_from_outside_its_own_shell and is named here without
+backticks because it does not exist and `check-specs` reads a citation as a
+claim. All of it was
+[0214](0214-light-the-tub-for-its-size.md)'s, written that morning to put
+light on three metres of blank cedar standing in the room. Sinking the tub
+took the cedar away, so the lamps had nothing to stand outside of.
+
+Written down here afterwards, on 2026-12-11. The removal was right and the
+record of it was missing: 0214 went on naming a test that no longer
+existed, and nothing said so because its Status line read "done".
 
 ## Out of scope
 

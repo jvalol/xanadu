@@ -1,6 +1,6 @@
 # 0225 — The crust's relief meets its grid
 
-**Status:** done
+**Status:** implemented
 **Date:** 2026-12-09
 
 ## Goal
