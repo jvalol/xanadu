@@ -537,6 +537,81 @@ fn godly() -> bool {
     blitzkit::asked_for("--god")
 }
 
+/// How you get about: on your feet, flying, or flying through things.
+/// Spec 0258.
+///
+/// **One state and not two flags.** `flying` and `godly` were a bool each,
+/// which is four combinations for three meanings, and the fourth —
+/// godly and not flying — is a body that falls through the floor it is
+/// already falling through. Nothing enforced it because nothing could:
+/// two fields cannot say that one of them bounds the other. Jake asked to
+/// switch between the three in the app, which is a cycle, and a cycle has
+/// to be over something that holds exactly the three.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Going {
+    /// Walking, with gravity and a floor.
+    Afoot,
+    /// Flying, stopped by what it meets. Spec 0138.
+    Flying,
+    /// Flying through what it meets. `--god`, spec 0138.
+    Godly,
+}
+
+impl Going {
+    /// Whether this one is in the air, which a ride and god mode both are.
+    fn flies(self) -> bool {
+        self != Going::Afoot
+    }
+
+    /// Whether this one goes through what it meets.
+    fn godly(self) -> bool {
+        self == Going::Godly
+    }
+
+    /// The next one round, which is what `G` presses through.
+    ///
+    /// **Walk, fly, then through.** In the order they let you do more, so
+    /// the key reads as one thing loosening rather than three unrelated
+    /// states, and so the one that can put you outside the building is the
+    /// one furthest from where you start.
+    fn next(self) -> Going {
+        match self {
+            Going::Afoot => Going::Flying,
+            Going::Flying => Going::Godly,
+            Going::Godly => Going::Afoot,
+        }
+    }
+
+    /// The flag that would have started a run in this one.
+    ///
+    /// **Bare, for the reason the rest of that line is bare.** It is on the
+    /// readout beside `asked_for`, and like that one it is the command line
+    /// coming back rather than anything written for a player to read: these
+    /// are the three words `--help` already prints.
+    fn asked_as(self) -> &'static str {
+        match self {
+            Going::Afoot => "--afoot",
+            Going::Flying => "--fly",
+            Going::Godly => "--god",
+        }
+    }
+}
+
+/// Which of the three this run starts in. Spec 0258.
+///
+/// **God first**, because `flies` already folds a ride and `--god` into
+/// flight, so asking `flying` first would call every god-mode run a
+/// flight.
+fn going() -> Going {
+    if godly() {
+        Going::Godly
+    } else if flying() {
+        Going::Flying
+    } else {
+        Going::Afoot
+    }
+}
+
 /// How far out this run rides, if it is riding. `--orbit`, or `--orbit 1200`
 /// for a ring of your own. Spec 0138.
 ///
@@ -2064,10 +2139,6 @@ struct Arcade {
     /// twice and wants no rebuild at all.
     knobs: Vec<i32>,
     shown_knobs: Vec<i32>,
-    /// Whether this run goes through what it meets. Spec 0138.
-    ///
-    /// **Read once, like `flying`.** Nothing else asks the command line.
-    godly: bool,
 
     /// How far out this run rides, if it rides. Spec 0138.
     ///
@@ -2081,7 +2152,11 @@ struct Arcade {
     /// it starts as and `G` changes it, so the answer has to live
     /// somewhere: a function asking the command line can only give the
     /// same answer for the whole run. Spec 0087.
-    flying: bool,
+    ///
+    /// **All three of them, since spec 0258.** This was a bool, with a
+    /// second one beside it for god mode. `G` walks the three now, so the
+    /// state it walks has to be the three.
+    going: Going,
     /// Whether every collider is outlined over the scene, per spec 0013 and
     /// spec 0046 of the engine. Off until somebody asks.
     showing_solid: bool,
@@ -2690,9 +2765,8 @@ impl Arcade {
             tesseract_phase: 0.0,
             knobs: (0..display::count()).map(display::knob_rests).collect(),
             shown_knobs: (0..display::count()).map(display::knob_rests).collect(),
-            flying: flying(),
+            going: going(),
             riding: riding(),
-            godly: godly(),
             showing_solid: false,
             showing_cost: showing_cost(),
             showing_keys: false,
@@ -3442,7 +3516,7 @@ impl Arcade {
         // thing you are doing is flying: the pitch is the only way up there
         // is, and a flight that only goes along the ground is a walk that
         // ignores walls.
-        let flight = self.flying;
+        let flight = self.going.flies();
         let ahead = if flight {
             self.facing()
         } else {
@@ -3543,7 +3617,7 @@ impl Arcade {
             // **Stopped by what it meets, unless this is god mode.** Spec
             // 0138. A ride is its own thing and meets nothing, its ring
             // being out past anything there is to meet.
-            (None, true) if !self.godly => (
+            (None, true) if !self.going.godly() => (
                 self.kept_over_the_ground(world::flies(
                     self.at,
                     wish.normalize_or_zero() * pace * FLIES,
@@ -11424,10 +11498,24 @@ impl Arcade {
     /// number and the rest is the command line exactly as it was typed,
     /// which is nobody's copy because it is his own words coming back.
     ///
+    /// **And how you are getting about, per spec 0258.** `G` walks three
+    /// stops now, and a cycle you cannot read is a cycle you count presses
+    /// on: fly and god mode look identical until you reach a wall. It goes
+    /// beside the command line rather than in place of it, because what
+    /// was asked for and what is true now stop agreeing the moment the key
+    /// is pressed, and both are worth having in a screenshot. Bare for the
+    /// same reason as the rest of the line: `--afoot`, `--fly` and `--god`
+    /// are what `--help` already prints.
+    ///
     /// Height over the ground and not `at.y`, which on a ball is how far the
     /// ground has fallen away rather than how high you stand.
     fn how_high_and_asked(&self) -> String {
-        format!("{:.1}   {}", world::over_the_ground(self.at), asked_for())
+        format!(
+            "{:.1}   {}   {}",
+            world::over_the_ground(self.at),
+            self.going.asked_as(),
+            asked_for()
+        )
     }
 
     fn where_you_are(&self) -> String {
@@ -11691,7 +11779,7 @@ impl Arcade {
     /// that says there is no floor under you. A ride is a flight by
     /// `flying`, so it gets this too.
     fn tilts_to(&self) -> f32 {
-        if self.flying {
+        if self.going.flies() {
             FLOWN_PITCH_LIMIT
         } else {
             PITCH_LIMIT
@@ -18168,7 +18256,7 @@ impl Game for Arcade {
         // Nothing to do in a flight, where there is no floor to push off
         // and `falling` is not what holds you up.
         if input.key == KeyboardKey::Space {
-            if held && !self.flying && self.falling == 0.0 {
+            if held && !self.going.flies() && self.falling == 0.0 {
                 self.falling = -walk::JUMP;
             }
 
@@ -18291,7 +18379,7 @@ impl Game for Arcade {
             // It keeps the door, which it had while flying and nothing
             // else wanted: looking at nothing is what that always meant.
             KeyboardKey::R if held && !input.repeat => {
-                if !self.put_it_back() && self.flying {
+                if !self.put_it_back() && self.going.flies() {
                     self.back_to_the_door();
                 }
             }
@@ -18311,8 +18399,16 @@ impl Game for Arcade {
             // next frame calls `gone` instead of `flown` and `gone` is the
             // one that knows about gravity, so you fall, which is what
             // Jake asked for in as many words.
+            //
+            // **And god mode is the third stop, since spec 0258.** Jake:
+            // *make it easy to switch between normal, fly, and god mode
+            // while in the app.* It was a launch flag, so the only way
+            // from a flight to god mode was to quit, retype the command
+            // and walk back to wherever you were. One key through three
+            // stops rather than a second key and the four combinations
+            // two keys would have.
             KeyboardKey::G if held && !input.repeat => {
-                self.flying = !self.flying;
+                self.going = self.going.next();
             }
             // and every key there is, per spec 0116. A toggle, like the
             // four inspection keys above it: you open it, read it, and put
@@ -26309,6 +26405,60 @@ mod tests {
         );
     }
 
+    /// Spec 0258: G walks the three ways of getting about and comes back
+    /// to where it started, and the readout says which one you are in.
+    ///
+    /// **Four presses and not three.** Three would pass on a key that
+    /// stopped dead on god mode, which is the one stop you cannot get out
+    /// of by waiting. The fourth is the whole of what makes it a cycle.
+    ///
+    /// Its control is taking `Going::next` back to a two-way toggle.
+    #[test]
+    fn g_walks_the_three_ways_of_getting_about_and_comes_back() {
+        let mut one = Arcade::new();
+
+        one.going = Going::Afoot;
+
+        for (press_, want) in [
+            (1, Going::Flying),
+            (2, Going::Godly),
+            (3, Going::Afoot),
+            (4, Going::Flying),
+        ] {
+            press(&mut one, KeyboardKey::G);
+
+            assert_eq!(
+                one.going, want,
+                "press {} of G left it in {:?} rather than {:?}",
+                press_, one.going, want
+            );
+        }
+
+        // and the two questions the rest of the game asks of it, which are
+        // what the four combinations of two bools could get wrong: god
+        // mode flies, and the walk does not.
+        for (going, flies, godly) in [
+            (Going::Afoot, false, false),
+            (Going::Flying, true, false),
+            (Going::Godly, true, true),
+        ] {
+            assert_eq!(going.flies(), flies, "{:?} flies", going);
+            assert_eq!(going.godly(), godly, "{:?} goes through things", going);
+        }
+
+        // and you can read which one you are in off the plate, since a
+        // cycle you cannot see is a cycle you count presses on
+        for going in [Going::Afoot, Going::Flying, Going::Godly] {
+            one.going = going;
+
+            assert!(
+                one.how_high_and_asked().contains(going.asked_as()),
+                "the readout does not say {} anywhere",
+                going.asked_as()
+            );
+        }
+    }
+
     /// Spec 0045: N puts the line on the screen and leaves it there, and N
     /// again takes it off.
     ///
@@ -27474,10 +27624,10 @@ mod tests {
     fn a_flight_tilts_further_than_a_walk() {
         let mut one = Arcade::new();
 
-        one.flying = false;
+        one.going = Going::Afoot;
         assert_eq!(one.tilts_to(), PITCH_LIMIT);
 
-        one.flying = true;
+        one.going = Going::Flying;
         assert_eq!(one.tilts_to(), FLOWN_PITCH_LIMIT);
 
         // far enough to look at the middle of the world from a ride, which
@@ -27645,8 +27795,7 @@ mod tests {
         let dive = |godly: bool| {
             let mut one = Arcade::new();
 
-            one.flying = true;
-            one.godly = godly;
+            one.going = if godly { Going::Godly } else { Going::Flying };
             one.at = world::placed(vec3(-30.0, 8.0, 40.0));
             one.eye = one.at.y;
             one.falling = 0.0;
