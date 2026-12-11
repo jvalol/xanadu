@@ -3334,10 +3334,21 @@ mod tests {
             .into_iter()
             .chain(std::iter::once(crate::glass::lid(room.reaches)))
             .collect();
+        // and the roof, which spec 0256 made solid and which this stair
+        // goes through. The well cut in it is where the building's way up
+        // is now, and this room's own opening went when spec 0063 parked
+        // it: the stair stands at z -3.21 and the well runs -13.70 to
+        // -9.50. A parked room carries its hole with it.
+        let roof = room.ceiling();
 
         room.solid()
             .into_iter()
-            .filter(|one| !glass.contains(one))
+            .filter(|one| {
+                !glass.contains(one)
+                    && !roof
+                        .iter()
+                        .any(|lid| lid.min.x == one.min.x && lid.min.z == one.min.z)
+            })
             .collect()
     }
 

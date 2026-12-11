@@ -8284,8 +8284,13 @@ impl Arcade {
         self.draw_the_clock(scene, cube);
 
         let reaches = self.room.reaches;
-        let (west, east) = back::span();
-        let (_, near) = back::deep(reaches);
+        // off `floor_as_drawn`, which is the one account of where this
+        // floor is laid. Spec 0256: the walked floor laps west under the
+        // gallery's wall and this does not, and the two were written out
+        // separately until the coplanar check read the wrong one.
+        let laid = back::floor_as_drawn(reaches);
+        let (west, east) = (laid.min.x, laid.max.x);
+        let near = laid.max.z;
 
         // the floor, which is concrete rather than the aisle's carpet: this
         // is the room the building does not dress up. In two pieces, because

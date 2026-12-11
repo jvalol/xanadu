@@ -1649,14 +1649,24 @@ mod tests {
 
         // the whole building, with this room's floor as given. The walked list
         // laps and the drawn one does not, which is the one difference.
+        //
+        // **And the back room's floor swapped the same way**, because it
+        // laps too and this had only ever swapped its own. That went
+        // unnoticed while the hall had no roof: with nothing overhead the
+        // engine counted the gallery as out of doors and threw the pair
+        // out before it was reported. Spec 0256 made the roof solid, the
+        // gallery became indoors, and this test found a lap that is walked
+        // and has never been drawn.
         let whole = |back: f32| {
             let lapped = ground(middle, LAPS);
+            let back_lap = crate::back::floor(room.reaches);
             let mut boxes: Vec<Aabb> = room
                 .solid()
                 .into_iter()
-                .filter(|box_| *box_ != lapped)
+                .filter(|box_| *box_ != lapped && *box_ != back_lap)
                 .collect();
 
+            boxes.push(crate::back::floor_as_drawn(room.reaches));
             boxes.push(ground(middle, back));
 
             // this game's own camera, which is what decides how fine a gap

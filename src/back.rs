@@ -146,6 +146,29 @@ pub fn floor(reaches: f32) -> Aabb {
     )
 }
 
+/// The same floor as the room draws it, which is the lap taken back off.
+///
+/// **The lap is walked and never drawn**, which is what keeps it from
+/// fighting the gallery's own floor: the two share the plane at y nought
+/// over the 0.3 the lap reaches past the wall, and a shared plane that is
+/// drawn speckles. `behind` does the same thing with `ground` and `LAPS`.
+///
+/// Named here because two places wanted it and were writing it out: this
+/// room's own drawing, and the check in `behind` that says what ships
+/// draws no lap. That check read the walked floor, found this one's lap
+/// and called it a fault, which is how this came to be written down. It
+/// only surfaced once spec 0256 put a roof over the hall and the coplanar
+/// check started counting the gallery as indoors.
+pub fn floor_as_drawn(reaches: f32) -> Aabb {
+    let (west, east) = span();
+    let (_, near) = deep(reaches);
+
+    Aabb::new(
+        vec3(west, -THICK, bay(reaches).min.z),
+        vec3(east, 0.0, near),
+    )
+}
+
 /// Everything solid in here: three walls, the floor, the ceiling and the
 /// bench.
 ///
