@@ -582,26 +582,24 @@ impl Going {
         }
     }
 
-    /// What the readout calls this one.
+    /// What the readout calls this one. Jake's words, 2026-12-10:
+    /// *there should be three modes. walk, fly, god.*
     ///
-    /// **Two flags and a word, which is Jake's edit.** This was the flag
-    /// that would have started a run in each, on the argument that a flag
-    /// is the command line coming back rather than copy, and that it
-    /// answers the question after which mode this is. Jake, reading the
-    /// three: *change afoot to walking.* `--afoot` is a poor name for the
-    /// ordinary way of getting about: it is the flag for taking a flight
-    /// back off, which is a thing you say to `./stand` and not a thing you
-    /// are.
+    /// **Three words, and no flags.** These were the flags that would have
+    /// started a run in each, twice over: first all three, on the argument
+    /// that a flag is the command line coming back rather than copy and
+    /// that it says what to type; then two of them, when `--afoot` turned
+    /// out to be a poor name for standing on your feet. Both times the
+    /// argument was about where the words came from rather than about
+    /// reading them, and this is a label on a plate.
     ///
-    /// So this is a label now and not a flag, and `--afoot` is still the
-    /// flag whatever this says. The other two keep theirs because they are
-    /// already the words for the thing, and because they tell you what to
-    /// type to start there.
+    /// The flags are unchanged and still start a run in any of the three.
+    /// They are simply not what this line is for.
     fn named(self) -> &'static str {
         match self {
-            Going::Afoot => "walking",
-            Going::Flying => "--fly",
-            Going::Godly => "--god",
+            Going::Afoot => "walk",
+            Going::Flying => "fly",
+            Going::Godly => "god",
         }
     }
 }
@@ -11523,11 +11521,10 @@ impl Arcade {
     /// label is a word, and the thing it labels was not even on its own
     /// line.
     ///
-    /// **The flag is kept as the value for two of the three.** It answers
-    /// the question that comes after which mode this is, which is how to
-    /// start a run this way without pressing anything. The walk says
-    /// `walking`, per Jake: `--afoot` is the flag for taking a flight back
-    /// off rather than a name for standing on your feet.
+    /// **Three words and not three flags.** The flags were the value here
+    /// for a day, so the line would also say what to type. Jake: *there
+    /// should be three modes. walk, fly, god.* A label answers one
+    /// question, and the one it answers is which mode this is.
     ///
     /// First of the readout's lines, because it is the one being looked
     /// for. The pose line is read by pasting it rather than by where it

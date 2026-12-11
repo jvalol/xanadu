@@ -28,22 +28,33 @@ Its own line, first of the readout's, since it is the one being looked
 for. The pose line keeps its place in effect because it is read by
 pasting rather than by where it sits.
 
-The flag stays as the value for two of the three: it answers the question
-that comes after which mode this is, which is how to start a run this way
-without pressing anything.
-
-The walk says `walking`. Jake, reading the three lines: change afoot to
-walking. `--afoot` is the flag for taking a flight back off, which is a
-thing you say to `./stand` and not a thing you are, so it was the one
-place the flag was not already the word for the thing.
+The value is a word: `walk`, `fly`, `god`. Jake's own, and the third
+answer to this question in one evening.
 
 ## Acceptance criteria
 
 - the line names the mode and carries a label — `tests::g_walks_the_three_ways_of_getting_about_and_comes_back`
 - the pose line is still the line `--pose` takes — `tests::the_plate_says_what_pose_takes`
 
+## What this said before, twice
+
+The value was the flag that would have started a run in each mode, on the
+argument that a flag is the command line coming back rather than copy, so
+it needed nobody's approval, and that it told you what to type as well as
+where you were. Jake struck `--afoot` first: it is the flag for taking a
+flight back off, which is a thing you say to `./stand` and not a thing you
+are. Then he struck the other two. His words: there should be three
+modes. walk, fly, god. walking was the wrong direction for the word.
+
+Both arguments were about where the words came from rather than about
+reading them. A label answers one question and this one answers which mode
+you are in. The flags are unchanged and still start a run in any of the
+three; they are not what this line is for.
+
+That is the thing worth keeping out of three rounds on one line: reaching
+for a string that needs no approval is reaching for the wrong string, and
+the marker exists so that costs a message rather than a day.
+
 ## Out of scope
 
-- Words in place of the other two flags. `--fly` and `--god` are already
-  the words for the thing, so a label spelling them out would say the same
-  thing twice and lose what to type.
+- Saying what to type on this line as well. It is a label.
