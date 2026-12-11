@@ -4092,6 +4092,70 @@ mod tests {
         }
     }
 
+    /// Spec 0260: every floor in this building has a roof over it.
+    ///
+    /// **The other way round from `nothing_the_roof_covers_is_open_overhead`,
+    /// and that is the point.** That one starts at the lids and asks
+    /// whether each is solid, so it can only ever hold the roof it is
+    /// given: it passed on the morning Jake flew out through the one lid it
+    /// was not given, and it passed again while the well led to a room
+    /// whose lid was missing. A test that starts at the panes cannot find a
+    /// pane that is not there.
+    ///
+    /// This one starts at the floors, which is where a body is. Somewhere
+    /// you can stand with nothing over your head is the way out, whichever
+    /// list the roof was supposed to be on.
+    ///
+    /// The three sources are named rather than derived because each is a
+    /// `pub fn` in its own module and there is no list of them anywhere
+    /// else to read. That is the weakness of this test and it is worth
+    /// writing down: a fourth storey added without a line here is a storey
+    /// this does not check.
+    ///
+    /// Its control is dropping any one of the lids back out of `built`.
+    #[test]
+    fn every_floor_in_the_building_has_a_roof_over_it() {
+        let room = Room::of(some(12));
+        let solid = room.solid();
+
+        let mut floors: Vec<(&str, Aabb)> = Vec::new();
+
+        for slab in room.floors() {
+            floors.push(("a floor of the building", slab));
+        }
+        for slab in crate::glass::floors(room.reaches) {
+            floors.push(("the room over the nook", slab));
+        }
+        floors.push(("the back room", crate::back::floor(room.reaches)));
+
+        for (whose, slab) in floors {
+            for down in 0..5 {
+                for across in 0..5 {
+                    let at = vec3(
+                        slab.min.x + (slab.max.x - slab.min.x) * (across as f32 + 0.5) / 5.0,
+                        slab.max.y,
+                        slab.min.z + (slab.max.z - slab.min.z) * (down as f32 + 0.5) / 5.0,
+                    );
+                    let roofed = solid.iter().any(|box_| {
+                        box_.min.x <= at.x
+                            && at.x <= box_.max.x
+                            && box_.min.z <= at.z
+                            && at.z <= box_.max.z
+                            && box_.min.y >= at.y + 1e-3
+                            && box_.max.y - box_.min.y >= THICK - 1e-4
+                    });
+
+                    assert!(
+                        roofed,
+                        "{} is open to the sky at {:.2} {:.2}, so flying up there \
+                         goes out of the building",
+                        whose, at.x, at.z
+                    );
+                }
+            }
+        }
+    }
+
     /// Spec 0001: walking into a cabinet or a wall stops you.
     #[test]
     fn you_cannot_walk_through_anything() {
