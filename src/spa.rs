@@ -1728,6 +1728,22 @@ pub const TUB_RIPPLE: f32 = 0.30;
 /// written up in 0253 and is not yet understood.
 pub const DIM: f32 = 0.11;
 
+/// What the baths do to the colour of the light in them.
+///
+/// **Spec 0255: a pool hall's light has been off the water.** The building
+/// hands every indoor room one fill and that fill is blue, so a neutral
+/// surface under it comes out royal blue and a teal one comes out navy:
+/// at `DIM` of 1.0 the whole room is plainly blue, floor, piers, ribs and
+/// all, and the only green in it is where the caustic net falls. Jake,
+/// who had been looking at it longer than anyone: there used to be more
+/// green.
+///
+/// So the room casts its own. Green leads, red and blue fall back, and
+/// the three are set so the room is no brighter than it was: this is a
+/// colour and not a dimmer, and the brightness is a separate question
+/// that has not been answered.
+pub const POOL_CAST: Vec3 = vec3(0.9, 1.8, 0.75);
+
 /// The rays each pool light throws up through the surface.
 ///
 /// **What they are for.** Jake's reference on 2026-11-28 is a photograph of
@@ -7840,6 +7856,38 @@ mod tests {
                 at
             );
         }
+    }
+
+    /// Spec 0255: the baths' own light leans green, and casting it costs
+    /// the room no brightness.
+    ///
+    /// **Both halves, because each alone is trivially had.** Green leading
+    /// is had by multiplying green by anything, which is a brighter room
+    /// and a different question; holding the brightness is had by doing
+    /// nothing at all. The controls are a cast of one, which leaves the
+    /// building's blue, and one of (2, 4, 2), which leans green by turning
+    /// the lights up.
+    #[test]
+    fn the_baths_cast_their_own_green_without_turning_the_lights_up() {
+        let plain = crate::sky::indoors() * DIM;
+        let cast = plain * POOL_CAST;
+
+        assert!(
+            cast.y > cast.x && cast.y > cast.z,
+            "the baths' light is {:.4?}, which does not lead with green",
+            cast
+        );
+
+        let was = plain.element_sum();
+        let now = cast.element_sum();
+
+        assert!(
+            (now / was - 1.0).abs() < 0.15,
+            "casting the baths' light green took it from {:.4} to {:.4}, \
+             which is a dimmer and not a colour",
+            was,
+            now
+        );
     }
 
     #[test]

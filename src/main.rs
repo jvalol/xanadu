@@ -14490,7 +14490,7 @@ impl Game for Arcade {
         // and the baths keep less of it than the rest, so that the pool is
         // the light in the room rather than a bright patch in a lit one.
         if self.my_room() == noise::Room::Baths {
-            scene.light.ambient *= spa::DIM;
+            scene.light.ambient *= spa::DIM * spa::POOL_CAST;
         }
 
         // and what a cloud deck keeps of that fill where the world is
