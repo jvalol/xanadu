@@ -78,6 +78,11 @@ carried anything.
 - the picture is not in step with the piers that cut it — `spa::caustics::the_picture_is_not_in_step_with_the_piers`
 - it moves — `spa::caustics::the_net_is_never_the_same_twice`
 
+  Spec 0263 changed what span the test looks over, from one cut ahead to a
+  quarter second. The claim is unchanged: a caustic that holds still is
+  wallpaper. What changed under it is the rate, and a cut is a sixtieth of
+  a second now rather than a sixth.
+
 
 ## Out of scope
 

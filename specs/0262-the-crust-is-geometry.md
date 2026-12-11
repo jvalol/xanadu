@@ -59,7 +59,12 @@ run.
 
 ## Acceptance criteria
 
-- the crust is cut on every frame and never more than one other clock lands beside it — `spa::tests::the_crust_is_cut_every_frame_and_shares_with_only_one_other`
+- the crust is cut on every frame and never more than one other clock lands beside it — `spa::tests::the_crust_and_the_caustic_are_cut_every_frame`
+
+  Renamed by spec 0263, which put the caustic on every frame too. The claim
+  above is unchanged and the test still holds it; what it also holds now is
+  that the caustic is cut every frame, and it counts only the lumps and the
+  face as the clocks that may land beside them.
 - every clock's gaps are its own period, with nothing falling behind — `spa::tests::the_baths_cut_on_a_clock_and_nothing_falls_behind`
 
 ## Out of scope

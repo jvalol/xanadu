@@ -2119,7 +2119,7 @@ pub const CAUSTIC_TEXELS: u32 = 256;
 /// **Off the wall and not on it.** Two faces in one plane fight, and this
 /// room has lost that argument four times. Three centimetres is under the
 /// skirting's own relief, so nothing can be seen edge on.
-pub const CAUSTIC_UP: f32 = 2.6;
+pub const CAUSTIC_UP: f32 = 3.6;
 pub const CAUSTIC_OFF: f32 = 0.03;
 
 /// How many metres of wall one turn of the picture covers.
@@ -2146,7 +2146,7 @@ pub const CAUSTIC_RUN: f32 = 0.42;
 /// through a rippled surface piles up along the folds of it, so what
 /// lands on a wall is bright curved threads with dark between them. A
 /// soft blotchy field read as damp.
-pub const CAUSTIC_GRAIN: f32 = 9.0;
+pub const CAUSTIC_GRAIN: f32 = 18.0;
 pub const CAUSTIC_SHARP: f32 = 6.5;
 
 /// How fast it dies away going up the wall.
@@ -2202,18 +2202,46 @@ pub const CAUSTIC_THROUGH: f32 = 0.62;
 /// of its own.
 pub fn caustic_face(since: f32) -> blitzkit::texture::TextureData {
     let many = CAUSTIC_TEXELS as usize;
-    let mut out = Vec::with_capacity(many * many * 4);
+    // **In rows on as many threads as there are**, the way [`foam_face`]
+    // is painted and the crust is cut. Timed on this machine it was
+    // 1.83 ms on one, which at ten a second is a wall that stands
+    // perfectly still for five frames and then moves on the sixth: 0.000
+    // levels a pixel five times over and then 1.47. Jake, 2026-12-11, on
+    // a clip of the tiled wall: *the movement is jerky.*
+    let crew_count = crews();
+    let deep_rows = many.div_ceil(crew_count);
+    let mut bands: Vec<Vec<u8>> = Vec::with_capacity(crew_count);
 
-    for y in 0..many {
-        for x in 0..many {
-            let (lit, reach) = caustic_at(x as f32 / many as f32, y as f32 / many as f32, since);
-            let shade = (lit * 255.0) as u8;
+    std::thread::scope(|crew| {
+        let mut jobs = Vec::with_capacity(crew_count);
 
-            out.extend_from_slice(&[shade, shade, shade, (lit * reach * 255.0) as u8]);
+        for run in 0..crew_count {
+            let first = (run * deep_rows).min(many);
+            let last = ((run + 1) * deep_rows).min(many);
+
+            jobs.push(crew.spawn(move || {
+                let mut out = Vec::with_capacity((last - first) * many * 4);
+
+                for y in first..last {
+                    for x in 0..many {
+                        let (lit, reach) =
+                            caustic_at(x as f32 / many as f32, y as f32 / many as f32, since);
+                        let shade = (lit * 255.0) as u8;
+
+                        out.extend_from_slice(&[shade, shade, shade, (lit * reach * 255.0) as u8]);
+                    }
+                }
+
+                out
+            }));
         }
-    }
 
-    blitzkit::texture::TextureData::from_pixels(CAUSTIC_TEXELS, CAUSTIC_TEXELS, out)
+        for job in jobs {
+            bands.push(job.join().unwrap_or_default());
+        }
+    });
+
+    blitzkit::texture::TextureData::from_pixels(CAUSTIC_TEXELS, CAUSTIC_TEXELS, bands.concat())
 }
 
 /// One texel of the net: how bright it is, and how much of it reaches the
@@ -3042,8 +3070,21 @@ pub const CUT_CAUSTIC: usize = 3;
 /// nothing in this building allowed since 0251, and the number that rule
 /// was written against is 6.28 ms. The crust beside the lumps, which is
 /// the dearest pair there is, now measures 1.9 and 2.5.
-pub const CUT_EVERY: [usize; 4] = [1, 4, 6, 6];
-pub const CUT_ON: [usize; 4] = [0, 0, 1, 3];
+///
+/// **And the caustic every frame too, per spec 0263.** Jake, 2026-12-11,
+/// on a clip of the tiled wall: *the movement is jerky.* Filmed at his
+/// own position and read once the room had settled, the wall changed by
+/// exactly 0.000 levels a pixel on five frames in six and then by 1.47 on
+/// the sixth, and nothing else in that view moved at all. Painting it
+/// over threads took it from 1.83 ms to a quarter of one, so it joins the
+/// crust outside the rotation.
+///
+/// Two clocks are every frame now and the other two share what is left:
+/// the lumps on even frames and the face on odd ones, so no more than
+/// three cut together and the dearest three are 4.7 ms against the 6.28
+/// that put the one-a-frame rule in.
+pub const CUT_EVERY: [usize; 4] = [1, 4, 6, 1];
+pub const CUT_ON: [usize; 4] = [0, 0, 1, 0];
 
 /// Which clocks cut on this frame.
 ///
@@ -5994,10 +6035,19 @@ mod caustics {
 
     /// **And it moves.** A caustic that holds still is wallpaper, which is
     /// the fault spec 0230 and spec 0231 were both about.
+    ///
+    /// **Over a quarter second and not over a cut, since spec 0263.** It
+    /// used to look a cut ahead, which was a sixth of a second while the
+    /// caustic was painted ten times a second and is a sixtieth now that
+    /// it is painted sixty. Nothing of a net moves a tenth of its texels
+    /// by three hundredths in a sixtieth of a second, and nothing should:
+    /// that is what smooth means. What the test is for is the picture
+    /// being alive at all, which is a question about time rather than
+    /// about the schedule, so it asks over a span a person can watch.
     #[test]
     fn the_net_is_never_the_same_twice() {
         let many = CAUSTIC_TEXELS as usize;
-        let later = 12.0 + CUT_EVERY[CUT_CAUSTIC] as f32 / 60.0;
+        let later = 12.0 + 0.25;
         let mut moved = 0usize;
 
         for y in 0..many {
@@ -7907,35 +7957,37 @@ mod tests {
         }
     }
 
-    /// Spec 0262: the crust is cut on every frame, and never more than one
-    /// of the other three lands beside it.
+    /// Specs 0262 and 0263: the crust and the caustic are cut on every
+    /// frame, and never more than one of the other two lands beside them.
     ///
-    /// **Both halves, because either alone is easy and wrong.** The crust
-    /// every frame on its own is satisfied by a schedule that cuts
-    /// everything every frame, which is the chop spec 0249 was about and
-    /// four cuts on one frame. One clock beside it on its own is satisfied
-    /// by never cutting the crust at all.
+    /// **Both halves, because either alone is easy and wrong.** The two
+    /// every frame on their own is satisfied by a schedule that cuts
+    /// everything every frame, which is the chop spec 0249 was about. One
+    /// clock beside them on its own is satisfied by never cutting either.
     ///
-    /// What the pair costs is why the second half is here. 0251 measured
+    /// What the frame costs is why the second half is here. 0251 measured
     /// the crust and the lumps together at 6.28 ms against a frame of
-    /// 16.7, and 0261 took the crust to 1.9, so the crust and any one of
-    /// the three is 4.4 at its worst. A third would put it back over.
+    /// 16.7; threaded, the crust is 1.9 ms and the caustic a quarter of
+    /// one, so those two with the lumps is 4.7 at the worst. A fourth
+    /// would put it back over.
     ///
-    /// Its control is the schedule 0261 shipped: `[2, 6, 6, 6]` on
-    /// `[0, 5, 1, 3]` and the crust's gap is 2, which fails the first
-    /// assert.
+    /// Its control is the schedule 0262 shipped: `[1, 4, 6, 6]` on
+    /// `[0, 0, 1, 3]`, where the caustic is cut on one frame in six and
+    /// the first assert fails on frame 1.
     #[test]
-    fn the_crust_is_cut_every_frame_and_shares_with_only_one_other() {
+    fn the_crust_and_the_caustic_are_cut_every_frame() {
         for frame in 0..600 {
             let due = what_to_cut(frame);
 
-            assert!(
-                due[CUT_CRUST],
-                "the crust is not cut on frame {}, so the foam stands still for it",
-                frame
-            );
+            for (which, what) in [(CUT_CRUST, "crust"), (CUT_CAUSTIC, "caustic")] {
+                assert!(
+                    due[which],
+                    "the {} is not cut on frame {}, so it stands still for it",
+                    what, frame
+                );
+            }
 
-            let beside: Vec<usize> = [CUT_LUMPS, CUT_FACE, CUT_CAUSTIC]
+            let beside: Vec<usize> = [CUT_LUMPS, CUT_FACE]
                 .iter()
                 .copied()
                 .filter(|which| due[*which])
@@ -7945,7 +7997,9 @@ mod tests {
                 beside.len() <= 1,
                 "{}",
                 format_args!(
-                    "frame {} cuts the crust and {:?} beside it, and the                      crust with any one of them is already 4.4 ms of the                      frame's 16.7",
+                    "frame {} cuts the crust, the caustic and {:?} beside \
+                     them, and those three are already 4.7 ms of the \
+                     frame's 16.7",
                     frame, beside
                 )
             );
