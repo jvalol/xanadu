@@ -2311,16 +2311,37 @@ fn caustic_sheet(from: Vec3, along: Vec3, up: Vec3, looks: Vec3) -> MeshData {
     )
 }
 
-/// Every sheet of it: one for each long wall beside each basin.
+/// Every sheet of it: one for each wall that any basin's light reaches.
 ///
-/// **The long walls only.** The short ones are 33 m away from the pool's
-/// own length and 84 from the far end of the room, and light that has
-/// crossed that much air is the ambient rather than a net.
+/// **One a wall, since spec 0264, and not one a basin.** The first build
+/// cut each sheet to its own basin's length, so the west wall carried the
+/// tub's net from 15.5 to 33.5 and the pool's from 36.5 to 86.5 with three
+/// metres of bare tile between them, ending in a hard vertical line at
+/// each side. Rendered with the sheets off the same wall is a smooth wash
+/// from the sconces, so the edge was the sheet's and nothing else's; it
+/// had been there since the first build and only showed once spec 0263
+/// raised the net onto the tile at strength.
+///
+/// A basin's light reaching a wall is a question about the wall, and the
+/// answer is already [`CAUSTIC_REACH`]: every stretch of every wall in
+/// this room is within nine metres of one basin or the other, the eight
+/// metres beside the sauna included, which is 7.95 from the tub. So a
+/// wall either carries the net for its whole length or carries none, and
+/// there is nowhere left for an edge to be.
+///
+/// **The short walls only when something is near them.** The pool stops
+/// 5 m from the far end wall and the tub 7.95 from the near one, and each
+/// is far from the other: 28.95 and 58. Both short walls carry a sheet,
+/// each for the one basin that reaches it.
 pub fn caustic_sheets(reaches: f32) -> Vec<MeshData> {
     let foot = cellar::stair_foot();
     let side = near(reaches);
     let (pool_at, pool_size, _) = pool(reaches);
     let (tub_at, tub_wide, _) = tub(reaches);
+    let basins = [
+        (pool_at, pool_size),
+        (tub_at, glam::vec2(tub_wide, tub_wide)),
+    ];
 
     // **From the floor and not from the water.** The water stands a
     // freeboard below the coping, and the coping, the dado and the piers
@@ -2330,47 +2351,49 @@ pub fn caustic_sheets(reaches: f32) -> Vec<MeshData> {
     let up = floor();
     let mut out = Vec::new();
 
-    for (middle, size) in [
-        (pool_at, pool_size),
-        (tub_at, glam::vec2(tub_wide, tub_wide)),
+    // every wall of the room, as the plane it stands on and the way it
+    // faces inward
+    for (plane, looks, runs_along_x) in [
+        (foot, -1.0f32, false),
+        (foot - DEEP, 1.0, false),
+        (side + SKIN, 1.0, true),
+        (side + SPAN, -1.0, true),
     ] {
-        // every wall of the room, as the plane it stands on and the way
-        // it faces inward
-        for (plane, looks, runs_along_x) in [
-            (foot, -1.0f32, false),
-            (foot - DEEP, 1.0, false),
-            (side + SKIN, 1.0, true),
-            (side + SPAN, -1.0, true),
-        ] {
-            let (away, run, middling) = match runs_along_x {
-                false => ((middle.x - plane).abs() - size.x * 0.5, size.y, middle.z),
-                true => ((middle.z - plane).abs() - size.y * 0.5, size.x, middle.x),
+        let reached = basins.iter().any(|(middle, size)| {
+            let away = match runs_along_x {
+                false => (middle.x - plane).abs() - size.x * 0.5,
+                true => (middle.z - plane).abs() - size.y * 0.5,
             };
 
-            if away > CAUSTIC_REACH {
-                continue;
-            }
+            away <= CAUSTIC_REACH
+        });
 
-            let (corner, along, face) = match runs_along_x {
-                false => (
-                    vec3(plane + looks * CAUSTIC_OFF, up, middling - run * 0.5),
-                    vec3(0.0, 0.0, run),
-                    vec3(looks, 0.0, 0.0),
-                ),
-                true => (
-                    vec3(middling - run * 0.5, up, plane + looks * CAUSTIC_OFF),
-                    vec3(run, 0.0, 0.0),
-                    vec3(0.0, 0.0, looks),
-                ),
-            };
-
-            out.push(caustic_sheet(
-                corner,
-                along,
-                vec3(0.0, CAUSTIC_UP, 0.0),
-                face,
-            ));
+        if !reached {
+            continue;
         }
+
+        // the wall's own length, which is the room's, so the sheet ends
+        // where the wall does and an end is a corner rather than a line
+        // drawn across lit tile
+        let (corner, along, face) = match runs_along_x {
+            false => (
+                vec3(plane + looks * CAUSTIC_OFF, up, side + SKIN),
+                vec3(0.0, 0.0, SPAN - SKIN),
+                vec3(looks, 0.0, 0.0),
+            ),
+            true => (
+                vec3(foot, up, plane + looks * CAUSTIC_OFF),
+                vec3(-DEEP, 0.0, 0.0),
+                vec3(0.0, 0.0, looks),
+            ),
+        };
+
+        out.push(caustic_sheet(
+            corner,
+            along,
+            vec3(0.0, CAUSTIC_UP, 0.0),
+            face,
+        ));
     }
 
     out
@@ -5937,36 +5960,136 @@ mod caustics {
     /// at 5, and no wall is within `CAUSTIC_REACH` of the basin at the
     /// other end of the room. Negative control: `CAUSTIC_REACH` to 4.5
     /// and the count drops to two.
+    /// Spec 0264: a wall carries one sheet, running the whole of it.
+    ///
+    /// **Both halves, because either alone passes the fault.** The build
+    /// this replaced put two sheets on the west wall, 15.5 to 33.5 and
+    /// 36.5 to 86.5, so counting them finds the fault and measuring one of
+    /// them does not; and a single sheet cut to a basin's length would
+    /// pass a count and leave the same hard edge at each end.
+    ///
+    /// Its control is that build: one sheet a basin a wall, each as long
+    /// as its basin. Run against it the count fails at two on the first
+    /// wall it reaches.
+    #[test]
+    fn no_wall_has_a_gap_in_its_net() {
+        let foot = cellar::stair_foot();
+        let side = near(9.0);
+        let sheets = caustic_sheets(9.0);
+
+        for (plane, runs_along_x, long) in [
+            (foot, false, SPAN - SKIN),
+            (foot - DEEP, false, SPAN - SKIN),
+            (side + SKIN, true, DEEP),
+            (side + SPAN, true, DEEP),
+        ] {
+            let mut here = Vec::new();
+
+            for sheet in &sheets {
+                let on = sheet.vertices.iter().all(|one| {
+                    let at = match runs_along_x {
+                        false => one.position[0],
+                        true => one.position[2],
+                    };
+
+                    (at - plane).abs() <= CAUSTIC_OFF + 1e-4
+                });
+
+                if !on {
+                    continue;
+                }
+
+                let along: Vec<f32> = sheet
+                    .vertices
+                    .iter()
+                    .map(|one| match runs_along_x {
+                        false => one.position[2],
+                        true => one.position[0],
+                    })
+                    .collect();
+
+                let lo = along.iter().copied().fold(f32::INFINITY, f32::min);
+                let hi = along.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+
+                here.push(hi - lo);
+            }
+
+            assert!(
+                here.len() <= 1,
+                "{}",
+                format_args!(
+                    "the wall at {:.2} carries {} sheets, {:?} long, so the \
+                     tile between them has no net on it and each one ends in \
+                     a line",
+                    plane,
+                    here.len(),
+                    here
+                )
+            );
+
+            if let Some(ran) = here.first() {
+                assert!(
+                    (ran - long.abs()).abs() < 1e-3,
+                    "the sheet on the wall at {:.2} runs {:.2} m of a wall {:.2} m long, \
+                     so it ends in a line drawn across lit tile",
+                    plane,
+                    ran,
+                    long.abs()
+                );
+            }
+        }
+    }
+
     #[test]
     fn every_sheet_stands_clear_of_its_wall_and_inside_the_room() {
         let foot = cellar::stair_foot();
         let side = near(9.0);
         let sheets = caustic_sheets(9.0);
 
-        assert_eq!(sheets.len(), 6, "a sheet for every wall near a basin");
+        assert_eq!(sheets.len(), 4, "a sheet for every wall a basin reaches");
 
         for (n, sheet) in sheets.iter().enumerate() {
-            for one in &sheet.vertices {
-                let (x, z) = (one.position[0], one.position[2]);
-                let off = [
-                    x - foot,
-                    x - (foot - DEEP),
-                    z - (side + SKIN),
-                    z - (side + SPAN),
-                ]
+            // **Its own wall and not the nearest one, since spec 0264.** A
+            // sheet runs its wall end to end now, so two of its corners sit
+            // exactly on the plane of the wall it runs into. Measured
+            // against whichever plane is nearest, that corner stands
+            // nothing off a wall and the check fails on a sheet that is
+            // exactly where it should be.
+            //
+            // A sheet is flat, so one of its two level axes does not vary,
+            // and that one names the wall it is on.
+            let x: Vec<f32> = sheet.vertices.iter().map(|one| one.position[0]).collect();
+            let flat_in_x = x.iter().all(|one| (one - x[0]).abs() < 1e-4);
+
+            let (mine, planes) = match flat_in_x {
+                true => (x[0], [foot, foot - DEEP]),
+                false => (sheet.vertices[0].position[2], [side + SKIN, side + SPAN]),
+            };
+
+            let off = planes
                 .iter()
-                .map(|one| one.abs())
+                .map(|one| (mine - one).abs())
                 .fold(f32::INFINITY, f32::min);
 
+            assert!(
+                (off - CAUSTIC_OFF).abs() < 1e-4,
+                "sheet {} stands {:.4} m off its own wall rather than {:.4}",
+                n,
+                off,
+                CAUSTIC_OFF
+            );
+
+            for one in &sheet.vertices {
+                let (x, z) = (one.position[0], one.position[2]);
+                // a tenth of a millimetre is the rounding on a room 33 by
+                // 84, not a sheet poking out of it
+                let slack = 1e-4;
+
                 assert!(
-                    (off - CAUSTIC_OFF).abs() < 1e-4,
-                    "sheet {} stands {:.4} m off the nearest wall rather than {:.4}",
-                    n,
-                    off,
-                    CAUSTIC_OFF
-                );
-                assert!(
-                    x > foot - DEEP && x < foot && z > side + SKIN && z < side + SPAN,
+                    x > foot - DEEP - slack
+                        && x < foot + slack
+                        && z > side + SKIN - slack
+                        && z < side + SPAN + slack,
                     "sheet {} is at {:.2} {:.2}, which is outside the room",
                     n,
                     x,
