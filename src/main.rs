@@ -125,6 +125,18 @@ type Shade = (f32, Vec3, Vec3, f32, f32);
 /// unit drops a second into going down a slope.
 const EYE_LAGS: f32 = 0.09;
 
+/// What the plate says while a clip is open. Spec 0267.
+///
+/// **Jake's own word**, asked for by name after he read the three dots
+/// this replaces.
+const RECORDING: &str = "recording";
+
+/// What the plate says when the clip key is pressed on a run that records
+/// nothing. Spec 0267.
+///
+/// Approved by Jake with the line on his screen, 2026-12-11.
+const NOTHING_RECORDING: &str = "no clip: this run is not being recorded";
+
 /// The furthest the eye may be from the feet, however fast they move.
 ///
 /// **Because a lag with no ceiling is a camera inside the floor.** The
@@ -2251,6 +2263,16 @@ struct Arcade {
     /// When a clip was opened and where you stood, if one is open. Spec
     /// 0154.
     clip_from: Option<(f32, String)>,
+    /// Whether the clip key has been pressed on a run that records
+    /// nothing. Spec 0267.
+    ///
+    /// **Because stderr is behind the window.** `clipped` has always said
+    /// so, and said it where a player cannot be looking: Jake, 2026-12-11,
+    /// having pressed it in a run started from a `--pose` line with no
+    /// `--record` on it, *i think i recorded a clip but i didn't have an
+    /// indication from the hud.* He had not, and nothing on screen said
+    /// either way.
+    clip_went_nowhere: bool,
     /// How big the corner's text is set, which `+` and `-` move.
     ///
     /// Jake asked for the keys. State and not a constant because it is the
@@ -2800,6 +2822,7 @@ impl Arcade {
             // the top of a clip that goes on the site and on YouTube.
             showing_place: !for_the_public(),
             clip_from: None,
+            clip_went_nowhere: false,
             fighting: Vec::new(),
             walking: [false; 4],
             shifted: false,
@@ -11458,9 +11481,12 @@ impl Arcade {
         let now = self.since;
         let Some(into) = blitzkit::one_argument("--record") else {
             eprintln!("clip: nothing is being recorded, so there is nothing to mark");
+            self.clip_went_nowhere = true;
 
             return;
         };
+
+        self.clip_went_nowhere = false;
 
         match self.clip_from.take() {
             None => {
@@ -11531,6 +11557,25 @@ impl Arcade {
     /// sits.
     fn how_you_are_getting_about(&self) -> String {
         format!("mode: {}", self.going.named())
+    }
+
+    /// What the plate says about clipping, if it says anything. Spec 0267.
+    ///
+    /// **Its own method, the way the mode's line is**, so a test can read
+    /// what the plate reads without standing up a renderer to draw it.
+    ///
+    /// A clip being made beats a press that found nowhere to put one,
+    /// because the second cannot be true while the first is: `clipped`
+    /// clears the flag on any press that works.
+    fn what_the_plate_says_about_clipping(&self) -> Option<&'static str> {
+        if self.clipping() {
+            return Some(RECORDING);
+        }
+
+        match self.clip_went_nowhere {
+            true => Some(NOTHING_RECORDING),
+            false => None,
+        }
     }
 
     fn where_you_are(&self) -> String {
@@ -14377,12 +14422,22 @@ impl Game for Arcade {
             lines.push((self.how_high_and_asked(), 0.0));
             lines.push((self.where_the_sky_is(), 0.0));
 
-            // and a clip, so a picture taken inside one says so. Spec 0154.
-            // Three dots and not a word, because the plate's words are
-            // Jake's and three dots are nobody's.
-            if self.clipping() {
-                lines.push((String::from("..."), 0.0));
+            // and a clip, so a picture taken inside one says so. Spec 0154,
+            // and spec 0267 for the word.
+            //
+            // **A word now, and his.** Three dots were nobody's on
+            // purpose, so that the plate's words stayed Jake's. Having
+            // read them on his own screen: *for communicating i'm
+            // recording a clip, the word recording or something would be
+            // better than three dots.* Three dots say that something is
+            // happening and not what, which is the same thing wrong with
+            // them as with their absence.
+            if let Some(said) = self.what_the_plate_says_about_clipping() {
+                lines.push((String::from(said), 0.0));
             }
+
+            // and when the key was pressed and there was nowhere to put a
+            // mark, which is three dots that will never come. Spec 0267.
         }
 
         // a plate under them first, because the text is drawn straight over
@@ -22210,6 +22265,60 @@ mod tests {
     ///
     /// Dropped in from half a metre up rather than placed, since a point
     /// on the floor can be inside the furniture standing on it.
+    /// Spec 0267: the plate says whether a clip is being made.
+    ///
+    /// **Jake, 2026-12-11:** *i think i recorded a clip but i didn't have
+    /// an indication from the hud.* He had not: the run was started from a
+    /// `--pose` line with no `--record` on it, and `clipped` said so on
+    /// stderr, which is behind the window.
+    ///
+    /// And, having read the three dots that spec 0154 draws while one is
+    /// open: *for communicating i'm recording a clip, the word recording
+    /// or something would be better than three dots.*
+    ///
+    /// **All three states, because two of them are each other's control.**
+    /// Nothing said before the key is pressed, the word while a clip is
+    /// open, and the sentence when there was nowhere to put one. A method
+    /// that always answered would pass the first two alone, and one that
+    /// never did would pass none.
+    #[test]
+    fn the_plate_says_whether_a_clip_is_being_made() {
+        let mut one = Arcade::new();
+
+        assert_eq!(
+            one.what_the_plate_says_about_clipping(),
+            None,
+            "the plate says something about clipping before the key is pressed"
+        );
+
+        // a test process records nothing, so the key finds nowhere to mark
+        one.clipped();
+
+        let said = one
+            .what_the_plate_says_about_clipping()
+            .expect("the key found nowhere to mark and the plate said nothing");
+
+        assert!(
+            said.contains("not being recorded"),
+            "{:?} does not say why there is no clip",
+            said
+        );
+
+        // and with a clip open it says that instead, which is the state
+        // the three dots used to stand for
+        one.clip_from = Some((0.0, String::from("somewhere")));
+
+        assert_eq!(
+            one.what_the_plate_says_about_clipping(),
+            Some(RECORDING),
+            "the plate does not say a clip is being made while one is open"
+        );
+        assert_eq!(
+            RECORDING, "recording",
+            "the word on the plate is not the one Jake asked for"
+        );
+    }
+
     /// Spec 0266: flying up to a ceiling leaves your eye under it.
     ///
     /// **Jake, 2026-12-11, with a picture of the baths' ceiling from below

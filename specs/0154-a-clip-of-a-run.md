@@ -41,8 +41,17 @@ there is when the thing worth recording has already happened.
 **Three dots on the plate while one is open**, and not a word, because the
 plate's words are Jake's and three dots are nobody's.
 
+  Replaced by a word on 2026-12-11, per
+  [0267](0267-the-plate-says-whether-a-clip-is-being-made.md). The rule
+  above is right and this was the wrong place for it: Jake read the dots
+  and asked for the word himself, so the plate's word here is his.
+
 **Nothing to mark is said rather than ignored.** A run with no `--record` says
 so on the first press instead of doing nothing twice.
+
+  On stderr only, until [0267](0267-the-plate-says-whether-a-clip-is-being-made.md)
+  put it on the plate as well. Said is said where it is read, and stderr
+  is behind the window.
 
 ## Acceptance criteria
 
