@@ -49,7 +49,13 @@ the tub 58 from the far one.
 
 ## Acceptance criteria
 
-- a wall carries one sheet and it runs the whole of the wall — `spa::caustics::no_wall_has_a_gap_in_its_net`
+- a wall's net runs the whole of the wall, with no stretch of it bare — `spa::caustics::a_wall_is_netted_everywhere_but_behind_the_sauna`
+
+  Was `no_wall_has_a_gap_in_its_net`, which counted the sheets on a wall
+  and allowed one. Spec 0268 cuts the sauna out of the wall it stands
+  against, so that wall carries three pieces now and a count says nothing
+  about where the net is. The claim above is unchanged and the test asks
+  the wall for it point by point instead.
 - every sheet stands clear of its own wall and stays inside the room — `spa::caustics::every_sheet_stands_clear_of_its_wall_and_inside_the_room`
 - every sheet faces the room it is lighting — `spa::caustics::every_sheet_is_wound_the_way_it_faces`
 - the picture is still not in step with the piers that cut it — `spa::caustics::the_picture_is_not_in_step_with_the_piers`
