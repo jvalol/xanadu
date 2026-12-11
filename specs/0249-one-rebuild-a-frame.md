@@ -52,7 +52,12 @@ unchanged, to the pixel, by `same-picture`.
 
 ## Acceptance criteria
 
-- the baths hand out one rebuild a frame and none of the three falls behind — `spa::tests::the_baths_cut_once_a_frame_and_nothing_falls_behind`
+- none of the three falls behind — `spa::tests::the_baths_cut_on_a_clock_and_nothing_falls_behind`
+
+**One rebuild a frame is no longer true.** Spec 0262 took the crust out
+of the rotation, so a frame cuts it and may cut one other beside it. What
+this spec was about, that nothing starves, is unchanged and is the half of
+the test that kept its name.
 
 ## Out of scope
 

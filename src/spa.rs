@@ -3017,39 +3017,59 @@ pub const CUT_CAUSTIC: usize = 3;
 /// parity and walks into the fast pair, and an even gap at ten beats a
 /// ragged one at twelve.
 ///
-/// **And the crust at thirty, per spec 0261.** Jake, 2026-12-11, on a
+/// **And the crust every frame, per spec 0262.** Jake, 2026-12-11, on a
 /// clip taken standing in the tub: *the steam is smooth but the bubbles
 /// move jerkily.* Filmed at his own position and measured frame against
 /// frame, the foam changed by 1.2 levels a pixel on three frames in four
 /// and by 22 on the fourth, while the steam ran a steady 1.8 every frame.
 /// A surface that moves once in four frames inside a picture of sixty is
-/// a surface that steps, and this is where the four was written.
+/// a surface that steps, and four frames is what this said.
 ///
 /// Freezing each clock in turn says which one it is: with the lumps held
 /// still the spike is 22.3 where it was 22.4, and with the crust held
 /// still it is gone and the foam runs a flat 1.1 to 3.0. So the thing
 /// stepping is the sheet, and the bubbles standing on it only ride.
 ///
-/// **What pays for it is the lumps, which is what they are worth.** Four
-/// clocks and one cut a frame: the crust at two takes every even frame,
-/// and the three left share the odd ones. Giving the lumps a period of
-/// four would hold them at fifteen and push the face and the caustic to
-/// seven and a half, and the face is the grain whose bubbles swell. The
-/// lumps are the one of the three that freezing outright could not be
-/// measured against the crust, so they take the cut: ten a second, like
-/// the other two.
-pub const CUT_EVERY: [usize; 4] = [2, 6, 6, 6];
-pub const CUT_ON: [usize; 4] = [0, 5, 1, 3];
+/// 0261 split the cut over threads, which took it from 3.5 ms to 1.9,
+/// and spent that on thirty a second. Filmed again it ran 17.5, 2.5,
+/// 17.5, 2.5: half as often and still a step, because what a rebuild
+/// changes is mostly the cut itself rather than the ground it has
+/// covered, and that does not shrink with the gap. At sixty it runs a
+/// flat 12.1 to 13.0.
+///
+/// So the crust has a period of one and the other three keep the rates
+/// they had before 0261. Two clocks can now fall on one frame, which
+/// nothing in this building allowed since 0251, and the number that rule
+/// was written against is 6.28 ms. The crust beside the lumps, which is
+/// the dearest pair there is, now measures 1.9 and 2.5.
+pub const CUT_EVERY: [usize; 4] = [1, 4, 6, 6];
+pub const CUT_ON: [usize; 4] = [0, 0, 1, 3];
 
-/// Which clock cuts on this frame, if any.
+/// Which clocks cut on this frame.
+///
+/// **All of them that are due, and not the first.** Until spec 0262 this
+/// returned one, because 0251 measured the crust and the lumps together
+/// at 6.28 ms and a frame is 16.7. The crust is 1.9 ms now, so the rule
+/// it was protecting costs more than it saves: holding the crust to one
+/// frame in two is the step Jake was looking at.
+///
+/// At most two land together, and the crust is always one of them: the
+/// lumps take even frames and the face and the caustic odd ones, so no
+/// two of the slow three ever share.
 ///
 /// **A counted frame and not a time**, because the two are not the same
 /// thing and this wants the one that steps exactly once. Worked out from
 /// `since` the gaps came out 4, 4, 4 and then a 1 and a 16: a second of
 /// game time is not sixty exact sixtieths, so some frames landed on the
 /// slot their neighbour had and some on none.
-pub fn what_to_cut(frame: usize) -> Option<usize> {
-    (0..CUT_EVERY.len()).find(|&n| frame % CUT_EVERY[n] == CUT_ON[n])
+pub fn what_to_cut(frame: usize) -> [bool; CUT_EVERY.len()] {
+    let mut due = [false; CUT_EVERY.len()];
+
+    for (n, is) in due.iter_mut().enumerate() {
+        *is = frame % CUT_EVERY[n] == CUT_ON[n];
+    }
+
+    due
 }
 
 /// A number between nought and one off a whole one, with nothing in the
@@ -7825,28 +7845,35 @@ mod tests {
     /// spec 0249 was about. The control for the spacing is the chooser
     /// this replaced, whose caustic gaps ran 3, 4, 5, 7, 8 and 9 frames.
     ///
+    /// **Renamed by spec 0262**, which took the crust out of the rotation:
+    /// the frames are no longer one cut each and the half of this that
+    /// said so has gone to `the_crust_is_cut_every_frame_and_shares_with_
+    /// only_one_other`. What is left is the half 0254 was actually about.
+    ///
     /// A minute at sixty frames.
     #[test]
-    fn the_baths_cut_once_a_frame_and_nothing_falls_behind() {
+    fn the_baths_cut_on_a_clock_and_nothing_falls_behind() {
         let frames = 3600;
         let mut ran = [0u32; 4];
         let mut last = [None; 4];
         let mut gaps: Vec<Vec<usize>> = vec![Vec::new(); 4];
 
         for frame in 0..frames {
-            let Some(which) = what_to_cut(frame) else {
-                continue;
-            };
+            for (which, due) in what_to_cut(frame).iter().enumerate() {
+                if !due {
+                    continue;
+                }
 
-            ran[which] += 1;
+                ran[which] += 1;
 
-            // from the clock's own first cut, since the gap before that one
-            // is the gap to the start of the run and not to a cut
-            if let Some(was) = last[which] {
-                gaps[which].push(frame - was);
+                // from the clock's own first cut, since the gap before that
+                // one is the gap to the start of the run and not to a cut
+                if let Some(was) = last[which] {
+                    gaps[which].push(frame - was);
+                }
+
+                last[which] = Some(frame);
             }
-
-            last[which] = Some(frame);
         }
 
         for n in 0..CUT_EVERY.len() {
@@ -7880,45 +7907,47 @@ mod tests {
         }
     }
 
-    /// Spec 0261: the crust is cut thirty times a second and the other
-    /// three clocks ten, which is what stops the foam stepping.
+    /// Spec 0262: the crust is cut on every frame, and never more than one
+    /// of the other three lands beside it.
     ///
-    /// **Held as gaps and not as a count**, because a count is satisfied
-    /// by thirty cuts in a row and then a second of nothing, and what the
-    /// eye reads is the gap. Its control is the schedule this replaced:
-    /// at `[4, 4, 6, 6]` the crust's gap was 4 and this fails on the
-    /// first assert.
+    /// **Both halves, because either alone is easy and wrong.** The crust
+    /// every frame on its own is satisfied by a schedule that cuts
+    /// everything every frame, which is the chop spec 0249 was about and
+    /// four cuts on one frame. One clock beside it on its own is satisfied
+    /// by never cutting the crust at all.
+    ///
+    /// What the pair costs is why the second half is here. 0251 measured
+    /// the crust and the lumps together at 6.28 ms against a frame of
+    /// 16.7, and 0261 took the crust to 1.9, so the crust and any one of
+    /// the three is 4.4 at its worst. A third would put it back over.
+    ///
+    /// Its control is the schedule 0261 shipped: `[2, 6, 6, 6]` on
+    /// `[0, 5, 1, 3]` and the crust's gap is 2, which fails the first
+    /// assert.
     #[test]
-    fn the_crust_is_cut_twice_as_often_as_anything_else() {
-        let mut last = [None; 4];
-        let mut gaps: Vec<Vec<usize>> = vec![Vec::new(); 4];
-
+    fn the_crust_is_cut_every_frame_and_shares_with_only_one_other() {
         for frame in 0..600 {
-            for which in 0..CUT_EVERY.len() {
-                if !what_to_cut(frame).is_some_and(|got| got == which) {
-                    continue;
-                }
+            let due = what_to_cut(frame);
 
-                if let Some(was) = last[which] {
-                    gaps[which].push(frame - was);
-                }
+            assert!(
+                due[CUT_CRUST],
+                "the crust is not cut on frame {}, so the foam stands still for it",
+                frame
+            );
 
-                last[which] = Some(frame);
-            }
-        }
+            let beside: Vec<usize> = [CUT_LUMPS, CUT_FACE, CUT_CAUSTIC]
+                .iter()
+                .copied()
+                .filter(|which| due[*which])
+                .collect();
 
-        assert_eq!(
-            gaps[CUT_CRUST],
-            vec![2; gaps[CUT_CRUST].len()],
-            "the crust is cut every other frame, which is thirty a second"
-        );
-
-        for which in [CUT_LUMPS, CUT_FACE, CUT_CAUSTIC] {
-            assert_eq!(
-                gaps[which],
-                vec![6; gaps[which].len()],
-                "clock {} is cut every sixth frame, which is ten a second",
-                which
+            assert!(
+                beside.len() <= 1,
+                "{}",
+                format_args!(
+                    "frame {} cuts the crust and {:?} beside it, and the                      crust with any one of them is already 4.4 ms of the                      frame's 16.7",
+                    frame, beside
+                )
             );
         }
     }

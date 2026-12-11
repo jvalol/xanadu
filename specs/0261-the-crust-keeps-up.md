@@ -48,7 +48,11 @@ Nothing passed one holds a lock or a cell.
 
 `CUT_EVERY` goes from `[4, 4, 6, 6]` to `[2, 6, 6, 6]` and `CUT_ON` from
 `[0, 2, 1, 3]` to `[0, 5, 1, 3]`. The crust takes every even frame, at
-thirty a second. The three left share the odd ones at ten each.
+thirty a second. The three left share the odd ones at ten each. **Spec
+0262 moved both again**, to `[1, 4, 6, 6]` and `[0, 0, 1, 3]`; what
+survives from here is the threading.
+
+
 
 **What pays for it is the lumps.** There is one cut a frame and the crust
 now takes half of them, so the other three fit in the odd half. Giving
@@ -61,6 +65,10 @@ The worst frame is cheaper than it was: 1.9 ms where it was 3.5.
 
 ## What this does not finish
 
+**Answered the same day, by spec 0262.** Jake read what follows and said
+to do the sixty. The crust is out of the rotation now and the rates the
+other three had before this spec are back.
+
 Filmed again, the foam's change per frame runs 17.5, 2.5, 17.5, 2.5: the
 step is half as frequent and smaller, not gone. Cutting every frame was
 filmed too, as a probe and not as a change, and it runs a flat 12.1 to
@@ -72,9 +80,8 @@ that rule was written against.
 
 ## Acceptance criteria
 
-- the crust is cut every second frame and the other three clocks every sixth — `spa::tests::the_crust_is_cut_twice_as_often_as_anything_else`
 - the threads between them read every node of the grid exactly once — `spa::tests::every_node_of_the_crust_is_read_once`
-- every clock's gaps are still its own period, with nothing falling behind — `spa::tests::the_baths_cut_once_a_frame_and_nothing_falls_behind`
+- every clock's gaps are still its own period, with nothing falling behind — `spa::tests::the_baths_cut_on_a_clock_and_nothing_falls_behind`
 
 ## Out of scope
 

@@ -51,7 +51,12 @@ landed on a slot their neighbour had and some on none.
 
 ## Acceptance criteria
 
-- each clock cuts its own number of times a minute and every gap between its cuts is the same — `spa::tests::the_baths_cut_once_a_frame_and_nothing_falls_behind`
+- each clock cuts its own number of times a minute and every gap between its cuts is the same — `spa::tests::the_baths_cut_on_a_clock_and_nothing_falls_behind`
+
+**The periods have moved twice since.** Spec 0261 took the crust to
+`[2, 6, 6, 6]` and spec 0262 to `[1, 4, 6, 6]`. What this spec is about,
+that a period is laid out in advance rather than chosen a frame at a
+time, is untouched by either.
 
 ## Out of scope
 

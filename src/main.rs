@@ -12265,11 +12265,20 @@ impl Game for Arcade {
         if let Some(mesh) = self.pool_mesh {
             renderer.update_mesh(mesh, &self.pool.surface());
         }
-        // one rebuild a frame, per `spa::what_to_cut`. Each of the three
-        // below has its own rate and its own reason for it; what they do
-        // not have is any reason to land on one frame, and three of them
-        // together is nearly 10 ms of processor work on top of the 10.8
-        // the baths already take on the card.
+        // the crust every frame and one of the other three beside it, per
+        // `spa::what_to_cut`. Each has its own rate and its own reason for
+        // it; what they do not have is any reason for all four to land on
+        // one frame, which is nearly 10 ms of processor work on top of the
+        // 10.8 the baths already take on the card.
+        //
+        // **The crust is out of the rotation, per spec 0262.** It is
+        // geometry and the other three are pictures, and the eye reads a
+        // surface that steps where it forgives a wash that does. Cut at
+        // thirty it still stepped; cut every frame the foam's change per
+        // frame runs a flat 12.1 to 13.0. It costs 1.9 ms since 0261 split
+        // it over threads, so the dearest frame there is, the crust beside
+        // the lumps, is 4.4 against the 6.28 that put the one-a-frame rule
+        // in.
         //
         // **Nothing is tracked and nothing can starve**, per spec 0254.
         // The second is laid out in advance, so a clock's turn comes round
@@ -12280,18 +12289,23 @@ impl Game for Arcade {
 
         let cut = spa::what_to_cut(self.cut_frame);
 
-        if cut == Some(spa::CUT_CRUST) {
+        if cut[spa::CUT_CRUST] {
             self.foam_cut_since = self.since;
         }
 
         // and the big bubbles standing on the crust, off the same field at
-        // the same moment but on the frame after it. Spec 0251: the cut and
-        // the bubbles together were 6.28 ms on one frame, which is over a
-        // sixtieth on its own once the card's 10.8 is under it.
+        // the same moment.
         //
-        // `foam_cut_since` and not `self.since`, so the moment is the
-        // crust's and they still cannot stand where the crust no longer is.
-        if cut == Some(spa::CUT_LUMPS) && !self.foam_skin.is_empty() {
+        // **They used to be a frame behind it**, because spec 0251
+        // measured the cut and the bubbles together at 6.28 ms and would
+        // not have them on one frame. Since 0262 the crust is cut every
+        // frame, so the moment they are standing on is this one and they
+        // are set above, before this runs.
+        //
+        // `foam_cut_since` and not `self.since`, which is the same value
+        // now and says why it is the right one: the moment is the crust's
+        // and they still cannot stand where the crust no longer is.
+        if cut[spa::CUT_LUMPS] && !self.foam_skin.is_empty() {
             self.lumps = spa::lumps(
                 self.tub.at,
                 spa::TUB,
@@ -12301,7 +12315,7 @@ impl Game for Arcade {
             );
         }
 
-        if cut == Some(spa::CUT_CRUST) && !self.foam_skin.is_empty() {
+        if cut[spa::CUT_CRUST] && !self.foam_skin.is_empty() {
             let bands = spa::foam_skin(self.tub.at, spa::TUB, self.since, &|x, z| {
                 self.tub.height_at(x, z)
             });
@@ -12330,14 +12344,14 @@ impl Game for Arcade {
         // rather than being the one picture the whole game long. Its own
         // rate, per `spa::CUT_EVERY`: the crust is cut to keep up with
         // the water and this is cut to keep up with a bubble.
-        if let (Some(face), true) = (self.foam_face, cut == Some(spa::CUT_FACE)) {
+        if let (Some(face), true) = (self.foam_face, cut[spa::CUT_FACE]) {
             renderer.write_texture(face, &spa::foam_face(self.since));
         }
 
         // and the net of light the water throws on the walls, which runs
         // on its own clock because it is the surface's folds and not its
         // bubbles, per `spa::CUT_EVERY`
-        if let (Some(face), true) = (self.caustic_face, cut == Some(spa::CUT_CAUSTIC)) {
+        if let (Some(face), true) = (self.caustic_face, cut[spa::CUT_CAUSTIC]) {
             renderer.write_texture(face, &spa::caustic_face(self.since));
         }
 

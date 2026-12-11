@@ -42,7 +42,13 @@ arithmetic rather than 1.1, on a crust five centimetres thick.
 
 ## Acceptance criteria
 
-- the baths hand out one rebuild a frame and none of the four falls behind — `spa::tests::the_baths_cut_once_a_frame_and_nothing_falls_behind`
+- none of the four falls behind — `spa::tests::the_baths_cut_on_a_clock_and_nothing_falls_behind`
+
+**The two frames are one again.** This spec put the lumps on the frame
+after the crust because the pair measured 6.28 ms. Spec 0261 split the
+cut over threads and took it to 1.9, and spec 0262 spent that: the crust
+is cut every frame and the lumps land beside it. The pair is 4.4 ms now,
+which is the number this spec was written against, read the other way.
 
 ## Out of scope
 
