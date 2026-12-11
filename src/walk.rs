@@ -236,13 +236,29 @@ fn body(at: Vec3, radius: f32) -> Sphere {
 /// about to land on tops out just below your feet, so it would be dropped
 /// and you would sink through it. This keeps whatever the body can reach
 /// this frame, in any direction, which is the question flight asks.
-pub fn flies(at: Vec3, wish: Vec3, radius: f32, dt: f32, solid: &[Obb]) -> Vec3 {
+///
+/// **Two spheres and not one, since spec 0266.** Jake, 2026-12-11, with a
+/// picture of the baths' ceiling from underneath it and the garden showing
+/// through: *i can still see through the ceiling from the pool hottub and
+/// spa room.* His readout says the rest: a body stopped at -4.50 under a
+/// ceiling at -3.60, which is the collision sphere's top exactly, and an
+/// eye at -2.95, which is 0.65 m the other side of the slab. The flight
+/// was stopping and the camera was not in the body it stopped.
+///
+/// A sphere of `radius` reaches `2 * radius` off the floor and the eye
+/// sits at `eye`, which is 1.55 against 0.90. What wants colliding is a
+/// capsule from the feet to the eye, and `move_and_slide_turned` slides a
+/// sphere, so this slides two of them, one at each end, and keeps the
+/// shorter move. Straight up into a ceiling the head stops first, which is
+/// the fault; straight down onto a floor the feet do, which is why the
+/// foot sphere cannot simply be moved up to the eye.
+pub fn flies(at: Vec3, wish: Vec3, radius: f32, eye: f32, dt: f32, solid: &[Obb]) -> Vec3 {
     if wish.length_squared() <= 1e-6 {
         return at;
     }
 
     let middle = at + Vec3::Y * radius;
-    let reach = radius + wish.length() * dt;
+    let reach = radius + (eye - radius).max(0.0) + wish.length() * dt;
     let near: Vec<Obb> = solid
         .iter()
         .copied()
@@ -255,7 +271,16 @@ pub fn flies(at: Vec3, wish: Vec3, radius: f32, dt: f32, solid: &[Obb]) -> Vec3 
         })
         .collect();
 
-    move_and_slide_turned(body(at, radius), wish, dt, &near) - Vec3::Y * radius
+    // the feet, and the eye, each slid on its own and read back as where
+    // the body would be
+    let under = move_and_slide_turned(body(at, radius), wish, dt, &near) - Vec3::Y * radius;
+    let over = move_and_slide_turned(Sphere::new(at + Vec3::Y * eye, radius), wish, dt, &near)
+        - Vec3::Y * eye;
+
+    match (under - at).length_squared() <= (over - at).length_squared() {
+        true => under,
+        false => over,
+    }
 }
 
 /// Moves one frame: along the floor, over anything no taller than a step, and
@@ -969,12 +994,14 @@ mod tests {
     fn a_flight_is_stopped_by_what_it_meets() {
         let radius = 0.3;
         let dt = 1.0 / 60.0;
+        // the game's own eye, so these fly the body the game flies
+        const EYE_FOR_TESTS: f32 = crate::EYE;
         // a wall across the way, standing on the floor
         let wall = upright(&[Aabb::new(vec3(2.0, 0.0, -10.0), vec3(2.5, 6.0, 10.0))]);
         let mut at = vec3(0.0, 1.0, 0.0);
 
         for _ in 0..240 {
-            at = flies(at, Vec3::X * 8.0, radius, dt, &wall);
+            at = flies(at, Vec3::X * 8.0, radius, EYE_FOR_TESTS, dt, &wall);
         }
 
         assert!(
@@ -987,7 +1014,7 @@ mod tests {
         let mut clear = vec3(0.0, 1.0, 0.0);
 
         for _ in 0..240 {
-            clear = flies(clear, Vec3::X * 8.0, radius, dt, &[]);
+            clear = flies(clear, Vec3::X * 8.0, radius, EYE_FOR_TESTS, dt, &[]);
         }
 
         assert!(
@@ -1000,7 +1027,7 @@ mod tests {
         let mut up = vec3(0.0, 1.0, 0.0);
 
         for _ in 0..240 {
-            up = flies(up, Vec3::Y * 8.0, radius, dt, &wall);
+            up = flies(up, Vec3::Y * 8.0, radius, EYE_FOR_TESTS, dt, &wall);
         }
 
         assert!(
@@ -1013,7 +1040,7 @@ mod tests {
         let mut over = vec3(0.0, 8.0, 0.0);
 
         for _ in 0..240 {
-            over = flies(over, Vec3::X * 8.0, radius, dt, &wall);
+            over = flies(over, Vec3::X * 8.0, radius, EYE_FOR_TESTS, dt, &wall);
         }
 
         assert!(

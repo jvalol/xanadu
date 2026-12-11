@@ -85,7 +85,7 @@ use glam::{vec3, vec4, Vec2, Vec3};
 use room::Room;
 
 /// Where you stand, how fast, and how far you see.
-const RADIUS: f32 = 0.45;
+pub(crate) const RADIUS: f32 = 0.45;
 
 /// How far past the building the fill is given to work in, per spec 0049 of
 /// the engine.
@@ -108,7 +108,7 @@ const STEPS_UP: f32 = 0.25;
 /// well below it, so this has to clear the tallest room in the building. The
 /// hall is 3.2 and the garden has no top at all.
 const ROOM_TALL: f32 = 4.0;
-const EYE: f32 = 1.55;
+pub(crate) const EYE: f32 = 1.55;
 
 /// A lamp as the cull reads it: how far the eye is from it squared, where
 /// it stands, what colour it gives off, how bright it is and how far it
@@ -22210,6 +22210,80 @@ mod tests {
     ///
     /// Dropped in from half a metre up rather than placed, since a point
     /// on the floor can be inside the furniture standing on it.
+    /// Spec 0266: flying up to a ceiling leaves your eye under it.
+    ///
+    /// **Jake, 2026-12-11, with a picture of the baths' ceiling from below
+    /// and the garden showing through it:** *i can still see through the
+    /// ceiling from the pool hottub and spa room.* His readout had the
+    /// whole of it: a body stopped at -4.50 under a ceiling at -3.60,
+    /// which is the collision sphere's top exactly, and an eye at -2.95.
+    /// The flight was stopping and the camera was not in the body that
+    /// stopped.
+    ///
+    /// **A ray and not a list of lids**, because what is over your head is
+    /// a question about the place you are standing, and the first answer
+    /// written here read `room::lids` and picked, for the nook, a lid a
+    /// metre above the nook's own floor that belongs to another storey.
+    ///
+    /// Its control is the flight with one sphere, which is what this
+    /// replaced: the four baths landmarks come out at -4.50 with the eye
+    /// at -2.95, which is the number off Jake's own screen.
+    #[test]
+    fn flying_up_to_a_ceiling_leaves_your_eye_under_it() {
+        let mut one = on_a_finished_bridge();
+        let reaches = one.room.reaches;
+        let dt = 1.0 / 60.0;
+        let mut through = Vec::new();
+
+        for place in landmark::all(reaches) {
+            let from = world::placed(place.at + Vec3::Y * 0.5);
+            let solid = {
+                one.at = from;
+                one.standing_on()
+            };
+
+            // what is straight over this spot, if anything is
+            let up = blitzkit::collision::Ray::new(from + Vec3::Y * EYE, Vec3::Y);
+            let roof = solid
+                .iter()
+                .filter_map(|box_| up.hit_aabb(&box_.bounds()))
+                .map(|hit| hit.distance)
+                .fold(f32::INFINITY, f32::min);
+
+            if !roof.is_finite() {
+                continue;
+            }
+
+            let ceiling = from.y + EYE + roof;
+
+            one.at = from;
+            one.falling = 0.0;
+
+            for _ in 0..600 {
+                one.at = one.kept_over_the_ground(world::flies(
+                    one.at,
+                    Vec3::Y * SPEED * FLIES,
+                    dt,
+                    &one.standing_on(),
+                ));
+            }
+
+            if one.at.y + EYE > ceiling {
+                through.push((place.slug, one.at.y + EYE, ceiling));
+            }
+        }
+
+        assert!(
+            through.is_empty(),
+            "{}",
+            format_args!(
+                "flown straight up until it stopped, these left the eye \
+                 above the ceiling over them: {:?}",
+                through
+            )
+        );
+    }
+
     #[test]
     fn you_can_stand_in_every_landmark() {
         let mut one = on_a_finished_bridge();
@@ -27741,7 +27815,7 @@ mod tests {
         );
 
         for _ in 0..240 {
-            at = walk::flies(at, Vec3::NEG_Y * pace, RADIUS, dt, &[ground]);
+            at = walk::flies(at, Vec3::NEG_Y * pace, RADIUS, EYE, dt, &[ground]);
         }
 
         assert!(

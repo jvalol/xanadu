@@ -676,7 +676,15 @@ pub fn flies(at: Vec3, wish: Vec3, dt: f32, solid: &[blitzkit::collision::Obb]) 
         .map(|box_| in_the_frame(at, back, box_))
         .collect();
 
-    at + turn * crate::walk::flies(Vec3::ZERO, back * wish, crate::RADIUS, dt, &here)
+    at + turn
+        * crate::walk::flies(
+            Vec3::ZERO,
+            back * wish,
+            crate::RADIUS,
+            crate::EYE,
+            dt,
+            &here,
+        )
 }
 
 /// Whose frame you walk in: whatever is under your feet, and the ground's
