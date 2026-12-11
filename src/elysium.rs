@@ -166,6 +166,19 @@ pub fn solid(reaches: f32, at_: Vec3) -> Vec<Aabb> {
             .map(|box_| place.box_of(box_)),
     );
 
+    // **And the lid over it, per spec 0265.** Jake, 2026-12-11, on a clip:
+    // *in fly mode i can go through ceilings which should be impenetrable
+    // except in god mode.* `glass::solid` is the walls, and the lid is its
+    // own function because the arcade's side collides it through
+    // `room::lids` and this side never asked for it: flown straight up
+    // from the middle of this room, a body rose 168 metres and left the
+    // building, where the same flight on the arcade's layer rises 1.9 and
+    // stops.
+    //
+    // It is the same box as the arcade's, put through the same `place` as
+    // the walls, because this room is that room stood end for end.
+    out.push(place.box_of(crate::glass::lid(reaches)));
+
     // **And the colonnade, which you could walk through.** It was drawn and
     // not stood: fifteen columns you passed straight into, which is the one
     // fault that cannot be argued as a first build. The steps are here too,
@@ -2023,6 +2036,45 @@ mod tests {
     /// than asking `MORNING` what it says. Written as a `since` the constant
     /// read 0.95 of a day and the sun stood at -0.31: three faults reported
     /// off that one line, all of them a dark world.
+    /// Spec 0265: this place has a roof on it, like the room it copies.
+    ///
+    /// **Flown and not listed.** The lid was missing from `solid` for as
+    /// long as this place has existed, and nothing noticed, because every
+    /// test here asks where a thing is rather than where a body ends up.
+    /// So this flies: straight up at the game's own flying pace from the
+    /// middle of the floor, for ten seconds, which is 168 m in open air.
+    ///
+    /// Its control is the list without the lid pushed onto it. The body
+    /// leaves through the ceiling and the assert names the height.
+    #[test]
+    fn you_cannot_fly_out_through_this_roof() {
+        let reaches = 9.0;
+        let place = placing(reaches);
+        let roof = place.box_of(crate::glass::lid(reaches));
+        let solid = crate::walk::upright(&solid(reaches, Vec3::ZERO));
+        let room = crate::glass::inside(reaches);
+        let floor = vec3(
+            (room.min.x + room.max.x) * 0.5,
+            room.min.y + 0.5,
+            (room.min.z + room.max.z) * 0.5,
+        );
+        let under = roof.min.y.min(roof.max.y);
+        let step = 1.0 / 60.0;
+        let mut at = floor;
+
+        for _ in 0..600 {
+            at = crate::world::flies(at, Vec3::Y * crate::SPEED * crate::FLIES, step, &solid);
+        }
+
+        assert!(
+            at.y < under,
+            "flown straight up for ten seconds this place leaves you at \
+             {:.2}, and its roof is at {:.2}",
+            at.y,
+            under
+        );
+    }
+
     #[test]
     fn the_sun_stands_well_up_over_elysium() {
         let hour = crate::sky::when(MORNING);
