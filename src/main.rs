@@ -582,15 +582,24 @@ impl Going {
         }
     }
 
-    /// The flag that would have started a run in this one.
+    /// What the readout calls this one.
     ///
-    /// **Bare, for the reason the rest of that line is bare.** It is on the
-    /// readout beside `asked_for`, and like that one it is the command line
-    /// coming back rather than anything written for a player to read: these
-    /// are the three words `--help` already prints.
-    fn asked_as(self) -> &'static str {
+    /// **Two flags and a word, which is Jake's edit.** This was the flag
+    /// that would have started a run in each, on the argument that a flag
+    /// is the command line coming back rather than copy, and that it
+    /// answers the question after which mode this is. Jake, reading the
+    /// three: *change afoot to walking.* `--afoot` is a poor name for the
+    /// ordinary way of getting about: it is the flag for taking a flight
+    /// back off, which is a thing you say to `./stand` and not a thing you
+    /// are.
+    ///
+    /// So this is a label now and not a flag, and `--afoot` is still the
+    /// flag whatever this says. The other two keep theirs because they are
+    /// already the words for the thing, and because they tell you what to
+    /// type to start there.
+    fn named(self) -> &'static str {
         match self {
-            Going::Afoot => "--afoot",
+            Going::Afoot => "walking",
             Going::Flying => "--fly",
             Going::Godly => "--god",
         }
@@ -11498,24 +11507,33 @@ impl Arcade {
     /// number and the rest is the command line exactly as it was typed,
     /// which is nobody's copy because it is his own words coming back.
     ///
-    /// **And how you are getting about, per spec 0258.** `G` walks three
-    /// stops now, and a cycle you cannot read is a cycle you count presses
-    /// on: fly and god mode look identical until you reach a wall. It goes
-    /// beside the command line rather than in place of it, because what
-    /// was asked for and what is true now stop agreeing the moment the key
-    /// is pressed, and both are worth having in a screenshot. Bare for the
-    /// same reason as the rest of the line: `--afoot`, `--fly` and `--god`
-    /// are what `--help` already prints.
-    ///
     /// Height over the ground and not `at.y`, which on a ball is how far the
     /// ground has fallen away rather than how high you stand.
     fn how_high_and_asked(&self) -> String {
-        format!(
-            "{:.1}   {}   {}",
-            world::over_the_ground(self.at),
-            self.going.asked_as(),
-            asked_for()
-        )
+        format!("{:.1}   {}", world::over_the_ground(self.at), asked_for())
+    }
+
+    /// Which of the three ways of getting about you are in. Spec 0259.
+    ///
+    /// **A line of its own, with a word in front of it.** Spec 0258 put the
+    /// flag on the end of the height line, beside the command line that
+    /// started the run, where two flag-shaped words sat on a row of numbers
+    /// and neither said which was which. Jake, having used it: *it isn't
+    /// clear from the text what mode i'm in. Add a label somewhere.* A
+    /// label is a word, and the thing it labels was not even on its own
+    /// line.
+    ///
+    /// **The flag is kept as the value for two of the three.** It answers
+    /// the question that comes after which mode this is, which is how to
+    /// start a run this way without pressing anything. The walk says
+    /// `walking`, per Jake: `--afoot` is the flag for taking a flight back
+    /// off rather than a name for standing on your feet.
+    ///
+    /// First of the readout's lines, because it is the one being looked
+    /// for. The pose line is read by pasting it rather than by where it
+    /// sits.
+    fn how_you_are_getting_about(&self) -> String {
+        format!("mode: {}", self.going.named())
     }
 
     fn where_you_are(&self) -> String {
@@ -14343,6 +14361,7 @@ impl Game for Arcade {
         // and where you are standing, under the help and on the same plate.
         // Spec 0045, and spec 0151 for the line under it.
         if self.showing_place {
+            lines.push((self.how_you_are_getting_about(), 0.0));
             lines.push((self.where_you_are(), 0.0));
             lines.push((self.how_high_and_asked(), 0.0));
             lines.push((self.where_the_sky_is(), 0.0));
@@ -26451,10 +26470,25 @@ mod tests {
         for going in [Going::Afoot, Going::Flying, Going::Godly] {
             one.going = going;
 
+            let said = one.how_you_are_getting_about();
+
             assert!(
-                one.how_high_and_asked().contains(going.asked_as()),
-                "the readout does not say {} anywhere",
-                going.asked_as()
+                said.contains(going.named()),
+                "the readout says {:?} rather than naming {}",
+                said,
+                going.named()
+            );
+            // and labelled, which is the whole of spec 0259: a bare flag on
+            // a line of flags is what Jake could not read.
+            //
+            // `contains` and not `starts_with`, because the label is
+            // drafted copy and a marker stands in front of it until he
+            // strikes it. The control is unchanged either way: a bare flag
+            // has no label anywhere in it.
+            assert!(
+                said.contains("mode"),
+                "{:?} is a value with no label on it",
+                said
             );
         }
     }
