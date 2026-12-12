@@ -6258,7 +6258,18 @@ impl Arcade {
             ));
         }
 
-        for (at, looks) in village::windows(reaches) {
+        // the painted panes of the storeys above, then the open holes of
+        // the ground floor, which wear the same shutters and nothing else
+        // the same
+        for (at, looks, glazed) in village::windows(reaches)
+            .into_iter()
+            .map(|(at, looks)| (at, looks, true))
+            .chain(
+                village::casements(reaches)
+                    .into_iter()
+                    .map(|(at, looks)| (at, looks, false)),
+            )
+        {
             let sideways = if looks.x.abs() > 0.5 {
                 Vec3::Z
             } else {
@@ -6285,37 +6296,74 @@ impl Arcade {
                 )
             };
 
-            scene.push_material(
-                cube,
-                &village::rides(
-                    reaches,
-                    Transform::at(at + looks * village::PROUD).with_scale(frame),
-                ),
-                aim::VILLAGE_SURROUND,
-                aim::MATTE,
-            );
-            // **Dark glass by day and lit by night**, which is what a window
-            // is. Drawn through `gives_off` alone it is never under one, so
-            // at noon every house on the street had its lamps blazing and
-            // the picture read as dusk with a blue sky over it.
-            let night = (1.0 - sky::sun_up(self.since)).clamp(0.0, 1.0);
-            let pane = aim::VILLAGE_GLASS.truncate().lerp(
-                sky::gives_off(
-                    aim::VALHALLA_LIT.truncate(),
-                    self.since,
-                    self.looking_from(),
-                ),
-                night,
-            );
+            if glazed {
+                scene.push_material(
+                    cube,
+                    &village::rides(
+                        reaches,
+                        Transform::at(at + looks * village::PROUD).with_scale(frame),
+                    ),
+                    aim::VILLAGE_SURROUND,
+                    aim::MATTE,
+                );
+                // **Dark glass by day and lit by night**, which is what a
+                // window is. Drawn through `gives_off` alone it is never
+                // under one, so at noon every house on the street had its
+                // lamps blazing and the picture read as dusk with a blue
+                // sky over it.
+                let night = (1.0 - sky::sun_up(self.since)).clamp(0.0, 1.0);
+                let pane = aim::VILLAGE_GLASS.truncate().lerp(
+                    sky::gives_off(
+                        aim::VALHALLA_LIT.truncate(),
+                        self.since,
+                        self.looking_from(),
+                    ),
+                    night,
+                );
 
-            scene.push_plain(
-                cube,
-                &village::rides(
-                    reaches,
-                    Transform::at(at + looks * (village::PROUD * 2.0)).with_scale(across),
-                ),
-                pane.extend(1.0),
-            );
+                scene.push_plain(
+                    cube,
+                    &village::rides(
+                        reaches,
+                        Transform::at(at + looks * (village::PROUD * 2.0)).with_scale(across),
+                    ),
+                    pane.extend(1.0),
+                );
+            } else {
+                // a sill under the hole and a lintel over it, each running
+                // through the wall and oversailing both of its faces, so
+                // the opening is framed from the room as well as the street
+                let deep = village::WALL + village::SILL_OUT * 2.0;
+                let board = if looks.x.abs() > 0.5 {
+                    vec3(
+                        deep,
+                        village::SILL_UP,
+                        village::WINDOW_WIDE + village::SURROUND * 2.0,
+                    )
+                } else {
+                    vec3(
+                        village::WINDOW_WIDE + village::SURROUND * 2.0,
+                        village::SILL_UP,
+                        deep,
+                    )
+                };
+                let into = looks * (village::WALL * 0.5 - village::PROUD);
+
+                for up in [
+                    -(village::WINDOW_HIGH + village::SILL_UP) * 0.5,
+                    (village::WINDOW_HIGH + village::SILL_UP) * 0.5,
+                ] {
+                    scene.push_material(
+                        cube,
+                        &village::rides(
+                            reaches,
+                            Transform::at(at - into + Vec3::Y * up).with_scale(board),
+                        ),
+                        aim::VILLAGE_SURROUND,
+                        aim::MATTE,
+                    );
+                }
+            }
 
             // a shutter either side of it, which is the one dark thing on a
             // pale wall and what makes a row of windows read as a row

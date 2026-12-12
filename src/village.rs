@@ -1672,25 +1672,128 @@ pub fn place(one: &Built, deep: (f32, f32), along: (f32, f32), up: (f32, f32)) -
     }
 }
 
-/// One box with the doorway taken out of it: a piece either side of the
-/// opening, and a lintel over it where the box reaches above `head`.
+/// An opening cut through one wall of a building.
 ///
-/// Three things are cut by the same opening, which is why this is a
-/// function rather than written into [`shell`]: the wall, the stone course
-/// at the foot of a rendered one, and the boards on the barn. The course
-/// stands a metre high and the opening is 1.95, so uncut it walled off the
-/// bottom half of every door in the village the day the doors became
-/// holes, and uncut the boards were drawn straight across the barn's.
-pub fn cut_for_the_doorway(box_: Aabb, one: &Built, head: f32) -> Vec<Aabb> {
+/// A door reaches the floor and a window does not, which is the whole
+/// difference between them here: a door leaves a lintel over it and a
+/// window leaves a breast under it as well.
+#[derive(Clone, Copy, Debug)]
+pub struct Opening {
+    pub kind: Hole,
+    /// Which way the wall it is in looks out.
+    pub looks: Vec3,
+    /// Its middle, on the outer face of that wall.
+    pub middle: Vec3,
+    pub wide: f32,
+    pub low: f32,
+    pub high: f32,
+}
+
+/// Which of the two an opening is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hole {
+    Door,
+    Window,
+}
+
+impl Opening {
+    /// Where its middle falls along its own wall, on whichever of x or z
+    /// that wall runs.
+    pub fn along(&self) -> f32 {
+        if self.looks.x.abs() > 0.5 {
+            self.middle.z
+        } else {
+            self.middle.x
+        }
+    }
+}
+
+/// Every opening in one building: the door, and the ground floor's
+/// windows.
+///
+/// **The windows above the ground floor are not in here.** They are still
+/// painted on, because the storeys over the ceiling are the filled block
+/// they have always been and a hole into a solid is a black rectangle.
+pub fn openings(one: &Built) -> Vec<Opening> {
     let front = looks(one.faces);
     let door = doorway(one);
-    let along_x = front.x.abs() <= 0.5;
-    let (near, far, at) = if along_x {
-        (box_.min.x, box_.max.x, door.x)
-    } else {
-        (box_.min.z, box_.max.z, door.z)
-    };
-    let (from, to) = (at - DOORWAY_WIDE * 0.5, at + DOORWAY_WIDE * 0.5);
+    let mut out = vec![Opening {
+        kind: Hole::Door,
+        looks: front,
+        middle: door,
+        wide: DOORWAY_WIDE,
+        low: one.at.y,
+        high: one.at.y + DOOR_HIGH,
+    }];
+
+    for (looks, face, across, sideways) in walls_of(one) {
+        let bays = bays(across);
+        let step = across / bays as f32;
+
+        for bay in 0..bays {
+            // the door has that bay
+            if looks.dot(front) > 0.5 && bay == door_bay(across) {
+                continue;
+            }
+
+            let off = (bay as f32 + 0.5) * step - across * 0.5;
+
+            out.push(Opening {
+                kind: Hole::Window,
+                looks,
+                middle: one.at + face + sideways * off + Vec3::Y * WINDOW_UP,
+                wide: WINDOW_WIDE,
+                // **It starts where the stone stops**, which is one fact
+                // and not two heights that happen to be close. Taken as
+                // `WINDOW_UP - WINDOW_HIGH * 0.5` it lands two and a half
+                // centimetres under the course's top, so the cut took a
+                // notch out of the stone that the sill then sat below.
+                low: one.at.y + STONE_UP,
+                high: one.at.y + WINDOW_UP + WINDOW_HIGH * 0.5,
+            });
+        }
+    }
+
+    out
+}
+
+/// Every ground-floor window in the village, as the middle of its opening
+/// on the wall's outer face and the way that wall looks.
+///
+/// These are holes and the ones above them are painted panes, so they are
+/// dressed differently: a sill and a lintel rather than a surround and a
+/// pane. Both wear the same shutters.
+pub fn casements(reaches: f32) -> Vec<(Vec3, Vec3)> {
+    built(reaches)
+        .iter()
+        .flat_map(|one| {
+            openings(one)
+                .into_iter()
+                .filter(|hole| hole.kind == Hole::Window)
+                .map(|hole| (hole.middle, hole.looks))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// How thick the sill under an open window is and how far it oversails the
+/// wall on each face.
+pub const SILL_UP: f32 = 0.08;
+pub const SILL_OUT: f32 = 0.07;
+
+/// One box with the openings in its own wall taken out of it: a piece
+/// either side of each, a breast under it and a lintel over it, wherever
+/// the box reaches past them.
+///
+/// Three things are cut by these, which is why this is a function rather
+/// than written into [`shell`]: the wall, the stone course at the foot of
+/// a rendered building, and the boards on the barn. The course stands a
+/// metre high and a door is 1.95, so uncut it walled off the bottom half
+/// of every door in the village the day the doors became holes, and uncut
+/// the boards were drawn straight across the barn's.
+pub fn cut_for(box_: Aabb, wall: Vec3, openings: &[Opening]) -> Vec<Aabb> {
+    // a wall across x runs along z, and the other way about
+    let along_x = wall.x.abs() <= 0.5;
     let piece = |a: f32, b: f32, low: f32, high: f32| {
         if along_x {
             Aabb::new(vec3(a, low, box_.min.z), vec3(b, high, box_.max.z))
@@ -1698,13 +1801,46 @@ pub fn cut_for_the_doorway(box_: Aabb, one: &Built, head: f32) -> Vec<Aabb> {
             Aabb::new(vec3(box_.min.x, low, a), vec3(box_.max.x, high, b))
         }
     };
-    let mut out = vec![
-        piece(near, from, box_.min.y, box_.max.y),
-        piece(to, far, box_.min.y, box_.max.y),
-    ];
+    let mut out = vec![box_];
 
-    if box_.max.y > head {
-        out.push(piece(from, to, head, box_.max.y));
+    for hole in openings.iter().filter(|hole| hole.looks.dot(wall) > 0.5) {
+        let (from, to) = (
+            hole.along() - hole.wide * 0.5,
+            hole.along() + hole.wide * 0.5,
+        );
+
+        out = out
+            .into_iter()
+            .flat_map(|p| {
+                let (near, far) = if along_x {
+                    (p.min.x, p.max.x)
+                } else {
+                    (p.min.z, p.max.z)
+                };
+
+                if to <= near || from >= far || hole.high <= p.min.y || hole.low >= p.max.y {
+                    return vec![p];
+                }
+
+                let (cut_from, cut_to) = (from.max(near), to.min(far));
+                let mut kept = Vec::new();
+
+                if near < from {
+                    kept.push(piece(near, from, p.min.y, p.max.y));
+                }
+                if far > to {
+                    kept.push(piece(to, far, p.min.y, p.max.y));
+                }
+                if p.min.y < hole.low {
+                    kept.push(piece(cut_from, cut_to, p.min.y, hole.low));
+                }
+                if p.max.y > hole.high {
+                    kept.push(piece(cut_from, cut_to, hole.high, p.max.y));
+                }
+
+                kept
+            })
+            .collect();
     }
 
     out
@@ -1727,7 +1863,6 @@ pub fn shell(one: &Built) -> Vec<(Part, Aabb)> {
     let walls = one.walls();
     let low = one.at.y;
     let top = low + one.ceiling();
-    let front = looks(one.faces);
     // **Half a wall in from the faces**, so the floor's own sides are
     // buried rather than lying in the walls' planes, which two drawn faces
     // must not do.
@@ -1759,16 +1894,14 @@ pub fn shell(one: &Built) -> Vec<(Part, Aabb)> {
         ));
     }
 
+    let holes = openings(one);
+
     for (looks, box_) in wall_slabs(one).iter().copied() {
-        if looks.dot(front) < 0.5 {
-            out.push((Part::Wall, box_));
-        } else {
-            out.extend(
-                cut_for_the_doorway(box_, one, low + DOOR_HIGH)
-                    .into_iter()
-                    .map(|piece| (Part::Wall, piece)),
-            );
-        }
+        out.extend(
+            cut_for(box_, looks, &holes)
+                .into_iter()
+                .map(|piece| (Part::Wall, piece)),
+        );
     }
 
     out
@@ -1843,7 +1976,7 @@ pub fn wall_slabs(one: &Built) -> [(Vec3, Aabb); 4] {
 /// middle of the room at waist height. Nobody had been inside to see it.
 pub fn stone_courses(one: &Built) -> Vec<Aabb> {
     let low = one.at.y;
-    let front = looks(one.faces);
+    let holes = openings(one);
 
     wall_slabs(one)
         .iter()
@@ -1870,13 +2003,7 @@ pub fn stone_courses(one: &Built) -> Vec<Aabb> {
                 near.z -= STONE_OUT;
             }
 
-            let course = Aabb::new(near, far);
-
-            if looks.dot(front) < 0.5 {
-                vec![course]
-            } else {
-                cut_for_the_doorway(course, one, low + DOOR_HIGH)
-            }
+            cut_for(Aabb::new(near, far), looks, &holes)
         })
         .collect()
 }
@@ -1954,6 +2081,7 @@ pub const BOARD_OUT: f32 = 0.035;
 /// building from one frame to the next and nothing has to be remembered.
 pub fn boarding(one: &Built) -> Vec<(Vec3, Vec3, f32, usize)> {
     let courses = ((one.eaves / (BOARD + BOARD_GAP)).floor() as usize).max(1);
+    let holes = openings(one);
     let mut out = Vec::new();
 
     for course in 0..courses {
@@ -1985,18 +2113,14 @@ pub fn boarding(one: &Built) -> Vec<(Vec3, Vec3, f32, usize)> {
             let at = one.at + face;
             let box_ = Aabb::from_center_size(at, size);
 
-            // **And cut at the doorway, per spec 0279.** The boards are the
-            // barn's whole outside, laid over the wall and over the hole in
-            // it alike, so the door Jake walked through had the siding
-            // drawn across it.
-            if looks(one.faces).dot((face * vec3(1.0, 0.0, 1.0)).normalize_or_zero()) >= 0.5
-                && box_.min.y < one.at.y + DOOR_HIGH
-            {
-                for piece in cut_for_the_doorway(box_, one, one.at.y + DOOR_HIGH) {
-                    out.push((piece.center(), piece.size(), tone, pick));
-                }
-            } else {
-                out.push((at, size, tone, pick));
+            // **And cut at the openings, per specs 0279 and 0281.** The
+            // boards are the barn's whole outside, laid over the wall and
+            // over the holes in it alike, so the door Jake walked through
+            // had the siding drawn across it.
+            let wall = (face * vec3(1.0, 0.0, 1.0)).normalize_or_zero();
+
+            for piece in cut_for(box_, wall, &holes) {
+                out.push((piece.center(), piece.size(), tone, pick));
             }
         }
     }
@@ -2206,21 +2330,16 @@ pub fn windows(reaches: f32) -> Vec<(Vec3, Vec3)> {
     let mut out = Vec::new();
 
     for one in built(reaches) {
-        let front = crate::village::looks(one.faces);
-
         for (looks, face, across, sideways) in walls_of(&one) {
             let bays = bays(across);
             let step = across / bays as f32;
 
-            for floor in 0..storeys(&one) {
+            // **From the first floor up.** The ground floor's windows
+            // are holes since spec 0281, and a painted pane over a hole is
+            // a pane with the room behind it, which is what the door's own
+            // bay looked like between 0277 and that.
+            for floor in 1..storeys(&one) {
                 for bay in 0..bays {
-                    // **The door's bay has a door in it.** Spec 0277: the
-                    // doorway is a hole now, and a window drawn over a hole
-                    // is a window with the room behind it.
-                    if floor == 0 && looks.dot(front) > 0.5 && bay == door_bay(across) {
-                        continue;
-                    }
-
                     let off = (bay as f32 + 0.5) * step - across * 0.5;
                     let up = WINDOW_UP + floor as f32 * STOREY;
 
@@ -2715,7 +2834,7 @@ mod tests {
 
     /// Spec 0279: the barn's boards are cut at its doorway.
     #[test]
-    fn no_board_is_laid_across_a_doorway() {
+    fn nothing_is_laid_across_an_opening() {
         let reaches = 9.0;
 
         // **The opening and not its middle point.** Asked about one point
@@ -2732,22 +2851,94 @@ mod tests {
         };
 
         for one in built(reaches) {
-            let looks = looks(one.faces);
-            let hole = Aabb::from_center_size(
-                doorway(&one) + looks * BOARD_OUT * 0.5,
-                (sideways(looks) * DOORWAY_WIDE + looks * BOARD_OUT * 2.0 + Vec3::Y * DOOR_HIGH)
-                    .abs(),
-            );
+            for hole in openings(&one) {
+                let aside = sideways(hole.looks) * hole.wide;
+                // through the wall and out past the boards on both faces,
+                // because three different things are laid over this hole
+                // and they stand at three different depths
+                let through = hole.looks * (WALL + BOARD_OUT * 4.0);
+                let box_ = Aabb::from_center_size(
+                    vec3(hole.middle.x, (hole.low + hole.high) * 0.5, hole.middle.z),
+                    (aside + through + Vec3::Y * (hole.high - hole.low)).abs(),
+                );
+                let laid = boarding(&one)
+                    .into_iter()
+                    .map(|(at, size, _, _)| Aabb::from_center_size(at, size))
+                    .chain(stone_courses(&one))
+                    .chain(
+                        shell(&one)
+                            .into_iter()
+                            .filter_map(|(part, slab)| (part == Part::Wall).then_some(slab)),
+                    );
 
-            for (at, size, _, _) in boarding(&one) {
-                let board = Aabb::from_center_size(at, size);
+                for thing in laid {
+                    assert!(
+                        !over(&thing, &box_),
+                        "something at {:?} is laid across the {:?} of the \
+                         building at {:?}, whose opening is {:?}",
+                        thing.center(),
+                        hole.kind,
+                        one.at,
+                        box_
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A hole in a wall you can get through is a way out.** The door is
+    /// one on purpose; a window is not, and two things hold it shut: it is
+    /// 0.85 across where a body is 0.9, and its sill stands on the stone
+    /// course a metre up, which is over the walk's own step.
+    ///
+    /// Both, and not either. Taken down to the floor on its own it still
+    /// passed, because nothing 0.85 wide lets a body by; widened on its
+    /// own it still passed, because the sill is too high to step onto.
+    /// Broken together the body goes out and keeps going, and in the run
+    /// that showed it ended fifty-three metres below the village, because
+    /// outside the walls there is nothing under it.
+    #[test]
+    fn nobody_walks_out_through_a_window() {
+        let reaches = 9.0;
+        let solid = solid_flat(reaches);
+
+        for one in built(reaches) {
+            for hole in openings(&one).iter().filter(|h| h.kind == Hole::Window) {
+                let inside = one.inside();
+                let middle = inside.center();
+                let from = vec3(middle.x, inside.min.y + 0.1, middle.z);
+                let to = hole.middle + hole.looks * 3.0;
+                let mut at = from;
+                let mut falling = 0.0;
+
+                for _ in 0..(8 * 60) {
+                    let way = vec3(to.x - at.x, 0.0, to.z - at.z);
+                    let wish = if way.length_squared() > 1e-4 {
+                        way.normalize() * crate::SPEED
+                    } else {
+                        Vec3::ZERO
+                    };
+                    let (next, fell) = crate::walk::walk(
+                        at,
+                        wish,
+                        falling,
+                        crate::RADIUS,
+                        1.0 / 60.0,
+                        &solid,
+                        true,
+                    );
+
+                    at = next;
+                    falling = fell;
+                }
 
                 assert!(
-                    !over(&board, &hole),
-                    "a board at {:?} is laid across the doorway of the building at {:?}, whose opening is {:?}",
-                    at,
+                    inside.contains_point(vec3(at.x, inside.center().y, at.z)),
+                    "walked at the window at {:?} of the building at {:?} and \
+                     ended at {:?}, which is outside the room",
+                    hole.middle,
                     one.at,
-                    hole
+                    at,
                 );
             }
         }

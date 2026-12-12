@@ -59,9 +59,10 @@ course use. Three things are cut by one opening now.
   over each building's whole footprint at the height of its ceiling slab
   and wants every point inside something. Control: the walls back at the
   ceiling's underside, and it names the barn's corner.
-- `village::tests::no_board_is_laid_across_a_doorway` builds the opening as
+- `village::tests::nothing_is_laid_across_an_opening` builds the opening as
   a box and wants no board overlapping it. Control: the cut taken out, and
-  it names the board.
+  it names the board. It was `no_board_is_laid_across_a_doorway` here, and
+  spec 0281 widened it to every opening and everything laid over one.
 
   It asks about the opening and not about its middle point, because a point
   says nothing here: the doorway's own point lies exactly on the boards'
