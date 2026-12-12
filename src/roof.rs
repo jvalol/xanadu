@@ -54,7 +54,7 @@ pub struct Roof {
 
 /// Every roof the building wears, one per storey with sky over it.
 pub fn roofs(room: &Room) -> Vec<Roof> {
-    joined(topmost(&room.lids()))
+    joined(crate::room::topmost(&room.lids()))
         .into_iter()
         .map(|lid| {
             let along_z = lid.size().z >= lid.size().x;
@@ -76,29 +76,6 @@ pub fn roofs(room: &Room) -> Vec<Roof> {
                 along_z,
                 rise: span * 0.5 * PITCH,
             }
-        })
-        .collect()
-}
-
-/// The lids with nothing of the building over them.
-///
-/// **One covering lid and not a union of them.** A storey here is covered
-/// by the single storey above it or by nothing, so asking whether any one
-/// lid contains this one is enough, and a union of part-covering lids
-/// would be the harder question nobody has yet had. If that stops being
-/// true a lid comes back as a roof inside the building and
-/// `tests::the_building_wears_four_roofs` is what says so.
-fn topmost(lids: &[Aabb]) -> Vec<Aabb> {
-    lids.iter()
-        .copied()
-        .filter(|lid| {
-            !lids.iter().any(|over| {
-                over.max.y > lid.max.y + 1e-3
-                    && over.min.x <= lid.min.x + 1e-3
-                    && over.max.x >= lid.max.x - 1e-3
-                    && over.min.z <= lid.min.z + 1e-3
-                    && over.max.z >= lid.max.z - 1e-3
-            })
         })
         .collect()
 }
@@ -248,7 +225,7 @@ mod tests {
     /// wing and six of them bays of one storey. One roof a lid would be
     /// eleven ridges on a building 21 metres across.
     ///
-    /// Drop [`joined`] and this is 8; drop [`topmost`] and it is 11.
+    /// Drop [`joined`] and this is 8; drop [`room::topmost`] and it is 11.
     #[test]
     fn the_building_wears_four_roofs() {
         let one = room();
@@ -282,7 +259,7 @@ mod tests {
         }
     }
 
-    /// No roof sits inside the building, which is what `topmost` is for.
+    /// No roof sits inside the building, which is what `room::topmost` is for.
     ///
     /// Put the covered lids back and three roofs appear under the tall
     /// wing's floor.
@@ -387,4 +364,3 @@ mod tests {
         }
     }
 }
-

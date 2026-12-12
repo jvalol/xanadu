@@ -1236,6 +1236,39 @@ pub enum Seen {
     Watchman,
 }
 
+/// The lids with nothing of the building over them.
+///
+/// **One covering lid and not a union of them.** A storey here is covered
+/// by the single storey above it or by nothing, so asking whether any one
+/// lid contains this one is enough, and a union of part-covering lids
+/// would be the harder question nobody has yet had. If that stops being
+/// true a lid comes back as a roof inside the building and
+/// `roof::tests::the_building_wears_four_roofs` is what says so.
+///
+/// **Both the skin and the roofs go by this.** A covered lid's sides are
+/// at or inside the covering lid's, so they are either the same wall or
+/// an inside one, and in both cases the taller lid has already said what
+/// is drawn there. Jake, 2026-12-11, saw the first of those: the tall
+/// wing's west wall carried two sets of faces, one 0.10 to 7.00 and one
+/// 0.00 to 3.21, their bays a few centimetres out of step with each
+/// other, and the pair of them stippled. Forty-five overlapping pairs
+/// over the building, counted by
+/// `tests::no_two_faces_of_the_skin_share_a_plane`.
+pub fn topmost(lids: &[Aabb]) -> Vec<Aabb> {
+    lids.iter()
+        .copied()
+        .filter(|lid| {
+            !lids.iter().any(|over| {
+                over.max.y > lid.max.y + 1e-3
+                    && over.min.x <= lid.min.x + 1e-3
+                    && over.max.x >= lid.max.x - 1e-3
+                    && over.min.z <= lid.min.z + 1e-3
+                    && over.max.z >= lid.max.z - 1e-3
+            })
+        })
+        .collect()
+}
+
 pub struct Room {
     pub stood: Vec<Stood>,
     /// The engine's own shapes along the far wall, per spec 0002. Where they
@@ -2231,7 +2264,7 @@ impl Room {
         };
         let mut out = Vec::new();
 
-        for lid in lids.iter().copied() {
+        for lid in topmost(&lids) {
             let top = lid.max.y;
 
             for looks in [-Vec3::X, Vec3::X, -Vec3::Z, Vec3::Z] {
@@ -5647,6 +5680,61 @@ mod tests {
                 ground.max.z
             );
         }
+    }
+    /// No two faces of the outside skin lie in one plane and overlap.
+    ///
+    /// **The fault this building keeps making.** Two exposed faces in one
+    /// plane fight, and the fight reads as stippling that crawls as you
+    /// move or as the sun does. It had been found by eye seven times
+    /// before this; `outside` was making it wholesale, because it drew a
+    /// face from every lid and a lid under another lid is the same wall
+    /// over again.
+    ///
+    /// Its control is putting `lids` back in place of `topmost` in
+    /// `outside`, which gives 45 clashing pairs.
+    #[test]
+    fn no_two_faces_of_the_skin_share_a_plane() {
+        let room = Room::of(crate::games());
+        let faces = room.outside();
+        let mut clashing = Vec::new();
+
+        for (i, (one, looks)) in faces.iter().enumerate() {
+            for (two, also) in faces.iter().skip(i + 1) {
+                if looks != also {
+                    continue;
+                }
+
+                // the axis the face is flat in, and the two it has width in
+                let flat = match looks.x.abs() > 0.5 {
+                    true => 0,
+                    false => 2,
+                };
+                let (a, b) = (one.min.to_array(), two.min.to_array());
+
+                if (a[flat] - b[flat]).abs() > 1e-3 {
+                    continue;
+                }
+
+                let (low, high) = (one.min.max(two.min), one.max.min(two.max));
+                let over = high - low;
+                let wide = match flat {
+                    0 => (over.y, over.z),
+                    _ => (over.x, over.y),
+                };
+
+                if wide.0 > 1e-3 && wide.1 > 1e-3 {
+                    clashing.push((*one, *two));
+                }
+            }
+        }
+
+        assert!(
+            clashing.is_empty(),
+            "{} pairs of the skin's faces lie in one plane, the first of them {:?} and {:?}",
+            clashing.len(),
+            clashing[0].0,
+            clashing[0].1
+        );
     }
 }
 
