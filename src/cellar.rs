@@ -963,6 +963,29 @@ pub const FIRE_COLOUR: Vec3 = glam::vec3(1.0, 0.56, 0.24);
 /// beat you could tap along to. One sine is a pulse and a pulse is a warning
 /// light.
 pub const FLICKER: f32 = 0.17;
+/// The three flames of a fire, as how far across the middle each stands,
+/// how high it reaches, how wide it is at the foot and what colour it is.
+///
+/// **One fire in two places.** The hall's hearth and a cabin's burn the
+/// same three flames on the same three beats; written twice they would be
+/// two fires that happened to look alike until somebody changed one.
+pub fn flames(since: f32) -> Vec<(f32, f32, f32, glam::Vec4)> {
+    [
+        (0.0f32, 0.46f32, 0.26f32, crate::aim::FIRE, 1.0f32),
+        (-0.26, 0.33, 0.2, crate::aim::EMBER, 1.7),
+        (0.27, 0.29, 0.18, crate::aim::EMBER, 2.3),
+    ]
+    .iter()
+    .copied()
+    .map(|(across, tall, wide_at, colour, beat)| {
+        // each one on its own beat, so they do not breathe together
+        let own = flicker(since * beat + across * 7.0);
+
+        (across, tall * own, wide_at, colour * flicker(since))
+    })
+    .collect()
+}
+
 pub fn flicker(since: f32) -> f32 {
     let wander = (since * 11.3).sin() * 0.62 + (since * 4.7).sin() * 0.38;
 

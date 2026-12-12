@@ -17,7 +17,7 @@
 //! moves it, and wrong quietly: a loft an axis out is a loft hanging in the
 //! middle of the room.
 
-use crate::village::{self, Built};
+use crate::village::{self, door_along, place, room, Built};
 use blitzkit::collision::Aabb;
 use glam::{vec3, Vec3};
 
@@ -54,65 +54,6 @@ pub fn built(reaches: f32) -> Option<Built> {
     village::built(reaches)
         .into_iter()
         .find(|one| one.open_to_the_roof())
-}
-
-/// How deep the room is, out from the wall opposite the door, and how long
-/// it runs along that wall.
-pub fn room(one: &Built) -> (f32, f32) {
-    let inside = one.inside();
-    let out = village::looks(one.faces);
-
-    if out.x.abs() > 0.5 {
-        (inside.size().x, inside.size().z)
-    } else {
-        (inside.size().z, inside.size().x)
-    }
-}
-
-/// Where the door falls along that wall.
-pub fn door_along(one: &Built) -> f32 {
-    let inside = one.inside();
-    let door = village::doorway(one);
-
-    if village::looks(one.faces).x.abs() > 0.5 {
-        door.z - inside.min.z
-    } else {
-        door.x - inside.min.x
-    }
-}
-
-/// A box in the barn's own frame: how far out from the back wall, how far
-/// along it, and how high.
-pub fn place(one: &Built, deep: (f32, f32), along: (f32, f32), up: (f32, f32)) -> Aabb {
-    let inside = one.inside();
-    let out = village::looks(one.faces);
-    let back = |d: f32| {
-        if out.x > 0.5 {
-            inside.min.x + d
-        } else if out.x < -0.5 {
-            inside.max.x - d
-        } else if out.z > 0.5 {
-            inside.min.z + d
-        } else {
-            inside.max.z - d
-        }
-    };
-    let end = |l: f32| {
-        if out.x.abs() > 0.5 {
-            inside.min.z + l
-        } else {
-            inside.min.x + l
-        }
-    };
-    let (d0, d1) = (back(deep.0), back(deep.1));
-    let (l0, l1) = (end(along.0), end(along.1));
-    let (deep, along) = ((d0.min(d1), d0.max(d1)), (l0.min(l1), l0.max(l1)));
-
-    if out.x.abs() > 0.5 {
-        Aabb::new(vec3(deep.0, up.0, along.0), vec3(deep.1, up.1, along.1))
-    } else {
-        Aabb::new(vec3(along.0, up.0, deep.0), vec3(along.1, up.1, deep.1))
-    }
 }
 
 /// Which end of the room the loft stands over, as the two numbers along the
@@ -344,7 +285,7 @@ pub fn barrels(one: &Built) -> Vec<Vec3> {
 /// built round that point rather than beside it, so there is no second
 /// account of where the barn's light is.
 pub fn lantern(one: &Built) -> (Aabb, Vec<Aabb>) {
-    let at = one.at + Vec3::Y * (one.eaves * 0.45);
+    let at = village::lamp_in(one);
     let body = Aabb::from_center_size(at, vec3(0.26, 0.38, 0.26));
     let beam = beams(one)
         .into_iter()

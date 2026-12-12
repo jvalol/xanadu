@@ -1610,6 +1610,68 @@ pub fn common(reaches: f32) -> Aabb {
     )
 }
 
+/// How deep a building's room is, out from the wall opposite its door,
+/// and how long it runs along that wall.
+///
+/// **One frame for every room in the village.** Written per room it would
+/// be written seven times, and the barn faces along x where the six cabins
+/// face along z, so the seventh would be the one that was wrong.
+pub fn room(one: &Built) -> (f32, f32) {
+    let inside = one.inside();
+
+    if looks(one.faces).x.abs() > 0.5 {
+        (inside.size().x, inside.size().z)
+    } else {
+        (inside.size().z, inside.size().x)
+    }
+}
+
+/// Where the door falls along that wall.
+pub fn door_along(one: &Built) -> f32 {
+    let inside = one.inside();
+    let door = doorway(one);
+
+    if looks(one.faces).x.abs() > 0.5 {
+        door.z - inside.min.z
+    } else {
+        door.x - inside.min.x
+    }
+}
+
+/// A box in a room's own frame: how far out from the wall opposite the
+/// door, how far along it, and how high.
+pub fn place(one: &Built, deep: (f32, f32), along: (f32, f32), up: (f32, f32)) -> Aabb {
+    let inside = one.inside();
+    let out = looks(one.faces);
+    let back = |d: f32| {
+        if out.x > 0.5 {
+            inside.min.x + d
+        } else if out.x < -0.5 {
+            inside.max.x - d
+        } else if out.z > 0.5 {
+            inside.min.z + d
+        } else {
+            inside.max.z - d
+        }
+    };
+    let end = |l: f32| {
+        if out.x.abs() > 0.5 {
+            inside.min.z + l
+        } else {
+            inside.min.x + l
+        }
+    };
+    let (d0, d1) = (back(deep.0), back(deep.1));
+    let (l0, l1) = (end(along.0), end(along.1));
+    let (deep, along) = ((d0.min(d1), d0.max(d1)), (l0.min(l1), l0.max(l1)));
+
+    if out.x.abs() > 0.5 {
+        Aabb::new(vec3(deep.0, up.0, along.0), vec3(deep.1, up.1, along.1))
+    } else {
+        Aabb::new(vec3(along.0, up.0, deep.0), vec3(along.1, up.1, deep.1))
+    }
+}
+
 /// One box with the doorway taken out of it: a piece either side of the
 /// opening, and a lintel over it where the box reaches above `head`.
 ///
@@ -2192,10 +2254,24 @@ pub const STONE_OUT: f32 = 0.08;
 /// Inside and back from the opening, so what you see through it is a room
 /// and not a bulb. Spec 0056 learnt this at five metres; a cabin is four.
 pub fn lamps(reaches: f32) -> Vec<Vec3> {
-    built(reaches)
-        .into_iter()
-        .map(|one| one.at + Vec3::Y * (one.eaves * 0.45))
-        .collect()
+    built(reaches).iter().map(lamp_in).collect()
+}
+
+/// Where one building's lamp is.
+///
+/// **In the room you can be in.** It sat at 0.45 of the eaves in every
+/// building, which in a cabin nine metres to its eaves is four metres up,
+/// inside the filled block over the ground floor's ceiling: a light with
+/// nothing making it, washing the one room you can stand in from above its
+/// ceiling. In a cabin it is the fire in the hearth now. The barn has no
+/// storey over it, so its lamp stays where it was and
+/// [`crate::barn::lantern`] is built round it.
+pub fn lamp_in(one: &Built) -> Vec3 {
+    if one.open_to_the_roof() {
+        one.at + Vec3::Y * (one.eaves * 0.45)
+    } else {
+        crate::cabin::fire(one)
+    }
 }
 
 /// How far to one side of a stop something set down at somebody's feet
@@ -2557,6 +2633,11 @@ pub(crate) fn solid_flat(reaches: f32) -> Vec<Aabb> {
     // and what is in the barn. Spec 0278.
     if let Some(one) = crate::barn::built(reaches) {
         out.extend(crate::barn::solid(&one));
+    }
+
+    // and in the cabins. Spec 0280.
+    for one in crate::cabin::built(reaches) {
+        out.extend(crate::cabin::solid(&one));
     }
 
     out.push(Aabb::from_center_size(

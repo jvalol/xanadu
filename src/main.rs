@@ -8,6 +8,7 @@ mod barn;
 mod base;
 mod behind;
 mod bridge;
+mod cabin;
 mod cabinet;
 mod carpet;
 mod cascada;
@@ -6368,8 +6369,86 @@ impl Arcade {
         }
 
         self.draw_the_barn(scene, cube, reaches);
+        self.draw_the_cabins(scene, cube, reaches);
         self.draw_the_village_yard(scene, cube);
         self.draw_the_village_horses(scene, cube);
+    }
+
+    /// What stands inside each of the six cabins. Spec 0280.
+    ///
+    /// **One room six times**, fitted to each cabin's own walls: a hearth
+    /// in the middle of the wall opposite the door, a table and two
+    /// benches in front of it, a dresser against one end and a settle
+    /// against the other.
+    fn draw_the_cabins(&self, scene: &mut Scene, cube: MeshId, reaches: f32) {
+        for one in cabin::built(reaches) {
+            let pieces = cabin::hearth(&one)
+                .into_iter()
+                .chain(cabin::dresser(&one))
+                .chain(
+                    cabin::table(&one)
+                        .into_iter()
+                        .map(|b| (b, cabin::Hewn::Wood)),
+                )
+                .chain(
+                    cabin::benches(&one)
+                        .into_iter()
+                        .map(|b| (b, cabin::Hewn::Wood)),
+                )
+                .chain(
+                    cabin::settle(&one)
+                        .into_iter()
+                        .map(|b| (b, cabin::Hewn::Dark)),
+                )
+                .chain(
+                    cabin::skirting(&one)
+                        .into_iter()
+                        .map(|b| (b, cabin::Hewn::Dark)),
+                );
+
+            for (box_, hewn) in pieces {
+                scene.push_material(
+                    cube,
+                    &village::rides(
+                        reaches,
+                        Transform::at(box_.center()).with_scale(box_.size()),
+                    ),
+                    match hewn {
+                        cabin::Hewn::Stone => aim::VILLAGE_STONE,
+                        cabin::Hewn::Soot => aim::FIREBOX,
+                        cabin::Hewn::Wood => aim::VILLAGE_TIMBER,
+                        cabin::Hewn::Dark => aim::VILLAGE_DOOR,
+                    },
+                    aim::MATTE,
+                );
+            }
+
+            // the fire, which is the one surface in here that is a light as
+            // well as a thing, and the reason the room is lit at all
+            let bed = cabin::coals(&one);
+
+            scene.push_material(
+                cube,
+                &village::rides(reaches, Transform::at(bed.center()).with_scale(bed.size())),
+                aim::HEARTH_COALS,
+                aim::MATTE,
+            );
+
+            if let Some(flame) = self.flame {
+                for (across, high, wide_at, colour) in cellar::flames(self.since) {
+                    let at = cabin::flame_at(&one, across, high);
+
+                    scene.push_plain(
+                        flame,
+                        &village::rides(
+                            reaches,
+                            Transform::at(at).with_scale(vec3(wide_at, high, wide_at)),
+                        ),
+                        colour,
+                    );
+                }
+            }
+        }
     }
 
     /// What stands inside the barn. Spec 0278.
@@ -17389,22 +17468,13 @@ impl Game for Arcade {
             // and the flames, which are the one surface in the building that
             // is a light as well as a thing. Shaped, because a fire made of
             // slabs is a pile of hot bricks.
-            let lit = cellar::flicker(self.since);
             if let Some(flame) = self.flame {
-                for (across, tall, wide_at, colour, beat) in [
-                    (0.0f32, 0.46f32, 0.26f32, aim::FIRE, 1.0f32),
-                    (-0.26, 0.33, 0.2, aim::EMBER, 1.7),
-                    (0.27, 0.29, 0.18, aim::EMBER, 2.3),
-                ] {
-                    // each one on its own beat, so they do not breathe together
-                    let own = cellar::flicker(self.since * beat + across * 7.0);
-                    let high = tall * own;
-
+                for (across, high, wide_at, colour) in cellar::flames(self.since) {
                     scene.push_plain(
                         flame,
                         &Transform::at(vec3(in_it, at.y + 0.11 + high * 0.5, at.z + across))
                             .with_scale(vec3(wide_at, high, wide_at)),
-                        colour * lit,
+                        colour,
                     );
                 }
             }
