@@ -4333,9 +4333,8 @@ impl Arcade {
         // the roofs over the storeys that have sky on them, which is what
         // this building shows its field. Spec 0271.
         //
-        // **In the lead the copes wear**, which is `aim::GARDEN_COPE`, on
-        // the garden's wall and on the lantern's cap already. A building
-        // has one lead.
+        // **In its own lead**, which is `roof::LEAD` and not the copes'.
+        // See there for why a roof and a cope cannot share one number.
         if let Some(mesh) = self.pitch_mesh {
             for pitch in roof::roofs(&self.room) {
                 let (middle, size) = (pitch.over.center(), pitch.over.size());
@@ -4355,7 +4354,7 @@ impl Arcade {
                     &Transform::at(vec3(middle.x, pitch.over.max.y, middle.z))
                         .with_rotation(turn)
                         .with_scale(vec3(span, pitch.rise, long)),
-                    aim::GARDEN_COPE,
+                    roof::LEAD,
                 );
             }
         }

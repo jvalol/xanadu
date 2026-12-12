@@ -19,6 +19,21 @@ use blitzkit::collision::Aabb;
 use blitzkit::mesh::{MeshData, Vertex};
 use glam::{vec3, Vec3};
 
+/// What the roofs are covered in.
+///
+/// **Its own constant and not `aim::GARDEN_COPE`, which it started as.**
+/// The copes' lead is 0.15, and at midnight from out in the field the
+/// roof came back (15, 18, 32): a flat silhouette with no ridge and no
+/// slope in it, which is not the skyline this module exists to give the
+/// building. A cope is a band seen against the wall under it and a roof
+/// is a shape seen against the sky, so one number was never going to do
+/// for both.
+///
+/// It is here rather than in `aim` because `aim.rs` is under the copy
+/// signature and a colour added to it unsigns the file. Move it when the
+/// palette is next touched for its own sake.
+pub const LEAD: glam::Vec4 = glam::vec4(0.26, 0.265, 0.285, 1.0);
+
 /// How steep a pitch is, as the rise over half its span.
 ///
 /// 0.70 is 35 degrees, which is a slate roof's pitch and is steep enough
