@@ -127,6 +127,10 @@ type Shade = (f32, Vec3, Vec3, f32, f32);
 /// unit drops a second into going down a slope.
 const EYE_LAGS: f32 = 0.09;
 
+/// What the plate says about your pace, when it is not the one the
+/// building was built at. Spec 0269.
+const PACE_SAYS: &str = "pace";
+
 /// What the plate says while a clip is open. Spec 0267.
 ///
 /// **Jake's own word**, asked for by name after he read the three dots
@@ -176,6 +180,25 @@ pub const SPEED: f32 = 4.2;
 /// the pool rather than beside it, per spec 0008, and a sprint through it
 /// takes that away. Shift does nothing in there.
 pub const RUNS: f32 = 2.0;
+
+/// What Shift and the plus and minus keys wind your pace through. Spec
+/// 0269.
+///
+/// **Jake, 2026-12-11:** *it can be slow to move around, maybe a shift
+/// with a + or - key could adjust velocity.* Walking is [`SPEED`] and
+/// running doubles it, and inside the building that is the whole of the
+/// range: there is no way to cross the baths quickly and no way to creep
+/// up on a thing you are lining a picture up on.
+///
+/// **Rungs and not a slider.** A pace shown as 2.6 is a number nobody can
+/// mean to be on, and a ladder that doubles is one somebody can count
+/// their way back along. Five of them, from half to eight, with a walk in
+/// the middle: eight over a run is 67 m/s, which crosses the room in a
+/// second and is meant to.
+pub const PACES: &[f32] = &[0.5, 1.0, 2.0, 4.0, 8.0];
+
+/// Which rung a run starts on, which is the one that changes nothing.
+pub const PACE_AS_BUILT: usize = 1;
 const LOOK: f32 = 0.0022;
 /// How far you may tilt your head, walking, in radians.
 ///
@@ -2315,6 +2338,8 @@ struct Arcade {
     /// what you have found; how big the help is set is not something to
     /// find.
     says_size: f32,
+    /// Which rung of [`PACES`] you are on. Spec 0269.
+    pace_rung: usize,
     /// The patches the last check found, kept so they can be outlined. A press
     /// asks, the frame after draws them, and they stay up until the next ask.
     fighting: Vec<Aabb>,
@@ -2832,6 +2857,7 @@ impl Arcade {
             showing_cost: showing_cost(),
             showing_keys: false,
             says_size: text_size(),
+            pace_rung: PACE_AS_BUILT,
             deck_reaches,
             deck_built: deck_reaches,
             spans_sounded,
@@ -4118,6 +4144,12 @@ impl Arcade {
         let here = world::flattened(self.at);
         let going = world::stands_at(self.at).inverse() * self.forward();
         let own = if self.running() { SPEED * RUNS } else { SPEED };
+
+        // and the rung Shift and the plus keys have wound it to, per spec
+        // 0269. Here rather than in the stretch, so it multiplies the
+        // walk, the run and the flight alike and the world's own stretch
+        // still does what spec 0147 says it does.
+        let own = own * PACES[self.pace_rung.min(PACES.len() - 1)];
 
         // **And spec 0133's crossing, which wades at the baths' own rate.**
         // Two waters and one account of what wading does to you: the number
@@ -11781,6 +11813,22 @@ impl Arcade {
         format!("mode: {}", self.going.named())
     }
 
+    /// What the plate says about your pace, if it says anything. Spec
+    /// 0269.
+    ///
+    /// **Nothing on the rung it was built at**, which is where a run
+    /// starts and where somebody who never presses the keys stays. A line
+    /// that is always there is a line nobody reads, and this one is worth
+    /// reading precisely when it is unusual.
+    fn what_the_plate_says_about_pace(&self) -> Option<String> {
+        let rung = self.pace_rung.min(PACES.len() - 1);
+
+        match rung == PACE_AS_BUILT {
+            true => None,
+            false => Some(format!("{}: {}x", PACE_SAYS, PACES[rung])),
+        }
+    }
+
     /// What the plate says about clipping, if it says anything. Spec 0267.
     ///
     /// **Its own method, the way the mode's line is**, so a test can read
@@ -14634,6 +14682,10 @@ impl Game for Arcade {
             // better than three dots.* Three dots say that something is
             // happening and not what, which is the same thing wrong with
             // them as with their absence.
+            if let Some(said) = self.what_the_plate_says_about_pace() {
+                lines.push((said, 0.0));
+            }
+
             if let Some(said) = self.what_the_plate_says_about_clipping() {
                 lines.push((String::from(said), 0.0));
             }
@@ -18581,12 +18633,21 @@ impl Game for Arcade {
             // it can judge. `Equals` rather than a plus, because a plus is
             // shift and this key has the plus printed on it; the numpad's
             // own pair are taken too, for a keyboard that has them.
-            KeyboardKey::Equals | KeyboardKey::Add if held => {
-                self.says_size = (self.says_size + aim::SAYS_STEP).min(aim::SAYS_LARGEST);
-            }
-            KeyboardKey::Minus | KeyboardKey::Subtract if held => {
-                self.says_size = (self.says_size - aim::SAYS_STEP).max(aim::SAYS_SMALLEST);
-            }
+            //
+            // **With Shift held they wind the pace instead**, per spec
+            // 0269. The same two keys because there are no others with a
+            // more and a less printed on them, and the two things they do
+            // are both a more and a less; Shift is already the key that
+            // means faster, so Shift and a plus meaning faster still is
+            // the reading somebody arrives at rather than learns.
+            KeyboardKey::Equals | KeyboardKey::Add if held => match self.shifted {
+                true => self.pace_rung = (self.pace_rung + 1).min(PACES.len() - 1),
+                false => self.says_size = (self.says_size + aim::SAYS_STEP).min(aim::SAYS_LARGEST),
+            },
+            KeyboardKey::Minus | KeyboardKey::Subtract if held => match self.shifted {
+                true => self.pace_rung = self.pace_rung.saturating_sub(1),
+                false => self.says_size = (self.says_size - aim::SAYS_STEP).max(aim::SAYS_SMALLEST),
+            },
             // what is solid, outlined over what is drawn. A toggle and not a
             // hold: you walk to the thing you are suspicious of and look at
             // it from two or three places, and a key held down for that is a
@@ -22467,6 +22528,131 @@ mod tests {
     ///
     /// Dropped in from half a metre up rather than placed, since a point
     /// on the floor can be inside the furniture standing on it.
+    /// Spec 0269: Shift and the plus keys wind your pace, and the plain
+    /// ones still set the text size.
+    ///
+    /// **Jake, 2026-12-11:** *it can be slow to move around, maybe a
+    /// shift with a + or - key could adjust velocity.*
+    ///
+    /// **Both keys both ways, because one key is where this breaks.** The
+    /// pair already had a job, so a build that read the key and forgot the
+    /// modifier would wind the pace and resize the corner at once, and a
+    /// build that read it the other way would lose the text size. The
+    /// control for the first is pressing them unshifted and finding the
+    /// pace moved; for the second, pressing them shifted and finding the
+    /// writing did.
+    #[test]
+    fn shift_and_the_plus_keys_wind_the_pace() {
+        let mut one = Arcade::new();
+        let was = one.says_size;
+
+        assert_eq!(one.pace_rung, PACE_AS_BUILT, "a run starts at a walk");
+
+        // shifted, they move the pace and leave the writing alone
+        one.shifted = true;
+        press(&mut one, KeyboardKey::Equals);
+
+        assert_eq!(
+            one.pace_rung,
+            PACE_AS_BUILT + 1,
+            "Shift and plus did not quicken you"
+        );
+        assert_eq!(
+            one.says_size, was,
+            "Shift and plus resized the corner as well"
+        );
+
+        press(&mut one, KeyboardKey::Minus);
+        press(&mut one, KeyboardKey::Minus);
+
+        assert_eq!(
+            one.pace_rung,
+            PACE_AS_BUILT - 1,
+            "Shift and minus did not slow you"
+        );
+
+        // and the bottom and the top of the ladder are ends rather than
+        // wrapping round to the other one
+        for _ in 0..8 {
+            press(&mut one, KeyboardKey::Minus);
+        }
+
+        assert_eq!(
+            one.pace_rung, 0,
+            "winding past the slowest rung left {}",
+            one.pace_rung
+        );
+
+        for _ in 0..20 {
+            press(&mut one, KeyboardKey::Equals);
+        }
+
+        assert_eq!(
+            one.pace_rung,
+            PACES.len() - 1,
+            "winding past the quickest rung left {}",
+            one.pace_rung
+        );
+
+        // unshifted, they move the writing and leave the pace alone
+        let rung = one.pace_rung;
+
+        one.shifted = false;
+        press(&mut one, KeyboardKey::Minus);
+
+        assert!(
+            one.says_size < was + 1e-6,
+            "plain minus did not shrink the corner"
+        );
+        assert_eq!(one.pace_rung, rung, "plain minus wound the pace as well");
+
+        // and the rung is a pace and not only a number: the thing the
+        // rest of the game asks for moves with it
+        one.pace_rung = PACE_AS_BUILT;
+
+        let walked = one.pace();
+
+        for (rung, times) in PACES
+            .iter()
+            .enumerate()
+            .map(|(n, one_)| (n, one_ / PACES[PACE_AS_BUILT]))
+        {
+            one.pace_rung = rung;
+
+            let went = one.pace();
+
+            assert!(
+                (went - walked * times).abs() < 1e-3,
+                "rung {} is {} times a walk and moves you at {:.3} against {:.3}",
+                rung,
+                times,
+                went,
+                walked * times
+            );
+        }
+
+        // and the plate says which rung, once it is not the built one
+        one.pace_rung = PACE_AS_BUILT;
+
+        assert_eq!(
+            one.what_the_plate_says_about_pace(),
+            None,
+            "the plate talks about a pace nobody has changed"
+        );
+
+        one.pace_rung = PACES.len() - 1;
+
+        let said = one
+            .what_the_plate_says_about_pace()
+            .expect("the plate says nothing while you are moving eight times as fast");
+
+        assert!(
+            said.contains(&format!("{}x", PACES[PACES.len() - 1])),
+            "{:?} does not say which rung you are on",
+            said
+        );
+    }
+
     /// Spec 0267: the plate says whether a clip is being made.
     ///
     /// **Jake, 2026-12-11:** *i think i recorded a clip but i didn't have

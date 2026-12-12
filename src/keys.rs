@@ -171,10 +171,15 @@ pub const BOUND: &[Bound] = &[
         group: About,
         needs: Needs::Nothing,
     },
+    // **One row and not two, though Shift gives these two jobs.** A key
+    // may be in one row only, which `tests::each_key_is_named_once`
+    // holds, and the reason it holds it is that a reader looking a key up
+    // should find one answer. Spec 0269 gave this pair a second job
+    // rather than a second key, so the row says both.
     Bound {
         shown: "+ and -",
         keys: &[K::Equals, K::Add, K::Minus, K::Subtract],
-        does: "make this writing bigger or smaller",
+        does: "make this writing bigger or smaller, or with Shift held, move faster or slower",
         group: About,
         needs: Needs::Nothing,
     },
