@@ -150,11 +150,38 @@ pub const CALM: f32 = 0.38;
 /// face: it bought a reflection of the water behind your head. Half the
 /// pond is a sphere nobody can stand inside, because the water is what you
 /// cannot walk into, and a glance along the bank still carries it.
-pub fn gives_back(reaches: f32, camera: &blitzkit::camera::Camera) -> bool {
-    camera
-        .frustum()
-        .holds_sphere(at(reaches), ACROSS.max_element() * 0.5)
+///
+/// **And how far off it is, which the frustum says nothing about.** A
+/// frustum reaches as far as the world does, so from the far side of the
+/// field a pond twelve metres across was still buying one. See
+/// [`REFLECTS_WITHIN`] for what that came to.
+pub fn gives_back(reaches: f32, camera: &blitzkit::camera::Camera, from: Vec3) -> bool {
+    let middle = at(reaches);
+
+    from.distance(middle) <= REFLECTS_WITHIN
+        && camera
+            .frustum()
+            .holds_sphere(middle, ACROSS.max_element() * 0.5)
 }
+
+/// How near you have to be for the water to be worth reflecting.
+///
+/// **What the pass costs.** It is the whole scene again, and out in the
+/// field the scene is sixteen million triangles of tree. Standing 158
+/// metres off, where Jake's clip starts, a frame's work was 81.4 and 84.4
+/// ms with the pass and 29.2 and 29.3 without, rounds interleaved. Over
+/// his whole flight in it ran 81 ms down to 30; with this it runs 28 to
+/// 44, which is the point of the number rather than the saving: nothing
+/// is over `blitzkit::MAX_DELTA_TIME`, so the clock stops being capped
+/// and the world stops changing speed under you.
+///
+/// **What it buys.** The pond's own surface, and only that. Flying over
+/// at twenty metres up, the reflection is worth 4,932 pixels of 1,137,600
+/// at 70 metres, 1,332 at 100 and 439 at 130: a smudge a hundred wide and
+/// twenty deep by the time this cuts it. Past here the water wears
+/// [`crate::aim::FIELD_WATER`], which is what it already wore whenever
+/// the pond was off screen.
+pub const REFLECTS_WITHIN: f32 = 120.0;
 
 /// How far over the glass the water's own sheet is laid.
 ///
@@ -1801,11 +1828,20 @@ mod tests {
         let bank = rim_at(REACHES, 0.75, VERGE + 2.0);
         let mut camera = blitzkit::camera::Camera::new();
 
+        // **As far as the game's own camera sees out of doors**, which is
+        // kilometres rather than the hundred metres a bare camera starts
+        // with. This test said the pond does not reflect from three
+        // hundred metres off and passed on the default far plane, which
+        // cannot hold a pond at three hundred metres whatever the rule is:
+        // the frustum was answering and `gives_back` was not. Out in the
+        // field the real camera held it, and bought the pass.
+        camera.far = 1_000.0;
+
         camera.position = bank + Vec3::Y * crate::EYE;
         camera.look_at(middle);
 
         assert!(
-            gives_back(REACHES, &camera),
+            gives_back(REACHES, &camera, camera.position),
             "the pond does not reflect for somebody standing at it"
         );
 
@@ -1813,7 +1849,7 @@ mod tests {
         camera.look_along(camera.position - middle);
 
         assert!(
-            !gives_back(REACHES, &camera),
+            !gives_back(REACHES, &camera, camera.position),
             "the pond reflects for somebody facing away from it"
         );
 
@@ -1822,9 +1858,39 @@ mod tests {
         camera.look_at(middle);
 
         assert!(
-            !gives_back(REACHES, &camera),
+            !gives_back(REACHES, &camera, camera.position),
             "the pond reflects from three hundred metres off"
         );
+    }
+
+    /// Spec 0275: the reflection stops where it stops being worth a pass.
+    ///
+    /// **Both sides of the line and a metre either way**, because a rule
+    /// that only ever says no is a rule that could be `false`. The eye is
+    /// put straight out from the middle and turned onto it, so the only
+    /// thing moving between the two asks is the distance.
+    #[test]
+    fn the_water_gives_nothing_back_from_across_the_field() {
+        let middle = at(REACHES);
+        let mut camera = blitzkit::camera::Camera::new();
+
+        camera.far = 1_000.0;
+
+        for (away, wants) in [
+            (REFLECTS_WITHIN - 1.0, true),
+            (REFLECTS_WITHIN + 1.0, false),
+        ] {
+            camera.position = middle + vec3(0.0, crate::EYE, away);
+            camera.look_at(middle);
+
+            assert_eq!(
+                gives_back(REACHES, &camera, camera.position),
+                wants,
+                "the pond reflects {} at {} metres",
+                if wants { "nowhere" } else { "still" },
+                away
+            );
+        }
     }
 
     /// Spec 0129: a duck is on the water all the way round its circuit,

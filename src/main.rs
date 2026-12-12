@@ -4960,7 +4960,7 @@ impl Arcade {
             return;
         };
         let middle = pond::at(reaches);
-        let seen = pond::gives_back(reaches, camera);
+        let seen = pond::gives_back(reaches, camera, world::flattened(self.looking_from()));
 
         if let (true, [screen, inside, ..]) = (seen, &self.pond_glass[..]) {
             scene.mirror(*screen, *inside, middle, Vec3::Y);
