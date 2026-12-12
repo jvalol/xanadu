@@ -299,6 +299,37 @@ fn inside_its_reach(how_far: f32, reach: f32) -> f32 {
     how_far / (reach * reach).max(1e-6)
 }
 
+/// Whether a lamp is worth one of the engine's two shadow slots, which is
+/// six passes over the scene each.
+///
+/// **In front of you and near you, which are two questions.** Both of the
+/// building's shadow casters already asked the first one, and a frustum
+/// reaches as far as the world does: from two hundred metres out in the
+/// field, a hearth in the hall is still in front of you, so it still bought
+/// twelve faces over sixteen million triangles of tree. That is the fault
+/// spec 0275 found in the pond arriving at the lamps, and the third place
+/// it has been: the gallery's cull and the hearth's each said only "in
+/// view".
+///
+/// Against the lamp's own reach rather than a distance, because a hearth
+/// throws 9.5 m and a gallery lamp 5.4, and one number for both would be
+/// loose on one and tight on the other. See [`SHADOWS_WITHIN_REACHES`].
+fn worth_a_shadow(eye: Vec3, at: Vec3, reach: f32, seen: &blitzkit::camera::Frustum) -> bool {
+    eye.distance(at) <= reach * SHADOWS_WITHIN_REACHES && seen.holds_sphere(at, reach)
+}
+
+/// How many of its own reaches away a lamp may be and still cast.
+///
+/// **Eight**, which is 76 m for a hearth and 43 for a gallery lamp. The
+/// bottom of the range is the room the lamp is in: a hearth lights a hall
+/// twenty metres long, so anything under about three reaches would lose a
+/// shadow somebody standing in that room can see. The top is measured. At
+/// the five poses of Jake's clip of 2026-12-12, from 85 to 200 metres out in
+/// the field, taking every shadow cube away changed no pixel of the picture
+/// at all, so by 85 m there is nothing left to keep. Eight reaches is just
+/// inside that.
+const SHADOWS_WITHIN_REACHES: f32 = 8.0;
+
 /// Whether a lamp can light anything the glass sphere traces, which is a
 /// question the eye's own frustum has no opinion about.
 ///
@@ -7495,7 +7526,9 @@ impl Arcade {
             );
 
             scene.push_light(
-                if n == valhalla::FIRES / 2 && seen.holds_sphere(at, aim::HEARTH_REACH) {
+                if n == valhalla::FIRES / 2
+                    && worth_a_shadow(camera.position, at, aim::HEARTH_REACH, &seen)
+                {
                     lamp.casting()
                 } else {
                     lamp
@@ -18255,7 +18288,7 @@ impl Game for Arcade {
         // take the same cull as the rest: a shadow map for a room you
         // cannot see is a shadow map of a room nobody is in.
         for at in casters {
-            if !seen.holds_sphere(at, aim::GALLERY_RANGE) {
+            if !worth_a_shadow(eye, at, aim::GALLERY_RANGE, &seen) {
                 shades.push((
                     eye.distance_squared(at),
                     at,
@@ -26894,6 +26927,49 @@ mod tests {
     /// otherwise and failed at 83.6 m, which was the test being wrong rather
     /// than the sort. Nor does the walk go past the door: out in the hall
     /// the sun is 134 m off and the lamp below does beat it. What saves it
+    /// Spec 0276: a lamp casts for the room it is in and not across the
+    /// field.
+    ///
+    /// **Both sides of the line and from inside the room**, because a rule
+    /// that only ever says no would take every shadow in the building.
+    /// Three reaches stands for somebody in the room with the hearth; the
+    /// field is where Jake's clip was.
+    ///
+    /// The camera is given a far plane that reaches, which is what the game
+    /// uses out of doors. On the hundred metres a bare camera starts with,
+    /// the frustum would answer and the rule would not, which is the way
+    /// spec 0275's test passed for nine days while guarding nothing.
+    #[test]
+    fn a_hearth_casts_for_its_hall_and_not_for_the_field() {
+        let at = vec3(0.0, 2.0, 0.0);
+        let mut camera = blitzkit::camera::Camera::new();
+
+        camera.far = 1_000.0;
+
+        for (reaches, wants) in [(3.0, true), (12.0, false)] {
+            camera.position = at + vec3(0.0, 0.0, aim::HEARTH_REACH * reaches);
+            camera.look_at(at);
+
+            assert_eq!(
+                worth_a_shadow(camera.position, at, aim::HEARTH_REACH, &camera.frustum()),
+                wants,
+                "a hearth {} cast from {} of its reaches off",
+                if wants { "would not" } else { "still" },
+                reaches
+            );
+        }
+
+        // and what is in front of it still matters: the same distance with
+        // the hearth behind you is no shadow either
+        camera.position = at + vec3(0.0, 0.0, aim::HEARTH_REACH * 3.0);
+        camera.look_at(camera.position + vec3(0.0, 0.0, 1.0));
+
+        assert!(
+            !worth_a_shadow(camera.position, at, aim::HEARTH_REACH, &camera.frustum()),
+            "a hearth behind you casts"
+        );
+    }
+
     /// there is that the real lamps are far worse than this one, which is
     /// measured in spec 0015 and is not something this test can show.
     #[test]
