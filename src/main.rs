@@ -4,6 +4,7 @@ mod aim;
 mod art;
 mod back;
 mod bands;
+mod barn;
 mod base;
 mod behind;
 mod bridge;
@@ -6095,6 +6096,11 @@ impl Arcade {
                         Transform::at(slab.center()).with_scale(slab.size()),
                     ),
                     match part {
+                        // **Earth in the barn and boards in the cabins.**
+                        // The barn is a working building and the one with
+                        // no storey over it; a planed floor under the hay
+                        // is a floor somebody laid for horses.
+                        village::Part::Floor if one.open_to_the_roof() => aim::VILLAGE_EARTH,
                         village::Part::Floor => aim::VILLAGE_TIMBER,
                         village::Part::Ceiling => aim::VILLAGE_TIMBER * 0.72,
                         _ => render,
@@ -6311,8 +6317,120 @@ impl Arcade {
             );
         }
 
+        self.draw_the_barn(scene, cube, reaches);
         self.draw_the_village_yard(scene, cube);
         self.draw_the_village_horses(scene, cube);
+    }
+
+    /// What stands inside the barn. Spec 0278.
+    ///
+    /// **One room of the seven.** The barn is the one building with no
+    /// storey over its ground floor, so it is the only one whose inside is
+    /// the whole building, and it is the one Jake's clip was taken in.
+    fn draw_the_barn(&self, scene: &mut Scene, cube: MeshId, reaches: f32) {
+        let Some(one) = barn::built(reaches) else {
+            return;
+        };
+        let timber = [
+            (barn::loft(&one), aim::VILLAGE_TIMBER),
+            (barn::manger(&one), aim::VILLAGE_DOOR),
+        ];
+        let (lit, iron) = barn::lantern(&one);
+        let lantern: Vec<_> = iron.into_iter().map(|b| (b, aim::VILLAGE_IRON)).collect();
+        let boxes = timber
+            .iter()
+            .copied()
+            .chain(
+                barn::posts(&one)
+                    .into_iter()
+                    .map(|b| (b, aim::VILLAGE_TIMBER)),
+            )
+            .chain(
+                barn::beams(&one)
+                    .into_iter()
+                    .map(|b| (b, aim::VILLAGE_TIMBER)),
+            )
+            .chain(
+                barn::stalls(&one)
+                    .into_iter()
+                    .map(|b| (b, aim::VILLAGE_DOOR)),
+            )
+            .chain(
+                barn::ladder(&one)
+                    .into_iter()
+                    .map(|b| (b, aim::VILLAGE_DOOR)),
+            )
+            .chain(
+                barn::bales(&one)
+                    .into_iter()
+                    .map(|b| (b, aim::VILLAGE_SACK)),
+            )
+            .chain(lantern);
+
+        // **`push_fitting` and not a bright colour.** A colour past one is
+        // still a multiplier on the light that reaches the face, and the
+        // lamp is inside the lantern, so every face of it points away from
+        // the only light there is: painted `aim::GLASS_LAMP` it came out a
+        // flat blue-grey box, lit by the sky and nothing else.
+        scene.push_fitting(
+            cube,
+            &village::rides(reaches, Transform::at(lit.center()).with_scale(lit.size())),
+            aim::GLASS_LAMP,
+        );
+
+        for (box_, colour) in boxes {
+            scene.push_material(
+                cube,
+                &village::rides(
+                    reaches,
+                    Transform::at(box_.center()).with_scale(box_.size()),
+                ),
+                colour,
+                aim::MATTE,
+            );
+        }
+
+        let Some(barrel) = self.barrel else {
+            return;
+        };
+
+        for at in barn::barrels(&one) {
+            let size = cellar::BARREL;
+
+            scene.push_material(
+                barrel,
+                &village::rides(
+                    reaches,
+                    Transform::at(at + Vec3::Y * size.y * 0.5).with_scale(size),
+                ),
+                aim::BARREL,
+                aim::MATTE,
+            );
+
+            // **The cellar's own hoops.** A cube round a round barrel meets
+            // it at the middle of each face and stands out at all four
+            // corners, which is a box with tabs on it; `self.hoop` is the
+            // ring the cellar already turned for exactly this.
+            if let Some(hoop) = self.hoop {
+                for height in cellar::HOOPS {
+                    let round = cellar::waist_at(height) * cellar::HOOP_OUT;
+
+                    scene.push_material(
+                        hoop,
+                        &village::rides(
+                            reaches,
+                            Transform::at(at + Vec3::Y * size.y * height).with_scale(vec3(
+                                size.x * round,
+                                cellar::HOOP_THICK,
+                                size.z * round,
+                            )),
+                        ),
+                        aim::HOOP,
+                        aim::MATTE,
+                    );
+                }
+            }
+        }
     }
 
     /// Everything in the village that is not a building. Spec 0068.

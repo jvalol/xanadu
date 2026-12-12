@@ -1181,6 +1181,7 @@ pub const KERB_UP: f32 = 0.11;
 
 pub fn kerbs(reaches: f32) -> Vec<Aabb> {
     let ground = track(reaches);
+    let standing: Vec<Aabb> = built(reaches).iter().map(|one| one.walls()).collect();
 
     [-1.0f32, 1.0]
         .iter()
@@ -1190,6 +1191,50 @@ pub fn kerbs(reaches: f32) -> Vec<Aabb> {
             Aabb::new(
                 vec3(ground.min.x, ground.max.y - KERB_UP, at - KERB_WIDE * 0.5),
                 vec3(ground.max.x, ground.max.y + KERB_UP, at + KERB_WIDE * 0.5),
+            )
+        })
+        .flat_map(|kerb| clear_of_the_buildings(kerb, &standing))
+        .collect()
+}
+
+/// One kerb, as the lengths of it that no building stands on.
+///
+/// **A kerb stops at a wall.** It ran the whole length of the track at both
+/// edges, and the barn stands with its end over one of them, so a course of
+/// `VILLAGE_STONE` ran across the barn's floor and up to its far wall.
+/// Nobody could get in to see it until spec 0277.
+fn clear_of_the_buildings(kerb: Aabb, standing: &[Aabb]) -> Vec<Aabb> {
+    let mut runs = vec![(kerb.min.x, kerb.max.x)];
+
+    for one in standing {
+        if one.min.z > kerb.max.z || one.max.z < kerb.min.z {
+            continue;
+        }
+
+        runs = runs
+            .into_iter()
+            .flat_map(|(from, to)| {
+                let mut out = Vec::new();
+
+                if from < one.min.x {
+                    out.push((from, to.min(one.min.x)));
+                }
+
+                if to > one.max.x {
+                    out.push((from.max(one.max.x), to));
+                }
+
+                out
+            })
+            .filter(|(from, to)| to - from > KERB_WIDE)
+            .collect();
+    }
+
+    runs.into_iter()
+        .map(|(from, to)| {
+            Aabb::new(
+                vec3(from, kerb.min.y, kerb.min.z),
+                vec3(to, kerb.max.y, kerb.max.z),
             )
         })
         .collect()
@@ -2450,6 +2495,11 @@ pub(crate) fn solid_flat(reaches: f32) -> Vec<Aabb> {
     // and what each of them stands on. See `footings`.
     out.extend(footings(reaches));
 
+    // and what is in the barn. Spec 0278.
+    if let Some(one) = crate::barn::built(reaches) {
+        out.extend(crate::barn::solid(&one));
+    }
+
     out.push(Aabb::from_center_size(
         ring(reaches) + Vec3::Y * crate::walk::RIDES * 1.5,
         vec3(RING_WIDE, crate::walk::RIDES * 3.0, RING_WIDE),
@@ -2486,6 +2536,35 @@ pub(crate) fn solid_flat(reaches: f32) -> Vec<Aabb> {
 
 #[cfg(test)]
 mod tests {
+
+    /// Spec 0278: no kerb is laid across a floor somebody stands on.
+    ///
+    /// The barn's end stood over one, and a course of stone ran across its
+    /// floor to the far wall for as long as the village has existed.
+    #[test]
+    fn no_kerb_is_laid_inside_a_building() {
+        let reaches = 9.0;
+        let laid = kerbs(reaches);
+
+        assert!(!laid.is_empty(), "the street has no kerbs at all");
+
+        for one in built(reaches) {
+            let walls = one.walls();
+
+            for kerb in &laid {
+                assert!(
+                    kerb.min.x >= walls.max.x
+                        || kerb.max.x <= walls.min.x
+                        || kerb.min.z >= walls.max.z
+                        || kerb.max.z <= walls.min.z,
+                    "the kerb {:?} is laid through the building at {:?}, whose walls are {:?}",
+                    kerb,
+                    one.at,
+                    walls
+                );
+            }
+        }
+    }
 
     /// Spec 0277: every building is walked into through its own door, and
     /// through nothing else.
@@ -2543,7 +2622,10 @@ mod tests {
             // slides along it, and what the test then reports is a doorway
             // that does not open when the fault is that nobody aimed at it.
             let on_the_step = vec3(door.x, one.at.y + 0.5, door.z);
-            let got = walked(walked(on_the_step + looks * 1.2, on_the_step - looks * 1.5), middle);
+            let got = walked(
+                walked(on_the_step + looks * 1.2, on_the_step - looks * 1.5),
+                middle,
+            );
 
             assert!(
                 in_it(got),

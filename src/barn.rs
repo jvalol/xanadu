@@ -1,0 +1,518 @@
+//! What is inside the village's barn. Spec 0278.
+//!
+//! The barn is the one building of the seven with no storey over its ground
+//! floor, so it is the one room in the village open to its own eaves: five
+//! and a half metres of air over fourteen of floor. Spec 0277 gave it
+//! walls, a floor and a door, and left it empty.
+//!
+//! # The barn's own frame
+//!
+//! Everything in here is placed in three numbers: `deep`, out from the wall
+//! the door is not in; `along`, from one end of that wall; and the height.
+//! [`place`] turns those into a box in the village's own coordinates.
+//!
+//! **A frame and not an axis.** The barn faces along x and the six cabins
+//! face along z, and the barn has been turned before. Written against x and
+//! z directly, every number in this file would be wrong the day somebody
+//! moves it, and wrong quietly: a loft an axis out is a loft hanging in the
+//! middle of the room.
+
+use crate::village::{self, Built};
+use blitzkit::collision::Aabb;
+use glam::{vec3, Vec3};
+
+/// How deep the hayloft reaches in from the far end.
+pub const LOFT_DEEP: f32 = 4.6;
+
+/// How high its floor is: a storey, as everywhere else in the village, so
+/// the barn and the cabins read at the same scale.
+pub const LOFT_UP: f32 = village::STOREY;
+
+/// How thick its boards are.
+pub const BOARD: f32 = 0.18;
+
+/// A post, a partition and a ladder's stile are all this across.
+pub const STICK: f32 = 0.12;
+
+/// How high a stall's partition stands, and how far it reaches out.
+pub const STALL_UP: f32 = 1.35;
+
+/// How far a stall reaches out from the wall it backs onto.
+pub const STALL_DEEP: f32 = 3.4;
+
+/// About how wide one stall is, before they are fitted to the run left over.
+pub const STALL_WIDE: f32 = 2.9;
+
+/// A bale of hay, which is the one thing in here there are a lot of.
+pub const BALE: Vec3 = vec3(0.95, 0.55, 0.62);
+
+/// The barn, if the village has one.
+///
+/// It is the building with no render, per [`Built::open_to_the_roof`], and
+/// that is the test rather than its size or where it falls in the list.
+pub fn built(reaches: f32) -> Option<Built> {
+    village::built(reaches)
+        .into_iter()
+        .find(|one| one.open_to_the_roof())
+}
+
+/// How deep the room is, out from the wall opposite the door, and how long
+/// it runs along that wall.
+pub fn room(one: &Built) -> (f32, f32) {
+    let inside = one.inside();
+    let out = village::looks(one.faces);
+
+    if out.x.abs() > 0.5 {
+        (inside.size().x, inside.size().z)
+    } else {
+        (inside.size().z, inside.size().x)
+    }
+}
+
+/// Where the door falls along that wall.
+pub fn door_along(one: &Built) -> f32 {
+    let inside = one.inside();
+    let door = village::doorway(one);
+
+    if village::looks(one.faces).x.abs() > 0.5 {
+        door.z - inside.min.z
+    } else {
+        door.x - inside.min.x
+    }
+}
+
+/// A box in the barn's own frame: how far out from the back wall, how far
+/// along it, and how high.
+pub fn place(one: &Built, deep: (f32, f32), along: (f32, f32), up: (f32, f32)) -> Aabb {
+    let inside = one.inside();
+    let out = village::looks(one.faces);
+    let back = |d: f32| {
+        if out.x > 0.5 {
+            inside.min.x + d
+        } else if out.x < -0.5 {
+            inside.max.x - d
+        } else if out.z > 0.5 {
+            inside.min.z + d
+        } else {
+            inside.max.z - d
+        }
+    };
+    let end = |l: f32| {
+        if out.x.abs() > 0.5 {
+            inside.min.z + l
+        } else {
+            inside.min.x + l
+        }
+    };
+    let (d0, d1) = (back(deep.0), back(deep.1));
+    let (l0, l1) = (end(along.0), end(along.1));
+    let (deep, along) = ((d0.min(d1), d0.max(d1)), (l0.min(l1), l0.max(l1)));
+
+    if out.x.abs() > 0.5 {
+        Aabb::new(vec3(deep.0, up.0, along.0), vec3(deep.1, up.1, along.1))
+    } else {
+        Aabb::new(vec3(along.0, up.0, deep.0), vec3(along.1, up.1, deep.1))
+    }
+}
+
+/// Which end of the room the loft stands over, as the two numbers along the
+/// wall that it spans.
+///
+/// The end further from the door, so walking in you see the length of the
+/// barn and the loft at the end of it, rather than the underside of its
+/// boards a stride inside the doorway.
+pub fn loft_end(one: &Built) -> (f32, f32) {
+    let (_, long) = room(one);
+
+    if door_along(one) > long * 0.5 {
+        (0.0, LOFT_DEEP)
+    } else {
+        (long - LOFT_DEEP, long)
+    }
+}
+
+/// The hayloft's floor.
+pub fn loft(one: &Built) -> Aabb {
+    let (deep, _) = room(one);
+    let low = one.inside().min.y;
+
+    place(
+        one,
+        (0.0, deep),
+        loft_end(one),
+        (low + LOFT_UP - BOARD, low + LOFT_UP),
+    )
+}
+
+/// The two posts under its open edge.
+pub fn posts(one: &Built) -> Vec<Aabb> {
+    let (deep, _) = room(one);
+    let end = loft_end(one);
+    let edge = if end.0 > 0.0 { end.0 } else { end.1 };
+    let low = one.inside().min.y;
+    let at = if end.0 > 0.0 {
+        edge + STICK
+    } else {
+        edge - STICK
+    };
+
+    (1..=2)
+        .map(|n| {
+            let out = deep * n as f32 / 3.0;
+
+            place(
+                one,
+                (out - STICK, out + STICK),
+                (at - STICK, at + STICK),
+                (low, low + LOFT_UP - BOARD),
+            )
+        })
+        .collect()
+}
+
+/// Where the stalls run along the back wall: the stretch the loft leaves.
+pub fn stall_run(one: &Built) -> (f32, f32) {
+    let (_, long) = room(one);
+    let end = loft_end(one);
+
+    if end.0 > 0.0 {
+        (0.5, end.0 - 0.45)
+    } else {
+        (end.1 + 0.45, long - 0.5)
+    }
+}
+
+/// The partitions between the stalls.
+pub fn stalls(one: &Built) -> Vec<Aabb> {
+    let run = stall_run(one);
+    let low = one.inside().min.y;
+    let how_many = (((run.1 - run.0) / STALL_WIDE).round() as usize).max(1);
+    let step = (run.1 - run.0) / how_many as f32;
+
+    (0..=how_many)
+        .map(|n| {
+            let at = run.0 + n as f32 * step;
+
+            place(
+                one,
+                (0.0, STALL_DEEP),
+                (at - STICK * 0.5, at + STICK * 0.5),
+                (low, low + STALL_UP),
+            )
+        })
+        .collect()
+}
+
+/// The feed trough behind them, against the wall itself.
+pub fn manger(one: &Built) -> Aabb {
+    let run = stall_run(one);
+    let low = one.inside().min.y;
+
+    place(one, (0.0, 0.7), run, (low + 0.62, low + 1.02))
+}
+
+/// The tie beams across the barn, over everything else in it.
+///
+/// Drawn to the walls rather than to the room, so each one goes into the
+/// wall at both ends instead of stopping a finger short of it.
+pub fn beams(one: &Built) -> Vec<Aabb> {
+    let (deep, long) = room(one);
+    let inside = one.inside();
+    let high = inside.min.y + (inside.max.y - inside.min.y) * 0.62;
+    let how_many = (long / 3.2).round().max(2.0) as usize;
+    let step = long / how_many as f32;
+
+    (1..how_many)
+        .map(|n| {
+            let at = n as f32 * step;
+
+            place(
+                one,
+                (-village::WALL, deep + village::WALL),
+                (at - 0.11, at + 0.11),
+                (high - 0.11, high + 0.11),
+            )
+        })
+        .collect()
+}
+
+/// The bales: a stack on the floor under the loft, and two on its edge,
+/// which is what says the loft is a hayloft and not a shelf.
+pub fn bales(one: &Built) -> Vec<Aabb> {
+    let (deep, _) = room(one);
+    let end = loft_end(one);
+    let middle = (end.0 + end.1) * 0.5;
+    let low = one.inside().min.y;
+    let mut out = Vec::new();
+
+    for row in 0..3 {
+        for up in 0..2 {
+            let at = middle + (row as f32 - 1.0) * (BALE.x + 0.14);
+            let from = deep * 0.68 + up as f32 * 0.1;
+
+            out.push(place(
+                one,
+                (from, from + BALE.z),
+                (at - BALE.x * 0.5, at + BALE.x * 0.5),
+                (low + up as f32 * BALE.y, low + (up + 1) as f32 * BALE.y),
+            ));
+        }
+    }
+
+    for n in 0..2 {
+        let at = middle + (n as f32 - 0.5) * (BALE.x + 0.24);
+        let from = deep * 0.5;
+
+        out.push(place(
+            one,
+            (from, from + BALE.z),
+            (at - BALE.x * 0.5, at + BALE.x * 0.5),
+            (low + LOFT_UP, low + LOFT_UP + BALE.y),
+        ));
+    }
+
+    out
+}
+
+/// How far out from the back wall the ladder stands.
+pub const LADDER_DEEP: f32 = 0.85;
+
+/// The ladder to the loft: two stiles and the rungs between them.
+pub fn ladder(one: &Built) -> Vec<Aabb> {
+    let (deep, _) = room(one);
+    let end = loft_end(one);
+    let low = one.inside().min.y;
+    let at = if end.0 > 0.0 {
+        end.0 - 0.16
+    } else {
+        end.1 + 0.16
+    };
+    let out = deep - LADDER_DEEP;
+    let mut pieces = Vec::new();
+
+    for n in 0..2 {
+        let stile = out + (n as f32 - 0.5) * 0.5;
+
+        pieces.push(place(
+            one,
+            (stile - STICK * 0.5, stile + STICK * 0.5),
+            (at - 0.05, at + 0.05),
+            (low, low + LOFT_UP),
+        ));
+    }
+
+    let rungs = (LOFT_UP / 0.32) as usize;
+
+    for n in 1..rungs {
+        let up = low + n as f32 * 0.32;
+
+        pieces.push(place(
+            one,
+            (out - 0.25, out + 0.25),
+            (at - 0.035, at + 0.035),
+            (up - 0.035, up + 0.035),
+        ));
+    }
+
+    pieces
+}
+
+/// Where the barrels stand: inside the door and to one side of it, so they
+/// are the first thing you see and not the first thing you walk into.
+pub fn barrels(one: &Built) -> Vec<Vec3> {
+    let (deep, long) = room(one);
+    let door = door_along(one);
+    let aside = if door > long * 0.5 { -1.0 } else { 1.0 };
+    let low = one.inside().min.y;
+
+    (0..2)
+        .map(|n| {
+            let at = door + aside * (2.1 + n as f32 * 1.05);
+            let out = deep - 1.1 - (n % 2) as f32 * 0.95;
+            let box_ = place(one, (out, out + 0.01), (at, at + 0.01), (low, low + 0.01));
+
+            box_.min
+        })
+        .collect()
+}
+
+/// The lantern that hangs over the floor, and the rod it hangs on.
+///
+/// **A fitting round the light that is already there.** `village::lamps`
+/// puts one in every building at 0.45 of its eaves, and in the barn that
+/// was a bright patch on a far wall with nothing making it. The lantern is
+/// built round that point rather than beside it, so there is no second
+/// account of where the barn's light is.
+pub fn lantern(one: &Built) -> (Aabb, Vec<Aabb>) {
+    let at = one.at + Vec3::Y * (one.eaves * 0.45);
+    let body = Aabb::from_center_size(at, vec3(0.26, 0.38, 0.26));
+    let beam = beams(one)
+        .into_iter()
+        .map(|b| b.center().y)
+        .fold(f32::MAX, f32::min);
+    let wide = body.size().x + 0.1;
+    let mut iron = vec![
+        // the rod it hangs on
+        Aabb::from_center_size(
+            vec3(at.x, (body.max.y + beam) * 0.5, at.z),
+            vec3(0.05, beam - body.max.y, 0.05),
+        ),
+        // a cap over it, which is what throws the light down
+        Aabb::from_center_size(vec3(at.x, body.max.y + 0.035, at.z), vec3(wide, 0.07, wide)),
+        // and a tray under it
+        Aabb::from_center_size(vec3(at.x, body.min.y - 0.03, at.z), vec3(wide, 0.06, wide)),
+    ];
+
+    // four corner stiles, which are what make it a lantern rather than a
+    // lit block with a lid on
+    for across in [-1.0f32, 1.0] {
+        for along in [-1.0f32, 1.0] {
+            iron.push(Aabb::from_center_size(
+                vec3(
+                    at.x + across * body.size().x * 0.5,
+                    at.y,
+                    at.z + along * body.size().z * 0.5,
+                ),
+                vec3(0.04, body.size().y, 0.04),
+            ));
+        }
+    }
+
+    (body, iron)
+}
+
+/// What stops you in here.
+///
+/// The beams are not in it. They are two metres over your head and a box
+/// nobody can reach only costs the walk the time to miss it.
+pub fn solid(one: &Built) -> Vec<Aabb> {
+    let low = one.inside().min.y;
+    let mut out = vec![loft(one), manger(one)];
+
+    out.extend(posts(one));
+    out.extend(stalls(one));
+    out.extend(bales(one).into_iter().filter(|b| b.min.y < low + LOFT_UP));
+    out.extend(ladder(one));
+
+    // **`cellar::BARREL` and not a second number.** A cask in a barn and a
+    // cask in a cellar are the same object, and two of them written down
+    // separately come apart the first time one is changed.
+    for at in barrels(one) {
+        let size = crate::cellar::BARREL;
+
+        out.push(Aabb::from_center_size(at + Vec3::Y * size.y * 0.5, size));
+    }
+
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Drive a body of the game's own size from one place to another, the
+    /// way `spa::tests::walked` does, and say where it ended up.
+    fn walked(solid: &[Aabb], from: Vec3, to: Vec3) -> Vec3 {
+        let step = 1.0 / 60.0;
+        let mut at = from;
+        let mut falling = 0.0;
+
+        for _ in 0..(8.0 / step) as u32 {
+            let way = vec3(to.x - at.x, 0.0, to.z - at.z);
+            let wish = if way.length_squared() > 1e-4 {
+                way.normalize() * crate::SPEED
+            } else {
+                Vec3::ZERO
+            };
+            let (next, fell) =
+                crate::walk::walk(at, wish, falling, crate::RADIUS, step, solid, true);
+
+            at = next;
+            falling = fell;
+        }
+
+        at
+    }
+
+    /// Spec 0278: the barn is one room you get about in, and the loft is
+    /// over your head rather than in your way.
+    ///
+    /// The walk is the test and not the measurements, per the arcade's own
+    /// rule: the pool's steps had four legal rises and were one solid block.
+    #[test]
+    fn the_barn_is_crossed_from_the_door_to_under_the_loft() {
+        let reaches = 9.0;
+        let solid = crate::village::solid_flat(reaches);
+        let one = built(reaches).expect("the village has a barn");
+        let (deep, _) = room(&one);
+        let low = one.inside().min.y;
+        let end = loft_end(&one);
+        let under = place(
+            &one,
+            (deep * 0.3, deep * 0.3),
+            ((end.0 + end.1) * 0.5, (end.0 + end.1) * 0.5),
+            (low, low),
+        )
+        .min;
+        let door = crate::village::doorway(&one);
+        let looks = crate::village::looks(one.faces);
+        let step = vec3(door.x, low + 0.5, door.z);
+        let got = walked(
+            &solid,
+            walked(&solid, step + looks * 1.2, step - looks * 1.5),
+            under,
+        );
+
+        assert!(
+            got.distance(under + Vec3::Y * (got.y - under.y)) < 1.0,
+            "walking from the barn's door to under its loft ended at {:?}, wanting {:?}",
+            got,
+            under
+        );
+        assert!(
+            got.y < low + LOFT_UP,
+            "the walk ended on top of the loft at {:?}, so the loft is not over your head",
+            got
+        );
+    }
+
+    /// Spec 0278: a stall has a partition you cannot walk through.
+    #[test]
+    fn a_stall_keeps_what_is_in_the_next_one() {
+        let reaches = 9.0;
+        let solid = crate::village::solid_flat(reaches);
+        let one = built(reaches).expect("the village has a barn");
+        let low = one.inside().min.y;
+        let run = stall_run(&one);
+        let how_many = (((run.1 - run.0) / STALL_WIDE).round() as usize).max(1);
+        let step = (run.1 - run.0) / how_many as f32;
+        let middle = |n: usize| {
+            place(
+                &one,
+                (STALL_DEEP * 0.4, STALL_DEEP * 0.4),
+                (
+                    run.0 + (n as f32 + 0.5) * step,
+                    run.0 + (n as f32 + 0.5) * step,
+                ),
+                (low, low),
+            )
+            .min
+        };
+
+        assert!(how_many >= 2, "the barn has {} stall, not stalls", how_many);
+
+        let got = walked(&solid, middle(0) + Vec3::Y * 0.5, middle(1));
+        let crossed = place(
+            &one,
+            (0.0, STALL_DEEP),
+            (run.0 + step - 0.2, run.0 + step + 0.2),
+            (low, low + STALL_UP),
+        );
+
+        assert!(
+            !crossed.contains_point(got) && got.distance(middle(1)) > 0.6,
+            "a body walked out of one stall and into the next, ending at {:?}",
+            got
+        );
+    }
+}
