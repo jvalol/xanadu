@@ -520,7 +520,7 @@ for.
   running at one head on does not ask. — `tests::the_kerb_keeps_you_on_the_floor_out_there`
 - And the way back is marked on the far face of its wall. — `behind::tests::the_way_back_is_marked_on_the_far_face`
 - And the far corner of the field is the field, not this room. — `tests::the_far_corner_of_the_field_is_still_the_field`
-- And you cannot get behind the building by any way in. — `tests::you_cannot_walk_behind_the_building`
+- And walking east out of the field stays on the ground. Spec 0274: this used to say you could not get behind the building by any way in. — `tests::walking_east_out_of_the_field_stays_on_the_ground`
 - And the field's sky does not hang over it. — `tests::the_field_s_sky_is_not_over_the_solar_system`
 
 ### Verified by hand

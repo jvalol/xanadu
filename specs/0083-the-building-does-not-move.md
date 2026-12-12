@@ -71,4 +71,4 @@ list does not reach yet.
 ## Acceptance criteria
 
 - The building is the same every time it is built, box for box. — `field::tests::the_building_is_the_same_every_time`
-- And the walks still hold: nobody falls through the world, nobody walks out of the field, and you can still get out of the garden. — `field::tests::a_body_let_loose_outdoors_stays_in_the_world`, `field::tests::you_cannot_walk_out_of_the_field`, `field::tests::you_can_walk_out_of_the_garden`
+- And the walks still hold: nobody falls through the world, and you can still get out of the garden. Spec 0274 took the third of these, which walked east at a wall that is no longer there. — `field::tests::a_body_let_loose_outdoors_stays_in_the_world`, `field::tests::you_can_walk_out_of_the_garden`

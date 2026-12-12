@@ -469,13 +469,13 @@ wall thick at each end of the garden with nothing drawn in it. Jake looked
 through the north one at the grass beyond. The colliders had no such gap,
 which is why nothing stopped him and why only looking found it.
 `garden::west_ends` is the one account now, and
-`field::tests::the_wall_has_one_gap_in_it` walks the line every ten
-centimetres to say the only hole is the way out. It follows you and ends
-where the ground does. That is also the answer to what the building looks
-like from its field at eye level: a long wall with one way through it.
-`field::tests::you_cannot_walk_out_of_the_field` walks a body at it from
-four places for twenty seconds; without the wall that walk ends seventy
-eight metres inside the building.
+`field::tests::the_only_gap_in_the_west_face_is_the_way_out` walks the
+line every ten centimetres to say the only hole is the way out. It
+followed you and ended where the ground did, which is what spec 0274
+took out of it: the ground has no edge to walk off any more, so what is
+left in that plane is the garden's own wall and the answer to what the
+building looks like from its field at eye level is a walled garden
+standing in grass.
 
 ## How far the camera is let see
 
@@ -543,12 +543,13 @@ field's planting is.
   there. — `field::tests::the_grass_is_mostly_not_there`
 - The field has one edge and you cannot walk to
   it. — `field::tests::the_field_has_one_edge_and_you_cannot_reach_it`
-- And you cannot walk out of it, from anywhere, in twenty
-  seconds. — `field::tests::you_cannot_walk_out_of_the_field`
+- And walking east out of it stays on the ground, from anywhere, for
+  twenty seconds. Spec 0274: it used to be that you could not walk out of
+  the field at all. — `tests::walking_east_out_of_the_field_stays_on_the_ground`
 - There is ground under every spot a body could
   be. — `field::tests::there_is_ground_under_everywhere`
 - And the wall along its edge has one gap in it and no
-  others. — `field::tests::the_wall_has_one_gap_in_it`
+  others. — `field::tests::the_only_gap_in_the_west_face_is_the_way_out`
 - And a body let loose outdoors for half a minute stays in the
   world. — `field::tests::a_body_let_loose_outdoors_stays_in_the_world`
 - And the whole of it, from outside the building looking

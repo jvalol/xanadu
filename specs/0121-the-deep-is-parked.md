@@ -91,8 +91,10 @@ because every caller in the building asks for one by name.
 - The far corner of the field still has ground under it, which is the one
   claim of spec 0018's that was really about the field. —
   `tests::the_far_corner_of_the_field_is_still_the_field`
-- And you still cannot get behind the building. —
-  `tests::you_cannot_walk_behind_the_building`
+- And walking east out of the field stays on the ground. Spec 0274: this
+  used to say you could not get behind the building at all, which the rock
+  and the globe stopped being true. —
+  `tests::walking_east_out_of_the_field_stays_on_the_ground`
 - Every ground in the set is a box the building serves, with the slab beyond
   the door no longer among them. —
   `room::tests::every_ground_is_a_box_the_building_serves`

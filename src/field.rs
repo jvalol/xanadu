@@ -255,12 +255,14 @@ pub fn open(reaches: f32, at: Vec3) -> bool {
 /// itself occupies read as field and was sown. A tuft planted in the
 /// middle of it came out of both sides.
 ///
-/// **The whole strip and not only the stretches `wall` builds.** Along
-/// the garden's own span the garden's west wall stands in the same
-/// plane, so the question is the same question there, and asking it of
-/// one list and not the other is the two-lists fault this building has
-/// fought a dozen times. In the gap it leaves 0.55 m of bare ground
-/// across a doorway, which is what the floor of a doorway is.
+/// **Where the wall is and not the whole plane, since spec 0274.** This
+/// used to ask about the strip alone, at any `z`, because `field::wall`
+/// ran the length of the ground slab and there was wall everywhere on it.
+/// What is in that plane now is `garden::west_wall` and nothing else, so
+/// asked of the plane it left a bare strip half a metre wide running three
+/// hundred metres of grass either way. In the way out it still leaves 0.55
+/// m of bare ground across a doorway, which is what the floor of a doorway
+/// is.
 pub fn bears(reaches: f32, at: Vec3) -> bool {
     open(reaches, at) && !roofed(reaches, at) && !in_the_wall(reaches, at)
 }
@@ -270,7 +272,11 @@ pub fn bears(reaches: f32, at: Vec3) -> bool {
 pub fn in_the_wall(reaches: f32, at: Vec3) -> bool {
     let face = starts(reaches);
 
-    face - crate::garden::WALL_THICK <= at.x && at.x <= face
+    face - crate::garden::WALL_THICK <= at.x
+        && at.x <= face
+        && crate::garden::west_wall(reaches)
+            .iter()
+            .any(|box_| box_.min.z <= at.z && box_.max.z >= at.z)
 }
 
 /// Whether a spot out here has a room of the building under it.
@@ -328,6 +334,12 @@ pub fn grows(at: Vec3) -> bool {
 /// number of tiles it stands still in the world and jumps a tile at a time,
 /// and a jump of a tile is a jump of nothing, because what it jumps to looks
 /// the same as what it left.
+///
+/// **Read by the tests and by nothing the game draws, since spec 0274.**
+/// The drawn ground is the ball itself and the ground you stand on is
+/// `patch_at`; what this slab was still answering for was how long
+/// `field::wall` ran, and the wall has gone.
+#[cfg(test)]
 pub fn ground(at: Vec3) -> Aabb {
     let out = reaches(at);
     let middle = vec3(
@@ -379,46 +391,6 @@ fn patch_at(at: Vec3) -> blitzkit::collision::Obb {
         crate::world::stands_at(middle),
         vec3(PATCH, crate::room::THICK, PATCH) * 0.5,
     )
-}
-
-/// One stretch of the field's wall, as what stops you.
-///
-/// **Cut to the ground you are standing on, because a chord is not an
-/// arc.** Spec 0136. The wall was left square at first, on the grounds
-/// that it stands at the garden's edge a few metres from the middle of
-/// the world. It does not: it runs the length of the field, so two
-/// hundred metres along it the ground has fallen fifty five metres and a
-/// square wall is that far over your head.
-///
-/// Placing the whole box on the ground at its own middle and turning it
-/// there fixes the middle and nothing else. The north stretch is a
-/// hundred and sixty four metres long and its middle lands a hundred and
-/// five metres out, where the ground is sixteen down; seventy six metres
-/// back along it, which is where the garden's north corner is, the foot
-/// of that chord stands at 6.79 and a body on the rock there stands at
-/// -1.24. It walked underneath the wall and into the building.
-///
-/// So the wall is cut the way the ground is, to [`PATCH`] about where you
-/// stand, and placed on the ground at the middle of that. It is the same
-/// answer `patch_at` gives for the ground and for the same reason: within
-/// a couple of metres of the middle a tangent is under a centimetre off,
-/// and at six metres out it is six, which is a slot no body fits through
-/// under four metres of wall.
-fn walling(box_: &Aabb, flat: Vec3) -> Option<blitzkit::collision::Obb> {
-    let (near, far) = (
-        box_.min.z.max(flat.z - PATCH * 0.5),
-        box_.max.z.min(flat.z + PATCH * 0.5),
-    );
-
-    (far > near).then(|| {
-        let cut = Aabb::new(
-            vec3(box_.min.x, box_.min.y, near),
-            vec3(box_.max.x, box_.max.y, far),
-        );
-        let on = crate::world::placed(cut.center());
-
-        blitzkit::collision::Obb::new(on, crate::world::stands_at(on), cut.size() * 0.5)
-    })
 }
 
 /// How far the world reaches from the eye, which is the ground's own half
@@ -1017,183 +989,6 @@ pub fn cover(reaches: f32, cell: (i32, i32)) -> Vec<Stood> {
     out
 }
 
-/// The wall the building presents to the field, as the boxes of it.
-///
-/// **The field is a half plane and this is its edge.** The ground is only
-/// under you west of `starts`, so until this went in you could walk out of
-/// the gap, turn north, pass the garden's corner in four paces and walk
-/// east into no ground at all: Jake did, and came back standing on the
-/// hall's ceiling. Calling that unreachable was wrong. It took seconds.
-///
-/// So the wall runs the whole length of the ground rather than the length
-/// of the garden, with one gap in it, and the stretch the garden already
-/// walls is left to the garden: two walls in one plane is the fault this
-/// building has fought six times.
-///
-/// It follows you, like the ground, and ends where the ground does.
-///
-/// **Asked at a flat position**, since what it gives back is written in
-/// the building's own coordinates and so is the ground slab it is
-/// counted off. Spec 0136.
-pub fn wall(reaches: f32, flat: Vec3) -> Vec<Aabb> {
-    let lies = ground(flat);
-    let face = starts(reaches);
-    let (from, to) = way(reaches);
-    let (south_end, north_end) = crate::garden::west_ends(reaches);
-    let tall = crate::garden::HIGH;
-    // west of the line and not east of it, which is the side the garden's
-    // own west wall is on. Built east, it stood inside the garden, and a
-    // body already on the garden's floor walked straight through it.
-    let piece = |near: f32, far: f32| {
-        (far > near + 1e-3).then(|| {
-            Aabb::new(
-                vec3(face - crate::garden::WALL_THICK, -DROP, near),
-                vec3(face, tall, far),
-            )
-        })
-    };
-
-    // only the stretches past the garden's own ends, which is where the
-    // walk off the world was. The garden walls its own span and has the
-    // way out cut through it already, and a second wall in that plane is
-    // the fault this building has fought six times.
-    let _ = (from, to);
-
-    [piece(lies.min.z, south_end), piece(north_end, lies.max.z)]
-        .iter()
-        .copied()
-        .flatten()
-        .collect()
-}
-
-/// The same wall, cut into pieces that can lie on a world that curves.
-/// Spec 0138.
-///
-/// **Because an axis-aligned box cannot follow a ball.** `wall` gives two
-/// boxes as long as the ground slab, which is right on a plane and is the
-/// seam Jake kept seeing from the air: a straight box 1515 metres long on a
-/// world 318 metres through leaves the surface, stands 250 metres clear of
-/// it at each end and carries on tangentially into space. It is tangent at
-/// the arcade because that is where the box touches.
-///
-/// Spec 0136 cut the wall's own collider to the patch you stand on, per
-/// `walling`, and the drawing never got the same treatment.
-///
-/// **A whole number of plaster tiles a piece**, per [`wall_tiles`], because
-/// the plaster is tiled at `RENDER` and a piece that ends mid-tile is a
-/// piece whose quad does not line up with its neighbour's. What it costs is
-/// the curve inside a piece, which stands a centimetre and a half off the
-/// arc at its middle on any world.
-///
-pub fn wall_pieces(reaches: f32, flat: Vec3) -> Vec<Aabb> {
-    let whole = wall(reaches, flat);
-    let mut out = Vec::new();
-
-    for box_ in whole {
-        let run = box_.max.z - box_.min.z;
-        let many = (run / (RENDER * wall_tiles())).ceil().max(1.0);
-        let each = run / many;
-        let laps = wall_laps(each);
-
-        for n in 0..many as usize {
-            let near = box_.min.z + each * n as f32;
-
-            out.push(Aabb::new(
-                vec3(box_.min.x, box_.min.y, near - laps),
-                vec3(box_.max.x, box_.max.y, near + each + laps),
-            ));
-        }
-    }
-
-    out
-}
-
-/// How many plaster tiles one piece of the field's wall runs.
-///
-/// **`RENDER` answers a different question.** It is how big one tile of the
-/// plaster is, which is six metres on any world. How long a piece may run
-/// is about how far its straight middle stands off the arc it stands in
-/// for, which is its own length squared over eight radii. The two numbers
-/// agreed at a radius of 318 and were written as one, so a world 670 times
-/// bigger was cut into 670 times as many pieces while its flatter curve
-/// needed fewer.
-///
-/// At `--radius 213451` that is 53,606 pieces, four instances of each
-/// pushed every frame, from an orbit where the whole building is under a
-/// pixel: 215,000 of the scene's 231,000 instances, and 16 ms of frame work
-/// against 2.6 on the GPU. Jake, playing it: *the framerate is very jerky*.
-///
-/// **The same standoff on any world**, which is the centimetre and a half
-/// this has always cost, so a piece grows with the square root of the
-/// radius and not with it. The fold between two pieces is not what picks
-/// this: that is covered at any length by [`wall_laps`].
-pub fn wall_tiles() -> f32 {
-    wall_tiles_for(crate::world::scaled(1.0))
-}
-
-/// The same, for a world `bigger` times the arcade's own, so the shape of
-/// it can be tested without a radius the process can only set once.
-pub fn wall_tiles_for(bigger: f32) -> f32 {
-    bigger.sqrt().round().max(1.0)
-}
-
-/// How far a piece of the wall runs past its own share of it. Spec 0138.
-///
-/// **Because two pieces that meet exactly meet at an angle.** Each is
-/// turned to the up at its own middle, so consecutive ones fold by their
-/// own length over the radius, and that fold opens a wedge: nothing at the
-/// pivot and the wall's own height times the angle at the top. At six
-/// metres on a radius of 318 that is eight centimetres of daylight through
-/// a stone wall, every six metres, which is what the first build drew.
-///
-/// So each piece runs half the fold past its share at both ends and the two
-/// interpenetrate. Twice what the arithmetic asks, which costs nothing: a
-/// face buried inside another solid is hidden rather than fighting, and the
-/// one thing that must not happen here is two faces in one plane both on
-/// show.
-pub fn wall_laps(each: f32) -> f32 {
-    (crate::garden::HIGH + DROP) * each / crate::world::radius()
-}
-
-/// The plaster on the field's side of the wall, as the two runs of it.
-///
-/// **One run a side, through the garden's own stretch, with the way out
-/// the only break.** The garden used to plaster its own outer face from
-/// its own list, one picture for the whole face the way its other walls
-/// get one each, and `field::wall` tiled a different picture over the rest:
-/// two pictures at two phases meeting at the corner, which reads as a
-/// seam. It is the same wall, so it is one run.
-///
-/// **And the run's length is a whole number of tiles.** The quad carries
-/// its tile count in its own corners, so a run whose length wanders by a
-/// metre is a run whose tiles breathe as you walk. The near end is the way
-/// out, which does not move, and the far end is snapped out to the next
-/// tile past where the ground stops.
-///
-/// **Asked at a flat position**, like [`wall`] whose face this is, and
-/// for the same reason. Spec 0136.
-pub fn wall_faces(reaches: f32, flat: Vec3) -> Vec<Aabb> {
-    let lies = ground(flat);
-    let face = starts(reaches) - crate::room::THICK;
-    let (from, to) = way(reaches);
-    let tall = crate::garden::HIGH;
-    let run = |near: f32, far: f32| {
-        let tiles = ((far - near).abs() / RENDER).ceil().max(1.0) * RENDER;
-        let far = if far < near {
-            near - tiles
-        } else {
-            near + tiles
-        };
-
-        Aabb::new(
-            vec3(face, -DROP, near.min(far)),
-            vec3(face, tall, near.max(far)),
-        )
-    };
-
-    vec![run(from, lies.min.z), run(to, lies.max.z)]
-}
-
 /// What you walk into out here, which is the trunks and nothing else.
 ///
 /// A tuft of grass you walk through and a flower you walk over. A field where
@@ -1213,9 +1008,7 @@ pub fn wall_faces(reaches: f32, flat: Vec3) -> Vec<Aabb> {
 /// tree that is not where it said.
 #[cfg(test)]
 pub fn solid(reaches: f32, at: Vec3) -> Vec<Aabb> {
-    let mut out = wall(reaches, at);
-
-    out.push(ground(at));
+    let mut out = vec![ground(at)];
 
     for cell in cells_round(at, CELL * 2.0) {
         for stood in trees(reaches, cell) {
@@ -1272,16 +1065,9 @@ pub fn solid_turned(reaches: f32, at: Vec3) -> Vec<blitzkit::collision::Obb> {
     // since it is the ground under your feet and not a place on the
     // plan.
     let flat = crate::world::flattened(at);
-    // the wall, cut to the ground you stand on and laid on it: see
-    // `walling`.
-    let mut out: Vec<blitzkit::collision::Obb> = wall(reaches, flat)
-        .iter()
-        .filter_map(|box_| walling(box_, flat))
-        .collect();
-
-    // and the ground, which is the patch you are standing on, carried with
+    // the ground, which is the patch you are standing on, carried with
     // you: see `PATCH`.
-    out.push(patch_at(at));
+    let mut out: Vec<blitzkit::collision::Obb> = vec![patch_at(at)];
 
     for cell in cells_round(flat, CELL * 2.0) {
         for stood in trees(reaches, cell) {
@@ -1999,151 +1785,6 @@ mod tests {
         }
     }
 
-    /// Spec 0138: a piece of the wall stands the same distance off the arc
-    /// it stands in for, whatever the world's radius, so a bigger world is
-    /// cut into longer pieces rather than into more of them.
-    ///
-    /// **Arithmetic and not a picture**, because `world::radius` is settled
-    /// once in a process and this is a claim about every radius. The
-    /// standoff of a chord is its length squared over eight radii, and what
-    /// is asserted is that it does not wander far from what the arcade's own
-    /// world has always paid.
-    #[test]
-    fn a_piece_of_wall_stands_the_same_off_the_arc() {
-        let standoff = |bigger: f32| {
-            let each = super::RENDER * super::wall_tiles_for(bigger);
-
-            each * each / (8.0 * crate::world::written_radius() * bigger)
-        };
-
-        let on_the_arcade = standoff(1.0);
-
-        for bigger in [1.0f32, 1.5, 2.0, 7.0, 40.0, 670.0, 5000.0] {
-            let paid = standoff(bigger) / on_the_arcade;
-
-            assert!(
-                (0.4..=2.0).contains(&paid),
-                "a world {} times over pays {} times the standoff, which is {} metres",
-                bigger,
-                paid,
-                standoff(bigger)
-            );
-        }
-
-        // and a piece is always a whole number of tiles, so its quad lines
-        // up with its neighbour's
-        for bigger in [1.0f32, 2.0, 670.0] {
-            let tiles = super::wall_tiles_for(bigger);
-
-            assert_eq!(
-                tiles,
-                tiles.round(),
-                "{} tiles is not a whole number",
-                bigger
-            );
-            assert!(tiles >= 1.0, "a piece ran {} tiles", tiles);
-        }
-    }
-
-    /// Spec 0138: the wall is drawn in pieces that lie on the curve, and
-    /// they overlap by more than the fold between them opens.
-    ///
-    /// **Because two pieces that meet exactly meet at an angle.** Each is
-    /// turned to the up at its own middle, so the join is a wedge: nothing
-    /// at the pivot and the wall's height times the fold at the top. The
-    /// first build drew eight centimetres of daylight through a stone wall
-    /// every six metres.
-    ///
-    /// The whole wall is the thing it has to come to, so this asks that the
-    /// pieces reach from one end of it to the other with no gap anywhere.
-    #[test]
-    fn the_wall_is_drawn_in_pieces_that_overlap() {
-        let reaches = reaches();
-        let flat = vec3(starts(reaches) - 40.0, 0.0, 0.0);
-        let whole = super::wall(reaches, flat);
-        let pieces = super::wall_pieces(reaches, flat);
-
-        // **Only where a run is longer than a piece.** A piece is a whole
-        // number of plaster tiles and grows with the root of the radius,
-        // per `wall_tiles`, so on a world big enough a short run is already
-        // straight enough to draw whole: its own standoff is under the
-        // centimetre and a half a piece is allowed anywhere. This used to
-        // assert that a ball always splits the wall, which was true while a
-        // piece was six metres on every world and is a count standing in
-        // for the geometry under it.
-        let each = super::RENDER * super::wall_tiles();
-        let longest = whole
-            .iter()
-            .map(|run| run.max.z - run.min.z)
-            .fold(0.0f32, f32::max);
-
-        if longest <= each {
-            assert_eq!(
-                pieces.len(),
-                whole.len(),
-                "a run of {} inside a piece of {} came back in {} pieces",
-                longest,
-                each,
-                pieces.len()
-            );
-
-            return;
-        }
-
-        assert!(
-            pieces.len() > whole.len(),
-            "the wall came back in {} pieces, which is what it was",
-            pieces.len()
-        );
-
-        for run in whole.iter() {
-            if run.max.z - run.min.z <= each {
-                continue;
-            }
-
-            let mut mine: Vec<&Aabb> = pieces
-                .iter()
-                .filter(|one| one.center().z > run.min.z && one.center().z < run.max.z)
-                .collect();
-
-            mine.sort_by(|a, b| {
-                a.center()
-                    .z
-                    .partial_cmp(&b.center().z)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            });
-
-            assert!(
-                mine.len() > 1,
-                "a run {} long came back in {} pieces",
-                run.max.z - run.min.z,
-                mine.len()
-            );
-
-            // the whole of the run is covered, end to end
-            assert!(mine[0].min.z <= run.min.z + 1e-3, "the run starts short");
-            assert!(
-                mine[mine.len() - 1].max.z >= run.max.z - 1e-3,
-                "the run ends short"
-            );
-
-            for pair in mine.windows(2) {
-                let (before, after) = (pair[0], pair[1]);
-                let over = before.max.z - after.min.z;
-                // what the fold between them opens at the wall's own top
-                let each = after.max.z - after.min.z;
-                let opens = (crate::garden::HIGH + super::DROP) * each / crate::world::radius();
-
-                assert!(
-                    over >= opens,
-                    "two pieces lap by {} where their fold opens {}",
-                    over,
-                    opens
-                );
-            }
-        }
-    }
-
     /// And what it asks for grows with the logarithm of the reach rather
     /// than its square.
     ///
@@ -2772,106 +2413,68 @@ mod tests {
         }
     }
 
-    /// Spec 0040: you cannot walk out of the field.
+    /// Spec 0274: the only gap in the garden's west face is the way out.
     ///
-    /// **Walked, because the first version of this was measured and the
-    /// measurement was of the wrong thing.** It checked that the garden's
-    /// west face is solid for the whole of the garden's own span, which it
-    /// is, and called the rest unreachable because the wall runs away north
-    /// and south. The garden is sixteen metres long. Jake walked out of the
-    /// gap, round its corner and east into no ground at all inside a few
-    /// seconds, and came back standing on the hall's ceiling.
+    /// **Drawn and solid out of one list, which is the half that was
+    /// missing.** This used to walk a hundred and twenty metres of line and
+    /// ask whether anything was drawn along it, because `field::wall` ran
+    /// that far; what it could not ask was whether the stretch in front of
+    /// the garden was drawn at all, since the fence's two runs covered it
+    /// in the drawn account and the garden covered it in the solid one.
+    /// Neither drew it. From the field you looked into the garden through
+    /// a wall that stopped you.
     ///
-    /// So: a body your size, from four places in the field, walked hard at
-    /// the building for twenty seconds, ends west of the wall and on the
-    /// ground.
+    /// So the question is about `garden::west_wall`, which is now the one
+    /// list behind both: it is unbroken from end to end except for the way
+    /// out, and that is the whole claim.
     #[test]
-    fn you_cannot_walk_out_of_the_field() {
+    fn the_only_gap_in_the_west_face_is_the_way_out() {
         let reaches = reaches();
-        let face = starts(reaches);
-        let middle = crate::garden::at(reaches).z;
-        let half = crate::garden::half().y;
-        let building = the_building();
-
-        for from in [
-            vec3(face - 6.0, 0.0, middle + half + 6.0),
-            vec3(face - 6.0, 0.0, middle - half - 6.0),
-            vec3(face - 30.0, 0.0, middle + half + 40.0),
-            vec3(face - 2.0, 0.0, middle + half + 1.0),
-        ] {
-            let at = *walked(reaches, &building, from, 20.0, |_, _| {
-                vec3(1.0, 0.0, 0.0) * crate::SPEED
-            })
-            .last()
-            .expect("twenty seconds of frames");
-
-            assert!(
-                at.x < face,
-                "walked east from {:?} and ended at x {:.2}, past the wall at {:.2}",
-                from,
-                at.x,
-                face
-            );
-            assert!(
-                at.y > -0.5,
-                "walked east from {:?} and fell to {:.2}",
-                from,
-                at.y
-            );
-        }
-    }
-
-    /// Spec 0040: the wall along that edge has one gap in it and no others.
-    ///
-    /// **Drawn and not solid, which is the half that was missing.** The
-    /// garden's outer plaster ran to the garden's own edge and
-    /// `field::wall` began a wall's thickness further out, so there was a
-    /// slot one wall thick at each end of the garden with nothing drawn in
-    /// it: from the field you looked through the corner at the grass
-    /// beyond, and nothing stopped you because the colliders had no such
-    /// gap.
-    ///
-    /// It is one run a side now, through the garden's own stretch, because
-    /// it is one wall. This walks the line every ten centimetres to say
-    /// the only hole in it is the way out.
-    #[test]
-    fn the_wall_has_one_gap_in_it() {
-        let reaches = reaches();
-        let face = starts(reaches);
         let (from, to) = way(reaches);
-        let at = vec3(face - 2.0, 0.0, crate::garden::at(reaches).z);
-        // the drawn account and not the solid one. The solid wall leaves
-        // the garden's own stretch to the garden, which walls it already;
-        // what has to have no holes in it is what you see.
-        let pieces = wall_faces(reaches, at);
-        let mut z = -60.0f32;
+        let (south_end, north_end) = crate::garden::west_ends(reaches);
+        let wall = crate::garden::west_wall(reaches);
+        let mut z = south_end;
+        let mut holes = 0usize;
 
-        while z < 60.0 {
+        while z < north_end {
             if z > from + 0.05 && z < to - 0.05 {
                 z += 0.1;
                 continue;
             }
 
-            let walled = pieces.iter().any(|box_| box_.min.z <= z && box_.max.z >= z)
-                || crate::garden::facing(reaches).iter().any(|face| {
-                    // `plane` gives the run across the face and not the
-                    // box's z, which for a wall looking west is its z
-                    let (surface, across, looks) = face.plane();
-
-                    looks.x < -0.5
-                        && surface.z - across.x * 0.5 <= z
-                        && surface.z + across.x * 0.5 >= z
-                });
-
-            assert!(
-                walled,
-                "nothing is drawn along the field's edge at z {:.2}, and the way out is \
-                 {:.2} to {:.2}",
-                z, from, to
-            );
+            if !wall
+                .iter()
+                .any(|box_| box_.min.z <= z + 1e-3 && box_.max.z >= z - 1e-3)
+            {
+                holes += 1;
+            }
 
             z += 0.1;
         }
+
+        assert_eq!(
+            holes, 0,
+            "the garden's west face has {} holes in it outside the way out, \
+             which runs {:.2} to {:.2} of {:.2} to {:.2}",
+            holes, from, to, south_end, north_end
+        );
+        // and it swept something, since a span that came out empty would
+        // pass this by asking nothing
+        assert!(
+            north_end - south_end > 10.0,
+            "the garden's west face is only {:.2} long, so this swept almost nothing",
+            north_end - south_end
+        );
+        // and the way out is a hole, which is the control: a wall with no
+        // doorway in it passes everything above
+        assert!(
+            !wall
+                .iter()
+                .any(|box_| box_.min.z < (from + to) * 0.5 && box_.max.z > (from + to) * 0.5),
+            "the way out at {:.2} to {:.2} is walled",
+            from,
+            to
+        );
     }
 
     /// Spec 0040: the field has one edge, and you cannot walk to it.

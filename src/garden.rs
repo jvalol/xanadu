@@ -201,20 +201,25 @@ pub fn west_ends(reaches: f32) -> (f32, f32) {
     )
 }
 
-pub fn solid(reaches: f32) -> Vec<Aabb> {
-    let middle = at(reaches);
-    let half = half();
-    let (west, north) = (middle.x - half.x, middle.z + half.y);
-    let south = middle.z - half.y;
-
+/// The garden's west wall, in two pieces with the way out between them.
+///
+/// **Spec 0040: the field is through here**, and a wall with a slot in it
+/// makes a field look like a painting hung in a doorway, so the slot is
+/// wide.
+///
+/// **Named here because two places read it**, since spec 0274. It is what
+/// stops you and it is what is drawn, and until that spec the second of
+/// those was `field::wall`: a fence that ran the length of the ground
+/// slab, three hundred and twenty metres of it to hold seventeen, and over
+/// the garden's own stretch it drew nothing at all. So the garden's west
+/// wall was solid and invisible, and what hid that was the fence standing
+/// beyond each end of it.
+pub fn west_wall(reaches: f32) -> [Aabb; 2] {
+    let west = at(reaches).x - half().x;
     let (from, to) = crate::field::way(reaches);
     let (south_end, north_end) = west_ends(reaches);
 
-    let mut out = vec![
-        // the west wall, in two pieces with the way out to the field between
-        // them. Spec 0040: the field is through here, and a wall with a slot
-        // in it makes a field look like a painting hung in a doorway, so the
-        // slot is wide.
+    [
         Aabb::from_center_size(
             vec3(
                 west - WALL_THICK * 0.5,
@@ -227,6 +232,18 @@ pub fn solid(reaches: f32) -> Vec<Aabb> {
             vec3(west - WALL_THICK * 0.5, HIGH * 0.5, (to + north_end) * 0.5),
             vec3(WALL_THICK, HIGH, north_end - to),
         ),
+    ]
+}
+
+pub fn solid(reaches: f32) -> Vec<Aabb> {
+    let middle = at(reaches);
+    let half = half();
+    let (west, north) = (middle.x - half.x, middle.z + half.y);
+    let south = middle.z - half.y;
+
+    let mut out = west_wall(reaches).to_vec();
+
+    out.extend([
         // the north wall, across the top
         Aabb::from_center_size(
             vec3(middle.x, HIGH * 0.5, north + WALL_THICK * 0.5),
@@ -316,7 +333,7 @@ pub fn solid(reaches: f32) -> Vec<Aabb> {
             vec3(THICK, HIGH, north + THICK - reaches),
         ),
         ground(reaches),
-    ];
+    ]);
 
     // the pond's stone, which you stand on rather than in
     out.extend(basin(reaches));

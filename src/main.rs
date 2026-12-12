@@ -1831,17 +1831,14 @@ struct Arcade {
     /// kilometres and a cell eight metres, so there are 62,500 of them in
     /// the whole of it and most hold nothing.
     sown_cells: std::collections::HashMap<(i32, i32), Vec<field::Stood>>,
-    /// The plaster on the field's own wall, which is tiled where the
-    /// garden's is one picture a wall. Spec 0040.
+    /// The plaster on the garden's west wall, which is tiled where the
+    /// rest of the garden's is one picture a wall. Spec 0040.
     render: Option<TextureId>,
-    /// A quad per run of the field wall's plaster, rebuilt when the run's
-    /// length changes. Spec 0040.
-    rendered: Vec<Option<MeshId>>,
-
-    /// One plaster tile, for the wall drawn in pieces. Spec 0138.
+    /// One plaster tile, for the garden's west wall. Spec 0274.
     ///
-    /// **One mesh and not one a piece**, which is the whole of why the
-    /// pieces are a tile long: every piece on the wall wears the same quad.
+    /// **One mesh and not one a piece**: both pieces of that wall are
+    /// within a tile's length of each other, so the stretch is a few per
+    /// cent and the alternative is two meshes to keep in step.
     render_tile: Option<MeshId>,
     /// A plane per lid this building shows the sky, with that lid's own
     /// tile counts, so the roof is a surface rather than a hole. Specs 0057
@@ -2658,7 +2655,6 @@ impl Arcade {
             far_broadleaf: Vec::new(),
             sown_cells: std::collections::HashMap::new(),
             render: None,
-            rendered: vec![None, None],
             render_tile: None,
             roof_meshes: Vec::new(),
             hill: None,
@@ -4269,8 +4265,6 @@ impl Arcade {
     /// coordinates, and the two want different answers the moment either of
     /// them grows a reach of its own.
     fn draw_the_outside(&self, scene: &mut Scene, cube: MeshId) {
-        let reaches = self.room.reaches;
-
         if !self.sees_outdoors {
             return;
         }
@@ -4359,49 +4353,37 @@ impl Arcade {
             }
         }
 
-        // the lantern on the roof, which is the one lit thing in this
-        // building's skyline and the whole of what makes the view back from
-        // the bridge read as something. Specs 0057 and 0063.
-        {
-            let shaft = self.room.lantern();
-            let cap = self.room.lantern_cap();
-
-            scene.push_plain(
-                cube,
-                &Transform::at(shaft.center()).with_scale(shaft.size()),
-                aim::LANTERN,
-            );
-            scene.push_plain(
-                cube,
-                &Transform::at(cap.center()).with_scale(cap.size()),
-                aim::GARDEN_COPE,
-            );
-        }
-
-        // the wall the building shows the field, past the garden's own
-        // ends, with the garden's own plaster and its own cope on it so
-        // the three read as one wall with one gap in it
-        // **In pieces that lie on the curve, per `field::wall_pieces`.**
-        // Spec 0138: one box as long as the ground slab is right on a
-        // plane and leaves a ball, which is the line Jake kept seeing from
-        // the air. Flat, `wall_pieces` gives the whole boxes back and
-        // `riding` is the identity, so the plane draws what it always drew.
-        for box_ in field::wall_pieces(reaches, world::flattened(self.at)) {
+        // the garden's west wall, which is the one wall of this building
+        // the field looks straight at. Spec 0274.
+        //
+        // **Drawn from the same list that stops you**, `garden::west_wall`.
+        // What used to draw it was `field::wall`, a fence the length of the
+        // ground slab, and over the garden's own stretch that fence drew
+        // nothing: from the field you looked into the garden and walked into
+        // air. The fence is gone and this is what is left of it.
+        for box_ in garden::west_wall(self.room.reaches) {
             let (middle, size) = (box_.center(), box_.size());
             let (anchor, turn) = world::riding(middle);
-            // its own parts are offset in its own frame and turned with
-            // it, which is what keeps a cope on top of its wall
+
+            scene.push_plain(
+                cube,
+                &blitzkit::mesh::Transform {
+                    position: anchor,
+                    rotation: turn,
+                    scale: size,
+                },
+                aim::GARDEN_WALL,
+            );
+
+            // and the cope on it, in the garden's own two courses: the
+            // tiles oversailing both ways and the roll set in from them.
+            // One course and no roll, the join with the garden's own
+            // walls was a step along the top of one wall.
             let stood = |up: f32, size: Vec3| blitzkit::mesh::Transform {
                 position: anchor + turn * (Vec3::Y * up),
                 rotation: turn,
                 scale: size,
             };
-
-            scene.push_plain(cube, &stood(0.0, size), aim::GARDEN_WALL);
-            // and the cope on it, in the garden's own two courses: the
-            // tiles oversailing both ways and the roll set in from them.
-            // One course and no roll, the join with the garden's wall was
-            // a step along the top of one wall.
             let wide = garden::COPE_WIDE;
 
             scene.push_plain(
@@ -4421,15 +4403,13 @@ impl Arcade {
                 aim::GARDEN_COPE,
             );
 
-            // and its plaster, one tile a piece
+            // and its plaster, one quad on the face the field sees
             if let (Some(mesh), Some(skin)) = (self.render_tile, self.render) {
-                let face = garden::HIGH * 0.5 - middle.y;
-
                 scene.push_textured(
                     mesh,
                     skin,
                     &blitzkit::mesh::Transform {
-                        position: anchor + turn * vec3(-(size.x * 0.5 + 0.01), face, 0.0),
+                        position: anchor + turn * vec3(-(size.x * 0.5 + 0.01), 0.0, 0.0),
                         rotation: turn * room::laid_on(-Vec3::X),
                         scale: vec3(size.z, 1.0, garden::HIGH),
                     },
@@ -4437,6 +4417,25 @@ impl Arcade {
                     aim::MATTE,
                 );
             }
+        }
+
+        // the lantern on the roof, which is the one lit thing in this
+        // building's skyline and the whole of what makes the view back from
+        // the bridge read as something. Specs 0057 and 0063.
+        {
+            let shaft = self.room.lantern();
+            let cap = self.room.lantern_cap();
+
+            scene.push_plain(
+                cube,
+                &Transform::at(shaft.center()).with_scale(shaft.size()),
+                aim::LANTERN,
+            );
+            scene.push_plain(
+                cube,
+                &Transform::at(cap.center()).with_scale(cap.size()),
+                aim::GARDEN_COPE,
+            );
         }
     }
 
@@ -12157,27 +12156,6 @@ impl Game for Arcade {
             if let Some(id) = self.mandel {
                 renderer.write_texture(id, &mandel::drawn(want.0, want.1));
                 self.shown_view = Some(want);
-            }
-        }
-
-        // the field wall's plaster, one quad a run, rebuilt when the run
-        // changes length. The quad carries its own tile count in its
-        // corners, so a run that is a metre longer than it was drawn for
-        // is a run whose tiles are a little wider than they were.
-        for (n, face) in field::wall_faces(self.room.reaches, world::flattened(self.at))
-            .into_iter()
-            .enumerate()
-        {
-            let counts = glam::vec2(face.size().z / field::RENDER, garden::HIGH / field::RENDER);
-            let mesh = room::tiled_plane(counts);
-
-            match self.rendered.get(n).copied().flatten() {
-                Some(id) => renderer.update_mesh(id, &mesh),
-                None => {
-                    if let Some(slot) = self.rendered.get_mut(n) {
-                        *slot = Some(renderer.add_mesh(&mesh));
-                    }
-                }
             }
         }
 
@@ -27473,23 +27451,25 @@ mod tests {
         }
     }
 
-    /// Specs 0040 and 0018: you cannot get behind the building.
+    /// Specs 0040 and 0274: walking east out of the field stays on the
+    /// ground.
     ///
-    /// East of the field's wall and north of the door is neither the field
-    /// nor the floor out past the door. Nothing is drawn there, and since
-    /// `in_the_deep` reaches it nothing holds you up there either, so the
-    /// question is whether you can be there at all. There are two ways in
-    /// and this walks both: east out of the field, and west off the floor.
+    /// **It used to say you could not get there at all.** East of the
+    /// field's line and north of the door was neither the field nor the
+    /// floor out past the door: nothing drawn, nothing to stand on, and
+    /// what shut it was `field::wall` running the length of the ground
+    /// slab, so its north end stayed further off the faster you walked at
+    /// it. That wall is gone. The question it was answering was answered
+    /// underneath it by spec 0136, which made the ground a patch that
+    /// follows you instead of a slab with an edge, and out past the
+    /// building it is ordinary land with a beach on it.
     ///
-    /// What shuts the first is `field::wall`, which follows you the way the
-    /// ground does, so its north end stays further off the faster you walk
-    /// at it. What shuts the second is the catch of spec 0018.
-    ///
-    /// Held by a test for the reason
-    /// `field::tests::the_field_has_one_edge_and_you_cannot_reach_it` is
-    /// held by one: it is true by a wall nobody is thinking about, and
-    /// whoever shortens that wall should hear it from here rather than by
-    /// walking off the world.
+    /// So what is walked is the same walk and what is asked of it is the
+    /// thing the wall was standing in for: a body that sets off east
+    /// across the grass is still on the ground a minute later, wherever it
+    /// has got to. This is the one place that asks it of the whole game
+    /// rather than of one module's list of boxes, which is why the walk
+    /// `field::tests` used to do the same way is not there any more.
     ///
     /// **The body is dropped in rather than set down on the waterline**,
     /// which is what this was failing on from 2026-12-04. The lap went to
@@ -27497,7 +27477,7 @@ mod tests {
     /// from nine hundred metres north to nine thousand, onto land that
     /// stands a metre and a half proud. See the drop below.
     #[test]
-    fn you_cannot_walk_behind_the_building() {
+    fn walking_east_out_of_the_field_stays_on_the_ground() {
         /// How far over the grass the body is dropped in from.
         ///
         /// **Over anything the land is likely to stand at**, and checked
@@ -27526,7 +27506,13 @@ mod tests {
         // what the walk measured was somewhere else.
         let far = world::around() * 0.45;
 
-        for z in [door.z + 20.0, door.z + 200.0, far] {
+        // **And two more than it had**, which is where the wall's length
+        // was actually being spent. What holds a body out there is
+        // `field::patch_at`, the ground under your feet, and that follows
+        // you wherever `afoot` is true rather than stopping at the line:
+        // putting `open` in front of it is this test's control, and it
+        // falls 474 metres at z 118.5.
+        for z in [door.z - 50.0, door.z + 20.0, door.z + 200.0, -200.0, far] {
             // **Dropped in from over the grass rather than set down on
             // it.** Placed, and read back flat, since `face` is the
             // garden's own west wall and this walk is written in its
@@ -27597,34 +27583,24 @@ mod tests {
 
             let here = world::flattened(one.at);
 
-            // it reached the wall, which is what keeps the other half of
-            // this from passing on a body that never set off
-            // **How far short in the world and not on the map.** Spec
-            // 0136: the map squeezes across itself as it goes out, so at
-            // the far distance below nine flat metres is one metre of
-            // ground. What this asks is whether the body arrived, which
-            // is a question about where it is standing rather than about
-            // what the map calls the spot. Read in flat metres, a body
-            // resting against the wall out there reads as 6.9 metres
-            // short of it and is 0.76 away.
-            let short = one.at.distance(world::placed(vec3(face, here.y, here.z)));
-
+            // it set off, which is what keeps the rest of this from
+            // passing on a body that never moved
             assert!(
-                short < 2.0,
-                "walked east from z {:.1} and stopped {:.2} short of the \
-                 wall, at x {:.2} against a wall at {:.2}",
+                here.x > face + 1.0,
+                "walked east from z {:.1} and got no further than x {:.2}, \
+                 from six metres west of the line at {:.2}",
                 z,
-                short,
                 here.x,
                 face
             );
+            // and it is standing on something rather than falling past it
             assert!(
-                here.x < face,
-                "walked east from z {:.1} and ended at x {:.2}, past the \
-                 field's wall at {:.2}",
+                one.falling.abs() < 1e-3 && here.y > -2.0,
+                "walked east from z {:.1} and ended at {:?}, falling at \
+                 {:.2}: there is no ground under that",
                 z,
-                here.x,
-                face
+                here,
+                one.falling
             );
         }
     }
@@ -27649,13 +27625,13 @@ mod tests {
         let reaches = one.room.reaches;
         let out = behind::at(reaches).z + behind::half().y + 50.0;
 
-        // the wall is what made this a line worth drawing, so the test says
-        // it is there rather than taking the x on faith
+        // and it is the field out there, which is what makes this a corner
+        // of it rather than a spot on the land. Spec 0274 took the wall
+        // that used to be asked for here: the line it stood on is still
+        // where the field stops, and `open` is what says so.
         assert!(
-            field::wall(reaches, vec3(-50.0, 0.0, out))
-                .iter()
-                .any(|box_| box_.min.z <= out && box_.max.z >= out),
-            "the field's wall does not reach z {:.1}, so this is not the corner",
+            field::open(reaches, vec3(field::starts(reaches) - 20.0, 0.0, out)),
+            "z {:.1} is not in the field, so this is not its corner",
             out
         );
 

@@ -206,12 +206,11 @@ neither reaches the plane, so not one blessed picture of it changed.
   high you stand. — `field::tests::on_a_ball_the_ground_stops_at_the_horizon`
 - The shell's cover closes at a whole turn and each of its poles is one
   value. — `garden::tests::the_shell_s_cover_has_no_point_to_drain_at`
-- The field's wall is drawn in pieces that lie on the curve and overlap by
-  more than the fold between them
-  opens. — `field::tests::the_wall_is_drawn_in_pieces_that_overlap`
-- And a piece stands the same distance off the arc on any world, so a bigger
-  one is cut into longer pieces rather than into more of
-  them. — `field::tests::a_piece_of_wall_stands_the_same_off_the_arc`
+- The field's wall was drawn in pieces that lie on the curve, each
+  standing the same distance off the arc on any world. Spec 0274 took that
+  wall out: what is left in its plane is the garden's own west wall, seven
+  metres a piece, where the sagitta is four centimetres and a whole box
+  lies on the curve well enough.
 - A flight is stopped by what it meets and still goes wherever it is
   pointed. — `walk::tests::a_flight_is_stopped_by_what_it_meets`
 - The field is the field however far out you walk, the sky reaches it, and

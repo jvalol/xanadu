@@ -761,7 +761,8 @@ What it holds up is three of the field's walks, 2026-11-29. The field's
 other two were test faults and are fixed; these three are not. A body out
 at the garden's west face stands up to two metres below the building's
 flat pad, which is below the cellar's own ceiling, so walking east it goes
-under the building rather than into it: `you_cannot_walk_out_of_the_field`
+under the building rather than into it:
+`you_cannot_walk_out_of_the_field`, which spec 0274 took
 walks a hundred metres through where the wall is, and
 `a_body_let_loose_outdoors` ends four metres under. No rewriting of those
 tests answers it, because what they assert is true and the building is
@@ -813,7 +814,7 @@ slab 160 metres each way, so the wall stopped a hundred metres short of
 a body standing at the flat one. It walked east through where the wall
 is and out of the field. Flattened once at the top and the patch left as
 the one world question in
-there. — `tests::you_cannot_walk_behind_the_building`
+there. — `tests::walking_east_out_of_the_field_stays_on_the_ground`
 
 **And the map is a map near the middle.** Found by the same walk, and
 worth writing down because it is a property of the map rather than a
@@ -888,7 +889,8 @@ So the wall is cut the way the ground is, to `PATCH` about where you
 stand, and placed at the middle of that cut. `field::walling` is the one
 account of it, flat and round. At six metres from the middle a tangent is
 six centimetres off, which under four metres of wall is a slot nothing
-fits through. — `field::tests::you_cannot_walk_out_of_the_field`
+fits through. Spec 0274 took that walk and what holds the claim now is
+  the one below it. — `tests::walking_east_out_of_the_field_stays_on_the_ground`
 
 **And one of the two that were called game faults was a test fault after
 all, 2026-11-29.** The note above says no rewriting of those tests

@@ -116,8 +116,9 @@ step at all. Spec 0180 holds the numbers.
   written radius and in this world's metres against this world's radius,
   which is what `deck_cells` claims to be doing. —
   `sky::tests::a_deck_s_noise_is_the_same_reached_the_long_way`
-- A piece of the field's wall stands the same off the arc on any world. —
-  `field::tests::a_piece_of_wall_stands_the_same_off_the_arc`
+- A piece of the field's wall stood the same off the arc on any world.
+  Spec 0274 took that wall, and with it the only thing in this building
+  that was cut to a length the world decided.
 - The readout names the layer you are in on this world, at five heights
   where the two rulers disagree about the
   answer. — `sky::tests::the_air_s_readout_names_the_layer_on_this_world`

@@ -33,7 +33,9 @@ Every fix available inside three dimensions is the same compromise at a
 different size. A bigger box moves the edge. A wall at the rim is an edge you
 are stopped at rather than one you fall through. Giving this place its own
 half plane was tried and reverted the same evening:
-`tests::you_cannot_walk_behind_the_building` and
+`tests::walking_east_out_of_the_field_stays_on_the_ground`, which spec
+0274 renamed from the walk that used to say you could not get behind the
+building, and
 `tests::the_clip_walks_the_whole_route` both failed, because the field's own
 walks go out to z 1019 and a half plane takes its wall away out there.
 
@@ -147,7 +149,7 @@ All five lists ask the layer. The fifth was found last and is below.
 - Each layer keeps its own hour, so the building's clock does not move spec
   0133's morning. — `tests::the_hour_is_the_layers_and_not_the_buildings`
 - The field is unbounded on its own layer, exactly as it was before this
-  spec. — `tests::you_cannot_walk_behind_the_building`
+  spec. — `tests::walking_east_out_of_the_field_stays_on_the_ground`
 
 - Nothing on another layer stops you, which is the list the back door was
   about. — `tests::nothing_on_another_layer_stops_you`
