@@ -6082,19 +6082,26 @@ impl Arcade {
         }
 
         for one in village::built(reaches) {
-            let walls = one.walls();
-
             let render = village::rendered(&one);
 
-            scene.push_material(
-                cube,
-                &village::rides(
-                    reaches,
-                    Transform::at(walls.center()).with_scale(walls.size()),
-                ),
-                render,
-                aim::MATTE,
-            );
+            // **Every slab of it, per spec 0277.** It was one filled block
+            // scaled to `walls()`, which from outside is the same picture
+            // and from inside is nothing at all.
+            for (part, slab) in village::shell(&one) {
+                scene.push_material(
+                    cube,
+                    &village::rides(
+                        reaches,
+                        Transform::at(slab.center()).with_scale(slab.size()),
+                    ),
+                    match part {
+                        village::Part::Floor => aim::VILLAGE_TIMBER,
+                        village::Part::Ceiling => aim::VILLAGE_TIMBER * 0.72,
+                        _ => render,
+                    },
+                    aim::MATTE,
+                );
+            }
 
             // **Boards on the barn, render on the houses.** Spec 0068's
             // second round put boards on everything, because every surface
@@ -6114,17 +6121,20 @@ impl Arcade {
                     );
                 }
             } else {
-                let foot = village::stone_course(&one);
-
-                scene.push_material(
-                    cube,
-                    &village::rides(
-                        reaches,
-                        Transform::at(foot.center()).with_scale(foot.size()),
-                    ),
-                    aim::VILLAGE_STONE,
-                    aim::MATTE,
-                );
+                // **Cut at the doorway too, per spec 0277.** It stands a
+                // metre high and the opening is 1.95, so uncut it walls off
+                // the bottom half of the door.
+                for foot in village::stone_courses(&one) {
+                    scene.push_material(
+                        cube,
+                        &village::rides(
+                            reaches,
+                            Transform::at(foot.center()).with_scale(foot.size()),
+                        ),
+                        aim::VILLAGE_STONE,
+                        aim::MATTE,
+                    );
+                }
             }
 
             // the roof, as two pitches leaning on each other, with the
@@ -6274,17 +6284,28 @@ impl Arcade {
             }
         }
 
-        // a door apiece, on the face that looks at the street
+        // a door apiece, on the face that looks at the street, standing
+        // open against the inside of its own wall
+        //
+        // **Open and not shut, per spec 0277.** The opening is cut through
+        // the wall now, and a leaf across it is a door nobody can work: the
+        // arcade has no verb for opening one. Flat against the wall beside
+        // the hole is what an open door looks like and needs no turning.
         for (at, looks) in village::doors(reaches) {
             let across = if looks.x.abs() > 0.5 {
                 vec3(0.06, village::DOOR_HIGH, village::DOOR_WIDE)
             } else {
                 vec3(village::DOOR_WIDE, village::DOOR_HIGH, 0.06)
             };
+            let aside =
+                vec3(-looks.z, 0.0, looks.x) * (village::DOORWAY_WIDE + village::DOOR_WIDE) * 0.5;
 
             scene.push_material(
                 cube,
-                &village::rides(reaches, Transform::at(at + looks * 0.04).with_scale(across)),
+                &village::rides(
+                    reaches,
+                    Transform::at(at - looks * (village::WALL + 0.05) - aside).with_scale(across),
+                ),
                 aim::VILLAGE_DOOR,
                 aim::MATTE,
             );

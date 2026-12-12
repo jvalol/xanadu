@@ -232,6 +232,107 @@ impl Built {
     }
 }
 
+/// How thick a wall, a floor or a ceiling is.
+///
+/// One number for all three, because a building made of slabs wants its
+/// joints to land on each other and three thicknesses is three chances for
+/// them not to.
+pub const WALL: f32 = 0.3;
+
+/// How high the floor inside stands over the ground outside.
+///
+/// **A doorstep and no more.** [`crate::walk::RIDES`] is the rise somebody
+/// walks over without it counting as a step, and half of it is comfortably
+/// inside that, so going in through the door is one movement. It is not
+/// nought because the ground is drawn under the building too, and two
+/// surfaces in one plane fight.
+pub const FLOOR_UP: f32 = crate::walk::RIDES * 0.5;
+
+impl Built {
+    /// Whether this one is open to its own roof.
+    ///
+    /// The barn is and a townhouse is not, which is the same question
+    /// `render` already answers: a barn is one volume with a roof over it,
+    /// and the rows of windows up a townhouse's front say it has floors.
+    pub fn open_to_the_roof(&self) -> bool {
+        self.render.is_none()
+    }
+
+    /// How high the ceiling over its ground floor stands.
+    pub fn ceiling(&self) -> f32 {
+        if self.open_to_the_roof() {
+            self.eaves
+        } else {
+            STOREY
+        }
+    }
+
+    /// The clear air inside it, which is what somebody stands in.
+    pub fn inside(&self) -> Aabb {
+        let walls = self.walls();
+
+        Aabb::new(
+            vec3(walls.min.x + WALL, self.at.y + FLOOR_UP, walls.min.z + WALL),
+            vec3(
+                walls.max.x - WALL,
+                self.at.y + self.ceiling() - WALL,
+                walls.max.z - WALL,
+            ),
+        )
+    }
+}
+
+/// How far a building runs out to the face it looks at, and how far across
+/// that face.
+///
+/// **Named once because the barn looks the other way.** Six of the seven
+/// face along z, so their front is `long` out and `wide` across; the barn
+/// closes the end of the street and faces along x, where those two swap.
+/// [`doors`] had `long` and `wide` written into it and put the barn's door
+/// a metre and a half clear of the barn, hanging in the air, where it had
+/// been since the village was built.
+pub fn out_and_across(one: &Built, looks: Vec3) -> (f32, f32) {
+    if looks.x.abs() > 0.5 {
+        (one.wide, one.long)
+    } else {
+        (one.long, one.wide)
+    }
+}
+
+/// Which way along a wall its bays run.
+///
+/// The same frame [`walls_of`] uses, so a door and the windows over it are
+/// counted from the same end. Written twice and the two disagreed in sign,
+/// which is how the door came to stand a hand's width off a window.
+pub fn sideways(looks: Vec3) -> Vec3 {
+    if looks.x.abs() > 0.5 {
+        Vec3::Z
+    } else {
+        Vec3::X
+    }
+}
+
+/// Where the middle of one bay of a wall falls, along [`sideways`].
+pub fn bay_at(across: f32, bay: usize) -> f32 {
+    let bays = bays(across);
+
+    (bay as f32 + 0.5) * (across / bays as f32) - across * 0.5
+}
+
+/// Which bay of its front a building's door stands in.
+///
+/// **A bay and not a fraction of the front.** It was 0.22 of the width off
+/// the middle, which on a seven metre front with two bays put the door 0.21
+/// from the window beside it: close enough to read as a mistake once the
+/// doorway was a hole rather than a board. A door is a bay of the facade
+/// like a window is, and takes that bay's ground floor window with it.
+pub fn door_bay(across: f32) -> usize {
+    let bays = bays(across);
+    let want = across * DOOR_ASIDE + across * 0.5;
+
+    ((want / (across / bays as f32)).floor() as usize).min(bays - 1)
+}
+
 /// How far back from the street the fronts stand.
 pub const SET_OFF: f32 = STREET_WIDE * 0.5;
 
@@ -1464,6 +1565,212 @@ pub fn common(reaches: f32) -> Aabb {
     )
 }
 
+/// The boxes one building is made of, which stand in for the single filled
+/// block it was.
+///
+/// **Slabs rather than one block, which is what gives it an inside at
+/// all.** A box's inward faces are wound away from somebody standing in it
+/// and are drawn nowhere, so flying into one of these showed the world
+/// through every wall of it: the only things with a face turned inward were
+/// the shingle courses, the window frames and the stone footing, seen edge
+/// on. Spec 0277.
+///
+/// Only the ground floor is hollow. What stands over its ceiling is the
+/// filled block it always was, because nothing goes up there yet and a
+/// collider with nothing behind it is a way to fall through a building.
+///
+/// The two walls across the x faces run the whole length and the two across
+/// z fit between them, so no corner puts two drawn faces in one plane.
+/// One box with the doorway taken out of it: a piece either side of the
+/// opening, and a lintel over it where the box reaches above `head`.
+///
+/// Two things are cut by the same opening, which is why this is a function
+/// rather than written into [`shell`]: the wall, and the stone course at
+/// its foot. The course stands a metre high and the opening is 1.95, so
+/// uncut it walled off the bottom half of every door in the village the
+/// day the doors became holes.
+pub fn cut_for_the_doorway(box_: Aabb, one: &Built, head: f32) -> Vec<Aabb> {
+    let front = looks(one.faces);
+    let door = doorway(one);
+    let along_x = front.x.abs() <= 0.5;
+    let (near, far, at) = if along_x {
+        (box_.min.x, box_.max.x, door.x)
+    } else {
+        (box_.min.z, box_.max.z, door.z)
+    };
+    let (from, to) = (at - DOORWAY_WIDE * 0.5, at + DOORWAY_WIDE * 0.5);
+    let piece = |a: f32, b: f32, low: f32, high: f32| {
+        if along_x {
+            Aabb::new(vec3(a, low, box_.min.z), vec3(b, high, box_.max.z))
+        } else {
+            Aabb::new(vec3(box_.min.x, low, a), vec3(box_.max.x, high, b))
+        }
+    };
+    let mut out = vec![
+        piece(near, from, box_.min.y, box_.max.y),
+        piece(to, far, box_.min.y, box_.max.y),
+    ];
+
+    if box_.max.y > head {
+        out.push(piece(from, to, head, box_.max.y));
+    }
+
+    out
+}
+
+pub fn shell(one: &Built) -> Vec<(Part, Aabb)> {
+    let walls = one.walls();
+    let low = one.at.y;
+    let top = low + one.ceiling();
+    let front = looks(one.faces);
+    // **Half a wall in from the faces**, so the floor's own sides are
+    // buried rather than lying in the walls' planes, which two drawn faces
+    // must not do.
+    let (in_x, in_z) = (WALL * 0.5, WALL * 0.5);
+    let mut out = vec![
+        (
+            Part::Floor,
+            Aabb::new(
+                vec3(walls.min.x + in_x, low - WALL, walls.min.z + in_z),
+                vec3(walls.max.x - in_x, low + FLOOR_UP, walls.max.z - in_z),
+            ),
+        ),
+        (
+            Part::Ceiling,
+            Aabb::new(
+                vec3(walls.min.x + in_x, top - WALL, walls.min.z + in_z),
+                vec3(walls.max.x - in_x, top, walls.max.z - in_z),
+            ),
+        ),
+    ];
+
+    if top < walls.max.y {
+        out.push((
+            Part::Over,
+            Aabb::new(
+                vec3(walls.min.x, top - WALL, walls.min.z),
+                vec3(walls.max.x, walls.max.y, walls.max.z),
+            ),
+        ));
+    }
+
+    for (looks, box_) in wall_slabs(one).iter().copied() {
+        if looks.dot(front) < 0.5 {
+            out.push((Part::Wall, box_));
+        } else {
+            out.extend(
+                cut_for_the_doorway(box_, one, low + DOOR_HIGH)
+                    .into_iter()
+                    .map(|piece| (Part::Wall, piece)),
+            );
+        }
+    }
+
+    out
+}
+
+/// What one of a building's slabs is.
+///
+/// The collider does not care and the drawing does: a floor you cannot tell
+/// from the wall over it is a room nobody believes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Floor,
+    Ceiling,
+    /// A wall round the ground floor, which is the only hollow one.
+    Wall,
+    /// The filled block of whatever storeys stand over it.
+    Over,
+}
+
+/// The four walls round a building's ground floor, each with the way it
+/// looks out.
+///
+/// The two across the x faces run the whole length and the two across z fit
+/// between them, so no corner puts two drawn faces in one plane.
+pub fn wall_slabs(one: &Built) -> [(Vec3, Aabb); 4] {
+    let walls = one.walls();
+    let low = one.at.y;
+    let high = one.at.y + one.ceiling() - WALL;
+
+    [
+        (
+            -Vec3::X,
+            Aabb::new(
+                vec3(walls.min.x, low, walls.min.z),
+                vec3(walls.min.x + WALL, high, walls.max.z),
+            ),
+        ),
+        (
+            Vec3::X,
+            Aabb::new(
+                vec3(walls.max.x - WALL, low, walls.min.z),
+                vec3(walls.max.x, high, walls.max.z),
+            ),
+        ),
+        (
+            -Vec3::Z,
+            Aabb::new(
+                vec3(walls.min.x + WALL, low, walls.min.z),
+                vec3(walls.max.x - WALL, high, walls.min.z + WALL),
+            ),
+        ),
+        (
+            Vec3::Z,
+            Aabb::new(
+                vec3(walls.min.x + WALL, low, walls.max.z - WALL),
+                vec3(walls.max.x - WALL, high, walls.max.z),
+            ),
+        ),
+    ]
+}
+
+/// The stone course at a building's foot, as the pieces it is laid in.
+///
+/// **Laid against the walls rather than filling the building.** It was one
+/// block the size of the whole footprint, a metre high, which outside is
+/// exactly the right picture and inside is a stone plinth standing in the
+/// middle of the room at waist height. Nobody had been inside to see it.
+pub fn stone_courses(one: &Built) -> Vec<Aabb> {
+    let low = one.at.y;
+    let front = looks(one.faces);
+
+    wall_slabs(one)
+        .iter()
+        .copied()
+        .flat_map(|(looks, box_)| {
+            // **Only the outer part of the wall's thickness.** Taking the
+            // whole of it puts the course's inner face in the wall's own
+            // plane, and two drawn faces in one plane fight. Half buried,
+            // it is a face outside and nothing at all inside.
+            let mut near = vec3(box_.min.x, low, box_.min.z);
+            let mut far = vec3(box_.max.x, low + STONE_UP, box_.max.z);
+
+            if looks.x > 0.5 {
+                near.x = far.x - WALL * 0.5;
+                far.x += STONE_OUT;
+            } else if looks.x < -0.5 {
+                far.x = near.x + WALL * 0.5;
+                near.x -= STONE_OUT;
+            } else if looks.z > 0.5 {
+                near.z = far.z - WALL * 0.5;
+                far.z += STONE_OUT;
+            } else {
+                far.z = near.z + WALL * 0.5;
+                near.z -= STONE_OUT;
+            }
+
+            let course = Aabb::new(near, far);
+
+            if looks.dot(front) < 0.5 {
+                vec![course]
+            } else {
+                cut_for_the_doorway(course, one, low + DOOR_HIGH)
+            }
+        })
+        .collect()
+}
+
 /// A cabin's door, which is a board a shade darker than its wall.
 pub const DOOR_WIDE: f32 = 0.95;
 pub const DOOR_HIGH: f32 = 1.95;
@@ -1472,18 +1779,35 @@ pub const DOOR_HIGH: f32 = 1.95;
 pub fn doors(reaches: f32) -> Vec<(Vec3, Vec3)> {
     built(reaches)
         .into_iter()
-        .map(|one| {
-            let looks = looks(one.faces);
-            // a stride off the middle, so the door and the window are not
-            // stacked on one line
-            let aside = vec3(-looks.z, 0.0, looks.x) * one.wide * 0.22;
-
-            (
-                one.at + looks * (one.long * 0.5) + aside + Vec3::Y * DOOR_HIGH * 0.5,
-                looks,
-            )
-        })
+        .map(|one| (doorway(&one), looks(one.faces)))
         .collect()
+}
+
+/// How wide the opening is cut, which is not how wide the leaf is.
+///
+/// **Two questions that happen to have near enough the same answer.** The
+/// leaf is a door, 0.95, which is what a door is. The opening is what a
+/// body fits through: `crate::RADIUS` is 0.45, so somebody is 0.9 across
+/// and 0.95 leaves two and a half centimetres a side. The arcade's own rule
+/// is 1.05 clear anywhere somebody has to pass, and a frame is wider than
+/// the door in it anyway.
+pub const DOORWAY_WIDE: f32 = crate::RADIUS * 2.0 + 0.4;
+
+/// How far off the middle of its front a building's door stands.
+///
+/// A stride, so the door and the window above it are not on one line.
+pub const DOOR_ASIDE: f32 = 0.22;
+
+/// The middle of one building's doorway, which is both where the opening is
+/// cut and where the leaf hangs.
+pub fn doorway(one: &Built) -> Vec3 {
+    let looks = looks(one.faces);
+    let (out, across) = out_and_across(one, looks);
+
+    one.at
+        + looks * (out * 0.5)
+        + sideways(looks) * bay_at(across, door_bay(across))
+        + Vec3::Y * DOOR_HIGH * 0.5
 }
 
 /// How far a roof oversails its gable, as a share of the building's length.
@@ -1716,12 +2040,21 @@ pub fn windows(reaches: f32) -> Vec<(Vec3, Vec3)> {
     let mut out = Vec::new();
 
     for one in built(reaches) {
+        let front = crate::village::looks(one.faces);
+
         for (looks, face, across, sideways) in walls_of(&one) {
             let bays = bays(across);
             let step = across / bays as f32;
 
             for floor in 0..storeys(&one) {
                 for bay in 0..bays {
+                    // **The door's bay has a door in it.** Spec 0277: the
+                    // doorway is a hole now, and a window drawn over a hole
+                    // is a window with the room behind it.
+                    if floor == 0 && looks.dot(front) > 0.5 && bay == door_bay(across) {
+                        continue;
+                    }
+
                     let off = (bay as f32 + 0.5) * step - across * 0.5;
                     let up = WINDOW_UP + floor as f32 * STOREY;
 
@@ -1746,21 +2079,9 @@ pub fn rendered(one: &Built) -> glam::Vec4 {
 /// How high the stone course at the foot of a rendered wall stands.
 pub const STONE_UP: f32 = 1.0;
 
-/// That course, as the box it is drawn with: the walls again, cut to its
-/// height and standing a little proud so it reads as stone laid against the
-/// render rather than as a stripe painted on it.
+/// And how far it stands proud of the render, so it reads as stone laid
+/// against the wall rather than as a stripe painted on it.
 pub const STONE_OUT: f32 = 0.08;
-
-pub fn stone_course(one: &Built) -> Aabb {
-    Aabb::from_center_size(
-        one.at + Vec3::Y * STONE_UP * 0.5,
-        vec3(
-            one.wide + STONE_OUT * 2.0,
-            STONE_UP,
-            one.long + STONE_OUT * 2.0,
-        ),
-    )
-}
 
 /// Where the lamp inside each one sits, which is what the window shows.
 ///
@@ -2119,7 +2440,12 @@ pub fn solid_turned(reaches: f32) -> Vec<blitzkit::collision::Obb> {
 }
 
 pub(crate) fn solid_flat(reaches: f32) -> Vec<Aabb> {
-    let mut out: Vec<Aabb> = built(reaches).iter().map(Built::walls).collect();
+    // **The slabs rather than the block**, per spec 0277: a doorway you
+    // can walk through is a gap in the collider, not a gap in the picture.
+    let mut out: Vec<Aabb> = built(reaches)
+        .iter()
+        .flat_map(|one| shell(one).into_iter().map(|(_, box_)| box_))
+        .collect();
 
     // and what each of them stands on. See `footings`.
     out.extend(footings(reaches));
@@ -2160,6 +2486,86 @@ pub(crate) fn solid_flat(reaches: f32) -> Vec<Aabb> {
 
 #[cfg(test)]
 mod tests {
+
+    /// Spec 0277: every building is walked into through its own door, and
+    /// through nothing else.
+    ///
+    /// **Walked and not measured.** A doorway wide enough on paper is a
+    /// doorway a body gets wedged in, and the arcade has had that twice:
+    /// the pool's steps passed every rise and were one solid block. So this
+    /// drives somebody from the street to the middle of the room with the
+    /// game's own `walk`.
+    ///
+    /// The control is the back wall. A walk that only ever arrives proves
+    /// the walls are not there.
+    #[test]
+    fn every_building_is_walked_into_through_its_door() {
+        let reaches = 9.0;
+        let solid = solid_flat(reaches);
+
+        let walked = |from: Vec3, to: Vec3| {
+            let step = 1.0 / 60.0;
+            let mut at = from;
+            let mut falling = 0.0;
+
+            for _ in 0..(6.0 / step) as u32 {
+                let way = vec3(to.x - at.x, 0.0, to.z - at.z);
+                let wish = if way.length_squared() > 1e-4 {
+                    way.normalize() * crate::SPEED
+                } else {
+                    Vec3::ZERO
+                };
+                let (next, fell) =
+                    crate::walk::walk(at, wish, falling, crate::RADIUS, step, &solid, true);
+
+                at = next;
+                falling = fell;
+            }
+
+            at
+        };
+
+        for one in built(reaches) {
+            let inside = one.inside();
+            let middle = vec3(inside.center().x, one.at.y + FLOOR_UP, inside.center().z);
+            let looks = looks(one.faces);
+            let door = doorway(&one);
+
+            // **Half a metre over the feet**, because the ground between
+            // the buildings is the globe's own curve and is in nothing this
+            // test holds: somebody who walks off a footing falls for ever,
+            // and their feet pass through the room on the way down.
+            let in_it = |at: Vec3| inside.contains_point(at + Vec3::Y * 0.5);
+            let (out, _) = out_and_across(&one, looks);
+            // **Through the opening first and across the room after**, which
+            // is what a person does. Aimed straight at the middle from
+            // outside, the body walks diagonally into the front wall and
+            // slides along it, and what the test then reports is a doorway
+            // that does not open when the fault is that nobody aimed at it.
+            let on_the_step = vec3(door.x, one.at.y + 0.5, door.z);
+            let got = walked(walked(on_the_step + looks * 1.2, on_the_step - looks * 1.5), middle);
+
+            assert!(
+                in_it(got),
+                "walking in at the door of the building at {:?} ended at {:?}, and inside is {:?}",
+                one.at,
+                got,
+                inside
+            );
+
+            // and the back of it, which is a wall. Started on the building's
+            // own footing, so what stops it is the wall rather than the drop.
+            let back = vec3(middle.x, one.at.y + 0.5, middle.z) - looks * (out * 0.5 + 0.4);
+            let stopped = walked(back, middle);
+
+            assert!(
+                !in_it(stopped),
+                "walking at the back wall of the building at {:?} ended inside it, at {:?}",
+                one.at,
+                stopped
+            );
+        }
+    }
 
     /// Spec 0096: the track's face is worn where the wheels run, and the
     /// earth between comes back the colour it went in.
