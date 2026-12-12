@@ -1610,30 +1610,15 @@ pub fn common(reaches: f32) -> Aabb {
     )
 }
 
-/// The boxes one building is made of, which stand in for the single filled
-/// block it was.
-///
-/// **Slabs rather than one block, which is what gives it an inside at
-/// all.** A box's inward faces are wound away from somebody standing in it
-/// and are drawn nowhere, so flying into one of these showed the world
-/// through every wall of it: the only things with a face turned inward were
-/// the shingle courses, the window frames and the stone footing, seen edge
-/// on. Spec 0277.
-///
-/// Only the ground floor is hollow. What stands over its ceiling is the
-/// filled block it always was, because nothing goes up there yet and a
-/// collider with nothing behind it is a way to fall through a building.
-///
-/// The two walls across the x faces run the whole length and the two across
-/// z fit between them, so no corner puts two drawn faces in one plane.
 /// One box with the doorway taken out of it: a piece either side of the
 /// opening, and a lintel over it where the box reaches above `head`.
 ///
-/// Two things are cut by the same opening, which is why this is a function
-/// rather than written into [`shell`]: the wall, and the stone course at
-/// its foot. The course stands a metre high and the opening is 1.95, so
-/// uncut it walled off the bottom half of every door in the village the
-/// day the doors became holes.
+/// Three things are cut by the same opening, which is why this is a
+/// function rather than written into [`shell`]: the wall, the stone course
+/// at the foot of a rendered one, and the boards on the barn. The course
+/// stands a metre high and the opening is 1.95, so uncut it walled off the
+/// bottom half of every door in the village the day the doors became
+/// holes, and uncut the boards were drawn straight across the barn's.
 pub fn cut_for_the_doorway(box_: Aabb, one: &Built, head: f32) -> Vec<Aabb> {
     let front = looks(one.faces);
     let door = doorway(one);
@@ -1663,6 +1648,19 @@ pub fn cut_for_the_doorway(box_: Aabb, one: &Built, head: f32) -> Vec<Aabb> {
     out
 }
 
+/// The boxes one building is made of, which stand in for the single filled
+/// block it was.
+///
+/// **Slabs rather than one block, which is what gives it an inside at
+/// all.** A box's inward faces are wound away from somebody standing in it
+/// and are drawn nowhere, so flying into one of these showed the world
+/// through every wall of it: the only things with a face turned inward were
+/// the shingle courses, the window frames and the stone footing, seen edge
+/// on. Spec 0277.
+///
+/// Only the ground floor is hollow. What stands over its ceiling is the
+/// filled block it always was, because nothing goes up there yet and a
+/// collider with nothing behind it is a way to fall through a building.
 pub fn shell(one: &Built) -> Vec<(Part, Aabb)> {
     let walls = one.walls();
     let low = one.at.y;
