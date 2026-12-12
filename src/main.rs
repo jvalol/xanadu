@@ -47,6 +47,7 @@ mod people;
 mod plan;
 mod plasma;
 mod pond;
+mod roof;
 mod roofing;
 mod room;
 mod rooms;
@@ -1860,6 +1861,8 @@ struct Arcade {
     /// Each face carries its own skin, generated at that face's size, so
     /// one mesh does for all of them.
     wall_quad: Option<MeshId>,
+    /// One gabled prism, a metre each way, stood once per roof. Spec 0271.
+    pitch_mesh: Option<MeshId>,
     roof_skin: Option<TextureId>,
     outdoors: bool,
     /// Whether the outdoors can be seen from here, which is not the same
@@ -2660,6 +2663,7 @@ impl Arcade {
             roof_meshes: Vec::new(),
             hill: None,
             wall_quad: None,
+            pitch_mesh: None,
             roof_skin: None,
             outdoors: false,
             sees_outdoors: false,
@@ -4322,6 +4326,36 @@ impl Arcade {
                         .with_scale(room::quad_on(size, Vec3::Y)),
                     aim::GARDEN_PLASTER,
                     aim::MATTE,
+                );
+            }
+        }
+
+        // the roofs over the storeys that have sky on them, which is what
+        // this building shows its field. Spec 0271.
+        //
+        // **In the lead the copes wear**, which is `aim::GARDEN_COPE`, on
+        // the garden's wall and on the lantern's cap already. A building
+        // has one lead.
+        if let Some(mesh) = self.pitch_mesh {
+            for pitch in roof::roofs(&self.room) {
+                let (middle, size) = (pitch.over.center(), pitch.over.size());
+                // the mesh ridges along its own z, so a ridge along x is
+                // that mesh turned a quarter and measured the other way
+                let (turn, span, long) = match pitch.along_z {
+                    true => (glam::Quat::IDENTITY, size.x, size.z),
+                    false => (
+                        glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+                        size.z,
+                        size.x,
+                    ),
+                };
+
+                scene.push_plain(
+                    mesh,
+                    &Transform::at(vec3(middle.x, pitch.over.max.y, middle.z))
+                        .with_rotation(turn)
+                        .with_scale(vec3(span, pitch.rise, long)),
+                    aim::GARDEN_COPE,
                 );
             }
         }
@@ -12901,6 +12935,7 @@ impl Game for Arcade {
         // the sky can see and nobody plasters is the fault spec 0040 exists
         // to catch, and the compiler caught this one.
         self.wall_quad = Some(renderer.add_mesh(&room::tiled_plane(glam::Vec2::ONE)));
+        self.pitch_mesh = Some(renderer.add_mesh(&roof::pitch_mesh()));
         self.storey_faces = self.room.outside();
         self.storey_wall_skin = self
             .storey_faces
