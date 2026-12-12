@@ -6182,6 +6182,24 @@ impl Arcade {
                 );
             }
 
+            // and the gable at each end, which is the wall the two pitches
+            // leave and which nothing has ever closed. Spec 0279.
+            if let Some(gable) = self.gable {
+                for (at, size, turn) in village::gables(&one) {
+                    scene.push_material(
+                        gable,
+                        &village::rides(
+                            reaches,
+                            Transform::at(at)
+                                .with_rotation(glam::Quat::from_rotation_y(turn))
+                                .with_scale(size),
+                        ),
+                        render,
+                        aim::MATTE,
+                    );
+                }
+            }
+
             // and a ridge board over the join, which is what every roof in
             // the world has and what stops the two pitches reading as a
             // fold in one sheet

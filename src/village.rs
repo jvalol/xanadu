@@ -1736,7 +1736,12 @@ pub enum Part {
 pub fn wall_slabs(one: &Built) -> [(Vec3, Aabb); 4] {
     let walls = one.walls();
     let low = one.at.y;
-    let high = one.at.y + one.ceiling() - WALL;
+    // **Up to the ceiling's top and not its underside.** Stopping a wall
+    // under the ceiling slab, which is inset so its own sides are buried,
+    // leaves a ring open all round the top of the room: half a wall wide,
+    // a wall deep, and in the barn it looked straight out through the open
+    // gable at the sky. Spec 0279.
+    let high = one.at.y + one.ceiling();
 
     [
         (
@@ -1916,9 +1921,65 @@ pub fn boarding(one: &Built) -> Vec<(Vec3, Vec3, f32, usize)> {
             // two sines that do not divide, so the pattern up a wall never
             // repeats and no two walls of one building agree
             let tone = 1.0 + (seed * 1.7).sin() * 0.07 + (seed * 0.41).sin() * 0.05;
+            let pick = crate::carpet::pick(seed);
+            let at = one.at + face;
+            let box_ = Aabb::from_center_size(at, size);
 
-            out.push((one.at + face, size, tone, crate::carpet::pick(seed)));
+            // **And cut at the doorway, per spec 0279.** The boards are the
+            // barn's whole outside, laid over the wall and over the hole in
+            // it alike, so the door Jake walked through had the siding
+            // drawn across it.
+            if looks(one.faces).dot((face * vec3(1.0, 0.0, 1.0)).normalize_or_zero()) >= 0.5
+                && box_.min.y < one.at.y + DOOR_HIGH
+            {
+                for piece in cut_for_the_doorway(box_, one, one.at.y + DOOR_HIGH) {
+                    out.push((piece.center(), piece.size(), tone, pick));
+                }
+            } else {
+                out.push((at, size, tone, pick));
+            }
         }
+    }
+
+    out
+}
+
+/// How far apart a gable's two faces stand, which is how thick it reads
+/// where the roof's oversail does not hide its edge.
+pub const GABLE_DEEP: f32 = 0.2;
+
+/// The triangle at each end of a roof: where it stands, how big it is, and
+/// which way it is turned.
+///
+/// **The wall the two pitches leave.** The roof is two slabs leaning on
+/// each other and nothing closed the ends, so every building in the village
+/// has had an open triangle under its eaves since spec 0068. From the
+/// street it is a dark recess under an oversail and easy to miss. From
+/// inside the barn, which is the one room open to its own eaves, it is the
+/// sky. Spec 0279.
+///
+/// Two faces an end, because `valhalla::gable_mesh` is one surface with one
+/// side: the second is turned about `y` rather than scaled by a negative,
+/// which is the thing that turns a mesh inside out quietly.
+pub fn gables(one: &Built) -> Vec<(Vec3, Vec3, f32)> {
+    let rise = one.ridge - one.eaves;
+    let size = vec3(one.wide * 0.5, rise, 1.0);
+    let mut out = Vec::new();
+
+    for end in [-1.0f32, 1.0] {
+        let z = one.at.z + end * one.long * 0.5;
+        let (out_turn, in_turn) = if end > 0.0 {
+            (0.0, std::f32::consts::PI)
+        } else {
+            (std::f32::consts::PI, 0.0)
+        };
+
+        out.push((vec3(one.at.x, one.at.y + one.eaves, z), size, out_turn));
+        out.push((
+            vec3(one.at.x, one.at.y + one.eaves, z - end * GABLE_DEEP),
+            size,
+            in_turn,
+        ));
     }
 
     out
@@ -2536,6 +2597,82 @@ pub(crate) fn solid_flat(reaches: f32) -> Vec<Aabb> {
 
 #[cfg(test)]
 mod tests {
+
+    /// Spec 0279: a room is closed all the way round its ceiling.
+    ///
+    /// The walls stopped under the ceiling slab, which is inset so its own
+    /// sides are buried, and that left a ring open all round the top of
+    /// every room. In the barn, which is the one room open to its own
+    /// eaves, you looked through it and out of the roof's open gable at the
+    /// sky.
+    #[test]
+    fn nothing_of_a_room_is_open_at_the_ceiling() {
+        let reaches = 9.0;
+
+        for one in built(reaches) {
+            let shell = shell(&one);
+            let walls = one.walls();
+            let at = one.at.y + one.ceiling() - WALL * 0.5;
+            let steps = 40;
+
+            for down in 0..=steps {
+                for across in 0..=steps {
+                    let point = vec3(
+                        walls.min.x + walls.size().x * down as f32 / steps as f32,
+                        at,
+                        walls.min.z + walls.size().z * across as f32 / steps as f32,
+                    );
+
+                    assert!(
+                        shell.iter().any(|(_, box_)| box_.contains_point(point)),
+                        "{:?} is at the ceiling of the building at {:?} and nothing is there",
+                        point,
+                        one.at
+                    );
+                }
+            }
+        }
+    }
+
+    /// Spec 0279: the barn's boards are cut at its doorway.
+    #[test]
+    fn no_board_is_laid_across_a_doorway() {
+        let reaches = 9.0;
+
+        // **The opening and not its middle point.** Asked about one point
+        // the test says nothing: the doorway's own point lies exactly on
+        // the boards' inner face, and a hand higher or lower it falls in
+        // the gap between two courses.
+        let over = |a: &Aabb, b: &Aabb| {
+            a.min.x < b.max.x - 0.01
+                && a.max.x > b.min.x + 0.01
+                && a.min.y < b.max.y - 0.01
+                && a.max.y > b.min.y + 0.01
+                && a.min.z < b.max.z - 0.01
+                && a.max.z > b.min.z + 0.01
+        };
+
+        for one in built(reaches) {
+            let looks = looks(one.faces);
+            let hole = Aabb::from_center_size(
+                doorway(&one) + looks * BOARD_OUT * 0.5,
+                (sideways(looks) * DOORWAY_WIDE + looks * BOARD_OUT * 2.0 + Vec3::Y * DOOR_HIGH)
+                    .abs(),
+            );
+
+            for (at, size, _, _) in boarding(&one) {
+                let board = Aabb::from_center_size(at, size);
+
+                assert!(
+                    !over(&board, &hole),
+                    "a board at {:?} is laid across the doorway of the building at {:?}, whose opening is {:?}",
+                    at,
+                    one.at,
+                    hole
+                );
+            }
+        }
+    }
 
     /// Spec 0278: no kerb is laid across a floor somebody stands on.
     ///
