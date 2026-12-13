@@ -735,7 +735,7 @@ pub fn loft_lantern(one: &Built) -> (Aabb, Vec<Aabb>) {
 }
 
 /// A lantern: a lit body, and the iron that makes it one.
-fn lantern_at(at: Vec3, hangs_from: f32) -> (Aabb, Vec<Aabb>) {
+pub fn lantern_at(at: Vec3, hangs_from: f32) -> (Aabb, Vec<Aabb>) {
     let body = Aabb::from_center_size(at, vec3(0.26, 0.38, 0.26));
     let beam = hangs_from;
     let wide = body.size().x + 0.1;

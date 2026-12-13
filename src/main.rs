@@ -13,6 +13,7 @@ mod cabinet;
 mod carpet;
 mod cascada;
 mod cellar;
+mod chapel;
 mod clock;
 mod cradle;
 mod display;
@@ -6124,6 +6125,15 @@ impl Arcade {
             // scaled to `walls()`, which from outside is the same picture
             // and from inside is nothing at all.
             for (part, slab) in village::shell(&one) {
+                // **The chapel has no ceiling drawn.** It keeps the slab as
+                // a collider, since nothing can reach five metres anyway and
+                // a hole in the collider is a hole; what it does not keep is
+                // the lid. The roof's own underside is what you look up at
+                // in there. Spec 0285.
+                if part == village::Part::Ceiling && one.kind == village::Kind::Chapel {
+                    continue;
+                }
+
                 scene.push_material(
                     cube,
                     &village::rides(
@@ -6416,6 +6426,7 @@ impl Arcade {
         }
 
         self.draw_the_barn(scene, cube, reaches);
+        self.draw_the_chapel(scene, cube, reaches);
         self.draw_the_cabins(scene, cube, reaches);
         self.draw_the_village_yard(scene, cube);
         self.draw_the_village_horses(scene, cube);
@@ -6548,6 +6559,112 @@ impl Arcade {
                     );
                 }
             }
+        }
+    }
+
+    /// The chapel, inside and out. Spec 0285.
+    ///
+    /// Its glazing and its bellcote are drawn here and not with the
+    /// village's own casements, because neither is anything the other six
+    /// buildings have: `village::casements` takes `Hole::Window` and a
+    /// lancet is its own kind for exactly that reason.
+    fn draw_the_chapel(&self, scene: &mut Scene, cube: MeshId, reaches: f32) {
+        let Some(one) = chapel::built(reaches) else {
+            return;
+        };
+        let (table, cloth, cross) = chapel::altar(&one);
+        let (lit, iron) = chapel::lantern(&one);
+        let (posts, headstock) = chapel::bellcote(&one);
+        let night = (1.0 - sky::sun_up(self.since)).clamp(0.0, 1.0);
+        // the glass is dark by day and lit from in here by night, which is
+        // the same reading `village::casements` takes for a house's panes
+        let pane = aim::VILLAGE_GLASS.truncate().lerp(
+            sky::gives_off(
+                aim::VALHALLA_LIT.truncate(),
+                self.since,
+                self.looking_from(),
+            ),
+            night,
+        );
+        // **Darker, and not fainter.** A `Vec4` colour times a scalar takes
+        // its alpha down with its brightness, and the chancel's step came
+        // out a sheet of glass laid over the pews. Every shade in here
+        // multiplies the three and keeps the fourth.
+        let shade = |colour: glam::Vec4, by: f32| (colour.truncate() * by).extend(1.0);
+        let boxes = chapel::pews(&one)
+            .into_iter()
+            .map(|b| (b, shade(aim::VILLAGE_TIMBER, 0.88)))
+            .chain(
+                chapel::trusses(&one)
+                    .into_iter()
+                    .map(|b| (b, shade(aim::VILLAGE_TIMBER, 0.62))),
+            )
+            .chain(std::iter::once((
+                chapel::step(&one),
+                // the village's stone reads pink under a lamp, which is
+                // right on a wall in daylight and wrong for a floor
+                shade(aim::VILLAGE_SURROUND, 0.52),
+            )))
+            .chain(table.into_iter().map(|b| (b, aim::VILLAGE_DOOR)))
+            .chain(cloth.into_iter().map(|b| (b, aim::VILLAGE_SURROUND)))
+            .chain(
+                cross
+                    .into_iter()
+                    .map(|b| (b, shade(aim::VILLAGE_TIMBER, 0.7))),
+            )
+            .chain(posts.into_iter().map(|b| (b, aim::VILLAGE_TIMBER)))
+            .chain(headstock.into_iter().map(|b| (b, aim::VILLAGE_IRON)))
+            .chain(iron.into_iter().map(|b| (b, aim::VILLAGE_IRON)))
+            .chain(
+                chapel::glazing(&one)
+                    .into_iter()
+                    .map(|(b, what)| match what {
+                        chapel::Looks::Stone => (b, aim::VILLAGE_SURROUND),
+                        chapel::Looks::Glass => (b, pane.extend(1.0)),
+                    }),
+            );
+
+        for (box_, colour) in boxes {
+            scene.push_material(
+                cube,
+                &village::rides(
+                    reaches,
+                    Transform::at(box_.center()).with_scale(box_.size()),
+                ),
+                colour,
+                aim::MATTE,
+            );
+        }
+
+        scene.push_fitting(
+            cube,
+            &village::rides(reaches, Transform::at(lit.center()).with_scale(lit.size())),
+            aim::GLASS_LAMP,
+        );
+
+        // the altar candles, on `cellar::candlestick_mesh` and with the
+        // cellar's own flame on each, since a candle with no flame drawn is
+        // a lamp with no fitting the other way about
+        let (Some(stick), Some(flame)) = (self.candlestick, self.flame) else {
+            return;
+        };
+
+        for (at, high) in chapel::candlesticks(&one) {
+            scene.push_material(
+                stick,
+                &village::rides(
+                    reaches,
+                    Transform::at(at - Vec3::Y * high * 0.5).with_scale(Vec3::splat(high)),
+                ),
+                aim::VILLAGE_IRON,
+                aim::MATTE,
+            );
+            scene.push_fitting(
+                cube,
+                &village::rides(reaches, Transform::at(at).with_scale(Vec3::splat(0.12))),
+                aim::GLASS_LAMP,
+            );
+            let _ = flame;
         }
     }
 

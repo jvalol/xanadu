@@ -199,6 +199,14 @@ pub fn shades(reaches: f32, at: Vec3) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Built {
     pub at: Vec3,
+    /// What it is, which is not the same question as what it is painted.
+    ///
+    /// **It was `render.is_none()` until spec 0285.** One building with no
+    /// render meant the barn, and that held for exactly as long as the barn
+    /// was the only thing out here that was not a house. The chapel is open
+    /// to its own roof like the barn and limewashed like a house, so the one
+    /// flag could not say both.
+    pub kind: Kind,
     /// East and west, and north and south.
     pub wide: f32,
     pub long: f32,
@@ -211,6 +219,17 @@ pub struct Built {
     /// barn. A barn is not a townhouse and painting it one would say the
     /// place has no working buildings in it.
     pub render: Option<usize>,
+}
+
+/// What a building out here is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    /// One of the six that front the street, floored into storeys.
+    Cabin,
+    /// The working building that closes the west end.
+    Barn,
+    /// The one set back off the street, open to its own roof.
+    Chapel,
 }
 
 impl Built {
@@ -251,11 +270,11 @@ pub const FLOOR_UP: f32 = crate::walk::RIDES * 0.5;
 impl Built {
     /// Whether this one is open to its own roof.
     ///
-    /// The barn is and a townhouse is not, which is the same question
-    /// `render` already answers: a barn is one volume with a roof over it,
-    /// and the rows of windows up a townhouse's front say it has floors.
+    /// The barn is, the chapel is, and a townhouse is not: a barn and a
+    /// chapel are each one volume with a roof over it, and the rows of
+    /// windows up a townhouse's front say it has floors.
     pub fn open_to_the_roof(&self) -> bool {
-        self.render.is_none()
+        self.kind != Kind::Cabin
     }
 
     /// How high the ceiling over its ground floor stands.
@@ -381,6 +400,7 @@ pub fn built(reaches: f32) -> Vec<Built> {
                 // window was on the back of its own cabin and the street was a
                 // run of blank gables.
                 faces: if side > 0.0 { 0.0 } else { PI },
+                kind: Kind::Cabin,
                 render: Some(render),
             }
         };
@@ -428,7 +448,28 @@ pub fn built(reaches: f32) -> Vec<Built> {
             eaves: 6.0,
             ridge: 10.6,
             faces: FRAC_PI_2,
+            kind: Kind::Barn,
             render: None,
+        },
+        // **And the chapel, set back off the north side at the east end.**
+        // You come into the village from the east, so it is passed on the
+        // way in and stands in view down the street's whole length, and
+        // being off the line of the fronts it does not close the end you
+        // arrive at. Standing a little apart is also what a chapel does.
+        Built {
+            at: vec3(
+                middle.x + crate::chapel::ALONG,
+                middle.y,
+                middle.z - (SET_OFF + crate::chapel::SET_BACK + crate::chapel::LONG * 0.5),
+            ),
+            wide: crate::chapel::WIDE,
+            long: crate::chapel::LONG,
+            eaves: crate::chapel::EAVES,
+            ridge: crate::chapel::RIDGE,
+            // its gable and its door to the street, the way the fronts are
+            faces: PI,
+            kind: Kind::Chapel,
+            render: Some(crate::chapel::RENDER),
         },
     ]
 }
@@ -1718,6 +1759,11 @@ pub struct Opening {
 pub enum Hole {
     Door,
     Window,
+    /// A chapel's: tall, narrow, and with no sill, lintel or shutter of
+    /// the village's own. `casements` takes windows only, so this is left
+    /// to `chapel::glazing` by being its own kind rather than by a filter
+    /// somebody has to remember.
+    Lancet,
 }
 
 impl Opening {
@@ -1768,6 +1814,12 @@ pub fn walls_of(one: &Built) -> Vec<(Vec3, Vec3, f32, Vec3)> {
 /// painted on, because the storeys over the ceiling are the filled block
 /// they have always been and a hole into a solid is a black rectangle.
 pub fn openings(one: &Built) -> Vec<Opening> {
+    // the chapel takes none of these: square panes in bays with shutters
+    // on them are what says house, and that is what it is not
+    if let Some(own) = crate::chapel::openings(one) {
+        return own;
+    }
+
     let front = looks(one.faces);
     let door = doorway(one);
     let mut out = vec![Opening {
@@ -2178,10 +2230,19 @@ pub fn doorway(one: &Built) -> Vec3 {
     let looks = looks(one.faces);
     let (out, across) = out_and_across(one, looks);
 
-    one.at
-        + looks * (out * 0.5)
-        + sideways(looks) * bay_at(across, door_bay(across))
-        + Vec3::Y * DOOR_HIGH * 0.5
+    // **The chapel's is in the middle of its gable.** A house's door takes
+    // a bay off to one side, which is what a front with four windows and a
+    // door in it looks like; a chapel has one door, one window over it and
+    // nothing else on that wall, and off-centre they read as a mistake
+    // rather than as a facade. Caught from inside, looking back at a door
+    // and the window above it standing apart.
+    let off = if one.kind == Kind::Chapel {
+        0.0
+    } else {
+        bay_at(across, door_bay(across))
+    };
+
+    one.at + looks * (out * 0.5) + sideways(looks) * off + Vec3::Y * DOOR_HIGH * 0.5
 }
 
 /// How far a roof oversails its gable, as a share of the building's length.
@@ -2477,7 +2538,9 @@ pub fn lamps(reaches: f32) -> Vec<Vec3> {
 /// storey over it, so its lamp stays where it was and
 /// [`crate::barn::lantern`] is built round it.
 pub fn lamp_in(one: &Built, floor: usize) -> Vec3 {
-    if one.open_to_the_roof() {
+    if one.kind == Kind::Chapel {
+        crate::chapel::lamp(one)
+    } else if one.open_to_the_roof() {
         one.at + Vec3::Y * (one.eaves * 0.45)
     } else if floor == 0 {
         crate::cabin::fire(one)
@@ -2923,6 +2986,11 @@ pub(crate) fn solid_flat(reaches: f32) -> Vec<Aabb> {
         out.extend(crate::barn::solid(&one));
     }
 
+    // and in the chapel. Spec 0285.
+    if let Some(one) = crate::chapel::built(reaches) {
+        out.extend(crate::chapel::solid(&one));
+    }
+
     // and in the cabins, on every floor. Specs 0280 and 0282.
     for one in crate::cabin::built(reaches) {
         for floor in 0..one.rooms() {
@@ -3090,7 +3158,31 @@ mod tests {
         let solid = solid_flat(reaches);
 
         for one in built(reaches) {
-            for hole in openings(&one).iter().filter(|h| h.kind == Hole::Window) {
+            // **Every hole that is not a door**, which since spec 0285
+            // means the chapel's lancets too. They are the one shape in
+            // the village that could fail this: taller than a window by a
+            // long way, and only held narrow and high-silled on purpose.
+            let holes = openings(&one);
+            // **And not one standing over a door.** This drives a body at
+            // the hole's own place on the plan and asks whether it is
+            // still indoors, which cannot tell a window it went out of
+            // from the doorway underneath it. The chapel has its one
+            // window over its door, where a chapel's goes, and walked at
+            // it the body goes out of the door every time. The lancet
+            // itself is held by
+            // `crate::chapel::tests::no_lancet_is_a_way_out_of_the_chapel`.
+            let over_a_door = |hole: &Opening| {
+                holes.iter().any(|door| {
+                    door.kind == Hole::Door
+                        && door.looks.dot(hole.looks) > 0.5
+                        && (door.along() - hole.along()).abs() < (door.wide + hole.wide) * 0.5
+                })
+            };
+
+            for hole in holes
+                .iter()
+                .filter(|h| h.kind != Hole::Door && !over_a_door(h))
+            {
                 let inside = one.inside();
                 let middle = inside.center();
                 let from = vec3(middle.x, inside.min.y + 0.1, middle.z);
@@ -3597,14 +3689,15 @@ mod tests {
     /// it is. `storeys` is also what lays the window rows, so a front under
     /// three carries two rows and reads as the cabin it used to be.
     ///
-    /// **The barn is not one of them.** It closes the west end from beyond
-    /// the street rather than fronting it, and it is a working building:
-    /// raising it to a townhouse says the place has none.
+    /// **The barn and the chapel are not among them.** Neither fronts the
+    /// street: the barn closes the west end from beyond it and the chapel
+    /// stands back off the north side. Both are one volume open to their
+    /// own roof, so `storeys` says nothing about either.
     #[test]
     fn the_street_has_something_to_be_a_street_between() {
         let fronts: Vec<Built> = built(REACHES)
             .into_iter()
-            .filter(|one| one.render.is_some())
+            .filter(|one| one.kind == Kind::Cabin)
             .collect();
 
         assert!(

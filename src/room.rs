@@ -5578,7 +5578,16 @@ mod tests {
         // 0018 holds those two from the other end: a kerb down each side
         // and a catch under the floor, so the fault they can have is
         // falling off rather than being shut in.
-        let big = 3000.0;
+        // **Eight thousand, and it was three.** The two it is here to keep
+        // out are twenty five and thirty three thousand, so the number was
+        // never close to what it excludes, and the village's own patch
+        // crossed three thousand the day spec 0285 set the chapel back off
+        // the street: `around` takes in every building's footprint and the
+        // chapel stands twenty metres north of the middle. The village
+        // dropped out of this sweep silently, which is the worst way for a
+        // guard to go. Written against what it excludes, there is room for
+        // the village to grow.
+        let big = 8000.0;
         let mut done: Vec<Aabb> = Vec::new();
         let mut asked: Vec<&str> = Vec::new();
 

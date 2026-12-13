@@ -1,0 +1,155 @@
+# 0285: the chapel
+
+**Status:** implemented
+**Date:** 2026-12-13
+
+## Goal
+
+Jake: *now furnish the chapel*.
+
+There was no chapel. `village::built` made six cabins and the barn, and
+that was the seven. So this builds one and then furnishes it.
+
+## Where it stands
+
+Set back off the north side at the east end, which Jake chose from three.
+
+You come into the village from the east, so a chapel closing that end
+would be at your back when you arrive and you would only find it by
+turning round. Set back off the fronts' line it is passed on the way in
+and stands in view down the street's whole length, and it leaves the
+arrival view down the street open. Standing a little apart from the row
+is also what a chapel does.
+
+The other two were closing the east end, and the common where the fire
+stands, which is open ground on purpose.
+
+## A third kind of building
+
+`Built::open_to_the_roof` was `render.is_none()`, and one building with no
+render meant the barn. That held for exactly as long as the barn was the
+only thing out here that was not a house.
+
+A chapel is open to its own roof like the barn and limewashed like a
+house, so the one flag could not say both. `village::Kind` is `Cabin`,
+`Barn` or `Chapel` now; `render` goes back to being only what a building
+is painted, and `barn::built` and `chapel::built` each find their own
+rather than finding whatever has no render.
+
+`village::tests::the_street_has_something_to_be_a_street_between` already
+wanted this. It filtered the street's fronts by `render.is_some()` and
+then asserted each was three storeys, which the chapel at one storey would
+have failed. What it means is cabins.
+
+## Its own openings
+
+A chapel takes none of the village's windows. Square panes in bays with
+shutters on them are what says house, and that is what the building is
+trying not to be. `village::openings` asks `chapel::openings` first and
+takes its answer whole.
+
+`Hole::Lancet` is a third kind of hole for the same reason `Kind` is a
+third kind of building. `village::casements` takes `Hole::Window`, so a
+lancet is left to `chapel::glazing` by being its own kind rather than by a
+filter somebody has to remember to write.
+
+Four down each side wall, one over the altar, one over the door: eleven in
+a building the other six would have given six.
+
+**The door is in the middle of its gable.** A house's door takes a bay off
+to one side, which is what a front with four windows and a door in it
+looks like. A chapel has one door, one window over it and nothing else on
+that wall, and off-centre the two read as a mistake. Caught from inside,
+looking back at a door and a window standing apart.
+
+## The roof is the room
+
+The outside is a fifty-five degree pitch, low to its eaves and ten metres
+to its ridge, which is what makes it a different shape from the street's
+fronts rather than a smaller house. The first build then put a flat lid
+across it at five metres and the inside was a hall with pews in it.
+
+The chapel is the one building in here with no ceiling drawn. It keeps the
+slab as a collider, since nothing can reach five metres and a hole in a
+collider is a hole, and what it loses is the lid. The roof's own underside
+is what you look up at, the gable ends already draw both faces per spec
+0279, and four tie beams and a ridge piece say there is a frame holding it
+up.
+
+## The lane is the aisle
+
+One aisle a metre and a half wide, seven rows of pews either side of it
+running out to the walls, a chancel step across the end and the altar on
+it with its cloth, its cross and two candles.
+
+The pews stopped 0.45 short of each wall at first, which is a gap you can
+see down and cannot walk down, and the skill this room was furnished by
+names that as its own fault. A small chapel has one aisle.
+
+The cross aisle in front of the chancel is a metre and a half and was one.
+A body stepping off the chancel beside the altar came straight into the
+corner of the front pew and stood there shuffling: the wish presses it
+into the box and the box presses it back out along the corner's diagonal.
+Widening it did not fix that on its own, because steered at a door eight
+metres off the body meets the pew almost square however much room it had
+first. Given the mouth of the aisle to make for it walks round in one go,
+which is what anybody playing does, so the test routes by waypoints the
+way `cabin::tests` already learnt to against the table in spec 0282. The
+wider cross aisle stays, at the cost of an eighth row, because a metre
+between a step and a pew is a metre.
+
+## One lamp and not three
+
+The lantern hangs over the nave. The altar's two candles were lamps as
+well at first and the chancel came out a white blob with the walls washed
+to white behind it: three point lights in a room six metres by eleven is
+not a lit room. They are drawn and they glow, and the light in here is the
+one lantern.
+
+## Two things that were quietly wrong
+
+**A colour times a scalar takes its alpha with it.** `VILLAGE_SURROUND *
+0.52` is a darker surround and a half-transparent one, and the chancel's
+step came out a sheet of glass laid over the pews. Everything shaded in
+here multiplies the three and keeps the fourth.
+
+**A lancet's middle was on the floor.** Written as a `place` whose `up`
+ran from the sill's height down to the floor, it came out at the floor,
+`Aabb` sorting the pair and `min` taking the lower. The cut is driven by
+`low` and `high`, so the holes themselves were right and what was wrong
+was anything that reads `middle`. Nothing did except
+`village::tests::nobody_walks_out_through_a_window`, which found it.
+
+## Tests
+
+- `chapel::tests::the_chapel_is_walked_from_its_door_to_the_altar` and
+  `chapel::tests::the_chapel_is_walked_back_out_of`, by the aisle and up the chancel
+  step beside the altar. Controlled with the aisle narrowed to a tenth of
+  a metre, which leaves the body in the nave both ways.
+- `chapel::tests::nothing_in_the_chapel_stands_inside_its_door`.
+  Controlled with the chancel run the length of the room, which puts the
+  step in the doorway. Controlled first with an extra four rows of pews,
+  which it passed, because the aisle runs to the door and no pew can ever
+  be in it: that control proved the control.
+- `chapel::tests::the_chapel_has_headroom`. Controlled with the tie beams
+  dropped to 0.8.
+- `chapel::tests::no_lancet_is_a_way_out_of_the_chapel`, which is
+  arithmetic and not a walk: in here the pews stand between the middle of
+  the nave and both side walls, so the village's own walk never reaches a
+  side lancet and would pass whatever they were. Narrow or high and not
+  both, which is the reading that test already took. Controlled with a
+  lancet both widened past a body and dropped to the floor; widened alone
+  or dropped alone it passes, which is the point.
+- `chapel::tests::a_lancet_is_a_hole_and_not_a_panel`. Controlled with the
+  surround back to the one box it was first drawn as.
+- `village::tests::nobody_walks_out_through_a_window` now takes every hole
+  that is not a door, and skips one standing over a door: it drives a body
+  at the hole's place on the plan and cannot tell a window it went out of
+  from the doorway underneath it.
+- `room::tests::no_room_lets_you_in_and_not_out` asks the village again.
+  Its guard against lattices nobody can afford was three thousand square
+  metres, and `village::around` takes in every building's footprint, so
+  the chapel standing twenty metres north of the middle pushed the village
+  past it and the village dropped out of that sweep in silence. The two
+  grounds the guard exists to keep out are twenty five and thirty three
+  thousand, so it is written against those now.
