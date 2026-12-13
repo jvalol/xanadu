@@ -2043,6 +2043,61 @@ pub fn patches(slab: Aabb, tile: f32) -> Vec<Aabb> {
     out
 }
 
+/// How far apart the joists under a lid are, how wide one is, and how far
+/// it hangs below the boards.
+///
+/// A span of a hand and a half, which is what carries a floor you walk on
+/// and is close enough that the room reads as ceiled rather than as
+/// beamed. The drop is what you see; the rest of the joist is in the slab.
+pub const JOIST_PITCH: f32 = 0.56;
+pub const JOIST_WIDE: f32 = 0.085;
+pub const JOIST_DROP: f32 = 0.12;
+
+/// The joists under one piece of a lid, hanging into the room below it.
+///
+/// **Taken from the piece and not from the whole lid**, which is the
+/// reason this takes an `Aabb` rather than a `Built` and a floor. The
+/// shell has already cut the slab round the stairwell, so joists worked
+/// out per piece stop at the well without being told it is there; worked
+/// out across the building they would run over the hole and you would
+/// climb through one.
+///
+/// They run the short way, which is the way a joist spans, and sit on an
+/// even division of the long way with half a pitch at each wall, so none
+/// of them is buried in one.
+pub fn joists(slab: Aabb) -> Vec<Aabb> {
+    let size = slab.size();
+    // across the short way, laid out along the long one
+    let along = if size.x >= size.z { 0 } else { 2 };
+    let run = if along == 0 { size.x } else { size.z };
+    let count = ((run / JOIST_PITCH).round() as usize).max(1);
+
+    (0..count)
+        .map(|n| {
+            let at = run * (n as f32 + 0.5) / count as f32;
+            let (from, to) = if along == 0 {
+                (slab.min.x + at, slab.min.x + at)
+            } else {
+                (slab.min.z + at, slab.min.z + at)
+            };
+            let half = JOIST_WIDE * 0.5;
+            let (low, high) = (slab.min.y - JOIST_DROP, slab.min.y + JOIST_DROP);
+
+            if along == 0 {
+                Aabb::new(
+                    vec3(from - half, low, slab.min.z),
+                    vec3(to + half, high, slab.max.z),
+                )
+            } else {
+                Aabb::new(
+                    vec3(slab.min.x, low, from - half),
+                    vec3(slab.max.x, high, to + half),
+                )
+            }
+        })
+        .collect()
+}
+
 /// The boxes one building is made of, which stand in for the single filled
 /// block it was.
 ///
@@ -3111,6 +3166,67 @@ pub(crate) fn solid_flat(reaches: f32) -> Vec<Aabb> {
 
 #[cfg(test)]
 mod tests {
+
+    /// Spec 0286: no joist runs across the stairwell.
+    ///
+    /// **Because the shell cut the lid and the joists come off the cut
+    /// pieces**, which is the whole reason [`joists`] takes a piece rather
+    /// than a building and a floor. Run across the building instead and
+    /// every one of them crosses the hole you climb through, a hand under
+    /// the boards, where your head goes.
+    ///
+    /// Also that a joist hangs below its lid rather than standing on it,
+    /// since the two are a sign apart and the one that stands on it is
+    /// invisible and still right in every other way.
+    #[test]
+    fn no_joist_runs_across_the_stairwell() {
+        use super::*;
+
+        for one in built(9.0) {
+            // **The floor read back off the slab's own height**, since
+            // `shell` hands out a part and a box and not which storey it
+            // is the lid of, and a joist has to be checked against the
+            // well in its own lid rather than against every well in the
+            // house: the flights turn and turn about, so one storey's
+            // well is over solid boards on the storey below.
+            let lids: Vec<(usize, Aabb)> = shell(&one)
+                .into_iter()
+                .filter(|(part, _)| matches!(part, Part::Boards | Part::Ceiling))
+                .map(|(_, slab)| {
+                    let at = slab.min.y + WALL;
+                    let floor = ((at - one.at.y) / one.ceiling()).round().max(0.0) as usize;
+
+                    (floor, slab)
+                })
+                .collect();
+
+            for (floor, slab) in lids {
+                let well = crate::cabin::stairwell(&one, floor);
+
+                for joist in joists(slab) {
+                    assert!(
+                        joist.min.y < slab.min.y && joist.max.y <= slab.max.y,
+                        "a joist of {:?} at {:?} does not hang under it",
+                        one.kind,
+                        slab
+                    );
+
+                    if let Some(well) = well {
+                        let apart = joist.min.x >= well.max.x
+                            || joist.max.x <= well.min.x
+                            || joist.min.z >= well.max.z
+                            || joist.max.z <= well.min.z;
+
+                        assert!(
+                            apart,
+                            "a joist at {:?} runs across the stairwell at {:?}",
+                            joist, well
+                        );
+                    }
+                }
+            }
+        }
+    }
 
     /// Spec 0286: every patch of a slab lies in it, and together they fill
     /// it.

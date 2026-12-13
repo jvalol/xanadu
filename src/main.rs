@@ -6180,6 +6180,29 @@ impl Arcade {
                     }
                 };
 
+                // **And the joists under it, per spec 0286.** A lid
+                // laid flat overhead is the one surface in a room that has
+                // nothing on it at all: a cabin's ceiling was four metres
+                // of the same board. Only under a lid with a room over it,
+                // or under the top one of a house: the barn and the chapel
+                // are open to their own roofs, and a roof is carried by the
+                // frame they already have rather than by floor joists.
+                if part == village::Part::Boards
+                    || (part == village::Part::Ceiling && !one.open_to_the_roof())
+                {
+                    for joist in village::joists(slab) {
+                        scene.push_material(
+                            cube,
+                            &village::rides(
+                                reaches,
+                                Transform::at(joist.center()).with_scale(joist.size()),
+                            ),
+                            (aim::VILLAGE_TIMBER.truncate() * 0.6).extend(1.0),
+                            aim::MATTE,
+                        );
+                    }
+                }
+
                 if let Some((picture, tile)) = skin {
                     for patch in village::patches(slab, tile) {
                         scene.push_textured(

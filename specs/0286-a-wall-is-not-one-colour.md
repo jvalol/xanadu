@@ -92,8 +92,34 @@ planks, fewer lines.
 What is still weak: the joints line up into a grid at the tile's pitch
 whichever number it takes, and a boarded ceiling does not do that.
 
+## The joists
+
+A lid laid flat overhead is the one surface in a room with nothing on it
+at all, and boards alone did not fix that: it went from four metres of one
+brown to four metres of the same board. The joists are what the ceiling
+actually wanted.
+
+They hang a hand below the boards at a span of a hand and a half, which is
+what carries a floor you walk on and is close enough that a room reads as
+ceiled rather than as beamed, and they run the short way, which is the way
+a joist spans.
+
+`village::joists` takes a piece of a lid rather than a building and a
+floor, and that is the whole design. The shell has already cut the lid
+round the stairwell, so joists worked out per piece stop at the well
+without being told it is there. Worked out across the building, every one
+of them would run over the hole you climb through, a hand under the
+boards, which is where your head goes.
+
+Only under a lid with a room over it, or under the top one of a house. The
+barn and the chapel are open to their own roofs, and a roof is carried by
+the frame they already have.
+
 ## Tests
 
+- `village::tests::no_joist_runs_across_the_stairwell` — and that a joist
+  hangs below its lid rather than standing on it, the two being a sign
+  apart and the wrong one invisible.
 - `village::tests::the_patches_of_a_slab_fill_it_and_no_more` — every patch
   lies inside the slab and together they fill it, so there is no hole to
   see the orchard through and nothing poking out of the house.
