@@ -285,7 +285,7 @@ pub fn barrels(one: &Built) -> Vec<Vec3> {
 /// built round that point rather than beside it, so there is no second
 /// account of where the barn's light is.
 pub fn lantern(one: &Built) -> (Aabb, Vec<Aabb>) {
-    let at = village::lamp_in(one);
+    let at = village::lamp_in(one, 0);
     let body = Aabb::from_center_size(at, vec3(0.26, 0.38, 0.26));
     let beam = beams(one)
         .into_iter()

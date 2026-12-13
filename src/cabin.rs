@@ -13,7 +13,7 @@
 //!
 //! The six get the same room, fitted to their own walls: a hearth in the
 //! middle of the wall opposite the door, a table and two benches in front
-//! of it, a dresser against one end and a settle against the other.
+//! of it, a dresser against one end and the stair against the other.
 //!
 //! **No bed and no stair.** A bed belongs in the storeys over this one,
 //! which is what they are for, and a stair to a floor that is a filled
@@ -53,9 +53,6 @@ pub const LEG: f32 = 0.08;
 
 /// The dresser against one end wall: how deep, how long, how high.
 pub const DRESSER: Vec3 = vec3(0.55, 1.95, 1.6);
-
-/// The settle against the other: how deep, how high at the back, how long.
-pub const SETTLE: Vec3 = vec3(0.5, 1.1, 1.5);
 
 /// The six cabins, which are the buildings that are not the barn.
 pub fn built(reaches: f32) -> Vec<Built> {
@@ -144,9 +141,8 @@ pub fn fire(one: &Built) -> Vec3 {
 /// know that is a test that walks in.
 #[cfg(test)]
 pub fn hearthside(one: &Built) -> Vec3 {
-    let (deep, long) = room(one);
-    let bench = deep * 0.55 - BENCH_OUT - BENCH_WIDE * 0.5;
-    let at = (HEARTH_DEEP + bench) * 0.5;
+    let at = hearthside_deep(one);
+    let (_, long) = room(one);
 
     place(
         one,
@@ -155,6 +151,15 @@ pub fn hearthside(one: &Built) -> Vec3 {
         (one.inside().min.y, one.inside().min.y),
     )
     .min
+}
+
+/// How far out from the hearth's own wall that is.
+#[cfg(test)]
+pub fn hearthside_deep(one: &Built) -> f32 {
+    let (deep, _) = room(one);
+    let bench = deep * 0.55 - BENCH_OUT - BENCH_WIDE * 0.5;
+
+    (HEARTH_DEEP + bench) * 0.5
 }
 
 /// Where one of the fire's flames stands, given how far across the middle
@@ -252,14 +257,14 @@ pub fn benches(one: &Built) -> Vec<Aabb> {
 
 /// The dresser against one end wall: a case with three shelves showing.
 pub fn dresser(one: &Built) -> Vec<(Aabb, Hewn)> {
-    let (deep, _) = room(one);
+    let (deep, long) = room(one);
     let low = one.inside().min.y;
     let from = deep * 0.22;
     let mut out = vec![(
         place(
             one,
             (from, from + DRESSER.z),
-            (0.0, DRESSER.x),
+            (long - DRESSER.x, long),
             (low, low + DRESSER.y),
         ),
         Hewn::Wood,
@@ -272,43 +277,10 @@ pub fn dresser(one: &Built) -> Vec<(Aabb, Hewn)> {
             place(
                 one,
                 (from + 0.05, from + DRESSER.z - 0.05),
-                (DRESSER.x, DRESSER.x + 0.06),
+                (long - DRESSER.x - 0.06, long - DRESSER.x),
                 (up, up + 0.04),
             ),
             Hewn::Dark,
-        ));
-    }
-
-    out
-}
-
-/// The settle against the other: a seat, a back and two ends.
-pub fn settle(one: &Built) -> Vec<Aabb> {
-    let (deep, long) = room(one);
-    let low = one.inside().min.y;
-    let from = deep * 0.26;
-    let (near, far) = (long - SETTLE.x, long);
-    let mut out = vec![
-        place(
-            one,
-            (from, from + SETTLE.z),
-            (near, far),
-            (low + BENCH_UP - 0.06, low + BENCH_UP),
-        ),
-        place(
-            one,
-            (from, from + SETTLE.z),
-            (far - 0.08, far),
-            (low, low + SETTLE.y),
-        ),
-    ];
-
-    for end in [from, from + SETTLE.z - 0.07] {
-        out.push(place(
-            one,
-            (end, end + 0.07),
-            (near, far),
-            (low, low + BENCH_UP),
         ));
     }
 
@@ -346,6 +318,8 @@ pub fn skirting(one: &Built) -> Vec<Aabb> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hewn {
     Stone,
+    /// A sheet and a bolster, which are the one pale thing upstairs.
+    Linen,
     /// The back of the firebox, which is the one dark thing in here.
     Soot,
     Wood,
@@ -360,7 +334,6 @@ pub fn solid(one: &Built) -> Vec<Aabb> {
     out.extend(table(one));
     out.extend(benches(one));
     out.extend(dresser(one).into_iter().map(|(box_, _)| box_));
-    out.extend(settle(one));
 
     out
 }
@@ -378,6 +351,261 @@ pub fn in_at_the_door(one: &Built) -> (Vec3, Vec3) {
         place(one, (deep, deep), (along, along), (low, low)).min,
         village::looks(one.faces),
     )
+}
+
+/// A bed: how wide, how high the frame stands and how long.
+pub const BED: Vec3 = vec3(1.15, 0.46, 2.0);
+
+/// The chest at its foot.
+pub const CHEST: Vec3 = vec3(0.56, 0.5, 1.0);
+
+/// How high the candle on the chest burns, which is where an upstairs room
+/// keeps its light.
+pub const CANDLE_UP: f32 = 0.26;
+
+/// The bed in an upstairs room, as its frame, its mattress and the chest
+/// at its foot.
+///
+/// It stands against the wall the hearth's chimney is in, because that is
+/// the one warm wall in the house, and in the middle of that wall, because
+/// the flights turn and turn about: a room with a flight at one end has
+/// the hole the flight below came up through at the other, and only the
+/// middle is clear on every floor.
+pub fn bed(one: &Built, floor: usize) -> Vec<(Aabb, Hewn)> {
+    let (_, long) = room(one);
+    let low = one.inside_at(floor).min.y;
+    let (from, to) = (long * 0.5 - BED.x * 0.5, long * 0.5 + BED.x * 0.5);
+
+    vec![
+        (
+            place(one, (0.1, 0.1 + BED.z), (from, to), (low, low + BED.y)),
+            Hewn::Dark,
+        ),
+        (
+            place(
+                one,
+                (0.14, 0.14 + BED.z - 0.08),
+                (from + 0.05, to - 0.05),
+                (low + BED.y, low + BED.y + 0.17),
+            ),
+            Hewn::Linen,
+        ),
+        // the bolster at the head, which is the end against the chimney
+        (
+            place(
+                one,
+                (0.14, 0.52),
+                (from + 0.05, to - 0.05),
+                (low + BED.y + 0.17, low + BED.y + 0.33),
+            ),
+            Hewn::Linen,
+        ),
+        (chest(one, floor), Hewn::Wood),
+    ]
+}
+
+/// The chest at the bed's foot, which is also what the candle stands on.
+pub fn chest(one: &Built, floor: usize) -> Aabb {
+    let (_, long) = room(one);
+    let low = one.inside_at(floor).min.y;
+    let middle = long * 0.5;
+
+    place(
+        one,
+        (0.1 + BED.z + 0.12, 0.1 + BED.z + 0.12 + CHEST.x),
+        (middle - CHEST.z * 0.5, middle + CHEST.z * 0.5),
+        (low, low + CHEST.y),
+    )
+}
+
+/// Where the candle on that chest burns, which is an upstairs room's lamp.
+///
+/// **In the room and in a fitting**, the way the ground floor's is in its
+/// fire. A light with nothing making it is a bright patch on a wall.
+pub fn candle(one: &Built, floor: usize) -> Vec3 {
+    let chest = chest(one, floor);
+
+    vec3(chest.center().x, chest.max.y + CANDLE_UP, chest.center().z)
+}
+
+/// The candlestick under it: a foot, a stem and the candle itself.
+pub fn candlestick(one: &Built, floor: usize) -> (Vec<Aabb>, Aabb) {
+    let at = candle(one, floor);
+    let chest = chest(one, floor);
+    let foot = Aabb::from_center_size(
+        vec3(at.x, chest.max.y + 0.015, at.z),
+        vec3(0.12, 0.03, 0.12),
+    );
+    let stem = Aabb::from_center_size(
+        vec3(at.x, chest.max.y + 0.06, at.z),
+        vec3(0.035, 0.09, 0.035),
+    );
+
+    (
+        vec![foot, stem],
+        Aabb::from_center_size(vec3(at.x, at.y - 0.06, at.z), vec3(0.05, 0.2, 0.05)),
+    )
+}
+
+/// What stops you in an upstairs room.
+pub fn solid_at(one: &Built, floor: usize) -> Vec<Aabb> {
+    let mut out = if floor == 0 {
+        solid(one)
+    } else {
+        bed(one, floor).into_iter().map(|(box_, _)| box_).collect()
+    };
+
+    out.extend(stair(one, floor));
+
+    out
+}
+
+/// How many rises a flight has, of which the last is the floor above.
+///
+/// Eleven treads and a twelfth rise onto the boards. **The last tread is
+/// not at the floor's height**, because two walking surfaces at one height
+/// meeting edge to edge is a face at the walking surface, which stops a
+/// body dead and which `walk` reports as nothing at all.
+pub const RISES: usize = 12;
+
+/// How far back each tread steps, and how wide the flight is.
+///
+/// **The cellar's tread and not a steeper one.** At 0.22 no body ever got
+/// off the bottom step: `walk` climbs by probing a radius and a bit ahead
+/// and then carrying the body there, and on a going shorter than that the
+/// carry lands inside the next riser and is refused, so the step gains
+/// nothing and the flight reads as a wall. `cellar::TREAD` is 0.3, which
+/// is the going the stair out of the nook has been climbed on since it was
+/// built.
+pub const GOING: f32 = crate::cellar::TREAD;
+pub const FLIGHT_WIDE: f32 = 0.95;
+
+/// Which end wall a floor's flight runs against.
+///
+/// **Turn and turn about, and not the same corner all the way up.** A
+/// flight is a solid wedge and the one above it stands on the floor it
+/// arrives at, so stacked in one corner the upper flight's underside is a
+/// ceiling over the lower flight's top treads: a body climbing out of the
+/// ground floor stopped six treads up with its head against the second
+/// flight and walked at it for the rest of the run.
+pub fn flight_along(one: &Built, floor: usize) -> (f32, f32) {
+    let (_, long) = room(one);
+
+    if floor.is_multiple_of(2) {
+        (0.0, FLIGHT_WIDE)
+    } else {
+        (long - FLIGHT_WIDE, long)
+    }
+}
+
+/// How far the flight's foot stands off the wall the door is in.
+///
+/// **Room to stand in front of the bottom step.** At 0.45 there was none:
+/// the flight is a solid wedge, so it is only approached from its foot,
+/// and a body put down in that gap was inside the first tread and did not
+/// move again in eight seconds of walking.
+pub const FLIGHT_OFF: f32 = 1.1;
+
+/// How high one rise is.
+pub fn rise(one: &Built) -> f32 {
+    one.ceiling() / RISES as f32
+}
+
+/// The flight rising out of one floor, as its nine treads.
+///
+/// It runs against the end wall furthest from the door, back towards the
+/// hearth's own wall.
+///
+/// **Not the near end.** The door stands at 0.78 of its wall, so a flight
+/// against that end is a flight you walk into coming in: the body entering
+/// the smallest cabin landed with its shoulder on the fifth tread.
+pub fn stair(one: &Built, floor: usize) -> Vec<Aabb> {
+    if floor + 1 >= one.rooms() {
+        return Vec::new();
+    }
+
+    let (deep, _) = room(one);
+    let low = one.inside_at(floor).min.y;
+    let foot = deep - FLIGHT_OFF;
+    let along = flight_along(one, floor);
+
+    // **Its own going and not back to the foot.** Boxed from each tread
+    // to the flight's foot, every tread stands over the ones below it, so
+    // the only surface on the whole flight is the top one and a body at
+    // the bottom is walking at a wall eleven treads high. `cellar::steps`
+    // has boxed a step as a step since it was written.
+    (0..RISES - 1)
+        .map(|tread| {
+            let at = foot - (tread as f32 + 1.0) * GOING;
+
+            place(
+                one,
+                (at, at + GOING),
+                along,
+                (
+                    low - crate::village::WALL,
+                    low + (tread as f32 + 1.0) * rise(one),
+                ),
+            )
+        })
+        .collect()
+}
+
+/// How far back from the flight's foot the hole in the boards begins.
+///
+/// **Its own number and not the flight's.** It is the first tread whose
+/// top is within a body's height of the boards overhead, which is where a
+/// climb would otherwise put a head through them; the flight's own numbers
+/// come from what can be climbed. The two happen to be measured along the
+/// same run, and written once above both every change to either would move
+/// the other, which is how the imaginarium's way up went wrong three times
+/// in a day.
+pub fn well_clears(one: &Built) -> f32 {
+    let under = one.ceiling() - crate::village::WALL;
+    let tall = crate::RADIUS * 2.0;
+    // the last tread a body can stand on with the boards clear overhead
+    let stands = ((under - tall) / rise(one)).floor();
+
+    // **Two treads before that, and a radius before those.** The climb
+    // lifts the body a whole rise and a finger's width *where it stands*
+    // and only then carries it forward, so the boards have to be open over
+    // the tread it is leaving and not merely over the one it is going to.
+    // And what is lifted is a sphere, which reaches a radius back down the
+    // flight. Cut at the tread itself the body stopped six treads up with
+    // the lift refused and walked at the boards for the rest of the run.
+    ((stands - 2.0).max(0.0) * GOING - crate::RADIUS).max(0.0)
+}
+
+/// The hole one slab needs for the flight coming up through it, if a
+/// flight comes up there.
+///
+/// `slab` counts the boundaries, so slab 1 is between the ground floor and
+/// the one over it and is the hole the ground floor's flight rises into.
+pub fn stairwell(one: &Built, slab: usize) -> Option<Aabb> {
+    if one.open_to_the_roof() || slab == 0 || slab >= one.rooms() {
+        return None;
+    }
+
+    let (deep, _) = room(one);
+    let foot = deep - FLIGHT_OFF;
+    let head = foot - (RISES - 1) as f32 * GOING;
+    let low = one.inside_at(slab - 1).min.y;
+
+    let (from, to) = flight_along(one, slab - 1);
+    // a little wider than the flight on the room's side, because what
+    // comes up is a sphere and its shoulder is outside the string
+    let (from, to) = if from <= 0.01 {
+        (from, to + crate::RADIUS * 0.5)
+    } else {
+        (from - crate::RADIUS * 0.5, to)
+    };
+
+    Some(place(
+        one,
+        (head, foot - well_clears(one)),
+        (from, to),
+        (low, low + one.ceiling() * 2.0),
+    ))
 }
 
 #[cfg(test)]
@@ -408,6 +636,67 @@ mod tests {
         at
     }
 
+    /// Where a body arrives when it has climbed one flight: on the boards
+    /// a little past the flight's head, which is the first floor you can
+    /// stand on up there.
+    fn off_the_stair(one: &Built, floor: usize) -> Vec3 {
+        let (deep, _) = room(one);
+        let head = deep - FLIGHT_OFF - (RISES - 1) as f32 * GOING;
+        let at = head - 0.7;
+        let (from, to) = flight_along(one, floor);
+
+        place(
+            one,
+            (at, at),
+            ((from + to) * 0.5, (from + to) * 0.5),
+            (
+                one.inside_at(floor + 1).min.y,
+                one.inside_at(floor + 1).min.y,
+            ),
+        )
+        .min
+    }
+
+    #[test]
+    fn every_cabin_is_climbed_to_its_top_floor() {
+        let solid = village::solid_flat(1.0);
+
+        for one in built(1.0) {
+            let (step, looks) = in_at_the_door(&one);
+            let mut at = walked(&solid, step + looks * 1.2, step - looks * 1.6);
+
+            for floor in 0..one.rooms() - 1 {
+                // the foot of the flight first, then its head: sent
+                // straight at the head from across the room a body walks
+                // into the end wall and slides
+                let (deep, _) = room(&one);
+                let (from, to) = flight_along(&one, floor);
+                let foot = place(
+                    &one,
+                    (deep - FLIGHT_OFF + 0.55, deep - FLIGHT_OFF + 0.55),
+                    ((from + to) * 0.5, (from + to) * 0.5),
+                    (one.inside_at(floor).min.y, one.inside_at(floor).min.y),
+                )
+                .min;
+
+                at = walked(&solid, at, foot);
+                at = walked(&solid, at, off_the_stair(&one, floor));
+
+                let want = one.inside_at(floor + 1).min.y;
+
+                assert!(
+                    (at.y - want).abs() < 0.35,
+                    "climbing out of floor {} of the cabin at {:?} ended at \
+                     {:?}, and that floor's boards are at {:.2}",
+                    floor,
+                    one.at,
+                    at,
+                    want,
+                );
+            }
+        }
+    }
+
     #[test]
     fn every_cabin_is_walked_from_its_door_to_the_fire() {
         let solid = village::solid_flat(1.0);
@@ -420,7 +709,22 @@ mod tests {
             // front wall and stops in the corner, which says nothing about
             // the room
             let inside = walked(&solid, step + looks * 1.2, step - looks * 1.6);
-            let got = walked(&solid, inside, hearth);
+            // across the room by the door's own wall and only then
+            // forward: sent at the hearth on the diagonal a body clips the
+            // table's corner and stops there, which says nothing about
+            // whether the fire can be got to
+            // round the table and not through it. The table stands between
+            // the door and the fire, so a body sent straight at the hearth
+            // walks into it and stops, which says nothing about whether
+            // the fire can be got to: this goes up the aisle between the
+            // table and the flight, then across to the fire.
+            let (deep, long) = room(&one);
+            let aisle = (FLIGHT_WIDE + long * 0.5 - TABLE_LONG * 0.5) * 0.5;
+            let by = |d: f32| place(&one, (d, d), (aisle, aisle), (inside.y, inside.y)).min;
+            let mut got = walked(&solid, inside, by(deep - 1.3));
+
+            got = walked(&solid, got, by(hearthside_deep(&one)));
+            got = walked(&solid, got, hearth);
             let off = ((got - hearth) * vec3(1.0, 0.0, 1.0)).length();
 
             assert!(
@@ -466,21 +770,56 @@ mod tests {
         }
     }
 
+    /// **Nothing stands on the hole, and nothing stands on the landing.**
+    /// A bed laid over the well is a lid on the way up, and one laid at
+    /// the flight's head is a wall a step off the top tread.
     #[test]
-    fn every_cabins_lamp_is_in_the_room_you_can_stand_in() {
+    fn nothing_upstairs_stands_in_the_way_up() {
         for one in built(1.0) {
-            let lamp = village::lamp_in(&one);
-            let inside = one.inside();
+            for slab in 1..one.rooms() {
+                let Some(well) = stairwell(&one, slab) else {
+                    continue;
+                };
+                let room = one.inside_at(slab);
+                let over = Aabb::new(
+                    vec3(well.min.x, room.min.y, well.min.z),
+                    vec3(well.max.x, room.max.y, well.max.z),
+                );
 
-            assert!(
-                inside.contains_point(lamp),
-                "the cabin at {:?} hangs its lamp at {:?}, and the one room \
-                 of it you can be in runs {:?} to {:?}",
-                one.at,
-                lamp,
-                inside.min,
-                inside.max,
-            );
+                for box_ in solid_at(&one, slab) {
+                    // the flight out of this room is allowed to stand in
+                    // its own footprint, which is at the other end
+                    assert!(
+                        !box_.intersects(&over) || stair(&one, slab).contains(&box_),
+                        "floor {} of the cabin at {:?} has something at {:?} \
+                         standing over the way up",
+                        slab,
+                        one.at,
+                        box_.center(),
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_room_keeps_its_lamp_inside_itself() {
+        for one in built(1.0) {
+            for floor in 0..one.rooms() {
+                let lamp = village::lamp_in(&one, floor);
+                let inside = one.inside_at(floor);
+
+                assert!(
+                    inside.contains_point(lamp),
+                    "floor {} of the cabin at {:?} hangs its lamp at {:?}, \
+                     and that room runs {:?} to {:?}",
+                    floor,
+                    one.at,
+                    lamp,
+                    inside.min,
+                    inside.max,
+                );
+            }
         }
     }
 }

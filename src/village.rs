@@ -269,13 +269,31 @@ impl Built {
 
     /// The clear air inside it, which is what somebody stands in.
     pub fn inside(&self) -> Aabb {
+        self.inside_at(0)
+    }
+
+    /// How many rooms stand on top of one another in it.
+    ///
+    /// The barn is one room whatever its height says, because it is open
+    /// to its own roof and has no ceiling to stand a floor on.
+    pub fn rooms(&self) -> usize {
+        if self.open_to_the_roof() {
+            1
+        } else {
+            storeys(self)
+        }
+    }
+
+    /// The room on one floor, counted from the ground.
+    pub fn inside_at(&self, floor: usize) -> Aabb {
         let walls = self.walls();
+        let low = self.at.y + floor as f32 * self.ceiling();
 
         Aabb::new(
-            vec3(walls.min.x + WALL, self.at.y + FLOOR_UP, walls.min.z + WALL),
+            vec3(walls.min.x + WALL, low + FLOOR_UP, walls.min.z + WALL),
             vec3(
                 walls.max.x - WALL,
-                self.at.y + self.ceiling() - WALL,
+                low + self.ceiling() - WALL,
                 walls.max.z - WALL,
             ),
         )
@@ -385,7 +403,13 @@ pub fn built(reaches: f32) -> Vec<Built> {
         // the north side, nearest the way you come in
         one(-16.0, -1.0, 7.0, 6.0, 9.2, 13.0, 0),
         one(-4.0, -1.0, 9.0, 7.0, 11.6, 15.8, 2),
-        one(9.0, -1.0, 6.0, 5.5, 8.9, 12.0, 4),
+        // **Grown from 6 by 5.5 for the stair, per spec 0282.** A
+        // flight is 1.1 clear of the door's wall and 3.3 long, so a room
+        // 4.9 deep left half a metre of landing behind its head, and at
+        // 5.4 across the gap between the table and the flight came out
+        // 0.95 against a body 0.9. Space is free out here; the room is
+        // grown rather than what is in it squeezed.
+        one(9.0, -1.0, 7.0, 6.5, 8.9, 12.0, 4),
         // and the south, set along differently so the street is not a
         // corridor of pairs, and with a wide gap left between the last two
         // for the common the fire stands on
@@ -1708,6 +1732,35 @@ impl Opening {
     }
 }
 
+/// Each of a building's four walls: which way it looks, where its face is,
+/// how wide it is and which way along it the bays run.
+///
+/// **All four and not the front alone, per spec 0123.** A terrace shows one
+/// face and these stand free, so three of their four walls were blank. It
+/// matters more now than it did: a blank wall two and a half metres high is
+/// a shed and the same wall at eleven is a slab, and the staged shot looks
+/// along the street, where the fronts are side on and the flanks are what
+/// you see.
+pub fn walls_of(one: &Built) -> Vec<(Vec3, Vec3, f32, Vec3)> {
+    [
+        (Vec3::Z, one.long, one.wide, Vec3::X),
+        (-Vec3::Z, one.long, one.wide, Vec3::X),
+        (Vec3::X, one.wide, one.long, Vec3::Z),
+        (-Vec3::X, one.wide, one.long, Vec3::Z),
+    ]
+    .iter()
+    .copied()
+    .map(|(looks, deep, across, sideways)| {
+        // **On the wall's face.** It was three tenths inside it, which is
+        // a pane inside a solid box, which the engine draws nowhere at all:
+        // every window in this village had been buried since it was built,
+        // and nobody saw it because a one-storey cabin at thirty metres is
+        // a shape rather than a facade.
+        (looks, looks * (deep * 0.5), across, sideways)
+    })
+    .collect()
+}
+
 /// Every opening in one building: the door, and the ground floor's
 /// windows.
 ///
@@ -1738,19 +1791,30 @@ pub fn openings(one: &Built) -> Vec<Opening> {
 
             let off = (bay as f32 + 0.5) * step - across * 0.5;
 
-            out.push(Opening {
-                kind: Hole::Window,
-                looks,
-                middle: one.at + face + sideways * off + Vec3::Y * WINDOW_UP,
-                wide: WINDOW_WIDE,
-                // **It starts where the stone stops**, which is one fact
-                // and not two heights that happen to be close. Taken as
-                // `WINDOW_UP - WINDOW_HIGH * 0.5` it lands two and a half
-                // centimetres under the course's top, so the cut took a
-                // notch out of the stone that the sill then sat below.
-                low: one.at.y + STONE_UP,
-                high: one.at.y + WINDOW_UP + WINDOW_HIGH * 0.5,
-            });
+            for floor in 0..one.rooms() {
+                let up = floor as f32 * one.ceiling();
+                // **The ground floor's starts where the stone stops**,
+                // which is one fact and not two heights that happen to be
+                // close. Taken as `WINDOW_UP - WINDOW_HIGH * 0.5` it lands
+                // two and a half centimetres under the course's top, so
+                // the cut took a notch out of the stone that the sill then
+                // sat below. No course reaches the floors above it, so
+                // theirs are the height they are drawn.
+                let low = if floor == 0 {
+                    one.at.y + STONE_UP
+                } else {
+                    one.at.y + up + WINDOW_UP - WINDOW_HIGH * 0.5
+                };
+
+                out.push(Opening {
+                    kind: Hole::Window,
+                    looks,
+                    middle: one.at + face + sideways * off + Vec3::Y * (WINDOW_UP + up),
+                    wide: WINDOW_WIDE,
+                    low,
+                    high: one.at.y + up + WINDOW_UP + WINDOW_HIGH * 0.5,
+                });
+            }
         }
     }
 
@@ -1861,28 +1925,43 @@ pub fn cut_for(box_: Aabb, wall: Vec3, openings: &[Opening]) -> Vec<Aabb> {
 /// collider with nothing behind it is a way to fall through a building.
 pub fn shell(one: &Built) -> Vec<(Part, Aabb)> {
     let walls = one.walls();
-    let low = one.at.y;
-    let top = low + one.ceiling();
-    // **Half a wall in from the faces**, so the floor's own sides are
-    // buried rather than lying in the walls' planes, which two drawn faces
-    // must not do.
-    let (in_x, in_z) = (WALL * 0.5, WALL * 0.5);
-    let mut out = vec![
-        (
-            Part::Floor,
-            Aabb::new(
-                vec3(walls.min.x + in_x, low - WALL, walls.min.z + in_z),
-                vec3(walls.max.x - in_x, low + FLOOR_UP, walls.max.z - in_z),
-            ),
-        ),
-        (
-            Part::Ceiling,
-            Aabb::new(
-                vec3(walls.min.x + in_x, top - WALL, walls.min.z + in_z),
-                vec3(walls.max.x - in_x, top, walls.max.z - in_z),
-            ),
-        ),
-    ];
+    let holes = openings(one);
+    let rooms = one.rooms();
+    // **Half a wall in from the faces**, so a slab's own sides are buried
+    // rather than lying in the walls' planes, which two drawn faces must
+    // not do.
+    let flat = |from: f32, to: f32| {
+        Aabb::new(
+            vec3(walls.min.x + WALL * 0.5, from, walls.min.z + WALL * 0.5),
+            vec3(walls.max.x - WALL * 0.5, to, walls.max.z - WALL * 0.5),
+        )
+    };
+    let mut out = Vec::new();
+
+    // **One slab between two rooms and not two.** A ceiling laid under a
+    // floor is a box wholly inside another box, and its underside is in
+    // the same plane as the other's: the one you stand on is the one the
+    // room below looks up at.
+    for floor in 0..=rooms {
+        let at = one.at.y + floor as f32 * one.ceiling();
+        let slab = flat(at - WALL, at + FLOOR_UP);
+        let part = match floor {
+            0 => Part::Floor,
+            n if n == rooms => Part::Ceiling,
+            _ => Part::Boards,
+        };
+
+        if floor == rooms {
+            out.push((part, flat(at - WALL, at)));
+        } else {
+            for piece in cut_the_way_up(one, floor, slab) {
+                out.push((part, piece));
+            }
+        }
+    }
+
+    // and whatever wall is left between the top room and the eaves
+    let top = one.at.y + rooms as f32 * one.ceiling();
 
     if top < walls.max.y {
         out.push((
@@ -1894,14 +1973,65 @@ pub fn shell(one: &Built) -> Vec<(Part, Aabb)> {
         ));
     }
 
-    let holes = openings(one);
+    for floor in 0..rooms {
+        for (looks, box_) in wall_slabs_at(one, floor).iter().copied() {
+            out.extend(
+                cut_for(box_, looks, &holes)
+                    .into_iter()
+                    .map(|piece| (Part::Wall, piece)),
+            );
+        }
+    }
 
-    for (looks, box_) in wall_slabs(one).iter().copied() {
-        out.extend(
-            cut_for(box_, looks, &holes)
-                .into_iter()
-                .map(|piece| (Part::Wall, piece)),
-        );
+    out
+}
+
+/// A slab between two rooms, with the way up taken out of it.
+///
+/// **The hole is its own box and not the stair's.** A flight, the hole it
+/// rises through and the room it arrives in all want a number near the
+/// ceiling, and written once above them every fix to one moves the others.
+fn cut_the_way_up(one: &Built, floor: usize, slab: Aabb) -> Vec<Aabb> {
+    match crate::cabin::stairwell(one, floor) {
+        Some(hole) => cut_hole(slab, hole),
+        None => vec![slab],
+    }
+}
+
+/// One slab with a rectangle taken out of it: up to four pieces, laid so
+/// that no two of them share a drawn face.
+pub fn cut_hole(slab: Aabb, hole: Aabb) -> Vec<Aabb> {
+    if hole.min.x >= slab.max.x
+        || hole.max.x <= slab.min.x
+        || hole.min.z >= slab.max.z
+        || hole.max.z <= slab.min.z
+    {
+        return vec![slab];
+    }
+
+    let (from_x, to_x) = (hole.min.x.max(slab.min.x), hole.max.x.min(slab.max.x));
+    let (from_z, to_z) = (hole.min.z.max(slab.min.z), hole.max.z.min(slab.max.z));
+    let mut out = Vec::new();
+
+    // the two pieces across x run the slab's whole depth, and the two
+    // across z fit between them, the way the walls themselves are laid
+    if slab.min.x < from_x {
+        out.push(Aabb::new(slab.min, vec3(from_x, slab.max.y, slab.max.z)));
+    }
+    if slab.max.x > to_x {
+        out.push(Aabb::new(vec3(to_x, slab.min.y, slab.min.z), slab.max));
+    }
+    if slab.min.z < from_z {
+        out.push(Aabb::new(
+            vec3(from_x, slab.min.y, slab.min.z),
+            vec3(to_x, slab.max.y, from_z),
+        ));
+    }
+    if slab.max.z > to_z {
+        out.push(Aabb::new(
+            vec3(from_x, slab.min.y, to_z),
+            vec3(to_x, slab.max.y, slab.max.z),
+        ));
     }
 
     out
@@ -1914,6 +2044,9 @@ pub fn shell(one: &Built) -> Vec<(Part, Aabb)> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
     Floor,
+    /// A slab between two rooms: the one you stand on upstairs and the one
+    /// the room below looks up at.
+    Boards,
     Ceiling,
     /// A wall round the ground floor, which is the only hollow one.
     Wall,
@@ -1926,15 +2059,15 @@ pub enum Part {
 ///
 /// The two across the x faces run the whole length and the two across z fit
 /// between them, so no corner puts two drawn faces in one plane.
-pub fn wall_slabs(one: &Built) -> [(Vec3, Aabb); 4] {
+pub fn wall_slabs_at(one: &Built, floor: usize) -> [(Vec3, Aabb); 4] {
     let walls = one.walls();
-    let low = one.at.y;
+    let low = one.at.y + floor as f32 * one.ceiling();
     // **Up to the ceiling's top and not its underside.** Stopping a wall
     // under the ceiling slab, which is inset so its own sides are buried,
     // leaves a ring open all round the top of the room: half a wall wide,
     // a wall deep, and in the barn it looked straight out through the open
     // gable at the sky. Spec 0279.
-    let high = one.at.y + one.ceiling();
+    let high = low + one.ceiling();
 
     [
         (
@@ -1978,7 +2111,7 @@ pub fn stone_courses(one: &Built) -> Vec<Aabb> {
     let low = one.at.y;
     let holes = openings(one);
 
-    wall_slabs(one)
+    wall_slabs_at(one, 0)
         .iter()
         .copied()
         .flat_map(|(looks, box_)| {
@@ -2297,61 +2430,6 @@ pub fn bays(across: f32) -> usize {
     ((across / BAY).round() as usize).max(2)
 }
 
-/// Each of a building's four walls: which way it looks, where its face is,
-/// how wide it is and which way along it the bays run.
-///
-/// **All four and not the front alone, per spec 0123.** A terrace shows one
-/// face and these stand free, so three of their four walls were blank. It
-/// matters more now than it did: a blank wall two and a half metres high is
-/// a shed and the same wall at eleven is a slab, and the staged shot looks
-/// along the street, where the fronts are side on and the flanks are what
-/// you see.
-pub fn walls_of(one: &Built) -> Vec<(Vec3, Vec3, f32, Vec3)> {
-    [
-        (Vec3::Z, one.long, one.wide, Vec3::X),
-        (-Vec3::Z, one.long, one.wide, Vec3::X),
-        (Vec3::X, one.wide, one.long, Vec3::Z),
-        (-Vec3::X, one.wide, one.long, Vec3::Z),
-    ]
-    .iter()
-    .copied()
-    .map(|(looks, deep, across, sideways)| {
-        // **On the wall's face.** It was three tenths inside it, which is
-        // a pane inside a solid box, which the engine draws nowhere at all:
-        // every window in this village had been buried since it was built,
-        // and nobody saw it because a one-storey cabin at thirty metres is
-        // a shape rather than a facade.
-        (looks, looks * (deep * 0.5), across, sideways)
-    })
-    .collect()
-}
-
-pub fn windows(reaches: f32) -> Vec<(Vec3, Vec3)> {
-    let mut out = Vec::new();
-
-    for one in built(reaches) {
-        for (looks, face, across, sideways) in walls_of(&one) {
-            let bays = bays(across);
-            let step = across / bays as f32;
-
-            // **From the first floor up.** The ground floor's windows
-            // are holes since spec 0281, and a painted pane over a hole is
-            // a pane with the room behind it, which is what the door's own
-            // bay looked like between 0277 and that.
-            for floor in 1..storeys(&one) {
-                for bay in 0..bays {
-                    let off = (bay as f32 + 0.5) * step - across * 0.5;
-                    let up = WINDOW_UP + floor as f32 * STOREY;
-
-                    out.push((one.at + face + sideways * off + Vec3::Y * up, looks));
-                }
-            }
-        }
-    }
-
-    out
-}
-
 /// What each one is rendered in, which is a colour from spec 0123's palette
 /// or the barn's own brown.
 pub fn rendered(one: &Built) -> glam::Vec4 {
@@ -2373,7 +2451,10 @@ pub const STONE_OUT: f32 = 0.08;
 /// Inside and back from the opening, so what you see through it is a room
 /// and not a bulb. Spec 0056 learnt this at five metres; a cabin is four.
 pub fn lamps(reaches: f32) -> Vec<Vec3> {
-    built(reaches).iter().map(lamp_in).collect()
+    built(reaches)
+        .iter()
+        .flat_map(|one| (0..one.rooms()).map(move |floor| lamp_in(one, floor)))
+        .collect()
 }
 
 /// Where one building's lamp is.
@@ -2385,11 +2466,13 @@ pub fn lamps(reaches: f32) -> Vec<Vec3> {
 /// ceiling. In a cabin it is the fire in the hearth now. The barn has no
 /// storey over it, so its lamp stays where it was and
 /// [`crate::barn::lantern`] is built round it.
-pub fn lamp_in(one: &Built) -> Vec3 {
+pub fn lamp_in(one: &Built, floor: usize) -> Vec3 {
     if one.open_to_the_roof() {
         one.at + Vec3::Y * (one.eaves * 0.45)
-    } else {
+    } else if floor == 0 {
         crate::cabin::fire(one)
+    } else {
+        crate::cabin::candle(one, floor)
     }
 }
 
@@ -2754,9 +2837,11 @@ pub(crate) fn solid_flat(reaches: f32) -> Vec<Aabb> {
         out.extend(crate::barn::solid(&one));
     }
 
-    // and in the cabins. Spec 0280.
+    // and in the cabins, on every floor. Specs 0280 and 0282.
     for one in crate::cabin::built(reaches) {
-        out.extend(crate::cabin::solid(&one));
+        for floor in 0..one.rooms() {
+            out.extend(crate::cabin::solid_at(&one, floor));
+        }
     }
 
     out.push(Aabb::from_center_size(
@@ -2796,13 +2881,19 @@ pub(crate) fn solid_flat(reaches: f32) -> Vec<Aabb> {
 #[cfg(test)]
 mod tests {
 
-    /// Spec 0279: a room is closed all the way round its ceiling.
+    /// Spec 0279: a room is closed all the way round its ceiling, except
+    /// where the stair comes up through it.
     ///
     /// The walls stopped under the ceiling slab, which is inset so its own
     /// sides are buried, and that left a ring open all round the top of
     /// every room. In the barn, which is the one room open to its own
     /// eaves, you looked through it and out of the roof's open gable at the
     /// sky.
+    ///
+    /// **The stairwell is the one hole allowed**, and only where
+    /// [`crate::cabin::stairwell`] says it is: spec 0282 cut it, and
+    /// without naming it here this test is one that nothing can ever
+    /// satisfy once there is a way upstairs.
     #[test]
     fn nothing_of_a_room_is_open_at_the_ceiling() {
         let reaches = 9.0;
@@ -2810,23 +2901,33 @@ mod tests {
         for one in built(reaches) {
             let shell = shell(&one);
             let walls = one.walls();
-            let at = one.at.y + one.ceiling() - WALL * 0.5;
             let steps = 40;
 
-            for down in 0..=steps {
-                for across in 0..=steps {
-                    let point = vec3(
-                        walls.min.x + walls.size().x * down as f32 / steps as f32,
-                        at,
-                        walls.min.z + walls.size().z * across as f32 / steps as f32,
-                    );
+            for floor in 0..one.rooms() {
+                let at = one.at.y + (floor + 1) as f32 * one.ceiling() - WALL * 0.5;
+                let well = crate::cabin::stairwell(&one, floor + 1);
 
-                    assert!(
-                        shell.iter().any(|(_, box_)| box_.contains_point(point)),
-                        "{:?} is at the ceiling of the building at {:?} and nothing is there",
-                        point,
-                        one.at
-                    );
+                for down in 0..=steps {
+                    for across in 0..=steps {
+                        let point = vec3(
+                            walls.min.x + walls.size().x * down as f32 / steps as f32,
+                            at,
+                            walls.min.z + walls.size().z * across as f32 / steps as f32,
+                        );
+
+                        if well.is_some_and(|well| well.contains_point(point)) {
+                            continue;
+                        }
+
+                        assert!(
+                            shell.iter().any(|(_, box_)| box_.contains_point(point)),
+                            "{:?} is at the ceiling of floor {} of the building at \
+                             {:?} and nothing is there",
+                            point,
+                            floor,
+                            one.at
+                        );
+                    }
                 }
             }
         }

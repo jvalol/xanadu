@@ -71,4 +71,6 @@ daylight in a cabin is its open door.
 
 - `cabin::tests::every_cabin_is_walked_from_its_door_to_the_fire`
 - `cabin::tests::nothing_in_a_cabin_stands_inside_its_door`
-- `cabin::tests::every_cabins_lamp_is_in_the_room_you_can_stand_in`
+- `cabin::tests::every_room_keeps_its_lamp_inside_itself`, which spec 0282
+  renamed from `every_cabins_lamp_is_in_the_room_you_can_stand_in` when
+  every storey became a room and there was more than one of them

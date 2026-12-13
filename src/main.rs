@@ -6136,6 +6136,9 @@ impl Arcade {
                         village::Part::Floor if one.open_to_the_roof() => aim::VILLAGE_EARTH,
                         village::Part::Floor => aim::VILLAGE_TIMBER,
                         village::Part::Ceiling => aim::VILLAGE_TIMBER * 0.72,
+                        // boards, which are a floor from above and a
+                        // ceiling from below and one thing either way
+                        village::Part::Boards => aim::VILLAGE_TIMBER * 0.86,
                         _ => render,
                     },
                     aim::MATTE,
@@ -6258,18 +6261,12 @@ impl Arcade {
             ));
         }
 
-        // the painted panes of the storeys above, then the open holes of
-        // the ground floor, which wear the same shutters and nothing else
-        // the same
-        for (at, looks, glazed) in village::windows(reaches)
-            .into_iter()
-            .map(|(at, looks)| (at, looks, true))
-            .chain(
-                village::casements(reaches)
-                    .into_iter()
-                    .map(|(at, looks)| (at, looks, false)),
-            )
-        {
+        // **Every window is a hole now, on every floor.** They were panes
+        // painted proud of a solid wall while the storeys above the ground
+        // were a filled block; since spec 0282 they are rooms. Spec 0281
+        // left the painted ones above and this takes the last of them.
+        for (at, looks) in village::casements(reaches) {
+            let glazed = false;
             let sideways = if looks.x.abs() > 0.5 {
                 Vec3::Z
             } else {
@@ -6444,11 +6441,6 @@ impl Arcade {
                         .map(|b| (b, cabin::Hewn::Wood)),
                 )
                 .chain(
-                    cabin::settle(&one)
-                        .into_iter()
-                        .map(|b| (b, cabin::Hewn::Dark)),
-                )
-                .chain(
                     cabin::skirting(&one)
                         .into_iter()
                         .map(|b| (b, cabin::Hewn::Dark)),
@@ -6466,6 +6458,7 @@ impl Arcade {
                         cabin::Hewn::Soot => aim::FIREBOX,
                         cabin::Hewn::Wood => aim::VILLAGE_TIMBER,
                         cabin::Hewn::Dark => aim::VILLAGE_DOOR,
+                        cabin::Hewn::Linen => aim::VILLAGE_SURROUND,
                     },
                     aim::MATTE,
                 );
@@ -6481,6 +6474,63 @@ impl Arcade {
                 aim::HEARTH_COALS,
                 aim::MATTE,
             );
+
+            // the flight out of each room but the top one
+            for floor in 0..one.rooms().saturating_sub(1) {
+                for tread in cabin::stair(&one, floor) {
+                    scene.push_material(
+                        cube,
+                        &village::rides(
+                            reaches,
+                            Transform::at(tread.center()).with_scale(tread.size()),
+                        ),
+                        aim::VILLAGE_TIMBER,
+                        aim::MATTE,
+                    );
+                }
+            }
+
+            // and a bed, a chest and a candle in every room over it
+            for floor in 1..one.rooms() {
+                for (box_, hewn) in cabin::bed(&one, floor) {
+                    scene.push_material(
+                        cube,
+                        &village::rides(
+                            reaches,
+                            Transform::at(box_.center()).with_scale(box_.size()),
+                        ),
+                        match hewn {
+                            cabin::Hewn::Linen => aim::VILLAGE_SURROUND,
+                            cabin::Hewn::Dark => aim::VILLAGE_DOOR,
+                            _ => aim::VILLAGE_TIMBER,
+                        },
+                        aim::MATTE,
+                    );
+                }
+
+                let (stick, wick) = cabin::candlestick(&one, floor);
+
+                for box_ in stick {
+                    scene.push_material(
+                        cube,
+                        &village::rides(
+                            reaches,
+                            Transform::at(box_.center()).with_scale(box_.size()),
+                        ),
+                        aim::VILLAGE_IRON,
+                        aim::MATTE,
+                    );
+                }
+
+                scene.push_fitting(
+                    cube,
+                    &village::rides(
+                        reaches,
+                        Transform::at(wick.center()).with_scale(wick.size()),
+                    ),
+                    aim::EMBER * cellar::flicker(self.since + floor as f32 * 3.7),
+                );
+            }
 
             if let Some(flame) = self.flame {
                 for (across, high, wide_at, colour) in cellar::flames(self.since) {
