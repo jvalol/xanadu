@@ -2708,6 +2708,60 @@ pub fn shingling(one: &Built) -> Vec<(Vec3, Vec3, f32, f32)> {
     out
 }
 
+/// How many steps a roof's slope is cut into for the walk.
+///
+/// **A gable is two sloping planes and the walk only knows boxes.** The
+/// colliders out here are axis-aligned boxes carried onto the globe by one
+/// shared rotation, so a plane leaning at forty degrees cannot be one of
+/// them. A staircase can.
+///
+/// **Cut to the narrow end of each step, so the stair is strictly inside
+/// the roof.** The other way round the steps poke out through the tiles
+/// and stop you in open air a hand above them, which is worse than going
+/// through: a wall you cannot see is not a wall, it is a fault. Inside, the
+/// cost is that you sink up to one step's run under the tiles before you
+/// stop, which at twelve steps on the widest roof here is under a sixth of
+/// a metre.
+///
+/// **And each step reaches down to the eaves rather than standing on the
+/// one below.** A stair of separate treads is a stair with a gap under
+/// every tread, and the body is a sphere of nine tenths against a tread of
+/// three tenths: pressed down on one it finds the riser instead, slides
+/// off, and drops through to the next gap. Measured, it fell the whole way
+/// to the third floor. Boxes that reach the eaves are the same stepped
+/// prism from outside and solid underneath, so what is left is sliding
+/// from tread to tread down the slope, which is what a roof does.
+pub const ROOF_STEPS: usize = 12;
+
+/// The roof as something you cannot fly through.
+///
+/// Jake, 2026-12-13, from a clip taken inside one: *while in fly the roofs
+/// shouldn't be penetrable.* `Going::Flying` has said "stopped by what it
+/// meets" since spec 0258 and the roofs were simply never in the list, so
+/// a flight straight up out of a cabin came out in the dark under the
+/// tiles.
+pub fn roof_solid(one: &Built) -> Vec<Aabb> {
+    let rise = one.ridge - one.eaves;
+    let half = one.wide * 0.5;
+    let over = one.long * OVERSAILS;
+
+    (0..ROOF_STEPS)
+        .map(|n| {
+            let high = (n + 1) as f32 / ROOF_STEPS as f32;
+            let wide = half * (1.0 - high);
+
+            Aabb::new(
+                vec3(one.at.x - wide, one.at.y + one.eaves, one.at.z - over),
+                vec3(
+                    one.at.x + wide,
+                    one.at.y + one.eaves + rise * high,
+                    one.at.z + over,
+                ),
+            )
+        })
+        .collect()
+}
+
 /// Where a cabin's lit window is, and which way it looks.
 ///
 /// One a cabin, in the gable that faces the street. Spec 0056 lights its
@@ -3237,6 +3291,9 @@ pub(crate) fn solid_flat(reaches: f32) -> Vec<Aabb> {
         .flat_map(|one| shell(one).into_iter().map(|(_, box_)| box_))
         .collect();
 
+    // and the roofs over them, so a flight out of one stops at the tiles
+    out.extend(built(reaches).iter().flat_map(roof_solid));
+
     // and what each of them stands on. See `footings`.
     out.extend(footings(reaches));
 
@@ -3293,6 +3350,83 @@ pub(crate) fn solid_flat(reaches: f32) -> Vec<Aabb> {
 
 #[cfg(test)]
 mod tests {
+
+    /// Jake, 2026-12-13, from a clip over one: *while in fly the roofs
+    /// shouldn't be penetrable.*
+    ///
+    /// Flown straight down at a roof, from three metres over the ridge and
+    /// at four places across the slope, a body never ends up under it.
+    /// Controlled by leaving `roof_solid` out of the list, which drops
+    /// every one of them through to the floor.
+    ///
+    /// **Over the tiles, and not merely above the eaves.** Above the eaves
+    /// was the first thing written here and it holds with the roofs taken
+    /// out, because what catches a body that has gone through the tiles is
+    /// the ceiling slab, whose top is the eaves exactly. The roof's void
+    /// is the whole of what was enterable and the whole of what Jake's
+    /// clip is a picture of, so the line to hold is the slope itself.
+    ///
+    /// Pressed down on a slope a body slides, which is what a roof is for,
+    /// and from the outer quarter it slides off the edge and falls down
+    /// the outside of the wall. That is not flying through anything, so a
+    /// body no longer over the building is not asked about.
+    ///
+    /// **In the flat frame and not on the globe.** The question is the
+    /// roof's own shape; carrying it onto the ground first adds the whole
+    /// of `riding` to an arithmetic error's possible causes and tells you
+    /// nothing the flat answer does not.
+    #[test]
+    fn a_roof_cannot_be_flown_into() {
+        use super::*;
+        use blitzkit::collision::Obb;
+
+        let reaches = 9.0;
+        let solid: Vec<Obb> = solid_flat(reaches)
+            .iter()
+            .map(|box_| Obb::new(box_.center(), glam::Quat::IDENTITY, box_.size() * 0.5))
+            .collect();
+
+        for one in built(reaches) {
+            for across in [0.2f32, 0.45, 0.7, 0.9] {
+                let mut at = vec3(
+                    one.at.x + one.wide * 0.5 * across,
+                    one.at.y + one.ridge + 3.0,
+                    one.at.z,
+                );
+
+                for _ in 0..180 {
+                    at = crate::walk::flies(
+                        at,
+                        Vec3::NEG_Y * 6.0,
+                        crate::RADIUS,
+                        1.55,
+                        1.0 / 60.0,
+                        &solid,
+                    );
+                }
+
+                let out = (at.x - one.at.x).abs() / (one.wide * 0.5);
+
+                if out >= 1.0 {
+                    continue;
+                }
+
+                let rise = one.ridge - one.eaves;
+                let tiles = one.eaves + rise * (1.0 - out);
+
+                assert!(
+                    at.y + 1.55 > one.at.y + tiles - rise / ROOF_STEPS as f32,
+                    "flown down at {:?} across {} of the slope, a body's eye ended \
+                     {:.2} up at {:.2} of the way out, with the tiles there at {:.2}",
+                    one.kind,
+                    across,
+                    at.y + 1.55 - one.at.y,
+                    out,
+                    tiles
+                );
+            }
+        }
+    }
 
     /// Spec 0286: no skirting runs across a doorway.
     ///
