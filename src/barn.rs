@@ -420,16 +420,72 @@ pub fn hoist(one: &Built) -> (Vec<Aabb>, Vec<Aabb>) {
     (timber, iron)
 }
 
-/// A heap of hay: a dome, fat at its foot and falling away at the top.
+/// A heap of loose hay.
 ///
-/// Eleven round and five up, where a barrel is thirty-two. Hay is the one
-/// thing in this building that must not read as turned, and the first cut
-/// of this at twenty-four and ten came out a row of smooth pillows. A
-/// coarse wheel leaves an angular silhouette, which is most of what says
-/// loose, and the profile is fat almost to the top so the shoulder is
-/// steep rather than domed.
+/// **A coarse wheel was not enough, and the reason written here before was
+/// wrong.** It said an angular silhouette is most of what says loose, so
+/// eleven facets round and five up would do it. They did not: `turned`
+/// finishes with `compute_normals`, which averages a face's normal into
+/// every corner it touches, and averaged across a closed wheel that is a
+/// smooth dome however few facets it has. Jake asked what the round things
+/// were supposed to be.
+///
+/// Two things fix it. Every facet gets one normal of its own, which is why
+/// this builds its vertices rather than calling `turned`: four corners a
+/// face, no sharing, so each face catches the light on its own and the
+/// shape reads as a crumple. And the waist wanders with the angle as well
+/// as the height, because a surface of revolution is a dome no matter how
+/// it is lit; it only ever wanders inward, so the heap stays inside the
+/// box it is given and the loft's arithmetic does not move.
 pub fn hay_mesh() -> blitzkit::mesh::MeshData {
-    crate::cellar::turned(11, 5, |v| (v - 0.5, (1.0 - v.powi(4)).powf(0.42)))
+    const ROUND: usize = 13;
+    const UP: usize = 6;
+
+    let point = |u: f32, v: f32| {
+        let round = -u * std::f32::consts::TAU;
+        // the waist wanders with the angle as well as the height, and
+        // only ever inward, so the heap stays inside the box it is given
+        // sharp narrow valleys rather than gentle waves: the silhouette
+        // wants notches between clumps, not a wobble
+        let notch = |x: f32| (0.5 + 0.5 * x.sin()).powf(0.45);
+        let wander =
+            1.0 - 0.26 * notch(round * 3.0 + v * 2.2) - 0.14 * notch(round * 7.0 - v * 5.0);
+        let waist = (1.0 - v.powi(4)).powf(0.42) * wander;
+
+        vec3(
+            round.cos() * waist * 0.5,
+            v - 0.5,
+            round.sin() * waist * 0.5,
+        )
+    };
+    let mut vertices = Vec::new();
+    let mut indices = Vec::new();
+
+    for i in 0..ROUND {
+        for j in 0..UP {
+            let at = |i: usize, j: usize| point(i as f32 / ROUND as f32, j as f32 / UP as f32);
+            let corners = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+            // one normal for the whole facet rather than an average at
+            // each corner, so every face catches the light on its own
+            let normal = (corners[1] - corners[0])
+                .cross(corners[3] - corners[0])
+                .normalize_or_zero();
+            let base = vertices.len() as u32;
+
+            for corner in corners {
+                vertices.push(blitzkit::mesh::Vertex::new(
+                    corner.to_array(),
+                    normal.to_array(),
+                    [0.0, 0.0],
+                ));
+            }
+
+            // the same winding `MeshData::surface` takes, u into v
+            indices.extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+        }
+    }
+
+    blitzkit::mesh::MeshData::new(vertices, indices)
 }
 
 /// Where the hay lies: heaped against the wall the loft backs on to, in a
@@ -1150,6 +1206,69 @@ mod tests {
             !crossed.contains_point(got) && got.distance(middle(1)) > 0.6,
             "a body walked out of one stall and into the next, ending at {:?}",
             got
+        );
+    }
+
+    /// Spec 0284: the hay is faceted and not smooth.
+    ///
+    /// `turned` finishes with `compute_normals`, which averages a face's
+    /// normal into every corner it touches, and averaged across a closed
+    /// wheel that is a smooth dome however few facets it has. A heap built
+    /// that way is a bread roll, which is what Jake asked about. The fix
+    /// is one normal a face and no corner shared, so the same position
+    /// appears several times over carrying different normals: that is what
+    /// this counts, and smooth shading is exactly what would collapse it.
+    #[test]
+    fn the_hay_is_faceted_and_not_smooth() {
+        let mesh = hay_mesh();
+        let mut split = 0;
+
+        for (n, one) in mesh.vertices.iter().enumerate() {
+            for other in mesh.vertices.iter().skip(n + 1) {
+                if one.position == other.position
+                    && Vec3::from(one.normal).dot(Vec3::from(other.normal)) < 0.98
+                {
+                    split += 1;
+                }
+            }
+        }
+
+        assert!(
+            split > 20,
+            "only {} corners of the hay carry more than one normal, so it \
+             is shaded as one smooth surface",
+            split
+        );
+    }
+
+    /// Spec 0284: a heap of hay is not turned on a wheel.
+    ///
+    /// A surface of revolution is a dome whatever it is shaded like, so
+    /// the waist has to wander with the angle and not only with the
+    /// height. Measure the heap's radius all the way round at one height:
+    /// on a wheel every reading is the same.
+    #[test]
+    fn a_hay_heap_is_not_turned_on_a_wheel() {
+        let mesh = hay_mesh();
+        let round: Vec<f32> = mesh
+            .vertices
+            .iter()
+            .filter(|v| (v.position[1] + 0.1667).abs() < 0.01)
+            .map(|v| (v.position[0].powi(2) + v.position[2].powi(2)).sqrt())
+            .collect();
+        let widest = round.iter().copied().fold(f32::MIN, f32::max);
+        let narrowest = round.iter().copied().fold(f32::MAX, f32::min);
+
+        assert!(
+            round.len() > 20,
+            "only {} corners of the hay stand at the height this measures",
+            round.len()
+        );
+        assert!(
+            widest - narrowest > widest * 0.2,
+            "round one heap the waist runs {} to {}, which is a wheel",
+            narrowest,
+            widest
         );
     }
 }

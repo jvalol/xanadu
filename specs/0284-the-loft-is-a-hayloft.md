@@ -131,7 +131,44 @@ A pitchfork stands in the far heap with its handle up, turned on
 `cellar::peg_mesh` rather than boxed, with three boxed tines, since at
 twelve millimetres across nothing else shows.
 
+## The hay was a bread roll
+
+Written here first: that hay must not read as turned, that a coarse wheel
+leaves an angular silhouette, and that eleven facets round and five up
+would therefore do it. The second of those is false, and the first two
+being true is what made it convincing.
+
+`cellar::turned` finishes with `MeshData::compute_normals`, which averages
+each face's normal into every corner it touches. Averaged round a closed
+wheel that is a smooth dome whatever the facet count, so the heaps came
+out smooth pale lumps. Jake asked what the round things were supposed to
+be, which is the fairest way anybody has put it.
+
+Two things were wrong and both had to go.
+
+**Every facet now carries its own normal.** The mesh builds its own
+vertices instead of calling `turned`: four corners a face, nothing shared,
+so each face catches the light alone and the surface reads as a crumple
+rather than a sphere.
+
+**And the heap is not a surface of revolution.** A wheel is a dome however
+it is shaded, so the waist wanders with the angle as well as the height,
+in sharp narrow valleys rather than gentle waves, because what the
+silhouette wants is notches between clumps. It wanders inward only, so the
+heap stays inside the box it is given and nothing else on the loft moves.
+
 ## Tests
+
+- `barn::tests::the_hay_is_faceted_and_not_smooth`, which counts the
+  corners carrying more than one normal. Controlled by taking each
+  vertex's normal from its own position, which is what smooth shading
+  leaves and which drops the count to nought. Controlled first by giving
+  every corner of a face the first corner's normal, which it passed,
+  because neighbouring faces still disagreed at a shared position: the
+  control has to make the duplicates agree, not make one face flat.
+- `barn::tests::a_hay_heap_is_not_turned_on_a_wheel`, which measures the
+  waist all the way round at one height. Controlled with the wander taken
+  out, which leaves every reading within a millionth of every other.
 
 - `barn::tests::the_loft_is_walked_from_the_ladder_to_the_hay_door`.
   Controlled with the heap between the ladder and the door widened across
