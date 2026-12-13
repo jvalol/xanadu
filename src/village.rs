@@ -2275,9 +2275,35 @@ pub fn skirting(one: &Built, floor: usize) -> Vec<Aabb> {
 
     let inside = one.inside_at(floor);
     let holes = openings(one);
-    let (low, high) = (inside.min.y, inside.min.y + SKIRTING_UP);
-    let (out, into) = (SKIRTING_OUT, SKIRTING_IN);
-    let runs = [
+
+    bands(
+        inside,
+        inside.min.y,
+        inside.min.y + SKIRTING_UP,
+        SKIRTING_OUT,
+    )
+    .iter()
+    .copied()
+    .flat_map(|(looks, run)| cut_for(run, looks, &holes))
+    .collect()
+}
+
+/// Four runs round a room between two heights, each standing `out` into it
+/// and buried a hair in the wall behind.
+///
+/// **Written once because a skirting and a wall plate are the same four
+/// boxes at different heights**, and two lists of one thing drift. The two
+/// along the room's length run full and the two across are fitted between
+/// them, the way the walls themselves are.
+///
+/// The burial is why this takes the room and not the wall: two drawn faces
+/// in one plane is the fault this building has hit more than any other,
+/// and a trim laid on a wall's face rather than a centimetre into it is
+/// exactly that.
+fn bands(inside: Aabb, low: f32, high: f32, out: f32) -> [(Vec3, Aabb); 4] {
+    let into = SKIRTING_IN;
+
+    [
         (
             -Vec3::X,
             Aabb::new(
@@ -2306,11 +2332,40 @@ pub fn skirting(one: &Built, floor: usize) -> Vec<Aabb> {
                 vec3(inside.max.x - out, high, inside.max.z + into),
             ),
         ),
-    ];
+    ]
+}
 
-    runs.iter()
-        .copied()
-        .flat_map(|(looks, run)| cut_for(run, looks, &holes))
+/// How far a wall plate stands into the room and how deep it hangs.
+///
+/// Deeper than [`JOIST_DROP`], so the joists' ends run into it rather than
+/// stopping flush with it: a joist is housed in the plate and that is what
+/// the two of them are for.
+pub const PLATE_OUT: f32 = 0.1;
+pub const PLATE_DROP: f32 = 0.21;
+
+/// The wall plate at the head of each wall, which the joists land on.
+///
+/// **A plate and not a cornice.** A cornice is plaster and belongs to a
+/// plastered ceiling; these rooms have their joists showing, and what
+/// belongs at the head of a wall under open joists is the timber they sit
+/// on. It also keeps the trim out of the joists' way, a moulding standing
+/// proud at that height running straight through every one of them.
+///
+/// Where the joists are: the barn and the chapel are open to their own
+/// roofs and have neither.
+///
+/// No cut. A plate runs at the head of the wall, over every opening in it,
+/// a door's head being nearly a metre below.
+pub fn plate(one: &Built, floor: usize) -> Vec<Aabb> {
+    if one.open_to_the_roof() {
+        return Vec::new();
+    }
+
+    let inside = one.inside_at(floor);
+
+    bands(inside, inside.max.y - PLATE_DROP, inside.max.y, PLATE_OUT)
+        .iter()
+        .map(|(_, run)| *run)
         .collect()
 }
 
@@ -3250,6 +3305,46 @@ mod tests {
     /// The doorway is taken as the hole through the wall rather than as
     /// the leaf, since a door stands open out here and what you walk over
     /// is the opening.
+    #[test]
+    fn no_plate_runs_across_an_opening() {
+        use super::*;
+
+        // **The claim the plate makes by not cutting itself.** The
+        // skirting has to be cut at a doorway and the plate says it does
+        // not, a door's head being the better part of a metre below the
+        // head of the wall. That is arithmetic and so it is checked here
+        // rather than asserted in a comment.
+        for one in built(9.0) {
+            let holes: Vec<Aabb> = openings(&one)
+                .into_iter()
+                .map(|hole| {
+                    let across = vec3(hole.looks.z.abs(), 0.0, hole.looks.x.abs());
+                    let corner = across * hole.wide * 0.5 + hole.looks * WALL;
+                    let (one, two) = (hole.middle - corner, hole.middle + corner);
+
+                    Aabb::new(
+                        vec3(one.x.min(two.x), hole.low, one.z.min(two.z)),
+                        vec3(one.x.max(two.x), hole.high, one.z.max(two.z)),
+                    )
+                })
+                .collect();
+
+            for floor in 0..one.rooms() {
+                for run in plate(&one, floor) {
+                    for hole in &holes {
+                        assert!(
+                            !run.intersects(hole),
+                            "a plate of {:?} at {:?} runs across an opening at {:?}",
+                            one.kind,
+                            run.center(),
+                            hole.center()
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn no_skirting_runs_across_a_doorway() {
         use super::*;

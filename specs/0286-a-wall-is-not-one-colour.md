@@ -151,7 +151,38 @@ has hit more than any other, and a centimetre costs nothing.
 The barn gets none. It has an earth floor and is the one building out here
 that is not a room.
 
+## The head of the wall
+
+The skirting went in at the foot and the head had nothing, so this is its
+partner. **A wall plate and not a cornice.** A cornice is plaster and
+belongs to a plastered ceiling; these rooms have their joists showing, and
+what belongs at the head of a wall under open joists is the timber they
+sit on. It also keeps the trim out of the joists' way, a moulding standing
+proud at that height running straight through every one of them.
+
+Where the joists are, by the same rule they take: the barn and the chapel
+are open to their own roofs and have neither.
+
+It hangs 21 centimetres against the joists' 12, so a joist's end runs into
+it rather than stopping flush with it. A joist is housed in a plate and
+that is what the two of them are for.
+
+One tone for both, since they are the same stick of timber.
+
+It is a quiet thing and that is measured rather than guessed: it holds
+2.7 per cent of the frame from a standing pose in a bedroom, at 135 against
+the wall's 191. Visible, not loud, which is what a wall plate is.
+
+The four runs round a room are now written once in `village::bands` and
+the skirting takes them too. Two lists of one thing drift, and a skirting
+and a plate are the same four boxes at different heights.
+
 ## Tests
+
+- `village::tests::no_plate_runs_across_an_opening`, which is the claim the
+  plate makes by not cutting itself: a door's head is the better part of a
+  metre below the head of the wall. Controlled by hanging the plate 1.2
+  rather than 0.21, which puts it across a cabin's window.
 
 - `village::tests::no_skirting_runs_across_a_doorway` — the doorway taken
   as the hole through the wall and not as the leaf, since a door stands

@@ -6135,6 +6135,10 @@ impl Arcade {
 
         for one in village::built(reaches) {
             let render = village::rendered(&one);
+            // **One tone for the joists and the plate**, which are the
+            // same timber: a joist sits on a plate and the two are cut
+            // from the same stick.
+            let frame = (aim::VILLAGE_TIMBER.truncate() * 0.6).extend(1.0);
 
             // **Every slab of it, per spec 0277.** It was one filled block
             // scaled to `walls()`, which from outside is the same picture
@@ -6216,7 +6220,7 @@ impl Arcade {
                                 reaches,
                                 Transform::at(joist.center()).with_scale(joist.size()),
                             ),
-                            (aim::VILLAGE_TIMBER.truncate() * 0.6).extend(1.0),
+                            frame,
                             aim::MATTE,
                         );
                     }
@@ -6274,6 +6278,22 @@ impl Arcade {
                             Transform::at(board.center()).with_scale(board.size()),
                         ),
                         aim::VILLAGE_DOOR,
+                        aim::MATTE,
+                    );
+                }
+
+                // **And the plate the joists land on**, which is what the
+                // head of a wall under open joists wants rather than a
+                // cornice: a cornice is plaster and belongs to a plastered
+                // ceiling. The joists' own colour, being the same timber.
+                for plate in village::plate(&one, floor) {
+                    scene.push_material(
+                        cube,
+                        &village::rides(
+                            reaches,
+                            Transform::at(plate.center()).with_scale(plate.size()),
+                        ),
+                        frame,
                         aim::MATTE,
                     );
                 }
