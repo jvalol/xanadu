@@ -41,7 +41,7 @@ answer to this question in one evening.
 The value was the flag that would have started a run in each mode, on the
 argument that a flag is the command line coming back rather than copy, so
 it needed nobody's approval, and that it told you what to type as well as
-where you were. Jake struck `--afoot` first: it is the flag for taking a
+where you were. Jake struck `--walking` first: it is the flag for taking a
 flight back off, which is a thing you say to `./stand` and not a thing you
 are. Then he struck the other two. His words: there should be three
 modes. walk, fly, god. walking was the wrong direction for the word.

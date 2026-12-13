@@ -132,8 +132,12 @@ pub fn apron(reaches: f32) -> Aabb {
 /// fell for ever. A wandering body found that in half a minute. Nothing
 /// needs the height test: in the cellar and the baths it is their own
 /// floors that are under you and the field is not asked.
-pub fn afoot(solid: &[Aabb], at: Vec3) -> bool {
-    afoot_flat(solid, crate::world::flattened(at))
+///
+/// **It was `afoot` until 2026-12-12.** Jake: *"afoot" is quaint and weird
+/// to my generation*. Specs 0011, 0018, 0040, 0134, 0136, 0191, 0192 and
+/// 0271 were written about it under that name and now read this one.
+pub fn underfoot(solid: &[Aabb], at: Vec3) -> bool {
+    underfoot_flat(solid, crate::world::flattened(at))
 }
 
 /// The same asked in the building's own flat frame, which is where
@@ -147,7 +151,7 @@ pub fn afoot(solid: &[Aabb], at: Vec3) -> bool {
 /// other side of that face, so fifty two spots on one column answered one
 /// way flat and the other way round. A caller that has the flat spot in
 /// its hand should not go round the houses to ask about it.
-pub fn afoot_flat(solid: &[Aabb], at: Vec3) -> bool {
+pub fn underfoot_flat(solid: &[Aabb], at: Vec3) -> bool {
     // **Asked in the building's own flat frame.** Spec 0136. Every
     // question below is about the building: whether anything of it is
     // over your head, under your feet or round you, and the building
@@ -543,7 +547,7 @@ pub const OVERHEAD: f32 = 3.0;
 /// Whether the field can be seen from here, which is a different question
 /// from whether you are standing in it.
 ///
-/// **The same question [`afoot`] answers, plus the garden.** It was
+/// **The same question [`underfoot`] answers, plus the garden.** It was
 /// `garden::under_the_sky` alone, which is a quarter plane: everything
 /// west of the hall's left wall and north of the nook's end. South of
 /// that line the field was solid and not drawn, so you stood on grass
@@ -558,13 +562,13 @@ pub fn in_view(reaches: f32, solid: &[Aabb], at: Vec3) -> bool {
     in_view_flat(reaches, solid, crate::world::flattened(at))
 }
 
-/// The same asked flat. See [`afoot_flat`].
+/// The same asked flat. See [`underfoot_flat`].
 ///
 /// **Both halves of it are flat questions.** `under_the_sky` reads a `y`
 /// against nought and an `x` against the garden's wall, which is where the
-/// building is, so it wants the same frame `afoot` does.
+/// building is, so it wants the same frame `underfoot` does.
 pub fn in_view_flat(reaches: f32, solid: &[Aabb], at: Vec3) -> bool {
-    afoot_flat(solid, at) || crate::garden::under_the_sky(reaches, at)
+    underfoot_flat(solid, at) || crate::garden::under_the_sky(reaches, at)
 }
 
 /// How far the camera sees out here.
@@ -1799,13 +1803,13 @@ mod tests {
     /// world again with a gradient in front of it.
     #[test]
     fn flying_up_does_not_fill_the_machine() {
-        let afoot = sown_round(vec3(0.0, 1.6, 0.0));
+        let on_foot = sown_round(vec3(0.0, 1.6, 0.0));
 
         for up in [40.0f32, 190.0, 900.0] {
             let at = vec3(0.0, up, 0.0);
             let sown = sown_round(at);
             let grown = grown(at);
-            let allow = (afoot as f32 * (1.0 + 3.0 * grown.ln())) as usize;
+            let allow = (on_foot as f32 * (1.0 + 3.0 * grown.ln())) as usize;
 
             // **Or no more than it sows on foot.** Spec 0138 bounds the
             // reach by your own horizon on a ball, so there is no growth
@@ -1819,7 +1823,7 @@ mod tests {
                 up,
                 grown,
                 sown,
-                afoot,
+                on_foot,
                 allow
             );
         }
@@ -2022,7 +2026,7 @@ mod tests {
     ) -> Vec<blitzkit::collision::Obb> {
         let mut solid = crate::walk::upright(building);
 
-        if afoot(building, at) {
+        if underfoot(building, at) {
             solid.extend(solid_turned(reaches, at));
         }
 
@@ -2122,7 +2126,7 @@ mod tests {
 
     /// The rock it stands on, which is not the building. Spec 0136.
     ///
-    /// **Kept apart from it because `afoot` reads one and not the other.**
+    /// **Kept apart from it because `underfoot` reads one and not the other.**
     /// That asks whether anything of the building is over your head or
     /// under your feet, in the flat frame the building is written in, and
     /// the rock's own boxes are in the world's: its innermost course tops
@@ -2173,7 +2177,7 @@ mod tests {
     ///
     /// **Filmed rather than found.** Walking down from the bookcase, a
     /// dark green plane cut across the stairwell and flickered as the eye
-    /// went down. `in_view` asks `afoot` about the eye, and the rule that
+    /// went down. `in_view` asks `underfoot` about the eye, and the rule that
     /// a floor only counts if it is at least as high as the field's threw
     /// away every tread of a descending stair: nothing was holding you up,
     /// so the field decided you must be standing in it.
@@ -2227,7 +2231,7 @@ mod tests {
     /// grass with nothing under it, drawn because `garden::under_the_sky` is
     /// a quarter plane and solid because `open` was a half plane, and the
     /// two are not the same shape. Nothing is asked about shapes now: see
-    /// [`afoot`].
+    /// [`underfoot`].
     #[test]
     fn there_is_ground_under_everywhere() {
         let room = crate::room::Room::of(crate::games());
@@ -2256,17 +2260,17 @@ mod tests {
                 // footprint is up to two metres below the floor it is
                 // standing on, and a ray down from it finds nothing: that
                 // alone was five and a half thousand of the holes this
-                // counted. `afoot` is the one answer to which of the two
+                // counted. `underfoot` is the one answer to which of the two
                 // holds you.
                 // **And asked of the flat spot, which this one has in
-                // its hand.** `afoot` takes a world position and flattens
+                // its hand.** `underfoot` takes a world position and flattens
                 // it, and that round trip moves a spot by microns, which
                 // is enough to put it the other side of a box face: the
                 // glass room's east face is x -3.00 and this sweeps on
                 // half metre lines, so one whole column answered one way
-                // flat and the other way round. See `afoot_flat`.
+                // flat and the other way round. See `underfoot_flat`.
                 let flat = vec3(x, 0.5, z);
-                let outdoors = afoot_flat(&fixed, flat);
+                let outdoors = underfoot_flat(&fixed, flat);
                 let at = if outdoors {
                     crate::world::placed(flat)
                 } else {

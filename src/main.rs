@@ -543,7 +543,7 @@ fn a_diagnostic() -> bool {
 /// the hall's end wall hang a portal on an exterior wall; the solar system
 /// above still appears, on `behind::inside`, and is the price this
 /// paragraph is about.
-/// **And `--afoot` takes it back off**, per spec 0197. `./stand` passes
+/// **And `--walking` takes it back off**, per spec 0197. `./stand` passes
 /// `--fly` itself, on the grounds that a pose worth keeping is usually one
 /// in the air, so a run that wants the walk could not have it from the one
 /// command that takes a pose: `G` lands you, but that is a key press after
@@ -551,7 +551,7 @@ fn a_diagnostic() -> bool {
 fn flying() -> bool {
     flies(
         blitzkit::asked_for("--fly"),
-        blitzkit::asked_for("--afoot"),
+        blitzkit::asked_for("--walking"),
         riding().is_some(),
         godly(),
     )
@@ -560,7 +560,7 @@ fn flying() -> bool {
 /// Which of the two this run starts as, out of the four things that can
 /// have been said. Spec 0197.
 ///
-/// **`--afoot` beats `--fly` and loses to the other two.** The one it is for
+/// **`--walking` beats `--fly` and loses to the other two.** The one it is for
 /// is the flight nobody asked for, which is `./stand`'s. A ride is a flight
 /// by its own definition and `--god` is a flight through whatever it meets,
 /// so a walk asked for beside either of those is two instructions that
@@ -657,7 +657,7 @@ impl Going {
     /// **Three words, and no flags.** These were the flags that would have
     /// started a run in each, twice over: first all three, on the argument
     /// that a flag is the command line coming back rather than copy and
-    /// that it says what to type; then two of them, when `--afoot` turned
+    /// that it says what to type; then two of them, when `--walking` turned
     /// out to be a poor name for standing on your feet. Both times the
     /// argument was about where the words came from rather than about
     /// reading them, and this is a label on a plate.
@@ -7580,12 +7580,12 @@ impl Arcade {
     /// **And not out past the door, where the drawing already says it is
     /// not.** `sees_outdoors` is `!in_the_deep() && ...` and
     /// `draw_the_field` gives up on that, so no grass is drawn out there;
-    /// `afoot` is a different question and said yes, so spec 0018's floor
+    /// `underfoot` is a different question and said yes, so spec 0018's floor
     /// had solid grass either side of it with nothing drawn on it, for the
     /// whole of its length. Jake walked off the west edge at z 270 and kept
     /// going on the dark, two centimetres down, which is [`field::DROP`].
     ///
-    /// The old test here was `afoot` itself, back when it was a region
+    /// The old test here was `underfoot` itself, back when it was a region
     /// that was false past the door. When it stopped being a region and
     /// became "if nothing of the building is under your feet, the field
     /// is", the drawn half moved to `in_the_deep` and this half stayed
@@ -7618,7 +7618,7 @@ impl Arcade {
         // the whole conversion saying it is done: nothing outdoors is
         // added to it any more.
         //
-        // `afoot` is asked of the square list because that is the
+        // `underfoot` is asked of the square list because that is the
         // question it answers: whether anything of this building is over
         // your head or under your feet, which no turn changes.
         let mut turned = Vec::new();
@@ -7636,14 +7636,14 @@ impl Arcade {
         out.extend(base::solid(&self.room));
         turned.extend(behind::solid_turned(self.room.reaches, self.at));
 
-        if field::afoot(&out, self.at) {
+        if field::underfoot(&out, self.at) {
             turned.extend(field::solid_turned(self.room.reaches, self.at));
         }
 
         // and the rock the building stands on, which is square because the
         // building is. Spec 0136.
         //
-        // **Added after `afoot` and not before.** That asks whether
+        // **Added after `underfoot` and not before.** That asks whether
         // anything of the building is over your head or under your feet,
         // in the flat frame the building is written in, and the rock's own
         // boxes are in the world's. Asked of both, a body standing on the
@@ -12197,7 +12197,7 @@ impl Arcade {
     /// the ground and still falling, having gone from 1,152 metres up to 10
     /// under in half a second.
     ///
-    /// **And under it there is no way back.** `field::afoot` answers false
+    /// **And under it there is no way back.** `field::underfoot` answers false
     /// two metres below the plan's own floor, that being how the building's
     /// cellar keeps the field's grass off its ceiling, so once through the
     /// patch there is no ground in the list at all and the fall does not
@@ -12216,11 +12216,11 @@ impl Arcade {
     /// **Only where the field is what holds you up.** Asked of where the
     /// frame started rather than where it ended, since the question is
     /// whether you were flying over open ground; indoors and in the cellar
-    /// `afoot` is false and nothing here applies, which is what keeps `--fly`
+    /// `underfoot` is false and nothing here applies, which is what keeps `--fly`
     /// able to go down the stairwell. God mode is a different arm of the
     /// match above and does not come through here at all.
     fn kept_over_the_ground(&self, went: Vec3) -> Vec3 {
-        if !field::afoot(&self.room.solid(), self.at) {
+        if !field::underfoot(&self.room.solid(), self.at) {
             return went;
         }
 
@@ -14174,7 +14174,7 @@ impl Game for Arcade {
         // is not a field.** Spec 0018's floor runs eleven kilometres into
         // the dark and nothing stands over any of it, so asked of the roof
         // alone that room is out of doors: the staged shot of Saturn came
-        // back with a green horizon and a cloudy sky behind it. `afoot` was
+        // back with a green horizon and a cloudy sky behind it. `underfoot` was
         // false out there, which is the half of the old question that was
         // doing this work and the half I replaced.
         self.outdoors = self.in_the_open();
@@ -20232,7 +20232,7 @@ mod tests {
         }
     }
 
-    /// Spec 0197: `--afoot` takes back the flight `./stand` asks for, and
+    /// Spec 0197: `--walking` takes back the flight `./stand` asks for, and
     /// nothing else takes it back.
     ///
     /// **A table and not a case**, because the claim is about which of four
@@ -20247,9 +20247,9 @@ mod tests {
             (
                 (true, true, false, false),
                 false,
-                "--afoot takes --fly back",
+                "--walking takes --fly back",
             ),
-            ((false, true, false, false), false, "--afoot alone walks"),
+            ((false, true, false, false), false, "--walking alone walks"),
             ((false, false, false, false), false, "nothing said walks"),
             ((false, true, true, false), true, "a ride is a flight"),
             ((false, true, false, true), true, "--god is a flight"),
@@ -25206,7 +25206,7 @@ mod tests {
     /// cost a round. `behind::inside` of where you stand is false in that
     /// room's own published picture, because that pose deliberately stands
     /// at the bottom of the room's boxes, a floor's thickness under its
-    /// floor, which `field::afoot` already writes down. Gated on the feet,
+    /// floor, which `field::underfoot` already writes down. Gated on the feet,
     /// the room went dark in its own photograph.
     #[test]
     fn the_room_behind_the_wall_does_not_light_the_field() {
@@ -28112,7 +28112,7 @@ mod tests {
         // **And two more than it had**, which is where the wall's length
         // was actually being spent. What holds a body out there is
         // `field::patch_at`, the ground under your feet, and that follows
-        // you wherever `afoot` is true rather than stopping at the line:
+        // you wherever `underfoot` is true rather than stopping at the line:
         // putting `open` in front of it is this test's control, and it
         // falls 474 metres at z 118.5.
         for z in [door.z - 50.0, door.z + 20.0, door.z + 200.0, -200.0, far] {
@@ -28125,7 +28125,7 @@ mod tests {
             // out past the level band the field's patch is lifted onto
             // `land::relief` instead: see `field::patch_at`. Where the
             // land stands proud the body is set down inside it, nothing
-            // holds it up, it falls past the two metres `afoot` allows,
+            // holds it up, it falls past the two metres `underfoot` allows,
             // the field stops being under it and it falls for ever. Both
             // walks that failed ended 538 metres down. On this line the
             // relief is nought at 190, 370, 500, 900, 1500, 2500 and
@@ -28583,7 +28583,7 @@ mod tests {
         one.at = out + up * 400.0;
 
         assert!(
-            field::afoot(&one.room.solid(), one.at),
+            field::underfoot(&one.room.solid(), one.at),
             "the spot this is built on is not one the field holds up"
         );
 
@@ -28611,7 +28611,7 @@ mod tests {
         one.at = world::placed(vec3(0.0, 0.0, room::INSIDE));
 
         assert!(
-            !field::afoot(&one.room.solid(), one.at),
+            !field::underfoot(&one.room.solid(), one.at),
             "the field was asked to hold up a body standing in the hall"
         );
         assert!(

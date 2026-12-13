@@ -67,7 +67,7 @@ one go, which is Jake's call and not a thing to slip into a flag.
 
 ### Verified by hand
 
-- `./stand -10.85 0.00 15.15 1.55 10.1 24.8 7.0 --afoot --text 32` reads
+- `./stand -10.85 0.00 15.15 1.55 10.1 24.8 7.0 --walking --text 32` reads
   from across the room.
 
 ## Out of scope

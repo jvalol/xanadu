@@ -401,7 +401,7 @@ length. Jake found it on 2026-11-21, standing four and a half metres west of
 the slab on nothing.
 
 The drawn half had already decided this, `draw_the_field` gives up when
-`in_the_deep`, and the solid half had not, which is `afoot` left behind when
+`in_the_deep`, and the solid half had not, which is `underfoot` left behind when
 it stopped being a region. So the field is not underfoot past the door now,
 and a fall out here hands the door back. Falling for ever is the one state
 this game would have that you cannot get out of, and it would be a worse

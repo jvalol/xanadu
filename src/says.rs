@@ -164,7 +164,7 @@ pub const OPTIONS: Options = Options {
             says: "fly rather than walk",
         },
         Asked {
-            name: "--afoot",
+            name: "--walking",
             also: "",
             takes: "",
             says: "start on your feet, where --fly would have flown. a ride and --god still fly",

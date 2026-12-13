@@ -406,7 +406,7 @@ because `garden::under_the_sky` is a quarter plane and `open` was a half
 plane and the two are not the same shape.
 
 A region cannot help being a region. So the question the walk asks is
-`field::afoot`: if nothing of the building is under your feet, the field
+`field::underfoot`: if nothing of the building is under your feet, the field
 is. There is nowhere left for an edge to be, and
 `field::tests::there_is_ground_under_everywhere` sweeps sixty metres each
 way round the building every half metre to say so.
@@ -416,10 +416,10 @@ solid as a half plane and drawn as a quarter one, `garden::under_the_sky`,
 which stops at the nook's end wall: south of that line you stood on grass
 nobody had painted and looked straight into the nook with black where the
 sky should be, four seconds' walk from the gap. `field::in_view` is
-`afoot` plus the garden now, and the sweep holds the two together, because
+`underfoot` plus the garden now, and the sweep holds the two together, because
 being the same shape by accident is how this has gone wrong twice.
 
-Two things that took finding in `afoot` itself. A floor only counts if it
+Two things that took finding in `underfoot` itself. A floor only counts if it
 is at least as high as the field's would be, since the baths' roof is
 thirty centimetres down and runs out past the garden and counted as a
 floor it took the ground away over the whole of it. And a body inside a

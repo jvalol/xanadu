@@ -1978,7 +1978,7 @@ mod tests {
     fn underfoot(solid: &[Aabb], at: Vec3, reaches: f32) -> Vec<Aabb> {
         let mut out = solid.to_vec();
 
-        if crate::field::afoot(&out, at) {
+        if crate::field::underfoot(&out, at) {
             out.extend(crate::field::solid(reaches, at));
         }
 

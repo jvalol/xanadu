@@ -31,7 +31,7 @@ over     -18.0   room Cellar
 over     -35.0   room Cellar
 ```
 
-**And under it there is no way back.** `field::afoot_flat` answers false two
+**And under it there is no way back.** `field::underfoot_flat` answers false two
 metres below the plan's own floor, which is how the building's cellar keeps
 the field's grass off its ceiling. Once through the patch there is no ground
 in the list at all, so the fall does not end: his track runs on to 596 metres
@@ -57,7 +57,7 @@ thickness, so there is nothing to outrun, and the height is exactly the one
 the ground is drawn at, read off `land::relief` so the two cannot come apart.
 
 Only where the field is what holds you up, asked of where the frame started.
-Indoors and in the cellar `field::afoot` is false and this says nothing,
+Indoors and in the cellar `field::underfoot` is false and this says nothing,
 which is what keeps `--fly` able to go down the stairwell. God mode is a
 different arm of the match in `aimed_and_moved` and does not come through
 here at all.
@@ -87,7 +87,7 @@ driven dive proves depends on which world the suite was given, and a test
 whose control passes is a test that says nothing. The rule's own test has the
 control instead.
 
-**`field::afoot` answering for the cellar thirty-six kilometres out.** That
+**`field::underfoot` answering for the cellar thirty-six kilometres out.** That
 is the half that turned a ten metre overshoot into an endless fall, and with
 the clamp in nothing reaches it by flying. The guard is about the building's
 own cellar and the honest fix is a footprint rather than a height, which is

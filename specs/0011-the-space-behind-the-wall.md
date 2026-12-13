@@ -216,7 +216,7 @@ control looked like a clean result and was not.
 **Gated on the eye and not on the feet.** `behind::inside` of where you
 stand is false in this room's own published picture, because that pose
 deliberately stands at the bottom of the room's boxes, a floor's thickness
-under its floor, which `field::afoot` already writes down. Gated on the
+under its floor, which `field::underfoot` already writes down. Gated on the
 feet, the room went dark in its own photograph.
 
 ## Acceptance criteria

@@ -669,7 +669,7 @@ course is cut into pieces along its own length now, each falling from the
 pad at its inner edge to the ground at its
 outer. — `base::tests::the_rock_reaches_the_ground`
 
-**The rock is not the building, as far as `afoot` is concerned.** That
+**The rock is not the building, as far as `underfoot` is concerned.** That
 asks whether anything of the building is over your head or under your
 feet, in the flat frame the building is written in, and the rock's own
 boxes are in the world's: its innermost course tops out at nought where
@@ -912,15 +912,15 @@ including the spots the building holds up, which stand on a floor at
 nought and do not follow the curve: a spot under the building's own
 footprint is up to two metres below its floor and a ray down from it finds
 nothing, which was five and a half thousand of the holes. And it asked
-`afoot` with a world position, whose flattening moves a spot by microns,
+`underfoot` with a world position, whose flattening moves a spot by microns,
 which is enough to put it the other side of a box face: the glass room's
 east face is x -3.00 and the sweep runs on half metre lines, so one whole
-column of fifty two answered one way flat and the other way round. `afoot`
+column of fifty two answered one way flat and the other way round. `underfoot`
 and `in_view` have flat faces now, for callers that have the flat spot in
 hand, and the sweep asks in whichever frame the spot is in. It passes
 round.
 
-**`field::afoot` asks in the flat frame now**, which that hunt turned up
+**`field::underfoot` asks in the flat frame now**, which that hunt turned up
 first. Every question in it is about the building, which stands at the
 middle of the world where the ground is flat and always will be, and read
 as absolute heights its guard said anyone sixty metres out was in the

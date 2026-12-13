@@ -107,7 +107,7 @@ round you is still a day sky rather than black with a lit limb. That is spec
 **Flying through the ground**, which Jake reported in the same message:
 *then it ends up somewhere i can't explain*. It is spec 0192, found from a
 `--where` track he flew after this was written: the flight outruns the twelve
-metre patch that is the ground out in the field, and under it `field::afoot`
+metre patch that is the ground out in the field, and under it `field::underfoot`
 takes the ground away altogether. The driven dives here that stopped at the
 ground were at a spot where `land::relief` is nought, which is the one place
 the fault does not show.

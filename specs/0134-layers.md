@@ -125,7 +125,7 @@ The value here is subtractive, and the list is the argument.
 - `elysium::holds`, a 150 metre box asked by five callers, becomes `w == 1`.
 - The field's trees are kept off spec 0133's ground by an early return
   written on 2026-11-23. The field is layer 0; nothing is needed.
-- `field::afoot(&out, at) && !elysium::holds(reaches, at)`, same day, same
+- `field::underfoot(&out, at) && !elysium::holds(reaches, at)`, same day, same
   reason, goes the same way.
 - `Arcade::sky_clock`'s branch becomes the layer's own hour.
 - The block that moves spec 0064's lamps 580 metres so the copy of that room

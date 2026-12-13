@@ -27,7 +27,7 @@ different hat.
 
 ## Behavior
 
-`Going` is one state with three cases, and `G` walks them: afoot, flying,
+`Going` is one state with three cases, and `G` walks them: underfoot, flying,
 godly, and round. `flies` and `godly` are questions asked of it rather
 than fields beside it.
 
@@ -37,7 +37,7 @@ outside the building is the one furthest from where you start.
 The place readout names the one you are in, beside the command line that
 started the run. The two stop agreeing the moment `G` is pressed, which is
 why both are on the line. It is bare for the reason the rest of that line
-is bare: `--afoot`, `--fly` and `--god` are three words `--help` already
+is bare: `--walking`, `--fly` and `--god` are three words `--help` already
 prints, so they are the command line coming back rather than anything
 written for a player.
 

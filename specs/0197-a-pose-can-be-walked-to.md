@@ -5,18 +5,19 @@
 
 ## Goal
 
-`--afoot` starts a run on its feet, whatever else asked for flight. Jake:
-*add a --afoot flag so stand doesn't always fly*.
+`--walking` starts a run on its feet, whatever else asked for flight. Jake:
+*add a --walk flag so stand doesn't always fly*. The flag this spec built
+was called `--afoot`; see below for why it is not called that now.
 
 ## Behaviour
 
-`flying()` gains a fourth thing to read. `--afoot` takes `--fly` back and
+`flying()` gains a fourth thing to read. `--walking` takes `--fly` back and
 loses to the other two: a ride is a flight by its own definition, per spec
 0138, and `--god` is a flight through whatever it meets, so a walk asked
 for beside either of those is two instructions that cannot both be
 followed, and the one that said what it wanted wins.
 
-**`--afoot` and not `--walk`, which Jake asked for and which is taken.**
+**`--walking` and not `--walk`, which Jake asked for and which is taken.**
 Spec 0042 has had `--walk <route>` since it was written: a headless run
 that replays a written route and fails if it no longer goes where it says.
 Two flags of one name is this project's oldest fault in a new place, and
@@ -32,7 +33,7 @@ at a pose on the ground. `G` lands you, per spec 0087, but a key press after
 the first frame is not the frame you asked for, and it is not something a
 pasted line carries.
 
-**What a walk does with a height is fall.** `./stand far --afoot` is a pose
+**What a walk does with a height is fall.** `./stand far --walking` is a pose
 1,026 metres up and the body is through 850 before anybody has touched a
 key, which is gravity doing what the flag asked for. The flag says how you
 move and the pose says where you start; neither is a claim that the other
@@ -44,15 +45,15 @@ command line and a test cannot hand that anything.
 
 ## Acceptance criteria
 
-- `--fly` alone flies, `--afoot` takes it back, `--afoot` alone walks,
-  nothing said walks, and a ride and `--god` fly through a `--afoot` beside
+- `--fly` alone flies, `--walking` takes it back, `--walking` alone walks,
+  nothing said walks, and a ride and `--god` fly through a `--walking` beside
   them. — `tests::walking_takes_back_the_flight_a_pose_asked_for`
 
 ### Verified by hand
 
-- `./stand far --afoot` falls. Posed at 1,026 metres, the plate read 850
+- `./stand far --walking` falls. Posed at 1,026 metres, the plate read 850
   twenty seconds in.
-- `./stand -10.85 0.00 15.15 1.55 10.1 24.8 7.0 --sky clear --afoot` stands
+- `./stand -10.85 0.00 15.15 1.55 10.1 24.8 7.0 --sky clear --walking` stands
   in the garden rather than hovering in it.
 
 ## Out of scope
@@ -64,8 +65,19 @@ and this is about what the first frame is.
 a thing anybody has asked for, and a body that goes through the floor and
 then falls through it is not a tool for looking at anything.
 
-**The name is open.** `--afoot` is what was free, not what was best. Any
-other word is a rename of one flag, one help line and five mentions.
+**The name was open and has been taken.** It was `--afoot` from this spec
+until 2026-12-12, when Jake, handed it in a repro line, said *"afoot" is
+quaint and weird to my generation* and picked `--walking` off a list. The
+cost was what this paragraph said it would be: one flag, one help line and
+a handful of mentions, plus `says.rs` coming unsigned, since the flag's
+name is copy and copy is signed. `--afoot` is refused now rather than
+ignored, every unknown option being, so a line of yours with the old word
+in it says so.
+
+`field::afoot` went the same day and for the same reason, to
+`field::underfoot`, and that one is a rename of thirty-nine places in the
+source and eight specs. It is a different thing: whether any of the
+building is under your feet, which nobody types.
 
 **`./stand` does not pick for you.** It could drop its own `--fly` when a
 pose stands on the ground, and that would be the script guessing at what

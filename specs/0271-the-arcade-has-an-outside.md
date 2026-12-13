@@ -47,7 +47,7 @@ The one line is `field::open`:
         at.y > -0.1 && at.x < starts(reaches)
     }
 
-Spec 0040 took that shape out of `field::afoot` and wrote down why: a
+Spec 0040 took that shape out of `field::underfoot` and wrote down why: a
 region cannot help being a region, so stop asking where a body is and ask
 what is under its feet. `open` never had the same treatment, and all four
 of the above are that half plane showing through. Spec 0195 cleared out
@@ -129,7 +129,7 @@ them on foot and a flight goes through them. `standing_on` is unchanged.
 verge, no gutter, no courses. The lead is flat. This is a massing and it
 is meant to be looked at and sent back.
 
-**`field::open`.** Rewriting it to ask what `afoot` asks is the next step
+**`field::open`.** Rewriting it to ask what `underfoot` asks is the next step
 and it is not this one. It decides the sowing, the drawing and the wall's
 own length, and all three want looking at together once there is a
 building for the wall to belong to.
