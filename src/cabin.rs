@@ -54,6 +54,30 @@ pub const LEG: f32 = 0.08;
 /// The dresser against one end wall: how deep, how long, how high.
 pub const DRESSER: Vec3 = vec3(0.55, 1.95, 1.6);
 
+/// What a dresser is made of, above the overall box.
+///
+/// **It was one slab with three ledges stuck on its front.** From a pace
+/// away that is a wardrobe somebody has shelved, and a dresser is not one
+/// thing: it is a cupboard with a rack standing on it, and the join
+/// between the two is most of what you recognise.
+///
+/// So the base is full depth and the rack is less than half of it, with a
+/// counter between them that oversails on three sides. The counter is the
+/// line the eye reads, and it only exists because the two halves are
+/// different depths.
+///
+/// The plinth is set back under the base and the cornice oversails over
+/// the rack, for the same reason at either end: a case that meets the
+/// floor and the ceiling flush is a box, and both of those are the
+/// cheapest way to say it is not.
+pub const DRESSER_COUNTER: f32 = 0.86;
+pub const DRESSER_RACK: f32 = 0.26;
+pub const DRESSER_BOARD: f32 = 0.03;
+pub const DRESSER_PLINTH: f32 = 0.09;
+pub const DRESSER_SET_BACK: f32 = 0.05;
+pub const DRESSER_OVERSAIL: f32 = 0.035;
+pub const DRESSER_PROUD: f32 = 0.014;
+
 /// The six cabins, which are the buildings that are not the barn.
 pub fn built(reaches: f32) -> Vec<Built> {
     village::built(reaches)
@@ -255,31 +279,145 @@ pub fn benches(one: &Built) -> Vec<Aabb> {
     out
 }
 
-/// The dresser against one end wall: a case with three shelves showing.
-pub fn dresser(one: &Built) -> Vec<(Aabb, Hewn)> {
-    let (deep, long) = room(one);
-    let low = one.inside().min.y;
-    let from = deep * 0.22;
-    let mut out = vec![(
-        place(
-            one,
-            (from, from + DRESSER.z),
-            (long - DRESSER.x, long),
-            (low, low + DRESSER.y),
-        ),
-        Hewn::Wood,
-    )];
+/// Where along its wall the dresser stands: the middle of the widest
+/// stretch of that wall with nothing cut out of it.
+///
+/// **It was two tenths and a bit of the room's length**, and at that it
+/// stood across a window in five of the six cabins. The rack is only a
+/// quarter of a metre deep, so a sill and a head three centimetres proud
+/// of the wall come out through the back of it and lie across the
+/// shelves: two pale bars with daylight between them, inside the
+/// dresser.
+///
+/// The openings are already written down. Asking them where the wall is
+/// blank is one line more than guessing and it cannot drift.
+///
+/// `place` is its own oracle here. Which world axis the `deep` of a room
+/// runs along, and which way round it runs, is four cases in `place` and
+/// a fifth copy of them is a fifth thing to keep in step: measuring two
+/// points through `place` itself gives the axis whatever it did.
+pub fn dresser_at(one: &Built) -> f32 {
+    let (deep, _) = room(one);
+    let at = |d: f32, a: f32| place(one, (d, d), (a, a), (0.0, 0.0)).center();
+    let zero = at(0.0, 0.0);
+    let out = at(1.0, 0.0) - zero;
+    let side = (at(0.0, 1.0) - zero).normalize_or_zero();
+    let mut cut: Vec<(f32, f32)> = village::openings(one)
+        .into_iter()
+        .filter(|hole| hole.looks.dot(side) > 0.5)
+        .map(|hole| {
+            let along = (hole.middle - zero).dot(out);
 
-    for shelf in 1..4 {
-        let up = low + 0.55 + shelf as f32 * 0.42;
+            (along - hole.wide * 0.5, along + hole.wide * 0.5)
+        })
+        .collect();
+
+    cut.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+    let mut best = (0.0f32, 0.0f32);
+    let mut from = 0.0f32;
+
+    for (low, high) in cut.into_iter().chain([(deep, deep)]) {
+        if low - from > best.1 - best.0 {
+            best = (from, low);
+        }
+
+        from = from.max(high);
+    }
+
+    // middled in that stretch, and inside the room whatever it found
+    ((best.0 + best.1 - DRESSER.z) * 0.5).clamp(0.0, deep - DRESSER.z)
+}
+
+/// The dresser against one end wall: a cupboard with a rack on it.
+///
+/// It runs out from the hearth wall, so its length is the `deep` of
+/// [`village::place`] and its depth is the `along`. Getting those two the
+/// wrong way round stands the whole thing out of the hearth wall at right
+/// angles to where it belongs, which is what the first draft of this did.
+pub fn dresser(one: &Built) -> Vec<(Aabb, Hewn)> {
+    let (_, long) = room(one);
+    let low = one.inside().min.y;
+    let from = dresser_at(one);
+    let run = (from, from + DRESSER.z);
+    let front = long - DRESSER.x;
+    let on =
+        |d: (f32, f32), a: (f32, f32), up: (f32, f32)| place(one, d, a, (low + up.0, low + up.1));
+    let set = (run.0 + DRESSER_SET_BACK, run.1 - DRESSER_SET_BACK);
+    let sail = (run.0 - DRESSER_OVERSAIL, run.1 + DRESSER_OVERSAIL);
+    let top = DRESSER_COUNTER + DRESSER_BOARD;
+    let head = DRESSER.y - DRESSER_BOARD * 2.0;
+    let rack = (long - DRESSER_RACK, long - DRESSER_BOARD);
+    let mut out = vec![
+        // the plinth, set back under the base
+        (
+            on(set, (front + DRESSER_SET_BACK, long), (0.0, DRESSER_PLINTH)),
+            Hewn::Dark,
+        ),
+        // the base
+        (
+            on(run, (front, long), (DRESSER_PLINTH, DRESSER_COUNTER)),
+            Hewn::Wood,
+        ),
+        // the counter, which oversails the base at its front and both ends
+        (
+            on(
+                sail,
+                (front - DRESSER_OVERSAIL, long),
+                (DRESSER_COUNTER, top),
+            ),
+            Hewn::Dark,
+        ),
+        // the rack's back
+        (
+            on(run, (long - DRESSER_BOARD, long), (top, head)),
+            Hewn::Dark,
+        ),
+        // and the cornice over the lot
+        (
+            on(
+                sail,
+                (long - DRESSER_RACK - DRESSER_OVERSAIL, long),
+                (head, DRESSER.y),
+            ),
+            Hewn::Dark,
+        ),
+    ];
+
+    for side in [
+        (run.0, run.0 + DRESSER_BOARD),
+        (run.1 - DRESSER_BOARD, run.1),
+    ] {
+        out.push((on(side, rack, (top, head)), Hewn::Wood));
+    }
+
+    // two shelves in the rack, which with the counter under them and the
+    // cornice over makes three bays
+    for shelf in 1..3 {
+        let up = top + (head - top) * shelf as f32 / 3.0;
+
+        out.push((on(set, rack, (up, up + DRESSER_BOARD)), Hewn::Wood));
+    }
+
+    // **Drawers over doors, standing proud of the base.** A base with a
+    // flat front is the slab this was before, at half the height.
+    let face = (front - DRESSER_PROUD, front);
+    let leaf = (run.1 - run.0) * 0.5;
+
+    for n in 0..2 {
+        let at = run.0 + n as f32 * leaf;
+        let panel = (at + 0.04, at + leaf - 0.04);
 
         out.push((
-            place(
-                one,
-                (from + 0.05, from + DRESSER.z - 0.05),
-                (long - DRESSER.x - 0.06, long - DRESSER.x),
-                (up, up + 0.04),
+            on(
+                panel,
+                face,
+                (DRESSER_COUNTER - 0.21, DRESSER_COUNTER - 0.04),
             ),
+            Hewn::Dark,
+        ));
+        out.push((
+            on(panel, face, (DRESSER_PLINTH + 0.05, DRESSER_COUNTER - 0.27)),
             Hewn::Dark,
         ));
     }
@@ -584,6 +722,44 @@ pub fn stairwell(one: &Built, slab: usize) -> Option<Aabb> {
 
 #[cfg(test)]
 mod tests {
+    /// The dresser's rack is a quarter of a metre deep and a window's
+    /// sill and head stand three centimetres proud of the wall, so a
+    /// dresser across a window has the window coming out through its
+    /// shelves. Controlled by putting it back at the fixed two tenths and
+    /// a bit it stood at, which fails in five of the six cabins.
+    #[test]
+    fn no_dresser_stands_across_a_window() {
+        use super::*;
+
+        for one in built(9.0) {
+            let at = dresser_at(&one);
+            let run = (at, at + DRESSER.z);
+            let place = |d: f32, a: f32| super::place(&one, (d, d), (a, a), (0.0, 0.0)).center();
+            let zero = place(0.0, 0.0);
+            let out = place(1.0, 0.0) - zero;
+            let side = (place(0.0, 1.0) - zero).normalize_or_zero();
+
+            for hole in village::openings(&one) {
+                if hole.looks.dot(side) <= 0.5 {
+                    continue;
+                }
+
+                let along = (hole.middle - zero).dot(out);
+                let cut = (along - hole.wide * 0.5, along + hole.wide * 0.5);
+
+                assert!(
+                    cut.1 <= run.0 || cut.0 >= run.1,
+                    "a dresser at {:.2}..{:.2} stands across a {:?} at {:.2}..{:.2}",
+                    run.0,
+                    run.1,
+                    hole.kind,
+                    cut.0,
+                    cut.1
+                );
+            }
+        }
+    }
+
     use super::*;
 
     /// Walk a body of the game's own size from `from` towards `to` and say
