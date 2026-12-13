@@ -1114,6 +1114,113 @@ pub fn worn(aisle: glam::Vec2, wall: glam::Vec2, wide: f32, fade: f32, shape: f3
 /// round each face pleases, which is why the screens are their own quad, so a
 /// speck is safe on a cube where a stripe would come out sideways on half of
 /// it.
+/// How big a picture of the village's flooring is, how many planks lie
+/// across one, and how many of them are made.
+///
+/// **Not [`boards`], which is the nook's.** Spec 0286 gave the village its
+/// own tile size for the same reason and this follows it: the nook is one
+/// small floor seen from a chair, and out here the same picture lies on
+/// every floor and every ceiling in eight buildings. At the village's tile
+/// the nook's six planks come out a shade over half a metre wide, which is
+/// a barn door; sixteen is a floorboard.
+///
+/// Four pictures rather than one, picked by where a patch lies, because
+/// one picture laid over a whole floor puts every butt joint on a grid at
+/// the tile's pitch, and a grid is the one thing the eye reads as a
+/// pattern rather than as a floor. The same answer spec 0068 took for the
+/// barn's siding.
+pub const FLOOR_TEXELS: u32 = 384;
+pub const FLOOR_PLANKS: u32 = 16;
+pub const FLOORS: u32 = 4;
+pub const FLOOR_SEED: u32 = 0x5EED_000D;
+
+const FLOOR_PALE: f32 = 0.86;
+const FLOOR_GROOVE: f32 = 0.0022;
+
+/// How high the village's flooring stands at each point of a tile, and how
+/// pale the plank there is.
+///
+/// A plank is crowned a little and the gap at its edge is a groove, so the
+/// light runs along the joint rather than the joint being a dark line
+/// somebody painted on. The butt joints are a groove too, each at a place
+/// of its own down its plank: boards laid end to end in a row is not a
+/// floor, it is a grid.
+fn flooring_field(seed: u32) -> (Vec<f32>, Vec<f32>) {
+    let many = FLOOR_TEXELS as usize;
+    let wide = FLOOR_TEXELS / FLOOR_PLANKS;
+    let roll = |n: u32| (from(seed ^ n.wrapping_mul(0x9E37_79B9)) % 4096) as f32 / 4096.0;
+    let planks: Vec<(f32, u32, u32)> = (0..FLOOR_PLANKS)
+        .map(|n| {
+            (
+                FLOOR_PALE + roll(n * 3) * 0.14 - 0.07,
+                (roll(n * 3 + 1) * FLOOR_TEXELS as f32) as u32,
+                (roll(n * 3 + 2) * FLOOR_TEXELS as f32) as u32,
+            )
+        })
+        .collect();
+    let mut high = vec![0.0f32; many * many];
+    let mut tone = vec![0.0f32; many * many];
+
+    for y in 0..FLOOR_TEXELS {
+        for x in 0..FLOOR_TEXELS {
+            let (pale, one, two) = planks[(x / wide) as usize];
+            let across = (x % wide) as f32 / (wide - 1) as f32 * 2.0 - 1.0;
+            // the crown, which is nothing much, and then the grooves cut
+            // through it
+            let crown = FLOOR_GROOVE * 0.22 * (1.0 - across * across);
+            let edge = x % wide == 0 || x % wide == wide - 1;
+            let butt = y == one || y == two;
+            let n = (y * FLOOR_TEXELS + x) as usize;
+
+            high[n] = if edge || butt {
+                0.0
+            } else {
+                FLOOR_GROOVE + crown
+            };
+            tone[n] = pale * if edge || butt { 0.72 } else { 1.0 };
+        }
+    }
+
+    (high, tone)
+}
+
+/// The village's flooring: boards down the long way of a patch, grooved
+/// between them, and a butt joint across each plank at a place of its own.
+pub fn flooring(seed: u32) -> TextureData {
+    let (_, tone) = flooring_field(seed);
+    let mut pixels = Vec::with_capacity((FLOOR_TEXELS * FLOOR_TEXELS * 4) as usize);
+
+    for (n, pale) in tone.iter().copied().enumerate() {
+        // the grain, which runs down the plank and not across it
+        let grain = (from(seed.wrapping_mul(0x27D4_EB2D) ^ n as u32) % 256) as f32 / 256.0 - 0.5;
+
+        for channel in [255.0, 250.0, 242.0] {
+            pixels.push((channel * (pale + grain * 0.035)).clamp(0.0, 255.0) as u8);
+        }
+
+        pixels.push(255);
+    }
+
+    TextureData::from_pixels(FLOOR_TEXELS, FLOOR_TEXELS, pixels)
+}
+
+/// And the same field as a slope at every point, so a plank has an edge
+/// the light catches rather than a line drawn where its edge would be.
+///
+/// `metres` is how much floor one tile covers, which decides how steep the
+/// grooves come out and is the village's number rather than this module's.
+pub fn flooring_bumps(seed: u32, metres: f32) -> TextureData {
+    let (high, _) = flooring_field(seed);
+    let many = FLOOR_TEXELS as usize;
+    let per = metres / FLOOR_TEXELS as f32;
+
+    TextureData::from_pixels(
+        FLOOR_TEXELS,
+        FLOOR_TEXELS,
+        blitzkit::texture::normals_of(many, many, &high, per, per, true),
+    )
+}
+
 /// How big a picture of straw is, how much hay one tile of it covers, how
 /// many stems are in one, and the seed the barn's is made from.
 ///

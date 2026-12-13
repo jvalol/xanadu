@@ -89,8 +89,24 @@ every ceiling in eight buildings, and its butt joints repeating every
 couple of strides read as a grid of panels rather than as boards. Wider
 planks, fewer lines.
 
-What is still weak: the joints line up into a grid at the tile's pitch
-whichever number it takes, and a boarded ceiling does not do that.
+That left the joints lining up into a grid at whatever pitch the tile
+takes, which a boarded ceiling does not do, and it is why `carpet` has the
+village's own flooring as well as its own tile.
+
+Four pictures rather than one, picked by where the patch lies, the way the
+barn's siding has been since spec 0068. One picture laid over a whole
+floor puts every butt joint on a grid, and a grid is the one thing the eye
+reads as a pattern rather than as a floor.
+
+Sixteen planks across a tile rather than the nook's six. At the village's
+3.6 the nook's six come out a shade over half a metre wide, which is a
+barn door.
+
+And a bump map, so the gap at a plank's edge is a groove the light runs
+along rather than a dark line somebody painted on. Spec 0287 found the
+same thing for the hay on the same afternoon: a surface with nothing but a
+colour on it has only its own shading to show, and shading alone is what
+reads as flat.
 
 ## The joists
 

@@ -2097,6 +2097,11 @@ struct Arcade {
     /// The straw on the barn's hay, and the slope of its stems. Spec 0287.
     straw: Option<TextureId>,
     straw_bump: Option<TextureId>,
+    /// The village's flooring, and the slope of its planks. Four of each,
+    /// picked by where a patch lies, so the butt joints are not on a grid.
+    /// Spec 0286.
+    flooring: Vec<TextureId>,
+    flooring_bump: Vec<TextureId>,
     cabinet_grain: Option<TextureId>,
     ceiling_mesh: Option<MeshId>,
     screen: Option<MeshId>,
@@ -2587,6 +2592,8 @@ impl Arcade {
             limewash: None,
             straw: None,
             straw_bump: None,
+            flooring: Vec::new(),
+            flooring_bump: Vec::new(),
             boards_mesh: None,
             wing_boards: Vec::new(),
             barrel: None,
@@ -6175,13 +6182,20 @@ impl Arcade {
                 // a scalar on a `Vec4`, so it took the alpha with it, and
                 // a wall at 0.96 alpha is one you see the orchard through:
                 // it drew autumn leaves and conifers up a bedroom wall.
-                let skin = match part {
+                //
+                // **Four flooring pictures and not one.** One laid over a
+                // whole floor puts every butt joint on a grid at the
+                // tile's pitch, and a grid is the one thing the eye reads
+                // as a pattern rather than as a floor. Picked by where the
+                // patch lies, the way the barn's siding has been since
+                // spec 0068.
+                let laid: Option<(f32, Option<TextureId>)> = match part {
                     _ if earthen => None,
                     village::Part::Floor | village::Part::Ceiling | village::Part::Boards => {
-                        self.boards.map(|it| (it, village::FLOOR_TILE))
+                        (!self.flooring.is_empty()).then_some((village::FLOOR_TILE, None))
                     }
                     village::Part::Wall | village::Part::Over => {
-                        self.limewash.map(|it| (it, village::WALL_TILE))
+                        self.limewash.map(|it| (village::WALL_TILE, Some(it)))
                     }
                 };
 
@@ -6208,15 +6222,24 @@ impl Arcade {
                     }
                 }
 
-                if let Some((picture, tile)) = skin {
+                if let Some((tile, plain)) = laid {
                     for patch in village::patches(slab, tile) {
-                        scene.push_textured(
+                        let at = patch.center();
+                        let (picture, bump) = match plain {
+                            Some(it) => (it, TextureId::FLAT),
+                            None => {
+                                let n = carpet::pick(at.x * 3.1 + at.y * 13.3 + at.z * 7.7)
+                                    % self.flooring.len();
+
+                                (self.flooring[n], self.flooring_bump[n])
+                            }
+                        };
+
+                        scene.push_bumped(
                             cube,
                             picture,
-                            &village::rides(
-                                reaches,
-                                Transform::at(patch.center()).with_scale(patch.size()),
-                            ),
+                            bump,
+                            &village::rides(reaches, Transform::at(at).with_scale(patch.size())),
                             colour,
                             aim::MATTE,
                         );
@@ -13308,6 +13331,19 @@ impl Game for Arcade {
         self.rug = Some(renderer.add_texture(&carpet::rug(rug.z / rug.x)));
         self.boards = Some(renderer.add_texture(&carpet::boards(carpet::BOARD_SEED)));
         self.limewash = Some(renderer.add_texture(&carpet::limewash(carpet::WASH_SEED)));
+        self.flooring = (0..carpet::FLOORS)
+            .map(|n| {
+                renderer.add_texture(&carpet::flooring(carpet::FLOOR_SEED.wrapping_add(n * 7919)))
+            })
+            .collect();
+        self.flooring_bump = (0..carpet::FLOORS)
+            .map(|n| {
+                renderer.add_texture(&carpet::flooring_bumps(
+                    carpet::FLOOR_SEED.wrapping_add(n * 7919),
+                    village::FLOOR_TILE,
+                ))
+            })
+            .collect();
         self.straw = Some(renderer.add_texture(&carpet::straw(carpet::STRAW_SEED)));
         self.straw_bump = Some(renderer.add_texture(&carpet::straw_bumps(carpet::STRAW_SEED)));
         // the back room's clutter, per spec 0024: a bucket, a tin, a jar and
