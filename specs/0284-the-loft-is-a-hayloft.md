@@ -178,6 +178,40 @@ also why `hay_waist` is now a function with a name instead of arithmetic
 inside the mesh. Two guesses at where the skin is will not agree, and one
 of them was already wrong.
 
+## Almost hay
+
+Jake, on the first pass of stalks: *this almost looks like hay. needs a
+lot of work.* Four things were wrong and they are listed in the order
+they mattered.
+
+**A dozen long stalks are quills.** You could count them, which means
+they were objects and not texture, and a heap with a dozen spines is a
+hedgehog. Loose hay is a great many short wisps: sixty-four a heap now at
+half the length and two thirds the thickness.
+
+**They were rooted against the curve and not against the skin.** The mesh
+is nineteen flat facets round and a chord cuts inside the curve it was
+sampled from, so at this length the difference is most of what shows of
+one stalk. `hay_skin` works out where the drawn surface actually is, and
+the stalks root at nine tenths of that. Rooting on `hay_waist` instead
+puts a stalk at exactly 1.0000 of the drawn skin, which is the test's own
+control and was the bug.
+
+**The facets were too few and too alike.** Nineteen by nine rather than
+thirteen by six, the notches deeper and sharper with a third and finer
+term over them, and every facet's normal thrown a few degrees off true.
+Two facets at almost the same angle take almost the same light and the
+surface comes back smooth in all but name.
+
+That last one was overdone first: the normal was lerped a sixth of the way
+toward a vector whose three parts each ran from minus one to one, so it
+moved by tens of degrees and some faces turned away from the light
+altogether. The heaps came out blotched like something gone bad in a
+cellar. Normalised first and lerped a tenth, it is grain.
+
+**And the heaps stood up like boulders.** Lower by about a quarter and
+wider, so they sprawl and overlap instead of each being its own rock.
+
 ## Tests
 
 - `barn::tests::every_stray_stalk_is_rooted_in_the_hay_and_stands_out_of_it`,

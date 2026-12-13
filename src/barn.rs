@@ -448,17 +448,50 @@ pub fn hoist(one: &Built) -> (Vec<Aabb>, Vec<Aabb>) {
 /// Named here because the stalks have to find the skin to stand out of
 /// it, and a stalk rooted by a second guess at where the skin is stands
 /// in the air beside the heap.
+pub const HAY_ROUND: usize = 19;
+pub const HAY_UP: usize = 9;
+
 pub fn hay_waist(round: f32, v: f32) -> f32 {
-    let notch = |x: f32| (0.5 + 0.5 * x.sin()).powf(0.45);
-    let wander = 1.0 - 0.26 * notch(round * 3.0 + v * 2.2) - 0.14 * notch(round * 7.0 - v * 5.0);
+    let notch = |x: f32| (0.5 + 0.5 * x.sin()).powf(0.4);
+    let wander = 1.0
+        - 0.3 * notch(round * 3.0 + v * 2.2)
+        - 0.18 * notch(round * 7.0 - v * 5.0)
+        - 0.08 * notch(round * 13.0 + v * 9.0);
 
     (1.0 - v.powi(4)).powf(0.42) * wander
 }
 
-pub fn hay_mesh() -> blitzkit::mesh::MeshData {
-    const ROUND: usize = 13;
-    const UP: usize = 6;
+/// How far from the axis the heap's *drawn* skin stands, which is not
+/// where `hay_waist` says it is.
+///
+/// The mesh is `HAY_ROUND` flat facets round, and a chord cuts inside the
+/// curve it was sampled from, deepest where the curve bulges between two
+/// samples. The stalks are a hair's thickness and a hand's length, so the
+/// difference is most of what shows of one: rooted against the curve they
+/// hang in the air beside the heap, and rooted far enough inside the
+/// curve to be safe they never come out.
+pub fn hay_skin(round: f32, v: f32) -> f32 {
+    let step = std::f32::consts::TAU / HAY_ROUND as f32;
+    let n = (round / step).floor();
+    let at = |k: f32| {
+        let angle = k * step;
 
+        glam::vec2(angle.cos(), angle.sin()) * hay_waist(angle, v) * 0.5
+    };
+    let (near, far) = (at(n), at(n + 1.0));
+    let along = far - near;
+    let u = glam::vec2(round.cos(), round.sin());
+    let cross = |a: glam::Vec2, b: glam::Vec2| a.x * b.y - a.y * b.x;
+    let under = cross(u, along);
+
+    if under.abs() < 1e-6 {
+        hay_waist(round, v) * 0.5
+    } else {
+        (cross(near, far) / under).abs()
+    }
+}
+
+pub fn hay_mesh() -> blitzkit::mesh::MeshData {
     let point = |u: f32, v: f32| {
         let round = -u * std::f32::consts::TAU;
         let waist = hay_waist(round, v);
@@ -472,14 +505,28 @@ pub fn hay_mesh() -> blitzkit::mesh::MeshData {
     let mut vertices = Vec::new();
     let mut indices = Vec::new();
 
-    for i in 0..ROUND {
-        for j in 0..UP {
-            let at = |i: usize, j: usize| point(i as f32 / ROUND as f32, j as f32 / UP as f32);
+    for i in 0..HAY_ROUND {
+        for j in 0..HAY_UP {
+            let at =
+                |i: usize, j: usize| point(i as f32 / HAY_ROUND as f32, j as f32 / HAY_UP as f32);
             let corners = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
             // one normal for the whole facet rather than an average at
-            // each corner, so every face catches the light on its own
-            let normal = (corners[1] - corners[0])
-                .cross(corners[3] - corners[0])
+            // each corner, so every face catches the light on its own,
+            // and then thrown off true by a little. Two facets at almost
+            // the same angle take almost the same light and the surface
+            // comes back smooth in all but name; off true they break up,
+            // which is the grain the heap wants and the geometry cannot
+            // afford at this size.
+            let tilt = |n: usize| ((n as f32 * 7.37).sin() * 2371.17).fract();
+            let askew = vec3(
+                tilt(i * HAY_UP + j),
+                tilt(i * 31 + j * 7 + 3),
+                tilt(i + j * 53),
+            )
+            .normalize_or_zero();
+            let normal = ((corners[1] - corners[0]).cross(corners[3] - corners[0]))
+                .normalize_or_zero()
+                .lerp(askew, 0.09)
                 .normalize_or_zero();
             let base = vertices.len() as u32;
 
@@ -519,11 +566,11 @@ pub fn hay(one: &Built) -> Vec<(Aabb, f32)> {
     // one do not line up with its neighbour's: five copies of one wheel at
     // one angle is a row of the same thing
     [
-        (0.45, 2.35, 0.1, 2.15, 1.30, 0.0),
-        (1.95, 3.65, 0.1, 1.75, 1.00, 0.9),
-        (3.25, 4.45, 0.15, 1.30, 0.72, 1.7),
-        (door + 1.3, door + 3.1, 0.1, 2.15, 1.18, 0.4),
-        (door + 2.7, door + 3.9, 0.15, 1.55, 0.82, 2.3),
+        (0.3, 2.5, 0.1, 2.3, 0.94, 0.0),
+        (1.85, 3.8, 0.1, 1.8, 0.74, 0.9),
+        (3.2, 4.6, 0.15, 1.35, 0.55, 1.7),
+        (door + 1.1, door + 3.25, 0.1, 2.3, 0.86, 0.4),
+        (door + 2.6, door + 4.05, 0.15, 1.6, 0.62, 2.3),
     ]
     .iter()
     .map(|(from, to, near, far, up, spin)| {
@@ -550,16 +597,18 @@ pub fn hay(one: &Built) -> Vec<(Aabb, f32)> {
 /// few stems standing out of the pile, which no amount of work on the
 /// pile itself will give you.
 ///
-/// Rooted well inside the skin rather than just under it. The skin is
-/// thirteen flat facets round, so between two samples it cuts inside the
-/// curve `hay_waist` draws, deepest at the bottom of a notch: a stalk
-/// rooted at the curve stands in the air beside the heap there. The foot
-/// goes at about three quarters of the way out, and the stalk is long
-/// enough that what the foot buries is made up for above the skin: rooted
-/// deeper without lengthening them they came out as stubble.
-pub const STALKS: usize = 14;
-pub const STALK_LONG: f32 = 0.42;
-pub const STALK_FINE: f32 = 0.007;
+/// **A dozen long ones are quills.** The first pass put fourteen a heap
+/// at a hand and a half long, and what came back was a hedgehog: you can
+/// count them, which means they are objects and not texture. Loose hay is
+/// a great many short wisps, so there are nearly fifty a heap now at half
+/// the length and two thirds the thickness.
+///
+/// They root against `hay_skin` and not `hay_waist`, which is the whole
+/// reason that function exists: at this length the difference between the
+/// curve and the chord drawn from it is most of what shows of a stalk.
+pub const STALKS: usize = 64;
+pub const STALK_LONG: f32 = 0.21;
+pub const STALK_FINE: f32 = 0.0045;
 
 /// Each stray stalk's middle, and the whole vector from its root to its tip.
 pub fn stalks(one: &Built) -> Vec<(Vec3, Vec3)> {
@@ -578,13 +627,9 @@ pub fn stalks(one: &Built) -> Vec<(Vec3, Vec3)> {
             let round = scatter(seed) * std::f32::consts::TAU;
             // up the shoulder and the crown, where a stalk on a real heap
             // stands out; down at the foot it would be in the boards
-            let v = 0.42 + scatter(seed + 101) * 0.52;
-            let skin = hay_waist(round, v) * 0.5;
-            let foot = vec3(
-                round.cos() * skin * 0.78,
-                v - 0.5,
-                round.sin() * skin * 0.78,
-            );
+            let v = 0.22 + scatter(seed + 101) * 0.76;
+            let skin = hay_skin(round, v) * 0.92;
+            let foot = vec3(round.cos() * skin, v - 0.5, round.sin() * skin);
             // out and up, leaning further over the higher it is rooted
             let lean = 0.4 + scatter(seed + 211) * 1.5;
             let away = vec3(round.cos() * lean, 1.0, round.sin() * lean);
@@ -1320,12 +1365,17 @@ mod tests {
     #[test]
     fn a_hay_heap_is_not_turned_on_a_wheel() {
         let mesh = hay_mesh();
-        let round: Vec<f32> = mesh
-            .vertices
-            .iter()
-            .filter(|v| (v.position[1] + 0.1667).abs() < 0.01)
-            .map(|v| (v.position[0].powi(2) + v.position[2].powi(2)).sqrt())
-            .collect();
+        // the row with the most corners in it, so this does not name a
+        // height and go looking for corners that moved
+        let mut rows: std::collections::BTreeMap<i32, Vec<f32>> = Default::default();
+
+        for corner in &mesh.vertices {
+            rows.entry((corner.position[1] * 1000.0).round() as i32)
+                .or_default()
+                .push((corner.position[0].powi(2) + corner.position[2].powi(2)).sqrt());
+        }
+
+        let round = rows.into_values().max_by_key(Vec::len).unwrap_or_default();
         let widest = round.iter().copied().fold(f32::MIN, f32::max);
         let narrowest = round.iter().copied().fold(f32::MAX, f32::min);
 
@@ -1349,6 +1399,13 @@ mod tests {
     /// and one rooted too deep is stubble: both were drawn before this
     /// was written. `stalks` makes them heap by heap, so they come back
     /// in blocks of `STALKS` lining up with `hay`.
+    ///
+    /// The tip only has to break the skin and not clear it by much. A
+    /// wisp is a wisp whatever it is standing in, so how far out of the
+    /// skin it reaches as a share of that skin says more about the heap's
+    /// size than about the stalk: on the widest heap a hand of stalk is a
+    /// twentieth of the radius. What this holds is that it comes out at
+    /// all, which is what the two faults it was written for broke.
     #[test]
     fn every_stray_stalk_is_rooted_in_the_hay_and_stands_out_of_it() {
         let one = built(9.0).unwrap();
@@ -1375,7 +1432,7 @@ mod tests {
                 }
 
                 let round = local.z.atan2(local.x);
-                let skin = hay_waist(round, v.max(0.0)) * 0.5;
+                let skin = hay_skin(round, v.max(0.0));
 
                 (local.x * local.x + local.z * local.z).sqrt() / skin
             };
@@ -1391,7 +1448,7 @@ mod tests {
                     root
                 );
                 assert!(
-                    tip > 1.1,
+                    tip > 1.02,
                     "a stalk's tip reaches {} of the way out of its heap's \
                      skin, so it is buried",
                     tip
