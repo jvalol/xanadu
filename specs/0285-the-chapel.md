@@ -139,6 +139,17 @@ already stands on. A vase over a foot, a long stem and a collar under the
 rail is the same shape at either size, and a second profile saying the
 same thing is a second thing to keep in step.
 
+**The kneeler was a board floating off the floor.** Nothing held it up
+and nothing was on it, which from a seat away is a plank somebody left
+leaning. A kneeler is a pad on a board on brackets and all three have to
+be there: the brackets because a thing with no legs reads as a mistake,
+and the pad because the one place in this room a knee goes is the one
+place that should not be sawn oak. The pad is set in from the board at
+every edge so the board shows as a lip all round it, which is the
+difference between upholstery and a second plank, and it is the village's
+stone colour, which reads as a dusty red and is the only thing in here
+that is neither brown nor limewash.
+
 **Where it stands is decided by how wide a body is.** Nine tenths of a
 metre, so wherever the rail goes there is a strip in front of it where a
 body laps it and cannot turn. Put against the step, that strip is the
@@ -209,6 +220,12 @@ was anything that reads `middle`. Nothing did except
   or dropped alone it passes, which is the point.
 - `chapel::tests::a_lancet_is_a_hole_and_not_a_panel`. Controlled with the
   surround back to the one box it was first drawn as.
+- `chapel::tests::the_kneeler_is_held_up`, which wants more than one
+  bracket under each pad reaching the floor. Controlled with the brackets
+  shortened to a stub under the board, which leaves the pad on air.
+  Controlled first by flattening them to nothing, which it passed, because
+  a box of no height still has its bottom on the floor: the control has to
+  move the bracket, not shrink it.
 - `chapel::tests::the_rail_is_crossed_only_at_the_gate`, which drives a
   body at the rail at four places off the aisle and wants it stopped on
   the nave side: a rail with a way round it is a rail nobody has to use.

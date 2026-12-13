@@ -333,7 +333,12 @@ pub const RAIL_DEEP: f32 = 0.11;
 pub const RAIL_THICK: f32 = 0.07;
 pub const RAIL_POST: f32 = 0.12;
 pub const KNEELER_OUT: f32 = 0.3;
-pub const KNEELER_UP: f32 = 0.14;
+pub const KNEELER_UP: f32 = 0.17;
+pub const KNEELER_BOARD: f32 = 0.05;
+pub const KNEELER_PAD: f32 = 0.07;
+pub const KNEELER_LIP: f32 = 0.03;
+pub const BRACKET: f32 = 0.06;
+pub const BRACKET_PITCH: f32 = 1.1;
 pub const BALUSTER: f32 = 0.075;
 pub const BALUSTER_PITCH: f32 = 0.2;
 
@@ -364,13 +369,6 @@ pub fn rail(one: &Built) -> (Vec<Aabb>, Vec<Aabb>) {
             (0.0, RAIL_HIGH + 0.04),
         ));
 
-        // the kneeler, on the nave side where you kneel at it
-        joinery.push(on(
-            (across.1, across.1 + KNEELER_OUT),
-            run,
-            (KNEELER_UP - 0.05, KNEELER_UP),
-        ));
-
         let span = (run.1 - run.0 - RAIL_POST).max(0.0);
         let count = (span / BALUSTER_PITCH).floor().max(1.0);
         let step = span / count;
@@ -388,6 +386,62 @@ pub fn rail(one: &Built) -> (Vec<Aabb>, Vec<Aabb>) {
     }
 
     (joinery, balusters)
+}
+
+/// The kneeler along the nave side of the rail: its frame, and its pads.
+///
+/// **It was a board floating nine centimetres off the floor.** Nothing
+/// held it up and nothing was on it, which from a seat away is a plank
+/// someone left leaning. A kneeler is a pad on a board on brackets, and
+/// all three have to be there: the brackets because a thing with no legs
+/// reads as a mistake, and the pad because the one place in this room a
+/// knee goes is the one place that should not be sawn oak.
+///
+/// The pad is set in from the board at every edge, so the board shows as
+/// a lip all round it rather than the two ending flush, which is the
+/// difference between upholstery and a second plank.
+pub fn kneeler(one: &Built) -> (Vec<Aabb>, Vec<Aabb>) {
+    let (_, wide) = room(one);
+    let low = one.inside().min.y;
+    let gate = aisle(one);
+    let on =
+        |d: (f32, f32), a: (f32, f32), up: (f32, f32)| place(one, d, a, (low + up.0, low + up.1));
+    let near = RAIL_AT + RAIL_DEEP;
+    let far = near + KNEELER_OUT;
+    let mut frame = Vec::new();
+    let mut pads = Vec::new();
+
+    for run in [(0.0, gate.0), (gate.1, wide)] {
+        // the board
+        frame.push(on(
+            (near, far),
+            run,
+            (KNEELER_UP - KNEELER_BOARD, KNEELER_UP),
+        ));
+
+        // the brackets under it, one at each end and the rest spaced out
+        let span = run.1 - run.0 - BRACKET;
+        let count = (span / BRACKET_PITCH).ceil().max(1.0);
+
+        for n in 0..=count as usize {
+            let at = run.0 + BRACKET * 0.5 + span * n as f32 / count;
+
+            frame.push(on(
+                (near + 0.03, far - 0.03),
+                (at - BRACKET * 0.5, at + BRACKET * 0.5),
+                (0.0, KNEELER_UP - KNEELER_BOARD),
+            ));
+        }
+
+        // the pad, set in so the board is a lip all round it
+        pads.push(on(
+            (near + KNEELER_LIP, far - KNEELER_LIP),
+            (run.0 + KNEELER_LIP, run.1 - KNEELER_LIP),
+            (KNEELER_UP, KNEELER_UP + KNEELER_PAD),
+        ));
+    }
+
+    (frame, pads)
 }
 
 /// How wide a lancet is, where its sill sits and where its head stops.
@@ -710,10 +764,13 @@ pub fn lantern(one: &Built) -> (Aabb, Vec<Aabb>) {
 pub fn solid(one: &Built) -> Vec<Aabb> {
     let (table, _, _) = altar(one);
     let (joinery, balusters) = rail(one);
+    let (frame, pads) = kneeler(one);
     let mut out = pews(one);
 
     out.extend(joinery);
     out.extend(balusters);
+    out.extend(frame);
+    out.extend(pads);
     out.push(step(one));
     out.extend(table);
     out
@@ -1105,6 +1162,40 @@ mod tests {
                 along,
                 -past,
                 ended
+            );
+        }
+    }
+
+    /// Spec 0285: the kneeler stands on something.
+    ///
+    /// It was a board floating nine centimetres off the floor with
+    /// nothing holding it up, which from a seat away is a plank somebody
+    /// left leaning. Every pad wants brackets under it that reach the
+    /// floor, and more than one, since a thing on one leg is a lectern.
+    #[test]
+    fn the_kneeler_is_held_up() {
+        let one = built(REACHES).unwrap();
+        let low = one.inside().min.y;
+        let (frame, pads) = kneeler(&one);
+
+        for pad in pads {
+            let under = frame
+                .iter()
+                .filter(|b| {
+                    b.min.y < low + 0.02
+                        && b.max.x > pad.min.x
+                        && b.min.x < pad.max.x
+                        && b.max.z > pad.min.z
+                        && b.min.z < pad.max.z
+                })
+                .count();
+
+            assert!(
+                under > 1,
+                "the kneeler pad at {:?} has {} brackets under it reaching \
+                 the floor, so it is standing on air",
+                pad.center(),
+                under
             );
         }
     }

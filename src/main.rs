@@ -6576,6 +6576,7 @@ impl Arcade {
         let (lit, iron) = chapel::lantern(&one);
         let (posts, headstock) = chapel::bellcote(&one);
         let (joinery, balusters) = chapel::rail(&one);
+        let (frame, pads) = chapel::kneeler(&one);
         let night = (1.0 - sky::sun_up(self.since)).clamp(0.0, 1.0);
         // the glass is dark by day and lit from in here by night, which is
         // the same reading `village::casements` takes for a house's panes
@@ -6612,6 +6613,17 @@ impl Arcade {
                 cross
                     .into_iter()
                     .map(|b| (b, shade(aim::VILLAGE_TIMBER, 0.7))),
+            )
+            .chain(
+                frame
+                    .into_iter()
+                    .map(|b| (b, shade(aim::VILLAGE_TIMBER, 0.66))),
+            )
+            // the one thing in this room a knee goes on, and the only
+            // colour in it that is neither brown nor limewash
+            .chain(
+                pads.into_iter()
+                    .map(|b| (b, shade(aim::VILLAGE_STONE, 0.9))),
             )
             .chain(
                 joinery
