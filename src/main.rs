@@ -8081,6 +8081,11 @@ impl Arcade {
         // `behind::solid` is untouched, and what stops you in there is the
         // laid reading of the same list.
         let mut out = self.room.without_the_far_room();
+        // and the roofs over it, so a flight up out of a room stops at the
+        // tiles rather than in the dark under them. Spec 0288, and here
+        // rather than in `room::solid` because that list is the building's
+        // own plan and an outline has no roof on it.
+        out.extend(roof::solid(&self.room));
         out.extend(base::solid(&self.room));
         turned.extend(behind::solid_turned(self.room.reaches, self.at));
 
@@ -28111,6 +28116,67 @@ mod tests {
                 at.y,
                 at.z
             );
+        }
+    }
+
+    /// Spec 0288: the arcade's own roofs stop a flight too.
+    ///
+    /// The village's roofs have their own test of this and they are not
+    /// the same wiring: those go in through `village::solid_flat`, where
+    /// these are added to `standing_on` directly, because `room::solid` is
+    /// the building's plan and an outline has no roof on it. So this one
+    /// is driven off `standing_on` rather than off a list built here, or
+    /// it would hold the arithmetic and not the wiring.
+    ///
+    /// Controlled by taking `roof::solid` back out of `standing_on`, which
+    /// drops every body onto the lid under the tiles.
+    #[test]
+    fn a_roof_of_the_arcade_cannot_be_flown_into() {
+        let one = Arcade::new();
+        let solid = one.standing_on();
+
+        for pitch in roof::roofs(&one.room) {
+            let middle = pitch.over.center();
+            let half = match pitch.along_z {
+                true => pitch.over.size().x,
+                false => pitch.over.size().z,
+            } * 0.5;
+
+            for across in [0.2f32, 0.45, 0.7] {
+                let eaves = pitch.over.max.y;
+                let high = eaves + pitch.rise + 3.0;
+                let mut at = match pitch.along_z {
+                    true => vec3(middle.x + half * across, high, middle.z),
+                    false => vec3(middle.x, high, middle.z + half * across),
+                };
+
+                for _ in 0..180 {
+                    at = walk::flies(at, Vec3::NEG_Y * 6.0, RADIUS, EYE, 1.0 / 60.0, &solid);
+                }
+
+                let out = match pitch.along_z {
+                    true => (at.x - middle.x).abs(),
+                    false => (at.z - middle.z).abs(),
+                } / half;
+
+                if out >= 1.0 {
+                    continue;
+                }
+
+                let tiles = eaves + pitch.rise * (1.0 - out);
+
+                assert!(
+                    at.y + EYE > tiles - pitch.rise / roof::STEPS as f32,
+                    "flown down across {} of a roof with its eaves at {:.2}, a body's \
+                     eye ended {:.2} up at {:.2} of the way out, with the tiles there \
+                     at {:.2}",
+                    across,
+                    eaves,
+                    at.y + EYE,
+                    out,
+                    tiles
+                );
+            }
         }
     }
 

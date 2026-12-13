@@ -95,6 +95,64 @@ pub fn roofs(room: &Room) -> Vec<Roof> {
         .collect()
 }
 
+/// How many steps a roof's slope is cut into for the walk.
+///
+/// **A gable is two leaning planes and the walk only knows boxes.** The
+/// colliders here are axis-aligned boxes, carried onto the globe by one
+/// shared rotation where they are out in the field, so a plane at forty
+/// degrees cannot be one of them. A staircase can.
+pub const STEPS: usize = 12;
+
+/// A roof as something you cannot fly through. Spec 0288.
+///
+/// **Cut to the narrow end of each step, so the stair is strictly inside
+/// the roof.** The other way round the steps poke out through the tiles
+/// and stop you in open air a hand above them, which is worse than going
+/// through: a wall nobody can see is not a wall, it is a fault. The cost
+/// is sinking up to one step's run under the tiles before stopping, which
+/// on the widest roof in the village is under a sixth of a metre.
+///
+/// **And each step reaches down to the eaves rather than standing on the
+/// one below.** A stair of separate treads is a stair with a gap under
+/// every tread, and the body is a sphere of nine tenths across against a
+/// tread of three tenths: pressed down on one it finds the riser, slides
+/// off, and drops through to the next gap. Measured, a body flown straight
+/// down at a village roof fell the whole way to the third floor. Boxes
+/// that reach the eaves are the same stepped prism seen from outside and
+/// solid underneath, so what is left is sliding from tread to tread down
+/// the slope, which is what a roof does.
+pub fn stepped(one: &Roof) -> Vec<Aabb> {
+    let middle = one.over.center();
+    let half = match one.along_z {
+        true => one.over.size().x,
+        false => one.over.size().z,
+    } * 0.5;
+
+    (0..STEPS)
+        .map(|n| {
+            let high = (n + 1) as f32 / STEPS as f32;
+            let wide = half * (1.0 - high);
+            let top = one.over.max.y + one.rise * high;
+
+            match one.along_z {
+                true => Aabb::new(
+                    vec3(middle.x - wide, one.over.max.y, one.over.min.z),
+                    vec3(middle.x + wide, top, one.over.max.z),
+                ),
+                false => Aabb::new(
+                    vec3(one.over.min.x, one.over.max.y, middle.z - wide),
+                    vec3(one.over.max.x, top, middle.z + wide),
+                ),
+            }
+        })
+        .collect()
+}
+
+/// Every roof of a building, as something you cannot fly through.
+pub fn solid(room: &Room) -> Vec<Aabb> {
+    roofs(room).iter().flat_map(stepped).collect()
+}
+
 /// Lids that share a whole edge taken as one.
 ///
 /// **Because a storey here is lids and not a lid.** The hall's top is four

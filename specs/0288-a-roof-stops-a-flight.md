@@ -55,6 +55,19 @@ slope it slides, which is the point of a roof, and from the outer quarter
 it slides off the edge and falls down the outside of the wall. That is not
 flying through anything.
 
+## The arcade wears the same stair
+
+The building's own roofs had the same hole and `roof::stepped` is where
+the stepping lives, so the village builds a `roof::Roof` and calls it
+rather than keeping a second opinion about how closely a stair follows a
+slope.
+
+The two are not the same wiring, which is why they have a test each. The
+village's roofs go in through `village::solid_flat`, where the arcade's
+are added to `standing_on` directly: `room::solid` is the building's own
+plan, which is what every measurement of its size reads, and an outline
+has no roof on it.
+
 ## Verified by hand
 
     /Users/jake/Developer/blitzkit-project/stand -110.39 4.17 -26.89 5.72 84.7 -11.5 890.2 --day 1200
@@ -62,3 +75,4 @@ flying through anything.
 ## Tests
 
 - `village::tests::a_roof_cannot_be_flown_into`
+- `tests::a_roof_of_the_arcade_cannot_be_flown_into`

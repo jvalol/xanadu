@@ -2708,58 +2708,34 @@ pub fn shingling(one: &Built) -> Vec<(Vec3, Vec3, f32, f32)> {
     out
 }
 
-/// How many steps a roof's slope is cut into for the walk.
+/// The roof as something you cannot fly through. Spec 0288.
 ///
-/// **A gable is two sloping planes and the walk only knows boxes.** The
-/// colliders out here are axis-aligned boxes carried onto the globe by one
-/// shared rotation, so a plane leaning at forty degrees cannot be one of
-/// them. A staircase can.
-///
-/// **Cut to the narrow end of each step, so the stair is strictly inside
-/// the roof.** The other way round the steps poke out through the tiles
-/// and stop you in open air a hand above them, which is worse than going
-/// through: a wall you cannot see is not a wall, it is a fault. Inside, the
-/// cost is that you sink up to one step's run under the tiles before you
-/// stop, which at twelve steps on the widest roof here is under a sixth of
-/// a metre.
-///
-/// **And each step reaches down to the eaves rather than standing on the
-/// one below.** A stair of separate treads is a stair with a gap under
-/// every tread, and the body is a sphere of nine tenths against a tread of
-/// three tenths: pressed down on one it finds the riser instead, slides
-/// off, and drops through to the next gap. Measured, it fell the whole way
-/// to the third floor. Boxes that reach the eaves are the same stepped
-/// prism from outside and solid underneath, so what is left is sliding
-/// from tread to tread down the slope, which is what a roof does.
-pub const ROOF_STEPS: usize = 12;
-
-/// The roof as something you cannot fly through.
-///
-/// Jake, 2026-12-13, from a clip taken inside one: *while in fly the roofs
+/// Jake, 2026-12-13, from a clip taken under one: *while in fly the roofs
 /// shouldn't be penetrable.* `Going::Flying` has said "stopped by what it
 /// meets" since spec 0258 and the roofs were simply never in the list, so
-/// a flight straight up out of a cabin came out in the dark under the
-/// tiles.
+/// a flight up out of a cabin came out in the dark under the tiles.
+///
+/// **The stepping is `roof::stepped` and not a second copy of it.** The
+/// arcade's own roofs wanted the same thing on the same day, and the one
+/// number that decides how closely a stair follows a slope is not a thing
+/// two modules should each hold an opinion about.
 pub fn roof_solid(one: &Built) -> Vec<Aabb> {
-    let rise = one.ridge - one.eaves;
-    let half = one.wide * 0.5;
-    let over = one.long * OVERSAILS;
-
-    (0..ROOF_STEPS)
-        .map(|n| {
-            let high = (n + 1) as f32 / ROOF_STEPS as f32;
-            let wide = half * (1.0 - high);
-
-            Aabb::new(
-                vec3(one.at.x - wide, one.at.y + one.eaves, one.at.z - over),
-                vec3(
-                    one.at.x + wide,
-                    one.at.y + one.eaves + rise * high,
-                    one.at.z + over,
-                ),
-            )
-        })
-        .collect()
+    crate::roof::stepped(&crate::roof::Roof {
+        over: Aabb::new(
+            vec3(
+                one.at.x - one.wide * 0.5,
+                one.at.y + one.eaves,
+                one.at.z - one.long * OVERSAILS,
+            ),
+            vec3(
+                one.at.x + one.wide * 0.5,
+                one.at.y + one.eaves,
+                one.at.z + one.long * OVERSAILS,
+            ),
+        ),
+        along_z: true,
+        rise: one.ridge - one.eaves,
+    })
 }
 
 /// Where a cabin's lit window is, and which way it looks.
@@ -3415,7 +3391,7 @@ mod tests {
                 let tiles = one.eaves + rise * (1.0 - out);
 
                 assert!(
-                    at.y + 1.55 > one.at.y + tiles - rise / ROOF_STEPS as f32,
+                    at.y + 1.55 > one.at.y + tiles - rise / crate::roof::STEPS as f32,
                     "flown down at {:?} across {} of the slope, a body's eye ended \
                      {:.2} up at {:.2} of the way out, with the tiles there at {:.2}",
                     one.kind,
