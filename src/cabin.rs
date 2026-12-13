@@ -287,32 +287,6 @@ pub fn dresser(one: &Built) -> Vec<(Aabb, Hewn)> {
     out
 }
 
-/// How high the skirting round the room stands, and how far it comes out
-/// from the wall.
-pub const SKIRTING_UP: f32 = 0.16;
-pub const SKIRTING_OUT: f32 = 0.035;
-
-/// The skirting: four strips round the foot of the walls, with the two
-/// along the room's length run full and the two across fitted between
-/// them, the way the walls themselves are.
-///
-/// **A wall with nothing on it is one slab.** These rooms are between five
-/// and eight metres of flat render, and at this size the only thing that
-/// says where the floor stops is a change of colour.
-pub fn skirting(one: &Built) -> Vec<Aabb> {
-    let (deep, long) = room(one);
-    let low = one.inside().min.y;
-    let up = (low, low + SKIRTING_UP);
-    let o = SKIRTING_OUT;
-
-    vec![
-        place(one, (0.0, o), (0.0, long), up),
-        place(one, (deep - o, deep), (0.0, long), up),
-        place(one, (o, deep - o), (0.0, o), up),
-        place(one, (o, deep - o), (long - o, long), up),
-    ]
-}
-
 /// What a piece of the room is made of, so the drawing does not have to
 /// guess from its size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

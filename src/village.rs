@@ -2242,6 +2242,78 @@ pub enum Part {
     Over,
 }
 
+/// How high the skirting round a room stands, how far it comes out from
+/// the wall, and how far its back is buried in one.
+///
+/// Moved out of `cabin` in spec 0286. It was four strips round the one
+/// room a cabin had when spec 0280 wrote it, which left every storey
+/// above that one and the whole chapel without any, and ran straight
+/// across the doorway.
+pub const SKIRTING_UP: f32 = 0.16;
+pub const SKIRTING_OUT: f32 = 0.035;
+const SKIRTING_IN: f32 = 0.01;
+
+/// The skirting round one room: four strips at the foot of its walls, cut
+/// where a doorway comes through.
+///
+/// **A wall with nothing on it is one slab.** These rooms are between five
+/// and eight metres of flat render, and without this the only thing saying
+/// where the floor stops is a change of colour.
+///
+/// The two along the room's length run full and the two across are fitted
+/// between them, the way the walls themselves are. The back of each is
+/// buried a hair in the wall rather than laid against its face, two drawn
+/// faces in one plane being the fault this building has hit more than any
+/// other.
+///
+/// Every opening is offered to the cut and only a doorway takes it, a
+/// window's foot standing a metre up and this being a hand and a half.
+pub fn skirting(one: &Built, floor: usize) -> Vec<Aabb> {
+    if one.kind == Kind::Barn {
+        return Vec::new();
+    }
+
+    let inside = one.inside_at(floor);
+    let holes = openings(one);
+    let (low, high) = (inside.min.y, inside.min.y + SKIRTING_UP);
+    let (out, into) = (SKIRTING_OUT, SKIRTING_IN);
+    let runs = [
+        (
+            -Vec3::X,
+            Aabb::new(
+                vec3(inside.min.x - into, low, inside.min.z),
+                vec3(inside.min.x + out, high, inside.max.z),
+            ),
+        ),
+        (
+            Vec3::X,
+            Aabb::new(
+                vec3(inside.max.x - out, low, inside.min.z),
+                vec3(inside.max.x + into, high, inside.max.z),
+            ),
+        ),
+        (
+            -Vec3::Z,
+            Aabb::new(
+                vec3(inside.min.x + out, low, inside.min.z - into),
+                vec3(inside.max.x - out, high, inside.min.z + out),
+            ),
+        ),
+        (
+            Vec3::Z,
+            Aabb::new(
+                vec3(inside.min.x + out, low, inside.max.z - out),
+                vec3(inside.max.x - out, high, inside.max.z + into),
+            ),
+        ),
+    ];
+
+    runs.iter()
+        .copied()
+        .flat_map(|(looks, run)| cut_for(run, looks, &holes))
+        .collect()
+}
+
 /// The four walls round a building's ground floor, each with the way it
 /// looks out.
 ///
@@ -3166,6 +3238,65 @@ pub(crate) fn solid_flat(reaches: f32) -> Vec<Aabb> {
 
 #[cfg(test)]
 mod tests {
+
+    /// Spec 0286: no skirting runs across a doorway.
+    ///
+    /// **A skirting is the one trim at the height a door is open at.** A
+    /// window's foot is a metre up and a lancet's higher, so neither has
+    /// ever been able to break one; a door reaches the floor, and the
+    /// strip ran straight through the one you walk in at from spec 0280
+    /// until this.
+    ///
+    /// The doorway is taken as the hole through the wall rather than as
+    /// the leaf, since a door stands open out here and what you walk over
+    /// is the opening.
+    #[test]
+    fn no_skirting_runs_across_a_doorway() {
+        use super::*;
+
+        for one in built(9.0) {
+            let doors: Vec<Aabb> = openings(&one)
+                .into_iter()
+                .filter(|hole| hole.kind == Hole::Door)
+                .map(|hole| {
+                    let across = vec3(hole.looks.z.abs(), 0.0, hole.looks.x.abs());
+                    let corner = across * hole.wide * 0.5 + hole.looks * WALL;
+
+                    Aabb::new(
+                        vec3(
+                            (hole.middle - corner).x.min((hole.middle + corner).x),
+                            hole.low,
+                            (hole.middle - corner).z.min((hole.middle + corner).z),
+                        ),
+                        vec3(
+                            (hole.middle - corner).x.max((hole.middle + corner).x),
+                            hole.high,
+                            (hole.middle - corner).z.max((hole.middle + corner).z),
+                        ),
+                    )
+                })
+                .collect();
+
+            for floor in 0..one.rooms() {
+                for board in skirting(&one, floor) {
+                    for door in doors.iter().copied() {
+                        let apart = board.min.x >= door.max.x
+                            || board.max.x <= door.min.x
+                            || board.min.y >= door.max.y
+                            || board.max.y <= door.min.y
+                            || board.min.z >= door.max.z
+                            || board.max.z <= door.min.z;
+
+                        assert!(
+                            apart,
+                            "a skirting of {:?} at {:?} runs across the doorway at {:?}",
+                            one.kind, board, door
+                        );
+                    }
+                }
+            }
+        }
+    }
 
     /// Spec 0286: no joist runs across the stairwell.
     ///

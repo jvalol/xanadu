@@ -6231,6 +6231,26 @@ impl Arcade {
                 );
             }
 
+            // **And a skirting round every room, per spec 0286.** It
+            // was four strips round the one room a cabin had when spec
+            // 0280 wrote it, so every storey above the ground and the
+            // whole chapel went without, and it ran straight across the
+            // doorway. The barn gets none: it has an earth floor and is
+            // the one building out here that is not a room.
+            for floor in 0..one.rooms() {
+                for board in village::skirting(&one, floor) {
+                    scene.push_material(
+                        cube,
+                        &village::rides(
+                            reaches,
+                            Transform::at(board.center()).with_scale(board.size()),
+                        ),
+                        aim::VILLAGE_DOOR,
+                        aim::MATTE,
+                    );
+                }
+            }
+
             // **Boards on the barn, render on the houses.** Spec 0068's
             // second round put boards on everything, because every surface
             // out here was one flat colour and a village looked at from the
@@ -6526,11 +6546,6 @@ impl Arcade {
                     cabin::benches(&one)
                         .into_iter()
                         .map(|b| (b, cabin::Hewn::Wood)),
-                )
-                .chain(
-                    cabin::skirting(&one)
-                        .into_iter()
-                        .map(|b| (b, cabin::Hewn::Dark)),
                 );
 
             for (box_, hewn) in pieces {

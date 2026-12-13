@@ -115,8 +115,31 @@ Only under a lid with a room over it, or under the top one of a house. The
 barn and the chapel are open to their own roofs, and a roof is carried by
 the frame they already have.
 
+## The skirting
+
+There was one already and it was four strips round the one room a cabin
+had when spec 0280 wrote it. That held for exactly as long as a cabin was
+one room: spec 0282 made every storey a room, so the two floors over the
+fire in every house went without, and so did the whole chapel. It also ran
+straight across the doorway, which nobody had looked down at.
+
+It moves to `village::skirting`, which takes a building and a floor, and
+every opening is offered to the cut. Only a doorway takes it: a window's
+foot stands a metre up and a lancet's higher, so a skirting is the one
+trim at the height a door is open at.
+
+The back of each strip is buried a hair in the wall rather than laid
+against its face. Two drawn faces in one plane is the fault this building
+has hit more than any other, and a centimetre costs nothing.
+
+The barn gets none. It has an earth floor and is the one building out here
+that is not a room.
+
 ## Tests
 
+- `village::tests::no_skirting_runs_across_a_doorway` — the doorway taken
+  as the hole through the wall and not as the leaf, since a door stands
+  open out here and what you walk over is the opening.
 - `village::tests::no_joist_runs_across_the_stairwell` — and that a joist
   hangs below its lid rather than standing on it, the two being a sign
   apart and the wrong one invisible.
