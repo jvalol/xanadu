@@ -53,6 +53,26 @@ the ladder every frame. The last part of the climb is a carry across the
 loft's lip, and `barn::tests::the_head_of_the_ladder_is_clear` says there
 is nothing in the way of it.
 
+## The back of it is the loft and not the ladder
+
+The reach runs over the loft's lip because of that carry. Below the
+boards the same ground is the loft's own floor with the barn under it,
+and read as ladder it did two wrong things: a body standing behind the
+ladder and asked to walk on rose into the underside of the boards, and
+one backing off the loft's edge went down through them. Jake, from a
+clip, with the first build in his hands: *trying the ladder from the
+other side is a jerky experience*.
+
+Past the ladder's own plane the ladder only carries you across the lip.
+It goes up and down on your side of it and nowhere else.
+
+The containment test carries a hair of slack with it. Standing on the
+barn's floor puts your feet exactly on the bottom of the reach, and a
+body placed behind the ladder came out a float's width under the one box
+that would have had it. No test holds that: which way the float falls is
+not a thing a test can pin, which is the reason for the slack rather than
+an argument against it.
+
 ## What the loft turned out to be
 
 Two things, both found by climbing it and photographing it.
@@ -84,6 +104,10 @@ through is a bale that is not there.
   leaves the body on the floor; no carry off the top, which leaves it at
   the loft's height and 0.6 short of the boards; and a hold that stops at
   the loft's underside, which leaves it under them.
+- `barn::tests::nothing_climbs_the_back_of_the_ladder` walks a body under
+  the loft behind the ladder, and another off the loft's edge backwards.
+  Controlled with the back of the ladder read as ladder again, which puts
+  the first one at 2.95, the underside of the boards.
 - `barn::tests::the_head_of_the_ladder_is_clear`. Controlled with the
   loft's bales moved into the ladder's head.
 - `barn::tests::the_loft_has_headroom`. Controlled with the beams back at

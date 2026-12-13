@@ -293,21 +293,41 @@ pub fn ladder(one: &Built) -> Vec<Aabb> {
 /// the top the walk finds them under you rather than air, and it reaches
 /// across the loft's lip, because at the head of a ladder your feet are at
 /// the loft's level and your body is still a radius out from its edge.
-pub fn ladder_hold(one: &Built) -> (Aabb, Vec3) {
+pub fn ladder_hold(one: &Built) -> Hold {
     let low = one.inside().min.y;
     let (out, at, toward) = ladder_at(one);
     let flat = |l: f32| place(one, (out, out), (l, l), (low, low)).min;
     let faces = (flat(at + toward) - flat(at)).normalize_or_zero();
+    let (behind, beyond) = (0.6, 0.75);
+    let reach = place(
+        one,
+        (out - 0.55, out + 0.55),
+        (at - toward * behind, at + toward * beyond),
+        (low, low + LOFT_UP + crate::walk::RIDES),
+    );
 
-    (
-        place(
-            one,
-            (out - 0.55, out + 0.55),
-            (at - toward * 0.6, at + toward * 0.75),
-            (low, low + LOFT_UP + crate::walk::RIDES),
-        ),
+    Hold {
         faces,
-    )
+        // the middle of the reach is this far past the ladder, the reach
+        // being longer on the loft's side than on yours
+        plane: (beyond - behind) * 0.5,
+        boards: loft(one).max.y - reach.center().y,
+        reach,
+    }
+}
+
+/// Where you have hold of the barn's ladder, and what the two sides of it
+/// are, since they are not the same thing.
+pub struct Hold {
+    /// The space it is climbed in.
+    pub reach: Aabb,
+    /// The way you lean to go up.
+    pub faces: Vec3,
+    /// The ladder's own plane, as a distance along `faces` from the middle
+    /// of `reach`. Past it is the loft's side.
+    pub plane: f32,
+    /// The loft's boards, as a height from the middle of `reach`.
+    pub boards: f32,
 }
 
 /// Where the barrels stand: inside the door and to one side of it, so they
@@ -450,7 +470,7 @@ mod tests {
     fn the_ladder_is_climbed_to_the_loft() {
         let reaches = 9.0;
         let one = built(reaches).unwrap();
-        let (_, faces) = ladder_hold(&one);
+        let faces = ladder_hold(&one).faces;
         let (out, along, toward) = ladder_at(&one);
         let low = one.inside().min.y;
         let (origin, turn) = crate::world::riding(village::at(reaches));
@@ -532,6 +552,76 @@ mod tests {
         }
     }
 
+    /// Spec 0283: the back of the ladder is the loft and not the ladder.
+    ///
+    /// The reach runs over the loft's lip, because the last of a climb is
+    /// a carry across it. Below the boards that same ground is the loft's
+    /// own floor with the barn under it, and read as ladder a body
+    /// standing behind the ladder and asked to go forward rose into the
+    /// underside of the boards. Jake, from a clip: *trying the ladder from
+    /// the other side is a jerky experience*.
+    #[test]
+    fn nothing_climbs_the_back_of_the_ladder() {
+        let reaches = 9.0;
+        let one = built(reaches).unwrap();
+        let faces = ladder_hold(&one).faces;
+        let (out, along, toward) = ladder_at(&one);
+        let low = one.inside().min.y;
+        let (origin, turn) = crate::world::riding(village::at(reaches));
+        let flat_of = |world: Vec3| village::at(reaches) + turn.inverse() * (world - origin);
+        let floor = loft(&one);
+
+        // behind it, under the loft, walking further under the loft
+        let behind = (along + toward * 0.5, along + toward * 0.5);
+        let from = village::carries(reaches, place(&one, (out, out), behind, (low, low)).min);
+        let ended = flat_of(drove(reaches, from, turn * faces * crate::SPEED, 3.0));
+
+        assert!(
+            ended.y < low + 0.2,
+            "walking under the barn's loft behind its ladder ended at {:?}, \
+             which is off the floor",
+            ended
+        );
+
+        // and off the loft's edge backwards, which must not go through it
+        let lip = (along + toward * 0.5, along + toward * 0.5);
+        let from = village::carries(
+            reaches,
+            place(&one, (out, out), lip, (floor.max.y, floor.max.y)).min,
+        );
+        let ended = flat_of(drove(reaches, from, turn * faces * crate::SPEED, 3.0));
+
+        assert!(
+            ended.y > floor.max.y - 0.2,
+            "walking across the barn's loft from the head of its ladder ended \
+             at {:?}, and its boards are at {}",
+            ended,
+            floor.max.y
+        );
+    }
+
+    /// Drive the game's own loop, which is the ladder and then the walk.
+    fn drove(reaches: f32, from: Vec3, wish: Vec3, seconds: f32) -> Vec3 {
+        let solid = village::solid_turned(reaches);
+        let step = 1.0 / 60.0;
+        let mut at = from;
+        let mut falling = 0.0;
+
+        for _ in 0..(seconds / step) as u32 {
+            if let Some(next) = village::on_a_ladder(reaches, at, wish, step) {
+                at = next;
+                falling = 0.0;
+            } else {
+                let (next, fell) = crate::world::walked(at, wish, falling, step, &solid, true);
+
+                at = next;
+                falling = fell;
+            }
+        }
+
+        at
+    }
+
     /// Nothing of the barn stands in the head of the ladder.
     ///
     /// `village::on_a_ladder` carries you off the top rather than walking
@@ -546,7 +636,7 @@ mod tests {
     fn the_head_of_the_ladder_is_clear() {
         let reaches = 9.0;
         let one = built(reaches).unwrap();
-        let (hold, _) = ladder_hold(&one);
+        let hold = ladder_hold(&one).reach;
         let low = one.inside().min.y;
         let head = Aabb::new(
             vec3(hold.min.x, low + LOFT_UP + 0.01, hold.min.z),

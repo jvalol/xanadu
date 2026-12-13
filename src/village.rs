@@ -2836,17 +2836,44 @@ pub fn on_a_ladder(reaches: f32, you: Vec3, wish: Vec3, dt: f32) -> Option<Vec3>
     let (_, turn) = crate::world::riding(at(reaches));
     let back = turn.inverse();
     let one = crate::barn::built(reaches)?;
-    let (hold, faces) = crate::barn::ladder_hold(&one);
-    let half = hold.size() * 0.5;
-    let here = back * (you - carries(reaches, hold.center()));
+    let hold = crate::barn::ladder_hold(&one);
+    let half = hold.reach.size() * 0.5;
+    let here = back * (you - carries(reaches, hold.reach.center()));
+    // and a hair of slack, because standing on the barn's floor puts your
+    // feet exactly on the bottom of the reach. Seen once, from a body
+    // placed behind the ladder, which came out a float's width under the
+    // box that would have had it. No test holds this: which way that float
+    // falls is not a thing a test can pin, which is the whole reason for
+    // the slack rather than an argument against it.
+    let slack = 1e-3;
 
-    if here.x.abs() > half.x || here.y.abs() > half.y || here.z.abs() > half.z {
+    if here.x.abs() > half.x + slack
+        || here.y.abs() > half.y + slack
+        || here.z.abs() > half.z + slack
+    {
         return None;
     }
 
-    let lean = wish.dot(turn * faces).clamp(-UP_A_LADDER, UP_A_LADDER);
+    let lean = wish.dot(turn * hold.faces).clamp(-UP_A_LADDER, UP_A_LADDER);
+    let past = here.dot(hold.faces) - hold.plane;
 
-    if lean <= 0.0 && here.y <= -half.y + 1e-3 {
+    // **Past the ladder is the loft and not the ladder.** The reach runs
+    // over the loft's lip, because the last of a climb is a carry across
+    // it, and below the boards that same ground is the loft's own floor
+    // with the barn under it. Read as ladder, a body standing behind the
+    // ladder and asked to go forward rose into the underside of the
+    // boards, and one backing off the loft's edge went down through them:
+    // Jake, from a clip, *trying the ladder from the other side is a jerky
+    // experience*. Over the lip the ladder only carries you across it.
+    if past > 0.0 {
+        if here.y < hold.boards - crate::walk::RIDES {
+            return None;
+        }
+
+        return Some(you + turn * hold.faces * (lean * dt));
+    }
+
+    if lean <= 0.0 && here.y <= -half.y + slack {
         return None;
     }
 
@@ -2858,8 +2885,8 @@ pub fn on_a_ladder(reaches: f32, you: Vec3, wish: Vec3, dt: f32) -> Option<Vec3>
     // over it: handed back to the walk here you fall off the ladder every
     // frame. The reach is clear above the boards, which
     // `barn::tests::the_head_of_the_ladder_is_clear` holds.
-    if risen >= half.y - 1e-3 && lean > 0.0 {
-        return Some(you + turn * faces * (lean * dt));
+    if risen >= half.y - slack && lean > 0.0 {
+        return Some(you + turn * hold.faces * (lean * dt));
     }
 
     Some(you + turn * Vec3::Y * (risen - here.y))
