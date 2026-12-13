@@ -156,6 +156,28 @@ pub const PEW_BACK: f32 = 0.96;
 /// them: a slot at the small of the back where the seat stands clear, one
 /// board above it, and a top rail with daylight under it. The rail
 /// oversails a little at each face so the light catches its edge.
+/// What a pew end is shaped out of.
+///
+/// **It was one plank, floor to top, square the whole way.** A pew end is
+/// not that shape: it is full depth where the seat lands on it and the
+/// depth of the back above that, and the piece between the two is the
+/// curve you actually recognise it by. A foot under it and a capping on
+/// its head keep the plank off the floor and off the air at each end.
+///
+/// **Four steps over sixteen centimetres was a staircase.** The front
+/// edge has thirty-two centimetres to travel, so over that little height
+/// each step jumped eight centimetres sideways for four up, and what the
+/// eye got was a flight of stairs with a seat on it. Eight steps over
+/// thirty is about forty-five degrees, which is the angle the sweep
+/// actually wants, and they are small enough to read as one curve.
+pub const END_THICK: f32 = 0.06;
+pub const END_PROUD: f32 = 0.015;
+pub const END_FOOT: f32 = 0.09;
+pub const END_HEAD: f32 = 0.18;
+pub const END_CAP: f32 = 0.03;
+pub const END_SHOULDER: f32 = 0.30;
+pub const END_STEPS: usize = 8;
+
 pub const PEW_SLOT: f32 = 0.07;
 pub const PEW_BOARD: f32 = 0.16;
 pub const PEW_RAIL: f32 = 0.11;
@@ -211,13 +233,45 @@ pub fn pews(one: &Built) -> Vec<Aabb> {
                 (PEW_BACK - PEW_RAIL, PEW_BACK),
             ));
 
+            let back = from - 0.02;
+            let front = from + PEW_DEEP + 0.02;
+            let shoulder = PEW_SEAT + PEW_SLOT;
+
+            // where the shoulder's nth step stands, and how far forward of
+            // the back it reaches. The front edge leaves the body slowly
+            // and arrives at the standard slowly, so the sweep is tangent
+            // to the upright at both ends and the eye reads one curve
+            // rather than a ramp between two posts.
+            let step = |n: usize| shoulder + END_SHOULDER * n as f32 / END_STEPS as f32;
+            let cut = |n: usize| {
+                let t = n as f32 / END_STEPS as f32;
+
+                back + END_HEAD + (front - back - END_HEAD) * (1.0 - t * t * (3.0 - 2.0 * t))
+            };
+
             for end in [block.0, block.1] {
                 let side = if end == block.0 { 1.0 } else { -1.0 };
+                let plank = (end, end + side * END_THICK);
+                let proud = (end - side * END_PROUD, end + side * (END_THICK + END_PROUD));
+                let head = (back, back + END_HEAD);
 
+                // a foot, so the plank does not meet the floor on its edge
+                out.push(on((back, front), proud, (0.0, END_FOOT)));
+
+                // the body, square and full depth to just over the seat
+                out.push(on((back, front), plank, (END_FOOT, shoulder)));
+
+                // the shoulder, easing it in to the depth of the back
+                for n in 0..END_STEPS {
+                    out.push(on((back, cut(n + 1)), plank, (step(n), step(n + 1))));
+                }
+
+                // the standard above that, and a capping on its head
+                out.push(on(head, plank, (step(END_STEPS), PEW_BACK - END_CAP)));
                 out.push(on(
-                    (from - 0.02, from + PEW_DEEP + 0.02),
-                    (end, end + side * 0.06),
-                    (0.0, PEW_BACK),
+                    (head.0 - END_PROUD, head.1 + END_PROUD),
+                    proud,
+                    (PEW_BACK - END_CAP, PEW_BACK),
                 ));
             }
         }
@@ -841,6 +895,53 @@ mod tests {
             gap,
             steps,
             board
+        );
+    }
+
+    /// Spec 0285: a pew end is shaped and not a plank.
+    ///
+    /// It was one board, square from the floor to the top, which is a
+    /// shape no bench has ever been. Sample down the end's own line at
+    /// the knee and again above the shoulder: the first has to be the
+    /// full depth of the pew and the second the depth of the back.
+    #[test]
+    fn a_pew_end_is_shaped_and_not_a_plank() {
+        let one = built(REACHES).unwrap();
+        let (_, wide) = room(&one);
+        let low = one.inside().min.y;
+        let boxes = pews(&one);
+        let along = wide * 0.5 - AISLE * 0.5 - END_THICK * 0.5;
+        let steps = 100;
+        let span = PEW_DEEP + 0.1;
+
+        let shut_at = |up: f32| {
+            (0..=steps)
+                .filter(|n| {
+                    let deep = PEWS_FROM - 0.05 + span * *n as f32 / steps as f32;
+                    let at = place(&one, (deep, deep), (along, along), (low + up, low + up)).min;
+
+                    boxes.iter().any(|b| b.contains_point(at))
+                })
+                .count()
+        };
+
+        let knee = shut_at(END_FOOT + 0.1);
+        let head = shut_at(PEW_SEAT + PEW_SLOT + END_SHOULDER + 0.02);
+
+        assert!(
+            knee * 3 > steps * 2,
+            "the end shuts {} of {} down the pew at the knee, so this is \
+             measuring the wrong line",
+            knee,
+            steps
+        );
+        assert!(
+            head * 2 < knee,
+            "above the shoulder the end still shuts {} of {} against the \
+             knee's {}, so it is the same plank the whole way up",
+            head,
+            steps,
+            knee
         );
     }
 }

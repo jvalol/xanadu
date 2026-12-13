@@ -95,6 +95,21 @@ leave a slot at the small of the back, one board sits above that, and the
 top rail has daylight under it and oversails a little at each face so the
 light catches its edge. What you see through now is the floor.
 
+**And a pew end is shaped.** It was one board, square from the floor to
+the top, which is a shape no bench has ever been. The real one is full
+depth where the seat lands on it and the depth of the back above that, and
+the sweep between the two is the piece you recognise it by. A foot under
+it and a capping on its head keep the plank off the floor and off the air
+at each end.
+
+Four steps over sixteen centimetres was a staircase: the front edge has
+thirty-two centimetres to travel, so each step jumped eight sideways for
+four up and what the eye got was a flight of stairs with a seat on it.
+Eight over thirty is about forty-five degrees, which is the angle the
+sweep wants, and the easing is slow at both ends so the curve is tangent
+to the upright where it leaves and where it arrives. The cost is a hundred
+and sixty boxes a chapel, which the suite feels as about five seconds.
+
 The cross aisle in front of the chancel is a metre and a half and was one.
 A body stepping off the chancel beside the altar came straight into the
 corner of the front pew and stood there shuffling: the wish presses it
@@ -151,6 +166,10 @@ was anything that reads `middle`. Nothing did except
   or dropped alone it passes, which is the point.
 - `chapel::tests::a_lancet_is_a_hole_and_not_a_panel`. Controlled with the
   surround back to the one box it was first drawn as.
+- `chapel::tests::a_pew_end_is_shaped_and_not_a_plank`, which samples down
+  the end's own line at the knee and again above the shoulder. Controlled
+  with the head run back out to the full depth of the pew, which leaves 86
+  of 100 shut above the shoulder against the knee's 89.
 - `chapel::tests::a_pew_back_is_boards_and_not_a_panel`, which samples a
   row across at the board's height and again at the gap above it and wants
   the second mostly open. Controlled with the back put back to the one
