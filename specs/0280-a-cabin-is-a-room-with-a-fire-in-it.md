@@ -128,6 +128,15 @@ rack stops reading as furniture. A gap at each end is the difference, and
 it is the only thing that changed between the first picture and the one
 that was kept.
 
+**And every plate its own.** Jake, with the first build on screen:
+*overlapping concentric circles feel to a human as algorithmic.* He is
+right and it is not the overlap, which is how plates are stacked. It is
+that the overlap was the same crescent at the same pitch all the way
+along, so what the eye read was one shape repeated. Each plate takes its
+own width, lean, place along the shelf and turn off square, all four off
+one number, since what is wanted is "a little" and four knobs for that is
+three more opinions than anybody holds.
+
 The lift off the shelf carries the lean's share of the thickness as well
 as the radius. Half the width alone puts the rim on the shelf and the back
 corner three millimetres through it, which is what the test's control

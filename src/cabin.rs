@@ -442,6 +442,15 @@ pub const PLATE_PITCH: f32 = 0.12;
 /// each end is the difference.
 pub const PLATE_RUN: f32 = 0.72;
 
+/// How far a plate is allowed off the one beside it, as a share of the
+/// thing being wobbled.
+///
+/// One number for all four, since what is wanted is "a little" and four
+/// knobs for that is three more opinions than anybody holds. The lean and
+/// the pitch take a multiple of it because a twentieth of a 17 degree lean
+/// is invisible where a twentieth of a plate's width is not.
+pub const PLATE_WOBBLE: f32 = 0.05;
+
 /// One plate, a metre across and lying face up, turned on the wheel.
 ///
 /// **Closed, and not a disc.** `spa::dish_mesh` is one flat surface, which
@@ -489,11 +498,6 @@ pub fn plates(one: &Built) -> Vec<(Vec3, glam::Quat, f32)> {
     let at = |d: f32, a: f32, up: f32| place(one, (d, d), (a, a), (low + up, low + up)).center();
     let zero = at(0.0, 0.0, 0.0);
     let into = (at(0.0, 1.0, 0.0) - zero).normalize_or_zero();
-    let face = (-into * PLATE_LEAN.cos() + Vec3::Y * PLATE_LEAN.sin()).normalize_or_zero();
-    let turn = glam::Quat::from_rotation_arc(Vec3::Y, face);
-
-    // out from the back board far enough that a leaning plate clears it
-    let back = long - DRESSER_BOARD - PLATE * (0.5 * PLATE_LEAN.sin() + PLATE_THICK);
     let span = (run.1 - run.0) * PLATE_RUN;
     let count = (span / PLATE_PITCH).floor().max(1.0);
     let mut out = Vec::new();
@@ -503,16 +507,37 @@ pub fn plates(one: &Built) -> Vec<(Vec3, glam::Quat, f32)> {
             0 => top,
             n => top + (head - top) * n as f32 / 3.0 + DRESSER_BOARD,
         };
-        // **Lifted by the thickness as well as the radius.** A disc put
-        // half its width over the shelf has its rim on the shelf and its
-        // back corner three millimetres through it, because it leans.
-        let up = shelf + PLATE * (0.5 * PLATE_LEAN.cos() + PLATE_THICK * PLATE_LEAN.sin());
 
         for n in 0..count as usize {
-            let along =
-                (run.0 + run.1) * 0.5 - (count - 1.0) * PLATE_PITCH * 0.5 + n as f32 * PLATE_PITCH;
+            // **Every plate its own, because a row of one plate is a
+            // pattern.** Jake, 2026-12-13, with the first build on screen:
+            // *overlapping concentric circles feel to a human as
+            // algorithmic.* He is right and it is not the overlap, which is
+            // how plates are stacked. It is that the overlap was the same
+            // crescent at the same pitch all the way along, so what the eye
+            // reads is one shape repeated rather than a stack of plates.
+            let seed = bay as f32 * 7.3 + n as f32 * 2.9 + one.at.x * 0.31 + one.at.z * 0.17;
+            let wobble = |k: f32| (seed * k).sin();
+            let across = PLATE * (1.0 + PLATE_WOBBLE * wobble(1.7));
+            let lean = PLATE_LEAN * (1.0 + PLATE_WOBBLE * 4.0 * wobble(3.1));
+            // **Lifted by the thickness as well as the radius.** A disc put
+            // half its width over the shelf has its rim on the shelf and
+            // its back corner three millimetres through it, because it
+            // leans.
+            let up = shelf + across * (0.5 * lean.cos() + PLATE_THICK * lean.sin());
+            // out from the back board far enough that a leaning plate
+            // clears it
+            let back = long - DRESSER_BOARD - across * (0.5 * lean.sin() + PLATE_THICK);
+            let along = (run.0 + run.1) * 0.5 - (count - 1.0) * PLATE_PITCH * 0.5
+                + n as f32 * PLATE_PITCH
+                + PLATE_PITCH * PLATE_WOBBLE * 5.0 * wobble(0.9);
+            let face = (-into * lean.cos() + Vec3::Y * lean.sin()).normalize_or_zero();
+            // and a degree or two off square, which is the one that stops
+            // the rims lining up into a single curve
+            let turn = glam::Quat::from_axis_angle(Vec3::Y, PLATE_WOBBLE * wobble(5.3))
+                * glam::Quat::from_rotation_arc(Vec3::Y, face);
 
-            out.push((at(along, back, up), turn, PLATE));
+            out.push((at(along, back, up), turn, across));
         }
     }
 
