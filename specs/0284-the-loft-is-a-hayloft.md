@@ -1,0 +1,143 @@
+# 0284: the loft is a hayloft
+
+**Status:** implemented
+**Date:** 2026-12-12
+
+## Goal
+
+Furnish the barn's loft.
+
+## What was up there
+
+Boards, two bales and a lantern. Spec 0278 drew the loft as something to
+look at from the barn's floor, and nothing about it was written for
+somebody standing on it, because until spec 0283 nobody could. A gallery
+eleven metres by four and a half with two bales on it is a shelf.
+
+## The hay door is the whole thing
+
+One opening in the gable at loft level, with a beam out over it and a
+hook on the end of that beam. It is the only reason a loft is above a
+barn rather than beside it: the hay comes up through it off a cart. It is
+also the loft's only daylight and its only view, and both of those are
+worth more up there than anything that could stand on the floor.
+
+It cost almost nothing. `village::openings` already builds every hole a
+building has and `village::cut_for` already cuts the wall slabs, the
+stone course and the barn's boarding round each one, so the hay door is
+one more `Opening` appended from `barn::hay_door`. `Hole::Door` gets no
+sill, no lintel and no shutter, since those are driven by
+`village::casements`, which takes windows only. The barn draws its own
+frame and its own leaves.
+
+Its foot is the loft's boards and not the barn's floor. It is a door you
+walk out of, so its foot is the floor you walk on, and up there that is
+the loft.
+
+The leaves are open. A shut hay door is a dark loft and a wall with a
+seam in it. They swing in rather than out, because out they would hang
+over the yard off nothing and the hoist beam is where they would go.
+
+## Three lengths of hoist beam
+
+What a hoist beam does outside is fixed: through the gable and a metre or
+so into the air, with an eye and a hook under its end. What it does
+*inside* took three tries, all of them found by standing in the loft and
+looking.
+
+At a metre and a half in, its end hung in the air over the lane with a
+dark wedge under it and read as a chute. Run the length of the loft, so
+it would pass under the tie beam that crosses it and finish over the open
+edge, it became a girder across the room a hand under the ceiling, which
+is worse. It stops a hand inside the wall now. A hoist beam belongs to
+the gable's frame and not to the room, and what you want from in here is
+the end of it over the door.
+
+## The loft wants a lane
+
+Everything is placed off the lane, which is the metre and a half down the
+middle of the loft that is left empty:
+
+- the hay heaped against the wall the hay door is in, in the first two
+  metres of it;
+- the bales at the open edge, where they are seen from the barn's floor;
+- the hay door's stand clear of both, so stepping out of the lane into
+  the doorway is a straight line;
+- and the ladder's end of the loft bare, because that is where you
+  arrive and arriving into furniture is how a room says it is full.
+
+`barn::tests::the_loft_is_walked_from_the_ladder_to_the_hay_door` walks
+it. Nothing in the arithmetic of placing five heaps, two bales and two
+door leaves says a body fits between them.
+
+## Hay is a drift of mounds
+
+One dome the length of the wall is a hill and reads as landscape. Five
+that overlap, each a different size and each turned a different way about
+its own axis, read as something forked off a cart by hand.
+
+The wheel is coarse on purpose. `barn::hay_mesh` is eleven round and five
+up, where a barrel is thirty-two: the first cut at twenty-four and ten
+came out a row of smooth pillows. An angular silhouette is most of what
+says loose, and the profile is fat almost to the top so the shoulder is
+steep rather than domed.
+
+What stops you is two thirds of what is drawn. A dome boxed to its own
+footprint is a wall of air a hand's breadth out from where the hay looks
+solid, and walking into one is how you find out. Inside `barn::hay_solid`
+you are in the hay and stopped by it; outside it you are wading in, which
+is what loose hay does.
+
+The colour is `aim::VILLAGE_SACK` lifted and warmed rather than a new
+constant, because `aim.rs` is under the voice signature and the bales'
+own drab is the right thing to be lighter than.
+
+## What the beams had to do
+
+The tie beams sat at 0.62 of the barn's height, which spec 0283 had
+raised just far enough to stand under: one metre over the boards. That is
+enough for a body and not enough for a room. A hay door is nearly two
+metres on its own, a lantern has to hang clear of a head, and a hoist
+beam goes over the door.
+
+They are a hand under the wall plate now, which is where a tie beam
+belongs anyway and gives the loft two metres and a fifth. Three
+requirements decide the height and each says its own number: where a tie
+beam goes, what a body standing on the loft needs, and what the hoist
+needs. Written as one they came out 0.01 and 0.03 apart at one point in
+the day, which is exactly when two numbers written as one start to drift.
+
+## The lantern hung in the doorway
+
+`barn::loft_lamp` was the middle of the loft and `barn::hay_door_deep` is
+the middle of the loft, so from the lane the one view the loft has out
+had a white slab across it. Two questions whose answers happened to
+agree. The lamp's question is the walk's: where somebody crossing the
+loft wants light. It is over the lane now, between the hay door and the
+ladder, and hung from the tie beam that crosses the loft rather than from
+the eaves, there being a beam up there to hang from since this spec.
+
+It is 1.7 over the boards and was 1.35, which is face height, and from
+the head of the ladder that was the same white slab in a different place.
+
+## The rest of it
+
+The bales have twine round them, two straps the short way, which is what
+makes a bale a bale rather than a crate. They moved off the middle of the
+loft to its open edge: the middle is the hay door's, and the edge is
+where they say what they are for.
+
+A pitchfork stands in the far heap with its handle up, turned on
+`cellar::peg_mesh` rather than boxed, with three boxed tines, since at
+twelve millimetres across nothing else shows.
+
+## Tests
+
+- `barn::tests::the_loft_is_walked_from_the_ladder_to_the_hay_door`.
+  Controlled with the heap between the ladder and the door widened across
+  the lane, which leaves the body at the near shoulder of it. Controlled
+  first with the heap at the far end widened instead, which it walked
+  past, and which is the control that proves a control: the obstacle has
+  to be on the path.
+- `barn::tests::the_loft_has_headroom` already held the beams off a
+  standing body and holds the raised ones unchanged.

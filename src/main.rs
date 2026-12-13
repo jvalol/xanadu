@@ -1626,6 +1626,7 @@ struct Arcade {
     hoop: Option<MeshId>,
     bottle: Option<MeshId>,
     peg: Option<MeshId>,
+    hay: Option<MeshId>,
     /// And what you are carrying out of it, which grows as you walk the
     /// diagonal and is the guest the desk cannot house.
     /// What the building has been given up to you, room by room. Spec 0036.
@@ -2594,6 +2595,7 @@ impl Arcade {
             hoop: None,
             bottle: None,
             peg: None,
+            hay: None,
             gate: 0.0,
             trail,
             bag: None,
@@ -6564,9 +6566,17 @@ impl Arcade {
         ];
         let (lit, iron) = barn::lantern(&one);
         let (loft_lit, loft_iron) = barn::loft_lantern(&one);
+        let (leaves, hinges) = barn::hay_leaves(&one);
+        let (hoist_beam, hoist_iron) = barn::hoist(&one);
+        let (handle, tines) = barn::pitchfork(&one);
+        let bales = barn::bales(&one);
+        let twine: Vec<_> = bales.iter().flat_map(barn::twine).collect();
         let lantern: Vec<_> = iron
             .into_iter()
             .chain(loft_iron)
+            .chain(hinges)
+            .chain(hoist_iron)
+            .chain(tines)
             .map(|b| (b, aim::VILLAGE_IRON))
             .collect();
         let boxes = timber
@@ -6597,6 +6607,9 @@ impl Arcade {
                     .into_iter()
                     .map(|b| (b, aim::VILLAGE_SACK)),
             )
+            .chain(twine.into_iter().map(|b| (b, aim::VILLAGE_DOOR)))
+            .chain(leaves.into_iter().map(|b| (b, aim::VILLAGE_DOOR)))
+            .chain(hoist_beam.into_iter().map(|b| (b, aim::VILLAGE_TIMBER)))
             .chain(lantern);
 
         // **`push_fitting` and not a bright colour.** A colour past one is
@@ -6620,6 +6633,38 @@ impl Arcade {
                     Transform::at(box_.center()).with_scale(box_.size()),
                 ),
                 colour,
+                aim::MATTE,
+            );
+        }
+
+        // **The hay, which is the one thing up there that is not boxes.**
+        // `VILLAGE_SACK` is the bales' own drab, and loose hay in a lamp's
+        // light is lighter and warmer than a pressed bale's shaded side: a
+        // multiplier rather than a new colour, since `aim.rs` is signed.
+        if let Some(hay) = self.hay {
+            for (heap, spin) in barn::hay(&one) {
+                scene.push_material(
+                    hay,
+                    &village::rides(
+                        reaches,
+                        Transform::at(heap.center())
+                            .with_rotation(glam::Quat::from_rotation_y(spin))
+                            .with_scale(heap.size()),
+                    ),
+                    aim::VILLAGE_SACK * vec4(1.34, 1.22, 0.92, 1.0),
+                    aim::MATTE,
+                );
+            }
+        }
+
+        if let Some(peg) = self.peg {
+            scene.push_material(
+                peg,
+                &village::rides(
+                    reaches,
+                    Transform::at(handle.center()).with_scale(handle.size()),
+                ),
+                aim::VILLAGE_TIMBER,
                 aim::MATTE,
             );
         }
@@ -13008,6 +13053,7 @@ impl Game for Arcade {
         self.hoop = Some(renderer.add_mesh(&cellar::hoop_mesh()));
         self.bottle = Some(renderer.add_mesh(&cellar::bottle_mesh()));
         self.peg = Some(renderer.add_mesh(&cellar::peg_mesh()));
+        self.hay = Some(renderer.add_mesh(&barn::hay_mesh()));
 
         // **Enough steps to have a skin.** A turned mesh with too few draws
         // two points and nothing between them, which is how the candles, the

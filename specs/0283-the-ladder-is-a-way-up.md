@@ -81,7 +81,9 @@ It was unlit. The barn's lantern hangs at 0.45 of its eaves, which is
 2.70, and the loft's boards are at 2.95: the one lamp in the building was
 under the floor of the room this spec made reachable. The loft has its
 own lantern now, hung from the eaves rather than from a beam, because
-every beam in the barn is under the loft.
+every beam in the barn is under the loft. (Spec 0284 raised the tie beams
+to under the wall plate, so one of them crosses the loft and the lantern
+hangs off that.)
 
 And the tie beams sat at 0.62 of the barn's height, which put their
 undersides half a metre over the boards. From up there that is a bar

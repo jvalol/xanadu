@@ -1818,6 +1818,10 @@ pub fn openings(one: &Built) -> Vec<Opening> {
         }
     }
 
+    // and the barn's hay door, which is the one opening a building has
+    // that is not a door on the ground or a window in a bay
+    out.extend(crate::barn::hay_door(one));
+
     out
 }
 

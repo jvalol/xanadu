@@ -159,15 +159,32 @@ pub fn manger(one: &Built) -> Aabb {
 pub fn beams(one: &Built) -> Vec<Aabb> {
     let (deep, long) = room(one);
     let inside = one.inside();
-    // **And clear of the loft, since spec 0283.** At 0.62 of the barn's
-    // height their undersides are half a metre over the loft's boards,
-    // which was a bar across the room at shin height and one you walked
-    // straight through, the beams being no part of `solid`. That was right
-    // while the loft was out of reach. Raised together rather than the one
-    // that crosses it, because three beams in a row and a fourth out of
-    // line is a mistake and not a roof.
-    let clears = loft(one).max.y + crate::RADIUS * 2.0 + crate::walk::RIDES + 0.11;
-    let high = (inside.min.y + (inside.max.y - inside.min.y) * 0.62).max(clears);
+    // **Under the eaves, where a tie beam goes.** They were at 0.62 of the
+    // barn's height, which put their undersides half a metre over the
+    // loft's boards: a bar across the room at shin height, and one you
+    // walked straight through, the beams being no part of `solid`. That
+    // was right while the loft was out of reach, and spec 0283 raised them
+    // just enough to stand under. Spec 0284 wants room up there to hang a
+    // lantern and to put a hay door and its hoist in the wall, and a tie
+    // beam a hand under the wall plate is where one belongs anyway.
+    //
+    // Raised together rather than the one that crosses the loft, because
+    // three beams in a row and a fourth out of line is a mistake and not a
+    // roof.
+    //
+    // **Three requirements and the highest wins**, each saying its own
+    // number, because they are three questions that happen to have close
+    // answers: where a tie beam goes, what a body standing on the loft
+    // needs, and what the hoist needs. The hoist's and the body's came out
+    // 0.01 and 0.03 apart from the eaves' at one point, which is exactly
+    // when two of them written as one start to drift.
+    let stands = loft(one).max.y + crate::RADIUS * 2.0 + crate::walk::RIDES + 0.11;
+    let hoists = hoist(one)
+        .0
+        .iter()
+        .map(|b| b.max.y + 0.11)
+        .fold(f32::MIN, f32::max);
+    let high = (inside.max.y - 0.45).max(stands).max(hoists);
     let how_many = (long / 3.2).round().max(2.0) as usize;
     let step = long / how_many as f32;
 
@@ -208,19 +225,326 @@ pub fn bales(one: &Built) -> Vec<Aabb> {
         }
     }
 
-    for n in 0..2 {
-        let at = middle + (n as f32 - 0.5) * (BALE.x + 0.24);
-        let from = deep * 0.5;
+    // **At the loft's open edge, and not in the middle of it.** They sat
+    // at half the barn's depth, which is where spec 0284 put the hay door,
+    // and in the lane anybody crossing the loft walks down. The edge is
+    // where they say what they are for: seen from the barn's floor, over
+    // the lip.
+    let (_, lip) = loft_wall(one);
+    let into = inward(one);
+    let edge = (loft_end(one).1 - loft_end(one).0) - BALE.z;
 
-        out.push(place(
+    for n in 0..2 {
+        let from = hay_door_deep(one) + 1.6 + n as f32 * (BALE.x + 0.16);
+
+        out.push(on_the_loft(
             one,
-            (from, from + BALE.z),
-            (at - BALE.x * 0.5, at + BALE.x * 0.5),
-            (low + LOFT_UP, low + LOFT_UP + BALE.y),
+            (from, from + BALE.x),
+            (lip + into * edge, lip + into * (edge + BALE.z)),
+            (0.0, BALE.y),
         ));
     }
 
     out
+}
+
+/// The loft's own frame: `deep` and `along` as [`village::place`] reads
+/// them, and `up` from the boards rather than from the barn's floor.
+///
+/// Everything up here is placed against the boards, so the boards are the
+/// datum. Written off the barn's own floor each item carries `LOFT_UP` and
+/// the boards' thickness with it, and the day either moves the loft's
+/// furniture stays where it was.
+fn on_the_loft(one: &Built, deep: (f32, f32), along: (f32, f32), up: (f32, f32)) -> Aabb {
+    let boards = loft(one).max.y;
+
+    place(one, deep, along, (boards + up.0, boards + up.1))
+}
+
+/// How wide and how high the hay door is.
+pub const HAY_DOOR_WIDE: f32 = 1.8;
+pub const HAY_DOOR_HIGH: f32 = 1.9;
+
+/// Where the hay door is, along the wall the loft backs on to.
+///
+/// The middle of it, which is the middle of the loft: a hay door is what a
+/// loft is for, and the hay goes up through it and is forked either way.
+pub fn hay_door_deep(one: &Built) -> f32 {
+    room(one).0 * 0.5
+}
+
+/// Which way the wall the loft backs on to faces, and how far along the
+/// loft's `along` runs from it.
+///
+/// Read off [`village::place`] rather than written down, since `place` is
+/// the one thing in here that knows which world axis a room's `along` is.
+fn loft_wall(one: &Built) -> (Vec3, f32) {
+    let foot = |l: f32| place(one, (0.0, 0.0), (l, l), (0.0, 0.0)).min;
+    let along = (foot(1.0) - foot(0.0)).normalize_or_zero();
+    let end = loft_end(one);
+
+    if end.0 > 0.0 {
+        (along, end.1)
+    } else {
+        (-along, end.0)
+    }
+}
+
+/// The hay door: the hole in the wall the loft backs on to, which is how
+/// the hay gets up here and the only daylight the loft has.
+///
+/// `None` for everything that is not the barn, so [`village::openings`]
+/// can ask every building without knowing which is which.
+pub fn hay_door(one: &Built) -> Option<village::Opening> {
+    // the barn is the one building with no storey over it and the one with
+    // a loft, which is the same fact
+    if !one.open_to_the_roof() {
+        return None;
+    }
+
+    let (looks, at) = loft_wall(one);
+    let deep = hay_door_deep(one);
+    let boards = loft(one).max.y;
+    // on the wall's outer face, the way `village::doorway` puts the door's
+    let middle = place(one, (deep, deep), (at, at), (boards, boards)).min + looks * village::WALL;
+
+    Some(village::Opening {
+        kind: village::Hole::Door,
+        looks,
+        middle,
+        wide: HAY_DOOR_WIDE,
+        // **Off the boards and not off the barn's floor.** It is a door you
+        // walk out of, so its foot is the floor you walk on, and up here
+        // that is the loft.
+        low: boards,
+        high: boards + HAY_DOOR_HIGH,
+    })
+}
+
+/// Which way is into the loft from the wall it backs on to, as a sign on
+/// its `along`.
+fn inward(one: &Built) -> f32 {
+    if loft_wall(one).1 > 0.0 {
+        -1.0
+    } else {
+        1.0
+    }
+}
+
+/// Its two leaves, swung in and standing against the loft's own floor, and
+/// the iron they hang on.
+///
+/// Open, because a shut hay door is a dark loft and a wall with a seam in
+/// it. Swung in rather than out: out they would hang over the yard off
+/// nothing, and the hoist beam is in the way of them.
+pub fn hay_leaves(one: &Built) -> (Vec<Aabb>, Vec<Aabb>) {
+    let deep = hay_door_deep(one);
+    let (_, at) = loft_wall(one);
+    let swing = inward(one);
+    let leaf = HAY_DOOR_WIDE * 0.5;
+    let mut wood = Vec::new();
+    let mut iron = Vec::new();
+
+    for side in [-1.0f32, 1.0] {
+        let hinge = deep + side * leaf;
+        let face = hinge - side * 0.03;
+
+        wood.push(on_the_loft(
+            one,
+            (face - 0.03, face + 0.03),
+            (at, at + swing * leaf),
+            (0.0, HAY_DOOR_HIGH),
+        ));
+
+        for up in [0.25f32, HAY_DOOR_HIGH - 0.25] {
+            iron.push(on_the_loft(
+                one,
+                (hinge - 0.07, hinge + 0.07),
+                (at, at + swing * 0.22),
+                (up - 0.035, up + 0.035),
+            ));
+        }
+    }
+
+    (wood, iron)
+}
+
+/// The hoist: the beam the hay comes up on, and the hook on the end of it.
+///
+/// It goes through the wall over the door and out into the air, which is
+/// what a hoist beam does and is the only part of any of this you can see
+/// from the street.
+pub fn hoist(one: &Built) -> (Vec<Aabb>, Vec<Aabb>) {
+    let deep = hay_door_deep(one);
+    let (_, at) = loft_wall(one);
+    let into = inward(one);
+    let up = HAY_DOOR_HIGH + 0.17;
+    let out = at - into * 1.3;
+    let timber = vec![on_the_loft(
+        one,
+        (deep - 0.11, deep + 0.11),
+        // **Through the wall and barely past it.** A hoist beam is part of
+        // the gable's frame, not of the room, and both the other lengths
+        // tried read as something else from inside: at a metre and a half
+        // its end hung in the air over the lane with a dark wedge under it,
+        // like a chute, and run the length of the loft it became a girder
+        // across the room a hand under the ceiling. What you want from in
+        // here is the end of it over the door.
+        (out, at + into * 0.3),
+        (up - 0.11, up + 0.11),
+    )];
+    let eye = at - into * 1.05;
+    let iron = vec![
+        // the eye under the beam's end
+        on_the_loft(
+            one,
+            (deep - 0.035, deep + 0.035),
+            (eye - 0.035, eye + 0.035),
+            (up - 0.34, up - 0.11),
+        ),
+        // and the hook on it
+        on_the_loft(
+            one,
+            (deep - 0.025, deep + 0.025),
+            (eye - 0.12, eye + 0.025),
+            (up - 0.4, up - 0.34),
+        ),
+        on_the_loft(
+            one,
+            (deep - 0.025, deep + 0.025),
+            (eye - 0.12, eye - 0.07),
+            (up - 0.4, up - 0.24),
+        ),
+    ];
+
+    (timber, iron)
+}
+
+/// A heap of hay: a dome, fat at its foot and falling away at the top.
+///
+/// Eleven round and five up, where a barrel is thirty-two. Hay is the one
+/// thing in this building that must not read as turned, and the first cut
+/// of this at twenty-four and ten came out a row of smooth pillows. A
+/// coarse wheel leaves an angular silhouette, which is most of what says
+/// loose, and the profile is fat almost to the top so the shoulder is
+/// steep rather than domed.
+pub fn hay_mesh() -> blitzkit::mesh::MeshData {
+    crate::cellar::turned(11, 5, |v| (v - 0.5, (1.0 - v.powi(4)).powf(0.42)))
+}
+
+/// Where the hay lies: heaped against the wall the loft backs on to, in a
+/// drift of mounds rather than one.
+///
+/// **A drift and not a heap.** One dome the length of the wall is a hill
+/// and reads as landscape; five that overlap read as something forked off
+/// a cart by hand, which is what it is.
+///
+/// The lane down the middle of the loft is left clear, and so is the stand
+/// in front of the hay door: everything here keeps to the first two metres
+/// of the wall, and the ladder's end of the loft is bare, because that is
+/// where you arrive.
+pub fn hay(one: &Built) -> Vec<(Aabb, f32)> {
+    let into = inward(one);
+    let (_, at) = loft_wall(one);
+    let door = hay_door_deep(one);
+
+    // and each turned a different way about its own axis, so the facets of
+    // one do not line up with its neighbour's: five copies of one wheel at
+    // one angle is a row of the same thing
+    [
+        (0.45, 2.35, 0.1, 2.15, 1.30, 0.0),
+        (1.95, 3.65, 0.1, 1.75, 1.00, 0.9),
+        (3.25, 4.45, 0.15, 1.30, 0.72, 1.7),
+        (door + 1.3, door + 3.1, 0.1, 2.15, 1.18, 0.4),
+        (door + 2.7, door + 3.9, 0.15, 1.55, 0.82, 2.3),
+    ]
+    .iter()
+    .map(|(from, to, near, far, up, spin)| {
+        (
+            on_the_loft(
+                one,
+                (*from, *to),
+                (at + into * near, at + into * far),
+                (0.0, *up),
+            ),
+            *spin,
+        )
+    })
+    .collect()
+}
+
+/// What stops you in the hay.
+///
+/// **Two thirds of what is drawn.** A dome boxed to its own footprint is a
+/// wall of air a hand's breadth out from where the hay looks solid, and
+/// walking into one is how you find out. Inside this you are in the hay
+/// and stopped by it; outside it you are wading in, which is what loose
+/// hay does.
+pub fn hay_solid(one: &Built) -> Vec<Aabb> {
+    hay(one)
+        .into_iter()
+        .map(|(heap, _)| Aabb::from_center_size(heap.center(), heap.size() * vec3(0.66, 1.0, 0.66)))
+        .collect()
+}
+
+/// The pitchfork, stood in the hay by the door with its handle up.
+///
+/// The handle is a turn and not a box, per `cellar::peg_mesh`, and the
+/// tines are boxes because at eight millimetres across nothing else shows.
+pub fn pitchfork(one: &Built) -> (Aabb, Vec<Aabb>) {
+    let into = inward(one);
+    let (_, at) = loft_wall(one);
+    let deep = hay_door_deep(one) + 1.95;
+    let along = at + into * 1.15;
+    let handle = on_the_loft(
+        one,
+        (deep - 0.028, deep + 0.028),
+        (along - 0.028, along + 0.028),
+        (0.55, 2.05),
+    );
+    let tines = (0..3)
+        .map(|n| {
+            let off = (n as f32 - 1.0) * 0.11;
+
+            on_the_loft(
+                one,
+                (deep + off - 0.012, deep + off + 0.012),
+                (along - 0.012, along + 0.012),
+                (0.2, 0.62),
+            )
+        })
+        .collect();
+
+    (handle, tines)
+}
+
+/// The twine round a bale, which is what makes it a bale and not a crate.
+pub fn twine(bale: &Aabb) -> Vec<Aabb> {
+    let size = bale.size();
+    // round the short way, which is the way a baler ties them
+    let (across, along) = if size.x > size.z {
+        (size.x, 2)
+    } else {
+        (size.z, 0)
+    };
+
+    (0..2)
+        .map(|n| {
+            let off = (n as f32 - 0.5) * across * 0.46;
+            let mut min = bale.min - Vec3::splat(0.006);
+            let mut max = bale.max + Vec3::splat(0.006);
+
+            if along == 2 {
+                min.x = bale.center().x + off - 0.022;
+                max.x = bale.center().x + off + 0.022;
+            } else {
+                min.z = bale.center().z + off - 0.022;
+                max.z = bale.center().z + off + 0.022;
+            }
+
+            Aabb::new(min, max)
+        })
+        .collect()
 }
 
 /// How far out from the back wall the ladder stands.
@@ -374,18 +698,40 @@ pub fn lantern(one: &Built) -> (Aabb, Vec<Aabb>) {
 /// box. Climbed and photographed, 2026-12-12.
 pub fn loft_lamp(one: &Built) -> Vec3 {
     let floor = loft(one);
+    let (_, at) = loft_wall(one);
+    let into = inward(one);
+    // **Over the lane and not over the middle.** The middle of the loft is
+    // where spec 0284 put the hay door, and a lantern hung there stands in
+    // the doorway: from the lane it is a white slab in the one view the
+    // loft has out. Two questions with answers that happened to agree, so
+    // each says its own now. This one is the walk's: where somebody
+    // crossing the loft wants light.
+    let over = on_the_loft(
+        one,
+        (hay_door_deep(one) + 2.6, hay_door_deep(one) + 2.6),
+        (at + into * 3.0, at + into * 3.0),
+        (0.0, 0.0),
+    );
 
-    vec3(
-        floor.center().x,
-        floor.max.y + (one.at.y + one.eaves - floor.max.y) * 0.55,
-        floor.center().z,
-    )
+    // high enough to walk under and to see the loft past, which the beams
+    // being up under the eaves now allows: at 1.35 it hung at face height
+    // and was a white slab across the view from the head of the ladder
+    vec3(over.min.x, floor.max.y + 1.7, over.min.z)
 }
 
-/// The loft's lantern, hung from the eaves rather than from a beam,
-/// because every beam in this barn is under the loft.
+/// The loft's lantern, hung from the beam over the lane.
+///
+/// It hung off the eaves while every beam in this barn was under the loft.
+/// They are tie beams under the wall plate now and one of them crosses the
+/// loft, which is what a lantern in a barn hangs from.
 pub fn loft_lantern(one: &Built) -> (Aabb, Vec<Aabb>) {
-    lantern_at(loft_lamp(one), one.at.y + one.eaves)
+    let at = loft_lamp(one);
+    let beam = beams(one)
+        .into_iter()
+        .map(|b| b.min.y)
+        .fold(one.at.y + one.eaves, f32::min);
+
+    lantern_at(at, beam)
 }
 
 /// A lantern: a lit body, and the iron that makes it one.
@@ -441,6 +787,9 @@ pub fn solid(one: &Built) -> Vec<Aabb> {
     // bale that is not there.
     out.extend(bales(one));
     out.extend(ladder(one));
+    out.extend(hay_solid(one));
+    out.extend(hay_leaves(one).0);
+    out.push(pitchfork(one).0);
 
     // **`cellar::BARREL` and not a second number.** A cask in a barn and a
     // cask in a cellar are the same object, and two of them written down
@@ -515,6 +864,52 @@ mod tests {
             ended,
             floor.min,
             floor.max
+        );
+    }
+
+    /// Spec 0284: the loft is crossed from the ladder to the hay door.
+    ///
+    /// The lane down the middle is the whole layout: the hay is heaped
+    /// against one wall, the bales are at the open edge, and what is left
+    /// is the way through. Nothing in the arithmetic of placing them says
+    /// a body fits down it, which is what this walks.
+    #[test]
+    fn the_loft_is_walked_from_the_ladder_to_the_hay_door() {
+        let one = built(9.0).unwrap();
+        let (_, wall) = loft_wall(&one);
+        let into = inward(&one);
+        let on = |deep: f32, along: f32| {
+            on_the_loft(
+                &one,
+                (deep, deep),
+                (wall + into * along, wall + into * along),
+                (crate::RADIUS + 0.02, crate::RADIUS + 0.02),
+            )
+            .min
+        };
+        // off the head of the ladder, and in the open doorway
+        let from = on(room(&one).0 - 1.2, 3.5);
+        let to = on(hay_door_deep(&one), 0.6);
+        let ended = walked(&solid(&one), from, to);
+
+        // flat, since both ends are given a body's radius off the boards and
+        // the walk puts its feet down on them
+        let off = ended - to;
+
+        assert!(
+            vec3(off.x, 0.0, off.z).length() < 0.4,
+            "crossing the barn's loft from the ladder at {:?} to the hay door \
+             at {:?} ended at {:?}",
+            from,
+            to,
+            ended
+        );
+        assert!(
+            ended.y > loft(&one).max.y - 0.05,
+            "crossing the barn's loft ended at {:?}, which is below its boards \
+             at {}",
+            ended,
+            loft(&one).max.y
         );
     }
 
