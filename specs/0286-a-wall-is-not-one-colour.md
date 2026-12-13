@@ -177,6 +177,35 @@ The four runs round a room are now written once in `village::bands` and
 the skirting takes them too. Two lists of one thing drift, and a skirting
 and a plate are the same four boxes at different heights.
 
+## Nor is a dresser, or a pew, or a joist
+
+Jake, after the dresser went in: *the wood texture reads bland.* It was
+not bland, it was absent. Every stick of joinery in the village was a
+flat colour with nothing on it, so the only thing telling a drawer front
+from a door panel was the shading at its edge.
+
+The boards are cut already. `carpet::grained` is five flat-sawn boards
+with cathedral figure and the cellar's panelling has stood on them since
+spec 0068, so this is a picker and six draw sites, not a texture.
+
+One board a piece, picked by where the piece lies. Every piece off the
+same picture is every piece out of the same tree in the same place, which
+no joinery ever is.
+
+**Only what is sawn.** Stone, linen, soot, iron and glass do not come out
+of a log, and the chapel and the barn each drew their whole room from one
+chain of boxes with a colour apiece. Both chains are split in two now by
+what a thing is made of, which is a line of code and the only honest way
+to ask the question: a box does not know what it is, and guessing from
+its colour is a float comparison waiting to drift.
+
+**A floor is not joinery.** The barn's loft went into the sawn half with
+everything else and came back with one board's figure blown up over four
+metres by nine, the arches reading as scallops the size of your head.
+That is the fault the cellar's shaft was left plain to avoid. It takes
+the village's flooring in patches now, like every other floor here, which
+is what it always should have had.
+
 ## Tests
 
 - `village::tests::no_plate_runs_across_an_opening`, which is the claim the

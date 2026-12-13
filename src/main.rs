@@ -6219,12 +6219,12 @@ impl Arcade {
                     || (part == village::Part::Ceiling && !one.open_to_the_roof())
                 {
                     for joist in village::joists(slab) {
-                        scene.push_material(
+                        let at = joist.center();
+
+                        scene.push_textured(
                             cube,
-                            &village::rides(
-                                reaches,
-                                Transform::at(joist.center()).with_scale(joist.size()),
-                            ),
+                            self.board(at),
+                            &village::rides(reaches, Transform::at(at).with_scale(joist.size())),
                             frame,
                             aim::MATTE,
                         );
@@ -6276,12 +6276,12 @@ impl Arcade {
             // the one building out here that is not a room.
             for floor in 0..one.rooms() {
                 for board in village::skirting(&one, floor) {
-                    scene.push_material(
+                    let at = board.center();
+
+                    scene.push_textured(
                         cube,
-                        &village::rides(
-                            reaches,
-                            Transform::at(board.center()).with_scale(board.size()),
-                        ),
+                        self.board(at),
+                        &village::rides(reaches, Transform::at(at).with_scale(board.size())),
                         aim::VILLAGE_DOOR,
                         aim::MATTE,
                     );
@@ -6292,12 +6292,12 @@ impl Arcade {
                 // cornice: a cornice is plaster and belongs to a plastered
                 // ceiling. The joists' own colour, being the same timber.
                 for plate in village::plate(&one, floor) {
-                    scene.push_material(
+                    let at = plate.center();
+
+                    scene.push_textured(
                         cube,
-                        &village::rides(
-                            reaches,
-                            Transform::at(plate.center()).with_scale(plate.size()),
-                        ),
+                        self.board(at),
+                        &village::rides(reaches, Transform::at(at).with_scale(plate.size())),
                         frame,
                         aim::MATTE,
                     );
@@ -6579,6 +6579,23 @@ impl Arcade {
         self.draw_the_village_horses(scene, cube);
     }
 
+    /// One of the five cut boards, picked by where a thing stands.
+    ///
+    /// **A board's figure and not a flat colour.** A dresser in one tone
+    /// is a dresser-shaped block, and the shading is all there is to read
+    /// it by. The boards are cut already: `carpet::grained` is five of
+    /// them and the cellar's panelling has stood on them since spec 0068.
+    ///
+    /// One board a piece. Every piece off the same picture is every piece
+    /// out of the same tree in the same place, which no joinery ever is.
+    fn board(&self, at: Vec3) -> TextureId {
+        if self.grain.is_empty() {
+            TextureId::WHITE
+        } else {
+            self.grain[carpet::pick(at.x * 3.1 + at.y * 13.3 + at.z * 7.7) % self.grain.len()]
+        }
+    }
+
     /// What stands inside each of the six cabins. Spec 0280.
     ///
     /// **One room six times**, fitted to each cabin's own walls: a hearth
@@ -6602,19 +6619,25 @@ impl Arcade {
                 );
 
             for (box_, hewn) in pieces {
-                scene.push_material(
+                let at = box_.center();
+                let colour = match hewn {
+                    cabin::Hewn::Stone => aim::VILLAGE_STONE,
+                    cabin::Hewn::Soot => aim::FIREBOX,
+                    cabin::Hewn::Wood => aim::VILLAGE_TIMBER,
+                    cabin::Hewn::Dark => aim::VILLAGE_DOOR,
+                    cabin::Hewn::Linen => aim::VILLAGE_SURROUND,
+                };
+                // only the wood: stone, soot and linen are not sawn
+                let grain = match hewn {
+                    cabin::Hewn::Wood | cabin::Hewn::Dark => self.board(at),
+                    _ => TextureId::WHITE,
+                };
+
+                scene.push_textured(
                     cube,
-                    &village::rides(
-                        reaches,
-                        Transform::at(box_.center()).with_scale(box_.size()),
-                    ),
-                    match hewn {
-                        cabin::Hewn::Stone => aim::VILLAGE_STONE,
-                        cabin::Hewn::Soot => aim::FIREBOX,
-                        cabin::Hewn::Wood => aim::VILLAGE_TIMBER,
-                        cabin::Hewn::Dark => aim::VILLAGE_DOOR,
-                        cabin::Hewn::Linen => aim::VILLAGE_SURROUND,
-                    },
+                    grain,
+                    &village::rides(reaches, Transform::at(at).with_scale(box_.size())),
+                    colour,
                     aim::MATTE,
                 );
             }
@@ -6735,7 +6758,10 @@ impl Arcade {
         // out a sheet of glass laid over the pews. Every shade in here
         // multiplies the three and keeps the fourth.
         let shade = |colour: glam::Vec4, by: f32| (colour.truncate() * by).extend(1.0);
-        let boxes = chapel::pews(&one)
+        // **Split in two by what a thing is made of**, so the sawn half
+        // can take a board's figure and the rest cannot. Stone, linen,
+        // iron and glass are not cut out of a log.
+        let wood = chapel::pews(&one)
             .into_iter()
             .map(|b| (b, shade(aim::VILLAGE_TIMBER, 0.88)))
             .chain(
@@ -6743,14 +6769,7 @@ impl Arcade {
                     .into_iter()
                     .map(|b| (b, shade(aim::VILLAGE_TIMBER, 0.62))),
             )
-            .chain(std::iter::once((
-                chapel::step(&one),
-                // the village's stone reads pink under a lamp, which is
-                // right on a wall in daylight and wrong for a floor
-                shade(aim::VILLAGE_SURROUND, 0.52),
-            )))
             .chain(table.into_iter().map(|b| (b, aim::VILLAGE_DOOR)))
-            .chain(cloth.into_iter().map(|b| (b, aim::VILLAGE_SURROUND)))
             .chain(
                 cross
                     .into_iter()
@@ -6761,12 +6780,6 @@ impl Arcade {
                     .into_iter()
                     .map(|b| (b, shade(aim::VILLAGE_TIMBER, 0.66))),
             )
-            // the one thing in this room a knee goes on, and the only
-            // colour in it that is neither brown nor limewash
-            .chain(
-                pads.into_iter()
-                    .map(|b| (b, shade(aim::VILLAGE_STONE, 0.9))),
-            )
             .chain(
                 joinery
                     .into_iter()
@@ -6775,24 +6788,43 @@ impl Arcade {
                     .map(|b| (b, shade(aim::VILLAGE_TIMBER, 0.66))),
             )
             .chain(posts.into_iter().map(|b| (b, aim::VILLAGE_TIMBER)))
-            .chain(headstock.into_iter().map(|b| (b, aim::VILLAGE_IRON)))
-            .chain(iron.into_iter().map(|b| (b, aim::VILLAGE_IRON)))
-            .chain(
-                chapel::glazing(&one)
-                    .into_iter()
-                    .map(|(b, what)| match what {
-                        chapel::Looks::Stone => (b, aim::VILLAGE_SURROUND),
-                        chapel::Looks::Glass => (b, pane.extend(1.0)),
-                    }),
-            );
+            .map(|(b, colour)| (b, colour, true));
+        let boxes = std::iter::once((
+            chapel::step(&one),
+            // the village's stone reads pink under a lamp, which is right
+            // on a wall in daylight and wrong for a floor
+            shade(aim::VILLAGE_SURROUND, 0.52),
+        ))
+        .chain(cloth.into_iter().map(|b| (b, aim::VILLAGE_SURROUND)))
+        // the one thing in this room a knee goes on, and the only colour
+        // in it that is neither brown nor limewash
+        .chain(
+            pads.into_iter()
+                .map(|b| (b, shade(aim::VILLAGE_STONE, 0.9))),
+        )
+        .chain(headstock.into_iter().map(|b| (b, aim::VILLAGE_IRON)))
+        .chain(iron.into_iter().map(|b| (b, aim::VILLAGE_IRON)))
+        .chain(
+            chapel::glazing(&one)
+                .into_iter()
+                .map(|(b, what)| match what {
+                    chapel::Looks::Stone => (b, aim::VILLAGE_SURROUND),
+                    chapel::Looks::Glass => (b, pane.extend(1.0)),
+                }),
+        )
+        .map(|(b, colour)| (b, colour, false));
 
-        for (box_, colour) in boxes {
-            scene.push_material(
+        for (box_, colour, sawn) in wood.chain(boxes) {
+            let at = box_.center();
+
+            scene.push_textured(
                 cube,
-                &village::rides(
-                    reaches,
-                    Transform::at(box_.center()).with_scale(box_.size()),
-                ),
+                if sawn {
+                    self.board(at)
+                } else {
+                    TextureId::WHITE
+                },
+                &village::rides(reaches, Transform::at(at).with_scale(box_.size())),
                 colour,
                 aim::MATTE,
             );
@@ -6853,10 +6885,7 @@ impl Arcade {
         let Some(one) = barn::built(reaches) else {
             return;
         };
-        let timber = [
-            (barn::loft(&one), aim::VILLAGE_TIMBER),
-            (barn::manger(&one), aim::VILLAGE_DOOR),
-        ];
+        let timber = [(barn::manger(&one), aim::VILLAGE_DOOR)];
         let (lit, iron) = barn::lantern(&one);
         let (loft_lit, loft_iron) = barn::loft_lantern(&one);
         let (leaves, hinges) = barn::hay_leaves(&one);
@@ -6872,7 +6901,34 @@ impl Arcade {
             .chain(tines)
             .map(|b| (b, aim::VILLAGE_IRON))
             .collect();
-        let boxes = timber
+        // **The loft is a floor and takes the village's flooring**, not a
+        // board's figure. It is four metres by nine, and one board over
+        // that is one board blown up to the size of the room: the figure
+        // comes out as scallops the size of your head and every texel a
+        // visible block. The same reading the cellar's shaft takes.
+        let slab = barn::loft(&one);
+
+        for patch in village::patches(slab, village::FLOOR_TILE) {
+            let at = patch.center();
+            let n =
+                carpet::pick(at.x * 3.1 + at.y * 13.3 + at.z * 7.7) % self.flooring.len().max(1);
+
+            scene.push_bumped(
+                cube,
+                self.flooring.get(n).copied().unwrap_or(TextureId::WHITE),
+                self.flooring_bump
+                    .get(n)
+                    .copied()
+                    .unwrap_or(TextureId::FLAT),
+                &village::rides(reaches, Transform::at(at).with_scale(patch.size())),
+                aim::VILLAGE_TIMBER,
+                aim::MATTE,
+            );
+        }
+
+        // **Split by what a thing is made of**, per spec 0286: the sawn
+        // half takes a board's figure and the cord and the iron cannot.
+        let wood = timber
             .iter()
             .copied()
             .chain(
@@ -6895,10 +6951,14 @@ impl Arcade {
                     .into_iter()
                     .map(|b| (b, aim::VILLAGE_DOOR)),
             )
-            .chain(twine.into_iter().map(|b| (b, aim::VILLAGE_DOOR)))
             .chain(leaves.into_iter().map(|b| (b, aim::VILLAGE_DOOR)))
             .chain(hoist_beam.into_iter().map(|b| (b, aim::VILLAGE_TIMBER)))
-            .chain(lantern);
+            .map(|(b, colour)| (b, colour, true));
+        let boxes = twine
+            .into_iter()
+            .map(|b| (b, aim::VILLAGE_DOOR))
+            .chain(lantern)
+            .map(|(b, colour)| (b, colour, false));
 
         // **`push_fitting` and not a bright colour.** A colour past one is
         // still a multiplier on the light that reaches the face, and the
@@ -6913,13 +6973,17 @@ impl Arcade {
             );
         }
 
-        for (box_, colour) in boxes {
-            scene.push_material(
+        for (box_, colour, sawn) in wood.chain(boxes) {
+            let at = box_.center();
+
+            scene.push_textured(
                 cube,
-                &village::rides(
-                    reaches,
-                    Transform::at(box_.center()).with_scale(box_.size()),
-                ),
+                if sawn {
+                    self.board(at)
+                } else {
+                    TextureId::WHITE
+                },
+                &village::rides(reaches, Transform::at(at).with_scale(box_.size())),
                 colour,
                 aim::MATTE,
             );
