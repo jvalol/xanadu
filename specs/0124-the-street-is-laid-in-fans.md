@@ -78,3 +78,54 @@ the way in, so the street's face has had them since spec 0096 laid it.
 
 - **Normal maps and occlusion**, which are the two things that would answer
   the depth properly and are the engine's to add rather than this room's.
+
+## The fans were targets, and the stones were not stones
+
+Jake, 2026-12-13, looking down the street: *the cobblestone and the plates
+don't feel natural, overlapping concentric circles feel to a human as
+algorithmic.* He is right about both and about the word. Three faults, each
+found by the one above it.
+
+**The fans were five and a half metres across, every centre on the centre
+line.** That is not a fan, it is a target: the rings ran out to the kerb,
+so what the street wore was circles the size of a cabin. They are 1.3 now
+and laid on a grid rather than in a row, which is four rings before the
+neighbour takes over, and a ring of four or five stones rather than of
+forty. The centres wander off their cells and the stones of one fan are
+not the size of another's, because a grid laid dead straight is one fan
+stamped out and the eye finds the stamp before it finds the stones.
+
+**A spot takes the nearest fan behind it, and not simply the nearest.** The
+nearest owns the whole ring of ground about itself, which is a bullseye,
+which is what he named. A street is laid open one way, so the row ahead
+nests into the scallops this row leaves. A price per metre ahead was tried
+first, on the argument that a price starting at nought is continuous where
+a bar is a cliff: it is continuous and it does not lay a fan, and the
+street went back to targets.
+
+**A stone's width in angle was reckoned off the spot's own radius.** That
+is the one that had been there all along. `sett / far` changes as you cross
+a stone, so the radial joints were spirals rather than radii and which
+stone a texel belonged to changed every second texel going outward. A ring
+holds a whole number of stones now, reckoned once off its own middle, and
+`sett_at` answers the same question at every texel of one of them.
+
+That last one is also the answer to a weight this spec put in on purpose.
+The radial joint used to count for three quarters of the joint round the
+arc, on the argument that a street is looked down and a joint running away
+along the view is not seen. What it was really doing was hiding noise: the
+weight is gone and the stones read.
+
+**Found by the street's own test**, which is the part worth keeping. The
+spiral joints showed up as a stone's middle leaning 52 out of 128 where the
+dome alone is worth three, and the test had been passing for as long as the
+joints were too weak to see.
+
+The test that holds the joint walls no longer works any of this out for
+itself. The centres wander and the stones of one fan are not another's, so
+it asks `fan_at` where a real one is and `sett_at` which way round is the
+middle of a stone.
+
+## Tests
+
+- `village::tests::the_street_leans_at_its_joints_and_lies_flat_on_its_stones`
