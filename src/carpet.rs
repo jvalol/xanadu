@@ -1258,18 +1258,18 @@ const STEM_HIGH: f32 = 0.0013;
 /// it, so a stem is one shade down its whole length. Worked out from the
 /// height, every stem is pale in the middle and dark at both edges, which
 /// is a picture of tubes and not of straw.
-fn straw_field(seed: u32) -> (Vec<f32>, Vec<f32>) {
+fn straw_field(seed: u32, long: f32, stems: usize) -> (Vec<f32>, Vec<f32>) {
     let many = STRAW as usize;
     let per = STRAW_METRES / STRAW as f32;
     let mut high = vec![0.0f32; many * many];
     let mut tone = vec![0.5f32; many * many];
     let roll = |n: u32| (from(seed ^ n.wrapping_mul(0x9E37_79B9)) % 4096) as f32 / 4096.0;
 
-    for stem in 0..STRAWS {
+    for stem in 0..stems {
         let n = stem as u32 * 7;
         let at = glam::vec2(roll(n) * STRAW_METRES, roll(n + 1) * STRAW_METRES);
         let turn = roll(n + 2) * std::f32::consts::TAU;
-        let long = STEM_LONG * (0.55 + roll(n + 3) * 0.9);
+        let long = long * (0.55 + roll(n + 3) * 0.9);
         let along = glam::vec2(turn.cos(), turn.sin()) * long * 0.5;
         let shade = 0.26 + roll(n + 4) * 0.74;
         let tall = STEM_HIGH * (0.5 + roll(n + 5));
@@ -1307,15 +1307,14 @@ fn straw_field(seed: u32) -> (Vec<f32>, Vec<f32>) {
 }
 
 /// The straw itself: what the barn's hay is painted with.
-pub fn straw(seed: u32) -> TextureData {
-    let (high, tone) = straw_field(seed);
+/// A field of stems as a picture: the gaps between them are the shade
+/// down inside the hay and a stem standing in one is lit.
+fn lay(high: &[f32], tone: &[f32], floor: f32, gain: f32, shade: f32) -> TextureData {
     let mut pixels = Vec::with_capacity((STRAW * STRAW * 4) as usize);
 
     for n in 0..high.len() {
-        // the gaps between the stems are the shade down inside the heap,
-        // and a stem standing in one is lit
         let deep = (high[n] / STEM_HIGH).clamp(0.0, 1.0);
-        let lit = 0.56 + deep * 0.34 + tone[n] * 0.24 * deep;
+        let lit = floor + deep * gain + tone[n] * shade * deep;
 
         for channel in [255.0, 243.0, 206.0] {
             pixels.push((channel * lit).clamp(0.0, 255.0) as u8);
@@ -1327,18 +1326,54 @@ pub fn straw(seed: u32) -> TextureData {
     TextureData::from_pixels(STRAW, STRAW, pixels)
 }
 
-/// And the same field as a slope at every point, so the stems catch the
-/// lantern one at a time rather than the heap catching it in facets.
-pub fn straw_bumps(seed: u32) -> TextureData {
-    let (high, _) = straw_field(seed);
+fn bumps_of(high: &[f32]) -> TextureData {
     let many = STRAW as usize;
     let per = STRAW_METRES / STRAW as f32;
 
     TextureData::from_pixels(
         STRAW,
         STRAW,
-        blitzkit::texture::normals_of(many, many, &high, per, per, true),
+        blitzkit::texture::normals_of(many, many, high, per, per, true),
     )
+}
+
+/// Loose hay: long stems lying every way, for the heaps.
+pub fn straw(seed: u32) -> TextureData {
+    let (high, tone) = straw_field(seed, STEM_LONG, STRAWS);
+
+    lay(&high, &tone, 0.56, 0.34, 0.24)
+}
+
+/// And the same field as a slope at every point, so the stems catch the
+/// lantern one at a time rather than the heap catching it in facets.
+pub fn straw_bumps(seed: u32) -> TextureData {
+    bumps_of(&straw_field(seed, STEM_LONG, STRAWS).0)
+}
+
+/// How a pressed bale differs from loose hay: shorter stems, and enough
+/// more of them to fill the same ground.
+///
+/// **A bale's face is not a heap's.** Loose hay is long stems lying every
+/// way and that is what a heap shows. What a bale shows is a cut face, a
+/// dense mat of stem ends packed tight, and the loose picture on it came
+/// out as a dark tangle of whips: wallpaper on a flat face rather than a
+/// surface. Short and tight is a cut face at a glance and still pressed
+/// hay on the bale's top, which is as near as one picture gets to both.
+///
+/// It is paler for the same reason. The gaps a long stem leaves are
+/// shade down inside loose hay, and in a bale there is nothing like that
+/// depth to be in shade.
+const PRESSED_LONG: f32 = 0.034;
+const PRESSED_STRAWS: usize = 3400;
+
+pub fn pressed(seed: u32) -> TextureData {
+    let (high, tone) = straw_field(seed, PRESSED_LONG, PRESSED_STRAWS);
+
+    lay(&high, &tone, 0.68, 0.24, 0.15)
+}
+
+pub fn pressed_bumps(seed: u32) -> TextureData {
+    bumps_of(&straw_field(seed, PRESSED_LONG, PRESSED_STRAWS).0)
 }
 
 /// How big a picture of limewash is, and the seed the village's is made
@@ -1499,6 +1534,25 @@ pub fn tiled(seed: u32) -> TextureData {
 
 #[cfg(test)]
 mod tests {
+    /// The claim pressed hay makes: shorter stems, and enough more of
+    /// them to fill the same ground. Shortening them alone would open the
+    /// face up rather than pack it.
+    #[test]
+    fn a_pressed_bale_is_packed_tighter_than_loose_hay() {
+        use super::*;
+
+        let covered = |high: Vec<f32>| high.iter().filter(|it| **it > 0.0).count();
+        let loose = covered(straw_field(STRAW_SEED, STEM_LONG, STRAWS).0);
+        let bale = covered(straw_field(STRAW_SEED, PRESSED_LONG, PRESSED_STRAWS).0);
+
+        assert!(
+            bale > loose,
+            "a bale covers {} of its face and loose hay {}",
+            bale,
+            loose
+        );
+    }
+
     use super::*;
 
     /// How much the shade moves from one texel to the next along a line

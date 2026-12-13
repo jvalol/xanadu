@@ -81,7 +81,37 @@ the globe's answer, which is to let the stems crowd at the pole.
 
 The wheel is 34 round and 16 up, from 19 and 9.
 
+## The bales got the same treatment and not the same picture
+
+A bale standing next to a heap with stems on it was a box of card, so the
+bales are drawn through the bump map too. But the loose picture on a bale
+came out as a dark tangle of whips, which is wallpaper on a flat face
+rather than a surface.
+
+**A bale's face is not a heap's.** Loose hay is long stems lying every
+way and that is what a heap shows. What a bale shows is a cut face, a
+dense mat of stem ends packed tight. `carpet::pressed` is the same field
+with the stems at two fifths the length and three times as many of them,
+which reads as a cut face at a glance and still as pressed hay on the
+bale's top, and one picture gets no nearer to both than that.
+
+It is paler as well. The gaps a long stem leaves are shade down inside
+loose hay, and a bale has no such depth to be in shade.
+
+The bales keep their own drab against the heaps' warmer tone, which is a
+difference the two have always had: a pressed bale's shaded side is
+darker than loose hay under a lamp.
+
+One tile a face, as a cube gives. The straw's half metre over a bale's
+longest face stretches the stems by two thirds that way, and at the width
+a stem is that comes to a millimetre and a half.
+
 ## Tests
+
+- `carpet::tests::a_pressed_bale_is_packed_tighter_than_loose_hay` — the
+  claim pressed hay makes: shorter stems, and enough more of them to fill
+  the same ground. Controlled by leaving the count at loose hay's, which
+  opens the face up rather than packing it.
 
 - `barn::tests::the_straw_advances_with_the_hay_and_not_with_the_angle` —
   round a ring, how far the picture moves per metre of hay. Controlled by

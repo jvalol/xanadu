@@ -2102,6 +2102,9 @@ struct Arcade {
     /// Spec 0286.
     flooring: Vec<TextureId>,
     flooring_bump: Vec<TextureId>,
+    /// And the same hay pressed, for the bales. Spec 0287.
+    pressed: Option<TextureId>,
+    pressed_bump: Option<TextureId>,
     cabinet_grain: Option<TextureId>,
     ceiling_mesh: Option<MeshId>,
     screen: Option<MeshId>,
@@ -2594,6 +2597,8 @@ impl Arcade {
             straw_bump: None,
             flooring: Vec::new(),
             flooring_bump: Vec::new(),
+            pressed: None,
+            pressed_bump: None,
             boards_mesh: None,
             wing_boards: Vec::new(),
             barrel: None,
@@ -6890,11 +6895,6 @@ impl Arcade {
                     .into_iter()
                     .map(|b| (b, aim::VILLAGE_DOOR)),
             )
-            .chain(
-                barn::bales(&one)
-                    .into_iter()
-                    .map(|b| (b, aim::VILLAGE_SACK)),
-            )
             .chain(twine.into_iter().map(|b| (b, aim::VILLAGE_DOOR)))
             .chain(leaves.into_iter().map(|b| (b, aim::VILLAGE_DOOR)))
             .chain(hoist_beam.into_iter().map(|b| (b, aim::VILLAGE_TIMBER)))
@@ -6923,6 +6923,31 @@ impl Arcade {
                 colour,
                 aim::MATTE,
             );
+        }
+
+        // **Straw on the bales as well, per spec 0287.** They are the same
+        // hay pressed, and a bale standing next to a heap that has stems on
+        // it was a box of card. Their own drab is kept: a pressed bale's
+        // shaded side is darker than loose hay under a lamp, which is the
+        // difference these two have always had.
+        //
+        // One tile a face, as a cube gives. The straw's half metre over a
+        // bale's longest face stretches the stems by two thirds that way,
+        // and at the width a stem is that comes to a millimetre and a half.
+        if let (Some(straw), Some(bump)) = (self.pressed, self.pressed_bump) {
+            for bale in &bales {
+                scene.push_bumped(
+                    cube,
+                    straw,
+                    bump,
+                    &village::rides(
+                        reaches,
+                        Transform::at(bale.center()).with_scale(bale.size()),
+                    ),
+                    aim::VILLAGE_SACK * vec4(1.2, 1.1, 0.88, 1.0),
+                    aim::NO_SHINE,
+                );
+            }
         }
 
         // **The hay, which is the one thing up there that is not boxes.**
@@ -13365,6 +13390,8 @@ impl Game for Arcade {
             })
             .collect();
         self.straw = Some(renderer.add_texture(&carpet::straw(carpet::STRAW_SEED)));
+        self.pressed = Some(renderer.add_texture(&carpet::pressed(carpet::STRAW_SEED)));
+        self.pressed_bump = Some(renderer.add_texture(&carpet::pressed_bumps(carpet::STRAW_SEED)));
         self.straw_bump = Some(renderer.add_texture(&carpet::straw_bumps(carpet::STRAW_SEED)));
         // the back room's clutter, per spec 0024: a bucket, a tin, a jar and
         // a reel, all off the cellar's wheel. A crate is boards and needs no
