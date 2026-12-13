@@ -437,20 +437,31 @@ pub fn hoist(one: &Built) -> (Vec<Aabb>, Vec<Aabb>) {
 /// as the height, because a surface of revolution is a dome no matter how
 /// it is lit; it only ever wanders inward, so the heap stays inside the
 /// box it is given and the loft's arithmetic does not move.
+/// How fat a heap of hay is at a given angle and height, as a fraction of
+/// the box it fills.
+///
+/// The waist wanders with the angle as well as the height, and only ever
+/// inward, so the heap stays inside its box. Sharp narrow valleys rather
+/// than gentle waves, because what the silhouette wants is notches
+/// between clumps and not a wobble.
+///
+/// Named here because the stalks have to find the skin to stand out of
+/// it, and a stalk rooted by a second guess at where the skin is stands
+/// in the air beside the heap.
+pub fn hay_waist(round: f32, v: f32) -> f32 {
+    let notch = |x: f32| (0.5 + 0.5 * x.sin()).powf(0.45);
+    let wander = 1.0 - 0.26 * notch(round * 3.0 + v * 2.2) - 0.14 * notch(round * 7.0 - v * 5.0);
+
+    (1.0 - v.powi(4)).powf(0.42) * wander
+}
+
 pub fn hay_mesh() -> blitzkit::mesh::MeshData {
     const ROUND: usize = 13;
     const UP: usize = 6;
 
     let point = |u: f32, v: f32| {
         let round = -u * std::f32::consts::TAU;
-        // the waist wanders with the angle as well as the height, and
-        // only ever inward, so the heap stays inside the box it is given
-        // sharp narrow valleys rather than gentle waves: the silhouette
-        // wants notches between clumps, not a wobble
-        let notch = |x: f32| (0.5 + 0.5 * x.sin()).powf(0.45);
-        let wander =
-            1.0 - 0.26 * notch(round * 3.0 + v * 2.2) - 0.14 * notch(round * 7.0 - v * 5.0);
-        let waist = (1.0 - v.powi(4)).powf(0.42) * wander;
+        let waist = hay_waist(round, v);
 
         vec3(
             round.cos() * waist * 0.5,
@@ -527,6 +538,65 @@ pub fn hay(one: &Built) -> Vec<(Aabb, f32)> {
         )
     })
     .collect()
+}
+
+/// How many stray stalks stand out of a heap, how long they are and how
+/// fine.
+///
+/// **A faceted lump the colour of straw is a boulder the colour of
+/// straw.** Shading and silhouette got the heaps as far as loose stuff,
+/// and what they could not say is which loose stuff. Hay is the material
+/// that will not lie down: the thing you recognise across a barn is the
+/// few stems standing out of the pile, which no amount of work on the
+/// pile itself will give you.
+///
+/// Rooted well inside the skin rather than just under it. The skin is
+/// thirteen flat facets round, so between two samples it cuts inside the
+/// curve `hay_waist` draws, deepest at the bottom of a notch: a stalk
+/// rooted at the curve stands in the air beside the heap there. The foot
+/// goes at about three quarters of the way out, and the stalk is long
+/// enough that what the foot buries is made up for above the skin: rooted
+/// deeper without lengthening them they came out as stubble.
+pub const STALKS: usize = 14;
+pub const STALK_LONG: f32 = 0.42;
+pub const STALK_FINE: f32 = 0.007;
+
+/// Each stray stalk's middle, and the whole vector from its root to its tip.
+pub fn stalks(one: &Built) -> Vec<(Vec3, Vec3)> {
+    // the same handful of numbers every run, and no two alike within a
+    // heap or between one heap and the next
+    let scatter = |n: usize| ((n as f32 * 12.9898).sin() * 43758.545).fract().abs();
+    let mut out = Vec::new();
+
+    for (which, (heap, spin)) in hay(one).into_iter().enumerate() {
+        let turn = glam::Quat::from_rotation_y(spin);
+        let size = heap.size();
+        let middle = heap.center();
+
+        for n in 0..STALKS {
+            let seed = which * STALKS + n;
+            let round = scatter(seed) * std::f32::consts::TAU;
+            // up the shoulder and the crown, where a stalk on a real heap
+            // stands out; down at the foot it would be in the boards
+            let v = 0.42 + scatter(seed + 101) * 0.52;
+            let skin = hay_waist(round, v) * 0.5;
+            let foot = vec3(
+                round.cos() * skin * 0.78,
+                v - 0.5,
+                round.sin() * skin * 0.78,
+            );
+            // out and up, leaning further over the higher it is rooted
+            let lean = 0.4 + scatter(seed + 211) * 1.5;
+            let away = vec3(round.cos() * lean, 1.0, round.sin() * lean);
+            let root = middle + turn * (foot * size);
+            let along = (turn * (away * size)).normalize_or_zero()
+                * (STALK_LONG * (0.55 + scatter(seed + 307) * 0.9));
+
+            out.push((root + along * 0.5, along));
+        }
+    }
+
+    out
 }
 
 /// What stops you in the hay.
@@ -1270,5 +1340,63 @@ mod tests {
             narrowest,
             widest
         );
+    }
+
+    /// Spec 0284: every stray stalk has a foot in the heap and a tip out
+    /// of it.
+    ///
+    /// A stalk rooted outside the skin stands in the air beside the hay,
+    /// and one rooted too deep is stubble: both were drawn before this
+    /// was written. `stalks` makes them heap by heap, so they come back
+    /// in blocks of `STALKS` lining up with `hay`.
+    #[test]
+    fn every_stray_stalk_is_rooted_in_the_hay_and_stands_out_of_it() {
+        let one = built(9.0).unwrap();
+        let heaps = hay(&one);
+        let made = stalks(&one);
+
+        assert_eq!(
+            made.len(),
+            heaps.len() * STALKS,
+            "a heap is short of stalks"
+        );
+
+        for ((heap, spin), block) in heaps.iter().zip(made.chunks(STALKS)) {
+            let size = heap.size();
+            let turn = glam::Quat::from_rotation_y(*spin);
+            // how far out of the heap's skin a point stands, as a share of
+            // the skin: under one is inside it, over one is clear of it
+            let out_by = |at: Vec3| {
+                let local = (turn.inverse() * (at - heap.center())) / size;
+                let v = local.y + 0.5;
+
+                if v >= 1.0 {
+                    return f32::MAX;
+                }
+
+                let round = local.z.atan2(local.x);
+                let skin = hay_waist(round, v.max(0.0)) * 0.5;
+
+                (local.x * local.x + local.z * local.z).sqrt() / skin
+            };
+
+            for (at, along) in block.iter().copied() {
+                let root = out_by(at - along * 0.5);
+                let tip = out_by(at + along * 0.5);
+
+                assert!(
+                    root < 0.95,
+                    "a stalk is rooted {} of the way out of its heap's skin, \
+                     which is not in the hay",
+                    root
+                );
+                assert!(
+                    tip > 1.1,
+                    "a stalk's tip reaches {} of the way out of its heap's \
+                     skin, so it is buried",
+                    tip
+                );
+            }
+        }
     }
 }

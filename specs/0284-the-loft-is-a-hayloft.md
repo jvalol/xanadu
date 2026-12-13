@@ -157,8 +157,34 @@ in sharp narrow valleys rather than gentle waves, because what the
 silhouette wants is notches between clumps. It wanders inward only, so the
 heap stays inside the box it is given and nothing else on the loft moves.
 
+## And a faceted lump is a boulder
+
+Shading and silhouette got the heaps as far as loose stuff. What they
+could not say is which loose stuff, because a crumpled lump the colour of
+straw is a rock the colour of straw.
+
+Hay is the material that will not lie down. What you recognise across a
+barn is the few stems standing out of the pile, and no amount of work on
+the pile gives you that. Fourteen stray stalks a heap, each a hair's
+thickness, rooted about three quarters of the way out and leaning out and
+up.
+
+Rooting them is the part that needed care twice. The skin is thirteen flat
+facets round, so between two samples it cuts inside the curve `hay_waist`
+draws and is deepest at the bottom of a notch: a stalk rooted at the curve
+stands in the air beside the heap. Rooted deeper and left the same length
+they came out as stubble, so the length went up with the depth. That is
+also why `hay_waist` is now a function with a name instead of arithmetic
+inside the mesh. Two guesses at where the skin is will not agree, and one
+of them was already wrong.
+
 ## Tests
 
+- `barn::tests::every_stray_stalk_is_rooted_in_the_hay_and_stands_out_of_it`,
+  which measures each stalk's foot and tip against the skin at that angle
+  and height. Controlled both ways: the foot pushed out past the skin,
+  which leaves it standing in the air, and the stalks shortened to five
+  centimetres, which buries every tip.
 - `barn::tests::the_hay_is_faceted_and_not_smooth`, which counts the
   corners carrying more than one normal. Controlled by taking each
   vertex's normal from its own position, which is what smooth shading

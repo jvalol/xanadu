@@ -6806,6 +6806,26 @@ impl Arcade {
                     aim::MATTE,
                 );
             }
+
+            // the stray stalks, which are what say hay rather than
+            // boulder: a shade lighter than the heap so they read against
+            // it where they are still over it
+            for (at, along) in barn::stalks(&one) {
+                scene.push_material(
+                    cube,
+                    &village::rides(
+                        reaches,
+                        Transform::at(at)
+                            .with_rotation(glam::Quat::from_rotation_arc(
+                                Vec3::Y,
+                                along.normalize_or_zero(),
+                            ))
+                            .with_scale(vec3(barn::STALK_FINE, along.length(), barn::STALK_FINE)),
+                    ),
+                    aim::VILLAGE_SACK * vec4(1.52, 1.4, 1.06, 1.0),
+                    aim::MATTE,
+                );
+            }
         }
 
         if let Some(peg) = self.peg {
