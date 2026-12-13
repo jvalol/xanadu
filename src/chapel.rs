@@ -148,6 +148,18 @@ pub const PEW_PITCH: f32 = 0.9;
 pub const PEW_SEAT: f32 = 0.45;
 pub const PEW_BACK: f32 = 0.96;
 
+/// What makes a pew a frame and not a slab.
+///
+/// **They read as a wall of brown.** Seven rows of solid back panel, each
+/// one closing the row behind it, and down the nave it is one surface the
+/// colour of a plank. What a bench actually is, is boards with air between
+/// them: a slot at the small of the back where the seat stands clear, one
+/// board above it, and a top rail with daylight under it. The rail
+/// oversails a little at each face so the light catches its edge.
+pub const PEW_SLOT: f32 = 0.07;
+pub const PEW_BOARD: f32 = 0.16;
+pub const PEW_RAIL: f32 = 0.11;
+
 /// How many rows there are, and where the first one stands.
 ///
 /// **A metre and a half of cross aisle in front of the chancel, and it was
@@ -180,13 +192,24 @@ pub fn pews(one: &Built) -> Vec<Aabb> {
                 place(one, d, a, (low + up.0, low + up.1))
             };
 
-            // the seat, the back behind it, and a standard at each end
+            // the seat, forward of the back to leave the slot
             out.push(on(
-                (from, from + PEW_DEEP),
+                (from + PEW_SLOT, from + PEW_DEEP),
                 block,
                 (PEW_SEAT - 0.06, PEW_SEAT),
             ));
-            out.push(on((from, from + 0.07), block, (PEW_SEAT, PEW_BACK)));
+
+            // the back: a board and a rail with daylight between them
+            out.push(on(
+                (from, from + 0.06),
+                block,
+                (PEW_SEAT + PEW_SLOT, PEW_SEAT + PEW_SLOT + PEW_BOARD),
+            ));
+            out.push(on(
+                (from - 0.015, from + 0.075),
+                block,
+                (PEW_BACK - PEW_RAIL, PEW_BACK),
+            ));
 
             for end in [block.0, block.1] {
                 let side = if end == block.0 { 1.0 } else { -1.0 };
@@ -771,5 +794,53 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Spec 0285: a pew's back is boards and not a panel.
+    ///
+    /// Seven rows of solid panel close each other off down the nave and
+    /// read as one wall the colour of a plank, which is what the first
+    /// build drew. Sample a row across at the board's own height and at
+    /// the gap above it: the gap has to be open where the board is shut,
+    /// and the only things standing in it are the two ends.
+    #[test]
+    fn a_pew_back_is_boards_and_not_a_panel() {
+        let one = built(REACHES).unwrap();
+        let (_, wide) = room(&one);
+        let low = one.inside().min.y;
+        let boxes = pews(&one);
+        let deep = PEWS_FROM + 0.03;
+        let steps = 120;
+
+        let shut_at = |up: f32| {
+            (0..=steps)
+                .filter(|n| {
+                    let along = wide * *n as f32 / steps as f32;
+                    let at = place(&one, (deep, deep), (along, along), (low + up, low + up)).min;
+
+                    boxes.iter().any(|b| b.contains_point(at))
+                })
+                .count()
+        };
+
+        let board = shut_at(PEW_SEAT + PEW_SLOT + PEW_BOARD * 0.5);
+        let open = PEW_BACK - PEW_RAIL - (PEW_SEAT + PEW_SLOT + PEW_BOARD);
+        let gap = shut_at(PEW_SEAT + PEW_SLOT + PEW_BOARD + open * 0.5);
+
+        assert!(
+            board * 2 > steps,
+            "the board in a pew's back shuts {} of {} across the row, so \
+             this is measuring the wrong height",
+            board,
+            steps
+        );
+        assert!(
+            gap * 4 < board,
+            "the gap above the board shuts {} of {} across the row against \
+             the board's {}, which is not daylight",
+            gap,
+            steps,
+            board
+        );
     }
 }

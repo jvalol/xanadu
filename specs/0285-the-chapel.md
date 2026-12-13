@@ -86,6 +86,15 @@ The pews stopped 0.45 short of each wall at first, which is a gap you can
 see down and cannot walk down, and the skill this room was furnished by
 names that as its own fault. A small chapel has one aisle.
 
+**A pew is a frame and not a slab.** Each one was a seat, a back panel from
+the seat to the top of it, and a standard at each end, and seven rows of
+that down a nave is one surface the colour of a plank: each back closes off
+the row behind it, so there is nothing to see past the first. What a bench
+actually is, is boards with air between them. The seat stands forward to
+leave a slot at the small of the back, one board sits above that, and the
+top rail has daylight under it and oversails a little at each face so the
+light catches its edge. What you see through now is the floor.
+
 The cross aisle in front of the chancel is a metre and a half and was one.
 A body stepping off the chancel beside the altar came straight into the
 corner of the front pew and stood there shuffling: the wish presses it
@@ -142,6 +151,11 @@ was anything that reads `middle`. Nothing did except
   or dropped alone it passes, which is the point.
 - `chapel::tests::a_lancet_is_a_hole_and_not_a_panel`. Controlled with the
   surround back to the one box it was first drawn as.
+- `chapel::tests::a_pew_back_is_boards_and_not_a_panel`, which samples a
+  row across at the board's height and again at the gap above it and wants
+  the second mostly open. Controlled with the back put back to the one
+  panel it was first drawn as, which shuts the gap exactly as far as the
+  board.
 - `village::tests::nobody_walks_out_through_a_window` now takes every hole
   that is not a door, and skips one standing over a door: it drives a body
   at the hole's place on the plan and cannot tell a window it went out of
