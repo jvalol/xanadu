@@ -6575,6 +6575,7 @@ impl Arcade {
         let (table, cloth, cross) = chapel::altar(&one);
         let (lit, iron) = chapel::lantern(&one);
         let (posts, headstock) = chapel::bellcote(&one);
+        let (joinery, balusters) = chapel::rail(&one);
         let night = (1.0 - sky::sun_up(self.since)).clamp(0.0, 1.0);
         // the glass is dark by day and lit from in here by night, which is
         // the same reading `village::casements` takes for a house's panes
@@ -6612,6 +6613,13 @@ impl Arcade {
                     .into_iter()
                     .map(|b| (b, shade(aim::VILLAGE_TIMBER, 0.7))),
             )
+            .chain(
+                joinery
+                    .into_iter()
+                    // darker than the pews, which is the one way a rail
+                    // standing in front of them is not more of them
+                    .map(|b| (b, shade(aim::VILLAGE_TIMBER, 0.66))),
+            )
             .chain(posts.into_iter().map(|b| (b, aim::VILLAGE_TIMBER)))
             .chain(headstock.into_iter().map(|b| (b, aim::VILLAGE_IRON)))
             .chain(iron.into_iter().map(|b| (b, aim::VILLAGE_IRON)))
@@ -6641,6 +6649,20 @@ impl Arcade {
             &village::rides(reaches, Transform::at(lit.center()).with_scale(lit.size())),
             aim::GLASS_LAMP,
         );
+
+        if let Some(baluster) = self.baluster {
+            for turned in balusters {
+                scene.push_material(
+                    baluster,
+                    &village::rides(
+                        reaches,
+                        Transform::at(turned.center()).with_scale(turned.size()),
+                    ),
+                    shade(aim::VILLAGE_TIMBER, 0.66),
+                    aim::MATTE,
+                );
+            }
+        }
 
         // the altar candles, on `cellar::candlestick_mesh` and with the
         // cellar's own flame on each, since a candle with no flame drawn is

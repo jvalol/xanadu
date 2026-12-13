@@ -27,7 +27,7 @@ pub const SET_BACK: f32 = 3.5;
 /// is low to its eaves and goes up at fifty-five degrees, so from the
 /// street it is a different shape rather than a smaller house.
 pub const WIDE: f32 = 7.0;
-pub const LONG: f32 = 12.0;
+pub const LONG: f32 = 12.6;
 pub const EAVES: f32 = 5.0;
 pub const RIDGE: f32 = 10.0;
 
@@ -60,7 +60,7 @@ pub fn room(one: &Built) -> (f32, f32) {
 /// How wide the aisle down the middle is, where the chancel's step
 /// stands, and how far it is raised.
 pub const AISLE: f32 = 1.4;
-pub const CHANCEL: f32 = 2.0;
+pub const CHANCEL: f32 = 2.5;
 pub const STEP_UP: f32 = 0.2;
 
 /// The step the chancel stands on, across the whole room.
@@ -189,16 +189,28 @@ pub const PEW_RAIL: f32 = 0.11;
 /// the aisle, and with a metre it came off the step straight into the
 /// corner of the front pew and stuck there: the wish pushes it into the
 /// box and the box pushes it back out along the diagonal, so it stands and
-/// shuffles. Found by walking it, not by measuring it, and a seventh row
-/// is given up for it.
+/// shuffles. Found by walking it, not by measuring it.
+///
+/// Two metres now, because the rail and its kneeler take the first three
+/// quarters of that run and what is left still has to be a cross aisle a
+/// body can pass along. It leaves a clear metre and a third. The rows
+/// still fit: the hindmost ends a metre short of the door wall, which is
+/// the standing room inside the door.
 pub const PEWS: usize = 7;
-pub const PEWS_FROM: f32 = CHANCEL + 1.6;
+pub const PEWS_FROM: f32 = CHANCEL + 2.1;
+
+/// Where the one aisle runs, which is the pews' lane and the rail's gate.
+pub fn aisle(one: &Built) -> (f32, f32) {
+    let (_, wide) = room(one);
+
+    (wide * 0.5 - AISLE * 0.5, wide * 0.5 + AISLE * 0.5)
+}
 
 /// The pews, two blocks of them with the aisle between.
 pub fn pews(one: &Built) -> Vec<Aabb> {
     let (_, wide) = room(one);
     let low = one.inside().min.y;
-    let aisle = (wide * 0.5 - AISLE * 0.5, wide * 0.5 + AISLE * 0.5);
+    let aisle = aisle(one);
     // **To the walls.** They stopped 0.45 short of each, which is a gap
     // you can see down and not walk down, and the skill this room was
     // furnished by names that as its own fault. A small chapel has one
@@ -278,6 +290,104 @@ pub fn pews(one: &Built) -> Vec<Aabb> {
     }
 
     out
+}
+
+/// The altar rail: where it stands, how high it is, and what it is made of.
+///
+/// **A metre and a half of bare floor is not a space, it is a gap.** The
+/// run between the front pew and the chancel step had nothing in it and
+/// read as something missing rather than as room to stand. What belongs
+/// there is the rail: it is the thing that divides the chancel from the
+/// nave, it is what the step is a step up from, and it is somewhere to
+/// kneel, so the floor in front of it has a reason to be empty.
+///
+/// **A third of a metre off the step, and not against it.** A body is
+/// nine tenths of a metre across, so wherever the rail stands there is a
+/// strip in front of it where a body laps it and cannot turn. Against the
+/// step that strip is the whole first half-metre of the chancel: a body
+/// standing anywhere near the edge is already wedged on the rail, and
+/// walking the chancel's edge toward the gate it sticks. Out by a third
+/// the strip is the last ten centimetres before the edge, which is a lip
+/// nobody walks along anyway.
+///
+/// So the third of a metre behind it is a lip and not a walkway, and the
+/// gate is the way through.
+///
+/// **The chancel had to grow for it.** It was two metres deep with an
+/// altar eight tenths of that standing most of a metre back, which left
+/// seven tenths between the altar's cloth and where the rail now is: a
+/// body is nine tenths across, so coming through the gate you were in a
+/// slot you could not walk out of sideways. Half a metre more chancel,
+/// and six tenths more building so the back pew still has its standing
+/// room inside the door, gives one metre twenty three in front of the
+/// altar. The walk goes through the gate, turns along the rail and comes
+/// up beside the altar, which is the way anybody playing takes.
+///
+/// The balusters are turned on `glass::baluster_mesh`, which the bridge's
+/// balustrade already stands on: a vase over a foot, a long stem and a
+/// collar under the rail is the same shape at either size, and a second
+/// profile saying the same thing is a second thing to keep in step.
+pub const RAIL_AT: f32 = CHANCEL + 0.35;
+pub const RAIL_HIGH: f32 = 0.86;
+pub const RAIL_DEEP: f32 = 0.11;
+pub const RAIL_THICK: f32 = 0.07;
+pub const RAIL_POST: f32 = 0.12;
+pub const KNEELER_OUT: f32 = 0.3;
+pub const KNEELER_UP: f32 = 0.14;
+pub const BALUSTER: f32 = 0.075;
+pub const BALUSTER_PITCH: f32 = 0.2;
+
+/// The rail's joinery and its balusters, with the gate at the aisle.
+pub fn rail(one: &Built) -> (Vec<Aabb>, Vec<Aabb>) {
+    let (_, wide) = room(one);
+    let low = one.inside().min.y;
+    let gate = aisle(one);
+    // its own margin, and not the pews': the rail dies into the wall
+    // because a way round it is a way round the rail
+    let ends = (0.0, wide);
+    let on =
+        |d: (f32, f32), a: (f32, f32), up: (f32, f32)| place(one, d, a, (low + up.0, low + up.1));
+    let across = (RAIL_AT, RAIL_AT + RAIL_DEEP);
+    let mid = RAIL_AT + RAIL_DEEP * 0.5;
+    let mut joinery = Vec::new();
+    let mut balusters = Vec::new();
+
+    for run in [(ends.0, gate.0), (gate.1, ends.1)] {
+        let gated = if run.0 == ends.0 { run.1 } else { run.0 };
+        let side = if run.0 == ends.0 { -1.0 } else { 1.0 };
+
+        // the top rail, and a post standing at the gate
+        joinery.push(on(across, run, (RAIL_HIGH - RAIL_THICK, RAIL_HIGH)));
+        joinery.push(on(
+            (RAIL_AT - 0.01, RAIL_AT + RAIL_DEEP + 0.01),
+            (gated, gated + side * RAIL_POST),
+            (0.0, RAIL_HIGH + 0.04),
+        ));
+
+        // the kneeler, on the nave side where you kneel at it
+        joinery.push(on(
+            (across.1, across.1 + KNEELER_OUT),
+            run,
+            (KNEELER_UP - 0.05, KNEELER_UP),
+        ));
+
+        let span = (run.1 - run.0 - RAIL_POST).max(0.0);
+        let count = (span / BALUSTER_PITCH).floor().max(1.0);
+        let step = span / count;
+        let first = if side < 0.0 { run.0 } else { run.0 + RAIL_POST };
+
+        for n in 0..count as usize {
+            let at = first + (n as f32 + 0.5) * step;
+
+            balusters.push(on(
+                (mid - BALUSTER * 0.5, mid + BALUSTER * 0.5),
+                (at - BALUSTER * 0.5, at + BALUSTER * 0.5),
+                (0.0, RAIL_HIGH - RAIL_THICK),
+            ));
+        }
+    }
+
+    (joinery, balusters)
 }
 
 /// How wide a lancet is, where its sill sits and where its head stops.
@@ -599,8 +709,11 @@ pub fn lantern(one: &Built) -> (Aabb, Vec<Aabb>) {
 /// What stops you in here.
 pub fn solid(one: &Built) -> Vec<Aabb> {
     let (table, _, _) = altar(one);
+    let (joinery, balusters) = rail(one);
     let mut out = pews(one);
 
+    out.extend(joinery);
+    out.extend(balusters);
     out.push(step(one));
     out.extend(table);
     out
@@ -661,6 +774,29 @@ mod tests {
         place(one, (deep, deep), (along, along), (low, low)).min
     }
 
+    /// The way from inside the door to the side of the altar.
+    ///
+    /// Up the aisle, through the gate, along in front of the rail and up
+    /// beside the altar. Written once because the two walks below are the
+    /// same way taken in opposite directions, and because it is the way
+    /// anybody playing takes: a body on the chancel between the altar's
+    /// cloth and the rail has a hand's breadth either side, so it turns
+    /// where there is room to turn and not at the corner of the altar.
+    fn the_way(one: &Built) -> Vec<Vec3> {
+        let (deep, wide) = room(one);
+        let middle = wide * 0.5;
+        let beside = middle - 1.8;
+        let through = CHANCEL - 0.25;
+
+        vec![
+            on(one, deep - 0.8, middle),
+            on(one, CHANCEL + 0.6, middle),
+            on(one, through, middle),
+            on(one, through, beside),
+            on(one, 1.0, beside),
+        ]
+    }
+
     /// Spec 0285: the aisle is walked from the door to the altar rail.
     ///
     /// Eight rows of pews either side of it and a step across the end are
@@ -669,13 +805,12 @@ mod tests {
     #[test]
     fn the_chapel_is_walked_from_its_door_to_the_altar() {
         let one = built(REACHES).unwrap();
-        let (deep, wide) = room(&one);
         // up to the chancel and round to the side of the altar, which is
         // the one place in here a body has to climb a step to get to
-        let from = on(&one, deep - 0.8, wide * 0.5);
-        let aisle = on(&one, CHANCEL + 0.6, wide * 0.5);
-        let to = on(&one, 1.0, wide * 0.5 - 1.8);
-        let ended = walked(&one, from, &[aisle, to]);
+        let way = the_way(&one);
+        let (from, rest) = way.split_first().unwrap();
+        let to = *rest.last().unwrap();
+        let ended = walked(&one, *from, rest);
         let off = ended - to;
 
         assert!(
@@ -694,11 +829,11 @@ mod tests {
     #[test]
     fn the_chapel_is_walked_back_out_of() {
         let one = built(REACHES).unwrap();
-        let (deep, wide) = room(&one);
-        let from = on(&one, 1.0, wide * 0.5 - 1.8);
-        let aisle = on(&one, CHANCEL + 0.6, wide * 0.5);
-        let to = on(&one, deep - 0.8, wide * 0.5);
-        let ended = walked(&one, from, &[aisle, to]);
+        let mut way = the_way(&one);
+        way.reverse();
+        let (from, rest) = way.split_first().unwrap();
+        let to = *rest.last().unwrap();
+        let ended = walked(&one, *from, rest);
         let off = ended - to;
 
         assert!(
@@ -943,5 +1078,34 @@ mod tests {
             steps,
             knee
         );
+    }
+
+    /// Spec 0285: the rail is crossed at the gate and nowhere else.
+    ///
+    /// A rail with a way round it is a rail nobody has to use, and the
+    /// gate is the only thing that makes the aisle the way to the altar.
+    /// The two walks above prove the gate is open; this one drives a body
+    /// at the rail off the aisle and wants it stopped.
+    #[test]
+    fn the_rail_is_crossed_only_at_the_gate() {
+        let one = built(REACHES).unwrap();
+        let (_, wide) = room(&one);
+
+        for along in [0.7, 1.7, wide - 1.7, wide - 0.7] {
+            let from = on(&one, RAIL_AT + 1.1, along);
+            let to = on(&one, 0.6, along);
+            let into = (on(&one, 1.0, along) - on(&one, 0.0, along)).normalize_or_zero();
+            let ended = walked(&one, from, &[to]);
+            let past = (ended - on(&one, RAIL_AT, along)).dot(into);
+
+            assert!(
+                past > 0.0,
+                "a body walked at the rail {} along the room ended {} past \
+                 its line, at {:?}",
+                along,
+                -past,
+                ended
+            );
+        }
     }
 }

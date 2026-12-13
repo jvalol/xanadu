@@ -122,6 +122,49 @@ way `cabin::tests` already learnt to against the table in spec 0282. The
 wider cross aisle stays, at the cost of an eighth row, because a metre
 between a step and a pew is a metre.
 
+## The rail, and the floor it gave a reason to
+
+The metre and a half between the front pew and the chancel step had
+nothing in it. Bare floor that size is not a space, it is something
+missing, and from the door it read as a room half furnished.
+
+What belongs there is the altar rail. It is what divides the chancel from
+the nave, it is what the step is a step up from, and it is somewhere to
+kneel, so the floor in front of it is empty for a reason rather than by
+omission. A top rail on turned balusters, a post either side of the gate
+where the aisle runs through, and a kneeler along the nave side of it.
+
+The balusters are `glass::baluster_mesh`, which the bridge's balustrade
+already stands on. A vase over a foot, a long stem and a collar under the
+rail is the same shape at either size, and a second profile saying the
+same thing is a second thing to keep in step.
+
+**Where it stands is decided by how wide a body is.** Nine tenths of a
+metre, so wherever the rail goes there is a strip in front of it where a
+body laps it and cannot turn. Put against the step, that strip is the
+whole first half-metre of the chancel: walking the chancel's edge toward
+the gate a body sticks on the rail, which the walk out found. A third of a
+metre off the step the strip is the last ten centimetres before the edge,
+which is a lip nobody walks along anyway. So the rail stands off the step,
+and the third of a metre behind it is a lip and not a walkway.
+
+**And the chancel had to grow.** It was two metres deep with an altar
+eight tenths of that standing three quarters of a metre back, so once the
+rail went in there were seven tenths between the altar's cloth and the
+rail: a body could come through the gate and then not walk out of the slot
+sideways. That is the same fault as a gap you can see down and cannot walk
+down, one storey up in cost, and no amount of moving the rail fixes it.
+Half a metre more chancel gives one metre twenty three in front of the
+altar, and six tenths more building keeps the back pew's standing room
+inside the door. The cross aisle keeps its metre and a third because the
+pews went back with the step.
+
+The walk tests are one route now, written once and taken in both
+directions, because they are the same way: up the aisle, through the gate,
+along in front of the rail, and up beside the altar. It turns where there
+is room to turn rather than at the corner of the altar, which is what
+anybody playing does.
+
 ## One lamp and not three
 
 The lantern hangs over the nave. The altar's two candles were lamps as
@@ -166,6 +209,11 @@ was anything that reads `middle`. Nothing did except
   or dropped alone it passes, which is the point.
 - `chapel::tests::a_lancet_is_a_hole_and_not_a_panel`. Controlled with the
   surround back to the one box it was first drawn as.
+- `chapel::tests::the_rail_is_crossed_only_at_the_gate`, which drives a
+  body at the rail at four places off the aisle and wants it stopped on
+  the nave side: a rail with a way round it is a rail nobody has to use.
+  Controlled with the rail dropped to thirty centimetres, under a stride,
+  which the body walks straight over.
 - `chapel::tests::a_pew_end_is_shaped_and_not_a_plank`, which samples down
   the end's own line at the knee and again above the shoulder. Controlled
   with the head run back out to the full depth of the pew, which leaves 86
