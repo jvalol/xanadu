@@ -1,0 +1,99 @@
+# 0286: A wall is not one colour
+
+**Status:** implemented
+**Date:** 2026-12-13
+
+Jake, having walked the village's rooms: *all the walls, floors, ceilings,
+are bland with no character or texture. we can improve that.*
+
+He was right, and the reason was specific rather than general. Everything
+the machinery needs was already here and the village simply was not using
+it. `carpet.rs` makes boards, staves, grain, siding, riven, stonework,
+mottle, weave and wear; the arcade's four rooms are built out of them; the
+engine draws `push_textured` and `push_bumped` and the barn's outside has
+worn siding on it since spec 0068. Every slab inside a village building
+went through `push_material`, which is a colour and nothing else. Eight
+buildings, three storeys of most of them, and each room was four faces of
+one brown and one cream.
+
+## A cube's picture is one tile
+
+What stands in the way is the thing the arcade solved in the nook: a cube's
+texture runs nought to one on every face whatever the face is, so a boarded
+floor drawn as one slab is a single plank as wide as the room. The nook
+answered it with a tile count on a quad. Out here the slabs are cubes and
+also colliders, so the tiling is geometry: `village::patches` cuts a slab
+into boxes about a tile across and each takes the picture once.
+
+The patches divide the slab evenly rather than being cut to a fixed size
+with a short one left at the end. A short patch takes a whole picture too,
+so its planks come out narrow and the last stride of every room is visibly
+finer than the rest; dividing evenly moves that error into the plank's
+width, which wanders a little from room to room and which nobody can see
+because no two rooms are in view at once.
+
+`patches` works out the thin way for itself, so a floor lying down and a
+wall standing up are one function and not two.
+
+## The floor the chapel never had
+
+`Built::open_to_the_roof` meant the barn for exactly as long as the barn was
+the only building with no storey over it. Spec 0285 made the chapel the
+second one, and the chapel has had a beaten earth floor under its pews
+since the day it was built. Nobody looked down. Earth asks for
+`Kind::Barn` now, which is the question it was always asking.
+
+## Limewash is not masonry
+
+The walls took `carpet::mottled` first, which is what the garden's west
+wall wears. Its broad term is one roll per seven pixels across and one
+pixel down, and over a metre and a bit of a bedroom wall that is coursed
+stonework: the village's houses came out rendered on the inside. On a tile
+the size of the garden's panel the same picture is grain. A number that is
+right at one size is not a general answer.
+
+So `carpet::limewash` is its own picture. What a wall of lime has is cloud,
+broad soft patches where the brush loaded and lifted, nothing with an edge,
+and a faint vertical drag over it: two wrapping lattices of smooth noise, a
+third finer one squashed down the wall, and a little grain.
+
+The outside of a house takes it too, a wall slab having two faces. Spec
+0123 ruled a grain off the facades, and it stands: what it ruled out is the
+boarding that makes a house look built out of planks, and a limewash is
+what render is.
+
+## One tone a surface
+
+The first pass gave every patch a wobble of its own worked out from where
+it lay, which drew the tiling rather than hiding it: a wall in soft bands a
+tile wide and a floor in squares. The picture already varies and that is
+where the variety belongs.
+
+That wobble was also a scalar multiplying a `Vec4`, so it took the alpha
+with it. A wall at 0.96 alpha is a wall you can see the orchard through,
+and the first pictures had autumn leaves and conifers standing up the
+inside of a bedroom. The same fault as the chancel step in spec 0285, four
+days apart.
+
+Finding it took four renders of bisecting, and the thing that found it was
+rendering the patches with no texture at all and watching the leaves stay.
+The engine's own `coplanar` check reported nothing the whole time, which
+was the useful answer: not a fault, so stop looking for one.
+
+## The village's own tile
+
+`FLOOR_TILE` is 3.6 and not `carpet::BOARD_TILE`, which is 2.4. They would
+have agreed and they are not the same question. The nook is one small floor
+seen from a chair; out here the same picture is laid on every floor and
+every ceiling in eight buildings, and its butt joints repeating every
+couple of strides read as a grid of panels rather than as boards. Wider
+planks, fewer lines.
+
+What is still weak: the joints line up into a grid at the tile's pitch
+whichever number it takes, and a boarded ceiling does not do that.
+
+## Tests
+
+- `village::tests::the_patches_of_a_slab_fill_it_and_no_more` — every patch
+  lies inside the slab and together they fill it, so there is no hole to
+  see the orchard through and nothing poking out of the house.

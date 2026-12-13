@@ -2092,6 +2092,8 @@ struct Arcade {
     afghan_mesh: Option<MeshId>,
     cellar_floor: Option<MeshId>,
     wall_grain: Option<TextureId>,
+    /// The limewash inside the village's houses and its chapel. Spec 0286.
+    limewash: Option<TextureId>,
     cabinet_grain: Option<TextureId>,
     ceiling_mesh: Option<MeshId>,
     screen: Option<MeshId>,
@@ -2579,6 +2581,7 @@ impl Arcade {
             point_mesh: None,
             hung: None,
             boards: None,
+            limewash: None,
             boards_mesh: None,
             wing_boards: Vec::new(),
             barrel: None,
@@ -6134,25 +6137,73 @@ impl Arcade {
                     continue;
                 }
 
+                // **Earth in the barn and boards everywhere else.** The
+                // barn is the working building; a planed floor under the
+                // hay is a floor somebody laid for horses.
+                //
+                // This asked `open_to_the_roof` until spec 0286, which
+                // meant the barn for exactly as long as the barn was the
+                // only building with no storey over it. The chapel is the
+                // second, so it had a beaten earth floor under its pews
+                // from the day it was built and nobody looked down.
+                let earthen = part == village::Part::Floor && one.kind == village::Kind::Barn;
+                let colour = match part {
+                    village::Part::Floor if earthen => aim::VILLAGE_EARTH,
+                    village::Part::Floor => aim::VILLAGE_TIMBER,
+                    village::Part::Ceiling => aim::VILLAGE_TIMBER * 0.72,
+                    // boards, which are a floor from above and a ceiling
+                    // from below and one thing either way
+                    village::Part::Boards => aim::VILLAGE_TIMBER * 0.86,
+                    _ => render,
+                };
+
+                // **Boards and limewash are drawn a patch at a time, per
+                // spec 0286.** A cube's picture runs nought to one on
+                // every face whatever the face is, so the whole slab at
+                // once is one plank as wide as the room.
+                //
+                // **And every patch takes the same tone.** The first pass
+                // gave each one a wobble of its own from where it lay,
+                // which drew the tiling: a wall in soft bands a tile wide
+                // and a floor in squares. The picture already varies and
+                // that is where the variety belongs. That wobble was also
+                // a scalar on a `Vec4`, so it took the alpha with it, and
+                // a wall at 0.96 alpha is one you see the orchard through:
+                // it drew autumn leaves and conifers up a bedroom wall.
+                let skin = match part {
+                    _ if earthen => None,
+                    village::Part::Floor | village::Part::Ceiling | village::Part::Boards => {
+                        self.boards.map(|it| (it, village::FLOOR_TILE))
+                    }
+                    village::Part::Wall | village::Part::Over => {
+                        self.limewash.map(|it| (it, village::WALL_TILE))
+                    }
+                };
+
+                if let Some((picture, tile)) = skin {
+                    for patch in village::patches(slab, tile) {
+                        scene.push_textured(
+                            cube,
+                            picture,
+                            &village::rides(
+                                reaches,
+                                Transform::at(patch.center()).with_scale(patch.size()),
+                            ),
+                            colour,
+                            aim::MATTE,
+                        );
+                    }
+
+                    continue;
+                }
+
                 scene.push_material(
                     cube,
                     &village::rides(
                         reaches,
                         Transform::at(slab.center()).with_scale(slab.size()),
                     ),
-                    match part {
-                        // **Earth in the barn and boards in the cabins.**
-                        // The barn is a working building and the one with
-                        // no storey over it; a planed floor under the hay
-                        // is a floor somebody laid for horses.
-                        village::Part::Floor if one.open_to_the_roof() => aim::VILLAGE_EARTH,
-                        village::Part::Floor => aim::VILLAGE_TIMBER,
-                        village::Part::Ceiling => aim::VILLAGE_TIMBER * 0.72,
-                        // boards, which are a floor from above and a
-                        // ceiling from below and one thing either way
-                        village::Part::Boards => aim::VILLAGE_TIMBER * 0.86,
-                        _ => render,
-                    },
+                    colour,
                     aim::MATTE,
                 );
             }
@@ -13207,6 +13258,7 @@ impl Game for Arcade {
         let (_, rug) = room::open_floor(self.room.reaches);
         self.rug = Some(renderer.add_texture(&carpet::rug(rug.z / rug.x)));
         self.boards = Some(renderer.add_texture(&carpet::boards(carpet::BOARD_SEED)));
+        self.limewash = Some(renderer.add_texture(&carpet::limewash(carpet::WASH_SEED)));
         // the back room's clutter, per spec 0024: a bucket, a tin, a jar and
         // a reel, all off the cellar's wheel. A crate is boards and needs no
         // mesh of its own.

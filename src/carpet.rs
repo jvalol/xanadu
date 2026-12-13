@@ -1114,6 +1114,77 @@ pub fn worn(aisle: glam::Vec2, wall: glam::Vec2, wide: f32, fade: f32, shape: f3
 /// round each face pleases, which is why the screens are their own quad, so a
 /// speck is safe on a cube where a stripe would come out sideways on half of
 /// it.
+/// How big a picture of limewash is, and the seed the village's is made
+/// from.
+pub const WASH: u32 = 128;
+pub const WASH_SEED: u32 = 0x5EED_000B;
+
+/// Limewash on plaster: the inside of every house and the chapel.
+///
+/// **Not [`mottled`], which is masonry at this size.** The mottle's broad
+/// term is a roll per seven pixels across and one pixel down, so it comes
+/// out as rows of little bricks. On a tile the size of the garden's wall
+/// panel that is grain; over a metre and a bit of a bedroom wall it is
+/// coursed stonework, and the first pass of the village's walls looked
+/// rendered on the inside.
+///
+/// What a wall of lime actually has is cloud: broad soft patches where the
+/// brush loaded and lifted, nothing with an edge, and a faint vertical
+/// drag over it. So this is two lattices of smooth noise and a little
+/// grain, and the lattices wrap, so the picture tiles.
+pub fn limewash(seed: u32) -> TextureData {
+    let at = |lattice: u32, x: u32, y: u32, salt: u32| {
+        let (x, y) = (x % lattice, y % lattice);
+
+        (from(seed ^ salt ^ (y * 0x9E37_79B9).wrapping_add(x.wrapping_mul(0x85EB_CA6B))) % 1024)
+            as f32
+            / 1024.0
+    };
+    // smoothstep between the four corners of the cell a pixel falls in
+    let cloud = |lattice: u32, x: u32, y: u32, salt: u32| {
+        let step = WASH as f32 / lattice as f32;
+        let (u, v) = (x as f32 / step, y as f32 / step);
+        let (i, j) = (u.floor() as u32, v.floor() as u32);
+        let (fu, fv) = (u - u.floor(), v - v.floor());
+        let ease = |t: f32| t * t * (3.0 - 2.0 * t);
+        let (eu, ev) = (ease(fu), ease(fv));
+        let mix = |a: f32, b: f32, t: f32| a + (b - a) * t;
+
+        mix(
+            mix(at(lattice, i, j, salt), at(lattice, i + 1, j, salt), eu),
+            mix(
+                at(lattice, i, j + 1, salt),
+                at(lattice, i + 1, j + 1, salt),
+                eu,
+            ),
+            ev,
+        )
+    };
+    let mut pixels = Vec::with_capacity((WASH * WASH * 4) as usize);
+
+    for y in 0..WASH {
+        for x in 0..WASH {
+            // broad patches, a finer cloud over them, and the drag of the
+            // brush, which runs down the wall and is the only part of this
+            // that is not the same in both directions
+            let broad = cloud(4, x, y, 0x11) - 0.5;
+            let fine = cloud(16, x, y, 0x97) - 0.5;
+            let drag = cloud(32, x, y / 8, 0x3D) - 0.5;
+            let grain =
+                (from(seed.wrapping_mul(0x27D4_EB2D) ^ (y * WASH + x)) % 256) as f32 / 256.0 - 0.5;
+            let shift = broad * 11.0 + fine * 6.0 + drag * 3.5 + grain * 2.5;
+
+            for channel in [238.0, 236.0, 231.0] {
+                pixels.push((channel + shift).clamp(0.0, 255.0) as u8);
+            }
+
+            pixels.push(255);
+        }
+    }
+
+    TextureData::from_pixels(WASH, WASH, pixels)
+}
+
 pub fn mottled(seed: u32, base: [u8; 3], depth: i32) -> TextureData {
     let mut pixels = Vec::with_capacity((MOTTLE * MOTTLE * 4) as usize);
 

@@ -1966,6 +1966,83 @@ pub fn cut_for(box_: Aabb, wall: Vec3, openings: &[Opening]) -> Vec<Aabb> {
     out
 }
 
+/// How much floor one patch of boards covers, and how much wall one
+/// patch of limewash does.
+///
+/// **The village's own number and not [`crate::carpet::BOARD_TILE`]**,
+/// which is the nook's. They would have agreed at 2.4 and they are not the
+/// same question: the nook is one small floor seen from a chair, and out
+/// here the same picture is laid on every floor and every ceiling in eight
+/// buildings, where its butt joints repeating every stride read as a grid
+/// of panels rather than as boards. Wider planks, fewer lines.
+///
+/// A plaster has no size of its own the way a plank has, so the wall's
+/// number is only how coarse the mottle comes out: at a stride it is
+/// grain and at a room's width it is clouds.
+pub const FLOOR_TILE: f32 = 3.6;
+pub const WALL_TILE: f32 = 1.3;
+
+/// A slab, cut into the patches it is drawn as, each taking one tile.
+///
+/// **A cube's texture runs nought to one on every face whatever the face
+/// is**, so a boarded floor drawn as one slab is one plank the width of
+/// the room. The arcade got round this in the nook by laying a tile count
+/// on a quad; out here the slabs are cubes, so the tiling has to be
+/// geometry: one box a patch, each taking the picture once.
+///
+/// The patches divide the slab evenly rather than being cut to a fixed
+/// size with a short one left at the end. A short patch takes a whole
+/// picture too, so its planks come out narrow and the last stride of
+/// every room is visibly finer than the rest. This way a plank's width
+/// wanders a little from room to room instead, which nobody can see
+/// because no two rooms are in view at once.
+pub fn patches(slab: Aabb, tile: f32) -> Vec<Aabb> {
+    let size = slab.size();
+    // the thin way is the slab's thickness, whether it is lying down or
+    // standing up, and a patch runs the other two
+    let thin = if size.x <= size.y && size.x <= size.z {
+        0
+    } else if size.y <= size.z {
+        1
+    } else {
+        2
+    };
+    let run = [size.x, size.y, size.z];
+    let count = |n: usize| {
+        if n == thin {
+            1
+        } else {
+            ((run[n] / tile).round() as usize).max(1)
+        }
+    };
+    let (a, b, c) = (count(0), count(1), count(2));
+    let cut = |n: usize, k: usize, of: usize| {
+        let from = [slab.min.x, slab.min.y, slab.min.z][n];
+
+        (
+            from + run[n] * k as f32 / of as f32,
+            from + run[n] * (k + 1) as f32 / of as f32,
+        )
+    };
+    let mut out = Vec::with_capacity(a * b * c);
+
+    for i in 0..a {
+        let (x0, x1) = cut(0, i, a);
+
+        for j in 0..b {
+            let (y0, y1) = cut(1, j, b);
+
+            for k in 0..c {
+                let (z0, z1) = cut(2, k, c);
+
+                out.push(Aabb::new(vec3(x0, y0, z0), vec3(x1, y1, z1)));
+            }
+        }
+    }
+
+    out
+}
+
 /// The boxes one building is made of, which stand in for the single filled
 /// block it was.
 ///
@@ -3034,6 +3111,65 @@ pub(crate) fn solid_flat(reaches: f32) -> Vec<Aabb> {
 
 #[cfg(test)]
 mod tests {
+
+    /// Spec 0286: every patch of a slab lies in it, and together they fill
+    /// it.
+    ///
+    /// **The patches are what is drawn and the slab is only the collider**,
+    /// so a patch that falls short leaves a hole you can see the orchard
+    /// through and one that runs over pokes out of the house. Neither shows
+    /// in a walk, because nothing here touches where a body can go.
+    ///
+    /// Volume rather than the boxes themselves: patches that lie inside the
+    /// slab and add up to its volume cannot overlap, since overlapping ones
+    /// would have to leave as much of it uncovered.
+    #[test]
+    fn the_patches_of_a_slab_fill_it_and_no_more() {
+        use super::*;
+
+        let slabs = [
+            // a floor, a wall the long way, a wall the short way, and one
+            // too small to cut at all
+            Aabb::new(vec3(-3.4, 0.0, 1.0), vec3(3.6, 0.3, 10.2)),
+            Aabb::new(vec3(-3.4, 0.0, 1.0), vec3(-3.1, 2.9, 10.2)),
+            Aabb::new(vec3(-3.4, 0.0, 1.0), vec3(3.6, 2.9, 1.3)),
+            Aabb::new(vec3(0.0, 0.0, 0.0), vec3(0.4, 0.5, 0.2)),
+        ];
+
+        for slab in slabs.iter().copied() {
+            for tile in [FLOOR_TILE, WALL_TILE] {
+                let cut = patches(slab, tile);
+                let room = |it: Aabb| {
+                    let size = it.size();
+
+                    size.x * size.y * size.z
+                };
+                let filled: f32 = cut.iter().copied().map(room).sum();
+
+                assert!(!cut.is_empty(), "{:?} at {} cut into nothing", slab, tile);
+
+                for patch in cut.iter().copied() {
+                    assert!(
+                        patch.min.cmpge(slab.min - 1e-4).all()
+                            && patch.max.cmple(slab.max + 1e-4).all(),
+                        "a patch of {:?} at {} runs out to {:?}",
+                        slab,
+                        tile,
+                        patch
+                    );
+                }
+
+                assert!(
+                    (filled - room(slab)).abs() < room(slab) * 1e-4,
+                    "{:?} at {} is {} of {} covered",
+                    slab,
+                    tile,
+                    filled,
+                    room(slab)
+                );
+            }
+        }
+    }
 
     /// Spec 0279: a room is closed all the way round its ceiling, except
     /// where the stair comes up through it.
