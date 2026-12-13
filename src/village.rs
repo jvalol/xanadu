@@ -2451,10 +2451,16 @@ pub const STONE_OUT: f32 = 0.08;
 /// Inside and back from the opening, so what you see through it is a room
 /// and not a bulb. Spec 0056 learnt this at five metres; a cabin is four.
 pub fn lamps(reaches: f32) -> Vec<Vec3> {
-    built(reaches)
+    let mut out: Vec<Vec3> = built(reaches)
         .iter()
         .flat_map(|one| (0..one.rooms()).map(move |floor| lamp_in(one, floor)))
-        .collect()
+        .collect();
+
+    // and the barn's loft, which `rooms` does not count because the barn is
+    // one room open to its own eaves and the loft is a shelf in it
+    out.extend(crate::barn::built(reaches).map(|one| crate::barn::loft_lamp(&one)));
+
+    out
 }
 
 /// Where one building's lamp is.
@@ -2810,6 +2816,55 @@ pub fn solid(reaches: f32) -> Vec<Aabb> {
 
 /// The same, carried onto the ground as one rigid thing. Spec 0136, and
 /// `rides` above for why a cluster moves together.
+/// How fast you go up a ladder.
+///
+/// Half again under a walk, because a ladder is climbed hand over hand and
+/// because the one in the barn is 2.9 long: at walking pace it goes by in
+/// two thirds of a second and reads as being lifted rather than climbing.
+pub const UP_A_LADDER: f32 = 2.2;
+
+/// Up a ladder, if you have hold of one.
+///
+/// This runs before the walk and instead of it: inside a ladder's reach,
+/// what you ask for towards the ladder is height rather than ground. See
+/// [`crate::barn::ladder_hold`] for why the step cannot do it.
+///
+/// `None` means you are not on a ladder and the walk should have you, which
+/// covers standing at the foot of one with nothing asked for: a ladder you
+/// cannot let go of at the bottom is a post you are tied to.
+pub fn on_a_ladder(reaches: f32, you: Vec3, wish: Vec3, dt: f32) -> Option<Vec3> {
+    let (_, turn) = crate::world::riding(at(reaches));
+    let back = turn.inverse();
+    let one = crate::barn::built(reaches)?;
+    let (hold, faces) = crate::barn::ladder_hold(&one);
+    let half = hold.size() * 0.5;
+    let here = back * (you - carries(reaches, hold.center()));
+
+    if here.x.abs() > half.x || here.y.abs() > half.y || here.z.abs() > half.z {
+        return None;
+    }
+
+    let lean = wish.dot(turn * faces).clamp(-UP_A_LADDER, UP_A_LADDER);
+
+    if lean <= 0.0 && here.y <= -half.y + 1e-3 {
+        return None;
+    }
+
+    let risen = (here.y + lean * dt).clamp(-half.y, half.y);
+
+    // **Off the top as a carry and not as a walk.** At the head of a ladder
+    // your feet are at the loft's level and your body is still a radius out
+    // from its edge, so there is nothing under you to walk on until you are
+    // over it: handed back to the walk here you fall off the ladder every
+    // frame. The reach is clear above the boards, which
+    // `barn::tests::the_head_of_the_ladder_is_clear` holds.
+    if risen >= half.y - 1e-3 && lean > 0.0 {
+        return Some(you + turn * faces * (lean * dt));
+    }
+
+    Some(you + turn * Vec3::Y * (risen - here.y))
+}
+
 pub fn solid_turned(reaches: f32) -> Vec<blitzkit::collision::Obb> {
     let flat = solid_flat(reaches);
     let (_, turn) = crate::world::riding(at(reaches));

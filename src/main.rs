@@ -6563,7 +6563,12 @@ impl Arcade {
             (barn::manger(&one), aim::VILLAGE_DOOR),
         ];
         let (lit, iron) = barn::lantern(&one);
-        let lantern: Vec<_> = iron.into_iter().map(|b| (b, aim::VILLAGE_IRON)).collect();
+        let (loft_lit, loft_iron) = barn::loft_lantern(&one);
+        let lantern: Vec<_> = iron
+            .into_iter()
+            .chain(loft_iron)
+            .map(|b| (b, aim::VILLAGE_IRON))
+            .collect();
         let boxes = timber
             .iter()
             .copied()
@@ -6599,11 +6604,13 @@ impl Arcade {
         // lamp is inside the lantern, so every face of it points away from
         // the only light there is: painted `aim::GLASS_LAMP` it came out a
         // flat blue-grey box, lit by the sky and nothing else.
-        scene.push_fitting(
-            cube,
-            &village::rides(reaches, Transform::at(lit.center()).with_scale(lit.size())),
-            aim::GLASS_LAMP,
-        );
+        for lit in [lit, loft_lit] {
+            scene.push_fitting(
+                cube,
+                &village::rides(reaches, Transform::at(lit.center()).with_scale(lit.size())),
+                aim::GLASS_LAMP,
+            );
+        }
 
         for (box_, colour) in boxes {
             scene.push_material(
@@ -11390,6 +11397,15 @@ impl Arcade {
         // Spec 0047 did this for a room that could turn you over and spec
         // 0063 parked that room; this is the same move for the one frame
         // nobody can park, which is the one the ground is in.
+        // **The ladder first, and instead of the walk.** A rung is the
+        // right height over the one below, so `walk::over_a_step` finds
+        // it and then has nowhere to carry you: the next rung is straight
+        // up and the carry walks you into the ladder. See
+        // `barn::ladder_hold`.
+        if let Some(at) = village::on_a_ladder(self.room.reaches, self.at, going, dt) {
+            return (at, 0.0);
+        }
+
         let went = world::walked(
             self.at,
             going,

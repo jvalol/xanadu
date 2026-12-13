@@ -159,7 +159,15 @@ pub fn manger(one: &Built) -> Aabb {
 pub fn beams(one: &Built) -> Vec<Aabb> {
     let (deep, long) = room(one);
     let inside = one.inside();
-    let high = inside.min.y + (inside.max.y - inside.min.y) * 0.62;
+    // **And clear of the loft, since spec 0283.** At 0.62 of the barn's
+    // height their undersides are half a metre over the loft's boards,
+    // which was a bar across the room at shin height and one you walked
+    // straight through, the beams being no part of `solid`. That was right
+    // while the loft was out of reach. Raised together rather than the one
+    // that crosses it, because three beams in a row and a fourth out of
+    // line is a mistake and not a roof.
+    let clears = loft(one).max.y + crate::RADIUS * 2.0 + crate::walk::RIDES + 0.11;
+    let high = (inside.min.y + (inside.max.y - inside.min.y) * 0.62).max(clears);
     let how_many = (long / 3.2).round().max(2.0) as usize;
     let step = long / how_many as f32;
 
@@ -218,17 +226,27 @@ pub fn bales(one: &Built) -> Vec<Aabb> {
 /// How far out from the back wall the ladder stands.
 pub const LADDER_DEEP: f32 = 0.85;
 
-/// The ladder to the loft: two stiles and the rungs between them.
-pub fn ladder(one: &Built) -> Vec<Aabb> {
+/// Where the ladder stands and which way you face to go up it: how far out
+/// from the back wall, how far along, and which way along the loft is.
+///
+/// **One answer and not two.** The ladder is drawn from these and climbed
+/// from these, and a ladder you can see in one place and climb in another
+/// is worse than one you cannot climb at all.
+fn ladder_at(one: &Built) -> (f32, f32, f32) {
     let (deep, _) = room(one);
     let end = loft_end(one);
-    let low = one.inside().min.y;
-    let at = if end.0 > 0.0 {
-        end.0 - 0.16
+
+    if end.0 > 0.0 {
+        (deep - LADDER_DEEP, end.0 - 0.16, 1.0)
     } else {
-        end.1 + 0.16
-    };
-    let out = deep - LADDER_DEEP;
+        (deep - LADDER_DEEP, end.1 + 0.16, -1.0)
+    }
+}
+
+/// The ladder to the loft: two stiles and the rungs between them.
+pub fn ladder(one: &Built) -> Vec<Aabb> {
+    let low = one.inside().min.y;
+    let (out, at, _) = ladder_at(one);
     let mut pieces = Vec::new();
 
     for n in 0..2 {
@@ -258,6 +276,40 @@ pub fn ladder(one: &Built) -> Vec<Aabb> {
     pieces
 }
 
+/// The space you have hold of the ladder in, and the way you lean to go up.
+///
+/// **A ladder is not a stair and the step cannot climb one.**
+/// `walk::over_a_step` probes ahead, lifts you to what it finds and then
+/// carries you onto it. A rung is the right height over the one below, so
+/// the probe finds it, but there is nothing to be carried onto: the next
+/// rung is straight up and the carry walks you into the ladder, gains
+/// nothing, and is refused. That is the whole of why the loft has been out
+/// of reach since the barn was furnished.
+///
+/// So the ladder is its own verb. Inside this box, what you ask for along
+/// `faces` is height instead of ground.
+///
+/// It runs a finger's width past the loft's boards, so that stepping off
+/// the top the walk finds them under you rather than air, and it reaches
+/// across the loft's lip, because at the head of a ladder your feet are at
+/// the loft's level and your body is still a radius out from its edge.
+pub fn ladder_hold(one: &Built) -> (Aabb, Vec3) {
+    let low = one.inside().min.y;
+    let (out, at, toward) = ladder_at(one);
+    let flat = |l: f32| place(one, (out, out), (l, l), (low, low)).min;
+    let faces = (flat(at + toward) - flat(at)).normalize_or_zero();
+
+    (
+        place(
+            one,
+            (out - 0.55, out + 0.55),
+            (at - toward * 0.6, at + toward * 0.75),
+            (low, low + LOFT_UP + crate::walk::RIDES),
+        ),
+        faces,
+    )
+}
+
 /// Where the barrels stand: inside the door and to one side of it, so they
 /// are the first thing you see and not the first thing you walk into.
 pub fn barrels(one: &Built) -> Vec<Vec3> {
@@ -285,12 +337,41 @@ pub fn barrels(one: &Built) -> Vec<Vec3> {
 /// built round that point rather than beside it, so there is no second
 /// account of where the barn's light is.
 pub fn lantern(one: &Built) -> (Aabb, Vec<Aabb>) {
-    let at = village::lamp_in(one, 0);
-    let body = Aabb::from_center_size(at, vec3(0.26, 0.38, 0.26));
     let beam = beams(one)
         .into_iter()
         .map(|b| b.center().y)
         .fold(f32::MAX, f32::min);
+
+    lantern_at(village::lamp_in(one, 0), beam)
+}
+
+/// Where the loft's own lamp hangs.
+///
+/// **Because the loft is somewhere you go now.** The barn's lantern hangs
+/// at 0.45 of its eaves, which is 2.7, and the loft's boards are at 2.95:
+/// the one lamp in the building was under the floor of the room spec 0283
+/// made reachable, so the first thing the ladder got you to was a black
+/// box. Climbed and photographed, 2026-12-12.
+pub fn loft_lamp(one: &Built) -> Vec3 {
+    let floor = loft(one);
+
+    vec3(
+        floor.center().x,
+        floor.max.y + (one.at.y + one.eaves - floor.max.y) * 0.55,
+        floor.center().z,
+    )
+}
+
+/// The loft's lantern, hung from the eaves rather than from a beam,
+/// because every beam in this barn is under the loft.
+pub fn loft_lantern(one: &Built) -> (Aabb, Vec<Aabb>) {
+    lantern_at(loft_lamp(one), one.at.y + one.eaves)
+}
+
+/// A lantern: a lit body, and the iron that makes it one.
+fn lantern_at(at: Vec3, hangs_from: f32) -> (Aabb, Vec<Aabb>) {
+    let body = Aabb::from_center_size(at, vec3(0.26, 0.38, 0.26));
+    let beam = hangs_from;
     let wide = body.size().x + 0.1;
     let mut iron = vec![
         // the rod it hangs on
@@ -324,15 +405,21 @@ pub fn lantern(one: &Built) -> (Aabb, Vec<Aabb>) {
 
 /// What stops you in here.
 ///
-/// The beams are not in it. They are two metres over your head and a box
-/// nobody can reach only costs the walk the time to miss it.
+/// The beams are not in it. They are over your head wherever you can
+/// stand, which `tests::the_loft_has_headroom` holds for the loft and
+/// three metres of air holds for the floor, and a box nobody can reach
+/// only costs the walk the time to miss it.
 pub fn solid(one: &Built) -> Vec<Aabb> {
-    let low = one.inside().min.y;
     let mut out = vec![loft(one), manger(one)];
 
     out.extend(posts(one));
     out.extend(stalls(one));
-    out.extend(bales(one).into_iter().filter(|b| b.min.y < low + LOFT_UP));
+    // **The ones on the loft's edge too, since spec 0283.** They were kept
+    // out while the loft was out of reach, on the same argument as the
+    // beams: a box nobody can get to only costs the walk the time to miss
+    // it. There is a ladder up there now, and a bale you walk through is a
+    // bale that is not there.
+    out.extend(bales(one));
     out.extend(ladder(one));
 
     // **`cellar::BARREL` and not a second number.** A cask in a barn and a
@@ -350,6 +437,130 @@ pub fn solid(one: &Built) -> Vec<Aabb> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Spec 0283: the ladder is a way up and not a picture of one.
+    ///
+    /// The loft has been drawn, floored, stacked with bales and out of
+    /// reach since the barn was furnished in spec 0278.
+    ///
+    /// This drives the game's own loop and not `walk`: the ladder is
+    /// handled before the walk and instead of it, so a test that called
+    /// `walk` would be testing the thing that cannot do this.
+    #[test]
+    fn the_ladder_is_climbed_to_the_loft() {
+        let reaches = 9.0;
+        let one = built(reaches).unwrap();
+        let (_, faces) = ladder_hold(&one);
+        let (out, along, toward) = ladder_at(&one);
+        let low = one.inside().min.y;
+        let (origin, turn) = crate::world::riding(village::at(reaches));
+        let flat_of = |world: Vec3| village::at(reaches) + turn.inverse() * (world - origin);
+        let solid = village::solid_turned(reaches);
+        let step = 1.0 / 60.0;
+
+        // against the ladder, on the floor, facing the loft
+        let hold = (along - toward * 0.5, along - toward * 0.5);
+        let mut at = village::carries(reaches, place(&one, (out, out), hold, (low, low)).min);
+        let wish = turn * faces * crate::SPEED;
+        let mut falling = 0.0;
+
+        for _ in 0..(6.0 / step) as u32 {
+            if let Some(next) = village::on_a_ladder(reaches, at, wish, step) {
+                at = next;
+                falling = 0.0;
+            } else {
+                let (next, fell) = crate::world::walked(at, wish, falling, step, &solid, true);
+
+                at = next;
+                falling = fell;
+            }
+        }
+
+        let ended = flat_of(at);
+        let floor = loft(&one);
+
+        assert!(
+            ended.y > low + LOFT_UP - 0.15,
+            "climbing the barn's ladder ended at {:?}, and the loft's boards are at {}",
+            ended,
+            low + LOFT_UP
+        );
+        assert!(
+            ended.x > floor.min.x
+                && ended.x < floor.max.x
+                && ended.z > floor.min.z
+                && ended.z < floor.max.z,
+            "climbing the barn's ladder ended at {:?}, which is at the loft's \
+             height but not over its boards, {:?} to {:?}",
+            ended,
+            floor.min,
+            floor.max
+        );
+    }
+
+    /// Spec 0283: you can stand up on the loft.
+    ///
+    /// The tie beams sat at 0.62 of the barn's height, which put their
+    /// undersides half a metre over the loft's boards. From up there that
+    /// is a bar across the room at shin height, and one you walk straight
+    /// through, since the beams are no part of `solid`. Both were right
+    /// while the loft was out of reach.
+    ///
+    /// Only what is clear of the boards. The bales stand on them, and a
+    /// thing on the floor is not the ceiling being low.
+    #[test]
+    fn the_loft_has_headroom() {
+        let one = built(9.0).unwrap();
+        let floor = loft(&one);
+        let head = Aabb::new(
+            vec3(floor.min.x, floor.max.y + 0.05, floor.min.z),
+            vec3(floor.max.x, floor.max.y + crate::RADIUS * 2.0, floor.max.z),
+        );
+        let beams = beams(&one).into_iter().map(|b| ("a beam", b));
+        let posts = posts(&one).into_iter().map(|b| ("a post", b));
+        let shell = village::shell(&one)
+            .into_iter()
+            .map(|(_, b)| ("the shell", b));
+
+        for (what, box_) in beams.chain(posts).chain(shell) {
+            assert!(
+                !box_.intersects(&head) || box_.min.y <= floor.max.y + 0.05,
+                "{} at {:?} is in the head of anybody standing on the barn's loft",
+                what,
+                box_.center()
+            );
+        }
+    }
+
+    /// Nothing of the barn stands in the head of the ladder.
+    ///
+    /// `village::on_a_ladder` carries you off the top rather than walking
+    /// you off it, because at a ladder's head your feet are at the loft's
+    /// level and your body is still a radius out from its edge. A carry
+    /// goes through whatever is in the way, so this says there is nothing.
+    ///
+    /// Over the boards and not from them: the loft's own floor is what you
+    /// are being carried onto, and a box that touches it counts as meeting
+    /// it.
+    #[test]
+    fn the_head_of_the_ladder_is_clear() {
+        let reaches = 9.0;
+        let one = built(reaches).unwrap();
+        let (hold, _) = ladder_hold(&one);
+        let low = one.inside().min.y;
+        let head = Aabb::new(
+            vec3(hold.min.x, low + LOFT_UP + 0.01, hold.min.z),
+            vec3(hold.max.x, low + LOFT_UP + crate::RADIUS * 2.0, hold.max.z),
+        );
+
+        for box_ in solid(&one) {
+            assert!(
+                !box_.intersects(&head),
+                "the barn has something at {:?} in the head of its ladder",
+                box_.center()
+            );
+        }
+    }
 
     /// Drive a body of the game's own size from one place to another, the
     /// way `spa::tests::walked` does, and say where it ended up.
