@@ -2094,6 +2094,9 @@ struct Arcade {
     wall_grain: Option<TextureId>,
     /// The limewash inside the village's houses and its chapel. Spec 0286.
     limewash: Option<TextureId>,
+    /// The straw on the barn's hay, and the slope of its stems. Spec 0287.
+    straw: Option<TextureId>,
+    straw_bump: Option<TextureId>,
     cabinet_grain: Option<TextureId>,
     ceiling_mesh: Option<MeshId>,
     screen: Option<MeshId>,
@@ -2582,6 +2585,8 @@ impl Arcade {
             hung: None,
             boards: None,
             limewash: None,
+            straw: None,
+            straw_bump: None,
             boards_mesh: None,
             wing_boards: Vec::new(),
             barrel: None,
@@ -6881,10 +6886,12 @@ impl Arcade {
         // `VILLAGE_SACK` is the bales' own drab, and loose hay in a lamp's
         // light is lighter and warmer than a pressed bale's shaded side: a
         // multiplier rather than a new colour, since `aim.rs` is signed.
-        if let Some(hay) = self.hay {
+        if let (Some(hay), Some(straw), Some(bump)) = (self.hay, self.straw, self.straw_bump) {
             for (heap, spin) in barn::hay(&one) {
-                scene.push_material(
+                scene.push_bumped(
                     hay,
+                    straw,
+                    bump,
                     &village::rides(
                         reaches,
                         Transform::at(heap.center())
@@ -6892,7 +6899,11 @@ impl Arcade {
                             .with_scale(heap.size()),
                     ),
                     aim::VILLAGE_SACK * vec4(1.34, 1.22, 0.92, 1.0),
-                    aim::MATTE,
+                    // **Hay does not shine.** MATTE is a broad highlight, and the
+                    // loft's lantern hangs a metre over these: every facet turned
+                    // toward it blew out into a flat pale panel with no straw left
+                    // in it, which is most of what read as polygonal.
+                    aim::NO_SHINE,
                 );
             }
 
@@ -6911,7 +6922,7 @@ impl Arcade {
                             ))
                             .with_scale(vec3(barn::STALK_FINE, along.length(), barn::STALK_FINE)),
                     ),
-                    aim::VILLAGE_SACK * vec4(1.52, 1.4, 1.06, 1.0),
+                    aim::VILLAGE_SACK * vec4(1.38, 1.27, 0.97, 1.0),
                     aim::MATTE,
                 );
             }
@@ -13297,6 +13308,8 @@ impl Game for Arcade {
         self.rug = Some(renderer.add_texture(&carpet::rug(rug.z / rug.x)));
         self.boards = Some(renderer.add_texture(&carpet::boards(carpet::BOARD_SEED)));
         self.limewash = Some(renderer.add_texture(&carpet::limewash(carpet::WASH_SEED)));
+        self.straw = Some(renderer.add_texture(&carpet::straw(carpet::STRAW_SEED)));
+        self.straw_bump = Some(renderer.add_texture(&carpet::straw_bumps(carpet::STRAW_SEED)));
         // the back room's clutter, per spec 0024: a bucket, a tin, a jar and
         // a reel, all off the cellar's wheel. A crate is boards and needs no
         // mesh of its own.

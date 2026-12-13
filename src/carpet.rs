@@ -1114,6 +1114,126 @@ pub fn worn(aisle: glam::Vec2, wall: glam::Vec2, wide: f32, fade: f32, shape: f3
 /// round each face pleases, which is why the screens are their own quad, so a
 /// speck is safe on a cube where a stripe would come out sideways on half of
 /// it.
+/// How big a picture of straw is, how much hay one tile of it covers, how
+/// many stems are in one, and the seed the barn's is made from.
+///
+/// Half a metre a tile, which puts a stem at a hand long and a couple of
+/// millimetres across: the size a stem actually is, so the heap it lies on
+/// has to be about four tiles round and one up to come out life size.
+pub const STRAW: u32 = 256;
+pub const STRAW_METRES: f32 = 0.55;
+pub const STRAWS: usize = 1100;
+pub const STRAW_SEED: u32 = 0x5EED_000C;
+
+const STEM_LONG: f32 = 0.085;
+const STEM_WIDE: f32 = 0.0028;
+
+/// How far a stem stands off the ones under it.
+///
+/// **Flatter than a stem is round**, and that is the whole of what makes
+/// this read as hay rather than as wire wool. At the two millimetres a
+/// stem actually is, over a width of two, every slope in the map is past
+/// sixty degrees: half the stems turn away from the lantern altogether
+/// and the heap comes back in black patches with lit ones between them.
+/// What a bump map is for is the light catching along a stem, not the
+/// stem's own round.
+const STEM_HIGH: f32 = 0.0013;
+
+/// How high the straw stands at each point of a tile, and how pale the
+/// stem standing there is.
+///
+/// **The stems take the higher of the two and not the sum.** Added, a
+/// thousand of them pile into a dome and the picture is a hill with a few
+/// scratches on it; taken as a maximum they lie over one another, which is
+/// what a heap of stems does and what gives the field its edges.
+///
+/// The tone is carried along with the height rather than worked out from
+/// it, so a stem is one shade down its whole length. Worked out from the
+/// height, every stem is pale in the middle and dark at both edges, which
+/// is a picture of tubes and not of straw.
+fn straw_field(seed: u32) -> (Vec<f32>, Vec<f32>) {
+    let many = STRAW as usize;
+    let per = STRAW_METRES / STRAW as f32;
+    let mut high = vec![0.0f32; many * many];
+    let mut tone = vec![0.5f32; many * many];
+    let roll = |n: u32| (from(seed ^ n.wrapping_mul(0x9E37_79B9)) % 4096) as f32 / 4096.0;
+
+    for stem in 0..STRAWS {
+        let n = stem as u32 * 7;
+        let at = glam::vec2(roll(n) * STRAW_METRES, roll(n + 1) * STRAW_METRES);
+        let turn = roll(n + 2) * std::f32::consts::TAU;
+        let long = STEM_LONG * (0.55 + roll(n + 3) * 0.9);
+        let along = glam::vec2(turn.cos(), turn.sin()) * long * 0.5;
+        let shade = 0.26 + roll(n + 4) * 0.74;
+        let tall = STEM_HIGH * (0.5 + roll(n + 5));
+        let reach = (long * 0.5 + STEM_WIDE) / per;
+        let middle = at / per;
+
+        for dy in -(reach as i32)..=(reach as i32) {
+            for dx in -(reach as i32)..=(reach as i32) {
+                let x = middle.x as i32 + dx;
+                let y = middle.y as i32 + dy;
+                let here = glam::vec2(x as f32 * per, y as f32 * per) - at;
+                // how far off the stem's own line this point is, and how
+                // far along it, so the ends are round rather than cut
+                let t = (here.dot(along) / along.length_squared().max(1e-9)).clamp(-1.0, 1.0);
+                let off = (here - along * t).length();
+
+                if off > STEM_WIDE {
+                    continue;
+                }
+
+                let across = 1.0 - (off / STEM_WIDE).powi(2);
+                let put = tall * across;
+                let n = (y.rem_euclid(many as i32) as usize) * many
+                    + x.rem_euclid(many as i32) as usize;
+
+                if put > high[n] {
+                    high[n] = put;
+                    tone[n] = shade;
+                }
+            }
+        }
+    }
+
+    (high, tone)
+}
+
+/// The straw itself: what the barn's hay is painted with.
+pub fn straw(seed: u32) -> TextureData {
+    let (high, tone) = straw_field(seed);
+    let mut pixels = Vec::with_capacity((STRAW * STRAW * 4) as usize);
+
+    for n in 0..high.len() {
+        // the gaps between the stems are the shade down inside the heap,
+        // and a stem standing in one is lit
+        let deep = (high[n] / STEM_HIGH).clamp(0.0, 1.0);
+        let lit = 0.56 + deep * 0.34 + tone[n] * 0.24 * deep;
+
+        for channel in [255.0, 243.0, 206.0] {
+            pixels.push((channel * lit).clamp(0.0, 255.0) as u8);
+        }
+
+        pixels.push(255);
+    }
+
+    TextureData::from_pixels(STRAW, STRAW, pixels)
+}
+
+/// And the same field as a slope at every point, so the stems catch the
+/// lantern one at a time rather than the heap catching it in facets.
+pub fn straw_bumps(seed: u32) -> TextureData {
+    let (high, _) = straw_field(seed);
+    let many = STRAW as usize;
+    let per = STRAW_METRES / STRAW as f32;
+
+    TextureData::from_pixels(
+        STRAW,
+        STRAW,
+        blitzkit::texture::normals_of(many, many, &high, per, per, true),
+    )
+}
+
 /// How big a picture of limewash is, and the seed the village's is made
 /// from.
 pub const WASH: u32 = 128;

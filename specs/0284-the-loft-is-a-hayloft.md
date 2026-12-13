@@ -219,13 +219,12 @@ wider, so they sprawl and overlap instead of each being its own rock.
   and height. Controlled both ways: the foot pushed out past the skin,
   which leaves it standing in the air, and the stalks shortened to five
   centimetres, which buries every tip.
-- `barn::tests::the_hay_is_faceted_and_not_smooth`, which counts the
-  corners carrying more than one normal. Controlled by taking each
-  vertex's normal from its own position, which is what smooth shading
-  leaves and which drops the count to nought. Controlled first by giving
-  every corner of a face the first corner's normal, which it passed,
-  because neighbouring faces still disagreed at a shared position: the
-  control has to make the duplicates agree, not make one face flat.
+- The test that held the hay faceted is gone, and spec 0287 says why. It held that every corner carried more than one normal, which
+  was right while the heaps had no picture on them: a flat colour gives a
+  facet nothing but its own shading, so a facet that did not catch the
+  light on its own was not there at all. With straw on them the stems
+  break the light up and the facets only add a step at every edge, which
+  is the polygonal look Jake then named.
 - `barn::tests::a_hay_heap_is_not_turned_on_a_wheel`, which measures the
   waist all the way round at one height. Controlled with the wander taken
   out, which leaves every reading within a millionth of every other.

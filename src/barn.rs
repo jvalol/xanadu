@@ -448,8 +448,18 @@ pub fn hoist(one: &Built) -> (Vec<Aabb>, Vec<Aabb>) {
 /// Named here because the stalks have to find the skin to stand out of
 /// it, and a stalk rooted by a second guess at where the skin is stands
 /// in the air beside the heap.
-pub const HAY_ROUND: usize = 19;
-pub const HAY_UP: usize = 9;
+pub const HAY_ROUND: usize = 34;
+pub const HAY_UP: usize = 16;
+
+/// How wide a heap is taken to be when the straw on it is sized.
+///
+/// The mesh is a unit thing scaled to each heap's own box, so a length
+/// measured on it is a share and not a distance. The heaps run from a
+/// metre and a third to a bit over two, and one number for all of them
+/// puts the stems within a third of life size on the widest and on the
+/// narrowest, which is closer than anyone can tell with no two of them in
+/// the same glance.
+pub const HAY_ACROSS: f32 = 1.9;
 
 pub fn hay_waist(round: f32, v: f32) -> f32 {
     let notch = |x: f32| (0.5 + 0.5 * x.sin()).powf(0.4);
@@ -502,39 +512,126 @@ pub fn hay_mesh() -> blitzkit::mesh::MeshData {
             round.sin() * waist * 0.5,
         )
     };
+    let at = |i: usize, j: usize| point(i as f32 / HAY_ROUND as f32, j as f32 / HAY_UP as f32);
+    // **How far the straw has actually travelled, and not how far round
+    // the parameter has.** The waist wanders in sharp valleys, so a step
+    // of the same angle covers two or three times the distance on one
+    // side of a heap as on another; laid out by angle the picture is
+    // squeezed where the surface folds and stretched where it does not,
+    // and the first build came back in pale rectangles the size of a
+    // facet, the sampler reading a picture with no detail left in it
+    // wherever the texels ran together. Measured along the surface the
+    // stems come out the same size everywhere, which is also most of what
+    // makes them stems.
+    let run_up = |from: usize, step: &dyn Fn(usize) -> glam::Vec3| {
+        (0..=from)
+            .scan(0.0, |run, n| {
+                let was = *run;
+
+                if n < from {
+                    *run += step(n).length();
+                }
+
+                Some(was)
+            })
+            .collect::<Vec<f32>>()
+    };
+    // **A share of the ring it is on, carried on the widest ring's own
+    // length.** Two distortions live here and only one of them can be
+    // taken out. Within a ring the waist's valleys make a step of the
+    // same angle cover two or three times the distance on one side as on
+    // another, and laid out by angle the stems came out long and thin
+    // where the surface folds in and short and fat where it stands out.
+    // Between rings the heap narrows toward its crown, which no flat
+    // picture laid on a dome gets away from: laid out by angle that one
+    // showed as the stems all pointing at the top, a thatched cone rather
+    // than a heap. It is a globe's problem and this takes the globe's
+    // answer, which is to let the stems crowd at the pole.
+    let round_at: Vec<Vec<f32>> = (0..=HAY_UP)
+        .map(|j| run_up(HAY_ROUND, &|i| at(i + 1, j) - at(i, j)))
+        .collect();
+    let widest = round_at
+        .iter()
+        .map(|ring| ring[HAY_ROUND])
+        .fold(0.0f32, f32::max);
+    let round_at: Vec<Vec<f32>> = round_at
+        .iter()
+        .map(|ring| {
+            let round = ring[HAY_ROUND].max(1e-6);
+
+            ring.iter().map(|at| at / round * widest).collect()
+        })
+        .collect();
+    let up_at: Vec<Vec<f32>> = (0..=HAY_ROUND)
+        .map(|i| run_up(HAY_UP, &|j| at(i, j + 1) - at(i, j)))
+        .collect();
+    // **One normal a corner, averaged off the faces round it, and not one
+    // a facet.** Flat facets were right from spec 0284 until the straw
+    // went on in 0287: a heap with nothing on it reads as a smooth dome
+    // however many facets it has, so each one had to catch the light on
+    // its own to be seen at all. Now the stems do that, and what the
+    // facets add on top is a shading step at every edge, which is the
+    // polygonal look Jake named. The silhouette stays angular, as a
+    // heap's is.
+    let face = |i: usize, j: usize| {
+        let (a, b, c) = (at(i, j), at(i + 1, j), at(i, j + 1));
+
+        ((b - a).cross(c - a)).normalize_or_zero()
+    };
+    let corner = |i: usize, j: usize| {
+        let round = |i: usize| (i + HAY_ROUND) % HAY_ROUND;
+        let mut sum = glam::Vec3::ZERO;
+
+        for (di, dj) in [(0isize, 0isize), (-1, 0), (0, -1), (-1, -1)] {
+            let j = j as isize + dj;
+
+            if j < 0 || j >= HAY_UP as isize {
+                continue;
+            }
+
+            sum += face(
+                round((i as isize + di + HAY_ROUND as isize) as usize),
+                j as usize,
+            );
+        }
+
+        sum.normalize_or_zero()
+    };
     let mut vertices = Vec::new();
     let mut indices = Vec::new();
 
     for i in 0..HAY_ROUND {
         for j in 0..HAY_UP {
-            let at =
-                |i: usize, j: usize| point(i as f32 / HAY_ROUND as f32, j as f32 / HAY_UP as f32);
             let corners = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
-            // one normal for the whole facet rather than an average at
-            // each corner, so every face catches the light on its own,
-            // and then thrown off true by a little. Two facets at almost
-            // the same angle take almost the same light and the surface
-            // comes back smooth in all but name; off true they break up,
-            // which is the grain the heap wants and the geometry cannot
-            // afford at this size.
-            let tilt = |n: usize| ((n as f32 * 7.37).sin() * 2371.17).fract();
-            let askew = vec3(
-                tilt(i * HAY_UP + j),
-                tilt(i * 31 + j * 7 + 3),
-                tilt(i + j * 53),
-            )
-            .normalize_or_zero();
-            let normal = ((corners[1] - corners[0]).cross(corners[3] - corners[0]))
-                .normalize_or_zero()
-                .lerp(askew, 0.09)
-                .normalize_or_zero();
             let base = vertices.len() as u32;
 
-            for corner in corners {
+            let skin = |i: usize, j: usize| {
+                [
+                    round_at[j][i] * HAY_ACROSS / crate::carpet::STRAW_METRES,
+                    up_at[i][j] * HAY_ACROSS / crate::carpet::STRAW_METRES,
+                ]
+            };
+
+            for ((at, uv), normal) in corners
+                .iter()
+                .copied()
+                .zip([
+                    skin(i, j),
+                    skin(i + 1, j),
+                    skin(i + 1, j + 1),
+                    skin(i, j + 1),
+                ])
+                .zip([
+                    corner(i, j),
+                    corner(i + 1, j),
+                    corner(i + 1, j + 1),
+                    corner(i, j + 1),
+                ])
+            {
                 vertices.push(blitzkit::mesh::Vertex::new(
-                    corner.to_array(),
+                    at.to_array(),
                     normal.to_array(),
-                    [0.0, 0.0],
+                    uv,
                 ));
             }
 
@@ -608,7 +705,7 @@ pub fn hay(one: &Built) -> Vec<(Aabb, f32)> {
 /// curve and the chord drawn from it is most of what shows of a stalk.
 pub const STALKS: usize = 64;
 pub const STALK_LONG: f32 = 0.21;
-pub const STALK_FINE: f32 = 0.0045;
+pub const STALK_FINE: f32 = 0.0032;
 
 /// Each stray stalk's middle, and the whole vector from its root to its tip.
 pub fn stalks(one: &Built) -> Vec<(Vec3, Vec3)> {
@@ -1324,35 +1421,49 @@ mod tests {
         );
     }
 
-    /// Spec 0284: the hay is faceted and not smooth.
+    /// Spec 0287: the straw advances with the hay and not with the angle.
     ///
-    /// `turned` finishes with `compute_normals`, which averages a face's
-    /// normal into every corner it touches, and averaged across a closed
-    /// wheel that is a smooth dome however few facets it has. A heap built
-    /// that way is a bread roll, which is what Jake asked about. The fix
-    /// is one normal a face and no corner shared, so the same position
-    /// appears several times over carrying different normals: that is what
-    /// this counts, and smooth shading is exactly what would collapse it.
+    /// **The waist wanders in sharp valleys**, so a step of the same angle
+    /// covers two or three times the distance on one side of a heap as on
+    /// another. Laid out by angle the stems come out long and thin where
+    /// the surface folds in and short and fat where it stands out, which
+    /// is a stretched picture and not straw.
+    ///
+    /// Round a ring and not up a column: how fast the heap narrows toward
+    /// its crown is a globe's problem, and crowding at the pole is the
+    /// answer a globe takes.
     #[test]
-    fn the_hay_is_faceted_and_not_smooth() {
+    fn the_straw_advances_with_the_hay_and_not_with_the_angle() {
         let mesh = hay_mesh();
-        let mut split = 0;
+        // the four corners a facet was pushed as, in the order hay_mesh
+        // pushes them: (i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)
+        let at = |n: usize| Vec3::from(mesh.vertices[n].position);
+        let u = |n: usize| mesh.vertices[n].uv[0];
+        let mut worst = 0.0f32;
 
-        for (n, one) in mesh.vertices.iter().enumerate() {
-            for other in mesh.vertices.iter().skip(n + 1) {
-                if one.position == other.position
-                    && Vec3::from(one.normal).dot(Vec3::from(other.normal)) < 0.98
-                {
-                    split += 1;
-                }
-            }
+        for j in 0..HAY_UP {
+            let steps: Vec<f32> = (0..HAY_ROUND)
+                .filter_map(|i| {
+                    let base = (i * HAY_UP + j) * 4;
+                    let hay = (at(base + 1) - at(base)).length();
+                    let skin = (u(base + 1) - u(base)).abs();
+
+                    (hay > 1e-6).then(|| skin / hay)
+                })
+                .collect();
+            let thickest = steps.iter().copied().fold(0.0f32, f32::max);
+            let thinnest = steps.iter().copied().fold(f32::MAX, f32::min);
+
+            assert!(!steps.is_empty(), "ring {} of the hay has no facets", j);
+
+            worst = worst.max(thickest / thinnest);
         }
 
         assert!(
-            split > 20,
-            "only {} corners of the hay carry more than one normal, so it \
-             is shaded as one smooth surface",
-            split
+            worst < 1.02,
+            "round one ring of a heap the straw runs {} times as fast in \
+             one place as in another, so it is laid out by angle",
+            worst
         );
     }
 
