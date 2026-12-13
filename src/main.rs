@@ -1666,6 +1666,8 @@ struct Arcade {
     /// A pocket's net. Spec 0007.
     bag: Option<MeshId>,
     baluster: Option<MeshId>,
+    /// A plate on the cabins' dresser. Spec 0280.
+    plate: Option<MeshId>,
     column: Option<MeshId>,
     /// The turned pieces in the baths. Spec 0008.
     urn: Option<MeshId>,
@@ -2621,6 +2623,7 @@ impl Arcade {
             trail,
             bag: None,
             baluster: None,
+            plate: None,
             column: None,
             urn: None,
             sconce: None,
@@ -6640,6 +6643,24 @@ impl Arcade {
                     colour,
                     aim::MATTE,
                 );
+            }
+
+            // and the plates in the dresser's rack, which is the one thing
+            // in here that is turned rather than sawn
+            if let Some(plate) = self.plate {
+                for (at, turn, across) in cabin::plates(&one) {
+                    scene.push_material(
+                        plate,
+                        &village::rides(
+                            reaches,
+                            Transform::at(at)
+                                .with_rotation(turn)
+                                .with_scale(Vec3::splat(across)),
+                        ),
+                        aim::VILLAGE_SURROUND * vec4(0.98, 0.97, 0.93, 1.0),
+                        aim::MATTE,
+                    );
+                }
             }
 
             // the fire, which is the one surface in here that is a light as
@@ -13506,6 +13527,7 @@ impl Game for Arcade {
             Some(renderer.add_mesh(&cellar::turned(people::SIDES, 8, people::shin_profile)));
         self.bag = Some(renderer.add_mesh(&cellar::bag_mesh()));
         self.baluster = Some(renderer.add_mesh(&glass::baluster_mesh()));
+        self.plate = Some(renderer.add_mesh(&cabin::plate_mesh()));
         self.column = Some(renderer.add_mesh(&glass::column_mesh()));
         self.urn = Some(renderer.add_mesh(&spa::urn_mesh()));
         self.sconce = Some(renderer.add_mesh(&spa::sconce_mesh()));

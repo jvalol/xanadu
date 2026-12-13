@@ -425,6 +425,100 @@ pub fn dresser(one: &Built) -> Vec<(Aabb, Hewn)> {
     out
 }
 
+/// How wide a plate is, how deep its face dishes and how thick it is as
+/// shares of that, how far it leans back in the rack, and how far apart
+/// they stand.
+pub const PLATE: f32 = 0.26;
+pub const PLATE_DISH: f32 = 0.055;
+pub const PLATE_THICK: f32 = 0.04;
+pub const PLATE_LEAN: f32 = 0.3;
+pub const PLATE_PITCH: f32 = 0.12;
+
+/// How much of a shelf's run the plates stand along.
+///
+/// **Not the whole of it.** Filled end to end, three shelves of a plate
+/// lapping a plate is a canteen's crockery store rather than what one
+/// household eats off, and the rack stops reading as furniture. A gap at
+/// each end is the difference.
+pub const PLATE_RUN: f32 = 0.72;
+
+/// One plate, a metre across and lying face up, turned on the wheel.
+///
+/// **Closed, and not a disc.** `spa::dish_mesh` is one flat surface, which
+/// is right for a basin looked down into and wrong for a plate standing on
+/// edge: wound one way it is invisible from the room, wound the other it
+/// is invisible from the wall, and a rack is a thing you walk past.
+pub fn plate_mesh() -> blitzkit::mesh::MeshData {
+    crate::cellar::turned(20, 24, |v| {
+        // out across the face, up the rim, and back across the back
+        let (out, up) = if v < 0.45 {
+            let r = v / 0.45;
+
+            (r, PLATE_DISH * r * r)
+        } else if v < 0.55 {
+            (1.0, PLATE_DISH + PLATE_THICK * (v - 0.45) / 0.1)
+        } else {
+            let r = 1.0 - (v - 0.55) / 0.45;
+
+            (r, PLATE_DISH * r * r + PLATE_THICK)
+        };
+
+        (up, out)
+    })
+}
+
+/// The plates standing on edge in the dresser's rack: where each one is,
+/// which way its face looks, and how wide it is.
+///
+/// **A rack with nothing in it is a rack.** The dresser was built as a
+/// cupboard with a rack on it and the rack stood empty, which reads as a
+/// shelf unit rather than as the thing a dresser is for.
+///
+/// **Leaning back and overlapping, which is how they are stacked.** Stood
+/// upright they fall over, and stood a plate's width apart they are
+/// ornaments on a shelf. At a pitch under half their width each one laps
+/// the one behind, which is the line of rims that says plate rack from
+/// across a room.
+pub fn plates(one: &Built) -> Vec<(Vec3, glam::Quat, f32)> {
+    let (_, long) = room(one);
+    let low = one.inside().min.y;
+    let from = dresser_at(one);
+    let run = (from + DRESSER_BOARD, from + DRESSER.z - DRESSER_BOARD);
+    let top = DRESSER_COUNTER + DRESSER_BOARD;
+    let head = DRESSER.y - DRESSER_BOARD * 2.0;
+    let at = |d: f32, a: f32, up: f32| place(one, (d, d), (a, a), (low + up, low + up)).center();
+    let zero = at(0.0, 0.0, 0.0);
+    let into = (at(0.0, 1.0, 0.0) - zero).normalize_or_zero();
+    let face = (-into * PLATE_LEAN.cos() + Vec3::Y * PLATE_LEAN.sin()).normalize_or_zero();
+    let turn = glam::Quat::from_rotation_arc(Vec3::Y, face);
+
+    // out from the back board far enough that a leaning plate clears it
+    let back = long - DRESSER_BOARD - PLATE * (0.5 * PLATE_LEAN.sin() + PLATE_THICK);
+    let span = (run.1 - run.0) * PLATE_RUN;
+    let count = (span / PLATE_PITCH).floor().max(1.0);
+    let mut out = Vec::new();
+
+    for bay in 0..3 {
+        let shelf = match bay {
+            0 => top,
+            n => top + (head - top) * n as f32 / 3.0 + DRESSER_BOARD,
+        };
+        // **Lifted by the thickness as well as the radius.** A disc put
+        // half its width over the shelf has its rim on the shelf and its
+        // back corner three millimetres through it, because it leans.
+        let up = shelf + PLATE * (0.5 * PLATE_LEAN.cos() + PLATE_THICK * PLATE_LEAN.sin());
+
+        for n in 0..count as usize {
+            let along =
+                (run.0 + run.1) * 0.5 - (count - 1.0) * PLATE_PITCH * 0.5 + n as f32 * PLATE_PITCH;
+
+            out.push((at(along, back, up), turn, PLATE));
+        }
+    }
+
+    out
+}
+
 /// What a piece of the room is made of, so the drawing does not have to
 /// guess from its size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -722,6 +816,52 @@ pub fn stairwell(one: &Built, slab: usize) -> Option<Aabb> {
 
 #[cfg(test)]
 mod tests {
+
+    /// Spec 0280: no plate stands through the dresser it is in.
+    ///
+    /// **The box round a leaning disc, and not a sphere round it.** A
+    /// sphere of the plate's own width dips under the shelf it rests on
+    /// whatever the arithmetic does, so it can only be tested with a
+    /// slack big enough to hide the fault. The disc's own bounds are two
+    /// lines and are exact at the shelf.
+    ///
+    /// Controlled by taking the lean's share of the thickness back out of
+    /// the lift, which puts every plate three millimetres into its shelf.
+    #[test]
+    fn no_plate_stands_through_the_dresser() {
+        use super::*;
+
+        for one in village::built(9.0) {
+            if one.kind != village::Kind::Cabin {
+                continue;
+            }
+
+            let boxes: Vec<Aabb> = dresser(&one).into_iter().map(|(box_, _)| box_).collect();
+
+            for (at, turn, across) in plates(&one) {
+                let looks = turn * Vec3::Y;
+                let half = across * 0.5;
+                let thick = across * PLATE_THICK;
+                let reach = |n: f32| half * (1.0 - n * n).max(0.0).sqrt() + thick * n.abs();
+                // and a hair off it, because a plate resting on a shelf
+                // touches it exactly and `intersects` counts that
+                let plate = Aabb::from_center_size(
+                    at,
+                    vec3(reach(looks.x), reach(looks.y), reach(looks.z)) * 2.0 - Vec3::splat(2e-3),
+                );
+
+                for box_ in boxes.iter() {
+                    assert!(
+                        !plate.intersects(box_),
+                        "a plate at {:?} stands through the dresser's {:?} .. {:?}",
+                        at,
+                        box_.min,
+                        box_.max
+                    );
+                }
+            }
+        }
+    }
     /// The dresser's rack is a quarter of a metre deep and a window's
     /// sill and head stand three centimetres proud of the wall, so a
     /// dresser across a window has the window coming out through its

@@ -106,9 +106,37 @@ what they are for, and a stair to a floor that is still a filled block is a
 stair into a wall. The windows are still painted on the outside, so the one
 daylight in a cabin is its open door.
 
+## The rack had nothing in it
+
+The dresser above was built as a cupboard with a rack on it and the rack
+stood empty, which reads as a shelf unit rather than as the thing a
+dresser is for. Plates on edge in three bays is the whole of the fix, and
+they are the one turned thing in a cabin: `cabin::plate_mesh` is a dished
+face, a rim and a back, closed rather than the single disc
+`spa::dish_mesh` is, because wound one way a disc is invisible from the
+room and wound the other it is invisible from the wall, and a rack is a
+thing you walk past.
+
+**Leaning back and overlapping.** Stood upright they fall over, and stood
+a plate's width apart they are ornaments on a shelf. At a pitch under half
+their width each one laps the one behind, which is the line of rims that
+says plate rack from across a room.
+
+**And along part of the shelf, not all of it.** Filled end to end, three
+shelves of a plate lapping a plate is a canteen's crockery store and the
+rack stops reading as furniture. A gap at each end is the difference, and
+it is the only thing that changed between the first picture and the one
+that was kept.
+
+The lift off the shelf carries the lean's share of the thickness as well
+as the radius. Half the width alone puts the rim on the shelf and the back
+corner three millimetres through it, which is what the test's control
+restores.
+
 ## Tests
 
 - `cabin::tests::no_dresser_stands_across_a_window`. Controlled by putting
+- `cabin::tests::no_plate_stands_through_the_dresser`
   it back at the fixed two tenths and a bit of the room it stood at, which
   fails in five of the six cabins.
 
