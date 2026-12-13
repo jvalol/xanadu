@@ -342,6 +342,34 @@ pub const BRACKET_PITCH: f32 = 1.1;
 pub const BALUSTER: f32 = 0.075;
 pub const BALUSTER_PITCH: f32 = 0.2;
 
+/// The gate in the rail: how thick a leaf is, how wide its stiles are,
+/// how deep its top and bottom rails are, and how high the bottom one
+/// sits off the floor.
+///
+/// **It stands open into the nave, which is the one way round that
+/// fits.** Closed is not an option: the gate is the only way through the
+/// rail and the aisle is the way to the altar. Folded flat along the rail
+/// is where an open gate really sits, but then the rail is in front of it
+/// from every seat in the house and you cannot see it at all, which is
+/// the fault being fixed. Swung into the chancel it fits nowhere: a leaf
+/// is seven tenths of a metre, the altar's cloth is one metre twenty
+/// three off the rail, and a body is nine tenths across, so the two
+/// leaves and the altar leave no stretch of chancel wide enough to turn
+/// in. `the_chapel_is_walked_from_its_door_to_the_altar` said so, which
+/// is what it is for.
+///
+/// Into the nave there is the whole aisle. The leaves take four and a
+/// half centimetres off each side of a gap of one metre forty, over a
+/// stretch of seven tenths, and the pews are another metre and a half
+/// back.
+///
+/// A leaf is half the opening and is not written down as a number: a gate
+/// fills its own opening, so it is measured off [`aisle`].
+pub const GATE_THICK: f32 = 0.045;
+pub const GATE_STILE: f32 = 0.055;
+pub const GATE_RAIL: f32 = 0.07;
+pub const GATE_LOW: f32 = 0.07;
+
 /// The rail's joinery and its balusters, with the gate at the aisle.
 pub fn rail(one: &Built) -> (Vec<Aabb>, Vec<Aabb>) {
     let (_, wide) = room(one);
@@ -381,6 +409,38 @@ pub fn rail(one: &Built) -> (Vec<Aabb>, Vec<Aabb>) {
                 (mid - BALUSTER * 0.5, mid + BALUSTER * 0.5),
                 (at - BALUSTER * 0.5, at + BALUSTER * 0.5),
                 (0.0, RAIL_HIGH - RAIL_THICK),
+            ));
+        }
+    }
+
+    // the two leaves, each swung off its own post out into the aisle.
+    // The hinge stile buries its last centimetre in the rail, which is
+    // where a hinge stile sits.
+    let half = (gate.1 - gate.0) * 0.5;
+    let back = RAIL_AT + RAIL_DEEP;
+    let hinged = (back - 0.01, back + GATE_STILE);
+    let latched = (back + half - GATE_STILE, back + half);
+    let between = (hinged.1, latched.0);
+
+    for thick in [(gate.0, gate.0 + GATE_THICK), (gate.1 - GATE_THICK, gate.1)] {
+        for stile in [hinged, latched] {
+            joinery.push(on(stile, thick, (GATE_LOW, RAIL_HIGH)));
+        }
+
+        joinery.push(on(between, thick, (RAIL_HIGH - GATE_RAIL, RAIL_HIGH)));
+        joinery.push(on(between, thick, (GATE_LOW, GATE_LOW + GATE_RAIL)));
+
+        let span = between.1 - between.0;
+        let count = (span / BALUSTER_PITCH).round().max(1.0);
+        let middle = (thick.0 + thick.1) * 0.5;
+
+        for n in 0..count as usize {
+            let at = between.0 + (n as f32 + 0.5) * span / count;
+
+            balusters.push(on(
+                (at - GATE_THICK * 0.5, at + GATE_THICK * 0.5),
+                (middle - GATE_THICK * 0.5, middle + GATE_THICK * 0.5),
+                (GATE_LOW + GATE_RAIL, RAIL_HIGH - GATE_RAIL),
             ));
         }
     }

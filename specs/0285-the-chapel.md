@@ -184,6 +184,40 @@ to white behind it: three point lights in a room six metres by eleven is
 not a lit room. They are drawn and they glow, and the light in here is the
 one lantern.
 
+## The gate had no gate in it
+
+The rail was built with a gap at the aisle and two posts either side of
+it, and a gap between two posts is a gap. It has two leaves now, open.
+
+**Closed is not an option.** The gate is the only way through the rail
+and the aisle is the way to the altar, so whatever is drawn there has to
+leave the way through.
+
+**Folded flat along the rail** is where an open gate really sits, and it
+was built that way first. From every seat in the house the rail is then
+in front of it and you cannot see it at all, which is the fault being
+fixed rather than a fix for it.
+
+**Swung into the chancel** fits nowhere. A leaf is seven tenths of a
+metre, the altar's cloth stands one metre twenty three off the rail, and
+a body is nine tenths across: between the leaves' ends and the altar
+there is no stretch of chancel wide enough to turn in.
+`the_chapel_is_walked_from_its_door_to_the_altar` said so, before any
+picture was taken, which is what it is for.
+
+**So they open into the nave**, where there is the whole aisle. They take
+four and a half centimetres off each side of a gap of one metre forty,
+over a stretch of seven tenths, and the pews are another metre and a half
+back.
+
+A leaf is half the opening and is not written down as a number. A gate
+fills its own opening, so it is measured off `aisle`. The hinge stile
+buries its last centimetre in the rail, which is where a hinge stile
+sits.
+
+No new test. The two walks above are what holds this, and they are what
+rejected the first two answers.
+
 ## Two things that were quietly wrong
 
 **A colour times a scalar takes its alpha with it.** `VILLAGE_SURROUND *
