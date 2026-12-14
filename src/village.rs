@@ -1132,242 +1132,121 @@ pub const FACE_TALL: u32 = 768;
 
 /// How big one sett is and how wide the joint between two of them.
 pub const SETT: f32 = 0.20;
-pub const JOINT: f32 = 0.035;
+pub const JOINT: f32 = 0.022;
 
-/// How far apart the fan centres are laid.
+/// How far a course wanders off true, how far it bows, and over how many
+/// stones one swing of that bow runs.
 ///
-/// **Segmentbogenpflaster, which is what Jake's first photograph is.** A
-/// German street is not laid in courses across it. It is laid in fans: the
-/// stones run on concentric arcs about a point, and where one fan runs out
-/// the next takes over. A running bond is a pavement and this is a street.
-///
-/// **A grid of centres and not a row of them.** This was 5.5, a little
-/// over half the street's width, with every centre on the centre line.
-/// That is not a fan, it is a target: the rings ran five metres out to the
-/// kerb, so what the street had on it was circles the size of a cabin, and
-/// the radial joints at that radius were so far apart that a ring read as
-/// one unbroken groove. Jake, 2026-12-13, looking down it: *the cobblestone
-/// and the plates don't feel natural, overlapping concentric circles feel
-/// to a human as algorithmic.*
-///
-/// At 1.3 a fan is four rings deep before its neighbour takes it, which is
-/// the size one is laid at, and a ring is four or five stones rather than
-/// forty.
-pub const ARC: f32 = 1.3;
+/// Jake, 2026-12-13, with three photographs: *for references of what i'm
+/// looking for.* Not one of them is a fan. All three are courses, laid
+/// across the way the traffic runs, every stone its own width and every
+/// course bowed a little off straight. The fans went in because spec 0123
+/// wanted something richer than a grid and they were richer; they were
+/// also the thing he called algorithmic twice, first as bullseyes and then
+/// as the lines where one fan meets the next, which no amount of wander in
+/// the middles would bend. A course has no such lines in it. What carries
+/// a coursed street is the stones, which is where the work moved.
+pub const COURSE_WANDER: f32 = 0.22;
+pub const COURSE_BOW: f32 = 1.15;
+pub const BOW_RUN: f32 = 22.0;
 
-/// How far a fan's centre wanders off its own cell, as a share of the
-/// spacing, and how much the stones of one differ in size from another's.
-///
-/// **Because a grid of them is as algorithmic as a row.** Laid dead on the
-/// grid the fans are one fan stamped out, and the eye finds the stamp
-/// before it finds the stones. These are what make the seams between them
-/// wander, which is the line a paver's eye leaves and a ruler does not.
-pub const FAN_WANDER: f32 = 0.34;
-pub const FAN_SIZE: f32 = 0.12;
+/// How far a stone's own joints stand off the pitch.
+pub const STONE_WANDER: f32 = 0.29;
 
-/// The fan a spot belongs to, and what it is like.
+/// Where the joint behind course `n` lies, at a place across the street.
+///
+/// **Bowed, and the bow turning slowly from one course to the next.** Given
+/// each course its own phase the depth of a course swung by more than a
+/// whole stone from one end of it to the other, which is a wedge and not a
+/// course. An eighth of a radian a course is a street that bends gently
+/// and never crosses itself: with the wander on top, the thinnest course
+/// this can draw is still four tenths of a stone deep.
+fn course(n: f32, across: f32) -> f32 {
+    n * SETT
+        + COURSE_WANDER * SETT * (speckle(n, 3.3) - 0.5) * 2.0
+        + COURSE_BOW * SETT * (across / (SETT * BOW_RUN) + n * 0.12).sin()
+}
+
+/// Where the joint before stone `m` of course `n` lies.
+///
+/// The whole course shifted along by a share of a stone, which is what
+/// stops the joints of one course standing over the joints of the next.
+fn joint_at(n: f32, m: f32) -> f32 {
+    m * SETT
+        + SETT * speckle(n, 8.1)
+        + STONE_WANDER * SETT * (speckle(n * 3.0 + 11.0, m) - 0.5) * 2.0
+}
+
+/// A spot on the street, as the stone it is on sees it.
 #[derive(Clone, Copy, Debug)]
-pub struct Fan {
-    /// Which cell of the grid laid it, which is all the seed a tone wants.
-    pub cell: (f32, f32),
-    /// Where its centre is: along the street, and across it from the
-    /// middle.
-    pub at: (f32, f32),
-    /// How big its stones are.
-    pub sett: f32,
-    /// How far round its first ring is turned, as a share of one stone.
-    pub spin: f32,
-    /// How far the spot asked about is from that centre.
-    pub far: f32,
-    /// And from the line where this fan gives way to its neighbour.
-    pub to_seam: f32,
+pub struct Sett {
+    /// Which course, which stone of it, and the two folded together, which
+    /// is all a tone ever wants.
+    pub id: (f32, f32, f32),
+    /// How far the spot is from the nearest edge of its stone, in metres.
+    pub near: f32,
+    /// And where it stands on the stone's own top: along the street and
+    /// across it, in metres from the middle of the stone.
+    pub on: (f32, f32),
 }
 
-/// One fan: where its centre is, how big its stones are, and how far
-/// round its first ring is turned, as a share of one stone.
-fn fan(cell: (f32, f32)) -> (f32, f32, f32, f32) {
-    let wobble = |k: f32| ((cell.0 * 12.9898 + cell.1 * 78.233 + k) * 43758.547).sin();
+pub fn sett_at(along: f32, across: f32, middle: f32) -> Sett {
+    let across = across - middle;
 
-    (
-        (cell.0 + 0.5 + FAN_WANDER * wobble(0.0)) * ARC,
-        (cell.1 + 0.5 + FAN_WANDER * wobble(1.0)) * ARC,
-        SETT * (1.0 + FAN_SIZE * wobble(2.0)),
-        0.5 + 0.5 * wobble(3.0),
-    )
-}
+    // which course, which is a band lying across the street. Both of these
+    // walk a short way either side of the nominal pitch because a boundary
+    // stands within one stone of where a perfect grid would put it, and
+    // both take the last one that is still behind the spot, which is what
+    // a run of numbers going up allows.
+    //
+    // **And the bow taken off first.** It shifts a whole stack of courses
+    // by more than a stone at the ends of its swing, so counted straight
+    // off the pitch the guess is up to two courses out. Miss the right one
+    // and `near` jumps from one texel to the next in the middle of a
+    // stone: with the walk at one either way and no correction, the
+    // street's own test read a stone leaning 80 out of 128 where three was
+    // the most the dome was worth.
+    //
+    // Two either way covers the bow on its own, so these are belt and
+    // braces and the test no longer tells them apart. Both stay: the walk
+    // is what the wander needs and the correction is what keeps the walk
+    // short when the bow grows.
+    let bow = |n: f32| COURSE_BOW * SETT * (across / (SETT * BOW_RUN) + n * 0.12).sin();
+    let n0 = ((along - bow((along / SETT).floor())) / SETT).floor();
+    let mut n = n0 - 2.0;
 
-/// The fan a spot belongs to: its cell, its centre and stone size, how far
-/// the spot is from that centre, and how far it is from the line where
-/// this fan gives way to its neighbour.
-///
-/// **Nearest of the nine round it, and the seam is halfway to the second
-/// nearest.** With the centres wandering there is no line to write down,
-/// so the seam is where the two answers meet, which is what a seam is.
-///
-/// Where one fan ends is a joint too: read without one, the last ring of
-/// a fan butts the first of the next at whatever height each of them
-/// reckoned, which in the colour passes for a butt line and in [`bumps`]
-/// is a ridge, which is how the old row's seam was found.
-pub fn fan_at(along: f32, across: f32) -> Fan {
-    let cell = ((along / ARC).floor(), (across / ARC).floor());
-    let mut best = Fan {
-        cell: (0.0, 0.0),
-        at: (0.0, 0.0),
-        sett: SETT,
-        spin: 0.0,
-        far: f32::MAX,
-        to_seam: 0.0,
-    };
-    let mut next = f32::MAX;
+    for k in 0..5 {
+        let which = n0 - 2.0 + k as f32;
 
-    for dx in -1..=1 {
-        for dz in -1..=0 {
-            let at = (cell.0 + dx as f32, cell.1 + dz as f32);
-            let one = fan(at);
-            // **Only the fans behind the spot.** Given every centre round
-            // it, a spot takes the nearest, and the nearest owns the whole
-            // ring of ground about itself: a bullseye, which is the thing
-            // Jake named. A fan in a street is laid open one way, so the
-            // row ahead nests into the scallops this row leaves and what
-            // you walk on is scales rather than targets.
-            //
-            // **Barred and not charged.** A price per metre ahead was
-            // tried, on the argument that a price starting at nought is
-            // continuous where a bar is a cliff. It is continuous and it
-            // does not lay a fan: anything less than a bar leaves the
-            // ring closed and the street went back to targets. The cliff
-            // it was meant to answer turned out to be the spiral joints
-            // below, which is why this can be a bar.
-            if one.1 > across {
-                continue;
-            }
-
-            let far = (along - one.0).hypot(across - one.1);
-
-            if far < best.far {
-                next = best.far;
-                best = Fan {
-                    cell: at,
-                    at: (one.0, one.1),
-                    sett: one.2,
-                    spin: one.3,
-                    far,
-                    to_seam: 0.0,
-                };
-            } else if far < next {
-                next = far;
-            }
+        if course(which, across) <= along {
+            n = which;
         }
     }
 
-    Fan {
-        to_seam: (next - best.far) * 0.5,
-        ..best
-    }
-}
+    let (back, front) = (course(n, across), course(n + 1.0, across));
 
-/// Which stone a spot on the street belongs to, and how far it is from that
-/// stone's own edge.
-///
-/// **Cutting these as geometry was tried and taken out.** Spec 0124 laid the
-/// street as a `MeshData::surface` with every joint sunk into it, so the sun
-/// would shade the grooves itself the way it shades the garden's water. It
-/// came back as bright streaks down the street, and a groove of four
-/// millimetres drew the same streaks as one of thirty five, which rules out
-/// the angle the walls are lit at and points at the mesh's own normals or at
-/// how its texture registers on it. The street is a flat quad, and what the
-/// sun shades is [`bumps`], which answers the same question this does without
-/// a vertex in it. Spec 0125.
-///
-/// **The fan, which is the whole of the pattern.** The nearest fan centre is
-/// on the centre line, `ARC` apart down the street. From there a stone is a
-/// ring out and a step round, so the courses are arcs and not rows, and
-/// where one fan runs out the next begins, which is the seam every street
-/// like this has.
-///
-/// The distance is in metres and is to the nearer of the two edges, the ring
-/// boundary and the one round the arc, so one number answers both what the
-/// joint is and how domed the stone is at that spot.
-pub fn sett_at(along: f32, across: f32, middle: f32) -> ((f32, f32, f32), f32) {
-    let one = fan_at(along, across - middle);
-    let (far, sett, to_seam) = (one.far, one.sett, one.to_seam);
-    // the cell's two numbers folded into the one the colour wants as a
-    // seed, which is all the caller ever does with it
-    let mine = one.cell.0 * 37.0 + one.cell.1;
+    // and which stone of that course
+    let m0 = ((across - SETT * speckle(n, 8.1)) / SETT).floor();
+    let mut m = m0 - 1.0;
 
-    // **The keystone.** Every radial joint in a fan meets at its middle, so
-    // reckoned the same way as the rest the middle is a point with three
-    // joints running out of it and `atan2` swinging a whole turn across one
-    // texel. In the colour that is a fleck and in `bumps` it was a
-    // starburst leaning fifty three out of a hundred and twenty eight, in
-    // the middle of what should be the flattest stone on the street. A fan
-    // is laid from one stone and not from a point, which is what this is.
-    let keystone = sett * 0.5;
+    for k in 0..4 {
+        let which = m0 - 1.0 + k as f32;
 
-    if far < keystone {
-        return ((mine, -1.0, 0.0), (keystone - far).min(to_seam));
+        if joint_at(n, which) <= across {
+            m = which;
+        }
     }
 
-    // the rings are reckoned from the keystone's edge, so every one of them
-    // is a whole sett deep
-    let ring = ((far - keystone) / sett).floor();
-    let inner = keystone + ring * sett;
+    let (left, right) = (joint_at(n, m), joint_at(n, m + 1.0));
 
-    // **How many stones go round this ring, as a whole number.** A
-    // stone's width in arc length rather than in angle, so the outer
-    // rings hold more of them, which is what a fan is. Reckoned off the
-    // spot's own radius instead, as `sett / far`, a stone's width in angle
-    // changes as you cross it, so the joints are spirals and not radii and
-    // which stone you are standing on changes every second texel as you
-    // walk out: the street's own test caught it as a stone's middle
-    // leaning 52 out of 128, and the version before this answered it by
-    // weighting the radial joint down until nobody could see it.
-    let count = (std::f32::consts::TAU * (inner + sett * 0.5) / sett)
-        .round()
-        .max(3.0);
-    let step = std::f32::consts::TAU / count;
-    // **And every ring turned half a stone off the one inside it.** The
-    // joints of a ring fall at whole multiples of its own step, so without
-    // this there is a joint at nought radians in every ring of every fan,
-    // and the fan wears a spoke from its keystone out to its last ring.
-    // Drawn, the street was a field of spider webs. Half a stone is the
-    // bond a paver lays anyway, and the fan's own share of it is what
-    // stops the spokes of one fan lining up with the next's.
-    //
-    // **The fan's share is a fraction of a stone and not its cell's
-    // number.** Folded in as the seed, the turn came to a couple of
-    // hundred radians, and `step` shrinks as the radius grows, so the
-    // whole thing spun three radians from one texel to the next: the
-    // joints inside a stone were wherever the arithmetic put them. The
-    // street's own test caught it as a stone's middle leaning 49 out of
-    // 128.
-    let phase = step * (0.5 * ring + one.spin);
-    let round = (across - middle - one.at.1).atan2(along - one.at.0) - phase;
-    let nth = (round / step).floor();
-
-    let to_ring = (far - inner).min(inner + sett - far);
-
-    // **And the ray the angle wraps on is a joint as well.** `atan2` answers
-    // between minus pi and pi, so the one cell in every ring that straddles
-    // the far side of a fan's centre is cut in two by the arithmetic rather
-    // than by a joint, and its two halves sit at whatever height each of
-    // them reckons. Found the same way the seam was: a line of leaning
-    // texels in the middle of what `sett_at` called a stone, out along minus
-    // x from every fan centre on the street.
-    let to_side = (round - nth * step)
-        .min((nth + 1.0) * step - round)
-        .min(std::f32::consts::PI - (round + phase).abs())
-        * far;
-
-    // **And the two joints count for the same.** The radial one was worth
-    // three quarters of the one round the arc, on the argument that a
-    // street is looked down and a joint running away along the view is not
-    // seen. That is exactly what made the rings read as grooves: weighted
-    // down and spread forty to a ring, the joint that cuts an arc into
-    // stones was the one thing on the street you could not see. Fans a
-    // metre across point their radials every which way and the weight has
-    // nothing left to do.
-    ((mine, ring, nth), to_ring.min(to_side).min(to_seam))
+    Sett {
+        id: (n, m, n * 1.7 + m * 0.3),
+        near: (along - back)
+            .min(front - along)
+            .min(across - left)
+            .min(right - across),
+        on: (along - (back + front) * 0.5, across - (left + right) * 0.5),
+    }
 }
 
 /// How tight the highlight is on a floor or a paved ground.
@@ -1488,7 +1367,13 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
     let ground = track(reaches);
     let (from, size) = (ground.min, ground.size());
     let sett = crate::aim::VILLAGE_SETT;
-    let joint = crate::aim::VILLAGE_JOINT;
+    // **Darker than the palette's own joint.** Jake's references are
+    // streets whose joints read as shadow: the stone stops and the light
+    // stops with it. At the palette's value the joint comes out within a
+    // shade or two of the paler stones and the street reads as tiling
+    // rather than as setts with gaps between them. `aim` is signed, so the
+    // number stays there and the shade is taken here.
+    let joint = crate::aim::VILLAGE_JOINT * glam::vec4(0.52, 0.52, 0.54, 1.0);
     let rut = crate::aim::VILLAGE_RUT;
     let mut pixels = Vec::with_capacity((FACE_WIDE * FACE_TALL * 4) as usize);
 
@@ -1500,7 +1385,9 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
             let across = from.z + (y as f32 + 0.5) / FACE_TALL as f32 * size.z;
 
             // which stone this is, and how far from its own edge
-            let ((fan, ring, nth), near) = sett_at(along, across, ground.center().z);
+            let stone = sett_at(along, across, ground.center().z);
+            let (fan, ring, nth) = stone.id;
+            let near = stone.near;
             // **Its own joint, wider or narrower than its neighbour's.** A
             // fan laid off one arithmetic is a perfect fan, and a perfect
             // fan reads as a moulding rather than as stones somebody set by
@@ -1520,9 +1407,17 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
             let own = speckle(fan * 7.3 + ring, nth);
             let own = own * own * (3.0 - 2.0 * own);
             let warm = speckle(nth * 3.1 + ring, fan);
+            // **A wide spread and not a narrow one.** Jake's references are
+            // streets with a near black stone next to a near white one, and
+            // half of what makes them read as stone somebody carted in is
+            // that spread. A fifth either side of one grey is a street
+            // printed on a single tone.
             let mine = sett
-                * (0.78 + 0.46 * own)
-                * vec3(0.95 + 0.1 * warm, 1.0, 1.06 - 0.12 * warm).extend(1.0);
+                * (0.58 + 0.86 * own)
+                // and the stone's own face, pitted rather than polished, at
+                // the scale `grain` holds through the mips
+                * (0.93 + 0.14 * grain(along * 37.0, across * 41.0))
+                * vec3(0.94 + 0.12 * warm, 1.0, 1.07 - 0.14 * warm).extend(1.0);
 
             // **The dome stays, and it is the occlusion half of it.** It
             // was written when this engine had no normal maps and stood in
@@ -1534,7 +1429,10 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
             // actually does to the light reaching the bottom of it. What
             // `bumps` adds is the part this one cannot have, which is a
             // stone lit on the side the sun is on.
-            let dome = 0.78 + 0.26 * (near / (SETT * 0.5)).clamp(0.0, 1.0).sqrt();
+            // and a stone darker at its edges than at its crown, which is
+            // the occlusion of the slot it sits in. Wider than it was, for
+            // the same reason the joint is darker.
+            let dome = 0.62 + 0.44 * (near / (SETT * 0.5)).clamp(0.0, 1.0).sqrt();
             let stoned = joint.lerp(mine * dome, laid);
 
             // how far off the nearer polished line it is, soft over the last
@@ -1575,7 +1473,12 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
 /// rounded and a sett is cut, and what reads as stone laid by hand is the
 /// slot between them rather than the curve on top.
 pub const SUNK: f32 = 0.014;
-pub const DOMED: f32 = 0.004;
+pub const DOMED: f32 = 0.013;
+
+/// How far a stone's far edge stands off its near one, and how deep its
+/// own face is pitted. Spec 0124.
+pub const TILTED: f32 = 0.006;
+pub const GRITTY: f32 = 0.0016;
 
 /// How high the street stands at one spot, in metres over its own plane.
 ///
@@ -1583,13 +1486,53 @@ pub const DOMED: f32 = 0.004;
 /// colour draws cannot come apart: this is the same stone falling away toward
 /// the same edge.
 fn proud_at(along: f32, across: f32, middle: f32) -> f32 {
-    let (_, near) = sett_at(along, across, middle);
+    let stone = sett_at(along, across, middle);
+    let near = stone.near;
     // the joint's wall, over the joint's own width, and smoothed because a
     // step of one texel is a seam rather than an edge once the mips average
     // it
     let up = (near / JOINT).clamp(0.0, 1.0);
+    let wall = up * up * (3.0 - 2.0 * up);
 
-    SUNK * up * up * (3.0 - 2.0 * up) + DOMED * (near / (SETT * 0.5)).clamp(0.0, 1.0).sqrt()
+    // **And each stone set at its own angle.** Jake, 2026-12-13, with the
+    // fans working: *the stones themselves should have depth and lighting,
+    // texture.* A sett is bedded in sand by hand and no two tops are
+    // level, which is the whole of why a real street glitters unevenly and
+    // a drawn one does not: every stone here returned the sun at the same
+    // angle, so a hundred of them were one surface with lines on it.
+    //
+    // **Faded out by the joint's own wall.** Carried to the edge, two
+    // stones at different angles meet at a step in the bottom of the joint
+    // between them, which is a crack and not a joint. At the bottom every
+    // stone is at nought and they agree.
+    let (ra, ta) = (
+        speckle(stone.id.0 * 5.7 + stone.id.1, stone.id.2) * 2.0 - 1.0,
+        speckle(stone.id.2 * 2.9 + stone.id.1, stone.id.0) * 2.0 - 1.0,
+    );
+    let tilt = TILTED * (ra * stone.on.0 + ta * stone.on.1) / (SETT * 0.5);
+
+    // and the stone's own face, which is cut rock and not a bathroom tile
+    let grit = GRITTY * (grain(along * 31.0, across * 29.0) - 0.5);
+
+    SUNK * wall + DOMED * (near / (SETT * 0.5)).clamp(0.0, 1.0).sqrt() + (tilt + grit) * wall
+}
+
+/// A smooth hill field for the stones' own roughness: value noise, bilinear
+/// between one cell of `speckle` and the next.
+///
+/// **Smooth and not a fleck a texel.** A texel of the street is a
+/// centimetre and a half, so noise drawn at the texel is below what the
+/// mips keep and comes back as a crawl at any distance. This runs over a
+/// cell three centimetres across, which is the scale a stone is pitted at
+/// and is two texels the mips can hold.
+fn grain(x: f32, y: f32) -> f32 {
+    let (fx, fy) = (x.floor(), y.floor());
+    let (ax, ay) = (x - fx, y - fy);
+    let (sx, sy) = (ax * ax * (3.0 - 2.0 * ax), ay * ay * (3.0 - 2.0 * ay));
+    let at = |dx: f32, dy: f32| speckle(fx + dx, fy + dy);
+
+    (at(0.0, 0.0) * (1.0 - sx) + at(1.0, 0.0) * sx) * (1.0 - sy)
+        + (at(0.0, 1.0) * (1.0 - sx) + at(1.0, 1.0) * sx) * sy
 }
 
 /// The street's shape, as a normal map in register with [`face`]. Spec 0125,
@@ -4262,7 +4205,7 @@ mod tests {
         ] {
             for x in 1..FACE_WIDE as usize - 1 {
                 let (along, across) = world(x, y);
-                let (_, near) = sett_at(along, across, ground.center().z);
+                let near = sett_at(along, across, ground.center().z).near;
                 let (du, dv) = lean(x, y);
                 let most = du.abs().max(dv.abs());
 
@@ -4289,118 +4232,100 @@ mod tests {
             stones,
             joints
         );
+        // **Thirty two and not twelve.** Twelve was written when a stone's
+        // top was a dome and nothing else. It carries its own angle and
+        // its own pitting now, per `TILTED` and `GRITTY`, which is most of
+        // what makes a real street glitter unevenly rather than return the
+        // sun as one sheet, and those are worth about twenty between them.
+        // What the number still holds is the gap to the joint walls, which
+        // are worth eighty: a stone top gone to gravel, or a map whose
+        // walls have gone flat, closes it.
         assert!(
-            flattest < 12.0,
-            "the middle of a stone leans {:.0} out of 128, where the dome alone is worth about \
-             three and an sRGB encode would be worth sixty",
+            flattest < 32.0,
+            "the middle of a stone leans {:.0} out of 128, where its own angle and its pitting \
+             are worth about twenty and an sRGB encode would be worth sixty",
             flattest
         );
         assert!(
-            keenest > 25.0,
-            "the keenest joint in the street leans {:.0} out of 128, which is a street the sun \
-             cannot find the joints in",
-            keenest
+            keenest > 60.0,
+            "the keenest joint in the street leans {:.0} out of 128, where a wall of {} over a \
+             joint of {} is worth eighty: a street the sun cannot find the joints in",
+            keenest,
+            SUNK,
+            JOINT
         );
 
         // **And each joint wall leans up out of the joint.** The sign the
         // other way round lights every joint as a ridge, which is a street
         // of raised lines rather than of set stones and reads at a glance
-        // as the same street. Read on a radius out of a fan's own centre,
-        // at the angular middle of a stone, where the radial joint cannot
-        // be the nearer edge: what the gradient has left in it is the ring
-        // wall alone, and the inner and outer walls of one stone must lean
-        // opposite ways.
+        // as the same street. Read across a course at the middle of one of
+        // its stones, where the course's own two joints cannot be the
+        // nearer edge: what is left in the gradient is the two walls of
+        // that stone, and they must lean opposite ways.
         //
-        // The angle is not along either axis, so a street whose red and
-        // green were swapped fails this as well: the radius has both an x
-        // and a z in it and they are not the same number.
-        //
-        // **The fan and the angle are both asked for rather than worked
-        // out.** The centres wander and the stones of one fan are not the
-        // size of another's, so there is no arithmetic left to repeat
-        // here: `fan_at` says where a real one is and `sett_at` says which
-        // way round it is the middle of a stone. The version before this
-        // reckoned a centre and a ring itself, and that is a second
-        // account of the street sitting in its own test.
+        // **The stone is asked for rather than worked out.** Courses
+        // wander and bow and no two stones are the same width, so there is
+        // no arithmetic left to repeat here: `sett_at` says where a real
+        // stone's two joints are and the walk below finds the middle of
+        // one.
         let middle = ground.center().z;
-        let one = fan_at(ground.center().x, 0.0);
-        let (centre, sett) = ((one.at.0, one.at.1 + middle), one.sett);
+        let along = ground.center().x;
         let mut walls = 0;
 
-        for ring in [1.0f32, 2.0] {
-            let inner = sett * 0.5 + ring * sett;
-            // the way round where this ring is furthest from a joint,
-            // which is the middle of one of its stones. Only the half the
-            // fan is laid into: the other half belongs to the row behind.
-            let turn = (1..400)
-                .map(|n| 0.1 + (n as f32 / 400.0) * (std::f32::consts::PI - 0.2))
-                .max_by(|a, b| {
-                    let near = |turn: f32| {
-                        let at = inner + sett * 0.5;
-                        sett_at(
-                            centre.0 + turn.cos() * at,
-                            centre.1 + turn.sin() * at,
-                            middle,
-                        )
-                        .1
-                    };
+        // the place across the street, at this course, furthest from any
+        // joint, which is the middle of a stone of it
+        let best = (1..400)
+            .map(|n| middle + (n as f32 / 400.0 - 0.5) * SETT * 8.0)
+            .max_by(|a, b| {
+                let near = |across: f32| sett_at(along, across, middle).near;
 
-                    near(*a).total_cmp(&near(*b))
-                })
-                .unwrap();
+                near(*a).total_cmp(&near(*b))
+            })
+            .expect("a place across the street");
+        let stone = sett_at(along, best, middle);
 
-            // and that way round really is the middle of a stone of this
-            // ring, which is what says the fan reaches out this far at all
-            let stood = {
-                let at = inner + sett * 0.5;
+        assert!(
+            stone.near > SETT * 0.3,
+            "the best anywhere across this course is {:.3} from a joint, so there is no \
+             stone there to read a wall off",
+            stone.near
+        );
 
-                sett_at(
-                    centre.0 + turn.cos() * at,
-                    centre.1 + turn.sin() * at,
-                    middle,
-                )
-                .1
-            };
+        // and the two joints either side of it, along the street rather
+        // than across, which are the ones a course shares with the course
+        // before and after it
+        for sense in [-1.0f32, 1.0] {
+            let mut edge = along;
 
-            assert!(
-                stood > sett * 0.3,
-                "the best this fan does anywhere round ring {} is {:.3} from a joint, \
-                 so there is no stone out there to read a wall off",
-                ring,
-                stood
-            );
-
-            for (at, sense) in [
-                (inner + JOINT * 0.5, -1.0f32),
-                (inner + sett - JOINT * 0.5, 1.0),
-            ] {
-                let (out, back) = (turn.cos(), turn.sin());
-                let (along, across) = (centre.0 + out * at, centre.1 + back * at);
-                let x = ((along - from.x) / size.x * FACE_WIDE as f32) as usize;
-                let y = ((across - from.z) / size.z * FACE_TALL as f32) as usize;
-                let (du, dv) = lean(x, y);
-                // how far the lean points out along the radius it was read
-                // on, which is the whole claim in one number
-                let outward = (du * out + dv * back) * sense;
-
-                walls += 1;
-                assert!(
-                    outward > 8.0,
-                    "the {} wall of ring {} at {:.2} radians leans {:.0} {:.0}, which is \
-                     {:.0} up out of its own joint",
-                    if sense < 0.0 { "inner" } else { "outer" },
-                    ring,
-                    turn,
-                    du,
-                    dv,
-                    outward
-                );
+            while sett_at(edge, best, middle).near > JOINT * 0.5 {
+                edge += sense * SETT * 0.01;
             }
+
+            let x = ((edge - from.x) / size.x * FACE_WIDE as f32) as usize;
+            let y = ((best - from.z) / size.z * FACE_TALL as f32) as usize;
+            let (du, _) = lean(x, y);
+            // how far the lean points out along the street from the stone
+            // it was read beside, which is the whole claim in one number
+            let outward = du * sense;
+
+            walls += 1;
+            assert!(
+                outward > 8.0,
+                "the {} wall of the stone at {:.2} across leans {:.0} along the street, \
+                 which is {:.0} up out of its own joint",
+                match sense < 0.0 {
+                    true => "back",
+                    false => "front",
+                },
+                best,
+                du,
+                outward
+            );
         }
 
         assert_eq!(
-            walls, 4,
-            "{} joint walls is not the two faces of each of two stones",
+            walls, 2,
+            "{} joint walls is not the two faces of one stone",
             walls
         );
     }

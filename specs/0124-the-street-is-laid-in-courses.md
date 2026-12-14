@@ -1,4 +1,4 @@
-# 0124 The street is laid in fans
+# 0124 The street is laid in courses
 
 **Status:** implemented
 **Date:** 2026-11-21
@@ -13,12 +13,39 @@ mipmaps, with the lighting making the grooves between the stones deep.
 
 ## Behavior
 
-**Segmentbogenpflaster.** A German street is not laid in courses across it. It
-is laid in fans: the stones run on concentric arcs about a point on the centre
-line, `ARC` apart down the street, and where one fan runs out the next begins.
-`sett_at` is the one account of which stone a spot belongs to and how far it
-is from that stone's own edge, so the joint and the dome are the same
-question asked twice.
+**Courses, after two years of fans.** The street was laid in fans, which is
+Segmentbogenpflaster and is a real way to lay a German street. It read as
+algorithmic to Jake twice: first as bullseyes, when every fan's middle sat on
+the centre line, and then, with the middles on a wandering grid, as the lines
+where one fan meets the next. Those lines are real. Two fans a row apart
+share the ground halfway between their middles, a grid of middles makes a
+grid of halfway lines, and wander in a middle slides its line without bending
+it. Looking down the street you saw five or six of them running to the end.
+
+Then he sent three photographs of what he was after and not one of them was a
+fan. All three are courses laid across the way the traffic runs, every stone
+its own width, every course bowed a little off straight. So: `course` says
+where the joint behind course `n` lies at a place across the street, bowed
+and wandering; `joint_at` says where the joint before stone `m` of that
+course lies, with the whole course shifted along by a share of a stone so no
+two courses line their joints up. `sett_at` is still the one account of which
+stone a spot belongs to and how far it is from that stone's own edge, so the
+joint and the dome are the same question asked twice.
+
+**The bow is taken off before the course is counted.** It shifts a stack of
+courses by more than a stone at the ends of its swing, so a guess off the
+pitch alone can be two courses out, and missing the right one makes `near`
+jump from one texel to the next in the middle of a stone. The street's own
+test read that as a stone leaning 80 out of 128 where three was the most the
+dome was worth.
+
+**What carries a coursed street is the stones.** A fan carries itself: the
+arcs are the pattern and the stones are filling. Courses have no pattern to
+hide behind, so each stone takes its own angle off level (`TILTED`), its own
+pitted face (`GRITTY`), a crown worth `DOMED`, and a grey spread wide enough
+to put a near-black stone beside a near-white one. The joint is darker than
+the palette's own and the stone is darkest at its edges, which is the
+occlusion of the slot it sits in.
 
 **A hand across.** The setts came down from 0.28 to 0.20 and the street's face
 went up from 2048 by 512 to 4096 by 768, so a stone is fifteen texels and can
