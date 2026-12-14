@@ -275,6 +275,13 @@ is a plane with stones drawn on it.
 reads as a made surface however rough the outline is. Rock is banded at a
 hand's width and pitted at a fingernail's, so this is two scales.
 
+**And the stone throws back a tenth of the sun, not all of it.** Jake, with
+the shapes right: *stones are too glossy, not rough like real cobblestone*.
+Every bumped surface in this engine threw back the whole of it, and there was
+no number in this game that could reach that, so the engine grew a bumped
+push that says the strength as well as the width. Spec 0012 there carries the
+reason; the figure here is roughly what dry granite returns.
+
 **The glint is a pinpoint and the painted dome is small.** On the floors' own
 shininess, which is a broad lobe, every rough stone wore a bright sheet and the
 street read as wet plastic: the roughness smeared rather than caught. The

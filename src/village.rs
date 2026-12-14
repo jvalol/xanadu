@@ -1508,6 +1508,15 @@ pub fn sett_at(along: f32, across: f32, middle: f32) -> Sett {
 /// three times as tight as matte.
 pub const SHEEN: f32 = 190.0;
 
+/// How much of the sun a stone of the street throws back, nought to one.
+///
+/// **A strength and not a tightness.** On a bumped surface the two part
+/// company: every bump facing the sun catches, so the street wears a sheet
+/// of highlight at any shininess this engine has, and the shininess only
+/// decides how that sheet is speckled. Dry granite throws back about a
+/// tenth. See the engine's spec 0012.
+pub const GLINT: f32 = 0.11;
+
 /// How wide the kerb either side of the street is and how far it stands over
 /// the paving.
 ///
