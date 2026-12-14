@@ -6085,28 +6085,8 @@ impl Arcade {
                     reaches,
                     Transform::at(kerb.center()).with_scale(kerb.size()),
                 ),
-                // **Greyer than the palette's stone.** `VILLAGE_STONE` is
-                // the warm brown of the village's walls and footings, and
-                // a kerb cut from it sits beside the setts as a brick band.
-                // A kerb is the same granite the street is. The number
-                // stays in `aim`, which is signed, and the shift is here.
-                aim::VILLAGE_STONE * vec4(0.60, 0.86, 0.95, 1.0),
+                aim::VILLAGE_STONE,
                 aim::MATTE,
-            );
-        }
-
-        // and the blocks it is cut into, standing on that bed. Spec 0124:
-        // one box the length of the street is a moulding beside a street of
-        // stones that each have their own grey.
-        for (block, tone) in village::kerb_blocks(reaches) {
-            scene.push_material(
-                cube,
-                &village::rides(
-                    reaches,
-                    Transform::at(block.center()).with_scale(block.size()),
-                ),
-                aim::VILLAGE_STONE * vec4(tone * 0.82, tone * 1.17, tone * 1.29, 1.0),
-                village::SHEEN,
             );
         }
 

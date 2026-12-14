@@ -1479,63 +1479,6 @@ pub fn kerbs(reaches: f32) -> Vec<Aabb> {
         .collect()
 }
 
-/// How long one block of kerb is and how much that varies, how far a block
-/// stands proud of the run it is bedded in, and how far it is set in from
-/// that run's own sides.
-///
-/// The kerb was one box the length of the street, which beside a street of
-/// stones each with its own grey and its own angle is a moulding. A kerb is
-/// cut blocks about a metre long, bedded in mortar, and what says so is the
-/// joint between two of them and the millimetres by which one sits higher
-/// than its neighbour.
-pub const KERB_BLOCK: f32 = 0.95;
-pub const KERB_BLOCK_WANDER: f32 = 0.22;
-pub const KERB_PROUD: f32 = 0.022;
-pub const KERB_SET_IN: f32 = 0.012;
-
-/// The blocks a kerb is cut into, each with its own share of the stone's
-/// own colour.
-///
-/// **Standing proud of the run rather than replacing it.** The run stays
-/// and the blocks sit on it, so what shows between two of them is the bed
-/// they are set in and not the ground under the street. Laid in the run's
-/// own plane instead, the two tops are coplanar faces both on show, which
-/// is the fault this building has made seven times.
-pub fn kerb_blocks(reaches: f32) -> Vec<(Aabb, f32)> {
-    kerbs(reaches)
-        .iter()
-        .flat_map(|run| {
-            let mut out = Vec::new();
-            let mut at = run.min.x;
-            let mut n = 0.0f32;
-
-            while at < run.max.x - KERB_BLOCK * 0.4 {
-                let long = (KERB_BLOCK
-                    * (1.0 + KERB_BLOCK_WANDER * (speckle(at * 0.37, run.min.z) - 0.5) * 2.0))
-                    .min(run.max.x - at);
-                let lift = KERB_PROUD * (0.35 + 1.3 * speckle(n, run.min.z * 3.1));
-
-                out.push((
-                    Aabb::new(
-                        vec3(at + JOINT * 0.5, run.min.y, run.min.z + KERB_SET_IN),
-                        vec3(
-                            at + long - JOINT * 0.5,
-                            run.max.y + lift,
-                            run.max.z - KERB_SET_IN,
-                        ),
-                    ),
-                    0.74 + 0.52 * speckle(n * 2.3, run.min.z),
-                ));
-
-                at += long;
-                n += 1.0;
-            }
-
-            out
-        })
-        .collect()
-}
-
 /// One kerb, as the lengths of it that no building stands on.
 ///
 /// **A kerb stops at a wall.** It ran the whole length of the track at both
@@ -4531,58 +4474,6 @@ mod tests {
     /// every stone leans a quarter turn off the surface it is on. The check
     /// for it is the flat half of this test, which is why the bound there
     /// is tight.
-    /// Spec 0124: the kerb is cut blocks on a bed, not one box.
-    #[test]
-    fn every_kerb_block_stands_on_its_own_run() {
-        use super::*;
-        let reaches = 9.0;
-        let runs = kerbs(reaches);
-        let blocks = kerb_blocks(reaches);
-
-        assert!(
-            blocks.len() > runs.len() * 8,
-            "{} blocks over {} runs is not a kerb cut into blocks",
-            blocks.len(),
-            runs.len()
-        );
-
-        for (block, tone) in blocks.iter() {
-            let on = runs
-                .iter()
-                .find(|run| {
-                    block.min.x >= run.min.x - 1e-4
-                        && block.max.x <= run.max.x + 1e-4
-                        && block.min.z >= run.min.z - 1e-4
-                        && block.max.z <= run.max.z + 1e-4
-                })
-                .unwrap_or_else(|| {
-                    panic!("a kerb block at {:?} .. {:?} stands on no run", block.min, block.max)
-                });
-
-            // **Standing on the bed and not in it.** Level with the run,
-            // the two tops are coplanar faces both on show, which this
-            // building has got wrong seven times.
-            assert!(
-                block.max.y > on.max.y + KERB_PROUD * 0.3,
-                "a kerb block stands {:.4} proud of its run, where the bed wants to show",
-                block.max.y - on.max.y
-            );
-            assert!(*tone > 0.5 && *tone < 1.5, "a kerb block takes a tone of {}", tone);
-        }
-
-        // and they take up most of the run between them, so the bed is a
-        // joint and not a gap
-        let laid: f32 = blocks.iter().map(|(one, _)| one.size().x).sum();
-        let run: f32 = runs.iter().map(|one| one.size().x).sum();
-
-        assert!(
-            laid > run * 0.9,
-            "{:.1} metres of block over {:.1} of run leaves the bed showing",
-            laid,
-            run
-        );
-    }
-
     #[test]
     fn the_street_leans_at_its_joints_and_lies_flat_on_its_stones() {
         let reaches = 9.0;
