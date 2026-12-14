@@ -178,6 +178,29 @@ itself. The centres wander and the stones of one fan are not another's, so
 it asks `fan_at` where a real one is and `sett_at` which way round is the
 middle of a stone.
 
+## The lattice
+
+Middles on a grid a cell apart each way, jittered by a third of a cell, is
+still a grid: Jake read it off the street as a clear grid pattern. A third of
+a cell does not hide a lattice, and the street's own test says how much more
+is available. Past `FAN_WANDER` of 0.40 a fan boundary starts passing through
+the middles of stones rather than between them, which is a crease across a
+stone's face and reads as a stone leaning 97 out of 128.
+
+So the wander goes as far as the test allows and the rest of the work is done
+by size. A row of equal bullseyes is what the eye picks out as a lattice, so
+the fans vary in reach by nearly half a cell and in stone by a fifth, which
+makes big fans and small ones in the same row and no two boundaries alike.
+Neither touches the lean, because both leave the boundaries where they are.
+
+**And a spot no fan reaches takes the one it is least far outside of.** It
+has to take something, or it comes out as joint rather than stone, which the
+first build of this drew as a black wedge a metre across. Ranked by the plain
+distance, the choice jumps the instant the last fan stops covering the spot,
+because a covering fan is picked by its row and an uncovered one by its
+distance, and those pick different fans. Ranked by how far outside the arc
+the spot is, the fan that was covering it is still the answer at nought.
+
 ## Moss and lichen
 
 Jake, 2026-12-13: *add some lichen and moss, as realistically as you can.*

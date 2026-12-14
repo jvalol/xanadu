@@ -1132,7 +1132,7 @@ pub const FACE_TALL: u32 = 768;
 
 /// How big one sett is and how wide the joint between two of them.
 pub const SETT: f32 = 0.20;
-pub const JOINT: f32 = 0.022;
+pub const JOINT: f32 = 0.020;
 
 /// How far apart the fans' middles are set, how far one wanders off its own
 /// place on that grid, and how much one fan's stones differ in size from
@@ -1148,8 +1148,8 @@ pub const JOINT: f32 = 0.022;
 /// sits on the centre line and the street is a row of targets, which is
 /// what he called algorithmic the first time.
 pub const ARC: f32 = 1.3;
-pub const FAN_WANDER: f32 = 0.34;
-pub const FAN_SIZE: f32 = 0.12;
+pub const FAN_WANDER: f32 = 0.40;
+pub const FAN_SIZE: f32 = 0.2;
 
 /// How far a fan's stones run from its middle, in cells, and how much that
 /// wanders.
@@ -1159,7 +1159,7 @@ pub const FAN_SIZE: f32 = 0.12;
 /// nearest middle behind it is about a cell and two thirds once the stagger
 /// and the wander are both against it. The overlap is also the pattern.
 pub const REACH: f32 = 1.75;
-pub const REACH_WANDER: f32 = 0.14;
+pub const REACH_WANDER: f32 = 0.45;
 
 /// How many cells about a spot are looked at for the fan it belongs to.
 const NEAR: usize = 14;
@@ -1292,14 +1292,24 @@ pub fn fan_at(along: f32, across: f32) -> Fan {
         }
     }
 
-    // and a spot no fan reaches takes the nearest. `REACH` is set so this
-    // is rare, and it has to be here: without it such a spot comes out as
-    // joint rather than as stone, which is a hole in the street. The first
-    // build of this drew one as a black wedge a metre across.
+    // **And a spot no fan reaches takes the one it is least far outside
+    // of, which is not the nearest.** It has to take something: without a
+    // fallback such a spot comes out as joint rather than as stone, and
+    // the first build of this drew one as a black wedge a metre across.
+    //
+    // Ranked by the plain distance, the choice jumps the instant the last
+    // fan stops covering the spot, because a covering fan is picked by its
+    // row and an uncovered one by its distance, and those pick different
+    // fans. Ranked by how far outside the arc the spot is, the fan that
+    // was covering it is still the answer at nought, so the two agree
+    // where they meet. Widening the wander without this read as a stone
+    // leaning 96 out of 128 in its own middle.
     if best == usize::MAX {
-        best = (0..NEAR).fold(0, |a, b| match fars[b] < fars[a] {
-            true => b,
-            false => a,
+        best = (0..NEAR).fold(0, |a, b| {
+            match fars[b] - laid[b].reach < fars[a] - laid[a].reach {
+                true => b,
+                false => a,
+            }
         });
     }
 
@@ -1592,16 +1602,21 @@ pub fn growth(along: f32, across: f32, middle: f32, stone: &Sett) -> (f32, f32) 
     // bar high enough that most of the street is under it.
     let damp = (grain(along * 0.5, across * 0.5) * 0.72
         + grain(along * 1.7, across * 1.7) * 0.4
-        + edge * edge * 0.34
-        - 0.74)
+        + edge * edge * 0.40
+        - 0.56)
         .clamp(0.0, 1.0)
         * quiet;
 
     // and it sits in the bottom of the joint rather than reaching up the
     // stone, so what you see is the slot filled in and not a line drawn
     // round every stone
-    let bed = (1.0 - (stone.near / (JOINT * 1.5)).clamp(0.0, 1.0)).powi(2);
-    let moss = (damp * 2.6).min(1.0) * bed * (0.3 + 0.7 * grain(along * 22.0, across * 22.0));
+    let bed = (1.0 - (stone.near / (JOINT * 2.2)).clamp(0.0, 1.0)).powi(2);
+    // **And a little of it out on the stone.** Moss kept to the slot draws
+    // a green net and leaves every face bare, where a street that nobody
+    // scrubs carries it in the pits of the stones as well.
+    let moss = (damp * 3.2).min(1.0)
+        * (0.18 + 0.82 * bed)
+        * (0.3 + 0.7 * grain(along * 22.0, across * 22.0));
 
     // whether this stone carries a colony at all, and where on it the
     // spore landed
@@ -1614,7 +1629,7 @@ pub fn growth(along: f32, across: f32, middle: f32, stone: &Sett) -> (f32, f32) 
     let turn = from.1.atan2(from.0);
     let rim = SETT
         * LICHEN
-        * (has - 0.74).max(0.0)
+        * (has - 0.58).max(0.0)
         * (1.0 + 0.34 * (turn * 3.0 + has * 21.0).sin() + 0.22 * (turn * 5.0 - has * 13.0).sin());
     // soft at the rim, gone at the joint, and thinner where the street is
     // walked than where it is not
@@ -1628,11 +1643,11 @@ pub fn growth(along: f32, across: f32, middle: f32, stone: &Sett) -> (f32, f32) 
 
 /// How far a lichen colony spreads across the stone it is on, as a share of
 /// a sett, before the thinning above cuts it back.
-pub const LICHEN: f32 = 1.6;
+pub const LICHEN: f32 = 1.9;
 
 /// How far the moss pads the joint out and how thick a lichen crust lies,
 /// in metres.
-pub const MOSSY: f32 = 0.0065;
+pub const MOSSY: f32 = 0.0075;
 pub const CRUSTY: f32 = 0.0009;
 
 /// The street's face: setts, with the two polished lines the wheels run in.
@@ -1746,7 +1761,7 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
             // kind and the ochre kind grow on the same stones, and the eye
             // reads the pair as living where it reads one as a stain.
             let lichen = match speckle(ring * 1.1, fan * 9.3) < 0.7 {
-                true => crate::aim::VILLAGE_SHUTTER * glam::vec4(1.6, 1.68, 1.5, 1.0),
+                true => crate::aim::VILLAGE_SHUTTER * glam::vec4(1.28, 1.36, 1.2, 1.0),
                 false => crate::aim::VILLAGE_SACK * glam::vec4(1.18, 1.02, 0.6, 1.0),
             };
             let colour = colour.lerp(
@@ -1754,7 +1769,7 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
                 // **Not opaque.** A crustose lichen is thin and the stone
                 // reads through it; painted solid, every colony is a
                 // sticker and the street's own greys go with them.
-                crust * 0.8,
+                crust * 0.66,
             );
             let colour = colour.lerp(
                 // **Dark, and nowhere near the leaf it comes from.** Moss
@@ -1762,8 +1777,8 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
                 // bright as a leaf in the sun. At the palette's own value
                 // the joints came out as piping.
                 crate::aim::LEAF
-                    * glam::vec4(0.5, 0.66, 0.38, 1.0)
-                    * (0.55 + 0.6 * grain(along * 22.0, across * 22.0)),
+                    * glam::vec4(0.42, 0.54, 0.3, 1.0)
+                    * (0.45 + 0.5 * grain(along * 22.0, across * 22.0)),
                 moss,
             );
             pixels.extend_from_slice(&[
@@ -1786,8 +1801,8 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
 /// of it showing. The dome is the smaller of the two on purpose: a cobble is
 /// rounded and a sett is cut, and what reads as stone laid by hand is the
 /// slot between them rather than the curve on top.
-pub const SUNK: f32 = 0.014;
-pub const DOMED: f32 = 0.013;
+pub const SUNK: f32 = 0.019;
+pub const DOMED: f32 = 0.014;
 
 /// How far a stone's far edge stands off its near one, and how deep its
 /// own face is pitted. Spec 0124.
