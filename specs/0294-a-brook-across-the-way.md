@@ -87,14 +87,29 @@ nothing where the mesh was in fact being drawn.
 
 ## What it cost to run
 
-**The water's cut is worked out once and kept.** Which faces of the grid
-are inside the run is a question about the plan, and the plan does not
-move, but `water_mesh` was asking it again of seventy thousand faces every
-frame, each one through `along_it`'s sixty four samples. The cut is worked
-out at startup and the game keeps it; what is rebuilt each frame is only
-where the surface stands. The grid went back to 160 cells with it, 320
-having been reached for while the cut was still at the waterline and the
-coverage was patchy, which moving the cut to the lip had already fixed.
+**The crossing is worked out once and kept, and the cut with it.**
+
+`crossing` walks four hundred samples of the path and asks `along_it` of
+each, which is sixty four samples of the brook apiece: twenty five thousand
+evaluations of a line that cannot move while the game is running. Spec
+0295's bridge reads it from its own `at`, and the field asks that of every
+tuft and every tree it is deciding whether to sow. Jake, having walked it:
+*the frame rate was wildly choppy*. Timed over three hundred frames at the
+top of the rainbow bridge, the unremembered form is 23.5 seconds against
+14.7, which is 29 milliseconds a frame on a budget of 16.7.
+
+The water's cut is the same shape of mistake and was found looking for the
+first: which faces of the grid are inside the run is a question about the
+plan, and the plan does not move, but `water_mesh` was asking it again of
+seventy thousand faces every frame. The cut is worked out once at startup
+and the game keeps it; what is rebuilt each frame is only where the surface
+stands. The grid went back to 160 cells with it, 320 having been reached for
+while the cut was still at the waterline and the coverage was patchy, which
+the cut at the lip had already fixed.
+
+With both of them kept, the brook and the bridge together are 1.7
+milliseconds a frame, measured the same way against a build with their draw,
+their water and their keep-outs switched off.
 
 ## What the tests hold
 

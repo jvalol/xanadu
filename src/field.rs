@@ -907,6 +907,7 @@ pub fn trees(reaches: f32, cell: (i32, i32)) -> Vec<Stood> {
             || crate::village::shades(reaches, at)
             || crate::village::along_the_path(reaches, at)
             || crate::pond::crowds(reaches, at, reach)
+            || crate::plank::shades(reaches, at)
             // **And not in spec 0294's brook**, which is asked of the
             // middle like the village's and not of the crown like the
             // pond's: a brook is three metres across and a crown is six,
@@ -978,6 +979,7 @@ pub fn cover(reaches: f32, cell: (i32, i32)) -> Vec<Stood> {
             || crate::bridge::banked(reaches, at)
             || crate::bridge::on_the_ledger(reaches, at)
             || crate::pond::holds(reaches, at)
+            || crate::plank::shades(reaches, at)
             // **Nor in spec 0294's brook**, which is its water and the
             // bank it is cut into and not the berm: the berm is the field
             // falling back to itself and grass on it is what makes that
@@ -1083,6 +1085,12 @@ pub fn solid_turned(reaches: f32, at: Vec3) -> Vec<blitzkit::collision::Obb> {
     // the ground, which is the patch you are standing on, carried with
     // you: see `PATCH`.
     let mut out: Vec<blitzkit::collision::Obb> = vec![patch_at(at)];
+
+    // **And the plank bridge**, per spec 0295, which is the one built thing
+    // out here that is neither a tree nor the ground. It is turned to the
+    // path rather than to the world, so it belongs on this list and not on
+    // the square one.
+    out.extend(crate::plank::solid(reaches));
 
     for cell in cells_round(flat, CELL * 2.0) {
         for stood in trees(reaches, cell) {

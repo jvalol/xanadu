@@ -188,12 +188,30 @@ pub fn long(reaches: f32) -> f32 {
 /// to check. Asking where two lines actually meet is a question with an
 /// answer, and `the_way_to_the_village_goes_through_it` is what reads it.
 ///
-/// **Asked by the tests and by nothing the game draws, yet.** What wants
-/// this is whatever gets built on the crossing; until something is, the
-/// only question being put to it is whether the way to the village goes
-/// through the water at all, and that is a test's question.
-#[cfg(test)]
+/// **The one account of where the bridge goes**, per spec 0295. Written as
+/// a pair of numbers it would be a second reckoning of where two wandering
+/// lines meet, and both of them wander.
+///
+/// **And worked out once and kept.** This walks four hundred samples of the
+/// path and asks `along_it` of each, which is sixty four samples of the
+/// brook apiece: twenty five thousand evaluations of a line that cannot
+/// move while the game is running. Spec 0295's bridge reads it from its own
+/// `at`, which the field asks of every tuft and every tree it is deciding
+/// whether to sow, so the unremembered form put a quarter of a second into
+/// every frame and the frame rate was somewhere around one.
 pub fn crossing(reaches: f32) -> Option<(f32, f32)> {
+    static FOUND: std::sync::OnceLock<(f32, Option<(f32, f32)>)> = std::sync::OnceLock::new();
+
+    let (asked, found) = FOUND.get_or_init(|| (reaches, walked_to_the_crossing(reaches)));
+
+    if (*asked - reaches).abs() < 1e-6 {
+        return *found;
+    }
+
+    walked_to_the_crossing(reaches)
+}
+
+fn walked_to_the_crossing(reaches: f32) -> Option<(f32, f32)> {
     let mut best: Option<(f32, f32, f32)> = None;
 
     for n in 0..=400 {
@@ -285,6 +303,23 @@ pub fn paint() -> glam::Vec4 {
     let water = crate::aim::FIELD_WATER;
 
     glam::vec4(water.x, water.y, water.z, 0.97)
+}
+
+/// How high the brook's own ground stands at a spot, for something laid
+/// across it to ride over.
+///
+/// **Held at the lip rather than carried down into the channel.** What
+/// reads this is the way to the village, which rides up the berm, stops at
+/// the lip and is carried the rest by spec 0295's bridge. Carried on down
+/// it would be a gravel bed under the water.
+pub fn rides(reaches: f32, spot: Vec3) -> f32 {
+    let (on, off) = along_it(reaches, spot);
+
+    if on <= 0.0 || on >= 1.0 {
+        return 0.0;
+    }
+
+    section((off - lip(reaches, on)).max(0.0))
 }
 
 /// Where the run is pushing the water at a moment, as spots on it.

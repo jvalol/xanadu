@@ -868,7 +868,12 @@ pub fn path_at(reaches: f32, on: f32) -> Vec3 {
 
 /// Which way the way there is heading at a point on it, and which way is
 /// across it there.
-fn path_heads(reaches: f32, on: f32) -> (Vec3, Vec3) {
+///
+/// **Public since spec 0295**, which stands a bridge on the path and has to
+/// turn it the way the walk is going. A bridge that worked out its own
+/// heading off two samples of `path_at` would be a second account of which
+/// way the path points, and the path bows and wanders.
+pub fn path_heads(reaches: f32, on: f32) -> (Vec3, Vec3) {
     let step = 0.5 / PATH_STEPS as f32;
     let ahead = path_at(reaches, (on + step).min(1.0)) - path_at(reaches, (on - step).max(0.0));
     let along = ahead.normalize_or_zero();
@@ -979,7 +984,14 @@ pub fn path_mesh(reaches: f32) -> blitzkit::mesh::MeshData {
     // laid on the field's own ground, which sits `field::DROP` under the
     // garden's, and only far enough proud of it to keep the two out of one
     // plane
-    let high = -crate::field::DROP + 0.002;
+    //
+    // **And riding over spec 0294's brook where it meets it**, since the
+    // brook's berm stands a quarter of a metre over the field and a path
+    // laid flat under it is a path that vanishes for ten metres and comes
+    // back. `brook::rides` holds at the lip, so the gravel walks up the
+    // bank and stops, and the span between is cut out below and carried by
+    // spec 0295's bridge.
+    let laid = -crate::field::DROP + 0.002;
     let up = [0.0, 1.0, 0.0];
 
     let mut vertices = Vec::with_capacity((PATH_STEPS + 1) * 2);
@@ -1013,13 +1025,26 @@ pub fn path_mesh(reaches: f32) -> blitzkit::mesh::MeshData {
             // the grit is stretched across by that much and no eye finds it
             // on a stone.
             vertices.push(Vertex::new(
-                [at.x, high, at.z],
+                [at.x, laid + crate::brook::rides(reaches, at), at.z],
                 up,
                 [walked / PATH_TILE, 0.5 + side * 0.5],
             ));
         }
 
-        if n < PATH_STEPS {
+        // **And nothing laid over the channel itself.** The bridge is what
+        // crosses it, and a step of gravel drawn under the planks is a
+        // ford nobody asked for. Asked of the middle of each step rather
+        // than of its corners: the ribbon is 1.2 wide and the channel is
+        // five, so a corner in and a corner out is a step that is mostly
+        // over water either way.
+        let wet = crate::brook::inside(reaches, here, 0.0)
+            || crate::brook::inside(
+                reaches,
+                path_at(reaches, (on + 1.0 / PATH_STEPS as f32).min(1.0)),
+                0.0,
+            );
+
+        if n < PATH_STEPS && !wet {
             // wound so the face looks up: the two on this step, then the far
             // side of the next, which is `across` crossed into `along` and
             // not the other way about
@@ -5976,12 +6001,37 @@ mod tests {
     }
 
     /// Spec 0126: and it is one ribbon rather than a row of boxes.
+    ///
+    /// **With one gap in it since spec 0295**, where the brook's channel
+    /// is and the plank bridge carries the walk instead. One, and in one
+    /// place: a ribbon cut in two places has a stretch of gravel standing
+    /// alone in the water, and the thing that would do that is
+    /// `brook::along_it` picking a different share of the run for two
+    /// steps that are forty centimetres apart.
     #[test]
     fn the_ribbon_lies_face_up_with_no_notch_in_it() {
         let mesh = path_mesh(REACHES);
 
         assert_eq!(mesh.vertices.len(), (PATH_STEPS + 1) * 2);
-        assert_eq!(mesh.indices.len(), PATH_STEPS * 6);
+
+        let cut: Vec<usize> = (0..PATH_STEPS)
+            .filter(|n| {
+                let here = *n as f32 / PATH_STEPS as f32;
+                let next = ((*n + 1) as f32 / PATH_STEPS as f32).min(1.0);
+
+                crate::brook::inside(REACHES, path_at(REACHES, here), 0.0)
+                    || crate::brook::inside(REACHES, path_at(REACHES, next), 0.0)
+            })
+            .collect();
+
+        assert!(!cut.is_empty(), "the way there is not cut at all");
+        assert_eq!(
+            cut.last().unwrap() - cut.first().unwrap() + 1,
+            cut.len(),
+            "the gravel is cut at steps {:?}, which is more than one gap",
+            cut
+        );
+        assert_eq!(mesh.indices.len(), (PATH_STEPS - cut.len()) * 6);
 
         // **Every triangle faces up.** Wound the other way they are culled
         // and the path is not drawn at all, which is the one fault here

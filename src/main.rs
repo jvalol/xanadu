@@ -50,6 +50,7 @@ mod orrery;
 mod parked;
 mod people;
 mod plan;
+mod plank;
 mod plasma;
 mod pond;
 mod roof;
@@ -5580,6 +5581,31 @@ impl Arcade {
 
         self.draw_the_pond(scene, camera);
         self.draw_the_brook(scene);
+
+        if let Some(cube) = self.cube {
+            self.draw_the_plank_bridge(scene, cube);
+        }
+    }
+
+    /// The plank bridge on the way to the village, per spec 0295.
+    ///
+    /// **Turned as one thing.** Every box of it is written in the bridge's
+    /// own frame, with `x` along the walk, and the one rotation carries all
+    /// of them: a part that worked out its own heading would be a second
+    /// account of which way the path points there, and the path bows.
+    fn draw_the_plank_bridge(&self, scene: &mut Scene, cube: MeshId) {
+        let middle = plank::at(self.room.reaches);
+        let turn = plank::turn(self.room.reaches);
+
+        for (local, size) in plank::parts() {
+            scene.push_plain(
+                cube,
+                &Transform::at(middle + turn * local)
+                    .with_rotation(turn)
+                    .with_scale(size),
+                aim::VILLAGE_TIMBER,
+            );
+        }
     }
 
     /// Draws a trunk in bark, wearing the normal map that gives it its
