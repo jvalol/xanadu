@@ -358,6 +358,42 @@ in Jake's own loop and not only in a test.
 The pair of pictures is about 134 megabytes with their mips, which is the
 price of this and the thing to look at first if that ever matters.
 
+## The stones have thickness, and it is a dial
+
+Jake: *stones are missing thickness, depth, they seem too shallow.* Then:
+*make the thickness of the stone a lever, randomised a bit between each, but
+I want control over how thick they seem coming out of the ground so I can
+play with it.*
+
+**The street is read in relief.** A bump map tells the light where a surface
+faces and tells the eye nothing about where it is, so every stone sat exactly
+in the plane of the quad it was painted on and slid with the surface instead
+of against it. The engine's spec 0144 built the cure a week ago for the hot
+tub's foam, which turned out not to be able to use it; this street is the
+first surface in any game to ask for it. A ray that comes in at a slant now
+enters the height field at one place and meets its surface at another, so the
+texel you see is not the texel under your pixel, and the two part further the
+more edge on you are. That parting is the whole of what reads as thickness.
+
+**`THICK` is the dial.** How far a stone stands out of the ground, in metres,
+and every other height on the street is measured off it. `THICK_WANDER` is
+how much one stone has over the next, as a share.
+
+**One wander and not two.** A stone's thickness and how proud it sits of its
+neighbours are the same fact said twice: a thicker stone set in the same sand
+stands higher. They were written as two constants on the same day and had
+already drifted by the evening, which is the fault this repo keeps finding in
+other clothes.
+
+**`DEEP` is reckoned and not measured.** The bake squeezes the field into one
+byte of the bump map's alpha and the draw says what that byte is worth in
+metres, and those are the same question asked twice, so they are one constant
+summed from the terms that make the field. Too small and the proudest crowns
+clip flat; too large and the field uses a fraction of the channel the eye is
+walking through. `village::tests::the_street_fits_the_depth_it_says_it_has`
+holds both, which is what keeps the sum honest when Jake turns the dial, and
+each half has a control that fails.
+
 ## Moss and lichen
 
 Jake, 2026-12-13: *add some lichen and moss, as realistically as you can.*

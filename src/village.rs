@@ -1521,6 +1521,17 @@ pub const SHEEN: f32 = 190.0;
 /// because a wider lobe lights more of the wall. Turning the strength down
 /// is what dims them, and it is in proportion, 389 at six tenths and 197
 /// at a third.
+/// How deep the street's own height field runs, in metres, which is what
+/// the eye walks into when it looks at the stones at a slant. Spec 0124, on
+/// the engine's 0144.
+///
+/// **One number for the bake and for the draw.** The bake has to squeeze the
+/// field into a byte and the draw has to say what that byte is worth in the
+/// world, and those are the same question asked twice. Measured, the field
+/// runs from nought at the bottom of a joint to 0.0485 at the crown of a
+/// stone bedded proud, so this is that with a little room over it.
+pub const DEEP: f32 = THICK * (1.0 + THICK_WANDER) + DOMED + TILTED + ROUGH + MOSSY + CRUSTY;
+
 pub const CATCH: f32 = 900.0;
 pub const GLINT: f32 = 0.35;
 
@@ -1758,7 +1769,7 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
 
     // a band of rows to each hand, for the reason `bumps` gives
     in_bands(&mut pixels, (FACE_WIDE * 4) as usize, |y, row| {
-        for (x, texel) in row.chunks_exact_mut(4).enumerate() {
+        for (x, texel) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             // the texel's own place on the track, in the world's own numbers,
             // so the curve below is the one the wheels wore
             let along = from.x + (x as f32 + 0.5) / FACE_WIDE as f32 * size.x;
@@ -1878,23 +1889,34 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
     blitzkit::texture::TextureData::from_pixels(FACE_WIDE, FACE_TALL, pixels)
 }
 
-/// How deep the joint is cut and how far the stone domes over it, in metres.
+/// **How thick a stone stands out of the ground**, in metres, and how much
+/// of that one stone has over the next. This is the dial for it: everything
+/// else about a stone's height is measured off this one, so turning it is
+/// the whole of saying how deep the street is cut. Spec 0124.
 ///
 /// **A hand deep is not what a street is.** Spec 0124 reached for thirty five
 /// millimetres of groove when it was cutting them as geometry, which is a
 /// gutter rather than a joint; a sett is set in sand with a centimetre or so
-/// of it showing. The dome is the smaller of the two on purpose: a cobble is
-/// rounded and a sett is cut, and what reads as stone laid by hand is the
-/// slot between them rather than the curve on top.
-pub const SUNK: f32 = 0.019;
+/// of it showing.
+///
+/// **One wander and not two.** A stone's own thickness and how proud it sits
+/// of its neighbours are the same fact said twice: a thicker stone standing
+/// in the same sand stands higher. They were two numbers and they drifted
+/// apart within a day of being written.
+pub const THICK: f32 = 0.026;
+pub const THICK_WANDER: f32 = 0.38;
+
+/// How far the stone domes over its own joint, in metres.
+///
+/// Smaller than the thickness on purpose: a cobble is rounded and a sett is
+/// cut, and what reads as stone laid by hand is the slot between them rather
+/// than the curve on top. Spec 0124.
 pub const DOMED: f32 = 0.014;
 
-/// How far a stone's far edge stands off its near one, how rough its own
-/// face is, and how far it is set proud of or below its neighbours, all
-/// as heights. Spec 0124.
+/// How far a stone's far edge stands off its near one, and how rough its own
+/// face is, both as heights. Spec 0124.
 pub const TILTED: f32 = 0.006;
 pub const ROUGH: f32 = 0.008;
-pub const BEDDED: f32 = 0.0035;
 
 /// How high the street stands at one spot, in metres over its own plane.
 ///
@@ -1959,23 +1981,20 @@ fn proud_at(along: f32, across: f32, middle: f32) -> f32 {
             // grit is. This octave is two texels, which is the end of it.
             + 0.1 * (grain(along * 128.0, across * 128.0) - 0.5));
 
-    // **And no two of them bedded to the same height.** Every top on this
-    // street averaged out level, so the street was a plane with stones
-    // drawn on it however much each one was tilted. A sett goes into sand
-    // by hand and a few millimetres either way is what you catch your foot
-    // on. Faded out by the joint's wall for the same reason the tilt is.
-    let bedded = BEDDED * (speckle(stone.id.1 * 7.3 + stone.id.0, stone.id.2) - 0.5);
+    // **And no two of them the same thickness.** Every top on this street
+    // averaged out level, so the street was a plane with stones drawn on it
+    // however much each one was tilted. A sett is cut from rock and set in
+    // sand by hand, and a few millimetres either way is what you catch your
+    // foot on.
+    let thick = THICK
+        * (1.0 + THICK_WANDER * (speckle(stone.id.1 * 7.3 + stone.id.0, stone.id.2) * 2.0 - 1.0));
 
     // and what is growing in the joint and on the stone, which the colour
     // paints off this same call: moss pads the slot out and a crust of
     // lichen lies on the face
     let (moss, crust) = growth(along, across, middle, &stone);
 
-    SUNK * wall
-        + DOMED * crowned(near)
-        + (tilt + rough + bedded) * wall
-        + MOSSY * moss
-        + CRUSTY * crust
+    thick * wall + DOMED * crowned(near) + (tilt + rough) * wall + MOSSY * moss + CRUSTY * crust
 }
 
 /// A smooth hill field for the stones' own roughness: value noise, bilinear
@@ -2071,7 +2090,18 @@ pub fn bumps(reaches: f32) -> blitzkit::texture::TextureData {
     let (per_u, per_v) = (size.x / FACE_WIDE as f32, size.z / FACE_TALL as f32);
     // laid once on the one street, so its edge is the kerb and not another
     // copy of itself
-    let pixels = blitzkit::texture::normals_of(wide, tall, &high, per_u, per_v, false);
+    let mut pixels = blitzkit::texture::normals_of(wide, tall, &high, per_u, per_v, false);
+
+    // **And the height itself in the alpha**, which is what the engine's
+    // spec 0144 walks to find the texel a slanted ray actually meets.
+    // `normals_of` leaves it at 255, which is a field flat on its top: the
+    // march ends on its first read and the surface is the plain bumped one.
+    //
+    // One at the top, because the ray starts at one and walks down until the
+    // field is above it.
+    for (texel, at) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(high.iter()) {
+        texel[3] = ((at / DEEP).clamp(0.0, 1.0) * 255.0).round() as u8;
+    }
 
     blitzkit::texture::TextureData::from_pixels(FACE_WIDE, FACE_TALL, pixels)
 }
@@ -4504,6 +4534,56 @@ mod tests {
         }
     }
 
+    /// Spec 0124: the street's own height field fits in `DEEP` and nearly
+    /// fills it.
+    ///
+    /// **Both halves, because `DEEP` is one number answering two
+    /// questions.** The bake squeezes the field into a byte of the bump
+    /// map's alpha and the draw says what that byte is worth in metres, and
+    /// those have to be the same number or the street reads deeper or
+    /// shallower than it is cut. Too small and the crowns of the proudest
+    /// stones are clipped flat; too large and the field uses a fraction of
+    /// the byte it is read from.
+    ///
+    /// This is what holds `THICK` honest when Jake turns it: `DEEP` is
+    /// reckoned off that constant and its wander rather than measured, so
+    /// the sum has to keep up with whatever is added to `proud_at`.
+    #[test]
+    fn the_street_fits_the_depth_it_says_it_has() {
+        let ground = track(9.0);
+        let (from, size) = (ground.min, ground.size());
+        let middle = ground.center().z;
+        let mut high = f32::MIN;
+
+        for y in (0..FACE_TALL).step_by(5) {
+            for x in (0..FACE_WIDE).step_by(5) {
+                let along = from.x + (x as f32 + 0.5) / FACE_WIDE as f32 * size.x;
+                let across = from.z + (y as f32 + 0.5) / FACE_TALL as f32 * size.z;
+
+                high = high.max(proud_at(along, across, middle));
+            }
+        }
+
+        println!(
+            "the street stands {:.4} proud at most, of {:.4}",
+            high, DEEP
+        );
+        assert!(
+            high <= DEEP,
+            "the street stands {:.4} proud where DEEP says {:.4}, so the proudest stones are \
+             clipped flat in the bump map's alpha",
+            high,
+            DEEP
+        );
+        assert!(
+            high > DEEP * 0.75,
+            "the street only reaches {:.4} of the {:.4} DEEP says, so three quarters of the \
+             alpha the relief is read from is never used",
+            high,
+            DEEP
+        );
+    }
+
     /// Spec 0096: the track's face is worn where the wheels run, and the
     /// earth between comes back the colour it went in.
     ///
@@ -4795,7 +4875,7 @@ mod tests {
             "the keenest joint in the street leans {:.0} out of 128, where a wall of {} over a \
              joint of {} is worth eighty: a street the sun cannot find the joints in",
             keenest,
-            SUNK,
+            THICK,
             JOINT
         );
 
