@@ -242,6 +242,52 @@ own darkening at the edge follows the same curve rather than a second one.
 Too narrow a shoulder and the arris lights up as a white outline round every
 stone, which is glass and not granite.
 
+## No two stones the same, and the face of them rock
+
+Jake, with the fans laid right: *the stones should be irregular in shape,
+they should lay naturally*, and then *the stones need to look less like tile,
+and more like rock*.
+
+**The shape comes from bending the ground, not from wobbling the stone.** A
+ring cut into a whole number of equal steps is a ring of identical stones. Give
+each stone its own wobble and the two stones either side of a joint disagree
+about where that joint is, which is a step in the street and not a joint. Bend
+the coordinate the whole pattern is reckoned on instead and both sides read the
+same bent ground: the joint stays one line, and the stones come out their own
+widths and depths with edges that are not quite radii. One bend on the radius
+and one round the arc, the second in arc length so it is the same wander at the
+last ring as at the keystone.
+
+The wander comes round over about two stones. Tighter and a stone's own edges
+crinkle rather than the stone being a different shape. The amplitude stays
+under about half the span, because a bend steeper than one to one folds the
+ground over and turns a joint inside out.
+
+**The face is three octaves and not one.** A single octave at four centimetres
+is under two degrees of lean, so a stone still returns the sun as one flat
+plane, which is exactly what a tile is. Half a stone down to a fleck breaks the
+highlight instead of dulling it, which is the difference between rock and a
+dull tile. No two stones bed to the same height either, faded out at the joint
+for the same reason the tilt is, because a street whose tops all average level
+is a plane with stones drawn on it.
+
+**And the colour is mottled as well as flecked.** One grey from edge to edge
+reads as a made surface however rough the outline is. Rock is banded at a
+hand's width and pitted at a fingernail's, so this is two scales.
+
+**The glint is a pinpoint and the painted dome is small.** On the floors' own
+shininess, which is a broad lobe, every rough stone wore a bright sheet and the
+street read as wet plastic: the roughness smeared rather than caught. The
+painted dome went with it, from a half of the stone's brightness to a quarter,
+because a stone painted bright in the middle and dark at the edges is a pillow
+whatever its normals say.
+
+**A shininess is not a unique anchor.** Four renders in a row showed no change
+to the street because the edits were landing somewhere else: one `sed` for
+`aim::DULL` at one indentation rewrote twenty five unrelated surfaces across
+the building, the clock's wheels and the cellar floor among them, and left the
+street alone. Anchor on the push, not on the argument.
+
 ## Moss and lichen
 
 Jake, 2026-12-13: *add some lichen and moss, as realistically as you can.*

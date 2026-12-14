@@ -1161,6 +1161,11 @@ pub const FAN_SIZE: f32 = 0.2;
 pub const REACH: f32 = 1.45;
 pub const REACH_WANDER: f32 = 0.45;
 
+/// How far a joint wanders off where the arithmetic would put it, in setts.
+pub const GNARL: f32 = 0.26;
+/// How far you walk for the wander to come round again, in setts.
+pub const GNARL_WIDE: f32 = 2.1;
+
 /// How many cells about a spot are looked at for the fan it belongs to.
 const NEAR: usize = 42;
 
@@ -1375,6 +1380,23 @@ pub struct Sett {
 pub fn sett_at(along: f32, across: f32, middle: f32) -> Sett {
     let one = fan_at(along, across - middle);
     let (far, sett, to_seam) = (one.far, one.sett, one.to_seam);
+    // **And no two of them the same shape.** A ring cut into a whole number
+    // of equal steps is a ring of identical stones, and a street of those
+    // is a street somebody printed. What makes them irregular is not a
+    // wobble on each stone, which would put a joint in two places at once
+    // and leave a step where the two sides disagreed, but a bend in the
+    // ground the whole pattern is reckoned on: both sides of a joint read
+    // the same bent coordinate, so the joint stays one line and the stones
+    // either side of it come out their own shapes.
+    //
+    // The wander comes round over about two stones. Tighter than that and a
+    // stone's own edges crinkle rather than the stone being a different
+    // shape; the amplitude is held under half the span for the same reason,
+    // since a bend steeper than one to one folds the ground over and turns
+    // a joint inside out.
+    let bend = |x: f32, y: f32| (grain(x, y) - 0.5) * (GNARL * sett * 2.0);
+    let span = 1.0 / (sett * GNARL_WIDE);
+    let far = (far + bend(along * span, across * span)).max(0.0);
     // the cell's two numbers folded into the one the colour wants as a
     // seed, which is all the caller ever does with it
     let mine = one.cell.0 * 37.0 + one.cell.1;
@@ -1433,7 +1455,9 @@ pub fn sett_at(along: f32, across: f32, middle: f32) -> Sett {
     let raw = (across - middle - one.at.1).atan2(along - one.at.0) - one.turn;
     let raw = raw
         - std::f32::consts::TAU * ((raw + std::f32::consts::PI) / std::f32::consts::TAU).floor();
-    let round = raw - phase;
+    // and the same bend round the arc, in arc length so that it is the same
+    // wander out at the last ring as it is at the keystone
+    let round = raw - phase + bend(across * span + 31.7, along * span - 17.3) / far.max(sett);
     let nth = (round / step).floor();
     // **And the ring closes on itself.** `count` is a whole number and
     // `step` is a whole turn divided by it, so the stone that straddles the
@@ -1753,8 +1777,13 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
             // printed on a single tone.
             let mine = sett
                 * (0.58 + 0.86 * own)
-                // and the stone's own face, pitted rather than polished, at
-                // the scale `grain` holds through the mips
+                // **And mottled across its own face.** A stone that is
+                // one grey from edge to edge is a tile however rough its
+                // shape is, because the eye reads an even surface as a
+                // made one. Rock is banded and flecked at a hand's width
+                // as well as pitted at a fingernail's, so this is two
+                // scales and not one.
+                * (0.90 + 0.20 * grain(along * 11.0, across * 11.0))
                 * (0.93 + 0.14 * grain(along * 22.0, across * 22.0))
                 * vec3(0.94 + 0.12 * warm, 1.0, 1.07 - 0.14 * warm).extend(1.0);
 
@@ -1771,7 +1800,7 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
             // and a stone darker at its edges than at its crown, which is
             // the occlusion of the slot it sits in. Wider than it was, for
             // the same reason the joint is darker.
-            let dome = 0.58 + 0.5 * crowned(near);
+            let dome = 0.80 + 0.25 * crowned(near);
             let stoned = joint.lerp(mine * dome, laid);
 
             // how far off the nearer polished line it is, soft over the last
@@ -1839,10 +1868,12 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
 pub const SUNK: f32 = 0.019;
 pub const DOMED: f32 = 0.011;
 
-/// How far a stone's far edge stands off its near one, and how deep its
-/// own face is pitted. Spec 0124.
+/// How far a stone's far edge stands off its near one, how rough its own
+/// face is, and how far it is set proud of or below its neighbours, all
+/// as heights. Spec 0124.
 pub const TILTED: f32 = 0.006;
-pub const GRITTY: f32 = 0.0016;
+pub const ROUGH: f32 = 0.008;
+pub const BEDDED: f32 = 0.0035;
 
 /// How high the street stands at one spot, in metres over its own plane.
 ///
@@ -1890,15 +1921,35 @@ fn proud_at(along: f32, across: f32, middle: f32) -> f32 {
     );
     let tilt = TILTED * (ra * stone.on.0 + ta * stone.on.1) / (SETT * 0.5);
 
-    // and the stone's own face, which is cut rock and not a bathroom tile
-    let grit = GRITTY * (grain(along * 22.0, across * 22.0) - 0.5);
+    // **And the face of it is rock.** Jake: the stones need to look less
+    // like tile, and more like rock. One octave at four centimetres is
+    // under two degrees of lean and the stone still returns the sun as one
+    // flat plane, which is the tile. Three octaves from half a stone down
+    // to a fleck break the highlight instead of dulling it, which is the
+    // difference: a rock is not a dull tile, it is a face that catches the
+    // light in patches.
+    let rough = ROUGH
+        * ((grain(along * 14.0, across * 14.0) - 0.5)
+            + 0.5 * (grain(along * 30.0, across * 30.0) - 0.5)
+            + 0.25 * (grain(along * 65.0, across * 65.0) - 0.5));
+
+    // **And no two of them bedded to the same height.** Every top on this
+    // street averaged out level, so the street was a plane with stones
+    // drawn on it however much each one was tilted. A sett goes into sand
+    // by hand and a few millimetres either way is what you catch your foot
+    // on. Faded out by the joint's wall for the same reason the tilt is.
+    let bedded = BEDDED * (speckle(stone.id.1 * 7.3 + stone.id.0, stone.id.2) - 0.5);
 
     // and what is growing in the joint and on the stone, which the colour
     // paints off this same call: moss pads the slot out and a crust of
     // lichen lies on the face
     let (moss, crust) = growth(along, across, middle, &stone);
 
-    SUNK * wall + DOMED * crowned(near) + (tilt + grit) * wall + MOSSY * moss + CRUSTY * crust
+    SUNK * wall
+        + DOMED * crowned(near)
+        + (tilt + rough + bedded) * wall
+        + MOSSY * moss
+        + CRUSTY * crust
 }
 
 /// A smooth hill field for the stones' own roughness: value noise, bilinear
