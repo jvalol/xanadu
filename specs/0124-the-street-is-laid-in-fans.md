@@ -178,6 +178,22 @@ itself. The centres wander and the stones of one fan are not another's, so
 it asks `fan_at` where a real one is and `sett_at` which way round is the
 middle of a stone.
 
+## The kerb
+
+One box the length of the street, which beside a street of stones that each
+have their own grey and their own angle is a moulding. A kerb is cut blocks
+about a metre long bedded in mortar, and what says so is the joint between
+two of them and the millimetres by which one sits higher than its
+neighbour. The run stays as the bed and the blocks stand on it, so what
+shows between two of them is the bed and not the ground: laid in the run's
+own plane they would be two coplanar faces both on show, which is the fault
+this building has made seven times.
+
+And greyer. `VILLAGE_STONE` is the warm brown of the village's walls and
+footings, and a kerb cut from it sits beside the setts as a brick band
+where a real one is the same granite the street is. `aim` is signed, so the
+number stays there and the shift is at the draw.
+
 ## Moss and lichen
 
 Jake, 2026-12-13: *add some lichen and moss, as realistically as you can.*
@@ -208,3 +224,4 @@ grey shows through: painted solid, every colony is a sticker.
 ## Tests
 
 - `village::tests::the_street_leans_at_its_joints_and_lies_flat_on_its_stones`
+- `village::tests::every_kerb_block_stands_on_its_own_run`
