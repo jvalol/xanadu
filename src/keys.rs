@@ -214,7 +214,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "T",
         keys: &[K::T],
-        does: "[COPY - Jake] cut the village street's stones thicker while flying, \
+        does: "cut the village street's stones thicker while flying, \
                 or thinner with Shift",
         group: Looking,
         needs: Needs::Nothing,

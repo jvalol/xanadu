@@ -12534,7 +12534,7 @@ impl Arcade {
         }
 
         Some(format!(
-            "[COPY - Jake] street: {:.0} mm thick, {} of {}",
+            "street: {:.0} mm thick, {} of {}",
             village::THICKS[self.street_rung] * 1000.0,
             self.street_rung + 1,
             village::THICKS.len()
