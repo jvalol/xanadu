@@ -1346,6 +1346,106 @@ fn speckle(a: f32, b: f32) -> f32 {
     x - x.floor()
 }
 
+/// How far into one of the polished lines the wheels run in a spot is,
+/// nought to one, soft over the last fifth of the width so the edge is worn
+/// rather than cut.
+///
+/// **Its own function because three things want it.** The colour lerps to
+/// the rut, and both the moss and the lichen are kept off it: an iron tyre
+/// passing twice a day is what decides where nothing grows.
+pub fn worn_at(along: f32, across: f32, middle: f32) -> f32 {
+    let off = [-1.0f32, 1.0]
+        .iter()
+        .map(|side| (across - (middle + rut_runs(*side, along))).abs())
+        .fold(f32::MAX, f32::min);
+    let wear = RUT_WIDE * 0.1;
+
+    ((RUT_WIDE * 0.5 + wear - off) / (wear * 2.0)).clamp(0.0, 1.0)
+}
+
+/// How much is growing on the street at a spot: moss, then lichen, each
+/// nought to one.
+///
+/// Jake, 2026-12-13: *add some lichen and moss, as realistically as you
+/// can.* Realistic here is mostly about where they are not. Both want
+/// ground nobody disturbs, so both are barred from the wheel lines
+/// outright, and both are thinnest down the middle of the street where
+/// feet go.
+///
+/// **Moss is a joint plant.** It roots in the grit between two stones and
+/// creeps a few millimetres onto the stone either side; it does not grow
+/// on an open face, because there is nothing there to hold water. So it is
+/// the joint's own nearness, run out to a little over twice the joint's
+/// width, times a slow patchy field of where the street stays damp.
+///
+/// **Lichen is a face plant, and one colony to a stone.** A crustose
+/// thallus is a single organism spreading from where its spore landed, so
+/// it is round-ish with a lobed rim, it does not cross a joint, and a
+/// stone either has one or it does not. Scattering a lichen field across
+/// the street instead gives a green wash that runs over joints as if the
+/// street were one rock, which is the tell.
+///
+/// **One account of both**, because the colour paints them and the bump
+/// pads the joint out where the moss is, and moss in two places is moss
+/// that comes apart the first time either moves.
+pub fn growth(along: f32, across: f32, middle: f32, stone: &Sett) -> (f32, f32) {
+    let (fan, ring, nth) = stone.id;
+    let quiet = 1.0 - worn_at(along, across, middle);
+    // damp in slow patches, and damper at the edges, where the water
+    // stands against the kerb and the traffic does not go
+    let edge = ((across - middle).abs() / (STREET_WIDE * 0.5)).clamp(0.0, 1.0);
+    // **Two sizes of patch and a high bar.** A damp field that is mostly
+    // the distance to the kerb makes a green stripe down both sides of the
+    // street, every joint in it filled alike, which is a lawn with stones
+    // in it. What a street actually has is runs of three or four joints
+    // together and then nothing for a yard: a wide field for where the
+    // water lies and a narrower one inside it for where it holds, and a
+    // bar high enough that most of the street is under it.
+    let damp = (grain(along * 0.5, across * 0.5) * 0.72
+        + grain(along * 1.7, across * 1.7) * 0.4
+        + edge * edge * 0.34
+        - 0.74)
+        .clamp(0.0, 1.0)
+        * quiet;
+
+    // and it sits in the bottom of the joint rather than reaching up the
+    // stone, so what you see is the slot filled in and not a line drawn
+    // round every stone
+    let bed = (1.0 - (stone.near / (JOINT * 1.5)).clamp(0.0, 1.0)).powi(2);
+    let moss = (damp * 2.6).min(1.0) * bed * (0.3 + 0.7 * grain(along * 22.0, across * 22.0));
+
+    // whether this stone carries a colony at all, and where on it the
+    // spore landed
+    let has = speckle(fan * 2.3 + nth, ring * 6.1);
+    let from = (
+        stone.on.0 - (speckle(fan + ring * 1.3, nth * 2.2) - 0.5) * SETT * 0.4,
+        stone.on.1 - (speckle(nth + fan * 1.7, ring * 3.4) - 0.5) * SETT * 0.4,
+    );
+    let out = from.0.hypot(from.1);
+    let turn = from.1.atan2(from.0);
+    let rim = SETT
+        * LICHEN
+        * (has - 0.74).max(0.0)
+        * (1.0 + 0.34 * (turn * 3.0 + has * 21.0).sin() + 0.22 * (turn * 5.0 - has * 13.0).sin());
+    // soft at the rim, gone at the joint, and thinner where the street is
+    // walked than where it is not
+    let crust = ((rim - out) / (SETT * 0.06)).clamp(0.0, 1.0)
+        * (stone.near / JOINT).clamp(0.0, 1.0)
+        * quiet
+        * (0.35 + 0.65 * damp);
+
+    (moss * (1.0 - crust), crust)
+}
+
+/// How far a lichen colony spreads across the stone it is on, as a share of
+/// a sett, before the thinning above cuts it back.
+pub const LICHEN: f32 = 1.6;
+
+/// How far the moss pads the joint out and how thick a lichen crust lies,
+/// in metres.
+pub const MOSSY: f32 = 0.0065;
+pub const CRUSTY: f32 = 0.0009;
+
 /// The street's face: setts, with the two polished lines the wheels run in.
 /// Spec 0096, paved by spec 0123.
 ///
@@ -1416,7 +1516,7 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
                 * (0.58 + 0.86 * own)
                 // and the stone's own face, pitted rather than polished, at
                 // the scale `grain` holds through the mips
-                * (0.93 + 0.14 * grain(along * 37.0, across * 41.0))
+                * (0.93 + 0.14 * grain(along * 22.0, across * 22.0))
                 * vec3(0.94 + 0.12 * warm, 1.0, 1.07 - 0.14 * warm).extend(1.0);
 
             // **The dome stays, and it is the occlusion half of it.** It
@@ -1437,12 +1537,7 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
 
             // how far off the nearer polished line it is, soft over the last
             // fifth of its width so the edge is worn rather than cut
-            let off = [-1.0f32, 1.0]
-                .iter()
-                .map(|side| (across - (ground.center().z + rut_runs(*side, along))).abs())
-                .fold(f32::MAX, f32::min);
-            let wear = RUT_WIDE * 0.1;
-            let worn = ((RUT_WIDE * 0.5 + wear - off) / (wear * 2.0)).clamp(0.0, 1.0);
+            let worn = worn_at(along, across, ground.center().z);
 
             // **The joints run through the polished line too.** Lerped to
             // the rut's own colour alone, the wheel lines came out as two
@@ -1452,6 +1547,36 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
             // average has its joints in it.
             let wet = joint.lerp(rut * (0.92 + 0.16 * own) * dome, laid);
             let colour = stoned.lerp(wet, worn);
+
+            // and what is growing on it. The lichen goes under the moss
+            // because a joint full of moss is what the crust on the stone
+            // beside it ends at.
+            let (moss, crust) = growth(along, across, ground.center().z, &stone);
+            // **Two lichens and not one.** A street with one lichen on it
+            // is a street somebody painted: the pale grey-green crustose
+            // kind and the ochre kind grow on the same stones, and the eye
+            // reads the pair as living where it reads one as a stain.
+            let lichen = match speckle(ring * 1.1, fan * 9.3) < 0.7 {
+                true => crate::aim::VILLAGE_SHUTTER * glam::vec4(1.6, 1.68, 1.5, 1.0),
+                false => crate::aim::VILLAGE_SACK * glam::vec4(1.18, 1.02, 0.6, 1.0),
+            };
+            let colour = colour.lerp(
+                lichen * dome * (0.82 + 0.3 * speckle(nth * 4.3, fan + ring)),
+                // **Not opaque.** A crustose lichen is thin and the stone
+                // reads through it; painted solid, every colony is a
+                // sticker and the street's own greys go with them.
+                crust * 0.8,
+            );
+            let colour = colour.lerp(
+                // **Dark, and nowhere near the leaf it comes from.** Moss
+                // in a joint is in its own shade all day and never reads as
+                // bright as a leaf in the sun. At the palette's own value
+                // the joints came out as piping.
+                crate::aim::LEAF
+                    * glam::vec4(0.5, 0.66, 0.38, 1.0)
+                    * (0.55 + 0.6 * grain(along * 22.0, across * 22.0)),
+                moss,
+            );
             pixels.extend_from_slice(&[
                 encoded(colour.x),
                 encoded(colour.y),
@@ -1512,9 +1637,18 @@ fn proud_at(along: f32, across: f32, middle: f32) -> f32 {
     let tilt = TILTED * (ra * stone.on.0 + ta * stone.on.1) / (SETT * 0.5);
 
     // and the stone's own face, which is cut rock and not a bathroom tile
-    let grit = GRITTY * (grain(along * 31.0, across * 29.0) - 0.5);
+    let grit = GRITTY * (grain(along * 22.0, across * 22.0) - 0.5);
 
-    SUNK * wall + DOMED * (near / (SETT * 0.5)).clamp(0.0, 1.0).sqrt() + (tilt + grit) * wall
+    // and what is growing in the joint and on the stone, which the colour
+    // paints off this same call: moss pads the slot out and a crust of
+    // lichen lies on the face
+    let (moss, crust) = growth(along, across, middle, &stone);
+
+    SUNK * wall
+        + DOMED * (near / (SETT * 0.5)).clamp(0.0, 1.0).sqrt()
+        + (tilt + grit) * wall
+        + MOSSY * moss
+        + CRUSTY * crust
 }
 
 /// A smooth hill field for the stones' own roughness: value noise, bilinear

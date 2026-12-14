@@ -153,6 +153,33 @@ itself. The centres wander and the stones of one fan are not another's, so
 it asks `fan_at` where a real one is and `sett_at` which way round is the
 middle of a stone.
 
+## Moss and lichen
+
+Jake, 2026-12-13: *add some lichen and moss, as realistically as you can.*
+Realistic is mostly about where they are not, so both are barred from the
+polished lines the wheels run in outright. `worn_at` is one account of those
+for the colour and for what grows, and `growth` is one account of the two
+plants for the colour and for the bump, because moss written twice is moss
+that comes apart the first time either half moves.
+
+**Moss is a joint plant.** It roots in the grit between two stones and sits
+in the bottom of the slot; it does not grow on an open face, because there
+is nothing there to hold water. Where it is damp comes off two sizes of
+patch and a high bar. A damp field made mostly of the distance to the kerb
+gives a green stripe down both sides with every joint filled alike, which is
+a lawn with stones in it; what a street has is three or four joints together
+and then nothing for a yard. And it is dark: at the palette's own leaf value
+the joints came out as piping.
+
+**Lichen is a face plant, and one colony to a stone.** A crustose thallus is
+a single organism spreading from where its spore landed, so it is round-ish
+with a lobed rim, it stops at the joint, and a stone either carries one or it
+does not. A lichen field scattered across the street instead gives a wash
+that runs over joints as if the street were one rock, which is the tell.
+Two kinds rather than one, the pale grey-green and the ochre, because one
+lichen reads as a stain and two read as living. Thin, so the stone's own
+grey shows through: painted solid, every colony is a sticker.
+
 ## Tests
 
 - `village::tests::the_street_leans_at_its_joints_and_lies_flat_on_its_stones`
