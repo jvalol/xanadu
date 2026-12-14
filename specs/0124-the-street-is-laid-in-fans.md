@@ -289,8 +289,26 @@ shape now. The highlight sits on top of it at full strength and a pinpoint,
 which is a crest rather than the sheet he called wet.
 
 The street went to a tenth of the sun first, which flattened it, and the
-engine grew `push_bumped_surface` to allow that. The push is sound and its
-reason in the engine's spec 0012 still holds, but no game asks for it now.
+engine grew `push_bumped_surface` to allow that. It is back at about a third,
+for the stipple below.
+
+**A pinpoint lands on scattered texels, which is the stipple.** Jake found it
+in a clip, along the joints. A joint wall drops 19 millimetres over 20, so it
+sweeps forty degrees in two or three texels and somewhere on it the sun is
+always square on: the catch is thinner than a pixel and takes isolated ones.
+
+Widening the lobe makes it worse, measured at the spot his clip stopped at:
+608 blown pixels at a pinpoint, 986 at a lobe twice as wide, 1532 at five
+times. A wider lobe lights more of the wall. What dims them is the strength,
+in proportion, 389 at six tenths and 197 at a third, and a third keeps the
+crest the depth is read from. The finer picture made this worse before it was
+found: twice the texels is twice as many places for a sub-pixel highlight to
+land.
+
+The real cure is a lobe that widens where the normal varies within a texel,
+which this engine has no term for. If the stipple comes back at another sun
+or another hour, that is the thing to build, and the strength is the dial
+until then.
 
 **The glint is a pinpoint and the painted dome is small.** On the floors' own
 shininess, which is a broad lobe, every rough stone wore a bright sheet and the
@@ -304,6 +322,41 @@ to the street because the edits were landing somewhere else: one `sed` for
 `aim::DULL` at one indentation rewrote twenty five unrelated surfaces across
 the building, the clock's wheels and the cellar floor among them, and left the
 street alone. Anchor on the push, not on the argument.
+
+## The grain is as fine as a texel, and the bake is what decides that
+
+Jake: *maybe the stones need some level of graininess or roughness, like they
+were actually taken from the earthen ground. As they are, they seem
+polished.*
+
+The grit was already there and could not be seen. The street is 72 metres on
+one picture, so at 4096 texels along, one of them is 1.76 centimetres and
+1.29 across. Every octave of roughness finer than that was averaged away in
+the bake before the sun ever saw it, which is why three octaves read as one
+and the stones came out polished.
+
+**So the picture went to twice the size each way**, which is 0.88 centimetres
+along and 0.64 across, and the roughness gained an octave at the texel. That
+is the end of it: a grain finer than a texel cannot be drawn, however fine
+real grit is, and the honest limit on this street is about a centimetre.
+
+**And most of the grain is in the colour, not the normals.** A normal that
+leans at the texel catches the pinpoint highlight and the near stones come
+out frosted with white flecks. Colour grain carries the same roughness and
+throws no light, so the shares went that way: the finest two octaves of the
+normals came down and the colour's grain went up.
+
+**Twice the size costs less than half what one size used to.** The two bakes
+ran a row at a time on one thread, which is three million calls of `sett_at`,
+each walking six rows of fans. Handed out a band of rows to each of the
+machine's hands they are ten times faster, measured: at 4096 by 768 the face
+went from 2.56 seconds to 0.25 and the bumps from 2.47 to 0.24. At 8192 by
+1536 the pair take 2.3 seconds against 5.05 before, so the street is twice as
+fine and the launch is quicker. `./stand` rebuilds before it runs, so this is
+in Jake's own loop and not only in a test.
+
+The pair of pictures is about 134 megabytes with their mips, which is the
+price of this and the thing to look at first if that ever matters.
 
 ## Moss and lichen
 

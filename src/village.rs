@@ -1117,7 +1117,7 @@ pub fn rut_runs(side: f32, along: f32) -> f32 {
 /// along it and every 39 across, which puts nine of them across a rut. A
 /// power of two each way because the mips halve to a pixel and a run of
 /// odd sizes rounds differently every level.
-pub const FACE_WIDE: u32 = 4096;
+pub const FACE_WIDE: u32 = 8192;
 
 /// **Seven hundred and sixty eight across, and four thousand along.** The
 /// face is one texture over a street 58 by 10. At 256 across, a texel was
@@ -1128,7 +1128,7 @@ pub const FACE_WIDE: u32 = 4096;
 /// setts came down to 0.20 and the face went up again: a texel is now 1.4
 /// centimetres along and 1.3 across, which is fifteen to a stone, enough to
 /// carry a dome and a joint. Twelve megabytes, built once.
-pub const FACE_TALL: u32 = 768;
+pub const FACE_TALL: u32 = 1536;
 
 /// How big one sett is and how wide the joint between two of them.
 pub const SETT: f32 = 0.20;
@@ -1508,6 +1508,22 @@ pub fn sett_at(along: f32, across: f32, middle: f32) -> Sett {
 /// three times as tight as matte.
 pub const SHEEN: f32 = 190.0;
 
+/// How tight the catch on a stone is, and how much of the sun it throws
+/// back. Spec 0124.
+///
+/// **The strength is what holds the stipple down, not the tightness.** A
+/// joint wall drops 19 millimetres over 20, so it sweeps forty degrees
+/// across two or three texels and some texel on it always meets the sun
+/// square: the catch is thinner than a pixel and lands on scattered ones,
+/// which Jake found as stippling along the joints in a clip. Widening the
+/// lobe makes it worse rather than better, measured at that spot: 608
+/// blown pixels at a pinpoint against 1532 at a lobe five times wider,
+/// because a wider lobe lights more of the wall. Turning the strength down
+/// is what dims them, and it is in proportion, 389 at six tenths and 197
+/// at a third.
+pub const CATCH: f32 = 900.0;
+pub const GLINT: f32 = 0.35;
+
 /// How wide the kerb either side of the street is and how far it stands over
 /// the paving.
 ///
@@ -1738,10 +1754,11 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
     // number stays there and the shade is taken here.
     let joint = crate::aim::VILLAGE_JOINT * glam::vec4(0.52, 0.52, 0.54, 1.0);
     let rut = crate::aim::VILLAGE_RUT;
-    let mut pixels = Vec::with_capacity((FACE_WIDE * FACE_TALL * 4) as usize);
+    let mut pixels = vec![0u8; (FACE_WIDE * FACE_TALL * 4) as usize];
 
-    for y in 0..FACE_TALL {
-        for x in 0..FACE_WIDE {
+    // a band of rows to each hand, for the reason `bumps` gives
+    in_bands(&mut pixels, (FACE_WIDE * 4) as usize, |y, row| {
+        for (x, texel) in row.chunks_exact_mut(4).enumerate() {
             // the texel's own place on the track, in the world's own numbers,
             // so the curve below is the one the wheels wore
             let along = from.x + (x as f32 + 0.5) / FACE_WIDE as f32 * size.x;
@@ -1785,6 +1802,15 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
                 // scales and not one.
                 * (0.90 + 0.20 * grain(along * 11.0, across * 11.0))
                 * (0.93 + 0.14 * grain(along * 22.0, across * 22.0))
+                // **And a grain at the texel.** Jake: they seem polished,
+                // and they want to look taken out of the earthen ground.
+                // The face is 1.8 cm a texel along and 1.3 across, so a
+                // stone's grit can only be drawn at about that size: the
+                // roughness in the normals runs finer than that and the
+                // bake smooths it away before the sun ever sees it. This is
+                // the one scale the picture can hold, and it is in the
+                // colour, where nothing has to be resolved twice.
+                * (0.80 + 0.40 * grain(along * 96.0, across * 96.0))
                 * vec3(0.94 + 0.12 * warm, 1.0, 1.07 - 0.14 * warm).extend(1.0);
 
             // **The dome stays, and it is the occlusion half of it.** It
@@ -1845,14 +1871,9 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
                     * (0.45 + 0.5 * grain(along * 22.0, across * 22.0)),
                 moss,
             );
-            pixels.extend_from_slice(&[
-                encoded(colour.x),
-                encoded(colour.y),
-                encoded(colour.z),
-                255,
-            ]);
+            texel.copy_from_slice(&[encoded(colour.x), encoded(colour.y), encoded(colour.z), 255]);
         }
-    }
+    });
 
     blitzkit::texture::TextureData::from_pixels(FACE_WIDE, FACE_TALL, pixels)
 }
@@ -1930,8 +1951,13 @@ fn proud_at(along: f32, across: f32, middle: f32) -> f32 {
     // light in patches.
     let rough = ROUGH
         * ((grain(along * 14.0, across * 14.0) - 0.5)
-            + 0.5 * (grain(along * 30.0, across * 30.0) - 0.5)
-            + 0.25 * (grain(along * 65.0, across * 65.0) - 0.5));
+            + 0.5 * (grain(along * 33.0, across * 33.0) - 0.5)
+            + 0.22 * (grain(along * 76.0, across * 76.0) - 0.5)
+            // **Down to the texel and no further.** The street is 72 metres
+            // on one picture, so a texel is under a centimetre and the grit
+            // on a stone cannot be drawn finer than that however fine real
+            // grit is. This octave is two texels, which is the end of it.
+            + 0.1 * (grain(along * 128.0, across * 128.0) - 0.5));
 
     // **And no two of them bedded to the same height.** Every top on this
     // street averaged out level, so the street was a plane with stones
@@ -1990,6 +2016,28 @@ fn grain(x: f32, y: f32) -> f32 {
 /// The field is built first and differenced after, rather than asking
 /// `sett_at` five times a texel: it is 3.1 million texels and four of the
 /// five answers would be thrown away.
+/// Fill a field a row at a time, a band of rows to each hand the machine
+/// has. `fill` is handed a row's own number and its slice.
+///
+/// **Rows and not texels.** A row is 4096 of them, so the hands are handed
+/// work in pieces big enough that nothing is spent handing it out, and the
+/// bands are whole rows so each one knows its own `y` without arithmetic.
+fn in_bands<T: Send>(field: &mut [T], wide: usize, fill: impl Fn(usize, &mut [T]) + Sync) {
+    let hands = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let per = (field.len() / wide).div_ceil(hands).max(1);
+    let fill = &fill;
+
+    std::thread::scope(|crew| {
+        for (n, band) in field.chunks_mut(per * wide).enumerate() {
+            crew.spawn(move || {
+                for (y, row) in band.chunks_exact_mut(wide).enumerate() {
+                    fill(n * per + y, row);
+                }
+            });
+        }
+    });
+}
+
 pub fn bumps(reaches: f32) -> blitzkit::texture::TextureData {
     let ground = track(reaches);
     let (from, size) = (ground.min, ground.size());
@@ -1997,14 +2045,20 @@ pub fn bumps(reaches: f32) -> blitzkit::texture::TextureData {
     let (wide, tall) = (FACE_WIDE as usize, FACE_TALL as usize);
 
     let mut high = vec![0.0f32; wide * tall];
-    for (y, row) in high.chunks_exact_mut(wide).enumerate() {
+    // **A band of rows to a hand.** Every texel of this is `sett_at`, which
+    // walks six rows of fans and forty two of their stones, and there are
+    // three million of them. Done on one thread it is half the wait at a
+    // launch, and it is the thing that decides how fine the street can be
+    // drawn: a grain finer than a texel cannot be baked at all, and `./stand`
+    // rebuilds before it runs, so the bake is in Jake's own loop.
+    in_bands(&mut high, wide, |y, row| {
         let across = from.z + (y as f32 + 0.5) / FACE_TALL as f32 * size.z;
 
         for (x, at) in row.iter_mut().enumerate() {
             let along = from.x + (x as f32 + 0.5) / FACE_WIDE as f32 * size.x;
             *at = proud_at(along, across, middle);
         }
-    }
+    });
 
     // how much world a texel is worth each way, which is what turns a
     // difference in height into a slope. The street is 72 along by 10

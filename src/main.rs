@@ -6103,7 +6103,7 @@ impl Arcade {
             // **Bumped and not textured**, which is the one call that makes
             // the sun shade the joints rather than the colour pretending to.
             // Spec 0125, on the engine's 0110.
-            scene.push_bumped(
+            scene.push_bumped_surface(
                 quad,
                 face,
                 bump,
@@ -6117,7 +6117,8 @@ impl Arcade {
                     .with_scale(vec3(size.x, 1.0, size.z)),
                 ),
                 glam::Vec4::ONE,
-                aim::DULL,
+                village::CATCH,
+                village::GLINT,
             );
         }
 
