@@ -49,6 +49,14 @@ the back of each, so no keystone is ever on show. At 1.45 a fan keeps about
 two thirds of itself, keystone and all, which is what a laid street looks
 like.
 
+**And `ARC` is how big a fan is**, which is how small the stones look. A
+stone is `SETT` wherever the fan is, so a wider fan is not bigger stones but
+more rings of them, and the street reads finer. Jake picked 1.3 over 1.15 off
+two pictures. The street keeps the floors' own shininess rather than a
+shininess of its own: a figure was split out to take the gloss off the wet
+look he named, and the look he then chose was the glossier one, so the figure
+went back.
+
 **And the walk has to be deeper than the reach.** A fan whose arc crosses
 this spot can have its middle two cells away across the street, and a fan
 outside the walk contributes nothing at all, so it drops in and out as the

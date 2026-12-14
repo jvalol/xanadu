@@ -6117,7 +6117,7 @@ impl Arcade {
                     .with_scale(vec3(size.x, 1.0, size.z)),
                 ),
                 glam::Vec4::ONE,
-                village::PAVING,
+                village::SHEEN,
             );
         }
 

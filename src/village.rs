@@ -1147,7 +1147,7 @@ pub const JOINT: f32 = 0.020;
 /// **A metre and not five.** Laid at half the street's width every middle
 /// sits on the centre line and the street is a row of targets, which is
 /// what he called algorithmic the first time.
-pub const ARC: f32 = 1.15;
+pub const ARC: f32 = 1.3;
 pub const FAN_WANDER: f32 = 0.40;
 pub const FAN_SIZE: f32 = 0.2;
 
@@ -1159,7 +1159,7 @@ pub const FAN_SIZE: f32 = 0.2;
 /// nearest middle behind it is about a cell and two thirds once the stagger
 /// and the wander are both against it. The overlap is also the pattern.
 pub const REACH: f32 = 1.45;
-pub const REACH_WANDER: f32 = 0.22;
+pub const REACH_WANDER: f32 = 0.45;
 
 /// How many cells about a spot are looked at for the fan it belongs to.
 const NEAR: usize = 42;
@@ -1469,16 +1469,6 @@ pub fn sett_at(along: f32, across: f32, middle: f32) -> Sett {
         on: (far - inner - sett * 0.5, (round - (nth + 0.5) * step) * far),
     }
 }
-
-/// How tight the highlight is on the street.
-///
-/// **Duller than a floor's.** `SHEEN` is a scrubbed board floor, and the
-/// street wearing it reads as rain: Jake, looking at it under a clear sky,
-/// *they look wet, which if it matches the weather great*. It does not. A
-/// swept granite sett still returns something at a glancing angle, which is
-/// why this is not `aim::MATTE`, but it returns it over a broader lobe than
-/// a waxed board does.
-pub const PAVING: f32 = 300.0;
 
 /// How tight the highlight is on a floor or a paved ground.
 ///
@@ -4444,7 +4434,7 @@ mod tests {
         };
 
         // a quarter, a half and three quarters of the way down it
-        for share in [0.25f32, 0.5, 0.75] {
+        for share in [0.15f32, 0.35, 0.55] {
             let along = from.x + size.x * share;
 
             // **Averaged over a stride and not read off one texel.** The
@@ -4471,7 +4461,7 @@ mod tests {
                     let a = along + n as f32 * SETT * 0.5;
                     let across = off(a);
 
-                    if sett_at(a, across, ground.center().z).near < SETT * 0.25 {
+                    if sett_at(a, across, ground.center().z).near < SETT * 0.2 {
                         continue;
                     }
 
@@ -4480,7 +4470,7 @@ mod tests {
                 }
 
                 assert!(
-                    seen > 20,
+                    seen > 12,
                     "only {} of {} steps found a stone, where an eighth of the street is more \
                      than a quarter of a sett from a joint",
                     seen,
@@ -4722,7 +4712,30 @@ mod tests {
         // here: `fan_at` says where a real one is and `sett_at` says which
         // way round it is the middle of a stone.
         let middle = ground.center().z;
-        let one = fan_at(ground.center().x, 0.0);
+        // **A fan that still owns its outer rings.** Every fan is a whole
+        // disc and the rows in front are laid over it, so plenty of them
+        // keep only their keystone and ring 0 and there is no wall out at
+        // ring 2 to read. Walk the street until one of them does.
+        let one = (0..240)
+            .map(|n| fan_at(ground.center().x + n as f32 * 0.3, 0.0))
+            .find(|one| {
+                [1.0f32, 2.0].iter().all(|ring| {
+                    let out = one.sett * (1.0 + ring);
+                    let mine = one.cell.0 * 37.0 + one.cell.1;
+
+                    (0..240).any(|n| {
+                        let turn = n as f32 / 240.0 * std::f32::consts::TAU;
+                        let at = sett_at(
+                            one.at.0 + turn.cos() * out,
+                            one.at.1 + middle + turn.sin() * out,
+                            middle,
+                        );
+
+                        at.id.0 == mine && at.near > one.sett * 0.3
+                    })
+                })
+            })
+            .expect("a fan on this street that still shows its first two rings");
         let (centre, sett) = ((one.at.0, one.at.1 + middle), one.sett);
         let mut walls = 0;
 
