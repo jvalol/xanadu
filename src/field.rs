@@ -907,6 +907,12 @@ pub fn trees(reaches: f32, cell: (i32, i32)) -> Vec<Stood> {
             || crate::village::shades(reaches, at)
             || crate::village::along_the_path(reaches, at)
             || crate::pond::crowds(reaches, at, reach)
+            // **And not in spec 0294's brook**, which is asked of the
+            // middle like the village's and not of the crown like the
+            // pond's: a brook is three metres across and a crown is six,
+            // so a crown-wide keep-out round it would be a bare stripe
+            // nine metres wide down a line of water.
+            || crate::brook::shades(reaches, at)
         {
             continue;
         }
@@ -972,6 +978,11 @@ pub fn cover(reaches: f32, cell: (i32, i32)) -> Vec<Stood> {
             || crate::bridge::banked(reaches, at)
             || crate::bridge::on_the_ledger(reaches, at)
             || crate::pond::holds(reaches, at)
+            // **Nor in spec 0294's brook**, which is its water and the
+            // bank it is cut into and not the berm: the berm is the field
+            // falling back to itself and grass on it is what makes that
+            // true. `brook::wets` is the footprint rule again.
+            || crate::brook::wets(reaches, at)
         {
             continue;
         }

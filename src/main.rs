@@ -9,6 +9,7 @@ mod base;
 mod beacon;
 mod behind;
 mod bridge;
+mod brook;
 mod cabin;
 mod cabinet;
 mod carpet;
@@ -1812,6 +1813,16 @@ struct Arcade {
     far_lid: Option<MeshId>,
     pond_bank: Option<MeshId>,
     pond_verge: Option<MeshId>,
+    /// The brook across the way to the village, per spec 0294: its water as
+    /// the engine simulates it, the surface cut to the run, and the two
+    /// ribbons either side of it.
+    brook_in_the_field: blitzkit::water::Water,
+    brook_mesh: Option<MeshId>,
+    brook_bank: Option<MeshId>,
+    brook_berm: Option<MeshId>,
+    brook_bed: Option<MeshId>,
+    /// Which faces of the brook's grid are inside its run. Spec 0294.
+    brook_cut: Vec<u32>,
     pond_bed: Option<MeshId>,
     trunks: Vec<MeshId>,
     /// The field's ground, the grass on it, and a trunk per kind of tree it
@@ -2715,6 +2726,12 @@ impl Arcade {
             far_lid: None,
             pond_bank: None,
             pond_verge: None,
+            brook_in_the_field: brook::water(reaches),
+            brook_mesh: None,
+            brook_bank: None,
+            brook_berm: None,
+            brook_bed: None,
+            brook_cut: Vec::new(),
             pond_bed: None,
             trunks: Vec::new(),
             sward: None,
@@ -5141,6 +5158,62 @@ impl Arcade {
         );
     }
 
+    /// The brook, per spec 0294: the ground it is cut into and the water in
+    /// it.
+    ///
+    /// **No mirror on it, where the pond has one.** A reflection is a whole
+    /// pass over the scene, per engine spec 0091, and what it buys is the
+    /// trees standing in the water. This is three and a half metres across
+    /// at its widest and what fits in it is a piece of sky, so the pass
+    /// would be spent on something nobody can make out. The pond's own
+    /// `FIELD_WATER`, which is what that water wears when its mirror is not
+    /// pushed, is what this wears always.
+    fn draw_the_brook(&self, scene: &mut Scene) {
+        // the berm first, in the field's own grass, so that where it meets
+        // the flat ground there is nothing to see
+        if let (Some(berm), Some(turf)) = (self.brook_berm, self.turf) {
+            scene.push_textured(
+                berm,
+                turf,
+                &Transform::at(Vec3::ZERO),
+                aim::FIELD_GROUND,
+                aim::NO_SHINE,
+            );
+        }
+
+        // the silt under the water, so that what the water is over is a bed
+        // and not the field's own grass. `brook::bed_mesh` says what that
+        // cost to learn.
+        if let Some(bed) = self.brook_bed {
+            scene.push_material(
+                bed,
+                &Transform::at(Vec3::ZERO),
+                aim::FIELD_SILT,
+                aim::NO_SHINE,
+            );
+        }
+
+        // the bank either side of it, which is the wet ground from the
+        // waterline up to the lip
+        if let Some(bank) = self.brook_bank {
+            scene.push_material(
+                bank,
+                &Transform::at(Vec3::ZERO),
+                aim::FIELD_BANK,
+                aim::NO_SHINE,
+            );
+        }
+
+        if let Some(mesh) = self.brook_mesh {
+            scene.push_material(
+                mesh,
+                &Transform::at(Vec3::Y * pond::SHEEN),
+                brook::paint(),
+                420.0,
+            );
+        }
+    }
+
     /// Works out what is sown in every cell the field is about to draw, for
     /// the cells that have not been asked yet. Spec 0138.
     ///
@@ -5506,6 +5579,7 @@ impl Arcade {
         }
 
         self.draw_the_pond(scene, camera);
+        self.draw_the_brook(scene);
     }
 
     /// Draws a trunk in bark, wearing the normal map that gives it its
@@ -13349,6 +13423,12 @@ impl Game for Arcade {
                 &pond::water_mesh(self.room.reaches, &self.pond_in_the_field),
             );
         }
+        if let Some(mesh) = self.brook_mesh {
+            renderer.update_mesh(
+                mesh,
+                &brook::water_mesh(&self.brook_in_the_field, &self.brook_cut),
+            );
+        }
         if let Some(mesh) = self.pool_mesh {
             renderer.update_mesh(mesh, &self.pool.surface());
         }
@@ -14170,6 +14250,14 @@ impl Game for Arcade {
         self.far_lid = Some(renderer.add_mesh(&behind::lid_mesh(self.room.reaches)));
         self.pond_bank = Some(renderer.add_mesh(&pond::bank_mesh(self.room.reaches)));
         self.pond_verge = Some(renderer.add_mesh(&pond::verge_mesh(self.room.reaches)));
+        self.brook_cut = brook::cut(self.room.reaches, &self.brook_in_the_field);
+        self.brook_mesh = Some(renderer.add_mesh(&brook::water_mesh(
+            &self.brook_in_the_field,
+            &self.brook_cut,
+        )));
+        self.brook_bank = Some(renderer.add_mesh(&brook::bank_mesh(self.room.reaches)));
+        self.brook_berm = Some(renderer.add_mesh(&brook::berm_mesh(self.room.reaches)));
+        self.brook_bed = Some(renderer.add_mesh(&brook::bed_mesh(self.room.reaches)));
         self.pond_bed = Some(renderer.add_mesh(&pond::bed_mesh(self.room.reaches)));
         // a trunk apiece, because the lean is a share of the height and the
         // thickness is not: one mesh scaled to two heights is a sapling and a
@@ -15210,6 +15298,16 @@ impl Game for Arcade {
                 .push(duck.at, pond::DUCK_LONG * duck.size, pond::STIRS * dt);
         }
         self.pond_in_the_field.step(dt);
+
+        // and the brook, which has nothing crossing it at all. What moves
+        // here is the run itself, per spec 0294: `brook::stirs` walks a row
+        // of pushes down the line, and without them the water is a flat
+        // grey sheet lying in a ditch.
+        for spot in brook::stirs(self.room.reaches, self.since) {
+            self.brook_in_the_field
+                .push(spot, brook::STIR_WIDE, brook::STIRS * dt);
+        }
+        self.brook_in_the_field.step(dt);
 
         if self.layer == layers::ELYSIUM {
             self.elysium_sea.step(dt);
