@@ -6,6 +6,7 @@ mod back;
 mod bands;
 mod barn;
 mod base;
+mod beacon;
 mod behind;
 mod bridge;
 mod cabin;
@@ -4534,6 +4535,60 @@ impl Arcade {
                 &Transform::at(cap.center()).with_scale(cap.size()),
                 aim::GARDEN_COPE,
             );
+        }
+
+        // the sign on the roof, which is the other thing in that skyline and
+        // the one that says what the place is. Spec 0293. The hall's own sign
+        // turned outward: same word, same texture, same neon.
+        {
+            let at = beacon::at(&self.room);
+
+            scene.push_plain(
+                cube,
+                &Transform::at(at).with_scale(vec3(beacon::THICK, beacon::TALL, beacon::WIDE)),
+                aim::ARCADE_CAN,
+            );
+            for (middle, size) in beacon::tubes() {
+                scene.push_plain(
+                    cube,
+                    &Transform::at(at + middle).with_scale(size),
+                    aim::arcade_tube(),
+                );
+            }
+
+            // the name, off `room::hung_mesh` like the hall's. No turn on
+            // it: that quad is thin in x and wide in z already, which is a
+            // sign spanning the roof and facing the bridge, and the hall's
+            // is the one that has to be turned.
+            //
+            // **One on each face, where the hall's draws one for both.**
+            // That mesh is two-sided and reads forwards from either side, so
+            // hung in an aisle a single quad does both ends of the room.
+            // This one is bolted to a can, which means the back face of a
+            // single quad is behind nearly half a metre of steel. The bridge
+            // is west of here and the way in is east, and both want the name.
+            for side in [-1.0f32, 1.0] {
+                let letters =
+                    Transform::at(at + Vec3::X * side * (beacon::THICK * 0.5 + beacon::PROUD))
+                        .with_scale(vec3(0.02, beacon::letters(), beacon::span()));
+
+                match (self.hung, self.named) {
+                    (Some(hung), Some(named)) => {
+                        scene.push_textured(hung, named, &letters, aim::arcade_letters(), 8.0)
+                    }
+                    (Some(hung), None) => scene.push_plain(hung, &letters, aim::arcade_letters()),
+                    _ => {}
+                }
+            }
+
+            // and the two legs it stands on
+            for (middle, size) in beacon::legs(&self.room) {
+                scene.push_plain(
+                    cube,
+                    &Transform::at(middle).with_scale(size),
+                    aim::ARCADE_STEM,
+                );
+            }
         }
     }
 
@@ -10130,6 +10185,20 @@ impl Arcade {
             neon::COLOUR,
             neon::LIT,
             neon::RANGE,
+        ));
+
+        // and the one on the roof, for the same reason and with further to
+        // throw it. Spec 0293. This one lights the lid it stands on, which
+        // is the whole of what a lit sign has to land on from out there: the
+        // bar on its own is a bright patch in the dark and the roof under it
+        // is what says the bar is on a building.
+        let roof = beacon::at(&self.room);
+        shades.push((
+            eye.distance_squared(roof),
+            roof,
+            neon::COLOUR,
+            beacon::LIT,
+            beacon::RANGE,
         ));
 
         // the spa's own lamps, and the sauna's, which is a different warmth
