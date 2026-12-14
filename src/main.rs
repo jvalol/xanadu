@@ -27089,7 +27089,16 @@ mod tests {
         }
     }
 
-    /// the game takes.
+    /// Every flag the arcade's own source reads is named in a help list,
+    /// so `--help` names the options the game takes.
+    ///
+    /// **Either list names it.** The arcade reads a few of the engine's
+    /// flags as well as its own: `clipped` asks `--record` where the
+    /// recording is going, because a mark is a line in that log. Looking
+    /// only at the arcade's list made that a flag the arcade had to name
+    /// again, and `--help` printed `--record` twice in two wordings, which
+    /// is how Jake found it. The question the test is asking is whether a
+    /// reader can look the flag up, and the engine's list answers it.
     #[test]
     fn the_help_names_every_option_the_arcade_takes() {
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -27145,8 +27154,12 @@ mod tests {
 
         for flag in found {
             assert!(
-                says::OPTIONS.each.iter().any(|one| one.is(&flag)),
-                "the arcade reads {} and the list does not name it",
+                says::OPTIONS
+                    .each
+                    .iter()
+                    .chain(blitzkit::OPTIONS.each.iter())
+                    .any(|one| one.is(&flag)),
+                "the arcade reads {} and neither list names it",
                 flag
             );
         }
