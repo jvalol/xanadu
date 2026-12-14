@@ -823,37 +823,16 @@ fn ground() -> Ground {
     )
 }
 
-/// Every band at the same time, each on its own core.
+/// Every band at the same time, each on its own core, and one after
+/// another in a browser.
 ///
-/// **And one after another in a browser, which has no second thread.** A
-/// browser's wasm is one thread and `std::thread::scope` panics there the
-/// moment it spawns, so the arcade died while it was building the moon:
-/// `failed to spawn thread: operation not supported on this platform`,
-/// before the first frame. The bands went in on 2026-11-15 and the first
-/// browser build carrying them went up on 2026-11-23, so the site handed
-/// out a black screen for four days. Nothing caught it: the gate builds the
-/// wasm and never loads it, `mandel::worked_out` had already answered the same
-/// question for the wall, and this copied the shape of that code without
-/// the half that made it run.
-///
-/// Written as one list of bands handed to one of two runners, rather than
-/// the loop written twice, so a change to what a band does cannot reach only
-/// the machine it is being read on.
-#[cfg(not(target_arch = "wasm32"))]
+/// **The account of why that second half exists lives in `bands`**, which
+/// is where the two runners live now. This module held the first copy of
+/// them and the arcade's browser build was dead for four days over it;
+/// four more copies were written afterwards, which is what finally moved
+/// the pair somewhere a test could guard.
 fn at_once<'a, F: FnOnce() + Send + 'a>(bands: impl Iterator<Item = F>) {
-    std::thread::scope(|scope| {
-        for band in bands {
-            scope.spawn(band);
-        }
-    });
-}
-
-/// The same in a browser, which has one thread.
-#[cfg(target_arch = "wasm32")]
-fn at_once<F: FnOnce()>(bands: impl Iterator<Item = F>) {
-    for band in bands {
-        band();
-    }
+    crate::bands::done(bands.collect());
 }
 
 /// The same, divided a given number of ways, which is what lets a test ask

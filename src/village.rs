@@ -2065,19 +2065,29 @@ fn grain(x: f32, y: f32) -> f32 {
 /// work in pieces big enough that nothing is spent handing it out, and the
 /// bands are whole rows so each one knows its own `y` without arithmetic.
 fn in_bands<T: Send>(field: &mut [T], wide: usize, fill: impl Fn(usize, &mut [T]) + Sync) {
-    let hands = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let hands = crate::bands::hands();
     let per = (field.len() / wide).div_ceil(hands).max(1);
     let fill = &fill;
 
-    std::thread::scope(|crew| {
-        for (n, band) in field.chunks_mut(per * wide).enumerate() {
-            crew.spawn(move || {
-                for (y, row) in band.chunks_exact_mut(wide).enumerate() {
-                    fill(n * per + y, row);
+    // **Through `bands` and not a scope of its own.** Spec 0290. That
+    // module's whole reason to exist is that `std::thread::scope` panics in
+    // a browser, and this was the fifth copy of the shape written without
+    // it: the arcade's web build was dead on the live site for four days
+    // before anybody loaded the page.
+    // `bands::only_this_module_spawns_anything` is what stops the sixth.
+    crate::bands::done(
+        field
+            .chunks_mut(per * wide)
+            .enumerate()
+            .map(|(n, band)| {
+                move || {
+                    for (y, row) in band.chunks_exact_mut(wide).enumerate() {
+                        fill(n * per + y, row);
+                    }
                 }
-            });
-        }
-    });
+            })
+            .collect(),
+    );
 }
 
 pub fn bumps(reaches: f32, thick: f32) -> blitzkit::texture::TextureData {

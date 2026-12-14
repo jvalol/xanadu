@@ -582,7 +582,6 @@ fn painted(counts: &[f32], spread: &Spread) -> Vec<u8> {
 /// only cost is handing it out. At depth that is 308 milliseconds on one
 /// thread against 25 on eighteen, which is the difference between a wall
 /// that settles and a wall that stops the game while it thinks.
-#[cfg(not(target_arch = "wasm32"))]
 fn worked_out(
     view: View,
     rounds: u32,
@@ -590,36 +589,22 @@ fn worked_out(
     wide: u32,
     tall: u32,
 ) -> Vec<f32> {
-    let hands = std::thread::available_parallelism().map_or(4, |n| n.get()) as u32;
+    let hands = crate::bands::hands() as u32;
     let deep = (rows.end - rows.start).div_ceil(hands).max(1);
 
-    std::thread::scope(|scope| {
-        let bands: Vec<_> = (0..hands)
+    crate::bands::done(
+        (0..hands)
             .map(|n| {
                 let from = (rows.start + n * deep).min(rows.end);
                 let to = (rows.start + (n + 1) * deep).min(rows.end);
 
-                scope.spawn(move || band(view, rounds, from..to, wide, tall))
+                move || band(view, rounds, from..to, wide, tall)
             })
-            .collect();
-
-        bands
-            .into_iter()
-            .flat_map(|hand| hand.join().expect("a band of the wall"))
-            .collect()
-    })
-}
-
-/// The same in a browser, which has one thread.
-#[cfg(target_arch = "wasm32")]
-fn worked_out(
-    view: View,
-    rounds: u32,
-    rows: std::ops::Range<u32>,
-    wide: u32,
-    tall: u32,
-) -> Vec<f32> {
-    band(view, rounds, rows, wide, tall)
+            .collect(),
+    )
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// The picture as pixels.

@@ -2212,34 +2212,35 @@ pub fn caustic_face(since: f32) -> blitzkit::texture::TextureData {
     let deep_rows = many.div_ceil(crew_count);
     let mut bands: Vec<Vec<u8>> = Vec::with_capacity(crew_count);
 
-    std::thread::scope(|crew| {
-        let mut jobs = Vec::with_capacity(crew_count);
+    bands.extend(crate::bands::done(
+        (0..crew_count)
+            .map(|run| {
+                let first = (run * deep_rows).min(many);
+                let last = ((run + 1) * deep_rows).min(many);
 
-        for run in 0..crew_count {
-            let first = (run * deep_rows).min(many);
-            let last = ((run + 1) * deep_rows).min(many);
+                move || {
+                    let mut out = Vec::with_capacity((last - first) * many * 4);
 
-            jobs.push(crew.spawn(move || {
-                let mut out = Vec::with_capacity((last - first) * many * 4);
+                    for y in first..last {
+                        for x in 0..many {
+                            let (lit, reach) =
+                                caustic_at(x as f32 / many as f32, y as f32 / many as f32, since);
+                            let shade = (lit * 255.0) as u8;
 
-                for y in first..last {
-                    for x in 0..many {
-                        let (lit, reach) =
-                            caustic_at(x as f32 / many as f32, y as f32 / many as f32, since);
-                        let shade = (lit * 255.0) as u8;
-
-                        out.extend_from_slice(&[shade, shade, shade, (lit * reach * 255.0) as u8]);
+                            out.extend_from_slice(&[
+                                shade,
+                                shade,
+                                shade,
+                                (lit * reach * 255.0) as u8,
+                            ]);
+                        }
                     }
+
+                    out
                 }
-
-                out
-            }));
-        }
-
-        for job in jobs {
-            bands.push(job.join().unwrap_or_default());
-        }
-    });
+            })
+            .collect(),
+    ));
 
     blitzkit::texture::TextureData::from_pixels(CAUSTIC_TEXELS, CAUSTIC_TEXELS, bands.concat())
 }
@@ -4017,10 +4018,7 @@ fn face_at(bubbles: &Bubbles, x: usize, y: usize) -> (u8, u8) {
 /// for itself and [`foam_skin`] wanted the same answer, which is the two
 /// lists of one thing this building keeps writing down.
 pub fn crews() -> usize {
-    std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(4)
-        .clamp(1, 8)
+    crate::bands::hands()
 }
 
 pub fn foam_face(since: f32) -> blitzkit::texture::TextureData {
@@ -4030,34 +4028,29 @@ pub fn foam_face(since: f32) -> blitzkit::texture::TextureData {
     let bubbles = Bubbles::at_moment(since);
     let mut bands: Vec<Vec<u8>> = Vec::with_capacity(crews);
 
-    std::thread::scope(|crew| {
-        let mut jobs = Vec::with_capacity(crews);
+    bands.extend(crate::bands::done(
+        (0..crews)
+            .map(|band| {
+                let from = (band * deep).min(many);
+                let to = ((band + 1) * deep).min(many);
+                let bubbles = &bubbles;
 
-        for band in 0..crews {
-            let from = (band * deep).min(many);
-            let to = ((band + 1) * deep).min(many);
+                move || {
+                    let mut out = Vec::with_capacity((to - from) * many * 4);
 
-            let bubbles = &bubbles;
+                    for y in from..to {
+                        for x in 0..many {
+                            let (one, through) = face_at(bubbles, x, y);
 
-            jobs.push(crew.spawn(move || {
-                let mut out = Vec::with_capacity((to - from) * many * 4);
-
-                for y in from..to {
-                    for x in 0..many {
-                        let (one, through) = face_at(bubbles, x, y);
-
-                        out.extend_from_slice(&[one, one, one, through]);
+                            out.extend_from_slice(&[one, one, one, through]);
+                        }
                     }
+
+                    out
                 }
-
-                out
-            }));
-        }
-
-        for job in jobs {
-            bands.push(job.join().unwrap_or_default());
-        }
-    });
+            })
+            .collect(),
+    ));
 
     blitzkit::texture::TextureData::from_pixels(FACE_TEXELS, FACE_TEXELS, bands.concat())
 }
@@ -4405,38 +4398,34 @@ pub fn foam_skin(
     let deep_rows = nodes.div_ceil(crew_count);
     let mut parts: Vec<(Vec<f32>, Vec<f32>)> = Vec::with_capacity(crew_count);
 
-    std::thread::scope(|crew| {
-        let mut jobs = Vec::with_capacity(crew_count);
+    parts.extend(crate::bands::done(
+        (0..crew_count)
+            .map(|run| {
+                let first = (run * deep_rows).min(nodes);
+                let last = ((run + 1) * deep_rows).min(nodes);
 
-        for run in 0..crew_count {
-            let first = (run * deep_rows).min(nodes);
-            let last = ((run + 1) * deep_rows).min(nodes);
+                move || {
+                    let mut thick = Vec::with_capacity((last - first) * nodes);
+                    let mut up = Vec::with_capacity((last - first) * nodes);
 
-            jobs.push(crew.spawn(move || {
-                let mut thick = Vec::with_capacity((last - first) * nodes);
-                let mut up = Vec::with_capacity((last - first) * nodes);
+                    for i in first..last {
+                        for j in 0..nodes {
+                            let (x, z) = (from.x + i as f32 * step, from.y + j as f32 * step);
+                            let deep = foam_at(over, wide, vec3(x, over.y, z), since);
 
-                for i in first..last {
-                    for j in 0..nodes {
-                        let (x, z) = (from.x + i as f32 * step, from.y + j as f32 * step);
-                        let deep = foam_at(over, wide, vec3(x, over.y, z), since);
-
-                        thick.push(deep);
-                        // the depth is signed past the wall so the edge
-                        // lands on it, but no corner stands below the
-                        // water it floats on
-                        up.push(water(x, z) + deep.max(0.0));
+                            thick.push(deep);
+                            // the depth is signed past the wall so the edge
+                            // lands on it, but no corner stands below the
+                            // water it floats on
+                            up.push(water(x, z) + deep.max(0.0));
+                        }
                     }
+
+                    (thick, up)
                 }
-
-                (thick, up)
-            }));
-        }
-
-        for job in jobs {
-            parts.push(job.join().unwrap_or_default());
-        }
-    });
+            })
+            .collect(),
+    ));
 
     let mut thick = Vec::with_capacity(nodes * nodes);
     let mut up = Vec::with_capacity(nodes * nodes);
@@ -4598,39 +4587,30 @@ pub fn foam_skin(
     // Four bands, so this is the one split in here whose width is set by
     // the work rather than by the machine.
     let vertices = &vertices;
-    let mut out: Vec<MeshData> = Vec::with_capacity(banded.len());
 
-    std::thread::scope(|crew| {
-        let mut jobs = Vec::with_capacity(banded.len());
+    crate::bands::done(
+        banded
+            .into_iter()
+            .map(|was| {
+                move || {
+                    let mut moved = vec![u32::MAX; vertices.len()];
+                    let mut kept: Vec<blitzkit::mesh::Vertex> = Vec::new();
+                    let mut now = Vec::with_capacity(was.len());
 
-        for was in banded {
-            jobs.push(crew.spawn(move || {
-                let mut moved = vec![u32::MAX; vertices.len()];
-                let mut kept: Vec<blitzkit::mesh::Vertex> = Vec::new();
-                let mut now = Vec::with_capacity(was.len());
+                    for one in was {
+                        if moved[one as usize] == u32::MAX {
+                            moved[one as usize] = kept.len() as u32;
+                            kept.push(vertices[one as usize]);
+                        }
 
-                for one in was {
-                    if moved[one as usize] == u32::MAX {
-                        moved[one as usize] = kept.len() as u32;
-                        kept.push(vertices[one as usize]);
+                        now.push(moved[one as usize]);
                     }
 
-                    now.push(moved[one as usize]);
+                    MeshData::new(kept, now)
                 }
-
-                MeshData::new(kept, now)
-            }));
-        }
-
-        for job in jobs {
-            out.push(
-                job.join()
-                    .unwrap_or_else(|_| MeshData::new(Vec::new(), Vec::new())),
-            );
-        }
-    });
-
-    out
+            })
+            .collect(),
+    )
 }
 
 /// Pad a rebuilt crust out to a fixed size, so it is written in place.
