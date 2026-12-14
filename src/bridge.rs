@@ -3421,6 +3421,35 @@ pub fn soffit_glow() -> Vec4 {
     Vec4::new(lit.x, lit.y, lit.z, SOFFIT_SEE)
 }
 
+/// How much of what is behind a kerb comes through it.
+///
+/// **Because the deck is light and its rails were masonry.** Spec 0292.
+/// Jake, looking up at the bridge from the field: *the ramps could be
+/// roughly as transparent as the bridge itself.* What you see from under
+/// the arc is the underside, which is [`SOFFIT_SEE`] through, with two
+/// solid rails flaring down to the ground either side of it; and the
+/// lowest spans wear the first rooms' colours, which are the dark ones, so
+/// those rails read as two black ramps with a rainbow washed between them.
+///
+/// **Not [`SOFFIT_SEE`] itself.** They are the same question asked of two
+/// surfaces and the answers only happen to be near each other: the belly
+/// is a rainbow seen from the wrong side and a kerb is a strip of one
+/// room's colour. A kerb a shade more solid than the deck still reads as
+/// the edge of something, which is what a kerb is for.
+pub const KERB_SEE: f32 = 0.62;
+
+/// What a painted kerb is multiplied by: the tint that tints nothing, let
+/// through.
+///
+/// **The colour stays white**, per `aim::AS_PAINTED`. The picture is the
+/// cellar's own colour and anything but white here would be the building
+/// having a second opinion about it. Only the alpha is this spec's.
+pub fn kerb_paint() -> Vec4 {
+    let painted = crate::aim::AS_PAINTED;
+
+    Vec4::new(painted.x, painted.y, painted.z, KERB_SEE)
+}
+
 /// The underside of that ribbon, which is drawn by itself so it can be
 /// dimmer than the top. See [`SOFFIT_LIT`].
 pub fn soffit_mesh(reaches: f32, reach: f32) -> blitzkit::mesh::MeshData {
@@ -3824,6 +3853,44 @@ pub mod tests {
                 crate::world::flattened(one.at).y
             );
         }
+    }
+
+    /// Spec 0292: a kerb is seen through, and by less than the belly is.
+    ///
+    /// **Both ends, because either alone is half of what Jake asked for.**
+    /// He said roughly as transparent as the bridge itself, and roughly is
+    /// the whole instruction: an opaque kerb is the rail he was looking at
+    /// and a kerb as thin as the belly or thinner stops being an edge. So
+    /// this holds it strictly between the belly and solid, and leaves him
+    /// the width of that gap to move it in.
+    ///
+    /// **And the colour stays the tint that tints nothing**, per spec
+    /// 0118. The strip is the cellar's own colour, and a kerb that carried
+    /// a colour of its own would be the building disagreeing with the room
+    /// about what the room looks like.
+    #[test]
+    fn the_rails_are_seen_through_and_still_read_as_rails() {
+        let kerb = kerb_paint();
+        let painted = crate::aim::AS_PAINTED;
+
+        assert_eq!(
+            (kerb.x, kerb.y, kerb.z),
+            (painted.x, painted.y, painted.z),
+            "a kerb has an opinion about the colour of the room that paid for it"
+        );
+
+        assert!(
+            kerb.w < 1.0,
+            "a kerb at {:.2} is the solid rail Jake was looking at",
+            kerb.w
+        );
+        assert!(
+            kerb.w > soffit_glow().w,
+            "a kerb at {:.2} against a belly at {:.2} is not the edge of \
+             anything any more",
+            kerb.w,
+            soffit_glow().w
+        );
     }
 
     /// Spec 0054: the deck's underside is its own strip, dimmer than the

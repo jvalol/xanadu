@@ -5713,7 +5713,10 @@ impl Arcade {
                     *kerb,
                     paint,
                     &Transform::at(Vec3::ZERO),
-                    aim::AS_PAINTED,
+                    // **And seen through, roughly as the deck is**, per
+                    // spec 0292: a rail of masonry either side of a
+                    // rainbow is a rainbow in a trough.
+                    bridge::kerb_paint(),
                     aim::DULL,
                 ),
                 None => {
