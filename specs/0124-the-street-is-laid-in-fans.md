@@ -275,12 +275,22 @@ is a plane with stones drawn on it.
 reads as a made surface however rough the outline is. Rock is banded at a
 hand's width and pitted at a fingernail's, so this is two scales.
 
-**And the stone throws back a tenth of the sun, not all of it.** Jake, with
-the shapes right: *stones are too glossy, not rough like real cobblestone*.
-Every bumped surface in this engine threw back the whole of it, and there was
-no number in this game that could reach that, so the engine grew a bumped
-push that says the strength as well as the width. Spec 0012 there carries the
-reason; the figure here is roughly what dry granite returns.
+**The depth is painted, because at noon it cannot be lit.** Jake, of the
+street beside an older picture of it: *something got lost between these two,
+the moss and lichen is fine, but the stones became flat*.
+
+With the sun overhead a chamfer on a stone changes the diffuse light by about
+a tenth, and the specular by a factor of ten over the same few degrees. So at
+that hour almost all the depth in a stone is its highlight, and *too glossy*
+and *flat* are one lever pulled two ways. What is not one lever is the
+occlusion in the colour: a stone two fifths as bright at its edge as at its
+crown is dark there whatever the sun is doing, and that is what carries the
+shape now. The highlight sits on top of it at full strength and a pinpoint,
+which is a crest rather than the sheet he called wet.
+
+The street went to a tenth of the sun first, which flattened it, and the
+engine grew `push_bumped_surface` to allow that. The push is sound and its
+reason in the engine's spec 0012 still holds, but no game asks for it now.
 
 **The glint is a pinpoint and the painted dome is small.** On the floors' own
 shininess, which is a broad lobe, every rough stone wore a bright sheet and the

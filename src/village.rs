@@ -1508,15 +1508,6 @@ pub fn sett_at(along: f32, across: f32, middle: f32) -> Sett {
 /// three times as tight as matte.
 pub const SHEEN: f32 = 190.0;
 
-/// How much of the sun a stone of the street throws back, nought to one.
-///
-/// **A strength and not a tightness.** On a bumped surface the two part
-/// company: every bump facing the sun catches, so the street wears a sheet
-/// of highlight at any shininess this engine has, and the shininess only
-/// decides how that sheet is speckled. Dry granite throws back about a
-/// tenth. See the engine's spec 0012.
-pub const GLINT: f32 = 0.11;
-
 /// How wide the kerb either side of the street is and how far it stands over
 /// the paving.
 ///
@@ -1809,7 +1800,7 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
             // and a stone darker at its edges than at its crown, which is
             // the occlusion of the slot it sits in. Wider than it was, for
             // the same reason the joint is darker.
-            let dome = 0.80 + 0.25 * crowned(near);
+            let dome = 0.40 + 0.7 * crowned(near);
             let stoned = joint.lerp(mine * dome, laid);
 
             // how far off the nearer polished line it is, soft over the last
@@ -1875,7 +1866,7 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
 /// rounded and a sett is cut, and what reads as stone laid by hand is the
 /// slot between them rather than the curve on top.
 pub const SUNK: f32 = 0.019;
-pub const DOMED: f32 = 0.011;
+pub const DOMED: f32 = 0.014;
 
 /// How far a stone's far edge stands off its near one, how rough its own
 /// face is, and how far it is set proud of or below its neighbours, all
