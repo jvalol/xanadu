@@ -1130,6 +1130,56 @@ pub const FACE_WIDE: u32 = 8192;
 /// carry a dome and a joint. Twelve megabytes, built once.
 pub const FACE_TALL: u32 = 1536;
 
+/// How much coarser the street is cut where it is cut on one thread.
+///
+/// **Because a browser has one thread and a page nobody waits for is a
+/// dead page.** Spec 0291. The two faces are twelve megabytes of texels
+/// each and the bake is twenty seconds of them on one hand, against two
+/// and a half on eight: the arcade's own page was about a minute of black
+/// screen before the hall arrived, and this was most of it.
+///
+/// **Keyed on the target and not on how many hands there are.** A machine
+/// with one core would want this too, by the same arithmetic, and keying
+/// it there would make the street a different picture depending on which
+/// machine blessed the gate's pictures. The reason is a page somebody is
+/// waiting in front of, which is a thing only a browser has.
+pub const COARSER_IN_A_BROWSER: u32 = 4;
+
+/// What the street's face is actually cut at here.
+///
+/// A quarter each way is a sixteenth of the texels, so twenty seconds
+/// comes down to a little over one.
+pub fn coarser() -> u32 {
+    #[cfg(target_arch = "wasm32")]
+    return COARSER_IN_A_BROWSER;
+
+    // **Read once and kept.** This is asked inside the bake's own inner
+    // loop, twelve million times a face, and `std::env::var` walks the
+    // environment every time it is called.
+    //
+    // `XANADU_COARSER=browser` cuts the street here exactly as a browser
+    // cuts it, which is the only way to look at what a reader gets
+    // without opening the page. Any other number is a number.
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        static ASKED: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+
+        *ASKED.get_or_init(|| match std::env::var("XANADU_COARSER").ok().as_deref() {
+            Some("browser") => COARSER_IN_A_BROWSER,
+            Some(said) => said.parse().unwrap_or(1).max(1),
+            None => 1,
+        })
+    }
+}
+
+pub fn face_wide() -> u32 {
+    FACE_WIDE / coarser()
+}
+
+pub fn face_tall() -> u32 {
+    FACE_TALL / coarser()
+}
+
 /// How big one sett is and how wide the joint between two of them.
 pub const SETT: f32 = 0.20;
 pub const JOINT: f32 = 0.020;
@@ -1771,15 +1821,15 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
     // number stays there and the shade is taken here.
     let joint = crate::aim::VILLAGE_JOINT * glam::vec4(0.52, 0.52, 0.54, 1.0);
     let rut = crate::aim::VILLAGE_RUT;
-    let mut pixels = vec![0u8; (FACE_WIDE * FACE_TALL * 4) as usize];
+    let mut pixels = vec![0u8; (face_wide() * face_tall() * 4) as usize];
 
     // a band of rows to each hand, for the reason `bumps` gives
-    in_bands(&mut pixels, (FACE_WIDE * 4) as usize, |y, row| {
+    in_bands(&mut pixels, (face_wide() * 4) as usize, |y, row| {
         for (x, texel) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             // the texel's own place on the track, in the world's own numbers,
             // so the curve below is the one the wheels wore
-            let along = from.x + (x as f32 + 0.5) / FACE_WIDE as f32 * size.x;
-            let across = from.z + (y as f32 + 0.5) / FACE_TALL as f32 * size.z;
+            let along = from.x + (x as f32 + 0.5) / face_wide() as f32 * size.x;
+            let across = from.z + (y as f32 + 0.5) / face_tall() as f32 * size.z;
 
             // which stone this is, and how far from its own edge
             let stone = sett_at(along, across, ground.center().z);
@@ -1892,7 +1942,7 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
         }
     });
 
-    blitzkit::texture::TextureData::from_pixels(FACE_WIDE, FACE_TALL, pixels)
+    blitzkit::texture::TextureData::from_pixels(face_wide(), face_tall(), pixels)
 }
 
 /// **How thick a stone stands out of the ground**, in metres, and how much
@@ -2094,7 +2144,7 @@ pub fn bumps(reaches: f32, thick: f32) -> blitzkit::texture::TextureData {
     let ground = track(reaches);
     let (from, size) = (ground.min, ground.size());
     let middle = ground.center().z;
-    let (wide, tall) = (FACE_WIDE as usize, FACE_TALL as usize);
+    let (wide, tall) = (face_wide() as usize, face_tall() as usize);
 
     let mut high = vec![0.0f32; wide * tall];
     // **A band of rows to a hand.** Every texel of this is `sett_at`, which
@@ -2104,10 +2154,10 @@ pub fn bumps(reaches: f32, thick: f32) -> blitzkit::texture::TextureData {
     // drawn: a grain finer than a texel cannot be baked at all, and `./stand`
     // rebuilds before it runs, so the bake is in Jake's own loop.
     in_bands(&mut high, wide, |y, row| {
-        let across = from.z + (y as f32 + 0.5) / FACE_TALL as f32 * size.z;
+        let across = from.z + (y as f32 + 0.5) / face_tall() as f32 * size.z;
 
         for (x, at) in row.iter_mut().enumerate() {
-            let along = from.x + (x as f32 + 0.5) / FACE_WIDE as f32 * size.x;
+            let along = from.x + (x as f32 + 0.5) / face_wide() as f32 * size.x;
             *at = proud_at(along, across, middle, thick);
         }
     });
@@ -2120,7 +2170,7 @@ pub fn bumps(reaches: f32, thick: f32) -> blitzkit::texture::TextureData {
     // in that order.** The shader builds its frame off those, so red leans
     // the normal along the street and green across it. Swapped, the joints
     // would light as if the sun were somewhere else.
-    let (per_u, per_v) = (size.x / FACE_WIDE as f32, size.z / FACE_TALL as f32);
+    let (per_u, per_v) = (size.x / face_wide() as f32, size.z / face_tall() as f32);
     // laid once on the one street, so its edge is the kerb and not another
     // copy of itself
     let mut pixels = blitzkit::texture::normals_of(wide, tall, &high, per_u, per_v, false);
@@ -2136,7 +2186,7 @@ pub fn bumps(reaches: f32, thick: f32) -> blitzkit::texture::TextureData {
         texel[3] = ((at / deep_for(thick)).clamp(0.0, 1.0) * 255.0).round() as u8;
     }
 
-    blitzkit::texture::TextureData::from_pixels(FACE_WIDE, FACE_TALL, pixels)
+    blitzkit::texture::TextureData::from_pixels(face_wide(), face_tall(), pixels)
 }
 
 /// How many texels across one tile of grit, how many chips are scattered
@@ -4581,6 +4631,64 @@ mod tests {
     /// This is what holds `THICK` honest when Jake turns it: `DEEP` is
     /// reckoned off that constant and its wander rather than measured, so
     /// the sum has to keep up with whatever is added to `proud_at`.
+    /// Spec 0291: the street a browser cuts is a sixteenth of the texels
+    /// and still has stones in it.
+    ///
+    /// **Both the saving and the floor, because either alone is half the
+    /// question.** A coarseness that did not divide the face evenly would
+    /// round the two directions differently and the mips would stop
+    /// halving to a pixel; one that went further than this would stop the
+    /// setts being setts.
+    ///
+    /// Four texels to a stone each way is the floor, and a quarter is just
+    /// over it: five and a half along and seven and a half across. An
+    /// eighth fails this, which is its control, and a joint is already
+    /// under a texel at a quarter. What carries the joints there is not
+    /// the picture at all but spec 0144's relief, which is cut fifty eight
+    /// millimetres deep against a texel of thirty five.
+    #[test]
+    fn a_browser_cuts_a_sixteenth_of_the_street_and_keeps_its_stones() {
+        let coarse = COARSER_IN_A_BROWSER;
+
+        assert_eq!(
+            (FACE_WIDE % coarse, FACE_TALL % coarse),
+            (0, 0),
+            "{} by {} does not divide by {} evenly",
+            FACE_WIDE,
+            FACE_TALL,
+            coarse
+        );
+        assert_eq!(
+            (FACE_WIDE / coarse) * (FACE_TALL / coarse) * coarse * coarse,
+            FACE_WIDE * FACE_TALL,
+            "the saving is not what it is written to be"
+        );
+
+        let ground = track(9.0);
+        let size = ground.size();
+        let along = size.x / (FACE_WIDE / coarse) as f32;
+        let across = size.z / (FACE_TALL / coarse) as f32;
+
+        println!(
+            "a browser's texel is {:.1} mm along and {:.1} across, against a \
+             sett of {:.0} and a joint of {:.0}",
+            along * 1000.0,
+            across * 1000.0,
+            SETT * 1000.0,
+            JOINT * 1000.0
+        );
+
+        for (way, wide) in [("along", along), ("across", across)] {
+            assert!(
+                SETT / wide >= 4.0,
+                "a browser gets {:.1} texels to a sett {}, which is not a \
+                 street of stones any more",
+                SETT / wide,
+                way
+            );
+        }
+    }
+
     #[test]
     fn the_street_fits_the_depth_it_says_it_has() {
         let ground = track(9.0);
@@ -4594,10 +4702,10 @@ mod tests {
             let deep = deep_for(thick);
             let mut high = f32::MIN;
 
-            for y in (0..FACE_TALL).step_by(11) {
-                for x in (0..FACE_WIDE).step_by(11) {
-                    let along = from.x + (x as f32 + 0.5) / FACE_WIDE as f32 * size.x;
-                    let across = from.z + (y as f32 + 0.5) / FACE_TALL as f32 * size.z;
+            for y in (0..face_tall()).step_by(11) {
+                for x in (0..face_wide()).step_by(11) {
+                    let along = from.x + (x as f32 + 0.5) / face_wide() as f32 * size.x;
+                    let across = from.z + (y as f32 + 0.5) / face_tall() as f32 * size.z;
 
                     high = high.max(proud_at(along, across, middle, thick));
                 }
@@ -4644,17 +4752,18 @@ mod tests {
         let (from, size) = (ground.min, ground.size());
 
         let texel = |along: f32, across: f32| {
-            let x = (((along - from.x) / size.x) * FACE_WIDE as f32) as u32;
-            let y = (((across - from.z) / size.z) * FACE_TALL as f32) as u32;
-            let n = ((y.min(FACE_TALL - 1) * FACE_WIDE + x.min(FACE_WIDE - 1)) * 4) as usize;
+            let x = (((along - from.x) / size.x) * face_wide() as f32) as u32;
+            let y = (((across - from.z) / size.z) * face_tall() as f32) as u32;
+            let n = ((y.min(face_tall() - 1) * face_wide() + x.min(face_wide() - 1)) * 4) as usize;
             let level = face.levels.first().expect("a base level");
 
             level.pixels[n]
         };
         let texel_blue = |along: f32, across: f32| {
-            let x = (((along - from.x) / size.x) * FACE_WIDE as f32) as u32;
-            let y = (((across - from.z) / size.z) * FACE_TALL as f32) as u32;
-            let n = ((y.min(FACE_TALL - 1) * FACE_WIDE + x.min(FACE_WIDE - 1)) * 4 + 2) as usize;
+            let x = (((along - from.x) / size.x) * face_wide() as f32) as u32;
+            let y = (((across - from.z) / size.z) * face_tall() as f32) as u32;
+            let n =
+                ((y.min(face_tall() - 1) * face_wide() + x.min(face_wide() - 1)) * 4 + 2) as usize;
             let level = face.levels.first().expect("a base level");
 
             level.pixels[n]
@@ -4757,7 +4866,7 @@ mod tests {
         // 0.91. A metre of it averaged is what the claim was always about.
         for share in [0.2f32, 0.4, 0.6, 0.8] {
             let along = from.x + size.x * share;
-            let step = size.x / FACE_WIDE as f32;
+            let step = size.x / face_wide() as f32;
             let (mut red, mut blue) = (0.0f32, 0.0f32);
 
             for n in 0..64 {
@@ -4808,7 +4917,7 @@ mod tests {
 
         assert_eq!(
             (map.width(), map.height()),
-            (FACE_WIDE, FACE_TALL),
+            (face_wide(), face_tall()),
             "the shape and the colour are read off one set of texture \
              coordinates, so they have to be the same size"
         );
@@ -4829,12 +4938,12 @@ mod tests {
 
         let world = |x: usize, y: usize| {
             (
-                from.x + (x as f32 + 0.5) / FACE_WIDE as f32 * size.x,
-                from.z + (y as f32 + 0.5) / FACE_TALL as f32 * size.z,
+                from.x + (x as f32 + 0.5) / face_wide() as f32 * size.x,
+                from.z + (y as f32 + 0.5) / face_tall() as f32 * size.z,
             )
         };
         let lean = |x: usize, y: usize| {
-            let n = (y * FACE_WIDE as usize + x) * 4;
+            let n = (y * face_wide() as usize + x) * 4;
 
             (
                 level.pixels[n] as f32 - 128.0,
@@ -4848,8 +4957,8 @@ mod tests {
         // **Every fourth row of the street and not three of them.** Three
         // rows is a thousand-odd stone texels, and what this counts is
         // rare enough that three rows cannot tell a scatter from a line.
-        for y in (4..FACE_TALL as usize - 4).step_by(4) {
-            for x in 1..FACE_WIDE as usize - 1 {
+        for y in (4..face_tall() as usize - 4).step_by(4) {
+            for x in 1..face_wide() as usize - 1 {
                 let (along, across) = world(x, y);
                 let near = sett_at(along, across, ground.center().z).near;
                 let (du, dv) = lean(x, y);
@@ -5010,8 +5119,8 @@ mod tests {
             ] {
                 let (cos, sin) = (turn.cos(), turn.sin());
                 let (along, across) = (centre.0 + cos * reach, centre.1 + sin * reach);
-                let x = ((along - from.x) / size.x * FACE_WIDE as f32) as usize;
-                let y = ((across - from.z) / size.z * FACE_TALL as f32) as usize;
+                let x = ((along - from.x) / size.x * face_wide() as f32) as usize;
+                let y = ((across - from.z) / size.z * face_tall() as f32) as usize;
                 let (du, dv) = lean(x, y);
                 // how far the lean points out along the radius it was read
                 // on, which is the whole claim in one number
