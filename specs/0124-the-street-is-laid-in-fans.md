@@ -1,4 +1,4 @@
-# 0124 The street is laid in courses
+# 0124 The street is laid in fans
 
 **Status:** implemented
 **Date:** 2026-11-21
@@ -13,31 +13,56 @@ mipmaps, with the lighting making the grooves between the stones deep.
 
 ## Behavior
 
-**Courses, after two years of fans.** The street was laid in fans, which is
-Segmentbogenpflaster and is a real way to lay a German street. It read as
-algorithmic to Jake twice: first as bullseyes, when every fan's middle sat on
-the centre line, and then, with the middles on a wandering grid, as the lines
-where one fan meets the next. Those lines are real. Two fans a row apart
-share the ground halfway between their middles, a grid of middles makes a
-grid of halfway lines, and wander in a middle slides its line without bending
-it. Looking down the street you saw five or six of them running to the end.
+**Fans, by way of courses and back.** The street has been
+Segmentbogenpflaster since 2026: the stones run on concentric arcs about a
+middle, `ARC` apart, and where one fan runs out the next begins. Jake called
+it algorithmic twice. First as bullseyes, when every middle sat on the
+centre line. Then, with the middles on a wandering grid, as the lines where
+one fan meets the next, which are real: two fans a row apart share the
+ground halfway between their middles, a grid of middles makes a grid of
+those lines, and wander slides a line without bending it. Looking down the
+street you saw five or six running to the end.
 
-Then he sent three photographs of what he was after and not one of them was a
-fan. All three are courses laid across the way the traffic runs, every stone
-its own width, every course bowed a little off straight. So: `course` says
-where the joint behind course `n` lies at a place across the street, bowed
-and wandering; `joint_at` says where the joint before stone `m` of that
-course lies, with the whole course shifted along by a share of a stone so no
-two courses line their joints up. `sett_at` is still the one account of which
-stone a spot belongs to and how far it is from that stone's own edge, so the
-joint and the dome are the same question asked twice.
+He then sent three photographs of what he was after, none of them a fan, and
+the street was laid in courses for an afternoon. That was reading a texture
+reference as a layout reference, and it was wrong: *texture lighting and
+depth work, cobblestone usually has a circular pattern to it.* The arcs came
+back and the stones stayed as the courses had left them, which is the half
+of that afternoon worth keeping.
 
-**The bow is taken off before the course is counted.** It shifts a stack of
-courses by more than a stone at the ends of its swing, so a guess off the
-pitch alone can be two courses out, and missing the right one makes `near`
-jump from one texel to the next in the middle of a stone. The street's own
-test read that as a stone leaning 80 out of 128 where three was the most the
-dome was worth.
+**A row of fans is laid over the row behind it.** What cuts the row behind
+off is the new row's own outer arc, so a spot belongs to the last row that
+still covers it rather than simply to the nearest middle. Every boundary
+across the street is then somebody's arc, which is the scallop, and that is
+what answers the straight lines. The boundaries along the street are still
+halfway lines between two fans of one row, which is what a paver gets as
+well. `REACH` is well over a cell so every fan overlaps the row behind and
+no ground falls through; a spot that does fall through takes the nearest,
+and without that fallback it came out as joint rather than stone, which the
+first build drew as a black wedge a metre across.
+
+**A sibling's ground is bounded two ways at once, so the distance to it is
+the further of them.** A fan of your own row holds what is both inside its
+own arc and nearer to it than to you. Taking whichever of those two applied
+instead, the answer jumped the moment a sibling's arc crossed the spot: a
+fan twelve millimetres away by its arc became one a quarter of a metre away
+by the halfway line, in one texel, which is a centimetre and a half of cliff
+in the middle of a stone. The street's own test read it as a stone leaning
+85 out of 128.
+
+**And the walk goes three cells each way**, which is two more than the
+choice needs and is set by the seam. A fan whose arc passes within a stone
+of a spot can have its middle two and a half cells off, and a fan outside
+the walk contributes no seam at all, so dropping in and out of the walk it
+took the answer from 0.012 to 0.270 between one texel and the next.
+
+**What carries the street is the stones.** A fan carries itself, the arcs
+being the pattern and the stones the filling, which is how the stones came
+to be flat tiles with a dome on them. Each one takes its own angle off level
+(`TILTED`), its own pitted face (`GRITTY`), a crown worth `DOMED`, and a
+grey spread wide enough to put a near-black stone beside a near-white one.
+The joint is darker than the palette's own and a stone is darkest at its
+edges, which is the occlusion of the slot it sits in.
 
 **What carries a coursed street is the stones.** A fan carries itself: the
 arcs are the pattern and the stones are filling. Courses have no pattern to
