@@ -206,6 +206,40 @@ That is the fault the cellar's shaft was left plain to avoid. It takes
 the village's flooring in patches now, like every other floor here, which
 is what it always should have had.
 
+## A floor is not a wall laid down
+
+Jake, 2026-12-13: *add detail, texture, mip maps, reflective lighting on
+surfaces where it makes sense like floors and ground.*
+
+**Mip maps were already there** and are worth saying so rather than
+pretending to add: `TextureData::from_pixels` builds the whole chain down
+to one texel, every level is uploaded, and the sampler runs trilinear with
+sixteen samples a texel. Nothing in this room had to change for that.
+
+**The sheen.** Everything out here was drawn at `aim::MATTE`, a shininess
+of 64, which is a lobe so broad that a horizontal surface under a high sun
+shows nothing of it anywhere a standing body can stand. The street had a
+normal map on it and no light ever found it. `village::SHEEN` is 190,
+about three times as tight, which is what a swept stone street and a
+scrubbed board floor return at a glancing angle, and a long way short of
+`aim::WET` at 420, which is a puddle. It goes on the street and on floors
+and boards, and not on ceilings: a board floor is swept and a ceiling is
+not, and the highlight is what says which of the two a surface is when
+both are cut from the same plank.
+
+**And the grain.** A plank was a flat tone with a groove either side,
+which at any distance is a painted stripe. Each one carries its own
+flat-sawn figure now, baked by the same `carpet::figure` the joinery uses
+and read stretched onto the plank, so the arches keep a board's
+proportions whatever the plank's own texels come to.
+
+That last one needed the picture to grow. A tile is 3.6 metres, so 384
+across is nine millimetres a texel and a growth ring is two or three: the
+first bake came out as rows of dashes rather than as arches, which is spec
+0123's fault in another room, the detail falling under a texel. 768 is
+four and a half millimetres and the rings hold. Four pictures and four
+bumps at that size is nineteen megabytes against five, built once.
+
 ## Tests
 
 - `village::tests::no_plate_runs_across_an_opening`, which is the claim the

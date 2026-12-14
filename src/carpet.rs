@@ -1129,12 +1129,26 @@ pub fn worn(aisle: glam::Vec2, wall: glam::Vec2, wide: f32, fade: f32, shape: f3
 /// the tile's pitch, and a grid is the one thing the eye reads as a
 /// pattern rather than as a floor. The same answer spec 0068 took for the
 /// barn's siding.
-pub const FLOOR_TEXELS: u32 = 384;
+/// **768 and not 384.** A tile is 3.6 metres, so 384 is nine millimetres
+/// a texel and a growth ring is two or three. Given a figure at that
+/// scale the arches came out as rows of dashes, which is the street's own
+/// fault of spec 0123 in another room: the detail fell under a texel. 768
+/// is four and a half millimetres and the rings hold together. Four
+/// pictures and four bumps at 768 is nineteen megabytes against five,
+/// built once.
+pub const FLOOR_TEXELS: u32 = 768;
 pub const FLOOR_PLANKS: u32 = 16;
 pub const FLOORS: u32 = 4;
 pub const FLOOR_SEED: u32 = 0x5EED_000D;
 
 const FLOOR_PALE: f32 = 0.86;
+
+/// How much of a plank's tone is its figure rather than its own shade.
+///
+/// Short of the whole of it, because a floor is swept and walked and what
+/// a board shows underfoot is its grain through a finish rather than a
+/// freshly planed face.
+const FLOOR_FIGURE: f32 = 0.62;
 const FLOOR_GROOVE: f32 = 0.0022;
 
 /// How high the village's flooring stands at each point of a tile, and how
@@ -1149,12 +1163,21 @@ fn flooring_field(seed: u32) -> (Vec<f32>, Vec<f32>) {
     let many = FLOOR_TEXELS as usize;
     let wide = FLOOR_TEXELS / FLOOR_PLANKS;
     let roll = |n: u32| (from(seed ^ n.wrapping_mul(0x9E37_79B9)) % 4096) as f32 / 4096.0;
-    let planks: Vec<(f32, u32, u32)> = (0..FLOOR_PLANKS)
+    let mut next = rolling(seed ^ 0xF100_0000);
+    // **Its own figure a plank, cut from the same board the joinery is.**
+    // Jake, 2026-12-13: *add detail, texture.* The floor was a flat tone a
+    // plank with a groove either side of it, which at any distance is a
+    // painted stripe. `figure` is already here and already makes a
+    // flat-sawn board; it is baked at the board's own shape and read
+    // stretched onto the plank, so the arches keep a board's proportions
+    // whatever the plank's own texels work out to be.
+    let planks: Vec<(f32, u32, u32, Figure)> = (0..FLOOR_PLANKS)
         .map(|n| {
             (
                 FLOOR_PALE + roll(n * 3) * 0.14 - 0.07,
                 (roll(n * 3 + 1) * FLOOR_TEXELS as f32) as u32,
                 (roll(n * 3 + 2) * FLOOR_TEXELS as f32) as u32,
+                figure(&mut next, GRAIN_WIDE, GRAIN_TALL, Sawn::Flat, GRAIN_PALE),
             )
         })
         .collect();
@@ -1163,7 +1186,8 @@ fn flooring_field(seed: u32) -> (Vec<f32>, Vec<f32>) {
 
     for y in 0..FLOOR_TEXELS {
         for x in 0..FLOOR_TEXELS {
-            let (pale, one, two) = planks[(x / wide) as usize];
+            let plank = &planks[(x / wide) as usize];
+            let (pale, one, two) = (plank.0, plank.1, plank.2);
             let across = (x % wide) as f32 / (wide - 1) as f32 * 2.0 - 1.0;
             // the crown, which is nothing much, and then the grooves cut
             // through it
@@ -1177,7 +1201,16 @@ fn flooring_field(seed: u32) -> (Vec<f32>, Vec<f32>) {
             } else {
                 FLOOR_GROOVE + crown
             };
-            tone[n] = pale * if edge || butt { 0.72 } else { 1.0 };
+            let grain = plank.3.at(
+                (x % wide) as f32 / wide as f32 * GRAIN_WIDE as f32,
+                y as f32 / FLOOR_TEXELS as f32 * GRAIN_TALL as f32,
+                &mut next,
+            ) as f32
+                / GRAIN_PALE as f32;
+
+            tone[n] = pale
+                * (1.0 - FLOOR_FIGURE + FLOOR_FIGURE * grain)
+                * if edge || butt { 0.72 } else { 1.0 };
         }
     }
 
