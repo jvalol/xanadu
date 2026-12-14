@@ -201,6 +201,28 @@ because a covering fan is picked by its row and an uncovered one by its
 distance, and those pick different fans. Ranked by how far outside the arc
 the spot is, the fan that was covering it is still the answer at nought.
 
+## The ray a fan closes on
+
+`atan2` answers between minus pi and pi, so the stone that straddles the far
+side of a fan's middle is cut in two by the arithmetic rather than by a
+joint, and the cut has to be a joint or its two halves sit at different
+heights. Taken straight, that ray points the same way for every fan on the
+street, which is down it: each fan drew a straight joint from its own middle
+to the back of the street and they were all parallel. Jake read it off the
+street as vertical patterns in the stones. Turned by the fan's own share of
+a half turn, each one closes somewhere else.
+
+## A stone's top is flat
+
+The crown ran as the square root of the distance in from the edge, which is
+a dome over the whole face: lit, every stone is a pillow and the street is
+quilted. A cut sett is flat on top with its arris worn back a centimetre or
+two, so the light is one tone across the face and turns over in the last of
+it. The crown is a smoothstep over the outer third instead, and the colour's
+own darkening at the edge follows the same curve rather than a second one.
+Too narrow a shoulder and the arris lights up as a white outline round every
+stone, which is glass and not granite.
+
 ## Moss and lichen
 
 Jake, 2026-12-13: *add some lichen and moss, as realistically as you can.*

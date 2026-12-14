@@ -1173,6 +1173,8 @@ pub struct Fan {
     pub spin: f32,
     pub far: f32,
     pub to_seam: f32,
+    /// Which way this fan's rings close. See `sett_at`.
+    pub turn: f32,
 }
 
 /// One fan, as the grid lays it.
@@ -1182,6 +1184,7 @@ struct Laid {
     sett: f32,
     spin: f32,
     reach: f32,
+    turn: f32,
 }
 
 fn fan(cell: (f32, f32)) -> Laid {
@@ -1201,6 +1204,7 @@ fn fan(cell: (f32, f32)) -> Laid {
         sett: SETT * (1.0 + FAN_SIZE * wobble(2.0)),
         spin: 0.5 + 0.5 * wobble(3.0),
         reach: ARC * (REACH + REACH_WANDER * wobble(6.0)),
+        turn: std::f32::consts::PI * wobble(7.0),
     }
 }
 
@@ -1352,6 +1356,7 @@ pub fn fan_at(along: f32, across: f32) -> Fan {
         spin: laid[best].spin,
         far: fars[best],
         to_seam: seam.max(0.0),
+        turn: laid[best].turn,
     }
 }
 
@@ -1419,7 +1424,17 @@ pub fn sett_at(along: f32, across: f32, middle: f32) -> Sett {
     // radians, and `step` shrinks as the radius grows, so the whole thing
     // spun three radians from one texel to the next.
     let phase = step * (0.5 * ring + one.spin);
-    let round = (across - middle - one.at.1).atan2(along - one.at.0) - phase;
+    // **And the ray it wraps on turned with the fan.** `atan2` answers
+    // between minus pi and pi, so the ray it wraps on points the same way
+    // for every fan on the street: down it. Every fan then drew a straight
+    // joint from its own middle to the back of the street, all of them
+    // parallel, which is what Jake read as vertical patterns in the stones.
+    // Turned by the fan's own share of a half turn, each one closes
+    // somewhere else.
+    let raw = (across - middle - one.at.1).atan2(along - one.at.0) - one.turn;
+    let raw = raw
+        - std::f32::consts::TAU * ((raw + std::f32::consts::PI) / std::f32::consts::TAU).floor();
+    let round = raw - phase;
     let nth = (round / step).floor();
 
     let to_ring = (far - inner).min(inner + sett - far);
@@ -1431,7 +1446,7 @@ pub fn sett_at(along: f32, across: f32, middle: f32) -> Sett {
     // them reckons.
     let to_side = (round - nth * step)
         .min((nth + 1.0) * step - round)
-        .min(std::f32::consts::PI - (round + phase).abs())
+        .min(std::f32::consts::PI - raw.abs())
         * far;
 
     Sett {
@@ -1736,7 +1751,7 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
             // and a stone darker at its edges than at its crown, which is
             // the occlusion of the slot it sits in. Wider than it was, for
             // the same reason the joint is darker.
-            let dome = 0.62 + 0.44 * (near / (SETT * 0.5)).clamp(0.0, 1.0).sqrt();
+            let dome = 0.58 + 0.5 * crowned(near);
             let stoned = joint.lerp(mine * dome, laid);
 
             // how far off the nearer polished line it is, soft over the last
@@ -1802,7 +1817,7 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
 /// rounded and a sett is cut, and what reads as stone laid by hand is the
 /// slot between them rather than the curve on top.
 pub const SUNK: f32 = 0.019;
-pub const DOMED: f32 = 0.014;
+pub const DOMED: f32 = 0.011;
 
 /// How far a stone's far edge stands off its near one, and how deep its
 /// own face is pitted. Spec 0124.
@@ -1814,6 +1829,21 @@ pub const GRITTY: f32 = 0.0016;
 /// Off `sett_at`'s one number, so the shape the sun shades and the joint the
 /// colour draws cannot come apart: this is the same stone falling away toward
 /// the same edge.
+/// How high a stone stands at a given distance in from its own edge, as a
+/// fraction of its crown.
+///
+/// **A plateau and a shoulder, not a cushion.** The crown ran as the square
+/// root of the distance in, which is a dome over the whole face: lit, every
+/// stone is a pillow and the street is quilted. A cut sett is flat on top
+/// with its arris worn back a centimetre or two, so the light is one tone
+/// across the face and turns over in the last of it. Jake: the stones
+/// aren't defined enough.
+fn crowned(near: f32) -> f32 {
+    let t = (near / (SETT * 0.34)).clamp(0.0, 1.0);
+
+    t * t * (3.0 - 2.0 * t)
+}
+
 fn proud_at(along: f32, across: f32, middle: f32) -> f32 {
     let stone = sett_at(along, across, middle);
     let near = stone.near;
@@ -1848,11 +1878,7 @@ fn proud_at(along: f32, across: f32, middle: f32) -> f32 {
     // lichen lies on the face
     let (moss, crust) = growth(along, across, middle, &stone);
 
-    SUNK * wall
-        + DOMED * (near / (SETT * 0.5)).clamp(0.0, 1.0).sqrt()
-        + (tilt + grit) * wall
-        + MOSSY * moss
-        + CRUSTY * crust
+    SUNK * wall + DOMED * crowned(near) + (tilt + grit) * wall + MOSSY * moss + CRUSTY * crust
 }
 
 /// A smooth hill field for the stones' own roughness: value noise, bilinear
@@ -4454,10 +4480,24 @@ mod tests {
         };
         let warmth = |colour: glam::Vec4| colour.z / colour.x;
 
+        // **Over a stretch of it and not off one texel.** A colony of
+        // lichen or a joint filled with moss is a texel the right colour
+        // for what it is and the wrong one for this question, and spec
+        // 0124 put enough of both on the street that a single sample lands
+        // on one: the street read 1.05 blue to red where a sett reads
+        // 0.91. A metre of it averaged is what the claim was always about.
         for share in [0.2f32, 0.4, 0.6, 0.8] {
             let along = from.x + size.x * share;
-            let red = linear(texel(along, ground.center().z));
-            let blue = linear(texel_blue(along, ground.center().z));
+            let step = size.x / FACE_WIDE as f32;
+            let (mut red, mut blue) = (0.0f32, 0.0f32);
+
+            for n in 0..64 {
+                let a = along + n as f32 * step;
+
+                red += linear(texel(a, ground.center().z));
+                blue += linear(texel_blue(a, ground.center().z));
+            }
+
             let mine = blue / red;
 
             assert!(
