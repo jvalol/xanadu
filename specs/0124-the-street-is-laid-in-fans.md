@@ -385,14 +385,43 @@ stands higher. They were written as two constants on the same day and had
 already drifted by the evening, which is the fault this repo keeps finding in
 other clothes.
 
+**And T turns the dial while you are standing on it.** Jake: *give me the
+lever to play with while it's open, some key press to move between the levels
+while I can watch.* `THICKS` is six rungs an eye can tell apart, 13, 20, 26,
+34, 45 and 58 millimetres; T walks up and Shift with T walks down. The sixth
+went on after he had walked the first five and said thicker looked better: a
+ladder whose top rung is the answer was too short to ask the question.
+
+The plate says which rung, in millimetres and as a count, so he can read what
+to tell me rather than counting presses, and only while flying, since nobody
+else can move it. Each press also says on stderr what it cut and how long the
+bake took, which is what a play log keeps.
+
+**Only while flying**, like R's door. This decides what the street should be
+rather than being a thing the building does, and it stops for a second on
+every press. A press and not a hold, too: the repeat rate is faster than the
+bake, so held down it walks off the end of whatever you meant to stop at.
+
+**A write over the pixels, not another texture.** The street's bump map is
+about a third of what this room spends on memory, so a rung per press would
+leave the old one uploaded each time. The engine's spec 0074 writes into an
+id that is already drawing, and everything using it shows the new cut on the
+next frame.
+
+Proved by replay rather than by argument: two presses under `--play`, then
+the frame compared against a build compiled at 45 millimetres. Nought pixels
+apart, against 413,032 from the one it started at.
+
 **`DEEP` is reckoned and not measured.** The bake squeezes the field into one
 byte of the bump map's alpha and the draw says what that byte is worth in
 metres, and those are the same question asked twice, so they are one constant
 summed from the terms that make the field. Too small and the proudest crowns
 clip flat; too large and the field uses a fraction of the channel the eye is
 walking through. `village::tests::the_street_fits_the_depth_it_says_it_has`
-holds both, which is what keeps the sum honest when Jake turns the dial, and
-each half has a control that fails.
+holds both at every rung of the ladder, not only the one the street starts
+on, since the key walks the whole of it while he is standing there. Each half
+has a control that fails, and so do both halves of
+`tests::t_cuts_the_street_thicker_and_shift_t_thinner`.
 
 ## Moss and lichen
 

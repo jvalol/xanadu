@@ -1530,7 +1530,13 @@ pub const SHEEN: f32 = 190.0;
 /// world, and those are the same question asked twice. Measured, the field
 /// runs from nought at the bottom of a joint to 0.0485 at the crown of a
 /// stone bedded proud, so this is that with a little room over it.
-pub const DEEP: f32 = THICK * (1.0 + THICK_WANDER) + DOMED + TILTED + ROUGH + MOSSY + CRUSTY;
+///
+/// **Off the thickness and not written down**, because the thickness is a
+/// dial Jake turns while the street is in front of him and a depth that did
+/// not follow it would read the stones at whatever the last value was.
+pub fn deep_for(thick: f32) -> f32 {
+    thick * (1.0 + THICK_WANDER) + DOMED + TILTED + ROUGH + MOSSY + CRUSTY
+}
 
 pub const CATCH: f32 = 900.0;
 pub const GLINT: f32 = 0.35;
@@ -1903,7 +1909,20 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
 /// of its neighbours are the same fact said twice: a thicker stone standing
 /// in the same sand stands higher. They were two numbers and they drifted
 /// apart within a day of being written.
-pub const THICK: f32 = 0.026;
+/// **The rungs the key walks.** Spec 0124. A dial you turn while looking at
+/// the thing is worth more than a number you edit and rebuild for, and five
+/// rungs an eye can tell apart is what a key is for. Thirteen millimetres is
+/// a street that is nearly paint; fifty eight is one whose joints read as
+/// channels.
+///
+/// **A sixth rung over the top of the first five.** Jake, having walked
+/// them: *thicker looks better so far.* A ladder whose top rung is the
+/// answer is a ladder that was too short to ask the question.
+pub const THICKS: [f32; 6] = [0.013, 0.020, 0.026, 0.034, 0.045, 0.058];
+
+/// Which rung the street is laid at when nothing has touched it.
+pub const THICK_RUNG: usize = 2;
+
 pub const THICK_WANDER: f32 = 0.38;
 
 /// How far the stone domes over its own joint, in metres.
@@ -1938,7 +1957,7 @@ fn crowned(near: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-fn proud_at(along: f32, across: f32, middle: f32) -> f32 {
+fn proud_at(along: f32, across: f32, middle: f32, thick: f32) -> f32 {
     let stone = sett_at(along, across, middle);
     let near = stone.near;
     // the joint's wall, over the joint's own width, and smoothed because a
@@ -1986,7 +2005,7 @@ fn proud_at(along: f32, across: f32, middle: f32) -> f32 {
     // however much each one was tilted. A sett is cut from rock and set in
     // sand by hand, and a few millimetres either way is what you catch your
     // foot on.
-    let thick = THICK
+    let thick = thick
         * (1.0 + THICK_WANDER * (speckle(stone.id.1 * 7.3 + stone.id.0, stone.id.2) * 2.0 - 1.0));
 
     // and what is growing in the joint and on the stone, which the colour
@@ -2057,7 +2076,7 @@ fn in_bands<T: Send>(field: &mut [T], wide: usize, fill: impl Fn(usize, &mut [T]
     });
 }
 
-pub fn bumps(reaches: f32) -> blitzkit::texture::TextureData {
+pub fn bumps(reaches: f32, thick: f32) -> blitzkit::texture::TextureData {
     let ground = track(reaches);
     let (from, size) = (ground.min, ground.size());
     let middle = ground.center().z;
@@ -2075,7 +2094,7 @@ pub fn bumps(reaches: f32) -> blitzkit::texture::TextureData {
 
         for (x, at) in row.iter_mut().enumerate() {
             let along = from.x + (x as f32 + 0.5) / FACE_WIDE as f32 * size.x;
-            *at = proud_at(along, across, middle);
+            *at = proud_at(along, across, middle, thick);
         }
     });
 
@@ -2100,7 +2119,7 @@ pub fn bumps(reaches: f32) -> blitzkit::texture::TextureData {
     // One at the top, because the ray starts at one and walks down until the
     // field is above it.
     for (texel, at) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(high.iter()) {
-        texel[3] = ((at / DEEP).clamp(0.0, 1.0) * 255.0).round() as u8;
+        texel[3] = ((at / deep_for(thick)).clamp(0.0, 1.0) * 255.0).round() as u8;
     }
 
     blitzkit::texture::TextureData::from_pixels(FACE_WIDE, FACE_TALL, pixels)
@@ -4553,35 +4572,44 @@ mod tests {
         let ground = track(9.0);
         let (from, size) = (ground.min, ground.size());
         let middle = ground.center().z;
-        let mut high = f32::MIN;
 
-        for y in (0..FACE_TALL).step_by(5) {
-            for x in (0..FACE_WIDE).step_by(5) {
-                let along = from.x + (x as f32 + 0.5) / FACE_WIDE as f32 * size.x;
-                let across = from.z + (y as f32 + 0.5) / FACE_TALL as f32 * size.z;
+        // **Every rung and not the one it starts on.** The key walks the
+        // whole ladder while Jake is standing on the street, so a rung that
+        // does not fit is a rung he finds rather than this does.
+        for thick in THICKS {
+            let deep = deep_for(thick);
+            let mut high = f32::MIN;
 
-                high = high.max(proud_at(along, across, middle));
+            for y in (0..FACE_TALL).step_by(11) {
+                for x in (0..FACE_WIDE).step_by(11) {
+                    let along = from.x + (x as f32 + 0.5) / FACE_WIDE as f32 * size.x;
+                    let across = from.z + (y as f32 + 0.5) / FACE_TALL as f32 * size.z;
+
+                    high = high.max(proud_at(along, across, middle, thick));
+                }
             }
-        }
 
-        println!(
-            "the street stands {:.4} proud at most, of {:.4}",
-            high, DEEP
-        );
-        assert!(
-            high <= DEEP,
-            "the street stands {:.4} proud where DEEP says {:.4}, so the proudest stones are \
-             clipped flat in the bump map's alpha",
-            high,
-            DEEP
-        );
-        assert!(
-            high > DEEP * 0.75,
-            "the street only reaches {:.4} of the {:.4} DEEP says, so three quarters of the \
-             alpha the relief is read from is never used",
-            high,
-            DEEP
-        );
+            println!(
+                "at {:.3} thick the street stands {:.4} of {:.4}",
+                thick, high, deep
+            );
+            assert!(
+                high <= deep,
+                "at {:.3} thick the street stands {:.4} proud where its depth says {:.4}, so \
+                 the proudest stones are clipped flat in the bump map's alpha",
+                thick,
+                high,
+                deep
+            );
+            assert!(
+                high > deep * 0.75,
+                "at {:.3} thick the street only reaches {:.4} of the {:.4} its depth says, so \
+                 three quarters of the alpha the relief is read from is never used",
+                thick,
+                high,
+                deep
+            );
+        }
     }
 
     /// Spec 0096: the track's face is worn where the wheels run, and the
@@ -4760,7 +4788,7 @@ mod tests {
     fn the_street_leans_at_its_joints_and_lies_flat_on_its_stones() {
         let reaches = 9.0;
         let ground = track(reaches);
-        let map = bumps(reaches);
+        let map = bumps(reaches, THICKS[THICK_RUNG]);
         let (from, size) = (ground.min, ground.size());
         let level = map.levels.first().expect("a base level");
 
@@ -4875,7 +4903,7 @@ mod tests {
             "the keenest joint in the street leans {:.0} out of 128, where a wall of {} over a \
              joint of {} is worth eighty: a street the sun cannot find the joints in",
             keenest,
-            THICK,
+            THICKS[THICK_RUNG],
             JOINT
         );
 

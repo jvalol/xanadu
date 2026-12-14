@@ -212,6 +212,14 @@ pub const BOUND: &[Bound] = &[
         needs: Needs::Nothing,
     },
     Bound {
+        shown: "T",
+        keys: &[K::T],
+        does: "[COPY - Jake] cut the village street's stones thicker while flying, \
+                or thinner with Shift",
+        group: Looking,
+        needs: Needs::Nothing,
+    },
+    Bound {
         shown: "M",
         keys: &[K::M],
         does: "show or hide the map in the corner",
@@ -521,6 +529,7 @@ mod tests {
             "O",
             "F",
             "P",
+            "T",
             "N",
             "C",
             "G",

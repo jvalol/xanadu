@@ -2293,6 +2293,11 @@ struct Arcade {
     /// engine. One press, one check: it compares every drawn thing with every
     /// other and the answer does not change between frames.
     wants_planes: bool,
+
+    /// Which rung of `village::THICKS` the street is cut at, and whether a
+    /// press has asked for a different one. Spec 0124.
+    street_rung: usize,
+    wants_recut: bool,
     /// How far along the deck mesh currently reaches, so that a span given
     /// while you are in another room is built into it once rather than
     /// every frame. Spec 0117.
@@ -2901,6 +2906,8 @@ impl Arcade {
             passes: Vec::new(),
             ran: false,
             wants_planes: false,
+            street_rung: village::THICK_RUNG,
+            wants_recut: false,
             // Down for a run that is being filmed, per spec 0159. The plate
             // carries the command this run was asked for, which for a filmed
             // run is the staging: a temp path on this machine, printed across
@@ -6119,7 +6126,7 @@ impl Arcade {
                 glam::Vec4::ONE,
                 village::CATCH,
                 village::GLINT,
-                village::DEEP,
+                village::deep_for(village::THICKS[self.street_rung]),
                 // nothing on this street glows
                 0.0,
             );
@@ -12509,6 +12516,31 @@ impl Arcade {
         }
     }
 
+    /// What the plate says about how thick the street is cut, if it says
+    /// anything. Spec 0124.
+    ///
+    /// **Only while flying**, which is when T does anything. A player has
+    /// no way to move this and no reason to read it.
+    ///
+    /// **Its own method, the way the mode's line is**, so a test can read
+    /// what the plate reads without standing up a renderer to draw it.
+    ///
+    /// **It says the millimetres and the rung both.** The millimetres are
+    /// what Jake will tell me to lay the street at; the rung is how he
+    /// knows whether there is anything left above him to try.
+    fn what_the_plate_says_about_the_street(&self) -> Option<String> {
+        if !self.going.flies() {
+            return None;
+        }
+
+        Some(format!(
+            "[COPY - Jake] street: {:.0} mm thick, {} of {}",
+            village::THICKS[self.street_rung] * 1000.0,
+            self.street_rung + 1,
+            village::THICKS.len()
+        ))
+    }
+
     /// What the plate says about clipping, if it says anything. Spec 0267.
     ///
     /// **Its own method, the way the mode's line is**, so a test can read
@@ -13350,6 +13382,39 @@ impl Game for Arcade {
         // into outlines on the frame after. That is the only place the patches
         // can come from, because what fights is drawn and nothing else knows
         // the drawn list.
+        // and the street cut to a new thickness, per spec 0124. Here for the
+        // reason the check above is: this is where a game has the renderer.
+        //
+        // **A write and not another texture.** The street's bump map is a
+        // third of the memory this room spends, and a rung per press would
+        // be a new one each time with the old left uploaded. The engine's
+        // spec 0074 writes over the pixels of an id that is already drawing,
+        // so every surface already using it shows the new cut on the next
+        // frame and nothing else moves.
+        if self.wants_recut {
+            self.wants_recut = false;
+
+            if let Some(bump) = self.track_bump {
+                let thick = village::THICKS[self.street_rung];
+                let cut = std::time::Instant::now();
+                let baked = village::bumps(self.room.reaches, thick);
+                let wrote = renderer.write_texture(bump, &baked);
+
+                eprintln!(
+                    "the street is cut {:.0} mm thick, rung {} of {}, baked in {:.1}s{}",
+                    thick * 1000.0,
+                    self.street_rung + 1,
+                    village::THICKS.len(),
+                    cut.elapsed().as_secs_f32(),
+                    if wrote {
+                        ""
+                    } else {
+                        ", and the write was refused"
+                    }
+                );
+            }
+        }
+
         if self.wants_planes {
             self.wants_planes = false;
 
@@ -13458,7 +13523,10 @@ impl Game for Arcade {
         // and the village track's, which is one texture against the 116
         // slabs it replaces. Spec 0096.
         self.track_face = Some(renderer.add_texture(&village::face(self.room.reaches)));
-        self.track_bump = Some(renderer.add_texture(&village::bumps(self.room.reaches)));
+        self.track_bump = Some(renderer.add_texture(&village::bumps(
+            self.room.reaches,
+            village::THICKS[self.street_rung],
+        )));
         self.path_mesh = Some(renderer.add_mesh(&village::path_mesh(self.room.reaches)));
         self.grit = Some(renderer.add_texture(&village::grit()));
         self.grit_bump = Some(renderer.add_texture(&village::grit_bumps()));
@@ -15383,6 +15451,10 @@ impl Game for Arcade {
             // happening and not what, which is the same thing wrong with
             // them as with their absence.
             if let Some(said) = self.what_the_plate_says_about_pace() {
+                lines.push((said, 0.0));
+            }
+
+            if let Some(said) = self.what_the_plate_says_about_the_street() {
                 lines.push((said, 0.0));
             }
 
@@ -19367,6 +19439,24 @@ impl Game for Arcade {
             // and the patches it found stay outlined until you ask again.
             KeyboardKey::P if held && !input.repeat => {
                 self.wants_planes = true;
+            }
+            // how thick the street's stones are cut, per spec 0124. T up the
+            // ladder, Shift and T down it.
+            //
+            // **Only while flying**, like R's door below. This is a dial for
+            // deciding what the street should be rather than a thing the
+            // building does, it stops for a second and a half on every press
+            // while the bake runs, and T is next to nothing a walk uses.
+            //
+            // **A press and not a hold.** The repeat rate is faster than the
+            // bake, so held down it would queue a second of presses and walk
+            // the ladder off the end of whatever you meant to stop at.
+            KeyboardKey::T if held && !input.repeat && self.going.flies() => {
+                self.street_rung = match self.shifted {
+                    true => self.street_rung.saturating_sub(1),
+                    false => (self.street_rung + 1).min(village::THICKS.len() - 1),
+                };
+                self.wants_recut = true;
             }
             // and the map in the corner, per spec 0132.
             //
@@ -27538,6 +27628,119 @@ mod tests {
         assert!(
             !frame.contains("showing_cost"),
             "the frame only measures while the readout is up"
+        );
+    }
+
+    /// Spec 0124: the plate says how thick the street is cut, and only to
+    /// somebody who can change it.
+    ///
+    /// **Read off the method rather than off the drawn plate**, the way the
+    /// mode's line is, so this needs no renderer.
+    #[test]
+    fn the_plate_says_how_thick_the_street_is_cut() {
+        let mut one = Arcade::new();
+
+        assert!(
+            one.what_the_plate_says_about_the_street().is_none(),
+            "the plate offered the street's thickness to somebody on foot"
+        );
+
+        one.going = Going::Flying;
+        one.street_rung = 3;
+
+        let said = one
+            .what_the_plate_says_about_the_street()
+            .expect("the plate says it while flying");
+
+        // **Worked out here rather than written down**, because a ladder
+        // Jake is still moving would otherwise break this test every time
+        // he moved it. What is being checked is the counting and not the
+        // numbers: a rung said as it is indexed reads one short, which is
+        // the fault worth catching and the one its control makes.
+        let mm = format!("{} mm", (village::THICKS[3] * 1000.0).round() as u32);
+        let of = format!("4 of {}", village::THICKS.len());
+
+        assert!(
+            said.contains(&mm) && said.contains(&of),
+            "the plate says {:?} at rung 3, where it should say {:?} and {:?}",
+            said,
+            mm,
+            of
+        );
+    }
+
+    /// Spec 0124: T walks the street's thickness up the ladder and Shift
+    /// and T walks it down, and neither runs off either end.
+    ///
+    /// **And a press that is not flying does nothing at all**, which is the
+    /// half worth testing: the other half is a dial moving, and a dial that
+    /// moves when it should not is a street that recuts itself under a
+    /// player who pressed a letter.
+    #[test]
+    fn t_cuts_the_street_thicker_and_shift_t_thinner() {
+        let press = |one: &mut Arcade, shifted: bool| {
+            for key in [KeyboardKey::LShift, KeyboardKey::T] {
+                if key == KeyboardKey::LShift && !shifted {
+                    continue;
+                }
+
+                one.process_keyboard(KeyboardInput {
+                    key,
+                    state: KeyboardKeyState::Pressed,
+                    repeat: false,
+                });
+            }
+
+            let asked = one.wants_recut;
+            one.wants_recut = false;
+            one.process_keyboard(KeyboardInput {
+                key: KeyboardKey::LShift,
+                state: KeyboardKeyState::Released,
+                repeat: false,
+            });
+
+            asked
+        };
+
+        let mut afoot = Arcade::new();
+        assert!(!afoot.going.flies(), "the arcade starts on its feet");
+        assert!(
+            !press(&mut afoot, false),
+            "a press on foot asked for the street to be recut"
+        );
+        assert_eq!(
+            afoot.street_rung,
+            village::THICK_RUNG,
+            "a press on foot moved the street's thickness"
+        );
+
+        let mut one = Arcade::new();
+        one.going = Going::Flying;
+
+        for rung in village::THICK_RUNG + 1..village::THICKS.len() {
+            assert!(press(&mut one, false), "T did not ask for a recut");
+            assert_eq!(one.street_rung, rung, "T did not step up the ladder");
+        }
+
+        assert!(press(&mut one, false), "T at the top did not ask");
+        assert_eq!(
+            one.street_rung,
+            village::THICKS.len() - 1,
+            "T walked off the thick end of the ladder"
+        );
+
+        for rung in (0..village::THICKS.len() - 1).rev() {
+            assert!(press(&mut one, true), "Shift and T did not ask for a recut");
+            assert_eq!(one.street_rung, rung, "Shift and T did not step down");
+        }
+
+        assert!(
+            press(&mut one, true),
+            "Shift and T at the bottom did not ask"
+        );
+        assert_eq!(
+            one.street_rung, 0,
+            "Shift and T walked off the thin end of the ladder"
         );
     }
 
