@@ -392,6 +392,13 @@ while I can watch.* `THICKS` is six rungs an eye can tell apart, 13, 20, 26,
 went on after he had walked the first five and said thicker looked better: a
 ladder whose top rung is the answer was too short to ask the question.
 
+**The street is laid at the sixth**, which is fifty eight millimetres. He
+walked all six and said *i like it here*, and that is a stop and not a
+ceiling: the sixth rung went on because he had run out of ladder, and this
+time he had somewhere further to go and did not take it. So there is no
+seventh. My own read before he walked it was that fifty eight was past the
+turn and the answer would land at 34 or 45, and it did not.
+
 The plate says which rung, in millimetres and as a count, so he can read what
 to tell me rather than counting presses, and only while flying, since nobody
 else can move it. Each press also says on stderr what it cut and how long the

@@ -1920,8 +1920,12 @@ pub fn face(reaches: f32) -> blitzkit::texture::TextureData {
 /// answer is a ladder that was too short to ask the question.
 pub const THICKS: [f32; 6] = [0.013, 0.020, 0.026, 0.034, 0.045, 0.058];
 
-/// Which rung the street is laid at when nothing has touched it.
-pub const THICK_RUNG: usize = 2;
+/// **Which rung the street is laid at** when nothing has touched it. Jake,
+/// having walked all six with the key: *i like it here.* The top rung is
+/// where he stopped rather than where he ran out, which is a different thing
+/// from the sixth rung's own reason for existing, and is why there is no
+/// seventh.
+pub const THICK_RUNG: usize = 5;
 
 pub const THICK_WANDER: f32 = 0.38;
 
