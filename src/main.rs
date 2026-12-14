@@ -6117,7 +6117,7 @@ impl Arcade {
                     .with_scale(vec3(size.x, 1.0, size.z)),
                 ),
                 glam::Vec4::ONE,
-                aim::MATTE,
+                village::SHEEN,
             );
         }
 
@@ -6234,6 +6234,15 @@ impl Arcade {
                     }
                 }
 
+                // **A sheen on what you walk on and not on what is over
+                // you.** Spec 0286. A board floor is swept and a ceiling
+                // is not, and the highlight is what says which of the two
+                // a surface is when both are cut from the same plank.
+                let shine = match part {
+                    village::Part::Floor | village::Part::Boards => village::SHEEN,
+                    _ => aim::MATTE,
+                };
+
                 if let Some((tile, plain)) = laid {
                     for patch in village::patches(slab, tile) {
                         let at = patch.center();
@@ -6253,7 +6262,7 @@ impl Arcade {
                             bump,
                             &village::rides(reaches, Transform::at(at).with_scale(patch.size())),
                             colour,
-                            aim::MATTE,
+                            shine,
                         );
                     }
 

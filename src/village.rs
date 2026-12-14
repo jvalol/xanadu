@@ -1370,6 +1370,20 @@ pub fn sett_at(along: f32, across: f32, middle: f32) -> ((f32, f32, f32), f32) {
     ((mine, ring, nth), to_ring.min(to_side).min(to_seam))
 }
 
+/// How tight the highlight is on a floor or a paved ground.
+///
+/// Jake, 2026-12-13: *add detail, texture, mip maps, reflective lighting on
+/// surfaces where it makes sense like floors and ground.*
+///
+/// **Tighter than `aim::MATTE` and far short of `aim::WET`.** Matte is 64,
+/// which is a lobe so broad that a horizontal surface under a high sun
+/// shows nothing of it anywhere a standing body can be: the street had a
+/// normal map on it and no light ever found it. Wet is 420, which is a
+/// puddle. What a swept stone street and a scrubbed board floor do is
+/// return a sheen you catch at a glancing angle, which is a lobe about
+/// three times as tight as matte.
+pub const SHEEN: f32 = 190.0;
+
 /// How wide the kerb either side of the street is and how far it stands over
 /// the paving.
 ///
