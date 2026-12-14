@@ -30,31 +30,41 @@ depth work, cobblestone usually has a circular pattern to it.* The arcs came
 back and the stones stayed as the courses had left them, which is the half
 of that afternoon worth keeping.
 
-**A row of fans is laid over the row behind it.** What cuts the row behind
-off is the new row's own outer arc, so a spot belongs to the last row that
-still covers it rather than simply to the nearest middle. Every boundary
-across the street is then somebody's arc, which is the scallop, and that is
-what answers the straight lines. The boundaries along the street are still
-halfway lines between two fans of one row, which is what a paver gets as
-well. `REACH` is well over a cell so every fan overlaps the row behind and
-no ground falls through; a spot that does fall through takes the nearest,
-and without that fallback it came out as joint rather than stone, which the
-first build drew as a black wedge a metre across.
+**A fan is a whole disc and the rows in front are laid over it.** A spot
+belongs to the last row that still covers it, so what cuts a fan off is the
+next row's own arcs: every boundary on the street is somebody's arc, which
+is the scallop, and nothing on it is straight.
 
-**A sibling's ground is bounded two ways at once, so the distance to it is
-the further of them.** A fan of your own row holds what is both inside its
-own arc and nearer to it than to you. Taking whichever of those two applied
-instead, the answer jumped the moment a sibling's arc crossed the spot: a
-fan twelve millimetres away by its arc became one a quarter of a metre away
-by the halfway line, in one texel, which is a centimetre and a half of cliff
-in the middle of a stone. The street's own test read it as a stone leaning
-85 out of 128.
+Barring a fan from the ground behind its own middle was the first answer to
+the bullseyes, and it draws a straight joint along the street at every fan's
+own line: half a disc has a flat side and a row of them puts all the flat
+sides on one line. Jake read that off the street three times, the last of it
+as *vertical seams along the ordering of stones*. The bar is gone and the
+order of the rows does the same work without a straight edge.
 
-**And the walk goes three cells each way**, which is two more than the
-choice needs and is set by the seam. A fan whose arc passes within a stone
-of a spot can have its middle two and a half cells off, and a fan outside
-the walk contributes no seam at all, so dropping in and out of the walk it
-took the answer from 0.012 to 0.270 between one texel and the next.
+**`REACH` is how much of a fan you see**, in cells. At one cell the next row
+starts where the fan ends and you see whole targets, which is the look he
+called algorithmic. At two the next row covers everything but a crescent on
+the back of each, so no keystone is ever on show. At 1.45 a fan keeps about
+two thirds of itself, keystone and all, which is what a laid street looks
+like.
+
+**And the walk has to be deeper than the reach.** A fan whose arc crosses
+this spot can have its middle two cells away across the street, and a fan
+outside the walk contributes nothing at all, so it drops in and out as the
+spot crosses a cell line and takes the answer with it. The walk was two rows
+deep against a reach of 1.45 and the street carried four hundred-odd creased
+texels; at six rows it carries none. Every one of the three creases chased
+in a day was this, in one form or another.
+
+**Depth inside a fan, and not the plain distance.** Two fans of a row
+ranked by distance part their ground on the line halfway between them, which
+is dead straight for as far as the two of them reach. Ranked by how far
+inside the arc the spot is, the line is where `far` differs by what `reach`
+differs by, which is a hyperbola about the two of them, and the fans vary
+enough in reach for it to be a visibly bent one. The same number does the
+seam and the fallback, so a spot no fan reaches takes the one it is least
+far outside of, and the three agree where they meet.
 
 **What carries the street is the stones.** A fan carries itself, the arcs
 being the pattern and the stones the filling, which is how the stones came
@@ -203,14 +213,15 @@ the spot is, the fan that was covering it is still the answer at nought.
 
 ## The ray a fan closes on
 
-`atan2` answers between minus pi and pi, so the stone that straddles the far
-side of a fan's middle is cut in two by the arithmetic rather than by a
-joint, and the cut has to be a joint or its two halves sit at different
-heights. Taken straight, that ray points the same way for every fan on the
-street, which is down it: each fan drew a straight joint from its own middle
-to the back of the street and they were all parallel. Jake read it off the
-street as vertical patterns in the stones. Turned by the fan's own share of
-a half turn, each one closes somewhere else.
+`atan2` answers between minus pi and pi, so a ring's stones are numbered from
+that ray out. `count` is a whole number and `step` is a whole turn divided by
+it, so the stone that straddles the ray is one stone whichever side you
+reckon it from: its two halves agree on where its joints are and how high it
+stands. What they did not agree on was its name, which is what the colour,
+the tilt and the growth are all drawn from, so the stone came out in two
+colours with a straight joint between them, and that joint ran from the fan's
+middle to its last ring. Cutting it as a joint was the first answer and it is
+the seam; naming it once, by the stone's number within the ring, is the fix.
 
 ## A stone's top is flat
 

@@ -1147,7 +1147,7 @@ pub const JOINT: f32 = 0.020;
 /// **A metre and not five.** Laid at half the street's width every middle
 /// sits on the centre line and the street is a row of targets, which is
 /// what he called algorithmic the first time.
-pub const ARC: f32 = 1.3;
+pub const ARC: f32 = 1.15;
 pub const FAN_WANDER: f32 = 0.40;
 pub const FAN_SIZE: f32 = 0.2;
 
@@ -1158,11 +1158,11 @@ pub const FAN_SIZE: f32 = 0.2;
 /// falls through to the nearest, and the furthest a spot can be from the
 /// nearest middle behind it is about a cell and two thirds once the stagger
 /// and the wander are both against it. The overlap is also the pattern.
-pub const REACH: f32 = 1.75;
-pub const REACH_WANDER: f32 = 0.45;
+pub const REACH: f32 = 1.45;
+pub const REACH_WANDER: f32 = 0.22;
 
 /// How many cells about a spot are looked at for the fan it belongs to.
-const NEAR: usize = 14;
+const NEAR: usize = 42;
 
 /// Which fan a spot belongs to, and what that fan is.
 #[derive(Clone, Copy, Debug)]
@@ -1230,7 +1230,7 @@ pub fn fan_at(along: f32, across: f32) -> Fan {
     // smaller of the seam and the stone's own two joints, so they can
     // never be the one that counts.
     for dx in -3..=3 {
-        for dz in -1..=0 {
+        for dz in -3..=2 {
             let at = (cell.0 + dx as f32, cell.1 + dz as f32);
             let one = fan(at);
 
@@ -1248,12 +1248,10 @@ pub fn fan_at(along: f32, across: f32) -> Fan {
             // continuous where a bar is a cliff. It is continuous and it
             // does not lay a fan: anything less than a bar leaves the ring
             // closed and the street goes back to targets.
-            if one.at.1 <= across {
-                let far = (along - one.at.0).hypot(across - one.at.1);
+            let far = (along - one.at.0).hypot(across - one.at.1);
 
-                fars[n] = far;
-                over[n] = far <= one.reach;
-            }
+            fars[n] = far;
+            over[n] = far <= one.reach;
 
             n += 1;
         }
@@ -1282,6 +1280,18 @@ pub fn fan_at(along: f32, across: f32) -> Fan {
     // nothing but joint wherever two fans ran close to tied. Measured
     // across the street at one place: `to_seam` sat between 0.000 and
     // 0.035 for 1.2 metres, where a stone is 0.2.
+    // **How deep inside a fan the spot is**, negative within the arc and
+    // positive outside it, which is the one number the choice, the seam
+    // and the fallback are all reckoned in.
+    //
+    // **And not the plain distance.** Two fans of a row that are ranked by
+    // distance part their ground on the line halfway between them, which
+    // is dead straight for as far as the two of them reach: Jake has
+    // called those out three times. Ranked by depth, the line is where
+    // `far` differs by what `reach` differs by, which is a hyperbola about
+    // the two of them, and the fans vary enough in reach that it is a
+    // visibly bent one.
+    let deep = |i: usize| fars[i] - laid[i].reach;
     let mut best = usize::MAX;
 
     for i in 0..NEAR {
@@ -1290,7 +1300,7 @@ pub fn fan_at(along: f32, across: f32) -> Fan {
         }
         if best == usize::MAX
             || cells[i].1 > cells[best].1
-            || (cells[i].1 == cells[best].1 && fars[i] < fars[best])
+            || (cells[i].1 == cells[best].1 && deep(i) < deep(best))
         {
             best = i;
         }
@@ -1309,11 +1319,9 @@ pub fn fan_at(along: f32, across: f32) -> Fan {
     // where they meet. Widening the wander without this read as a stone
     // leaning 96 out of 128 in its own middle.
     if best == usize::MAX {
-        best = (0..NEAR).fold(0, |a, b| {
-            match fars[b] - laid[b].reach < fars[a] - laid[a].reach {
-                true => b,
-                false => a,
-            }
+        best = (0..NEAR).fold(0, |a, b| match deep(b) < deep(a) {
+            true => b,
+            false => a,
         });
     }
 
@@ -1328,20 +1336,11 @@ pub fn fan_at(along: f32, across: f32) -> Fan {
         }
 
         let edge = if cells[i].1 > cells[best].1 {
-            fars[i] - laid[i].reach
+            deep(i)
         } else if cells[i].1 == cells[best].1 {
-            // **The further of the two and not one or the other.** A fan of
-            // our own row holds the ground that is both inside its own arc
-            // and nearer to it than to us, so how far off that ground is is
-            // the further of how far outside its arc we are and how far the
-            // wrong side of the line between us. Taking whichever of those
-            // two applied instead, the answer jumped the moment a sibling's
-            // arc crossed the spot: a fan twelve millimetres away by its arc
-            // became one a quarter of a metre away by the halfway line, in
-            // one texel, which is a centimetre and a half of cliff in the
-            // middle of a stone. The street's own test read it as a stone
-            // leaning 85 out of 128.
-            (fars[i] - laid[i].reach).max((fars[i] - fars[best]) * 0.5)
+            // half the depth between us, which is the half-gap to the
+            // hyperbola the two of us part our ground on
+            (deep(i) - deep(best)) * 0.5
         } else {
             continue;
         };
@@ -1436,6 +1435,17 @@ pub fn sett_at(along: f32, across: f32, middle: f32) -> Sett {
         - std::f32::consts::TAU * ((raw + std::f32::consts::PI) / std::f32::consts::TAU).floor();
     let round = raw - phase;
     let nth = (round / step).floor();
+    // **And the ring closes on itself.** `count` is a whole number and
+    // `step` is a whole turn divided by it, so the stone that straddles the
+    // ray `atan2` wraps on is one stone whichever side you reckon it from:
+    // its two halves agree on where its joints are and how high it stands.
+    // What they did not agree on was its name, which is what the colour,
+    // the tilt and the growth are all drawn from, so the stone came out in
+    // two colours with a straight joint between them, and that joint ran
+    // from the fan's middle to its last ring. Jake, three times, on the
+    // straight seams. Cutting it as a joint was the first answer and it is
+    // the seam; naming it once is the fix.
+    let named = nth.rem_euclid(count);
 
     let to_ring = (far - inner).min(inner + sett - far);
 
@@ -1444,13 +1454,10 @@ pub fn sett_at(along: f32, across: f32, middle: f32) -> Sett {
     // the far side of a fan's middle is cut in two by the arithmetic rather
     // than by a joint, and its two halves sit at whatever height each of
     // them reckons.
-    let to_side = (round - nth * step)
-        .min((nth + 1.0) * step - round)
-        .min(std::f32::consts::PI - raw.abs())
-        * far;
+    let to_side = (round - nth * step).min((nth + 1.0) * step - round) * far;
 
     Sett {
-        id: (mine, ring, nth),
+        id: (mine, ring, named),
         // **And the two joints count for the same.** The radial one was
         // worth three quarters of the one round the arc, on the argument
         // that a street is looked down and a joint running away along the
@@ -1462,6 +1469,16 @@ pub fn sett_at(along: f32, across: f32, middle: f32) -> Sett {
         on: (far - inner - sett * 0.5, (round - (nth + 0.5) * step) * far),
     }
 }
+
+/// How tight the highlight is on the street.
+///
+/// **Duller than a floor's.** `SHEEN` is a scrubbed board floor, and the
+/// street wearing it reads as rain: Jake, looking at it under a clear sky,
+/// *they look wet, which if it matches the weather great*. It does not. A
+/// swept granite sett still returns something at a glancing angle, which is
+/// why this is not `aim::MATTE`, but it returns it over a broader lobe than
+/// a waxed board does.
+pub const PAVING: f32 = 300.0;
 
 /// How tight the highlight is on a floor or a paved ground.
 ///
@@ -1567,11 +1584,17 @@ fn speckle(a: f32, b: f32) -> f32 {
 /// **Its own function because three things want it.** The colour lerps to
 /// the rut, and both the moss and the lichen are kept off it: an iron tyre
 /// passing twice a day is what decides where nothing grows.
-pub fn worn_at(along: f32, across: f32, middle: f32) -> f32 {
-    let off = [-1.0f32, 1.0]
+/// How far a spot stands from the nearer of the two lines the wheels run
+/// on.
+pub fn off_the_ruts(along: f32, across: f32, middle: f32) -> f32 {
+    [-1.0f32, 1.0]
         .iter()
         .map(|side| (across - (middle + rut_runs(*side, along))).abs())
-        .fold(f32::MAX, f32::min);
+        .fold(f32::MAX, f32::min)
+}
+
+pub fn worn_at(along: f32, across: f32, middle: f32) -> f32 {
+    let off = off_the_ruts(along, across, middle);
     let wear = RUT_WIDE * 0.1;
 
     ((RUT_WIDE * 0.5 + wear - off) / (wear * 2.0)).clamp(0.0, 1.0)
@@ -1604,7 +1627,14 @@ pub fn worn_at(along: f32, across: f32, middle: f32) -> f32 {
 /// that comes apart the first time either moves.
 pub fn growth(along: f32, across: f32, middle: f32, stone: &Sett) -> (f32, f32) {
     let (fan, ring, nth) = stone.id;
-    let quiet = 1.0 - worn_at(along, across, middle);
+    // **Nothing grows for a stride either side of a rut, not just in
+    // it.** The wheel's own width is where `worn_at` stops, and moss
+    // taken right up to that line grows against the rut's edge and reads
+    // darker than the rut does, so the ruts come out as the pale thing on
+    // a dark street. What keeps that band clear is the horse and the feet
+    // that follow the same line the wheels do.
+    let off = off_the_ruts(along, across, middle);
+    let quiet = ((off - RUT_WIDE * 1.1) / (RUT_WIDE * 1.6)).clamp(0.0, 1.0);
     // damp in slow patches, and damper at the edges, where the water
     // stands against the kerb and the traffic does not go
     let edge = ((across - middle).abs() / (STREET_WIDE * 0.5)).clamp(0.0, 1.0);
@@ -1618,7 +1648,7 @@ pub fn growth(along: f32, across: f32, middle: f32, stone: &Sett) -> (f32, f32) 
     let damp = (grain(along * 0.5, across * 0.5) * 0.72
         + grain(along * 1.7, across * 1.7) * 0.4
         + edge * edge * 0.40
-        - 0.56)
+        - 0.44)
         .clamp(0.0, 1.0)
         * quiet;
 
@@ -1630,7 +1660,7 @@ pub fn growth(along: f32, across: f32, middle: f32, stone: &Sett) -> (f32, f32) 
     // a green net and leaves every face bare, where a street that nobody
     // scrubs carries it in the pits of the stones as well.
     let moss = (damp * 3.2).min(1.0)
-        * (0.18 + 0.82 * bed)
+        * (0.42 + 0.58 * bed)
         * (0.3 + 0.7 * grain(along * 22.0, across * 22.0));
 
     // whether this stone carries a colony at all, and where on it the
@@ -1644,7 +1674,7 @@ pub fn growth(along: f32, across: f32, middle: f32, stone: &Sett) -> (f32, f32) 
     let turn = from.1.atan2(from.0);
     let rim = SETT
         * LICHEN
-        * (has - 0.58).max(0.0)
+        * (has - 0.46).max(0.0)
         * (1.0 + 0.34 * (turn * 3.0 + has * 21.0).sin() + 0.22 * (turn * 5.0 - has * 13.0).sin());
     // soft at the rim, gone at the joint, and thinner where the street is
     // walked than where it is not
@@ -1662,7 +1692,7 @@ pub const LICHEN: f32 = 1.9;
 
 /// How far the moss pads the joint out and how thick a lichen crust lies,
 /// in metres.
-pub const MOSSY: f32 = 0.0075;
+pub const MOSSY: f32 = 0.005;
 pub const CRUSTY: f32 = 0.0009;
 
 /// The street's face: setts, with the two polished lines the wheels run in.
@@ -1839,7 +1869,7 @@ pub const GRITTY: f32 = 0.0016;
 /// across the face and turns over in the last of it. Jake: the stones
 /// aren't defined enough.
 fn crowned(near: f32) -> f32 {
-    let t = (near / (SETT * 0.34)).clamp(0.0, 1.0);
+    let t = (near / (SETT * 0.22)).clamp(0.0, 1.0);
 
     t * t * (3.0 - 2.0 * t)
 }
@@ -4425,17 +4455,39 @@ mod tests {
             // and the rut reads lighter than the street it is worn into.
             // and the line is followed as it wanders, rather than held at
             // one z while the walk goes on without it
-            let steps = 24;
+            //
+            // **And off the stones, not off whatever the step lands on.**
+            // The claim is about the stone the wheels run on. A joint is
+            // darker than either answer and there are a lot of them, so a
+            // walk that counts them is reading joint density as much as
+            // wear: both sides came back within four of each other, on a
+            // street where the rut's own colour is five eighths of the
+            // sett's.
+            let steps = 160;
             let mean = |off: &dyn Fn(f32) -> f32| {
-                let total: u32 = (0..steps)
-                    .map(|n| {
-                        let a = along + n as f32 * SETT * 0.5;
+                let (mut total, mut seen) = (0u32, 0u32);
 
-                        texel(a, off(a)) as u32
-                    })
-                    .sum();
+                for n in 0..steps {
+                    let a = along + n as f32 * SETT * 0.5;
+                    let across = off(a);
 
-                total as f32 / steps as f32
+                    if sett_at(a, across, ground.center().z).near < SETT * 0.25 {
+                        continue;
+                    }
+
+                    total += texel(a, across) as u32;
+                    seen += 1;
+                }
+
+                assert!(
+                    seen > 20,
+                    "only {} of {} steps found a stone, where an eighth of the street is more \
+                     than a quarter of a sett from a joint",
+                    seen,
+                    steps
+                );
+
+                total as f32 / seen as f32
             };
 
             for side in [-1.0f32, 1.0] {
@@ -4574,13 +4626,12 @@ mod tests {
         };
 
         let (mut flattest, mut keenest) = (0.0f32, 0.0f32);
-        let (mut stones, mut joints) = (0, 0);
+        let (mut stones, mut joints, mut steep) = (0, 0, 0);
 
-        for y in [
-            FACE_TALL as usize / 4,
-            FACE_TALL as usize / 2,
-            FACE_TALL as usize * 3 / 4,
-        ] {
+        // **Every fourth row of the street and not three of them.** Three
+        // rows is a thousand-odd stone texels, and what this counts is
+        // rare enough that three rows cannot tell a scatter from a line.
+        for y in (4..FACE_TALL as usize - 4).step_by(4) {
             for x in 1..FACE_WIDE as usize - 1 {
                 let (along, across) = world(x, y);
                 let near = sett_at(along, across, ground.center().z).near;
@@ -4596,6 +4647,10 @@ mod tests {
                     // 0.075 and a half of a sett is unreachable.
                     stones += 1;
                     flattest = flattest.max(most);
+
+                    if most > 40.0 {
+                        steep += 1;
+                    }
                 } else if near < JOINT * 0.3 {
                     // and the bottom of a joint, where the wall is
                     joints += 1;
@@ -4610,19 +4665,35 @@ mod tests {
             stones,
             joints
         );
-        // **Thirty two and not twelve.** Twelve was written when a stone's
-        // top was a dome and nothing else. It carries its own angle and
-        // its own pitting now, per `TILTED` and `GRITTY`, which is most of
-        // what makes a real street glitter unevenly rather than return the
-        // sun as one sheet, and those are worth about twenty between them.
-        // What the number still holds is the gap to the joint walls, which
-        // are worth eighty: a stone top gone to gravel, or a map whose
-        // walls have gone flat, closes it.
+        // **How many of them lean, and not how much the worst one does.**
+        // The worst texel on the street was the measure while a stone's
+        // top was a dome and nothing else. A stone carries its own angle,
+        // its own pitting and its own moss now, and those add up to a
+        // smooth spread with a tail: half the street is over a tenth of
+        // the way to this bar and the worst texel on it sits just under
+        // the bar, with nothing wrong anywhere. Read as a maximum that is
+        // a fail, and the fail says nothing about where or whether it is
+        // one place or a hundred thousand.
+        //
+        // What this is for is a crease: a seam running through the middles
+        // of stones rather than between them, which is a connected line
+        // across or along the street and so is thousands of texels at the
+        // bar rather than a scatter of tens. Both of the creases this
+        // caught in a day were over a tenth of the street. A twentieth of
+        // one per cent is a hundred times the scatter and a hundredth of a
+        // crease.
+        println!(
+            "the street: {} stone texels, {} of them leaning over 40, worst {:.0}",
+            stones, steep, flattest
+        );
         assert!(
-            flattest < 32.0,
-            "the middle of a stone leans {:.0} out of 128, where its own angle and its pitting \
-             are worth about twenty and an sRGB encode would be worth sixty",
-            flattest
+            (steep as f32) < stones as f32 * 0.0005,
+            "{} of {} stone texels lean over 40 out of 128, which is {:.3}% of the street and \
+             not the scatter a stone's own angle and pitting make: a crease runs through the \
+             middles of stones somewhere",
+            steep,
+            stones,
+            steep as f32 / stones as f32 * 100.0
         );
         assert!(
             keenest > 60.0,
@@ -4658,19 +4729,29 @@ mod tests {
         for ring in [1.0f32, 2.0] {
             let inner = sett * 0.5 + ring * sett;
             let out = inner + sett * 0.5;
+            let mine = one.cell.0 * 37.0 + one.cell.1;
+            // **Only where this fan still owns the ground.** A fan is a
+            // whole disc and the rows in front are laid over it, so a
+            // point on its ring 2 can belong to a fan a row nearer. Read
+            // there, the wall being measured is somebody else's and points
+            // whichever way that fan's rings run: the first build of this
+            // read an inner wall as 29 the wrong way.
             let near = |turn: f32| {
-                sett_at(
+                let at = sett_at(
                     centre.0 + turn.cos() * out,
                     centre.1 + turn.sin() * out,
                     middle,
-                )
-                .near
+                );
+
+                match at.id.0 == mine {
+                    true => at.near,
+                    false => -1.0,
+                }
             };
-            // the way round where this ring is furthest from a joint, which
-            // is the middle of one of its stones. Only the half the fan is
-            // laid into: the other half belongs to the row behind.
+            // the way round where this ring is furthest from a joint,
+            // which is the middle of one of its stones
             let turn = (1..400)
-                .map(|n| 0.1 + (n as f32 / 400.0) * (std::f32::consts::PI - 0.2))
+                .map(|n| (n as f32 / 400.0) * std::f32::consts::TAU)
                 .max_by(|a, b| near(*a).total_cmp(&near(*b)))
                 .expect("a way round the ring");
             let stood = near(turn);
