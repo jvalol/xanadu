@@ -132,6 +132,51 @@ pub const GLOW: f32 = 2.0;
 /// two of the seven.
 pub const RAINBOW_WIDE: u32 = 192;
 
+/// How many texels along the run the rainbow's picture is drawn.
+///
+/// **Because a rainbow that sits still reads as painted plastic.** Spec
+/// 0289. The picture was one row: the colours ran across the deck and
+/// nothing at all changed along it, which is the right picture for a
+/// surface and the wrong one for light. This is the axis the flows live
+/// on. At 256 over a hundred metres a texel is 39 centimetres, and the
+/// thing drawn on it is a sine, so what it has to resolve is a curve
+/// rather than an edge.
+pub const RAINBOW_TALL: u32 = 256;
+
+/// How many flows of light are on the bridge at once.
+///
+/// **A whole number, and it has to be.** The picture repeats, so a flow
+/// that did not come out even at the ends would put a seam on the bridge
+/// and send it up the deck once a lap.
+pub const FLOWS: u32 = 4;
+
+/// How far a flow lifts the rainbow over its own brightness, and drops it
+/// under, as a share of it.
+///
+/// **A third, which is light moving rather than a light switch.** The
+/// mean over a flow is the rainbow exactly as it was: nothing about this
+/// makes the bridge brighter or dimmer, it only stops it being the same
+/// everywhere at once.
+pub const FLOWS_BY: f32 = 0.33;
+
+/// How fast a flow travels up the deck, in metres a second.
+///
+/// **Up and not down**, which is the whole of what this is for: the bridge
+/// goes somewhere, and the light in it goes the same way. At twelve a
+/// flow passes you every two seconds and takes eight and a half to run
+/// the deck, which is about twice what walking it takes.
+pub const FLOWS_RUN: f32 = 12.0;
+
+/// What the glow is multiplied by to leave a flow somewhere to go.
+///
+/// **Because the brightest texel is already the brightest texel.** The
+/// reddest band is 2.00 against a `GLOW` of 2.00, so the picture holds it
+/// at exactly one and there is no headroom in it at all. The picture is
+/// baked divided by this and the deck is multiplied by it, which puts the
+/// crest of a swell where the flat rainbow used to be and everything else
+/// under it.
+pub const CRESTS: f32 = 1.0 + FLOWS_BY;
+
 /// How much of the deck's width one kerb stands on, as a share of it.
 ///
 /// **Named here because the rainbow has to know where the road it crosses
@@ -184,23 +229,54 @@ pub fn spectrum(share: f32) -> Vec3 {
 /// rather than fading, because a rainbow's edges are where it stops being
 /// a rainbow and not where it stops being bright.
 pub fn rainbow() -> blitzkit::texture::TextureData {
-    let mut pixels = vec![0u8; (RAINBOW_WIDE * 4) as usize];
+    let mut pixels = vec![0u8; (RAINBOW_WIDE * RAINBOW_TALL * 4) as usize];
     let (first, last) = (stop_at(0), stop_at(BANDS - 1));
 
-    for at in 0..RAINBOW_WIDE {
-        // where this texel falls between the first stop and the last
-        let share = ((at as f32 + 0.5) / RAINBOW_WIDE as f32 - first) / (last - first);
-        let colour = spectrum(share);
-        let at = (at * 4) as usize;
+    for down in 0..RAINBOW_TALL {
+        let lift = flows((down as f32 + 0.5) / RAINBOW_TALL as f32);
 
-        for (n, one) in [colour.x, colour.y, colour.z].iter().enumerate() {
-            pixels[at + n] = ((one / GLOW).clamp(0.0, 1.0) * 255.0).round() as u8;
+        for across in 0..RAINBOW_WIDE {
+            // where this texel falls between the first stop and the last
+            let share = ((across as f32 + 0.5) / RAINBOW_WIDE as f32 - first) / (last - first);
+            let colour = spectrum(share) * lift / CRESTS;
+            let at = ((down * RAINBOW_WIDE + across) * 4) as usize;
+
+            for (n, one) in [colour.x, colour.y, colour.z].iter().enumerate() {
+                pixels[at + n] = ((one / GLOW).clamp(0.0, 1.0) * 255.0).round() as u8;
+            }
+
+            pixels[at + 3] = 255;
         }
-
-        pixels[at + 3] = 255;
     }
 
-    blitzkit::texture::TextureData::from_pixels(RAINBOW_WIDE, 1, pixels)
+    blitzkit::texture::TextureData::from_pixels(RAINBOW_WIDE, RAINBOW_TALL, pixels)
+}
+
+/// What a flow does to the rainbow's brightness, a share of the way along
+/// the run. Spec 0289.
+///
+/// **A sine and not a pulse.** A rainbow has no edges in it anywhere else
+/// and a bright band with a front on it would be the one thing on the
+/// bridge that does. One at the middle of its travel, so the mean over a
+/// whole flow is the rainbow as it was.
+pub fn flows(along: f32) -> f32 {
+    1.0 + FLOWS_BY * (along * FLOWS as f32 * std::f32::consts::TAU).sin()
+}
+
+/// How far the rainbow's picture has slid up the deck by now, as the
+/// engine's spec 0150 wants it. Spec 0289.
+///
+/// **Negative, which is what sends it up.** A texel is found at
+/// `v + drift`, so a feature of the picture sits where `v` is the feature
+/// less the drift: the picture walks toward the foot as the drift grows.
+/// The deck's own `v` is nought at the foot and one at the top.
+///
+/// **Wrapped, because nothing here cares which lap it is on.** The picture
+/// repeats, so a drift of seven and a quarter draws what a quarter draws,
+/// and an hour in the building would otherwise hand the vertex stage a
+/// number with no fraction left in it.
+pub fn drift(since: f32) -> glam::Vec2 {
+    glam::vec2(0.0, -(since * FLOWS_RUN / RUN).rem_euclid(1.0))
 }
 
 /// Whether the building has given up everything it asks.
@@ -2507,7 +2583,9 @@ pub fn stations(reaches: f32, reach: f32) -> Vec<Vec3> {
 /// cannot hold anything past one. This carries the glow that the picture
 /// cannot.
 pub fn glow() -> Vec4 {
-    Vec4::new(GLOW, GLOW, GLOW, 1.0)
+    let lit = GLOW * CRESTS;
+
+    Vec4::new(lit, lit, lit, 1.0)
 }
 
 /// The whole deck as one ribbon, swept along the arc.
@@ -5631,16 +5709,88 @@ pub mod tests {
         );
     }
 
+    /// Spec 0289: the light goes up the bridge, at the pace it was given,
+    /// and the picture never runs out of lap to be on.
+    ///
+    /// **Up is a drift that falls.** A texel is read at `v + drift` and
+    /// the deck's own `v` is nought at the foot, so a picture that walks
+    /// toward the top is one whose drift walks the other way. Written
+    /// positive the light pours down the bridge into the ground, which is
+    /// the one way round this can be wrong and reads perfectly fine in a
+    /// still.
+    #[test]
+    fn the_light_goes_up_the_bridge_and_keeps_going() {
+        assert_eq!(drift(0.0).y, 0.0, "it starts somewhere other than nought");
+
+        // a second in, the picture has moved toward the foot by a second's
+        // worth of the run, which is what puts the light at the top
+        let one = drift(1.0).y;
+
+        assert!(
+            (one + FLOWS_RUN / RUN).abs() < 1e-5,
+            "a second of drift is {}, and a second of travel is {}",
+            one,
+            -FLOWS_RUN / RUN
+        );
+
+        // and an hour in it is still a fraction of a lap rather than a
+        // number with nothing left under the point
+        for since in [0.0, 1.0, 37.0, 600.0, 3600.0] {
+            let y = drift(since).y;
+
+            assert!(
+                (-1.0..=0.0).contains(&y),
+                "at {} seconds the drift is {}, which is off the picture",
+                since,
+                y
+            );
+        }
+
+        // the whole run takes the picture exactly one lap, so the light
+        // arrives at the top as the next of it leaves the foot
+        let lap = RUN / FLOWS_RUN;
+
+        assert!(
+            drift(lap).y.abs() < 1e-5,
+            "a lap of {} seconds leaves the picture at {}",
+            lap,
+            drift(lap).y
+        );
+    }
+
     /// Spec 0054: and every one of the seven is still in it, where it was.
     ///
     /// The stops sit at the middles of the bands they used to fill, so the
     /// colour at those seven places is what it always was and only what is
     /// between them is new.
+    ///
+    /// **Through spec 0289's flow, at four places down the run.** The
+    /// picture has a second axis now and the flow is a brightness on it,
+    /// so what is held is that dividing the flow back out gives the seven
+    /// exactly: the hue at a stop is the hue at that stop wherever down
+    /// the deck it is read. A flow that touched the hue rather than the
+    /// brightness fails here, and so does one baked at the wrong scale.
+    ///
+    /// The rows are the crest, the trough and the two the flow passes
+    /// through on its way between them, which is every part of it that
+    /// reads differently.
     #[test]
     fn every_colour_of_the_rainbow_is_still_in_the_picture() {
         let made = rainbow();
         let pixels = &made.levels[0].pixels;
+        let quarter = RAINBOW_TALL / (FLOWS * 4);
 
+        for down in [0, quarter, quarter * 2, quarter * 3] {
+            let v = (down as f32 + 0.5) / RAINBOW_TALL as f32;
+            let row = (down * RAINBOW_WIDE * 4) as usize;
+
+            every_colour_of_the_row(pixels, row, flows(v));
+        }
+    }
+
+    /// One row of [`rainbow`], read back through the flow that was baked
+    /// into it. See the test above.
+    fn every_colour_of_the_row(pixels: &[u8], row: usize, lift: f32) {
         for (n, want) in COLOURS.iter().enumerate() {
             // **And every one of them where somebody can see it.** The two
             // ends used to sit on the strip of deck the kerbs stand on.
@@ -5655,10 +5805,10 @@ pub mod tests {
             // the texel whose middle lies nearest the stop, which is up to
             // half a texel off it
             let at = (stop_at(n) * RAINBOW_WIDE as f32 - 0.5).round().max(0.0) as usize;
-            let at = at.min(RAINBOW_WIDE as usize - 1) * 4;
+            let at = row + at.min(RAINBOW_WIDE as usize - 1) * 4;
 
             for (channel, one) in [want.x, want.y, want.z].iter().enumerate() {
-                let got = pixels[at + channel] as f32 / 255.0 * GLOW;
+                let got = pixels[at + channel] as f32 / 255.0 * GLOW * CRESTS / lift;
 
                 // **Half a texel's worth of the steepest step.** The
                 // nearest texel to a stop is up to half a texel off it,
@@ -5666,11 +5816,12 @@ pub mod tests {
                 // sharpest neighbours here differ by 1.84 in a channel.
                 assert!(
                     (got - one).abs() < 0.05,
-                    "band {} channel {} came out {:.3} and is {:.3}",
+                    "band {} channel {} came out {:.3} and is {:.3}, at a flow of {:.3}",
                     n,
                     channel,
                     got,
-                    one
+                    one,
+                    lift
                 );
             }
         }

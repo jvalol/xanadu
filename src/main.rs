@@ -5724,17 +5724,25 @@ impl Arcade {
 
         // the underside, dimmer and seen through, before the top: it is
         // the face you spend the climb looking at. See `bridge::SOFFIT_LIT`.
+        //
+        // **And the flows run up the belly too.** Spec 0289. The two are
+        // one ribbon split along its own edge, so a drift on the top and
+        // none underneath would be the same light arriving at the kerb
+        // from two different places.
+        let drift = bridge::drift(self.since);
+
         if let Some(soffit) = self.soffit {
-            scene.push_textured(
+            scene.push_drifting(
                 soffit,
                 rainbow,
                 &Transform::at(Vec3::ZERO),
                 bridge::soffit_glow(),
                 aim::NO_SHINE,
+                drift,
             );
         }
 
-        scene.push_textured(
+        scene.push_drifting(
             deck,
             rainbow,
             &Transform::at(Vec3::ZERO),
@@ -5743,6 +5751,7 @@ impl Arcade {
             // sit on, and a hot spot sliding along an arc is a wet plastic
             // tube.
             aim::NO_SHINE,
+            drift,
         );
 
         // and the stone at the foot of it, which is the only thing out
