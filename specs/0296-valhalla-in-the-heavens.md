@@ -266,6 +266,33 @@ One function, because the drawn bar, the collider that stops you and the
 test all read the height of the rail where they are standing, and written
 out at any one of them the other two would be edging a different bridge.
 
+### And the rail is drawn where it stands, 2026-12-15
+
+The run-out above left the first twenty-five metres with a rail of no
+height, and a rail of no height is still three swept faces and an end cap.
+What it drew there was two flat pale ribbons lying along the deck's edges
+and running out past the deck's own end into the field: in plan, a pair of
+tines either side of a rainbow that stopped short of them. That is the
+other half of *the ramps leading to the rainbow don't quite land yet* and
+it was the visible half.
+
+Drawn with the kerb mesh switched off, the same frame reads as a rainbow
+coming out of a bed of gravel, which is what the gravel has been there to
+say since spec 0117. So `bridge::kerb_starts` is where `kerb_up` first
+lifts, the sweep begins there and the near end cap stands there, and the
+boxes skip the pieces below it, a box of the rail's zero height being the
+deck's own surface said twice.
+
+**Said once**, because the taper, the sweep, the cap and the boxes all ask
+where the rail starts, and a sweep that began a metre before the taper did
+would draw a bar rising out of the deck in mid-air.
+
+**The gravel was not the fault.** `BANK_AHEAD` was taken from three metres
+to nine on the way to this, on the theory that the apron stopped too soon;
+the same plan view at three and at nine is the same picture to within a
+few pixels, so it went back to three. Written down because the next person
+to look at this landing will have the same idea.
+
 ### What it costs
 
 `bridge::TREAD` is half a metre, so the deck is 2200 collider boxes over the
@@ -287,6 +314,10 @@ only by accident. Not done here.
 - `bridge::tests::a_rail_stands_wherever_the_deck_is_up` is the other end
   of the same taper: a run-out with nothing holding it could take the rail
   off the whole climb.
+- `bridge::tests::no_rail_is_drawn_where_there_is_no_rail` holds both ends
+  of the sweep: nothing below `kerb_starts`, and more than an end cap's
+  worth of bar in the last tenth of the climb, since a filter that ate the
+  whole rail would pass the first half of it.
 - `tests::the_bridge_is_climbed_at_the_pace_it_was_given` holds the same
   through the game's own loop at four refresh rates, which is the ride
   reached through the frame, the flattening and the placing. The frame

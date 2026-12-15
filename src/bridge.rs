@@ -2314,6 +2314,26 @@ pub const KERB_PROUD: f32 = 0.04;
 ///
 /// Rounded at both ends, so the rail grows out of the road rather than
 /// starting at a corner.
+/// Where the rail begins, which is where [`kerb_up`] first lifts off the
+/// deck.
+///
+/// **Because a rail that is not there was still being drawn.** The taper
+/// runs the bar out to nothing over the first stretch, and nothing was
+/// what it drew: a bar of zero height is still three swept faces and an
+/// end cap, so the first twenty-five metres carried two flat pale ribbons
+/// lying along the deck's edges and projecting past its end into the
+/// field. In plan they are the two tines Jake was looking at, and with
+/// the kerb mesh switched off the mouth reads as a rainbow coming out of
+/// a bed of gravel, which is what it is.
+///
+/// **Said once**, because the drawn bar, the boxes that stop you and the
+/// near end cap all want it, and the taper and the sweep disagreeing
+/// about where the rail starts is a bar that begins in mid-air or a rail
+/// you cannot see holding you.
+pub fn kerb_starts() -> f32 {
+    along_at(KERB_FROM)
+}
+
 pub fn kerb_up(along: f32) -> f32 {
     let drop = ((high(along) - KERB_FROM) / (KERB_BY - KERB_FROM)).clamp(0.0, 1.0);
 
@@ -2470,7 +2490,14 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
     // the whole strip, so every boundary was a two metre fade through
     // whatever colours lay between. Swept a run at a time nothing is
     // shared across a boundary, so the change is where the change is.
-    let runs = kerb_runs(reach);
+    // **From where the rail stands**, per [`kerb_starts`]. A run wholly
+    // below it is not drawn and one that straddles it starts there.
+    let starts = kerb_starts().min(reach);
+    let runs: Vec<_> = kerb_runs(reach)
+        .into_iter()
+        .filter(|(_, to, _)| *to > starts)
+        .map(|(from, to, slot)| (from.max(starts), to, slot))
+        .collect();
     let mut mesh = blitzkit::mesh::MeshData::new(Vec::new(), Vec::new());
 
     for (from, to, slot) in &runs {
@@ -2516,7 +2543,7 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
     // A cap wears its run's slot, written straight in: a cap's `u` runs
     // across the bar rather than along it, so nothing can be read off it.
     for (at, from_z, to_z, slot) in [
-        (0.0, section[3].0, section[0].0, 0),
+        (starts, section[3].0, section[0].0, 0),
         (
             reach,
             section[0].0,
@@ -2676,6 +2703,13 @@ pub fn kerbs(reaches: f32, reach: f32) -> Vec<Aabb> {
         }
 
         let to = ((piece + 1) as f32 * KERB_LONG / RUN).min(reach);
+
+        // and nothing where there is no rail, per `kerb_starts`: a box of
+        // the rail's zero height is the deck's own surface said twice.
+        if to <= kerb_starts() {
+            continue;
+        }
+
         // **The rail's own height where this piece stands**, per
         // [`kerb_up`], so the piece that stops you is the piece you can
         // see. Taken at the higher end of the piece, as its top is, since
@@ -4228,6 +4262,61 @@ pub mod tests {
                 fills,
                 apart - fills,
                 crate::world::flattened(one.at).y
+            );
+        }
+    }
+
+    /// Spec 0296: no rail is drawn where there is no rail.
+    ///
+    /// **A bar of nothing is still three faces and an end cap.** The
+    /// taper runs the rail out over the first twenty-five metres, and
+    /// what it drew there was two flat pale ribbons along the deck's
+    /// edges, projecting past its end into the field: in plan, two tines
+    /// either side of a rainbow that stopped short of them. Drawn with
+    /// `kerb_mesh` returning nothing, the same frame reads as a rainbow
+    /// coming out of a bed of gravel, which is the picture this is
+    /// holding.
+    ///
+    /// **Both ends, since a filter that ate the whole rail would pass
+    /// the first half of this.**
+    #[test]
+    fn no_rail_is_drawn_where_there_is_no_rail() {
+        let foot = foot(REACHES);
+        let starts = kerb_starts();
+
+        for side in [-1.0f32, 1.0] {
+            let mesh = kerb_mesh(REACHES, side, 1.0);
+            let mut first = f32::MAX;
+            let mut atop = 0;
+
+            for one in &mesh.vertices {
+                let (cut, _) = as_cut(one);
+                let along = (foot.x - cut.x) / RUN;
+
+                first = first.min(along);
+
+                if along > 0.9 {
+                    atop += 1;
+                }
+            }
+
+            assert!(
+                first >= starts - 1e-3,
+                "side {}: the rail is drawn from {:.4} along and it does not \
+                 stand until {:.4}, which is {:.1} metres of bar lying on \
+                 the deck with nothing in it",
+                side,
+                first,
+                starts,
+                (starts - first) * RUN
+            );
+            // more than the four an end cap alone would put there
+            assert!(
+                atop > 8,
+                "side {}: only {} vertices of rail in the last tenth of the \
+                 climb, which is a cap and not a bar",
+                side,
+                atop
             );
         }
     }
