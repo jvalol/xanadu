@@ -678,9 +678,18 @@ ladder is built inside them.
 
 Then: *make it adjustable, like the stones we did earlier so i can play
 with it without your screenshots.* Spec 0124's street is the shape of it.
-`bridge::LOOKS` is the ladder, B walks it up and Shift and B down, flying
-only, and the plate says the three numbers and the rung. Nothing is baked,
-unlike the street, so it moves on the next frame.
+`bridge::LOOKS` is the ladder, B walks it up and Shift and B down, and the
+plate says the three numbers and the rung. Nothing is baked, unlike the
+street, so it moves on the next frame.
+
+**And unlike the street's key it works while walking**, which is the one
+place the two dials part company. The street is looked at from standing on
+it and you stand on it in either mode. The bridge's belly is looked at from
+its foot with your head back, which is a walk, and a dial that does nothing
+at the one viewpoint it exists for is not a dial. The price is that a
+visitor can press it, so the plate says nothing to a walker who has not,
+the way the pace does: a rung off the default is something somebody chose
+and wants to read, and the default is the building's own answer.
 
 **The kerb rides on the rung rather than being its own dial.** Spec 0292
 argues the kerb's transparency and the belly's are two questions whose

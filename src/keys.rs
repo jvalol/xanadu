@@ -222,7 +222,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "B",
         keys: &[K::B],
-        does: "[COPY - Jake] draw the bridge brighter and more solid while flying, \
+        does: "[COPY - Jake] draw the bridge brighter and more solid, \
                 or dimmer with Shift",
         group: Looking,
         needs: Needs::Nothing,

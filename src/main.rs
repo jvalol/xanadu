@@ -12829,14 +12829,23 @@ impl Arcade {
     /// What the plate says about how the bridge is drawn, if it says
     /// anything.
     ///
-    /// **Flying only, like the street's.** This is a dial for deciding what
-    /// the bridge should look like rather than a thing the building does.
+    /// **Not flying only, unlike the street's**, and the one place this
+    /// dial is worth turning is why. The street is looked at from standing
+    /// on it, which you do in either mode; the bridge's belly is looked at
+    /// from its foot with your head back, which is a walk. A dial that
+    /// does nothing at the one viewpoint it exists for is not a dial.
+    ///
+    /// **So it says nothing to a walker who has not touched it**, the way
+    /// the pace does. A rung off the default is something somebody chose
+    /// and wants to read; the default is the building's own answer and
+    /// needs no line. Flying, it always says, because up there the plate
+    /// is already a workbench.
     ///
     /// **The three numbers and not just the rung.** The rung says whether
     /// there is anything left to try; the numbers are what Jake reads off
     /// the screen and hands back, which is the whole point of the key.
     fn what_the_plate_says_about_the_bridge(&self) -> Option<String> {
-        if !self.going.flies() {
+        if !self.going.flies() && self.bridge_rung == bridge::LOOK_RUNG {
             return None;
         }
 
@@ -19820,15 +19829,16 @@ impl Game for Arcade {
             // stones we did earlier so i can play with it without your
             // screenshots.*
             //
-            // **Only while flying**, like T above, and for the same reason:
-            // a dial for deciding what a thing should be rather than a
-            // thing the building does.
+            // **Walking too, unlike T above.** The belly is looked at from
+            // the foot of the bridge with your head back, which is a walk,
+            // and a dial that does nothing at the one viewpoint it exists
+            // for is not a dial.
             //
             // **A press and not a hold**, so a lean on the key does not
             // walk the ladder off the end of whatever you meant to stop at.
             // Nothing is baked here, unlike the street, so it moves on the
             // next frame.
-            KeyboardKey::B if held && !input.repeat && self.going.flies() => {
+            KeyboardKey::B if held && !input.repeat => {
                 self.bridge_rung = match self.shifted {
                     true => self.bridge_rung.saturating_sub(1),
                     false => (self.bridge_rung + 1).min(bridge::LOOKS.len() - 1),
