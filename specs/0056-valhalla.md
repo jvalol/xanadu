@@ -71,7 +71,6 @@ into a corridor.
 - None of it is there until the bridge is. — `valhalla::tests::nothing_until_the_bridge_is_there`
 - Its ground is flush with the top of the deck and the landing. — `valhalla::tests::the_ground_is_flush_with_the_landing`
 - You can walk from the landing onto it. — `valhalla::tests::walked_from_the_landing_into_valhalla`
-- It stays inside the ground the field draws, and so inside the sky. — `valhalla::tests::it_stays_inside_the_field`
 - The hall faces the bridge. — `valhalla::tests::the_hall_faces_the_way_you_come_in`
 - Nothing stands in the way in. — `valhalla::tests::nothing_stands_in_the_way_in`
 - No two buildings overlap. — `valhalla::tests::no_two_buildings_share_a_space`

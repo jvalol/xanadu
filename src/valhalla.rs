@@ -19,11 +19,15 @@ use crate::trail::Trail;
 /// How far the ground runs west from the landing's far edge, and how far
 /// across.
 ///
-/// **Thirty-two of the thirty-five metres there are.** The field's ground
-/// stops at `field::GROUND_REACH` and the sky is sized to clear the ground,
-/// so a place that runs past it is a place hanging out through the sky.
-/// This does not need ground under it, being twenty-six metres up, but
-/// staying inside that reach is what keeps it inside the weather.
+/// **It used to be thirty-two of the thirty-five metres there were.** The
+/// field drew a slab round the gate that stopped at `field::GROUND_REACH`
+/// and the sky was a backdrop sized to clear that slab, so a place out past
+/// it hung through the weather, and from the top of a hundred-metre run
+/// there were thirty-five metres of room. Neither bound is there now: the
+/// ground follows whoever looks at it, per `field::ground`, and what is
+/// drawn out there is the ball itself. So this is thirty-two because the
+/// steading wants thirty-two, and the run west of it is `bridge::RUN`'s own
+/// question.
 pub const DEEP: f32 = 32.0;
 pub const SPAN: f32 = 46.0;
 
@@ -1147,25 +1151,36 @@ pub fn floor(reaches: f32) -> Aabb {
 pub const FIRE_LONG: f32 = 16.0;
 pub const FIRE_WIDE: f32 = 1.3;
 
-/// How high the kerb round it stands, which is **higher than a body walks
-/// over**.
+/// How high the kerb round it stands, which is **higher than a body gets
+/// over**, by either of the two ways a body gets over things.
 ///
 /// It was 0.22, and you walked up onto the hearth and along the length of
 /// the fire through the flames. Jake, with a recording, 2026-11-11: in the
 /// hall i can walk on the candles.
 ///
-/// **Not `reach::STEP`, which is the tempting number and is the wrong
-/// one.** A step is what `walk` climbs on purpose. What carries you over a
-/// low kerb is not that at all: `in_the_way` keeps a box out of the walls
-/// until it stands `rides` over your feet, and `rides` grows with distance,
-/// so a box this low is still ground when the body's own sphere is already
-/// touching it, and the sphere is then pushed up and over. Walked at,
-/// rather than worked out: 0.38 is walked over and 0.42 stops you, which is
-/// `RIDES` plus `RAMPS` across a body's radius, and a little.
+/// **There are two gates and it has to clear both.** `in_the_way` keeps a
+/// box out of the walls until it stands `rides` over your feet, and `rides`
+/// grows with distance, so a box this low is still ground when the body's
+/// own sphere is already touching it, and the sphere is then pushed up and
+/// over. That gate is `RIDES` plus `RAMPS` across a body's radius, which is
+/// 0.37. The other is `over_a_step`, which lifts a body onto anything up to
+/// `walk::STEP` whole and in one frame, and that gate is 0.42.
 ///
-/// So it is written as that sum. A number here would have been right until
-/// somebody moved `RADIUS`, and nothing would have said so.
-pub const FIRE_KERB: f32 = crate::walk::RIDES + crate::walk::RAMPS * crate::RADIUS + 0.05;
+/// It was written against the first alone, as 0.37 and a little, and the
+/// little brought it to 0.42: the second gate's own number, to the digit. So
+/// it cleared one gate by five centimetres and tied the other, and a tie is
+/// settled by the last digit of whatever carried the box onto the round
+/// world. With the bridge 1500 up, the trench read 0.42000 in the body's own
+/// frame and stopped you; at 600 the same trench read 0.41988 and you
+/// climbed it and walked the length of the fire. Nothing said so, because
+/// the test that held this asked about the first gate
+/// only. — `tests::you_cannot_walk_up_onto_the_fire`
+///
+/// So it is written against `walk::STEP`, which is the higher of the two as
+/// both now stand. They are separate numbers that happen to run in this
+/// order, so the test asks about both rather than about whichever is written
+/// here.
+pub const FIRE_KERB: f32 = crate::walk::STEP + 0.05;
 
 /// The trench, which is what you cannot walk into.
 ///
@@ -2021,12 +2036,21 @@ mod tests {
     fn you_cannot_walk_up_onto_the_fire() {
         let solid = everything_turned();
         let trench = fire(REACHES);
-        assert!(
-            FIRE_KERB > crate::walk::rides(crate::RADIUS),
-            "the kerb is {} against a body that rides {}",
-            FIRE_KERB,
-            crate::walk::rides(crate::RADIUS)
-        );
+        // both gates, and by a margin a float cannot close: a kerb written
+        // against one of them came out level with the other, and whether it
+        // stopped you turned on the fourth decimal of the carry
+        for (gate, how) in [
+            (crate::walk::rides(crate::RADIUS), "rides over"),
+            (crate::walk::STEP, "steps up"),
+        ] {
+            assert!(
+                FIRE_KERB > gate + 0.01,
+                "the kerb is {} against a body that {} {}",
+                FIRE_KERB,
+                how,
+                gate
+            );
+        }
 
         // from beside it, straight at it, from three places down its own
         // length. Off the trench and not off the hall's middle, which is
@@ -2398,20 +2422,6 @@ mod tests {
             burning < 0.05,
             "{:.4} of it burns, which is not a night",
             burning
-        );
-    }
-
-    /// Spec 0056: inside the ground the field draws, and so inside the sky.
-    #[test]
-    fn it_stays_inside_the_field() {
-        let ours = ground(REACHES);
-        let west = crate::field::starts(REACHES) - crate::field::GROUND_REACH;
-
-        assert!(
-            ours.min.x > west,
-            "it runs out to {:.2} and the field's ground stops at {:.2}",
-            ours.min.x,
-            west
         );
     }
 

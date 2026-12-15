@@ -26,6 +26,8 @@ decks, which hang at three hundred, five hundred and fifty and a thousand:
 from the landing you look down on weather.
 
 **The run stays at a hundred metres**, so all of it goes into the pitch.
+(Struck by *It arcs*, below: the run is eleven hundred now, and the reach
+this paragraph fits it inside was never a bound.)
 Twenty-five degrees becomes eighty-eight. Eighteen metres of standing off
 plus a hundred of run plus Valhalla's own thirty-two of depth is a hundred
 and fifty of the field's hundred and sixty, and length is the one thing
@@ -150,6 +152,78 @@ collider resolution and came out through the deck at 0.69 of the way along.
 Cutting the frame into tenths of a metre fixed it. The ride resolves against
 nothing, so there is nothing left to outrun.
 
+## It arcs, 2026-12-15
+
+Jake, from the foot with a picture: *i like the heaven colors at the top, but
+now the bridge is sloped very steep, it should arc like a rainbow bridge not a
+wall to climb*. He picked six hundred up and eleven hundred across off four
+side views.
+
+**The shape is the ratio and nothing else.** `high` is a raised cosine,
+steepest in the middle at `RISE * PI / (2 * RUN * LEVELS_AT)`, so an arc wants
+the run at about twice the rise. Fifteen hundred over a hundred put that middle
+at eighty-eight degrees, which is the wall. Six hundred over eleven hundred
+puts it at 44.9, which is one in one, and both ends still ease flat.
+
+**Which spends nine hundred metres of height on the shape**, because the two
+cannot both be had. From the landing you still look down on the three cloud
+decks, which hang at three hundred, five hundred and fifty and a thousand.
+
+### The field's reach was never the bound it was written as
+
+The run, the standing-off and Valhalla's own depth were fitted inside a hundred
+and sixty metres, and that sum is written into `bridge::RUN`'s own note, into
+`valhalla::DEEP`'s, and into one test in each. It stopped being true when the
+world became a ball. `field::GROUND_REACH` is the patch of collider you stand
+on and it follows you, per `field::ground`; what is drawn out there is the ball
+itself. Each test asked only that a thing was within a hundred and sixty metres
+of the gate, so neither survives a longer run and neither has anything left to
+ask. Both are struck, the bridge's about staying inside the ground it stands on
+and Valhalla's about staying inside the field.
+
+### The fire's kerb was a tie and not a margin
+
+`valhalla::FIRE_KERB` was written against `walk::rides`, across a body's
+radius, which is 0.37, and five centimetres. That comes to 0.42, which is
+`walk::STEP` to the digit, and `walk::STEP` is the other gate: `over_a_step`
+lifts a body onto anything up to it, whole, in one frame. So the kerb cleared
+one gate by five centimetres and tied the other, and a tie is settled by the
+last digit of whatever carried the box onto the round world. Read in the body's
+own frame, the trench stood 0.42000 over the floor with the bridge fifteen
+hundred up and stopped you; at six hundred the same trench stood 0.41988 and
+you walked the length of the fire through the flames, which is Jake's fault of
+2026-11-11 come back. The test passed either way, because its own assert named
+`rides` alone.
+
+It is `walk::STEP` and five centimetres now, and the test asks about both gates
+by a centimetre each.
+
+**Nothing about the carry was wrong**, which is where this was looked for
+first. Every collider near the fire is identical, to float precision, between a
+rise that passes and one that fails.
+
+### A landmark is read through one map
+
+`landmark::posed` says which: carried for Valhalla's, laid for every other, per
+*And a pose up there is carried* above. The line was written out in three
+places and missing from a fourth, so flying straight up inside the hall flew
+out through its roof and the test blamed the roof. That test also asked its
+question along `Vec3::Y`, which is the world's up and not yours anywhere but
+the arcade: eleven hundred metres west the two are seventeen degrees apart, so
+a ray up leaves the hall through a wall and a flight up is a flight sideways.
+It asks along `world::up_at` now, measures against the radius rather than
+against `y`, and reads a turned box with `ray_turned` rather than through its
+bounds.
+
+### What it costs
+
+`bridge::TREAD` is half a metre, so the deck is 2200 collider boxes over the
+run where it was 200 over the old one, and 2200 of the 7711 a body at the foot
+is walked against. Nothing walks on them. Coarsening them is the obvious saving
+and it is not free, because `bridge::on_the_deck` reads `TREAD` as well, as how
+far over the deck the ride still catches you, and those two are the same number
+only by accident. Not done here.
+
 ## What the tests hold
 
 - `bridge::tests::the_deck_carries_you_along_and_nothing_else_does` holds
@@ -173,6 +247,11 @@ nothing, so there is nothing left to outrun.
   to you.
 - `beacon::tests::it_is_the_taller_half_of_what_the_bridge_sees` moved its
   eye to the foot.
+- `valhalla::tests::you_cannot_walk_up_onto_the_fire` holds the kerb against
+  both gates, by a centimetre each, as well as walking at it.
+- `tests::flying_up_to_a_ceiling_leaves_your_eye_under_it` reads every
+  landmark through `landmark::posed` and asks its question along the up where
+  it stands, which is what the hall needed.
 
 ## Hand verified
 

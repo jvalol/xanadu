@@ -26,16 +26,24 @@ pub const OUT: f32 = 18.0;
 
 /// How far west it runs from there, and how high it climbs over that run.
 ///
-/// **A hundred and sixty metres is the field's own reach**, so a hundred of
-/// run with eighteen of standing-off leaves the top well inside the ground
-/// rather than hanging over the edge of it. Twenty-six up is six storeys of
-/// the hall.
+/// **The two are a pair and not two numbers.** The rise over the run is the
+/// shape, and the shape is the whole of what this is for. Jake, 2026-12-15,
+/// looking up from the foot: *it should arc like a rainbow bridge not a wall
+/// to climb*. At fifteen hundred over a hundred the middle of it stood at
+/// eighty-eight degrees, which is a line leaving the frame rather than an
+/// arc crossing it. [`high`] is a raised cosine and is steepest in the
+/// middle at `RISE * PI / (2 * RUN * LEVELS_AT)`, so the run wants about
+/// twice the rise for that middle to come out at one in one. At these it is
+/// 44.9 degrees, and both ends still ease flat.
 ///
-/// The two are a pair and not two numbers: the rise over the run is what
-/// decides whether this can be walked at all, and at these it is steepest
-/// in the middle at a shade under half, which is twenty-five degrees.
-pub const RUN: f32 = 100.0;
-pub const RISE: f32 = 1500.0;
+/// **The field's reach is not a bound on the run.** It was: a hundred and
+/// sixty metres was the slab the field drew round the gate, so the run, the
+/// standing-off and Valhalla's own depth all had to fit inside it, and
+/// length was the one thing there was none of. The ground follows whoever
+/// looks at it now, per [`crate::field::ground`], and what is drawn out
+/// there is the ball itself, so the run is as long as the arc wants.
+pub const RUN: f32 = 1100.0;
+pub const RISE: f32 = 600.0;
 
 /// How wide the deck is.
 ///
@@ -62,7 +70,12 @@ pub const PIECES: usize = 48;
 /// ridden by [`ride`], which puts you on [`high`] directly, so these are
 /// not a staircase anybody climbs. What they still have to be is a body:
 /// something that stops you coming at the deck from the side and holds
-/// you if you land on it. Half a metre is two hundred boxes over the run.
+/// you if you land on it. Half a metre is 2200 boxes over the run, which
+/// is 2200 of the 7711 a body at the foot is walked against: it was 200 of
+/// 5711 while the run was a hundred metres. Coarsening it is the obvious
+/// saving and it is not free, because [`on_the_deck`] reads this number as
+/// well, as how far over the deck the ride still catches you, and those
+/// two are the same number only by accident.
 ///
 /// **And each one reaches down to the deck at its own near end**, so the
 /// run of them is a solid wall rather than a ladder of shelves. At this
@@ -6728,22 +6741,6 @@ pub mod tests {
                 stops
             );
         }
-    }
-
-    #[test]
-    fn it_stays_inside_the_ground_it_stands_on() {
-        let stops = crate::field::starts(REACHES);
-        let out = treads(REACHES, 1.0)
-            .iter()
-            .map(|box_| stops - box_.min.x)
-            .fold(f32::MIN, f32::max);
-
-        assert!(
-            out < crate::field::GROUND_REACH,
-            "it runs {} out and the ground reaches {}",
-            out,
-            crate::field::GROUND_REACH
-        );
     }
 }
 

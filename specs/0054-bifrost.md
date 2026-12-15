@@ -739,7 +739,6 @@ the pair, and the test reads every rung instead of the one it starts on.
 - And all seven are still in it, where they were. — `bridge::tests::every_colour_of_the_rainbow_is_still_in_the_picture`
 - Nothing is sown where it comes down, or where the stone stands. — `bridge::tests::nothing_is_sown_where_the_bridge_comes_down`
 - It is clear of the garden. — `bridge::tests::it_crosses_nothing`
-- And inside the ground it stands on. — `bridge::tests::it_stays_inside_the_ground_it_stands_on`
 - The carving burns brighter the darker it gets, and past one at the bottom of the night. — `bridge::chisel_tests::the_carving_burns_brightest_at_night`
 - The glow round a cut is warmer than the cut. — `bridge::chisel_tests::the_glow_round_a_cut_is_warmer_than_the_cut`
 
