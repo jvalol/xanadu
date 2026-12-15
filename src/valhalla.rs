@@ -407,8 +407,38 @@ pub const PITCH_DEEP: f32 = 0.22;
 /// How deep one course of turf is up the slope, the gap to the next, and
 /// how far each stands proud of the pitch.
 pub const TURF_COURSE: f32 = 0.62;
-pub const TURF_GAP: f32 = 0.07;
+pub const TURF_GAP: f32 = 0.02;
 pub const TURF_OUT: f32 = 0.12;
+
+/// How far one course laps over its neighbours up the pitch.
+///
+/// **Because a gap up the slope is not a roof.** `TURF_GAP` was taken both
+/// ways, so every course stood `TURF_GAP` clear of the one above it as well
+/// as of the sod beside it, and a sod is `TURF_OUT` thick: each one showed
+/// all four of its own edges, lit on two and shadowed on two, with the dark
+/// pitch in the trench between. From anywhere but straight on that is
+/// paving slabs laid loose on a plank. Jake, 2026-12-15: *these roofs all
+/// look broken.*
+///
+/// A joint across the slope is a joint and belongs there, which is what
+/// `roofing::coursed` is for. A joint up the slope is a hole, because that
+/// is the way the water runs, and nobody has ever laid a roof with one. So
+/// the courses lap instead, and what you see of a course is its butt edge
+/// and its face, which is what a laid roof is.
+pub const TURF_LAP: f32 = 0.09;
+
+/// And how much proud of its neighbours an alternate course sits.
+///
+/// **Because a lap at one depth is two top faces in one plane**, which is
+/// this building's oldest fault and has been found nine times. Lapped flat
+/// the overlap was the same plane drawn twice and flickered as you moved.
+/// Every other course stands this much further out, so in each lap there is
+/// a course over and a course under and nothing is coplanar with anything.
+///
+/// And small on purpose: a hair over a tenth of the sod's own thickness. It
+/// does the depth-buffer's job and it also does a little of the eye's, cut
+/// turf being laid by hand and never flat.
+pub const TURF_STEP: f32 = 0.014;
 
 /// And how wide one sod is across the roof.
 ///
@@ -436,7 +466,7 @@ pub fn turfing(one: &Built) -> Vec<(Vec3, Vec3, f32, f32)> {
             let on = eaves + (ridge - eaves) * along;
             // half the pitch and half the course, so the course sits on
             // the pitch's face rather than inside it
-            let deep = (PITCH_DEEP + TURF_OUT) * 0.5;
+            let deep = (PITCH_DEEP + TURF_OUT) * 0.5 + (course % 2) as f32 * TURF_STEP;
             let up = vec3(side * slope.sin() * deep, slope.cos() * deep, 0.0);
             // **Across the roof in sods, not in one band**, which is the
             // same cutting the village's shingles get.
@@ -449,7 +479,7 @@ pub fn turfing(one: &Built) -> Vec<(Vec3, Vec3, f32, f32)> {
 
                 out.push((
                     vec3(on.x + up.x, on.y + up.y, at_z),
-                    vec3(run / courses as f32 - TURF_GAP, TURF_OUT, wide),
+                    vec3(run / courses as f32 + TURF_LAP, TURF_OUT, wide),
                     -side * slope,
                     tone,
                 ));
@@ -1768,6 +1798,35 @@ mod tests {
                     "two courses next to each other have their pieces in the same places"
                 );
             }
+        }
+    }
+
+    /// Spec 0068: the courses lap, so there is no hole up the pitch.
+    ///
+    /// **Because the gap was taken both ways.** One number said how far a
+    /// piece stood from its neighbour across the slope, which is a joint,
+    /// and how far a course stood from the one above it, which is a hole:
+    /// the water's own way down the roof had a TURF_GAP gap in it every course,
+    /// and a sod is TURF_OUT thick, so each one showed all four of its edges with
+    /// the dark pitch in the trench between. Jake, 2026-12-15: *these roofs
+    /// all look broken.*
+    ///
+    /// Asked of the laying rather than of the constant, because what
+    /// decides it is the course's length against the course's spacing and
+    /// either can move. `roofing::worst_gap_up_the_pitch` does the
+    /// measuring for both roofs, two copies of it being two copies that
+    /// drift.
+    #[test]
+    fn the_courses_lap_rather_than_leave_a_hole() {
+        for one in built(REACHES) {
+            let worst = crate::roofing::worst_gap_up_the_pitch(&turfing(&one));
+
+            assert!(
+                worst < -1e-3,
+                "a roof leaves {:.3} of its pitch open between two courses, \
+                 which is a hole the way the water runs",
+                worst
+            );
         }
     }
 

@@ -47,6 +47,60 @@ pub fn coursed(long: f32, piece: f32, gap: f32, course: usize) -> Vec<(f32, f32)
     out
 }
 
+/// The widest hole a roof's courses leave up the pitch, in metres. A lap
+/// comes back negative.
+///
+/// **Here, because two roofs are laid and one of them is cut by the same
+/// code.** The village is shingled and the steading is turfed and both had
+/// the same hole in them for the same reason, so the question of whether a
+/// roof has one is asked in one place.
+///
+/// **Course against course and not piece against piece.** The first build
+/// of this paired a piece with the piece above it at the same place across
+/// the roof, and [`coursed`] staggers every other course by half a piece,
+/// so there is no such piece: what it found instead was two courses apart
+/// and it called a roof with no hole in it a roof with a hole half a course
+/// wide. Whether a course laps the one above it is a question about the
+/// slope alone, so the pieces are reduced to the courses they belong to
+/// first.
+///
+/// Takes what `village::shingling` and `valhalla::turfing` give: where a
+/// course sits, how big it is, its lean, and its tone.
+///
+/// **Read by tests and not by the game**, which lays the roofs rather than
+/// measuring them.
+#[cfg(test)]
+pub fn worst_gap_up_the_pitch(courses: &[(glam::Vec3, glam::Vec3, f32, f32)]) -> f32 {
+    let mut worst = f32::MIN;
+
+    for pitch in [true, false] {
+        // one entry a course, since every piece of a course sits at the
+        // same place up the slope and is the same length
+        let mut up: Vec<(glam::Vec3, f32)> = Vec::new();
+
+        for (at, size, lean, _) in courses {
+            if (*lean >= 0.0) != pitch {
+                continue;
+            }
+
+            if !up.iter().any(|(one, _)| (one.y - at.y).abs() < 1e-4) {
+                up.push((*at, size.x));
+            }
+        }
+
+        up.sort_by(|a, b| a.0.y.total_cmp(&b.0.y));
+
+        for pair in up.windows(2) {
+            let ((at, long), (next, its_long)) = (pair[0], pair[1]);
+            let apart = (next.x - at.x).hypot(next.y - at.y);
+
+            worst = worst.max(apart - (long + its_long) * 0.5);
+        }
+    }
+
+    worst
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

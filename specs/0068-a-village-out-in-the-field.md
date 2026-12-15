@@ -67,6 +67,25 @@ line between one and the next, and a shadow line wants an edge.
   because sod is cut with a spade where a shingle is split off a block. The
   cutting itself is `roofing::coursed` and is written once: two copies of it
   are two copies that drift.
+- **And the courses lap.** 2026-12-15. One number said how far a piece
+  stood from its neighbour across the slope, which is a joint, and how far
+  a course stood from the one above it, which is a hole. The water's own
+  way down the roof had a gap in it every course, and a shingle is
+  `SHINGLE_OUT` thick where a sod is `TURF_OUT`, so each piece showed all
+  four of its own edges, lit on two and shadowed on two, with the dark
+  pitch in the trench between. From anywhere but straight on that is
+  paving slabs laid loose on a plank. Jake, 2026-12-15: *these roofs all
+  look broken.* Each course runs `SHINGLE_LAP` past the ones either side
+  of it now, and the joint across the slope stays, narrowed to a line
+  rather than a trench.
+- **Every other course stands a step proud**, `SHINGLE_STEP` and
+  `TURF_STEP`. Lapping was the village's first try and was dropped because
+  a lap at one depth is two courses' outer faces in one plane, which is
+  this building's oldest fault; the gap taken both ways is what replaced
+  it. The objection was right and the step answers it: in each lap there
+  is a course over and a course under and nothing is coplanar with
+  anything. It is a sixth of the piece's own thickness, which is also
+  about how far a split shingle stands off a true one.
 - **The street has ruts**, at a wagon's own wheel spacing, in pieces that
   wander: a pair of straight lines is road markings, and what a wheel does is
   follow the last wheel without following it exactly.
@@ -110,6 +129,8 @@ Spec 0067's rounds, over this geography. What Jake named, one errand each:
 - A course lies on the face of its pitch rather than inside it. — `village::tests::every_course_stands_proud_of_its_pitch`
 - A roof is pieces, and two courses do not line up. — `village::tests::a_roof_is_pieces_and_two_courses_do_not_line_up`
 - The same of the steading's turf. — `valhalla::tests::a_roof_is_pieces_and_two_courses_do_not_line_up`
+- The courses lap rather than leave a hole up the pitch. — `village::tests::the_courses_lap_rather_than_leave_a_hole`
+- The same of the steading's turf. — `valhalla::tests::the_courses_lap_rather_than_leave_a_hole`
 - The pieces cover a roof and no more. — `roofing::tests::a_course_covers_its_roof_and_no_more`
 - And no joint sits on the one below it. — `roofing::tests::the_joints_are_staggered_course_to_course`
 - A stave is stripes where a board is arches, which is the cut and not the colour. — `carpet::tests::a_quartered_stave_is_stripes_where_a_sawn_board_is_arches`

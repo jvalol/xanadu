@@ -3358,13 +3358,37 @@ pub const PITCH_DEEP: f32 = 0.2;
 /// How deep one course of shingles is up the slope, the gap between one
 /// course and the next, and how far each stands proud of the pitch.
 ///
-/// Laid the way the boards are laid on the walls: proud, with a gap, so
-/// the shadow line under a course is what the eye reads. Lapping them was
-/// the first try and it puts two courses' outer faces in one plane over
-/// the lap, which is this building's oldest fault.
+/// Laid proud and lapped, so the shadow line under a course is what the eye
+/// reads and there is no hole behind it.
+///
+/// **This said "with a gap", and the gap was the fault.** Lapping was the
+/// first try here and was dropped because it put two courses' outer faces
+/// in one plane over the lap, which is this building's oldest fault. That
+/// objection was right and [`SHINGLE_STEP`] answers it. What replaced
+/// lapping was a gap taken both ways, so every shingle stood clear of the
+/// course above as well as of its neighbour, and a shingle is
+/// `SHINGLE_OUT` thick: each one showed all four of its own edges with the
+/// dark pitch in the trench between. Jake, 2026-12-15, of the steading's
+/// roofs, which are cut by the same code: *these roofs all look broken.*
+///
+/// A joint across the slope is a joint. A joint up the slope is a hole,
+/// because that is the way the water runs.
 pub const SHINGLE: f32 = 0.42;
-pub const SHINGLE_GAP: f32 = 0.05;
+pub const SHINGLE_GAP: f32 = 0.015;
 pub const SHINGLE_OUT: f32 = 0.05;
+
+/// How far one course laps over its neighbours up the pitch, and how much
+/// proud of them an alternate course sits.
+///
+/// **The step is what makes the lap legal.** Lapped at one depth the
+/// overlap is the same plane drawn twice and flickers as you move, which
+/// is why the gap was there instead. Every other course stands
+/// `SHINGLE_STEP` further out, so in each lap there is a course over and a
+/// course under and nothing is coplanar with anything. A sixth of the
+/// shingle's own thickness, which is also about how far a split shingle
+/// stands off a true one.
+pub const SHINGLE_LAP: f32 = 0.07;
+pub const SHINGLE_STEP: f32 = 0.008;
 
 /// And how wide one shingle is across the roof.
 ///
@@ -3402,7 +3426,7 @@ pub fn shingling(one: &Built) -> Vec<(Vec3, Vec3, f32, f32)> {
             // **Out of the pitch along its own normal, far enough to clear
             // it.** Half the pitch and half the course, so the course sits
             // on the pitch's face the way a board sits on a wall.
-            let deep = (PITCH_DEEP + SHINGLE_OUT) * 0.5;
+            let deep = (PITCH_DEEP + SHINGLE_OUT) * 0.5 + (course % 2) as f32 * SHINGLE_STEP;
             let up = vec3(side * slope.sin() * deep, slope.cos() * deep, 0.0);
             // **Across the roof in shingles, not in one band.** Spec
             // 0068, and `roofing::coursed` does the cutting for the
@@ -3416,7 +3440,7 @@ pub fn shingling(one: &Built) -> Vec<(Vec3, Vec3, f32, f32)> {
 
                 out.push((
                     vec3(on.x + up.x, on.y + up.y, at_z),
-                    vec3(run / courses as f32 - SHINGLE_GAP, SHINGLE_OUT, wide),
+                    vec3(run / courses as f32 + SHINGLE_LAP, SHINGLE_OUT, wide),
                     -side * slope,
                     tone,
                 ));
@@ -5378,6 +5402,35 @@ mod tests {
                     "two courses next to each other have their pieces in the same places"
                 );
             }
+        }
+    }
+
+    /// Spec 0068: the courses lap, so there is no hole up the pitch.
+    ///
+    /// **Because the gap was taken both ways.** One number said how far a
+    /// piece stood from its neighbour across the slope, which is a joint,
+    /// and how far a course stood from the one above it, which is a hole:
+    /// the water's own way down the roof had a SHINGLE_GAP gap in it every course,
+    /// and a shingle is SHINGLE_OUT thick, so each one showed all four of its edges with
+    /// the dark pitch in the trench between. Jake, 2026-12-15: *these roofs
+    /// all look broken.*
+    ///
+    /// Asked of the laying rather than of the constant, because what
+    /// decides it is the course's length against the course's spacing and
+    /// either can move. `roofing::worst_gap_up_the_pitch` does the
+    /// measuring for both roofs, two copies of it being two copies that
+    /// drift.
+    #[test]
+    fn the_courses_lap_rather_than_leave_a_hole() {
+        for one in built(REACHES) {
+            let worst = crate::roofing::worst_gap_up_the_pitch(&shingling(&one));
+
+            assert!(
+                worst < -1e-3,
+                "a roof leaves {:.3} of its pitch open between two courses, \
+                 which is a hole the way the water runs",
+                worst
+            );
         }
     }
 
