@@ -236,9 +236,23 @@ pub fn spectrum(share: f32) -> Vec3 {
 /// **The seven are stops and no longer bands.** Each sits where `stop_at`
 /// puts it and the picture runs between them, so the colours at those
 /// seven places are exactly what they always were and everything between
-/// them is new. Outside the first and last stop it holds the end colour
-/// rather than fading, because a rainbow's edges are where it stops being
-/// a rainbow and not where it stops being bright.
+/// them is new.
+///
+/// **And outside them it runs out, where it used to hold the end colour.**
+/// The old reason was that a rainbow's edges are where it stops being a
+/// rainbow and not where it stops being bright, which was safe while the
+/// strip outside the stops was the strip the kerbs stand on and nobody
+/// could see it. Spec 0292 made the kerbs see-through, and what shows
+/// through a rail is whatever is under it: the flattest, most saturated
+/// half metre on the whole bridge, at the full `GLOW`. Jake, 2026-12-15,
+/// from the foot: *the guardrails leading to it seem off. the rainbow
+/// bleeds over them.* It was the rainbow, and this is where it was coming
+/// from.
+///
+/// Run out instead, and what comes through a rail is the rail. It costs
+/// nothing anywhere else: every part of this that is on show lies between
+/// the first stop and the last, and the deck's own side faces, which are
+/// read at nought and one, are hidden under the skirt per [`kerb_skirt`].
 pub fn rainbow() -> blitzkit::texture::TextureData {
     let mut pixels = vec![0u8; (RAINBOW_WIDE * RAINBOW_TALL * 4) as usize];
     let (first, last) = (stop_at(0), stop_at(BANDS - 1));
@@ -247,9 +261,18 @@ pub fn rainbow() -> blitzkit::texture::TextureData {
         let lift = flows((down as f32 + 0.5) / RAINBOW_TALL as f32);
 
         for across in 0..RAINBOW_WIDE {
+            let u = (across as f32 + 0.5) / RAINBOW_WIDE as f32;
             // where this texel falls between the first stop and the last
-            let share = ((across as f32 + 0.5) / RAINBOW_WIDE as f32 - first) / (last - first);
-            let colour = spectrum(share) * lift / CRESTS;
+            let share = (u - first) / (last - first);
+            // and whether it is on the road at all: one between the stops,
+            // down to nought at either edge of the picture. Half a texel
+            // of margin, because the stop itself falls in the middle of a
+            // texel and that texel is on the road, not in the run-out.
+            let edge = 0.5 / RAINBOW_WIDE as f32;
+            let on_show = ((u + edge) / first)
+                .min((1.0 - u + edge) / (1.0 - last))
+                .clamp(0.0, 1.0);
+            let colour = spectrum(share) * lift * on_show / CRESTS;
             let at = ((down * RAINBOW_WIDE + across) * 4) as usize;
 
             for (n, one) in [colour.x, colour.y, colour.z].iter().enumerate() {
@@ -2236,13 +2259,42 @@ pub const KERB_PROUD: f32 = 0.04;
 /// pure violet down one side of the bridge and pure red down the other.
 /// Both were in the picture he sent, one each side.
 ///
-/// 1.2 of `DEEP` and not `DEEP`, because the deck's cross-section stands
-/// square to its own slope: its underside is `DEEP` along the normal,
-/// which is less than `DEEP` straight down, and the two are the same only
-/// where the deck is level. A fifth over clears it at every pitch the
-/// climb has and hangs seven centimetres under the soffit where it is
-/// flat, which is a fascia and reads as one.
-pub const KERB_SKIRT: f32 = DEEP * 1.2;
+/// **And it is not one number, because the thing it has to cover is not
+/// one number.** The deck's cross-section stands square to its own slope,
+/// so a slab `DEEP` along its normal is `DEEP / cos` thick straight down,
+/// and the two are the same only where the deck is level. This was
+/// `DEEP * 1.2`, a fifth over, said to clear every pitch the climb has.
+/// It did not: spec 0296 arced the bridge at six hundred over eleven
+/// hundred, which is 44.9 degrees at the steepest, and 44.9 degrees wants
+/// 1.41 of `DEEP` before the clearance starts. Measured at the crown of
+/// the arc the deck fell 0.494 and the skirt reached 0.420, so seven
+/// centimetres of the deck's side face stood in the open under each bar,
+/// which is the leak above come back.
+///
+/// **The test did not catch it because the test had the same number
+/// upside down.** `the_kerb_is_a_solid_bar_and_not_a_shell` put the deck's
+/// underside at `DEEP / sec` where it is `DEEP * sec`, so what it asked
+/// for was slacker than the truth at every pitch but nought, and it went
+/// green through all of it.
+///
+/// Said as the deck's own thickness plus [`KERB_CLEARS`], the two cannot
+/// come apart again: the bar hangs by whatever the deck is thick where it
+/// stands, which is 0.42 at both flat ends, exactly what the constant was,
+/// and 0.56 at the crown.
+pub fn kerb_skirt(along: f32) -> f32 {
+    let slope = pitch(along);
+
+    DEEP * (1.0 + slope * slope).sqrt() + KERB_CLEARS
+}
+
+/// How far under the deck's own underside the kerb's skirt hangs.
+///
+/// **Seven centimetres, which is what `DEEP * 1.2` came to where the deck
+/// is flat.** A fascia, and it reads as one. Kept as its own number
+/// because what it is for is that the bar closes under the deck rather
+/// than meeting it, and that is a different question from how thick the
+/// deck is.
+pub const KERB_CLEARS: f32 = 0.07;
 
 /// How wide the dark break between one span's colour and the next is.
 ///
@@ -2348,11 +2400,15 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
     // winding follows the order of the section: reversed for the right-hand
     // kerb, because `u` runs the same way down both and the cross product
     // does not care which side of the road it is on.
-    let mut section = [
-        (outer, -KERB_SKIRT),
-        (outer, KERB_UP),
-        (inner, KERB_UP),
-        (inner, -KERB_SKIRT),
+    // **A corner's height is `None` where the skirt is**, because the
+    // skirt's own foot is not a height until it knows where along the run
+    // it is standing: see [`kerb_skirt`]. The two that are the top of the
+    // bar are the same the whole way up.
+    let mut section: [(f32, Option<f32>); 4] = [
+        (outer, None),
+        (outer, Some(KERB_UP)),
+        (inner, Some(KERB_UP)),
+        (inner, None),
     ];
 
     if side > 0.0 {
@@ -2363,7 +2419,11 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
     // channel sitting on the deck, which was out of sight while the skirt
     // stopped short of the deck's underside. Hung past it, the open side
     // is the side you see from under the bridge.
-    let round: [(f32, f32); 5] = [section[0], section[1], section[2], section[3], section[0]];
+    let round: [(f32, Option<f32>); 5] =
+        [section[0], section[1], section[2], section[3], section[0]];
+    // what a corner stands over the deck where it is: the top of the bar
+    // wherever it is given, and the hanging skirt where it is not
+    let over = |up: Option<f32>, along: f32| up.unwrap_or_else(|| -kerb_skirt(along));
 
     // **Swept a run at a time, a run being a span or a joint between two.**
     // Spec 0118 asked for whole slots and never a gradient, and one sweep
@@ -2390,6 +2450,8 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
                 // its normals out of this closure by sampling round each
                 // point, so a kerb mapped here shades as the kerb it is
                 // rather than needing its normals turned after the fact.
+                let (from_up, to_up) = (over(from_up, along), over(to_up, along));
+
                 crate::world::placed(vec3(
                     foot.x - along * RUN,
                     high(along) + from_up + (to_up - from_up) * v,
@@ -2426,7 +2488,7 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
     ] {
         let on = high(at);
         let x = foot.x - at * RUN;
-        let under = -KERB_SKIRT;
+        let under = -kerb_skirt(at);
         let mut cap = blitzkit::mesh::MeshData::surface(1, 1, |u, v| {
             crate::world::placed(vec3(
                 x,
@@ -4548,7 +4610,7 @@ pub mod tests {
             let outer = middle + side * (KERB_THICK * 0.5 + KERB_PROUD);
             let inner = middle - side * KERB_THICK * 0.5;
             let on = high(0.0);
-            let under = on - KERB_SKIRT;
+            let under = on - kerb_skirt(0.0);
             let near = |a: f32, b: f32| (a - b).abs() <= CUT_SLACK;
             let has = |y: f32, z: f32| {
                 mesh.vertices.iter().any(|one| {
@@ -4622,11 +4684,11 @@ pub mod tests {
                     let along = (foot.x - cut.x) / RUN;
 
                     assert!(
-                        (cut.y - (high(along) + -KERB_SKIRT)).abs() < CUT_SLACK,
+                        (cut.y - (high(along) - kerb_skirt(along))).abs() < CUT_SLACK,
                         "a kerb face at side {} looks down from {:?}, which is not its foot at {}",
                         side,
                         cut,
-                        high(along) - KERB_SKIRT
+                        high(along) - kerb_skirt(along)
                     );
                 }
 
@@ -4657,18 +4719,41 @@ pub mod tests {
 
             // **And the skirt hangs under the deck's own underside, the
             // whole way up.** This is the leak: the deck's cross-section
-            // stands square to its slope, so its underside is `DEEP`
-            // along the normal and less than that straight down, and a
-            // skirt stopping short of it leaves the deck's side face on
-            // show below the bar, mapped at the end of the rainbow.
-            for n in 0..=PIECES {
-                let along = n as f32 / PIECES as f32;
-                let soffit = high(along) - DEEP / (1.0 + pitch(along).powi(2)).sqrt();
+            // stands square to its slope, so a slab `DEEP` along its own
+            // normal is thicker than that straight down, and a skirt
+            // stopping short of it leaves the deck's side face on show
+            // below the bar, mapped at the end of the rainbow.
+            //
+            // **`DEEP * sec` and not `DEEP / sec`**, which is how this
+            // went green over a leak for a fortnight. Divided, what it
+            // asked for shrank as the deck got steeper, which is the
+            // wrong way round and is slacker than the truth everywhere
+            // but level. The deck's own underside point is `DEEP * cos`
+            // below and `DEEP * sin` further along, and carrying that
+            // shift back to this station is what turns the cosine into a
+            // secant: `high(a) - DEEP*cos` at `a + DEEP*sin` is
+            // `high(a) - DEEP/cos` here.
+            //
+            // Measured against the sweep itself rather than against the
+            // formula alone, so that a kerb built from some other number
+            // than `kerb_skirt` still has to clear the deck.
+            for one in &mesh.vertices {
+                let (cut, _) = as_cut(one);
+                let along = ((foot.x - cut.x) / RUN).clamp(0.0, 1.0);
+
+                // the bar is swept with one step across each face, so
+                // every vertex of it is either the top or the skirt's
+                // foot, and this is the second kind
+                if cut.y >= high(along) {
+                    continue;
+                }
+
+                let soffit = high(along) - DEEP * (1.0 + pitch(along).powi(2)).sqrt();
 
                 assert!(
-                    high(along) - KERB_SKIRT < soffit,
+                    cut.y <= soffit,
                     "the skirt reaches {} at {} along and the deck's underside is {}",
-                    high(along) - KERB_SKIRT,
+                    cut.y,
                     along,
                     soffit
                 );
@@ -6014,14 +6099,26 @@ pub mod tests {
     /// Neighbouring texels have to be close, which is the blend, *and* the
     /// picture has to go somewhere over its width, which is what says
     /// there is still a rainbow in it.
+    ///
+    /// **Over the road and not over the whole picture.** Outside the first
+    /// stop and the last is the half metre each kerb stands on, which
+    /// `rainbow` runs out to nothing now rather than holding the end
+    /// colour: a run-out is a step by this test's measure and is not a
+    /// band edge, because nobody is looking at a rainbow there. The claim
+    /// is about the five metres between the rails.
     #[test]
     fn the_rainbow_blends_rather_than_steps() {
         let made = rainbow();
         let pixels = &made.levels[0].pixels;
         let mut biggest = 0i32;
         let mut over_all = 0i32;
+        let road = |at: usize| {
+            let u = (at as f32 + 0.5) / RAINBOW_WIDE as f32;
 
-        for at in 1..RAINBOW_WIDE as usize {
+            u >= stop_at(0) && u <= stop_at(BANDS - 1)
+        };
+
+        for at in (1..RAINBOW_WIDE as usize).filter(|at| road(*at) && road(at - 1)) {
             for channel in 0..3 {
                 let one = pixels[at * 4 + channel] as i32;
                 let last = pixels[(at - 1) * 4 + channel] as i32;
@@ -6033,7 +6130,7 @@ pub mod tests {
         for channel in 0..3 {
             let (mut low, mut high) = (255i32, 0i32);
 
-            for at in 0..RAINBOW_WIDE as usize {
+            for at in (0..RAINBOW_WIDE as usize).filter(|at| road(*at)) {
                 let one = pixels[at * 4 + channel] as i32;
                 low = low.min(one);
                 high = high.max(one);
@@ -6054,6 +6151,70 @@ pub mod tests {
              not a rainbow",
             over_all
         );
+    }
+
+    /// Spec 0292: a see-through rail shows what is under it, so what is
+    /// under it has to be worth showing.
+    ///
+    /// **The brightest half metre on the bridge used to be the hidden
+    /// one.** `rainbow` held the end colour outside the stops, which is
+    /// the strip each kerb stands on, so a fourteen per cent leak through
+    /// the rail was fourteen per cent of a flat saturated primary at the
+    /// full `GLOW`, two and a half times the kerb's own paint. One rail
+    /// came out red and the other violet and both read as the rainbow
+    /// going on past the road. Jake, 2026-12-15: *the rainbow bleeds over
+    /// them.*
+    ///
+    /// Both edges, because the fault was one each side and a test on one
+    /// of them is half a test.
+    #[test]
+    fn the_rainbow_is_not_painted_where_the_kerbs_stand() {
+        let made = rainbow();
+        let pixels = &made.levels[0].pixels;
+
+        let most = |at: usize| (0..3).map(|c| pixels[at * 4 + c]).max().unwrap_or(0);
+        let wide = RAINBOW_WIDE as usize;
+        let inner = (stop_at(0) * RAINBOW_WIDE as f32) as usize;
+        let outer = wide - 1 - inner;
+
+        // **It only ever falls, going outward.** Both strips, walked from
+        // the stop to the picture's own edge.
+        for (from, step) in [(inner, -1isize), (outer, 1isize)] {
+            let mut last = 255u8;
+
+            for n in 0.. {
+                let at = from as isize + step * n;
+
+                if at < 0 || at as usize >= wide {
+                    break;
+                }
+
+                let one = most(at as usize);
+
+                assert!(
+                    one <= last,
+                    "the strip under a kerb rises to {} at texel {}, \
+                     having been {} a texel inward",
+                    one,
+                    at,
+                    last
+                );
+
+                last = one;
+            }
+        }
+
+        // and by the picture's own edge there is next to nothing left,
+        // which is also what the deck's side faces read: nought and one
+        for at in [0usize, wide - 1] {
+            assert!(
+                most(at) < 26,
+                "the picture's edge texel {} is {} of 255, which is still \
+                 a rainbow on a face nobody can see",
+                at,
+                most(at)
+            );
+        }
     }
 
     /// Spec 0289: the light goes up the bridge, at the pace it was given,

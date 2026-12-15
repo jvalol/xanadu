@@ -215,6 +215,31 @@ It asks along `world::up_at` now, measures against the radius rather than
 against `y`, and reads a turned box with `ray_turned` rather than through its
 bounds.
 
+### The verge stopped covering the deck's edge, 2026-12-15
+
+`bridge::KERB_SKIRT` was `DEEP * 1.2`, a fifth over the deck's own thickness,
+and its note said a fifth clears every pitch the climb has. The arc made that
+false. The deck's cross-section stands square to its slope, so a slab `DEEP`
+along its normal is `DEEP / cos` thick straight down, and 44.9 degrees wants
+1.41 of `DEEP` before the clearance starts. Measured at the crown of the arc:
+the deck fell 0.494 and the skirt reached 0.420, so seven centimetres of the
+deck's side face stood in the open under each bar, from about 190 metres along
+to about 830. That face is read at nought and one across the rainbow, which is
+the strip of pure red one side and pure violet the other that Jake found in
+November and this spec's rails were skirted to cover.
+
+**The test went green over it for a fortnight because it had the same number
+upside down.** `the_kerb_is_a_solid_bar_and_not_a_shell` put the deck's
+underside at `DEEP / sec` where it is `DEEP * sec`, so what it asked for shrank
+as the deck got steeper, which is the wrong way round and is slacker than the
+truth at every pitch but level. It measures the swept bar itself now, vertex by
+vertex, rather than a formula against a formula.
+
+`bridge::kerb_skirt` is a function of where along the run it is standing, so
+the bar hangs by whatever the deck is thick where it stands: 0.42 at both flat
+ends, which is exactly what the constant was, and 0.56 at the crown. The two
+cannot come apart again, which is the point of saying it once.
+
 ### What it costs
 
 `bridge::TREAD` is half a metre, so the deck is 2200 collider boxes over the

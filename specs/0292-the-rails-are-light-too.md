@@ -39,9 +39,39 @@ it being a record.
 is still `aim::KERB` through `push_material`, which is the case where the
 paint did not get made at all.
 
+## What a see-through rail shows, 2026-12-15
+
+Jake, from the foot: *the guardrails leading to it seem off. the rainbow
+bleeds over them or something else is wrong.* It was the rainbow, and the
+bleed was this spec's own doing.
+
+A kerb is let through at 0.86 on the top rung, so fourteen per cent of
+what stands under it reaches the eye. What stands under it is the half
+metre of deck each rail sits on, and `bridge::stop_at` puts the seven
+stops *inside* the rails on purpose, so that strip was the picture holding
+its end colour: a flat saturated primary at the full `GLOW`, two and a
+half times the kerb's own paint. The rail on the red side came out maroon
+and the one on the violet side came out purple, which is the rainbow
+running on past the road rather than a road with an edge. Measured off a
+render looking straight down at the foot: a rail texel at (109, 36, 43)
+with the kerb painted (0.17, 0.145, 0.21).
+
+**So the picture runs out where the road does.** `bridge::rainbow` fades
+to nothing across the strip outside the first stop and the last, instead
+of holding the end colour there. Nothing on show changes: every part of
+the picture anybody looks at lies between the stops. What comes through a
+rail now is the rail.
+
+**The rails are still dark**, which is `aim::KERB`'s own argument and is
+not settled here. Its note says a kerb that lit itself would read as two
+more bands of the rainbow rather than as the edge of the road, and that
+argument is why the bleed read as badly as it did. Whether a rail should
+be light is Jake's, and it is one constant either way.
+
 ## Acceptance criteria
 
 - A kerb is seen through, and by less than the belly is. — `bridge::tests::the_rails_are_seen_through_and_still_read_as_rails`
+- The rainbow is not painted on the strip the kerbs stand on. — `bridge::tests::the_rainbow_is_not_painted_where_the_kerbs_stand`
 - The belly is still dimmer than the top and still a rainbow. — `bridge::tests::the_belly_is_dimmer_than_the_top_and_still_a_rainbow`
 
 ### Verified by hand
