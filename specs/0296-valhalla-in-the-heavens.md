@@ -293,6 +293,26 @@ the same plan view at three and at nine is the same picture to within a
 few pixels, so it went back to three. Written down because the next person
 to look at this landing will have the same idea.
 
+### The roofs were hung twenty degrees off their own walls, 2026-12-15
+
+Jake, from a clip taken over the stores: *these roofs all look broken.*
+They were, and not for the reason the courses were fixed for an hour
+earlier. The pitches themselves were in the wrong place.
+
+`Transform::with_rotation` sets a rotation rather than turning what is
+already there, and `bridge::rides_on_top` returns a transform with the
+steading's own turn in it. The roof pitches called the lean on the answer
+instead of on the argument, so the turn was thrown away and every pitch
+sat at a carried position wearing a flat frame's bearing. This place rides
+a fifth of a radian round the ball from where its coordinates are written,
+measured at 20.46 degrees, so the pitches hung that far off their own
+walls: crossed over the ridge like flung planks, with the sky through the
+gaps where a slope had swung clear of its gable.
+
+They were the only thing in the building doing it, and the turf laid on
+them has always had its lean in the right place, which is why the courses
+looked wrong and the planks looked wronger.
+
 ### What it costs
 
 `bridge::TREAD` is half a metre, so the deck is 2200 collider boxes over the
@@ -314,6 +334,9 @@ only by accident. Not done here.
 - `bridge::tests::a_rail_stands_wherever_the_deck_is_up` is the other end
   of the same taper: a run-out with nothing holding it could take the rail
   off the whole climb.
+- `tests::no_draw_turns_itself_after_the_ground_has_turned_it` reads the
+  source for the pattern, there being no other seam: a draw call is a push
+  into a scene and a scene is not a thing a test can ask questions of.
 - `bridge::tests::no_rail_is_drawn_where_there_is_no_rail` holds both ends
   of the sweep: nothing below `kerb_starts`, and more than an end cap's
   worth of bar in the last tenth of the climb, since a filter that ate the

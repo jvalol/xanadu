@@ -8056,23 +8056,40 @@ impl Arcade {
 
                     scene.push_material(
                         cube,
+                        // **The lean goes inside the carry and not after
+                        // it.** `Transform::with_rotation` sets the
+                        // rotation rather than turning what is there, and
+                        // `rides_on_top` has already put the steading's
+                        // own turn in it: applied to the answer, the lean
+                        // threw that turn away, so every pitch sat at a
+                        // carried position with a flat frame's bearing.
+                        // The steading rides a fifth of a radian round
+                        // the ball from where it is written, so the
+                        // pitches hung twenty degrees off their own
+                        // walls, crossing over the ridge like flung
+                        // planks with the sky through the gaps. Jake,
+                        // 2026-12-15: *these roofs all look broken.* They
+                        // were the only thing in the building doing this,
+                        // and the turf beside them has always had its
+                        // lean in the right place.
                         &bridge::rides_on_top(
                             reaches,
                             Transform::at(vec3(
                                 middle.x,
                                 middle.y,
                                 one.at.z + (z_from + z_to) * 0.5,
+                            ))
+                            // down as it goes out, not up. The sign was
+                            // the other way and the two pitches flared
+                            // away from each other like wings with the
+                            // sky between them.
+                            .with_rotation(glam::Quat::from_rotation_z(-side * slope))
+                            .with_scale(vec3(
+                                (to - from) * along * 1.04,
+                                valhalla::PITCH_DEEP,
+                                z_to - z_from,
                             )),
-                        )
-                        // down as it goes out, not up. The sign was the
-                        // other way and the two pitches flared away from
-                        // each other like wings with the sky between them.
-                        .with_rotation(glam::Quat::from_rotation_z(-side * slope))
-                        .with_scale(vec3(
-                            (to - from) * along * 1.04,
-                            valhalla::PITCH_DEEP,
-                            z_to - z_from,
-                        )),
+                        ),
                         aim::VALHALLA_ROOF,
                         aim::MATTE,
                     );
@@ -27050,6 +27067,67 @@ mod tests {
                 false,
                 Some(since),
             ),
+        );
+    }
+
+    /// Spec 0136: nothing turns itself after the ground has turned it.
+    ///
+    /// **Read off the source, because there is no other seam.** A draw
+    /// call is a push into a scene and the scene is not a thing a test can
+    /// ask questions of, so the only place this is checkable is where it
+    /// is written. `Transform::with_rotation` sets the rotation rather
+    /// than turning what is already there, and `rides_on_top` returns a
+    /// transform with the ground's own turn in it: called on the answer
+    /// instead of on the argument, the lean throws the ground away.
+    ///
+    /// The steading's roof pitches did exactly that and were the only
+    /// thing in the building doing it. Valhalla rides a fifth of a radian
+    /// round the ball from where it is written, so the pitches hung twenty
+    /// degrees off their own walls, crossing over the ridge like flung
+    /// planks with the sky through the gaps. Jake, 2026-12-15: *these
+    /// roofs all look broken.*
+    #[test]
+    fn no_draw_turns_itself_after_the_ground_has_turned_it() {
+        let source = include_str!("main.rs");
+        let mut found = Vec::new();
+
+        for (n, _) in source.match_indices("rides_on_top(") {
+            let mut depth = 1;
+            let mut at = n + "rides_on_top(".len();
+
+            while depth > 0 && at < source.len() {
+                match source.as_bytes()[at] {
+                    b'(' => depth += 1,
+                    b')' => depth -= 1,
+                    _ => {}
+                }
+
+                at += 1;
+            }
+
+            // past the call, skip whitespace and any comment lines
+            let rest: String =
+                source[at..]
+                    .lines()
+                    .map(str::trim)
+                    .fold(String::new(), |mut all, line| {
+                        if all.len() < 80 && !line.starts_with("//") {
+                            all.push_str(line);
+                        }
+
+                        all
+                    });
+
+            if rest.starts_with(".with_rotation") {
+                found.push(source[..n].lines().count() + 1);
+            }
+        }
+
+        assert!(
+            found.is_empty(),
+            "lines {:?} turn a transform after rides_on_top has turned it, \
+             which throws the ground's own turn away",
+            found
         );
     }
 
