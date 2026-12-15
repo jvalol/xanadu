@@ -3506,14 +3506,14 @@ pub const BANK_STONES: usize = 240;
 /// How bright the underside is against the top, and how much of what is
 /// behind it comes through.
 ///
-/// **You climb this looking at its belly.** Your eye is `EYE` over a deck
-/// rising at better than twenty degrees, so three and a half metres ahead
-/// the deck is above you and stays above you the rest of the way: from the
-/// middle of the climb almost the whole view is the underside, with a band
-/// of the top at the crest. Drawn at the same `glow` as the top, which is
-/// what it was until 2026-11-11, the two read as two ribbons lying on each
-/// other and the band at the crest reads as a ledge. Jake, with a picture:
-/// the bridge has a slight ledge, looks like a glitch.
+/// **You ride this looking at its belly.** Your eye is `EYE` over a deck
+/// standing at eighty-six degrees, so half a metre ahead the deck is above
+/// you and stays above you the rest of the way: from the foot on, almost
+/// the whole view is the underside, with a band of the top at the crest.
+/// Drawn at the same `glow` as the top, which is what it was until
+/// 2026-11-11, the two read as two ribbons lying on each other and the band
+/// at the crest reads as a ledge. Jake, with a picture: the bridge has a
+/// slight ledge, looks like a glitch.
 ///
 /// **Dimmer and seen through, rather than either alone.** Dark alone makes
 /// the climb a black hump with a rainbow sliver on it, which throws away
@@ -3523,39 +3523,108 @@ pub const BANK_STONES: usize = 240;
 /// climbing, which turns the arrival into something you watch rather than
 /// something that appears over a crest.
 ///
-/// Jake picked these off four pairs rendered side by side.
-pub const SOFFIT_LIT: f32 = 0.34;
-pub const SOFFIT_SEE: f32 = 0.52;
+/// **Picked twice, both times off pictures side by side.** The first pair
+/// was 0.34 and 0.52, chosen when the bridge was twenty-six metres tall
+/// and seen against the field. Spec 0296 made it fifteen hundred, which
+/// puts the whole of it against sky, and against sky that pair was a
+/// washed thread. Jake, from the foot: *the bridge is too dim. It should
+/// be transparent but not so thin.* Four more, and this is between the
+/// third and the fourth.
+///
+/// **It is not the haze.** That was the first guess and it was wrong:
+/// drawn as an airless mesh, which is the engine's own way of leaving the
+/// air out, the frame moved by half a per cent. Either of these moves it
+/// by three.
+/// **A ladder and not a pair**, per Jake, 2026-12-14: *make it adjustable,
+/// like the stones we did earlier so i can play with it without your
+/// screenshots.* Spec 0124's street is the shape of it: rungs in the
+/// source, a key that walks them, and the plate saying which one you are
+/// standing on, so the answer comes back as a number he read rather than a
+/// picture I chose.
+///
+/// **The top rung is the rule's own ceiling and not a guess that ran out.**
+/// `the_belly_is_dimmer_than_the_top_and_still_a_rainbow` holds the belly
+/// under three quarters of the top's brightness and under four fifths
+/// through, because a belly as bright as the top reads as a ledge at the
+/// crest, which was Jake's own complaint in November. The sixth rung sits
+/// just inside both. Past it the two strips stop being two.
+pub struct Look {
+    pub lit: f32,
+    pub see: f32,
+    /// How much of what is behind a kerb comes through it.
+    ///
+    /// **Because the deck is light and its rails were masonry.** Spec
+    /// 0292. Jake, looking up at the bridge from the field: *the ramps
+    /// could be roughly as transparent as the bridge itself.* What you see
+    /// from under the arc is the underside, which is [`Look::see`]
+    /// through, with two solid rails flaring down to the ground either
+    /// side of it; and the lowest spans wear the first rooms' colours,
+    /// which are the dark ones, so those rails read as two black ramps
+    /// with a rainbow washed between them.
+    ///
+    /// **Not [`Look::see`] itself.** They are the same question asked of
+    /// two surfaces and the answers only happen to be near each other: the
+    /// belly is a rainbow seen from the wrong side and a kerb is a strip
+    /// of one room's colour. A kerb a shade more solid than the deck still
+    /// reads as the edge of something, which is what a kerb is for. Which
+    /// is why it rides on the rung rather than being a dial of its own:
+    /// two independent answers that must nonetheless stay in that order
+    /// are two ways to walk the dial into a setting that is wrong, and
+    /// `the_rails_are_seen_through_and_still_read_as_rails` reads every
+    /// rung rather than the one it starts on.
+    pub kerb: f32,
+}
+
+pub const LOOKS: [Look; 6] = [
+    Look {
+        lit: 0.34,
+        see: 0.52,
+        kerb: 0.62,
+    },
+    Look {
+        lit: 0.44,
+        see: 0.58,
+        kerb: 0.68,
+    },
+    Look {
+        lit: 0.53,
+        see: 0.63,
+        kerb: 0.73,
+    },
+    Look {
+        lit: 0.61,
+        see: 0.68,
+        kerb: 0.78,
+    },
+    Look {
+        lit: 0.68,
+        see: 0.73,
+        kerb: 0.82,
+    },
+    Look {
+        lit: 0.74,
+        see: 0.78,
+        kerb: 0.86,
+    },
+];
+
+/// **Which rung the bridge is drawn at** when nothing has touched it. The
+/// sixth, which is both where Jake pointed and as far as the rule above
+/// allows, and those two agreeing is luck rather than a reason.
+pub const LOOK_RUNG: usize = 5;
 
 /// What the underside is multiplied by, which is [`glow`] dimmed and let
 /// through.
 ///
-/// **Not `glow() * SOFFIT_LIT`.** That scales the alpha with the colour, so
+/// **Not `glow() * look.lit` alone.** That scales the alpha with the colour, so
 /// one number would be setting both and they are not the same question. The
 /// first build of this did exactly that and came out at 0.18 clear by
 /// accident, which is how the idea turned up at all.
-pub fn soffit_glow() -> Vec4 {
-    let lit = glow() * SOFFIT_LIT;
+pub fn soffit_glow(look: &Look) -> Vec4 {
+    let lit = glow() * look.lit;
 
-    Vec4::new(lit.x, lit.y, lit.z, SOFFIT_SEE)
+    Vec4::new(lit.x, lit.y, lit.z, look.see)
 }
-
-/// How much of what is behind a kerb comes through it.
-///
-/// **Because the deck is light and its rails were masonry.** Spec 0292.
-/// Jake, looking up at the bridge from the field: *the ramps could be
-/// roughly as transparent as the bridge itself.* What you see from under
-/// the arc is the underside, which is [`SOFFIT_SEE`] through, with two
-/// solid rails flaring down to the ground either side of it; and the
-/// lowest spans wear the first rooms' colours, which are the dark ones, so
-/// those rails read as two black ramps with a rainbow washed between them.
-///
-/// **Not [`SOFFIT_SEE`] itself.** They are the same question asked of two
-/// surfaces and the answers only happen to be near each other: the belly
-/// is a rainbow seen from the wrong side and a kerb is a strip of one
-/// room's colour. A kerb a shade more solid than the deck still reads as
-/// the edge of something, which is what a kerb is for.
-pub const KERB_SEE: f32 = 0.62;
 
 /// What a painted kerb is multiplied by: the tint that tints nothing, let
 /// through.
@@ -3563,14 +3632,14 @@ pub const KERB_SEE: f32 = 0.62;
 /// **The colour stays white**, per `aim::AS_PAINTED`. The picture is the
 /// cellar's own colour and anything but white here would be the building
 /// having a second opinion about it. Only the alpha is this spec's.
-pub fn kerb_paint() -> Vec4 {
+pub fn kerb_paint(look: &Look) -> Vec4 {
     let painted = crate::aim::AS_PAINTED;
 
-    Vec4::new(painted.x, painted.y, painted.z, KERB_SEE)
+    Vec4::new(painted.x, painted.y, painted.z, look.kerb)
 }
 
 /// The underside of that ribbon, which is drawn by itself so it can be
-/// dimmer than the top. See [`SOFFIT_LIT`].
+/// dimmer than the top. See [`Look::lit`].
 pub fn soffit_mesh(reaches: f32, reach: f32) -> blitzkit::mesh::MeshData {
     ribbon(reaches, true, reach)
 }
@@ -4041,27 +4110,35 @@ pub mod tests {
     /// about what the room looks like.
     #[test]
     fn the_rails_are_seen_through_and_still_read_as_rails() {
-        let kerb = kerb_paint();
         let painted = crate::aim::AS_PAINTED;
 
-        assert_eq!(
-            (kerb.x, kerb.y, kerb.z),
-            (painted.x, painted.y, painted.z),
-            "a kerb has an opinion about the colour of the room that paid for it"
-        );
+        // **Every rung and not the one it starts on.** A dial with a
+        // broken setting on it is worse than no dial: Jake walks these
+        // with a key and nothing warns him which ones were checked.
+        for (rung, look) in LOOKS.iter().enumerate() {
+            let kerb = kerb_paint(look);
 
-        assert!(
-            kerb.w < 1.0,
-            "a kerb at {:.2} is the solid rail Jake was looking at",
-            kerb.w
-        );
-        assert!(
-            kerb.w > soffit_glow().w,
-            "a kerb at {:.2} against a belly at {:.2} is not the edge of \
-             anything any more",
-            kerb.w,
-            soffit_glow().w
-        );
+            assert_eq!(
+                (kerb.x, kerb.y, kerb.z),
+                (painted.x, painted.y, painted.z),
+                "a kerb has an opinion about the colour of the room that paid for it"
+            );
+
+            assert!(
+                kerb.w < 1.0,
+                "rung {}: a kerb at {:.2} is the solid rail Jake was looking at",
+                rung + 1,
+                kerb.w
+            );
+            assert!(
+                kerb.w > soffit_glow(look).w,
+                "rung {}: a kerb at {:.2} against a belly at {:.2} is not the edge \
+                 of anything any more",
+                rung + 1,
+                kerb.w,
+                soffit_glow(look).w
+            );
+        }
     }
 
     /// Spec 0054: the deck's underside is its own strip, dimmer than the
@@ -4076,25 +4153,67 @@ pub mod tests {
     #[test]
     fn the_belly_is_dimmer_than_the_top_and_still_a_rainbow() {
         let top = glow();
-        let belly = soffit_glow();
+
+        assert_eq!(top.w, 1.0, "the top is seen through");
+
+        // **Every rung**, for the reason above: these are the bounds the
+        // ladder was built inside, and the sixth rung is hard against
+        // both of them on purpose.
+        for (rung, look) in LOOKS.iter().enumerate() {
+            let belly = soffit_glow(look);
+
+            assert!(
+                belly.x < top.x * 0.75,
+                "rung {}: the belly is {} against a top of {}",
+                rung + 1,
+                belly.x,
+                top.x
+            );
+            assert!(
+                belly.x > top.x * 0.1,
+                "rung {}: the belly is {}, which is a black hump",
+                rung + 1,
+                belly.x
+            );
+            assert!(
+                belly.w < 0.8 && belly.w > 0.25,
+                "rung {}: the belly is {} through, which is a pane or a hole",
+                rung + 1,
+                belly.w
+            );
+        }
+    }
+
+    /// And the ladder climbs, so a key walks it one way.
+    ///
+    /// **Because a rung out of order is a dial that goes backwards.** The
+    /// three move together by hand and nothing else holds them in step.
+    #[test]
+    fn every_rung_of_the_bridge_is_brighter_than_the_last() {
+        for (rung, pair) in LOOKS.windows(2).enumerate() {
+            let (under, over) = (&pair[0], &pair[1]);
+
+            assert!(
+                over.lit > under.lit && over.see > under.see && over.kerb > under.kerb,
+                "rung {} is {:.2}/{:.2}/{:.2} and rung {} is {:.2}/{:.2}/{:.2}, \
+                 which is not up the ladder",
+                rung + 1,
+                under.lit,
+                under.see,
+                under.kerb,
+                rung + 2,
+                over.lit,
+                over.see,
+                over.kerb,
+            );
+        }
 
         assert!(
-            belly.x < top.x * 0.75,
-            "the belly is {} against a top of {}",
-            belly.x,
-            top.x
+            LOOK_RUNG < LOOKS.len(),
+            "the bridge starts on rung {} of {}",
+            LOOK_RUNG + 1,
+            LOOKS.len()
         );
-        assert!(
-            belly.x > top.x * 0.1,
-            "the belly is {}, which is a black hump",
-            belly.x
-        );
-        assert!(
-            belly.w < 0.8 && belly.w > 0.25,
-            "the belly is {} through, which is a pane or a hole",
-            belly.w
-        );
-        assert_eq!(top.w, 1.0, "the top is seen through");
     }
 
     /// And splitting it off lost no strip: the deck keeps three of the

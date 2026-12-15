@@ -220,6 +220,14 @@ pub const BOUND: &[Bound] = &[
         needs: Needs::Nothing,
     },
     Bound {
+        shown: "B",
+        keys: &[K::B],
+        does: "[COPY - Jake] draw the bridge brighter and more solid while flying, \
+                or dimmer with Shift",
+        group: Looking,
+        needs: Needs::Nothing,
+    },
+    Bound {
         shown: "M",
         keys: &[K::M],
         does: "show or hide the map in the corner",
@@ -530,6 +538,7 @@ mod tests {
             "F",
             "P",
             "T",
+            "B",
             "N",
             "C",
             "G",

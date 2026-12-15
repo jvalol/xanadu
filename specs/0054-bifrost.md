@@ -652,8 +652,46 @@ The pose, the argument for it and the takes it cost are in `rooms::shots`.
 0135 holds the rule it had to get past, which ruled the bridge out for being
 out of doors.
 
+## How bright the belly is, is a dial, 2026-12-14
+
+Spec 0296 made the bridge fifteen hundred metres tall, which put the whole
+of it against sky where it had been seen against the field. Jake, standing
+at the foot and looking up: *the bridge is too dim. It should be
+transparent but not so thin.*
+
+**The haze was the first guess and it was wrong.** At that distance the
+engine's air greys a surface, so drawing the deck with `add_airless_mesh`,
+which leaves the air out and nothing else, was the obvious thing to try. It
+moved half a per cent of the frame. Either of the two numbers moves it by
+three. Worth writing down because the theory was good and cost two builds
+to kill, and because the next time something looks washed out at range the
+same guess will come up again.
+
+**The two numbers are now six rungs of three.** Four pairs rendered side by
+side put Jake between the third and the fourth, and both of those broke
+`the_belly_is_dimmer_than_the_top_and_still_a_rainbow`, which holds the
+belly under three quarters of the top's brightness and under four fifths
+through. That test is his own November complaint written down: a belly as
+bright as the top reads as a ledge at the crest. So the sixth rung is hard
+against both bounds rather than being a number anybody chose, and the
+ladder is built inside them.
+
+Then: *make it adjustable, like the stones we did earlier so i can play
+with it without your screenshots.* Spec 0124's street is the shape of it.
+`bridge::LOOKS` is the ladder, B walks it up and Shift and B down, flying
+only, and the plate says the three numbers and the rung. Nothing is baked,
+unlike the street, so it moves on the next frame.
+
+**The kerb rides on the rung rather than being its own dial.** Spec 0292
+argues the kerb's transparency and the belly's are two questions whose
+answers only happen to be near each other, and that stands. What does not
+stand is letting a dial walk one past the other, because the kerb has to
+be the more solid of the two or it stops being an edge. Each rung carries
+the pair, and the test reads every rung instead of the one it starts on.
+
 ## Acceptance criteria
 
+- Every rung of the ladder is a legal look, and the ladder climbs. — `bridge::tests::the_belly_is_dimmer_than_the_top_and_still_a_rainbow`, `bridge::tests::the_rails_are_seen_through_and_still_read_as_rails`, `bridge::tests::every_rung_of_the_bridge_is_brighter_than_the_last`
 - It is finished only once every `Asked` has been given. — `bridge::tests::it_is_there_once_every_room_has_answered`
 - One `Asked` short leaves the deck standing and the landing away. — `bridge::tests::one_short_has_deck_but_no_landing`
 

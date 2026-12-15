@@ -2317,6 +2317,9 @@ struct Arcade {
     /// press has asked for a different one. Spec 0124.
     street_rung: usize,
     wants_recut: bool,
+    /// Which rung of `bridge::LOOKS` the bridge is drawn at. No companion
+    /// flag, because nothing is baked: the next frame reads it.
+    bridge_rung: usize,
     /// How far along the deck mesh currently reaches, so that a span given
     /// while you are in another room is built into it once rather than
     /// every frame. Spec 0117.
@@ -2944,6 +2947,7 @@ impl Arcade {
             wants_planes: false,
             street_rung: village::THICK_RUNG,
             wants_recut: false,
+            bridge_rung: bridge::LOOK_RUNG,
             // Down for a run that is being filmed, per spec 0159. The plate
             // carries the command this run was asked for, which for a filmed
             // run is the staging: a temp path on this machine, printed across
@@ -5893,7 +5897,7 @@ impl Arcade {
                     // **And seen through, roughly as the deck is**, per
                     // spec 0292: a rail of masonry either side of a
                     // rainbow is a rainbow in a trough.
-                    bridge::kerb_paint(),
+                    bridge::kerb_paint(&bridge::LOOKS[self.bridge_rung]),
                     aim::DULL,
                 ),
                 None => {
@@ -5916,7 +5920,7 @@ impl Arcade {
                 soffit,
                 rainbow,
                 &Transform::at(Vec3::ZERO),
-                bridge::soffit_glow(),
+                bridge::soffit_glow(&bridge::LOOKS[self.bridge_rung]),
                 aim::NO_SHINE,
                 drift,
             );
@@ -12822,6 +12826,32 @@ impl Arcade {
         ))
     }
 
+    /// What the plate says about how the bridge is drawn, if it says
+    /// anything.
+    ///
+    /// **Flying only, like the street's.** This is a dial for deciding what
+    /// the bridge should look like rather than a thing the building does.
+    ///
+    /// **The three numbers and not just the rung.** The rung says whether
+    /// there is anything left to try; the numbers are what Jake reads off
+    /// the screen and hands back, which is the whole point of the key.
+    fn what_the_plate_says_about_the_bridge(&self) -> Option<String> {
+        if !self.going.flies() {
+            return None;
+        }
+
+        let look = &bridge::LOOKS[self.bridge_rung];
+
+        Some(format!(
+            "bridge: lit {:.2}, through {:.2}, kerb {:.2}, {} of {}",
+            look.lit,
+            look.see,
+            look.kerb,
+            self.bridge_rung + 1,
+            bridge::LOOKS.len()
+        ))
+    }
+
     /// What the plate says about clipping, if it says anything. Spec 0267.
     ///
     /// **Its own method, the way the mode's line is**, so a test can read
@@ -15770,6 +15800,10 @@ impl Game for Arcade {
             }
 
             if let Some(said) = self.what_the_plate_says_about_the_street() {
+                lines.push((said, 0.0));
+            }
+
+            if let Some(said) = self.what_the_plate_says_about_the_bridge() {
                 lines.push((said, 0.0));
             }
 
@@ -19781,6 +19815,25 @@ impl Game for Arcade {
             // in the field on 2026-11-29: *i'm pressing m but the minimap
             // doesn't show up.* The mnemonic beats the adjacency, and the
             // six numbers took N.
+            // how the bridge's belly and kerbs are drawn. B up the ladder,
+            // Shift and B down it. Jake: *make it adjustable, like the
+            // stones we did earlier so i can play with it without your
+            // screenshots.*
+            //
+            // **Only while flying**, like T above, and for the same reason:
+            // a dial for deciding what a thing should be rather than a
+            // thing the building does.
+            //
+            // **A press and not a hold**, so a lean on the key does not
+            // walk the ladder off the end of whatever you meant to stop at.
+            // Nothing is baked here, unlike the street, so it moves on the
+            // next frame.
+            KeyboardKey::B if held && !input.repeat && self.going.flies() => {
+                self.bridge_rung = match self.shifted {
+                    true => self.bridge_rung.saturating_sub(1),
+                    false => (self.bridge_rung + 1).min(bridge::LOOKS.len() - 1),
+                };
+            }
             KeyboardKey::M if held && !input.repeat => {
                 self.showing_map = !self.showing_map;
             }
