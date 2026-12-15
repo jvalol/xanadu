@@ -26,6 +26,7 @@ mod gate;
 mod gesture;
 mod glass;
 mod globe;
+mod glory;
 mod gyro;
 mod kept;
 mod keys;
@@ -1839,6 +1840,11 @@ struct Arcade {
     sky_puffs: Vec<Vec<sky::Body>>,
     puff_ball: Option<MeshId>,
     puff_faces: Vec<TextureId>,
+    /// The quad and the eight outlines spec 0297's gold cloud is drawn
+    /// with. Its own and not the sky's: the sky's are behind `PUFFS`,
+    /// which is an experiment, and this is a room.
+    glory_ball: Option<MeshId>,
+    glory_faces: Vec<TextureId>,
     grains: Vec<(land::Grain, TextureId)>,
     /// The same ball wearing the world's own map, for when the grain is
     /// under a pixel and the coast is what matters. Spec 0150.
@@ -2751,6 +2757,8 @@ impl Arcade {
             sky_puffs: Vec::new(),
             puff_ball: None,
             puff_faces: Vec::new(),
+            glory_ball: None,
+            glory_faces: Vec::new(),
             grains: Vec::new(),
             far_ball: None,
             far_relief: None,
@@ -6069,6 +6077,60 @@ impl Arcade {
         if bridge::whole(&self.trail) {
             self.draw_valhalla(scene, cube, camera);
             self.draw_the_gate(scene, cube);
+            self.draw_the_glory(scene, camera);
+        }
+    }
+
+    /// The gold cloud the steading stands in. Spec 0297.
+    ///
+    /// **Last of the three, because it is blended and they are not.**
+    /// Nothing here sorts what it draws, and a blend over solid geometry
+    /// gives the right answer only when the solid is already down. The
+    /// hall, its outbuildings and the gate all go in above.
+    ///
+    /// **And drawn as the sky's own lumps are drawn**, per spec 0140: one
+    /// plane turned to face the eye, wearing one of eight soft outlines,
+    /// cut rather than tested so a lump runs into the one beside it. What
+    /// differs is every reason for a colour. A sky lump is a surface the
+    /// sun lights and goes grey at dusk; this one is its own light and has
+    /// no hour, which is spec 0297's whole argument.
+    fn draw_the_glory(&self, scene: &mut Scene, camera: &Camera) {
+        let (Some(ball), false) = (self.glory_ball, self.glory_faces.is_empty()) else {
+            return;
+        };
+        let eye = camera.position;
+
+        for lump in glory::bank(self.room.reaches, self.since) {
+            let at = world::placed(lump.at);
+            let look = (eye - at).normalize_or(Vec3::Y);
+            // **Rolled off the world's own up and not off the sun.** The
+            // sky rolls a lump so its mottling faces the light; this one
+            // has no light to face, so what the roll is for is only that
+            // two lumps side by side do not wear the same outline the
+            // same way up.
+            let right = (Vec3::Y - look * Vec3::Y.dot(look))
+                .normalize_or(look.cross(Vec3::Y).normalize_or(Vec3::X));
+            let ahead = right.cross(look);
+            let facing = glam::Quat::from_mat3(&glam::Mat3::from_cols(right, look, ahead));
+            let face = self.glory_faces[lump.face % self.glory_faces.len()];
+            let (want, alpha) = glory::worn(&lump);
+            // **Through `gives_off`, because this is its own light.** A
+            // shell mesh is shaded by the fill alone, so a colour handed
+            // over raw comes out times the ambient, which at noon is a
+            // fifth of it: the first build of this was a sandstorm. Spec
+            // 0123's note, and the sky's own lumps take the same road.
+            let colour = sky::gives_off(want, self.sky_clock(), self.looking_from());
+
+            scene.push_cut(
+                ball,
+                face,
+                &Transform::at(at)
+                    .with_rotation(facing)
+                    .with_scale(vec3(lump.wide, 1.0, lump.wide)),
+                colour.extend(alpha),
+                aim::NO_SHINE,
+                sky::puff_blur(),
+            );
         }
     }
 
@@ -13959,6 +14021,16 @@ impl Game for Arcade {
             .collect::<Vec<_>>()
             .iter()
             .map(|picture| renderer.add_texture(picture))
+            .collect();
+
+        // **Spec 0297's own, and registered whatever `PUFFS` says.** The
+        // sky's lumps are an experiment behind an env var; the gold round
+        // Valhalla is part of the place. What they share is `sky::puff_face`,
+        // which is the one account of what a soft lump looks like.
+        self.glory_ball = Some(renderer.add_shell_mesh(&blitzkit::mesh::MeshData::plane()));
+        self.glory_faces = (0..sky::PUFF_FACES)
+            .map(|one| sky::puff_face(glory::FACES_FROM ^ (one as u32).wrapping_mul(0x9E37_79B9)))
+            .map(|picture| renderer.add_texture(&picture))
             .collect();
 
         if std::env::var("PUFFS").is_ok() {

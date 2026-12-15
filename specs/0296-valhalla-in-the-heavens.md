@@ -188,5 +188,4 @@ checked before the test build would run.
 deck, so at this height it frames cloud and a thread of rainbow. Reframing
 it is a change to `media/rooms/bridge.png`, which is Jake's picture.
 
-**What Valhalla stands in.** The gold cloud round the steading is its own
-spec, written next.
+**What Valhalla stands in.** Spec 0297.
