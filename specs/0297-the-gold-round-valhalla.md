@@ -143,6 +143,58 @@ Jake's note and is not answered here. It may be the same fault: a thing
 that paints over your foreground reads as near, and near reads as low.
 That is a guess and he is the one who can say.
 
+## It banks up rather than lying flat, 2026-12-15
+
+It was not the same fault, and the guess above was wrong. With the crowns
+solid again, Jake: *the clouds are now behind the tree but they look like
+they're only halfway up the bridge.*
+
+**The cloud was not low. The bridge was higher than its own far end.**
+Measured as angles over the eye's own horizon, from the walk fifty metres
+short of the foot: the arc crests twenty-five degrees up, six hundred and
+twenty-five metres along, and Valhalla at eleven hundred reads fifteen.
+The crest wins because it is four hundred and seventy-five metres nearer,
+and the ball takes a further hundred and eighty-eight off the far end by
+falling away under it. The gold, hung at the hall, read seven to
+twenty-two, so its top sat under the crest and its middle lay beside the
+deck about a quarter of the way up. *Halfway up the bridge* was close to
+the literal measurement.
+
+**And no arc fixes it.** Eight combinations of rise, run and where the
+climb levels were measured, and every one put the far end six to twelve
+degrees under the crest; levelling at the last piece instead of at 0.86
+halves it and costs the flat stretch you arrive standing on. An arch that
+arrives level arches over the place it arrives at, seen from the other end
+of itself. That is what an arch is.
+
+**So the gold is a bowl now.** Past `BANKS_TO` the floor climbs again
+rather than lying flat, to `PILES` at `PILES_AT`, and the slab thickens on
+the same hump by `PILES_THICK`, because a sheet bent upward is still a
+sheet: the first build of this raised the floor alone and came out as gold
+foil. From the field the thick of it now stands two degrees over the arc's
+crest, so the bridge is seen climbing into the heavens.
+
+**The reach moved for it, and that is the whole of the design.** The crest
+has to be far from the one person standing on the landing and near to the
+one down in the field, and those are the same number pulled opposite ways:
+every metre of height is worth five times as much at two hundred metres as
+it is at nine hundred and fifty. At a reach of twelve there was no height
+that did both, measured, and `PILES` of a hundred and fifty closed the sky
+over the landing to forty-nine degrees. Twenty buys both. Wider than
+twenty and the bank reaches back over the arc's own crest, and the last
+third of the walk is spent under gold with the field seen through it.
+
+**The view back down the bridge got better, not worse**, which was the
+thing this was most likely to cost and was checked before it landed. The
+flat raft sat at the walker's own height and the whole eastern view was
+through it; lifting the mass away leaves the middle clear, and the world
+below is sharp where it was a gold wash. The side views are a bank of gold
+hills with open sky over them.
+
+**Not done:** the deck between the arc's crest and where it enters the
+bank is still a bright sliver standing in open sky, because the gold
+clears the crest by two degrees and not by ten. Ten is a lid.
+
 ## What the tests hold
 
 - `glory::tests::nothing_of_it_stands_where_you_walk`: no lump above the
@@ -169,6 +221,17 @@ That is a guess and he is the one who can say.
   clamp, which this catches and the test above does not.
 - `glory::tests::its_colour_is_light_and_not_paint`: the one mechanical
   fact behind the whole look. No test can say a thing looks golden.
+- `glory::tests::it_stands_over_the_top_of_the_arc`: from an eye in the
+  field, the thick of the gold on the arc's own bearing reads higher than
+  the highest the deck reads anywhere along its run. Walked rather than
+  worked out, because the deck's top in the sky is not its top in metres.
+  Measured against the thick of the bank and not its last wisp: by the
+  geometry's own edge this went green with two thirds of a degree while
+  the render showed the deck standing clear of the cloud.
+- `glory::tests::you_still_stand_under_sky_at_the_landing`: and from the
+  landing the gold stays under forty-five degrees, wisps counted. The
+  other end of the same number, and the pair of them is what says the
+  reach had to grow rather than the height.
 
 ## Hand verified
 
@@ -176,6 +239,14 @@ That is a guess and he is the one who can say.
 own zodiac viewpoint re-shot; `scratchpad/soft-arrive.png` nine seconds
 into the ride, coming up through it; `scratchpad/soft-out.png` from
 outside and above, where it reads as a sea with the steading on it.
+
+For the bowl, 2026-12-15: `scratchpad/t-arc.png` looking up the arc from
+Jake's own spot in the field, against `scratchpad/g-arc.png` for the flat
+raft it replaces; `scratchpad/u-w.png` from the landing over the hall and
+`scratchpad/u-n.png` across the bank, which is where the sky has to stay
+open; and `scratchpad/u-e.png` back down the bridge against
+`scratchpad/w0-e.png`, which is the same view with the flat raft and is
+the more veiled of the two.
 
 ## Not in this
 
