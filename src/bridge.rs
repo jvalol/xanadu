@@ -2242,6 +2242,29 @@ pub fn pitch(along: f32) -> f32 {
 /// whose whole job is to be in the way sideways.
 pub const KERB_UP: f32 = 0.52;
 pub const KERB_THICK: f32 = 0.5;
+
+/// Where the kerb starts growing and where it is full height, read as how
+/// far the deck itself has left the ground.
+///
+/// **A rail is for a drop, and at the foot there is no drop.** Jake,
+/// 2026-12-15, standing beside the first few metres of it: *the ramps
+/// leading to the rainbow don't quite land yet [...] they make it hard to
+/// get on the bridge.* They did. The arc leaves the ground so gently that
+/// the deck is two centimetres up at a metre along and a quarter of a
+/// metre up at twelve, and the kerb stood half a metre over it the whole
+/// way, hanging a further `kerb_skirt` below. So the first stretch of the
+/// bridge was a road at your feet with a knee-high wall down each side of
+/// it, and the wall is a collider: to get on from the grass you climbed
+/// it.
+///
+/// Said as the deck's own height and not as a distance along, because
+/// what a rail is for is the fall off the side of it. Nothing until the
+/// drop is a metre, which is a step down; all of it by three, which is
+/// the first height worth a rail. On this arc that is twenty-five metres
+/// along to forty-three, which is also long enough to read as a road
+/// widening out into the field rather than as a kerb that stops.
+pub const KERB_FROM: f32 = 1.0;
+pub const KERB_BY: f32 = 3.0;
 /// Ten of them.
 pub const KERB_LONG: f32 = TREAD * 10.0;
 /// How far the drawn kerb stands outside the deck's edge, which is
@@ -2281,6 +2304,22 @@ pub const KERB_PROUD: f32 = 0.04;
 /// come apart again: the bar hangs by whatever the deck is thick where it
 /// stands, which is 0.42 at both flat ends, exactly what the constant was,
 /// and 0.56 at the crown.
+/// How far the kerb stands over the deck at a given share of the run:
+/// nothing at the foot, [`KERB_UP`] once the deck is [`KERB_BY`] up.
+///
+/// **One account, because three things ask it.** The drawn bar, the
+/// collider that stops you and the test that says you can get on all read
+/// the height of the rail where they are standing, and written out at any
+/// one of them the other two would be edging a different bridge.
+///
+/// Rounded at both ends, so the rail grows out of the road rather than
+/// starting at a corner.
+pub fn kerb_up(along: f32) -> f32 {
+    let drop = ((high(along) - KERB_FROM) / (KERB_BY - KERB_FROM)).clamp(0.0, 1.0);
+
+    KERB_UP * drop * drop * (3.0 - 2.0 * drop)
+}
+
 pub fn kerb_skirt(along: f32) -> f32 {
     let slope = pitch(along);
 
@@ -2400,16 +2439,13 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
     // winding follows the order of the section: reversed for the right-hand
     // kerb, because `u` runs the same way down both and the cross product
     // does not care which side of the road it is on.
-    // **A corner's height is `None` where the skirt is**, because the
-    // skirt's own foot is not a height until it knows where along the run
-    // it is standing: see [`kerb_skirt`]. The two that are the top of the
-    // bar are the same the whole way up.
-    let mut section: [(f32, Option<f32>); 4] = [
-        (outer, None),
-        (outer, Some(KERB_UP)),
-        (inner, Some(KERB_UP)),
-        (inner, None),
-    ];
+    // **A corner says which edge of the bar it is and not how high it
+    // stands**, because neither edge is a height until it knows where
+    // along the run it is standing: the skirt's foot is [`kerb_skirt`]
+    // below the deck and the top is [`kerb_up`] above it, and both of
+    // those move with the climb.
+    let mut section: [(f32, bool); 4] =
+        [(outer, false), (outer, true), (inner, true), (inner, false)];
 
     if side > 0.0 {
         section.reverse();
@@ -2419,11 +2455,13 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
     // channel sitting on the deck, which was out of sight while the skirt
     // stopped short of the deck's underside. Hung past it, the open side
     // is the side you see from under the bridge.
-    let round: [(f32, Option<f32>); 5] =
-        [section[0], section[1], section[2], section[3], section[0]];
-    // what a corner stands over the deck where it is: the top of the bar
-    // wherever it is given, and the hanging skirt where it is not
-    let over = |up: Option<f32>, along: f32| up.unwrap_or_else(|| -kerb_skirt(along));
+    let round: [(f32, bool); 5] = [section[0], section[1], section[2], section[3], section[0]];
+    // what a corner stands over the deck where it is: the top of the bar,
+    // or the hanging skirt
+    let over = |top: bool, along: f32| match top {
+        true => kerb_up(along),
+        false => -kerb_skirt(along),
+    };
 
     // **Swept a run at a time, a run being a span or a joint between two.**
     // Spec 0118 asked for whole slots and never a gradient, and one sweep
@@ -2489,10 +2527,11 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
         let on = high(at);
         let x = foot.x - at * RUN;
         let under = -kerb_skirt(at);
+        let top = kerb_up(at);
         let mut cap = blitzkit::mesh::MeshData::surface(1, 1, |u, v| {
             crate::world::placed(vec3(
                 x,
-                on + under + (KERB_UP - under) * v,
+                on + under + (top - under) * v,
                 from_z + (to_z - from_z) * u,
             ))
         });
@@ -2593,7 +2632,7 @@ pub fn room_colour(what: crate::trail::Asked) -> glam::Vec4 {
 
 /// How bright a room's colour is painted on the kerb, whatever it is
 /// indoors.
-pub const KERB_LIT: f32 = 0.78;
+pub const KERB_LIT: f32 = 0.70;
 
 /// How many stations the trail has, which is how many stops of the
 /// spectrum the kerb hands out.
@@ -2637,7 +2676,12 @@ pub fn kerbs(reaches: f32, reach: f32) -> Vec<Aabb> {
         }
 
         let to = ((piece + 1) as f32 * KERB_LONG / RUN).min(reach);
-        let top = high(to).max(high(from)) + KERB_UP;
+        // **The rail's own height where this piece stands**, per
+        // [`kerb_up`], so the piece that stops you is the piece you can
+        // see. Taken at the higher end of the piece, as its top is, since
+        // a collider short of the drawn bar is a rail you walk through.
+        let up = kerb_up(to).max(kerb_up(from));
+        let top = high(to).max(high(from)) + up;
 
         for side in [-1.0f32, 1.0] {
             let middle = foot.z + side * (WIDE * 0.5 - KERB_THICK * 0.5);
@@ -2645,7 +2689,7 @@ pub fn kerbs(reaches: f32, reach: f32) -> Vec<Aabb> {
             out.push(Aabb::new(
                 vec3(
                     foot.x - to * RUN,
-                    top - KERB_UP - DEEP,
+                    top - up - DEEP,
                     middle - KERB_THICK * 0.5,
                 ),
                 vec3(foot.x - from * RUN, top, middle + KERB_THICK * 0.5),
@@ -3706,12 +3750,30 @@ pub fn soffit_glow(look: &Look) -> Vec4 {
 ///
 /// **The colour stays white**, per `aim::AS_PAINTED`. The picture is the
 /// cellar's own colour and anything but white here would be the building
-/// having a second opinion about it. Only the alpha is this spec's.
+/// having a second opinion about it. White times [`KERB_GLOWS`], which is
+/// a brightness and not a tint, so nothing about the hue moves.
 pub fn kerb_paint(look: &Look) -> Vec4 {
-    let painted = crate::aim::AS_PAINTED;
+    let painted = crate::aim::AS_PAINTED * KERB_GLOWS;
 
     Vec4::new(painted.x, painted.y, painted.z, look.kerb)
 }
+
+/// How far over one the rail is lifted as a whole.
+///
+/// **Here and not in the picture, because a texel stops at one.** Each
+/// span's colour is a byte in `span_colours`, so anything written there
+/// over one is clamped: raised in the strip, every span came out white and
+/// spec 0118's record of which room paid for which span was gone. The hue
+/// is the picture's and the brightness is this.
+///
+/// **And over one, because under one is black at dusk.** Colour past one
+/// in this engine glows with no light on it, which is what the deck does
+/// at 2.66 and what the cellar's neon does at 3.2. A rail lit by the hour
+/// instead sits at whatever the hour gives it, and beside a road that
+/// makes its own light that is a silhouette: Jake, 2026-12-15, *they're
+/// black*. At this the rail is a little over one, so it holds its own at
+/// dusk and is still less than half the road beside it.
+pub const KERB_GLOWS: f32 = 1.7;
 
 /// The underside of that ribbon, which is drawn by itself so it can be
 /// dimmer than the top. See [`Look::lit`].
@@ -4170,6 +4232,77 @@ pub mod tests {
         }
     }
 
+    /// Spec 0296: you can get on the bridge from the grass beside it.
+    ///
+    /// **Because for a fortnight you could not.** `walk::STEP` is 0.42, the
+    /// height this body steps over, and the kerb stood a flat 0.52 over the
+    /// deck from end to end. At the foot the deck is on the ground, so the
+    /// first stretch of the road was a surface at your feet behind a wall
+    /// you could not climb: the only way on was the gap at the very end.
+    /// Jake, 2026-12-15: *they make it hard to get on the bridge.*
+    ///
+    /// Asked of the colliders and not of [`kerb_up`], because what stops
+    /// you is the box and not the formula, and asked as a length of road
+    /// rather than at a point, since one metre you can step onto is not a
+    /// way in.
+    #[test]
+    fn you_can_step_onto_the_road_at_the_foot() {
+        let foot = foot(REACHES);
+        let boxes = kerbs(REACHES, 1.0);
+        let step = crate::walk::STEP;
+        let mut open = 0.0f32;
+
+        for metres in 0..200 {
+            let metres = metres as f32 * 0.5;
+            let x = foot.x - metres;
+            let over = boxes
+                .iter()
+                .filter(|one| one.min.x <= x && x <= one.max.x)
+                .fold(0.0f32, |most, one| most.max(one.max.y));
+
+            // the ground out here is flat at nought, and the deck has to
+            // be steppable too or there is nothing to step onto
+            if over > step || high(metres / RUN) > step {
+                break;
+            }
+
+            open = metres;
+        }
+
+        assert!(
+            open >= 10.0,
+            "only {:.1} metres of the road can be stepped onto from the grass, \
+             and a rail you cannot climb down one side of a road you cannot \
+             climb is not a way in",
+            open
+        );
+    }
+
+    /// And there is still a rail wherever there is a drop.
+    ///
+    /// **The other end of the taper.** [`kerb_up`] runs the rail out where
+    /// the deck is on the ground, and a run-out with nothing holding it
+    /// could take the rail off the whole climb and this would not notice.
+    #[test]
+    fn a_rail_stands_wherever_the_deck_is_up() {
+        for n in 0..=400 {
+            let along = n as f32 / 400.0;
+
+            if high(along) < KERB_BY {
+                continue;
+            }
+
+            assert!(
+                (kerb_up(along) - KERB_UP).abs() < 1e-4,
+                "the deck stands {:.1} up at {:.3} along and its rail is {:.3}, \
+                 which is not a rail",
+                high(along),
+                along,
+                kerb_up(along)
+            );
+        }
+    }
+
     /// Spec 0292: a kerb is seen through, and by less than the belly is.
     ///
     /// **Both ends, because either alone is half of what Jake asked for.**
@@ -4182,10 +4315,13 @@ pub mod tests {
     /// **And the colour stays the tint that tints nothing**, per spec
     /// 0118. The strip is the cellar's own colour, and a kerb that carried
     /// a colour of its own would be the building disagreeing with the room
-    /// about what the room looks like.
+    /// about what the room looks like. Grey and not white since
+    /// [`KERB_GLOWS`]: a brightness over one on all three channels alike
+    /// moves no hue, and what this is guarding is that the three stay
+    /// alike.
     #[test]
     fn the_rails_are_seen_through_and_still_read_as_rails() {
-        let painted = crate::aim::AS_PAINTED;
+        let painted = crate::aim::AS_PAINTED * KERB_GLOWS;
 
         // **Every rung and not the one it starts on.** A dial with a
         // broken setting on it is worse than no dial: Jake walks these
@@ -4197,6 +4333,17 @@ pub mod tests {
                 (kerb.x, kerb.y, kerb.z),
                 (painted.x, painted.y, painted.z),
                 "a kerb has an opinion about the colour of the room that paid for it"
+            );
+            assert_eq!(
+                (kerb.x, kerb.y),
+                (kerb.z, kerb.z),
+                "the lift on a kerb is a tint rather than a brightness"
+            );
+            assert!(
+                kerb.x > 1.0,
+                "rung {}: a kerb at {:.2} is lit by the hour, and at dusk that is black",
+                rung + 1,
+                kerb.x
             );
 
             assert!(
@@ -4609,29 +4756,39 @@ pub mod tests {
             let middle = foot.z + side * (WIDE * 0.5 - KERB_THICK * 0.5);
             let outer = middle + side * (KERB_THICK * 0.5 + KERB_PROUD);
             let inner = middle - side * KERB_THICK * 0.5;
-            let on = high(0.0);
-            let under = on - kerb_skirt(0.0);
             let near = |a: f32, b: f32| (a - b).abs() <= CUT_SLACK;
-            let has = |y: f32, z: f32| {
+            // **Looked for where the bar is a bar**, and not at the foot,
+            // which is where this stood until 2026-12-15. [`kerb_up`] runs
+            // the rail out to nothing over the first forty metres, so down
+            // there the top corner and the deck's own surface are the same
+            // point and a test asking for four distinct corners is asking
+            // about a place that has two. Every vertex is read at its own
+            // station, since the two that matter both move with the climb,
+            // and only the ones standing on full-height bar are counted:
+            // a rail flattened everywhere would otherwise answer this with
+            // its top sitting on the road.
+            let has = |y: fn(f32) -> f32, z: f32| {
                 mesh.vertices.iter().any(|one| {
                     let (cut, _) = as_cut(one);
+                    let along = ((foot.x - cut.x) / RUN).clamp(0.0, 1.0);
 
-                    near(cut.y, y) && near(cut.z, z)
+                    kerb_up(along) > KERB_UP * 0.99
+                        && near(cut.y, high(along) + y(along))
+                        && near(cut.z, z)
                 })
             };
 
             for (name, y, z) in [
-                ("outer foot", under, outer),
-                ("outer top", on + KERB_UP, outer),
-                ("inner top", on + KERB_UP, inner),
-                ("inner foot", under, inner),
+                ("outer foot", (|a| -kerb_skirt(a)) as fn(f32) -> f32, outer),
+                ("outer top", (|a| kerb_up(a)) as fn(f32) -> f32, outer),
+                ("inner top", (|a| kerb_up(a)) as fn(f32) -> f32, inner),
+                ("inner foot", (|a| -kerb_skirt(a)) as fn(f32) -> f32, inner),
             ] {
                 assert!(
                     has(y, z),
-                    "the kerb at side {} has no {}, at {} {}",
+                    "the kerb at side {} has no {}, at z {}",
                     side,
                     name,
-                    y,
                     z
                 );
             }
@@ -4743,8 +4900,14 @@ pub mod tests {
 
                 // the bar is swept with one step across each face, so
                 // every vertex of it is either the top or the skirt's
-                // foot, and this is the second kind
-                if cut.y >= high(along) {
+                // foot, and this is the second kind. **Told apart by
+                // being the top and not by being above the deck**, which
+                // was the same thing only while the rail had a height
+                // everywhere: over the first forty metres [`kerb_up`]
+                // runs out to nothing, and down there a top corner sits
+                // on the deck's own surface and lands a rounding either
+                // side of it.
+                if near(cut.y, high(along) + kerb_up(along)) {
                     continue;
                 }
 

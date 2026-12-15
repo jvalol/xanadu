@@ -1991,13 +1991,22 @@ pub const HORN: Vec4 = vec4(0.30, 0.255, 0.185, 1.0);
 
 /// The verge down either side of the rainbow's road.
 ///
-/// **Darker than the deck and not part of it.** The deck is past one
-/// in every channel and lights itself; a kerb that did the same would
-/// read as two more bands of the rainbow rather than as the edge of
-/// the road. This is lit like everything else out there, so at dusk it
-/// is a dark line either side of a glowing one, which is exactly what
-/// says where the road stops.
-pub const KERB: Vec4 = vec4(0.17, 0.145, 0.21, 1.0);
+/// **Pale, and that is a change of mind.** This said darker than the
+/// deck and not part of it, on the argument that a kerb which lit
+/// itself would read as two more bands of the rainbow. The argument is
+/// still right about hue and was wrong about lightness. Lit like
+/// everything else out there, 0.17 at dusk is black, and Jake, standing
+/// beside the foot on 2026-12-15: *they're black*. A dark line either
+/// side of a glowing one does say where the road stops, and it also
+/// says the rail is a hole in the world.
+///
+/// So the rail keeps one flat colour a span, which is what stops it
+/// being a band of anything, and is light enough to be masonry at
+/// dusk. Over one is `bridge::KERB_GLOWS`, where it belongs: a span's
+/// colour is a texel and a texel cannot hold more than one, so this is
+/// the pale the picture carries and the glow is applied to the picture
+/// as a whole.
+pub const KERB: Vec4 = vec4(0.60, 0.62, 0.70, 1.0);
 
 pub const BROWS: [Vec4; 4] = [
     vec4(0.185, 0.135, 0.10, 1.0),

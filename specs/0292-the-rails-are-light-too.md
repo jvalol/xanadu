@@ -68,11 +68,39 @@ more bands of the rainbow rather than as the edge of the road, and that
 argument is why the bleed read as badly as it did. Whether a rail should
 be light is Jake's, and it is one constant either way.
 
+## The rails are light too, properly, 2026-12-15
+
+The title of this spec was about transparency. Jake, from the foot the same
+evening the run-out landed: *they're black.* They were, and this is the half
+of it the earlier note left open.
+
+**A rail lit by the hour, beside a road that makes its own light, is a
+silhouette.** `aim::KERB` was 0.17, 0.145, 0.21 and argued for its own
+darkness: darker than the deck and not part of it, since a kerb that lit
+itself would read as two more bands of the rainbow. The argument is right
+about hue and was wrong about lightness. At dusk that is black, and a black
+line either side of a glowing one does say where the road stops and also
+says the rail is a hole in the world.
+
+**So the lift is a brightness and not a tint, and it is not in the
+picture.** A span's colour is a byte in `bridge::span_colours`, so anything
+written there over one is clamped: raised in the strip, the first attempt
+at this came back with every span white and spec 0118's record of which
+room paid for which span gone. `bridge::KERB_GLOWS` multiplies the whole
+picture at the draw, all three channels alike, so the rail is a little over
+one and glows while every hue stays where it was. `aim::KERB`, which is the
+foot's own unpaid span, went pale within the byte.
+
+What the rail reads as now is masonry at dusk: one flat colour a span, at
+less than half the road's brightness, which is what keeps it from being a
+band of anything.
+
 ## Acceptance criteria
 
 - A kerb is seen through, and by less than the belly is. — `bridge::tests::the_rails_are_seen_through_and_still_read_as_rails`
 - The rainbow is not painted on the strip the kerbs stand on. — `bridge::tests::the_rainbow_is_not_painted_where_the_kerbs_stand`
 - The belly is still dimmer than the top and still a rainbow. — `bridge::tests::the_belly_is_dimmer_than_the_top_and_still_a_rainbow`
+- The lift on a rail is grey and over one, so it keeps its hue and stops being black at dusk. — `bridge::tests::the_rails_are_seen_through_and_still_read_as_rails`
 
 ### Verified by hand
 

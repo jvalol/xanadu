@@ -240,6 +240,32 @@ the bar hangs by whatever the deck is thick where it stands: 0.42 at both flat
 ends, which is exactly what the constant was, and 0.56 at the crown. The two
 cannot come apart again, which is the point of saying it once.
 
+### The rail runs out where the drop does, 2026-12-15
+
+Jake, standing beside the first few metres of it: *the ramps leading to the
+rainbow don't quite land yet [...] the rainbow seems to compete for space
+with them, and they make it hard to get on the bridge.*
+
+**The last of those is the measurable one and it was true.** `walk::STEP`
+is 0.42, the height this body steps over, and `bridge::KERB_UP` stood a
+flat 0.52 over the deck from end to end. The arc leaves the ground so
+gently that the deck is two centimetres up at a metre along and a quarter
+of a metre at twelve, so the first stretch of the bridge was a road at your
+feet behind a wall ten centimetres taller than you can climb. Measured on
+the colliders: nought metres of the road could be stepped onto from the
+grass. The only way on was the open end.
+
+So `bridge::kerb_up` is a function of how far the deck has left the ground,
+nothing until the drop is a metre and all of it by three, which on this arc
+is twenty-five metres along to forty-three. A rail is for a drop, and at
+the foot there is no drop. Sixteen metres of road can be stepped onto now,
+the rainbow has the full width where the kerbs have run out, and the ramps
+end by thinning into the field rather than by stopping.
+
+One function, because the drawn bar, the collider that stops you and the
+test all read the height of the rail where they are standing, and written
+out at any one of them the other two would be edging a different bridge.
+
 ### What it costs
 
 `bridge::TREAD` is half a metre, so the deck is 2200 collider boxes over the
@@ -255,6 +281,12 @@ only by accident. Not done here.
   both directions and the four places that are not the deck.
 - `bridge::tests::the_ride_takes_the_time_it_says` holds the six seconds
   against `RIDE_TAKES`, which is the whole of what the height cost.
+- `bridge::tests::you_can_step_onto_the_road_at_the_foot` holds ten metres
+  of road whose kerb a walk can step over, asked of the colliders rather
+  than of `kerb_up`, since what stops you is the box and not the formula.
+- `bridge::tests::a_rail_stands_wherever_the_deck_is_up` is the other end
+  of the same taper: a run-out with nothing holding it could take the rail
+  off the whole climb.
 - `tests::the_bridge_is_climbed_at_the_pace_it_was_given` holds the same
   through the game's own loop at four refresh rates, which is the ride
   reached through the frame, the flattening and the placing. The frame
