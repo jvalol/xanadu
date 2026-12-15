@@ -163,6 +163,23 @@ pub fn slugs(reaches: f32) -> Vec<&'static str> {
     all(reaches).into_iter().map(|one| one.slug).collect()
 }
 
+/// Where a landmark's own coordinates put a body on the round world.
+///
+/// **Carried for Valhalla's and laid for every other**, per spec 0296. The
+/// hall rides the ground rigidly from the bridge's top, so its coordinates
+/// are its own frame and placing one bends it: `--go valhalla-hall` arrived
+/// twenty-two metres west of the hall, in the air.
+///
+/// **Said once because four places ask it.** The game sets a pose from the
+/// command line and again from a staged start, and the tests fly up from
+/// every landmark and walk about in every landmark. Three of the four had
+/// the line and the fourth did not, so flying up inside the hall flew out
+/// through its roof and the test blamed the roof. Nothing said which map a
+/// landmark is read through, because the answer was written out four times.
+pub fn posed(reaches: f32, flat: Vec3) -> Vec3 {
+    crate::valhalla::carries_pose(reaches, flat).unwrap_or_else(|| crate::world::placed(flat))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

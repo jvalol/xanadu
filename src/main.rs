@@ -2542,17 +2542,9 @@ impl Arcade {
             // the village and `--pose`.
             at: match staged_pose {
                 // placed, per spec 0177: a pose is written flat and the
-                // room it names is laid on the ball.
-                //
-                // **Except Valhalla's, which is carried.** Spec 0296: the
-                // hall rides the ground rigidly from the bridge's top, so
-                // its coordinates are its own frame and placing one bends
-                // it. Fifteen hundred metres up that bend is twenty-two
-                // metres, which is `--go valhalla-hall` arriving in the
-                // air west of the hall. See `valhalla::carries_pose`.
-                Some((at, _)) => {
-                    valhalla::carries_pose(reaches, at).unwrap_or_else(|| world::placed(at))
-                }
+                // room it names is laid on the ball, except Valhalla's,
+                // which is carried: `landmark::posed` holds which is which.
+                Some((at, _)) => landmark::posed(reaches, at),
                 None => match (
                     staged_at_the_shapes() || staged_in_the_back_room(),
                     staged_in_the_tesseract(),
@@ -20812,12 +20804,8 @@ mod tests {
     fn stood(arcade: &mut Arcade, at: Vec3, looking_at: Vec3) {
         let (yaw, pitch) = rooms::aimed(at, looking_at);
 
-        // **Carried where the building is carried**, per spec 0136 and
-        // spec 0296. Valhalla rides the ground rigidly from the bridge's
-        // top and its coordinates are its own, so a pose up there is
-        // asked of it rather than placed: see `valhalla::carries_pose`.
-        arcade.at =
-            valhalla::carries_pose(arcade.room.reaches, at).unwrap_or_else(|| world::placed(at));
+        // carried where the building is carried, per `landmark::posed`
+        arcade.at = landmark::posed(arcade.room.reaches, at);
         arcade.eye = arcade.at.dot(arcade.over());
         arcade.yaw = yaw;
         arcade.pitch = pitch;
@@ -23908,6 +23896,16 @@ mod tests {
     /// Its control is the flight with one sphere, which is what this
     /// replaced: the four baths landmarks come out at -4.50 with the eye
     /// at -2.95, which is the number off Jake's own screen.
+    ///
+    /// **Up is the up where you stand and not `Vec3::Y`.** Written with
+    /// the world's own, this asked a question about the ground under the
+    /// arcade from everywhere, which is honest within the building and
+    /// nowhere else: Valhalla rides the ground eleven hundred metres west
+    /// of the gate, where the two ups are seventeen degrees apart. A ray
+    /// up the world's `y` leaves the hall through its wall, and a flight
+    /// along it is a flight sideways. Measured against the radius rather
+    /// than against `y` for the same reason, and `ray_turned` rather than
+    /// a box's bounds, since a turned hall's bounds are not the hall.
     #[test]
     fn flying_up_to_a_ceiling_leaves_your_eye_under_it() {
         let mut one = on_a_finished_bridge();
@@ -23916,25 +23914,23 @@ mod tests {
         let mut through = Vec::new();
 
         for place in landmark::all(reaches) {
-            let from = world::placed(place.at + Vec3::Y * 0.5);
+            let from = landmark::posed(reaches, place.at + Vec3::Y * 0.5);
+            let up = world::up_at(from);
             let solid = {
                 one.at = from;
                 one.standing_on()
             };
 
             // what is straight over this spot, if anything is
-            let up = blitzkit::collision::Ray::new(from + Vec3::Y * EYE, Vec3::Y);
+            let eye = from + up * EYE;
             let roof = solid
                 .iter()
-                .filter_map(|box_| up.hit_aabb(&box_.bounds()))
-                .map(|hit| hit.distance)
+                .filter_map(|box_| blitzkit::collision::ray_turned(eye, up, box_))
                 .fold(f32::INFINITY, f32::min);
 
             if !roof.is_finite() {
                 continue;
             }
-
-            let ceiling = from.y + EYE + roof;
 
             one.at = from;
             one.falling = 0.0;
@@ -23942,14 +23938,16 @@ mod tests {
             for _ in 0..600 {
                 one.at = one.kept_over_the_ground(world::flies(
                     one.at,
-                    Vec3::Y * SPEED * FLIES,
+                    world::up_at(one.at) * SPEED * FLIES,
                     dt,
                     &one.standing_on(),
                 ));
             }
 
-            if one.at.y + EYE > ceiling {
-                through.push((place.slug, one.at.y + EYE, ceiling));
+            let rose = world::over_the_ground(one.at) - world::over_the_ground(from);
+
+            if rose > roof {
+                through.push((place.slug, rose, roof));
             }
         }
 
@@ -23957,8 +23955,8 @@ mod tests {
             through.is_empty(),
             "{}",
             format_args!(
-                "flown straight up until it stopped, these left the eye \
-                 above the ceiling over them: {:?}",
+                "flown straight up until it stopped, these rose further \
+                 than the ceiling over them: {:?}",
                 through
             )
         );
@@ -23972,7 +23970,7 @@ mod tests {
         let mut slid = Vec::new();
 
         for place in landmark::all(reaches) {
-            let from = world::placed(place.at + Vec3::Y * 0.5);
+            let from = landmark::posed(reaches, place.at + Vec3::Y * 0.5);
 
             one.at = from;
             one.falling = 0.0;
