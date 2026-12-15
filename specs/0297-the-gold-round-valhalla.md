@@ -24,12 +24,40 @@ and the reason it was the same is worth saying: a weather deck is a shell
 round the whole world at one height, and a thing that belongs to one place
 is not that whatever height the place is at.
 
-**A shore and a sea.** Two rings of cloud bodies round the middle of the
-steading's ground: a near one just past the lip, and a wider, lower one
-beyond it, offset half a step so the far ring stands in the near one's
-gaps. One ring alone is a hedge round a yard. Eleven bodies to a ring,
-thirty-four lumps to a body, each lump a billboard turned to face the eye
-and wearing one of eight soft outlines.
+**A raft, after two wrong shapes.** The first build was two rings of
+cloud bodies round the lip, eleven to a ring at even angles. Jake, from
+the foot of the bridge: *this reads like a zodiac, not heaven.* He was
+right, and the reason is that from down there you see the whole thing face
+on and small, where a ring is a wheel of countable signs with the place in
+the middle of it. A ring is a shape and a shape has an outline.
+
+So it is a disc instead: twenty-six hundred lumps, each taking its own
+angle from its own seed rather than from its place in a list, so there is
+no step between neighbours to find and nothing to count. It fills its own
+middle, which is what stops it being a ring, and it reaches twelve times
+the steading's own half-width, which is what puts it in the same register
+as the weather's cloud rather than reading as an object hung over the
+bridge.
+
+The second wrong shape was between those two. Scaled to the ground's own
+rectangle all the way out, the disc drew a gold crate in the sky: a wheel
+traded for a box. The boundary now follows the ground's edge at the lip,
+where the cloud should hug what it stands under, and rounds off over the
+next half of the reach, so the far half of it knows nothing about the
+shape of the place.
+
+Each lump is a billboard turned to face the eye, wearing one of eight soft
+outlines, and it grows a third wider for each share of the reach it stands
+out: fine where you walk past it, broad where the only eye on it is at the
+foot of the bridge.
+
+**A floor, a bank and no roof.** The cloud hangs fourteen metres under the
+yard and lies flat under the whole footprint, rises to a bank nine metres
+proud just past the lip, and falls away again over the next two thirds of
+the reach. The thick of the bank sits below the yard, so from the landing
+you look out over it rather than at it, and only its topmost lumps break
+the line. A lid over the top would make a room of the sky, which is the
+opposite of the feeling asked for.
 
 **Lit by nothing.** Colour is an unclamped multiplier in this engine and
 anything over one glows with no light on it, which is the cellar's neon at
@@ -46,20 +74,28 @@ rim, with each lump riding its own place in a swell so the bank rolls
 rather than pulsing. Spec 0129's note about the pond: what makes a still
 thing read as alive is that it is not quite still.
 
-**It ducks under the way in.** The ring turns and the bridge does not, so
-sooner or later a body of cloud is exactly where you walk. A gap cut in
-the ring would turn away with the ring, so what holds is a rule about the
+**It ducks under the way in.** The cloud turns and the bridge does not,
+so sooner or later some of it is exactly where you walk. A gap cut in the
+cloud would turn away with the cloud, so what holds is a rule about the
 corridor instead: any lump inside the deck's own width is pushed to three
-metres under the deck's surface there, whichever body is passing.
+metres under the deck's surface there, whatever is passing.
 
 ## What the tests hold
 
 - `glory::tests::nothing_of_it_stands_where_you_walk`: no lump above the
   ground's level stands inside the footprint, at four moments of the turn.
   Cloud where you walk is fog.
-- `glory::tests::the_ring_closes_all_the_way_round`: seventy-two bearings,
-  each with a lump across it. A gap is a wedge of plain sky, which is a
-  thing to measure before it is a thing to look at.
+- `glory::tests::it_closes_all_the_way_round`: seventy-two bearings, each
+  with a lump across it. A gap is a wedge of plain sky, which is a thing
+  to measure before it is a thing to look at.
+- `glory::tests::it_fills_its_own_middle`: the zodiac test. Every quarter
+  of the footprint has cloud under it, so what you look up at from the
+  ground is a mass rather than an outline. This is the one that would have
+  caught the first build.
+- `glory::tests::its_bank_is_a_shore_and_not_a_hedge`: the thick of the
+  bank is below the yard and its top is within six metres of it, so you
+  see the world past it. Asked of `glory::lift`, which is what the draw
+  asks too.
 - `glory::tests::it_lies_under_the_way_in_and_not_across_it`: every lump
   over the deck's run and inside its width is under the deck's own height
   there, which falls away eastward.
@@ -68,16 +104,14 @@ metres under the deck's surface there, whichever body is passing.
 
 ## Hand verified
 
-`scratchpad/glory-foot5.png` from the foot of the bridge, `glory-in3.png`
-from the landing looking west over the steading, `glory-side2.png` from
-beside it.
+`scratchpad/soft-foot.png` from the foot of the bridge, which is Jake's
+own zodiac viewpoint re-shot; `scratchpad/soft-arrive.png` nine seconds
+into the ride, coming up through it; `scratchpad/soft-out.png` from
+outside and above, where it reads as a sea with the steading on it.
 
 ## Not in this
 
 **Anything that shades it by the hour.** It is its own light on purpose.
-
-**Cloud over the top.** A lid would make a room of the sky, which is the
-opposite of what was asked for.
 
 **Jake's judgement of the colour.** The gold, the density and the size of
 a lump are his to settle, and these are a first build.

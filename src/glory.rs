@@ -29,48 +29,54 @@
 
 use glam::{vec3, Vec3};
 
-/// How far out from the middle of Valhalla's ground the bank stands, along
-/// and across.
+/// How far out the cloud reaches, in shares of Valhalla's own half-width.
 ///
-/// **Past the edge rather than at it.** The ground is 46 by 32 and its edge
-/// is a cut face a metre and a bit thick: cloud laid level with that edge
-/// draws a seam the length of the place. Standing out past it, what you see
-/// from the landing is cloud below and beyond the lip, which is what being
-/// above a cloud deck looks like.
-pub const OUT: f32 = 8.0;
+/// **A disc and not a ring.** The first build of this stood eleven heaps
+/// of cloud at even angles round the lip, which from the foot of the
+/// bridge, where you see the whole thing face on and small, read as a
+/// zodiac: a wheel of countable signs with the place in the middle of it.
+/// Jake named it on the first look. What a ring is, is a shape, and a
+/// shape has a middle you look through. So the cloud fills a disc out to
+/// here and under the place as well, and the only part of it that is a
+/// ring is where it stands highest.
+pub const REACH: f32 = 12.0;
 
-/// And how far out the second ring stands, and how much lower.
+/// Where the bank stands highest, and where it has fallen back to the
+/// floor, in the same shares.
 ///
-/// **Two rings, because one is a hedge.** A single bank just past the lip
-/// is a rim you look over and nothing beyond it, which from the landing
-/// reads as a wall round a yard. What the look asks for is a sea: the near
-/// ring is the shore of it and this is the rest, lower and wider so the eye
-/// goes out over the first onto the second.
-pub const SEA_OUT: f32 = 52.0;
-pub const SEA_UNDER: f32 = 16.0;
+/// Inside `1.0` is under the ground, so the lift starts at the lip. The
+/// peak is just outside it, which is what you look over from the landing,
+/// and from there it falls away for a further two thirds of the reach.
+pub const BANKS_AT: f32 = 1.3;
+pub const BANKS_TO: f32 = 2.0;
 
-/// How far under the ground the bank's own middle lies.
+/// How far the bank stands over the floor at its peak.
 ///
-/// A lump is `WIDE` across and this is a little over half of that, so the
-/// top of the bank laps the ground's underside and nothing of the edge
-/// shows from below.
-pub const UNDER: f32 = 10.0;
+/// **Enough to be a shore and not a wall.** The mass of it at the lip
+/// comes to about the height of the yard and its topmost lumps a few
+/// metres over, so from the landing you see the world past it rather than
+/// a hedge. A lid over the top would make a room of the sky, which is the
+/// opposite of the feeling asked for.
+pub const RISES: f32 = 9.0;
 
-/// How tall the bank is from its lowest lump to its highest.
+/// How far under the ground the floor of it lies.
 ///
-/// **Taller than it is deep, and on purpose.** A single layer of billboards
-/// is a paper collage from the side, which is the fault spec 0140's own
-/// draft came back with. Three deep at this spread is a mass.
-pub const TALL: f32 = 16.0;
+/// Deep enough that a lump at the top of the floor, drawn `WIDE` across,
+/// still laps the underside of the ground rather than coming through the
+/// yard.
+pub const UNDER: f32 = 14.0;
 
-/// How many bodies of cloud stand round the ring, and how many lumps a body
-/// is made of.
+/// How thick the cloud is, from its floor to its top.
+pub const TALL: f32 = 14.0;
+
+/// How many lumps the whole of it is.
 ///
-/// **Enough that the ring has no gap in it.** Nine bodies at `OUT` leaves
-/// fifteen metres between their middles, against bodies about twenty across:
-/// they lap, which is what makes one bank out of nine heaps.
-pub const BODIES: usize = 11;
-pub const LUMPS: usize = 34;
+/// **Scattered and not arranged.** Each one takes its own angle from its
+/// own seed rather than from its place in a list, so there is no spacing
+/// to be even and nothing to count. That is the whole of the fix for the
+/// zodiac: the lumps did not need to be softer or more numerous, they
+/// needed to stop being eleven of anything.
+pub const LUMPS: usize = 2600;
 
 /// How wide a lump is drawn, in metres.
 pub const WIDE: f32 = 10.5;
@@ -78,16 +84,23 @@ pub const WIDE: f32 = 10.5;
 /// How much a lump's width may vary either way.
 pub const WIDE_BY: f32 = 0.45;
 
-/// How far a lump wanders from its body's middle, as a share of `WIDE`.
-pub const WANDER: f32 = 1.25;
+/// And how much wider a lump gets for each share of the reach it stands
+/// out.
+///
+/// **Because the far half of this is seen from a thousand metres under
+/// it.** Lumps of one size over a bank two hundred metres across are
+/// confetti from the ground and coarse from the landing, and the two
+/// complaints are about the same number. Fine where you walk past them,
+/// broad where the only eye on them is at the foot of the bridge.
+pub const WIDENS: f32 = 0.35;
 
 /// How long the bank takes to go once round, in seconds.
 ///
 /// **Slow enough to be weather and not a carousel.** Two minutes for a
-/// ring ninety metres across is about two metres a second at the rim, which
-/// is a drift you notice only by looking away and back. Spec 0129's note
-/// about the pond applies: what makes a still thing read as alive is that
-/// it is not quite still.
+/// disc a hundred and twenty metres across is about two metres a second at
+/// the rim, which is a drift you notice only by looking away and back.
+/// Spec 0129's note about the pond applies: what makes a still thing read
+/// as alive is that it is not quite still.
 pub const TURNS_IN: f32 = 120.0;
 
 /// How far a lump rises and falls as the bank turns, and how many times
@@ -113,27 +126,33 @@ pub const UNDERSIDE: f32 = 0.30;
 
 /// How solid a lump is drawn.
 ///
-/// **Thin, because they lap.** Sixteen lumps a body and nine bodies means
-/// any line through the bank crosses a dozen of these, and at anything like
-/// a solid alpha the result is a wall of gold with a hard edge.
-pub const ALPHA: f32 = 0.25;
+/// **Thin, because they lap.** Any line through the mass crosses a dozen
+/// of these, and at anything like a solid alpha the result is a wall of
+/// gold with a hard edge.
+pub const ALPHA: f32 = 0.20;
 
 /// How much thinner the outermost lumps of a body are than its middle.
 ///
-/// What wisps is the outside of a cloud, per spec 0140's own note: a body
+/// What wisps is the outside of a cloud, per spec 0140's own note: a mass
 /// whose every lump hides the same share of what is behind it has one
 /// density and a hard silhouette, which is a solid.
-pub const WISPS: f32 = 0.55;
+///
+/// **Nearly all the way to nothing, because this one ends in mid air.**
+/// The sky's decks run to the horizon and never show you an edge. This is
+/// a raft two hundred metres across with sky all round it, so the edge is
+/// the whole of what you see of its shape, and at anything less than this
+/// it stopped dead rather than feathering.
+pub const WISPS: f32 = 0.92;
 
 /// How far under the deck a lump is pushed where it would stand on the
 /// way in.
 ///
-/// **Because the ring turns and the bridge does not.** The bank goes round
-/// once every two minutes and the deck arrives from the east, so sooner or
-/// later a body of it is exactly where you walk. A gap cut in the ring
-/// would turn away with the ring; what holds is a rule about the corridor
-/// rather than about the cloud, so whichever body is passing is the one
-/// that ducks.
+/// **Because the cloud turns and the bridge does not.** The whole disc
+/// goes round once every two minutes and the deck arrives from the east,
+/// so sooner or later some of it is exactly where you walk. A gap cut in
+/// the cloud would turn away with the cloud; what holds is a rule about
+/// the corridor rather than about the cloud, so whatever is passing is
+/// what ducks.
 ///
 /// Three metres, which is a quarter of a lump: it puts the middle of one
 /// under the deck and leaves its top lapping the edge, which is the look
@@ -149,8 +168,8 @@ pub struct Lump {
     pub at: Vec3,
     pub wide: f32,
     pub face: usize,
-    /// Nought at the body's middle and one at its rim, which is what
-    /// [`WISPS`] reads.
+    /// Nought in the thick of the mass and one at its outside, which is
+    /// what [`WISPS`] reads.
     pub out: f32,
     /// Minus one under the bank and plus one over it, which is what
     /// [`UNDERSIDE`] reads.
@@ -178,70 +197,88 @@ fn rolled(seed: u32) -> f32 {
     (n & 0xFF_FFFF) as f32 / 0xFF_FFFF as f32
 }
 
+/// How high the cloud's floor stands at a given share of the reach: nought
+/// under the ground, most at [`BANKS_AT`], and nought again past
+/// [`BANKS_TO`].
+///
+/// **Its own function because three things ask it.** The draw asks it for
+/// every lump, the test that nothing stands in the yard asks it, and the
+/// test that you can see out over it asks it. Written at any one of those
+/// it would be a second account of where the cloud's top is.
+pub fn lift(out: f32) -> f32 {
+    let turns = match out < BANKS_AT {
+        true => (out - 1.0) / (BANKS_AT - 1.0),
+        false => (BANKS_TO - out) / (BANKS_TO - BANKS_AT),
+    };
+
+    RISES * turns.clamp(0.0, 1.0)
+}
+
 /// The whole bank at a moment.
 ///
-/// **Built each frame rather than kept.** It is a hundred and forty four
-/// lumps of arithmetic, which is nothing beside the field's own trees, and
-/// a kept one would be a second account of where the cloud is that has to
-/// be told when the place moves.
+/// **Built each frame rather than kept.** It is seven hundred lumps of
+/// arithmetic, which is nothing beside the field's own trees, and a kept
+/// one would be a second account of where the cloud is that has to be told
+/// when the place moves.
 pub fn bank(reaches: f32, since: f32) -> Vec<Lump> {
     let middle = middle(reaches);
     let turned = since / TURNS_IN * std::f32::consts::TAU;
-    let along = crate::valhalla::SPAN * 0.5 + OUT;
-    let across = crate::valhalla::DEEP * 0.5 + OUT;
-    let mut out = Vec::with_capacity(BODIES * LUMPS);
+    let along = crate::valhalla::SPAN * 0.5;
+    let across = crate::valhalla::DEEP * 0.5;
+    let mut out = Vec::with_capacity(LUMPS);
 
-    for body in 0..BODIES * 2 {
-        // **The two rings share the turn and not the ring.** Even bodies
-        // are the shore and odd ones the sea, offset half a step so the
-        // far ring stands in the gaps of the near one rather than behind
-        // it.
-        let sea = body % 2 == 1;
-        let (stands_out, sinks) = match sea {
-            true => (SEA_OUT, SEA_UNDER - UNDER),
-            false => (0.0, 0.0),
-        };
-        let round = body as f32 / (BODIES * 2) as f32 * std::f32::consts::TAU + turned;
-        let stem = middle
-            + vec3(
-                round.cos() * (across + stands_out),
-                -sinks,
-                round.sin() * (along + stands_out),
-            );
+    for lump in 0..LUMPS {
+        let seed = lump as u32;
+        let (a, b, c, d) = (
+            rolled(seed),
+            rolled(seed ^ 0x51A7),
+            rolled(seed ^ 0xC19B),
+            rolled(seed ^ 0x9E37),
+        );
 
-        for lump in 0..LUMPS {
-            let seed = (body * LUMPS + lump) as u32;
-            let (a, b, c, d) = (
-                rolled(seed),
-                rolled(seed ^ 0x51A7),
-                rolled(seed ^ 0xC19B),
-                rolled(seed ^ 0x9E37),
-            );
+        // **The angle is rolled and not counted.** Nothing here is the
+        // nth of anything, so there is no step between neighbours for the
+        // eye to find.
+        let round = a * std::f32::consts::TAU + turned;
+        // and the reach is rolled flat, which puts more of them inward
+        // than outward because the room out there is wider: a floor under
+        // the place that feathers away rather than a band round it
+        let far = b * REACH;
+        // where in the thickness this one sits, nought at the floor and
+        // one at the top
+        let up = c;
+        let high = middle.y + lift(far) + (up - 0.5) * TALL;
+        // and it breathes, each lump at its own place in the swell so the
+        // mass rolls rather than pulsing
+        let swell = (round * SWELLS_OVER + d * std::f32::consts::TAU).sin() * SWELLS;
 
-            // **Flattened on purpose.** A ball of lumps is a ball; what a
-            // cloud bank is, is wider than it is tall, and the one term
-            // that says so is this.
-            let off = vec3(
-                (a - 0.5) * 2.0 * WANDER * WIDE,
-                (b - 0.5) * TALL,
-                (c - 0.5) * 2.0 * WANDER * WIDE,
-            );
-            // and it breathes, each lump at its own place in the swell so
-            // the bank rolls rather than pulsing
-            let swell = (round * SWELLS_OVER + d * std::f32::consts::TAU).sin() * SWELLS;
-            let at = stem + off + Vec3::Y * swell;
-            // and it ducks under the way in, per `CLEARS`
-            let at = ducked(reaches, at);
-            let from_middle = (off.x * off.x + off.z * off.z).sqrt() / (WANDER * WIDE);
+        // **The ground's own box near it, a circle away from it.** An
+        // ellipse drawn inside the rectangle falls short of the corners
+        // by a third, and cloud scaled that way stood proud of the lip
+        // while still over the yard, so at the lip this is the distance
+        // to the ground's own edge at this angle. Held all the way out it
+        // draws a rectangle in the sky, which from the foot of the bridge
+        // is a gold box: the first fix for the zodiac traded a wheel for
+        // a crate. So it rounds off as it goes, and the far half of it
+        // knows nothing about the shape of what it stands under.
+        let box_ = (across / round.cos().abs().max(1e-3)).min(along / round.sin().abs().max(1e-3));
+        let edge = box_ + ((across * along).sqrt() - box_) * ((far - 1.0) / 1.5).clamp(0.0, 1.0);
+        let at = vec3(
+            middle.x + round.cos() * edge * far,
+            high + swell,
+            middle.z + round.sin() * edge * far,
+        );
+        // and it ducks under the way in, per `CLEARS`
+        let at = ducked(reaches, at);
 
-            out.push(Lump {
-                at,
-                wide: WIDE * (1.0 + (d - 0.5) * 2.0 * WIDE_BY),
-                face: seed as usize,
-                out: from_middle.clamp(0.0, 1.0),
-                up: (off.y / (TALL * 0.5)).clamp(-1.0, 1.0),
-            });
-        }
+        out.push(Lump {
+            at,
+            wide: WIDE * (1.0 + (d - 0.5) * 2.0 * WIDE_BY) * (1.0 + far * WIDENS),
+            face: seed as usize,
+            // what wisps is the top of it and the far edge of it
+            out: (up).max(far / REACH),
+            up: (up - 0.5) * 2.0,
+        });
     }
 
     out
@@ -323,14 +360,13 @@ mod tests {
     }
 
     /// And it closes round the whole of it, with no gap to see the sky
-    /// through at the rim.
+    /// through at the lip.
     ///
-    /// **Asked of the ring and not of the picture.** What a gap looks like
-    /// is a wedge of plain sky between two heaps, which is a thing to
-    /// measure before it is a thing to look at: nine bodies at this spread
-    /// have to lap.
+    /// **Asked of the cloud and not of the picture.** What a gap looks
+    /// like is a wedge of plain sky between two heaps, which is a thing to
+    /// measure before it is a thing to look at.
     #[test]
-    fn the_ring_closes_all_the_way_round() {
+    fn it_closes_all_the_way_round() {
         let middle = middle(REACHES);
         let lumps = bank(REACHES, 0.0);
 
@@ -353,6 +389,81 @@ mod tests {
                 "at {:.0} degrees round, the nearest lump misses the line by {:.1}",
                 round.to_degrees(),
                 nearest
+            );
+        }
+    }
+
+    /// And it is a disc and not a ring: there is cloud under the middle of
+    /// the place, not only round its lip.
+    ///
+    /// **The zodiac test.** From the foot of the bridge you see the whole
+    /// of this face on and small, and a ring at that distance is a wheel
+    /// with the place in the middle of it, which is what Jake saw the
+    /// first time. A ring has a hole and a hole has a shape. What is held
+    /// here is that the middle is filled: every quarter of the footprint
+    /// has cloud under it, so what you look up at from the ground is a
+    /// mass rather than an outline.
+    #[test]
+    fn it_fills_its_own_middle() {
+        let yard = crate::valhalla::at(REACHES);
+        let (along, across) = (crate::valhalla::SPAN * 0.5, crate::valhalla::DEEP * 0.5);
+        let lumps = bank(REACHES, 0.0);
+
+        for (x, z) in [(0.5f32, 0.5f32), (-0.5, 0.5), (0.5, -0.5), (-0.5, -0.5)] {
+            let under = vec3(yard.x + across * x, 0.0, yard.z + along * z);
+            let near = lumps
+                .iter()
+                .filter(|lump| {
+                    let off = lump.at - under;
+
+                    vec3(off.x, 0.0, off.z).length() < lump.wide * 0.5
+                })
+                .count();
+
+            assert!(
+                near >= 4,
+                "only {near} lumps lie under the yard at {:.0} by {:.0} of its half-width, \
+                 which is a ring rather than a floor",
+                x,
+                z
+            );
+        }
+    }
+
+    /// And you can see out over it from the landing.
+    ///
+    /// **The other half of the same number.** [`RISES`] has to be enough
+    /// that the lip reads as a shore and little enough that it is not a
+    /// hedge: the mass of it at the lip comes to about the height of the
+    /// yard. Asked of [`lift`], which is what the draw asks too.
+    #[test]
+    fn its_bank_is_a_shore_and_not_a_hedge() {
+        let thick = lift(BANKS_AT) - UNDER;
+        let tops = thick + TALL * 0.5;
+
+        assert!(
+            thick < 0.0,
+            "the thick of the bank stands {:.1} over the yard, so you look at it \
+             rather than over it",
+            thick
+        );
+        assert!(
+            (0.0..=6.0).contains(&tops),
+            "the top of the bank comes to {:.1} against the yard, which is {}",
+            tops,
+            match tops < 0.0 {
+                true => "under the lip and invisible from the landing",
+                false => "a hedge",
+            }
+        );
+
+        for out in [0.0f32, 0.5, 0.99, BANKS_TO, REACH] {
+            assert!(
+                lift(out) < 0.01,
+                "the cloud stands {:.1} proud at {:.2} of the reach, \
+                 where it is meant to lie flat",
+                lift(out),
+                out
             );
         }
     }
