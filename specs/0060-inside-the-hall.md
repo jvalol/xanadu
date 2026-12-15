@@ -160,11 +160,30 @@ a star that is only bright is a white dot.
 - Overhead, the whole underside of the roof painted as night.
 - Nothing is asked of you in here and nothing is counted.
 
+## The ties were level with the lintel, 2026-12-15
+
+Jake, standing at the door: *there's something in the way of this door.*
+`TIE_UP` was 2.8 and so was `DOOR_HIGH`, and those were never one
+question. One is how high a beam crosses a hall and the other is how tall
+a door is; they agreed by accident, which put every tie's underside in
+the lintel's own plane and left the last of them lying across the top of
+the opening a metre and a fifth inside it.
+
+The ties cross at 3.05 now, a quarter of a metre over the door's head and
+nine centimetres under the eaves, and both of those sides have a test
+rather than a sum, because a shorter door should not drop the beams of
+the hall and a lower roof should not either.
+
+What let it through is that `nothing_stands_in_the_doorway` asked the
+posts and the seats and then stopped. The name is a question about the
+way in, so it asks it of everything the hall stands up.
+
 ## Acceptance criteria
 
 - You can walk in through the door and out again. — `valhalla::tests::the_hall_is_a_way_in_and_a_way_out`, walked with the game's own `walk` from the lane to the middle of the floor and back.
 - And the hall is hollow rather than a box with a hole in the front of it. — `valhalla::tests::the_hall_is_hollow`, walked from inside the door to each gable.
-- The posts stand clear of the way in. — `valhalla::tests::nothing_stands_in_the_doorway`
+- Nothing the hall stands up is in the way in: not the posts, not the seats, not the ties. — `valhalla::tests::nothing_stands_in_the_doorway`
+- And the ties stay under the wall they tie, which is the other side of what squeezes them. — `valhalla::tests::no_tie_runs_out_through_the_eaves`
 - Everything in here is inside the hall, which is what the axes being the wrong way round broke. — `valhalla::tests::everything_inside_is_inside`
 - Nothing drawn in here shares a plane with anything else drawn in here. — `valhalla::tests::nothing_inside_is_in_one_plane_with_anything`
 - The fire is the only light inside the hall. — `valhalla::tests::the_fire_is_the_only_light_in_here`

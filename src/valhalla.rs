@@ -1403,7 +1403,24 @@ pub fn fires(reaches: f32) -> Vec<Vec3> {
 pub const POST_ASIDE: f32 = 2.6;
 pub const POST_THICK: f32 = 0.32;
 pub const BAYS: usize = 7;
-pub const TIE_UP: f32 = 2.8;
+
+/// How high the ties cross, which is its own number and not the door's.
+///
+/// **Over the head of the way in, with room to see it is over.** This was
+/// 2.8 and so was `DOOR_HIGH`, and the two were never the same question:
+/// one is how high a beam crosses a hall and the other is how tall a door
+/// is. They agreed by accident, which put every tie's underside in the
+/// lintel's own plane and the last of them a metre and a fifth inside the
+/// opening, so looking out through the door you got a bar across the top
+/// of it. Jake, 2026-12-15: *there's something in the way of this door.*
+///
+/// Squeezed from both sides, and both sides have a test rather than a
+/// sum: it clears the door's head by a quarter of a metre, and its top
+/// stays nine centimetres under the hall's own `eaves`, where the wall
+/// stops and the roof starts. Written down rather than derived, because
+/// a shorter door should not drop the beams of the hall, and a lower
+/// roof should not either.
+pub const TIE_UP: f32 = 3.05;
 pub const TIE_DEEP: f32 = 0.26;
 
 /// Where each post stands along the hall, which is along `wide`.
@@ -2314,6 +2331,14 @@ mod tests {
     }
 
     /// Spec 0060: and nothing stands in the doorway.
+    ///
+    /// **Everything the hall stands up, and not a list of two.** This
+    /// asked the posts and the seats and stopped, and the ties went
+    /// straight over the opening with their undersides in the lintel's
+    /// own plane, a beam across the top of the door a metre and a fifth
+    /// inside it. Jake, 2026-12-15: *there's something in the way of this
+    /// door.* The question the name asks is about the way in and not
+    /// about posts, so it asks it of all of them.
     #[test]
     fn nothing_stands_in_the_doorway() {
         let (door, wide, high) = doorway(REACHES);
@@ -2321,20 +2346,43 @@ mod tests {
             vec3(door.x - 1.5, door.y + high * 0.5, door.z),
             vec3(3.0, high, wide),
         );
+        let seats: Vec<_> = benches(REACHES)
+            .into_iter()
+            .chain([high_seat(REACHES)])
+            .collect();
 
-        for post in posts(REACHES) {
-            assert!(
-                !post.intersects(&way),
-                "a post at {:?} stands in the way in",
-                post.center()
-            );
+        for (what, standing) in [
+            ("a post", posts(REACHES)),
+            ("something to sit on", seats),
+            ("a tie", ties(REACHES)),
+        ] {
+            for one in standing {
+                assert!(
+                    !one.intersects(&way),
+                    "{} at {:?} stands in the way in",
+                    what,
+                    one.center()
+                );
+            }
         }
+    }
 
-        for bench in benches(REACHES).into_iter().chain([high_seat(REACHES)]) {
+    /// Spec 0060: and the ties stay under the roof they tie.
+    ///
+    /// The other half of what squeezes `TIE_UP`. Raising it off the
+    /// doorway walks it toward the eaves, where the wall stops, and a
+    /// beam's top in that plane is the oldest fault this building has.
+    #[test]
+    fn no_tie_runs_out_through_the_eaves() {
+        let one = hall(REACHES);
+        let eaves = one.at.y + one.eaves;
+
+        for tie in ties(REACHES) {
             assert!(
-                !bench.intersects(&way),
-                "something to sit on at {:?} stands in the way in",
-                bench.center()
+                tie.max.y < eaves - 0.05,
+                "a tie tops out at {:.3} and the wall stops at {:.3}",
+                tie.max.y,
+                eaves
             );
         }
     }
