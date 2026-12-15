@@ -347,8 +347,21 @@ pub fn shots(reaches: f32) -> Vec<Shot> {
 /// The eye is `EYE` above the feet, which is what `looking_from` adds, so
 /// a target at the height of a pond is looked down at rather than
 /// levelled with.
-pub fn aimed(at: Vec3, looking_at: Vec3) -> (f32, f32) {
-    let look = looking_at - vec3(at.x, at.y + eye(), at.z);
+pub fn aimed(reaches: f32, at: Vec3, looking_at: Vec3) -> (f32, f32) {
+    // **On the ball and in your own frame, because a yaw and a pitch are
+    // read in the frame they will be used in.** Spec 0136. This worked
+    // the two angles out flat, which is the same answer while the ground
+    // under you is level with the world's Y and is not once it is not.
+    // The arcade never noticed; Valhalla is twenty and a half degrees
+    // round the ball, so a shot aimed at the hall was pointed that far
+    // over it and `steading.png` came back as an empty sky. Both ends go
+    // through `landmark::posed`, which is the one map the rooms and the
+    // landmarks already read, so a carried place is carried here too.
+    let stands = crate::landmark::posed(reaches, at);
+    let up = crate::world::up_at(stands);
+    let turn = glam::Quat::from_rotation_arc(Vec3::Y, up);
+    let look =
+        turn.inverse() * (crate::landmark::posed(reaches, looking_at) - (stands + up * eye()));
 
     (
         look.x.atan2(-look.z),

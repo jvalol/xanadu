@@ -1239,6 +1239,64 @@ this happened ten times over.
 Nothing flat moved: 1247 passed with no reference re-blessed, which is what
 you would expect of spots nobody could find.
 
+## Three things at Valhalla were not on the ball, 2026-12-15
+
+Jake, off a clip taken over the stores: *roofs are still broken, people
+still walk through walls and objects, and i'm still at a tilt.* Three
+faults, one family. Everything at the steading is carried rigidly from the
+bridge's top, and each of these was something that had opted out of that
+without anybody noticing, because near the middle of the building every
+frame agrees with every other and the fault is nought.
+
+The steading is eleven hundred metres round the ball, which is 20.46
+degrees, and six hundred up, which stretches a placed arc by a fifth.
+That is where the three of them came from.
+
+**The roof pitches.** `Transform::with_rotation` sets a rotation rather
+than turning what is there, so a lean applied to `rides_on_top`'s answer
+threw the ground's turn away. Written up in spec 0296.
+
+**The people.** `stand` worked out its own frame with `world::riding` at
+the figure's own feet, which is right for everybody in the field and the
+village, who stand on the ball where they are. The steading does not: it
+is carried, and placing stretches an arc by the radius plus the height.
+A figure written seventeen metres from the anchor was drawn 3.2 metres
+further out than the wall beside it, and the one at the far store 6.4.
+They were not walking through the walls so much as standing where the
+walls were not.
+
+**The tilt.** `turned` was the identity everywhere but a ride, on the
+reasoning that a walker's frame is already in `placed`. The walking was
+right and the looking was not. The ground is bent under you and the eye
+stayed level with a flat world's Y, so standing on the steading's lane
+and looking straight ahead put you face down at the floor with the
+storehouse beside you rising off the top of the frame. It is your own up
+now, wherever you stand, which at the middle of the building is plain Y
+and the identity it always was.
+
+**And the plate could not read its own line back.** `where_you_are` prints
+the eye as a world `y` and `stand` inverted that with `pose.eye - EYE`,
+which is the right inverse only while your up is the world's. The camera
+stands at `at + over * d`, so the `y` it reports is `at.y + over.y * d`,
+and at the steading `over.y` is 0.936 while `at.dot(over)` carries 808
+metres of the way round the ball: a line pasted back put the eye 417
+metres under the floor. Nothing caught it in play, because `update` eases
+the eye to the feet and `EYE_TRAILS` clamps it there on the first frame.
+The game walked it back before anybody could see it and the plate was
+wrong on its own. The format is unchanged, so a pose written down last
+week still means what it meant.
+
+**And three tests had each written the eye out by hand** as a world `y`,
+which is the same mistake in the same places: the plate's own round trip,
+the room behind the wall, and the cloud deck. The last two fail loudly
+once your up tilts, one of them with *this test is asking nothing*, which
+is the assertion that was put there for exactly this and is the only
+reason the cloud one did not pass while measuring air.
+
+The third one is the one worth remembering. It was written down as a
+fact about the building, it was true when it was written, and it stayed
+true for as long as nothing stood far enough out to measure it.
+
 ## Acceptance criteria
 
 **The module is `world` and not `globe`.** `globe` is the desk globe in the
@@ -1254,6 +1312,8 @@ The map exists and these hold now:
   the rooms go on meaning metres. — `world::tests::a_distance_from_the_middle_is_the_distance_you_walk`
 - The drop under a footprint is the number this spec's table puts there. — `world::tests::the_drop_is_the_one_the_spec_puts_in_its_table`
 - Up turns as you walk, which is what the bridge leans with. — `world::tests::up_turns_as_you_walk`
+- Looking straight ahead is level with the ground under you, wherever on the
+  ball you stand. — `tests::looking_straight_ahead_is_level_with_the_ground_under_you`
 - The horizon is inside what the field draws, at every lap in the table. — `world::tests::the_horizon_is_inside_what_the_field_draws`
 - How far the horizon dips is how high you stand, and the ground at the far
   end of what you can see reads as nought over

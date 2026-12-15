@@ -927,7 +927,7 @@ fn going_to(reaches: f32) -> Option<Pose> {
 
         std::process::exit(1);
     };
-    let (yaw, pitch) = rooms::aimed(place.at, place.looking);
+    let (yaw, pitch) = rooms::aimed(reaches, place.at, place.looking);
 
     Some(Pose {
         at: place.at,
@@ -2878,7 +2878,7 @@ impl Arcade {
             // looking down the room from the end you start at: forward is
             // (sin yaw, 0, -cos yaw), so nought faces -z
             yaw: match staged_pose {
-                Some((at, looking_at)) => rooms::aimed(at, looking_at).0,
+                Some((at, looking_at)) => rooms::aimed(reaches, at, looking_at).0,
                 None => match (
                     staged_at_the_shapes() || staged_in_the_back_room(),
                     staged_in_the_tesseract(),
@@ -2895,7 +2895,7 @@ impl Arcade {
             // level out past the door, where there is no floor worth looking
             // down at, and a little down in the hall
             pitch: match staged_pose {
-                Some((at, looking_at)) => rooms::aimed(at, looking_at).1,
+                Some((at, looking_at)) => rooms::aimed(reaches, at, looking_at).1,
                 None => match (staged_in_the_tesseract(), staged() && staged_in_the_hall()) {
                     (true, _) => tesseract::posed().2,
                     (_, true) => POSED_PITCH,
@@ -8724,6 +8724,21 @@ impl Arcade {
         let neck = self.neck;
         let mut stand = |at: Vec3,
                          up: glam::Quat,
+                         // **What it rides, when that is not the ground
+                         // under its own feet.** Spec 0136. Everybody in
+                         // the field and the village stands on the ball
+                         // where they are, so `None` and `world::riding`
+                         // are right for them. The steading is carried
+                         // rigidly from the bridge's top instead, and
+                         // placing stretches an arc by the radius plus the
+                         // height: six hundred metres up that is a fifth
+                         // longer, so a figure written seventeen metres
+                         // from the anchor was drawn three metres further
+                         // out than the wall beside it, and the one at the
+                         // far store six. Jake, 2026-12-15: *people still
+                         // walk through walls and objects.* `Some` carries
+                         // the reach of the bridge it rides on.
+                         rides_on: Option<f32>,
                          facing: f32,
                          walked: Option<f32>,
                          // what they are doing while they stand, how long
@@ -8760,7 +8775,14 @@ impl Arcade {
             // wrist. On curved ground the whole lot is carried together,
             // or a villager out past the horizon has their head where
             // their shoulders used to be.
-            let (planted, upright) = world::riding(at);
+            let (planted, upright) = match rides_on {
+                Some(reaches) => {
+                    let carried = bridge::rides_on_top(reaches, Transform::at(at));
+
+                    (carried.position, carried.rotation)
+                }
+                None => world::riding(at),
+            };
             let rides = |stood: Transform| Transform {
                 position: planted + upright * (stood.position - at),
                 rotation: upright * stood.rotation,
@@ -9430,6 +9452,7 @@ impl Arcade {
             stand(
                 at,
                 glam::Quat::IDENTITY,
+                None,
                 facing,
                 None,
                 None,
@@ -9477,6 +9500,8 @@ impl Arcade {
                 stand(
                     doing.at,
                     glam::Quat::IDENTITY,
+                    // **Carried with the steading they are standing in.**
+                    Some(reaches),
                     doing.facing,
                     doing.walked,
                     doing.stopped,
@@ -9517,6 +9542,7 @@ impl Arcade {
             stand(
                 doing.at,
                 glam::Quat::IDENTITY,
+                None,
                 doing.facing,
                 doing.walked,
                 doing.stopped,
@@ -9547,6 +9573,7 @@ impl Arcade {
                 // added on top of it for the camera rather than taken off
                 self.at,
                 glam::Quat::IDENTITY,
+                None,
                 self.yaw,
                 // the gait off the distance the footsteps already keep, so
                 // the legs swing with the walking rather than on a clock of
@@ -12955,7 +12982,27 @@ impl Arcade {
     /// looking exactly like the one that went in.
     fn stand(&mut self, pose: Pose) {
         self.at = pose.at;
-        self.eye = pose.eye - EYE;
+
+        // **Put back the number the plate printed, which is a world `y`
+        // and not a height along your up.** Spec 0136. `looking_from`
+        // stands the camera at `at + over * d`, so the `y` it reports is
+        // `at.y + over.y * d` and the `d` that reproduces it is the one
+        // below. This read `pose.eye - EYE`, which is that inverse with
+        // `over` taken as plain Y, and the two are one number right up
+        // until your up stops being the world's: at the steading `over.y`
+        // is 0.936 and the dot carries 808 metres of the way round the
+        // ball, so a line pasted back put the eye 417 metres under the
+        // floor. Nothing caught it in play because `update` eases the eye
+        // to the feet and `EYE_TRAILS` clamps it there on the first
+        // frame, which is to say the game walked it back before anybody
+        // saw it and the plate was wrong on its own.
+        //
+        // `over.y` is the cosine of how far round you have come and only
+        // reaches nought a quarter of the world away, which is five
+        // kilometres past anywhere the building goes.
+        let over = self.over();
+
+        self.eye = (pose.eye - self.at.y) / over.y.max(1e-3) + self.at.dot(over) - EYE;
         self.yaw = pose.yaw;
         self.pitch = pose.pitch;
         self.since = pose.since;
@@ -13123,22 +13170,23 @@ impl Arcade {
 
     /// The turn out of your own terms into the world's. Spec 0047.
     ///
-    /// **The identity, always, since spec 0063.** The imaginarium was the
-    /// one room in this building with a way up that was not yours, and
-    /// parking it leaves one down. The turn stays named rather than
-    /// written out at its half dozen call sites, because what it is is a
-    /// fact about the building and not about any of them.
+    /// **Your own up, wherever you are standing.** Out on the ball your up
+    /// is away from the world's middle, so the ground stays under your
+    /// feet as you go round it and the pitch still means what it means.
+    /// At the origin that is plain Y and this is the identity, which is
+    /// why the building it was written for never noticed.
+    ///
+    /// It used to be the identity everywhere but a ride, per spec 0138,
+    /// on the reasoning that a walker's frame is spec 0136's and that one
+    /// is already in `placed`. The walking was right and the looking was
+    /// not: the ground is bent under you and the eye was still level with
+    /// a flat world's Y. Nothing was far enough out for it to show. Then
+    /// Valhalla went up eleven hundred metres round the ball, which is
+    /// twenty and a half degrees, and standing on its lane looking
+    /// straight ahead put you face down at the floor with the storehouse
+    /// beside you rising off the top of the frame. Jake, 2026-12-15:
+    /// *i'm still at a tilt.*
     fn turned(&self) -> glam::Quat {
-        // **And a ride is the second reason, per spec 0138.** Out on a
-        // ring your own up is away from the world's middle, so the planet
-        // stays under your feet as you go round it and the pitch still
-        // means what it means. Riding rather than round, since this is a
-        // tool for looking and not a way of walking: a walker's frame is
-        // spec 0136's and that one is already in `placed`.
-        if self.riding.is_none() {
-            return glam::Quat::IDENTITY;
-        }
-
         let up = (self.at - world::middle()).normalize_or(Vec3::Y);
 
         glam::Quat::from_rotation_arc(Vec3::Y, up)
@@ -20819,7 +20867,7 @@ mod tests {
     /// one number everywhere a walker stands, `over` being `Y` unless you
     /// are riding, and asking for it is what keeps them from drifting.
     fn stood(arcade: &mut Arcade, at: Vec3, looking_at: Vec3) {
-        let (yaw, pitch) = rooms::aimed(at, looking_at);
+        let (yaw, pitch) = rooms::aimed(arcade.room.reaches, at, looking_at);
 
         // carried where the building is carried, per `landmark::posed`
         arcade.at = landmark::posed(arcade.room.reaches, at);
@@ -26246,10 +26294,13 @@ mod tests {
         // in, per `Arcade::behind_the_wall`, so a flat position handed over
         // raw is flattened a second time and lands somewhere else.
         let stand = |arcade: &mut Arcade, at: Vec3| {
-            let on = world::placed(at);
-
-            arcade.at = on;
-            arcade.eye = on.y;
+            arcade.at = world::placed(at);
+            // **At the feet, which `update` measures along your own up and
+            // which is not `at.y` out here.** Spec 0136. This read the
+            // world `y`, and once the eye stopped being level with it the
+            // camera went off down the slope and the room's own lamps
+            // stopped answering.
+            arcade.eye = arcade.at.dot(arcade.over());
         };
 
         stand(&mut arcade, vec3(middle.x, 150.0, middle.z));
@@ -26773,8 +26824,13 @@ mod tests {
             // not riding, so `over` is straight up and this stands the eye
             // exactly where the scan was asked
             let stood = |one: &mut Arcade, point: Vec3| {
-                one.at = vec3(point.x, 0.0, point.z);
-                one.eye = point.y - EYE;
+                // **So that `looking_from` lands on the point**, which is
+                // what this test is about: it wants the eye inside the
+                // deck and the deck is a shell round the world. Set the
+                // feet there and put the eye back down by `EYE`, and the
+                // two cancel whatever your up is. Spec 0136.
+                one.at = point;
+                one.eye = one.at.dot(one.over()) - EYE;
                 one.since = since;
                 one.sees_outdoors = true;
             };
@@ -27068,6 +27124,48 @@ mod tests {
                 Some(since),
             ),
         );
+    }
+
+    /// Spec 0136: looking straight ahead is level with the ground you are
+    /// standing on, wherever on the ball that is.
+    ///
+    /// **The pitch is the whole claim.** `turned` was the identity
+    /// everywhere but a ride, so the eye stayed level with a flat world's
+    /// Y while the ground bent away under it. Nothing in the building was
+    /// far enough out to show it. Valhalla is eleven hundred metres round
+    /// the ball, and standing on its lane looking straight ahead put you
+    /// face down at the floor: this fails at 0.349, the sine of twenty and
+    /// a half degrees, with the old identity back in.
+    #[test]
+    fn looking_straight_ahead_is_level_with_the_ground_under_you() {
+        let mut one = Arcade::new();
+
+        for at in [
+            // the middle of the building, where this was always right
+            vec3(0.0, 0.0, 0.0),
+            // the field, the village, and the steading on its heaven
+            vec3(-120.0, 0.0, 40.0),
+            vec3(-430.0, 0.0, -180.0),
+            world::placed(bridge::top(20.0)),
+        ] {
+            one.at = at;
+
+            for yaw in 0..8 {
+                one.yaw = yaw as f32 * std::f32::consts::FRAC_PI_4;
+                one.pitch = 0.0;
+
+                let off = one.forward().dot(world::up_at(one.at));
+
+                assert!(
+                    off.abs() < 1e-3,
+                    "at {:?} on yaw {}, looking straight ahead is {:.3} off \
+                     the ground you stand on",
+                    at,
+                    yaw,
+                    off
+                );
+            }
+        }
     }
 
     /// Spec 0136: nothing turns itself after the ground has turned it.
@@ -28310,7 +28408,10 @@ mod tests {
         let mut one = Arcade::new();
 
         one.at = vec3(-7.70, 1.31, -1.25);
-        one.eye = 1.31;
+        // at the feet, which is where it rests, and which is a touch over
+        // `at.y` because the ground is a ball and this stands eight metres
+        // off the middle of it
+        one.eye = one.at.dot(one.over());
         one.yaw = 225f32.to_radians();
         one.pitch = 25f32.to_radians();
         one.since = 931.4;

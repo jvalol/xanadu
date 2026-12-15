@@ -313,6 +313,20 @@ They were the only thing in the building doing it, and the turf laid on
 them has always had its lean in the right place, which is why the courses
 looked wrong and the planks looked wronger.
 
+### And the people were standing where the walls were not, 2026-12-15
+
+Same clip, same family, written up in full in spec 0136. `stand` worked
+out its own frame from the ground under the figure's own feet, which is
+what everybody in the field and the village is doing and is right for
+them. This place is carried from the bridge's top instead, and placing an
+arc six hundred metres up stretches it by a fifth: a figure written
+seventeen metres from the anchor was drawn 3.2 metres further out than the
+wall beside it, and the one at the far store 6.4. A body is 0.9 across, so
+every one of them was reliably inside something.
+
+The hall's doorway, found the day before and still open, is a different
+thing: that is a tie beam written across the opening, not a frame.
+
 ### What it costs
 
 `bridge::TREAD` is half a metre, so the deck is 2200 collider boxes over the
