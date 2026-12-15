@@ -2567,6 +2567,27 @@ pub fn leaves_lumped(leaves: [Vec4; crate::garden::SHADES]) -> Vec4 {
     leaves.iter().sum::<Vec4>() / crate::garden::SHADES as f32
 }
 
+/// A leaf colour at one of `garden::SHADES` brightnesses.
+///
+/// **The alpha is not part of the shade.** `LEAF_CROWN` and [`LEAF`] are
+/// written with an alpha of one, which is what puts a crown in the solid
+/// run, where it writes its depth in spec 0047's cut-out prepass and so
+/// hides what is behind it. Multiplied as a whole `Vec4` the shade took
+/// the alpha down with the colour: `garden::shade_of` runs 0.835 to 1.045,
+/// so three of a tree's four buckets came out see-through, wrote no depth
+/// at all, and were drawn in the translucent run among the clouds.
+///
+/// What that reads as is the fault Jake found on 2026-12-15, looking up
+/// from the foot of the bridge: *the clouds look like they're in front of
+/// everything, even the tree*. The glory round Valhalla is a shell, which
+/// spec 0099 draws after every other see-through thing, so a cloud eleven
+/// hundred metres off painted itself over a crown fifteen metres from his
+/// eye. The cloud was drawn where it was told to be. What was wrong was
+/// that the tree had stopped being solid.
+pub fn shaded(leaf: Vec4, by: f32) -> Vec4 {
+    (leaf.truncate() * by).extend(leaf.w)
+}
+
 /// The field, per spec 0040: the ground, a tuft of grass standing in it, and
 /// the four flowers.
 ///

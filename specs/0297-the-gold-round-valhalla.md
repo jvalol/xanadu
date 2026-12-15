@@ -102,6 +102,47 @@ fifths of the way up came out clear while you stood inside them. A
 hundred and twenty-eight points of the deck, built once a frame and
 shared by every lump, puts them seven metres apart at the steepest of it.
 
+## It was never in front of the tree, 2026-12-15
+
+Jake, looking up from the field: *the clouds look like they're in front of
+everything, even the tree.* They were. A lump eleven hundred metres away
+painted itself over a crown fifteen metres from his eye, and the leaf's
+own green came through it, so the cloud read as a thing hanging in the
+near air rather than a thing round a hall on the horizon. Measured rather
+than guessed: with the bank drawn, the texel at (200, 305) of his frame
+was gold at (200, 186, 111); with it left out, the same texel was leaf at
+(37, 53, 34).
+
+**The bank is drawn where it is told to be.** `add_shell_mesh` marks a
+mesh as sky and puts it at `OVER_ALL`, which spec 0099 draws after every
+other see-through thing, and the engine's own note says why: a cloud deck
+is over nearly everything in a world, and without that rung xanadu's tree
+crowns painted themselves on top of a cloud between them and the eye. The
+rung is right for a deck wrapped round the ball and nothing about this
+bank asked for a different one.
+
+**What was wrong is that the tree had stopped being solid.** The crowns
+are pushed at one of `garden::SHADES` brightnesses, and the brightness was
+multiplied into the whole `Vec4`: `aim::LEAF_CROWN` is written with an
+alpha of one and `garden::shade_of` runs 0.835 to 1.045, so three of a
+tree's four buckets left the solid run, wrote no depth in spec 0047's
+cut-out prepass, and went into the translucent run among the clouds. There
+they are not sorted against anything, and a shell at `OVER_ALL` is drawn
+last by construction. `aim::shaded` multiplies the colour and leaves the
+alpha, which is all this ever meant.
+
+**It repaints every tree in the world**, which is the real cost and the
+reason it is written down here rather than slipped in. A crown a few
+metres from the eye is crisper and flatter now, because its sprigs hide
+each other instead of blending; at the distance anybody stands from a tree
+the two are within a shade of each other, which is what `scratchpad`'s
+side by side shows. Thirteen blessed pictures moved for it.
+
+**The bank still reads low from the field**, which was the other half of
+Jake's note and is not answered here. It may be the same fault: a thing
+that paints over your foreground reads as near, and near reads as low.
+That is a guess and he is the one who can say.
+
 ## What the tests hold
 
 - `glory::tests::nothing_of_it_stands_where_you_walk`: no lump above the

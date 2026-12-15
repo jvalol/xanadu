@@ -5335,7 +5335,7 @@ impl Arcade {
                     far,
                     skin,
                     &stands,
-                    aim::leaves_lumped(leaves) * garden::far_shade(),
+                    aim::shaded(aim::leaves_lumped(leaves), garden::far_shade()),
                     aim::NO_SHINE,
                 );
             }
@@ -5361,7 +5361,7 @@ impl Arcade {
                     mesh,
                     skin,
                     &stands,
-                    leaf * garden::shade_of(shade),
+                    aim::shaded(leaf, garden::shade_of(shade)),
                     aim::NO_SHINE,
                 );
             }
@@ -17293,7 +17293,7 @@ impl Game for Arcade {
                             &Transform::at(sprig.at)
                                 .with_rotation(glam::Quat::from_rotation_y(sprig.turn))
                                 .with_scale(vec3(sprig.wide, sprig.tall, sprig.wide)),
-                            leaf * sprig.shade,
+                            aim::shaded(leaf, sprig.shade),
                             // no highlight. The default is a broad one, and a
                             // highlight on a silhouette of needles is a wet
                             // green streak across a thing that has no surface.
