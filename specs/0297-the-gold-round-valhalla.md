@@ -74,11 +74,33 @@ rim, with each lump riding its own place in a swell so the bank rolls
 rather than pulsing. Spec 0129's note about the pond: what makes a still
 thing read as alive is that it is not quite still.
 
-**It ducks under the way in.** The cloud turns and the bridge does not,
-so sooner or later some of it is exactly where you walk. A gap cut in the
-cloud would turn away with the cloud, so what holds is a rule about the
-corridor instead: any lump inside the deck's own width is pushed to three
-metres under the deck's surface there, whatever is passing.
+**It gives way to the way in, by fading.** The cloud turns and the bridge
+does not, so sooner or later some of it is exactly where you walk. A gap
+cut in the cloud would turn away with the cloud, so what holds is a rule
+about the corridor instead: a lump within nine metres of the deck is
+thinner for it, and one on the deck is not drawn at all. Measured from
+the lump's own edge, because a lump is up to fifty metres across out at
+the reach.
+
+**And the first one moved the lump instead**, clamping it to the deck's
+own height where it stood over the corridor. Jake, looking up the deck
+from the foot, where that corridor is the whole middle of the view: *the
+foreground clouds snap in and out of existence. They should not do that,
+fade, like clouds do.* The deck stands at eighty-six degrees, so three
+quarters of the way down it is only a few hundred metres up, and a lump
+drifting in over it did not duck by three metres. It fell seven hundred,
+in one frame, and was gone. Measured against a still camera a frame a
+second apart, that was six points of a sixteen point change; what is left
+is a steady ten, which is the bank turning.
+
+**The nearest point on the deck is walked for, not solved.** The deck is
+a cosine ease, flat at the foot and level again over the last seventh,
+and the fade that replaced the clamp asked it for its height at the
+lump's own x. At eighty-six degrees two metres of x is forty metres of
+deck, so that point is nowhere near the nearest one, and lumps four
+fifths of the way up came out clear while you stood inside them. A
+hundred and twenty-eight points of the deck, built once a frame and
+shared by every lump, puts them seven metres apart at the steepest of it.
 
 ## What the tests hold
 
@@ -96,9 +118,14 @@ metres under the deck's surface there, whatever is passing.
   bank is below the yard and its top is within six metres of it, so you
   see the world past it. Asked of `glory::lift`, which is what the draw
   asks too.
-- `glory::tests::it_lies_under_the_way_in_and_not_across_it`: every lump
-  over the deck's run and inside its width is under the deck's own height
-  there, which falls away eastward.
+- `glory::tests::nothing_you_can_see_stands_on_the_way_in`: standing at
+  head height at forty-one points along the deck, the cloud you would be
+  inside adds up to nothing. Asked of what is drawn rather than of where
+  lumps are, because the fix is a fade: a lump over the corridor still
+  stands there and is simply not there to look at.
+- `glory::tests::it_gives_way_gradually`: a metre of movement never costs
+  more than a metre's worth of the fade. The negative control for the
+  clamp, which this catches and the test above does not.
 - `glory::tests::its_colour_is_light_and_not_paint`: the one mechanical
   fact behind the whole look. No test can say a thing looks golden.
 

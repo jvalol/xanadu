@@ -144,20 +144,26 @@ pub const ALPHA: f32 = 0.20;
 /// it stopped dead rather than feathering.
 pub const WISPS: f32 = 0.92;
 
-/// How far under the deck a lump is pushed where it would stand on the
-/// way in.
+/// How wide a berth the cloud gives the way in, in metres.
 ///
 /// **Because the cloud turns and the bridge does not.** The whole disc
 /// goes round once every two minutes and the deck arrives from the east,
 /// so sooner or later some of it is exactly where you walk. A gap cut in
 /// the cloud would turn away with the cloud; what holds is a rule about
 /// the corridor rather than about the cloud, so whatever is passing is
-/// what ducks.
+/// what gives way.
 ///
-/// Three metres, which is a quarter of a lump: it puts the middle of one
-/// under the deck and leaves its top lapping the edge, which is the look
-/// of walking in over cloud rather than through it.
-pub const CLEARS: f32 = 3.0;
+/// **It fades and it does not move.** The first of these moved the lump
+/// instead, clamping it to the deck's own height where it stood over the
+/// corridor. Jake, looking up the deck from the foot, where that corridor
+/// is the whole middle of the view: *the foreground clouds snap in and
+/// out of existence. They should not do that, fade, like clouds do.* The
+/// deck stands at eighty-six degrees, so three quarters of the way down
+/// it is only a few hundred metres up, and a lump drifting in over it did
+/// not duck by three metres. It fell seven hundred, in one frame, and was
+/// gone. Nothing has to move for this: a lump nearer the deck than this
+/// is thinner for it, and one on the deck is not there at all.
+pub const CLEARS: f32 = 9.0;
 
 /// The seed the eight outlines are cut from.
 pub const FACES_FROM: u32 = 0x60_1D;
@@ -174,7 +180,25 @@ pub struct Lump {
     /// Minus one under the bank and plus one over it, which is what
     /// [`UNDERSIDE`] reads.
     pub up: f32,
+    /// One well clear of the way in and nought standing on it, which is
+    /// what [`CLEARS`] reads. Worked out here rather than at the draw
+    /// because it wants the whole deck walked, and the deck is the same
+    /// for every lump in a frame.
+    pub clear: f32,
 }
+
+/// How many points of the deck a lump's clearance is measured against.
+///
+/// **Walked and not solved.** The deck is a cosine ease: flat at the
+/// foot, eighty-six degrees through the middle, level again over the last
+/// seventh. The first fade asked it for its height at the lump's own x,
+/// and at eighty-six degrees two metres of x is forty metres of deck, so
+/// that point is nowhere near the nearest one and lumps four fifths of
+/// the way up came out clear while you stood inside them. There is no
+/// cheap inverse of a curve like that worth trusting. A hundred and
+/// twenty-eight points puts them seven metres apart at the steepest of
+/// it, which is inside [`CLEARS`].
+const WALKED_AT: usize = 128;
 
 /// Where the middle of the bank is: the middle of Valhalla's ground, hung
 /// `UNDER` below it.
@@ -225,6 +249,7 @@ pub fn bank(reaches: f32, since: f32) -> Vec<Lump> {
     let turned = since / TURNS_IN * std::f32::consts::TAU;
     let along = crate::valhalla::SPAN * 0.5;
     let across = crate::valhalla::DEEP * 0.5;
+    let way_in = way_in(reaches);
     let mut out = Vec::with_capacity(LUMPS);
 
     for lump in 0..LUMPS {
@@ -268,41 +293,64 @@ pub fn bank(reaches: f32, since: f32) -> Vec<Lump> {
             high + swell,
             middle.z + round.sin() * edge * far,
         );
-        // and it ducks under the way in, per `CLEARS`
-        let at = ducked(reaches, at);
+        let wide = WIDE * (1.0 + (d - 0.5) * 2.0 * WIDE_BY) * (1.0 + far * WIDENS);
 
         out.push(Lump {
             at,
-            wide: WIDE * (1.0 + (d - 0.5) * 2.0 * WIDE_BY) * (1.0 + far * WIDENS),
+            wide,
             face: seed as usize,
             // what wisps is the top of it and the far edge of it
             out: (up).max(far / REACH),
             up: (up - 0.5) * 2.0,
+            // and it gives way to the way in, per `CLEARS`
+            clear: clear_of(&way_in, at, wide),
         });
     }
 
     out
 }
 
-/// A lump pushed under the deck where it would otherwise stand on it.
+/// Where the way in runs, as points to measure against.
 ///
 /// **The corridor is the deck's own width and not a guess.** Two readings
 /// of how wide the way in is would come apart the first time either moved,
 /// and `bridge::WIDE` is already the one the kerbs and the carry both ask.
-fn ducked(reaches: f32, at: Vec3) -> Vec3 {
+fn way_in(reaches: f32) -> Vec<Vec3> {
     let foot = crate::bridge::foot(reaches);
 
-    if (at.z - foot.z).abs() > crate::bridge::WIDE {
-        return at;
-    }
+    (0..=WALKED_AT)
+        .map(|step| {
+            let along = step as f32 / WALKED_AT as f32;
 
-    let share = (foot.x - at.x) / crate::bridge::RUN;
+            vec3(
+                foot.x - along * crate::bridge::RUN,
+                crate::bridge::high(along),
+                foot.z,
+            )
+        })
+        .collect()
+}
 
-    if !(0.0..=1.0).contains(&share) {
-        return at;
-    }
+/// How much of a lump is left, by how near it stands to the way in: one
+/// well clear of the deck and nought on it.
+fn clear_of(way_in: &[Vec3], at: Vec3, wide: f32) -> f32 {
+    let off = way_in
+        .iter()
+        .map(|on| {
+            // **The deck's width comes off the across and not the along.**
+            // You can stand anywhere between the kerbs, so a lump level
+            // with the deck and two metres to the side of its middle is
+            // still standing on it.
+            let across = ((at.z - on.z).abs() - crate::bridge::WIDE * 0.5).max(0.0);
 
-    vec3(at.x, at.y.min(crate::bridge::high(share) - CLEARS), at.z)
+            vec3(at.x - on.x, at.y - on.y, across).length()
+        })
+        .fold(f32::MAX, f32::min);
+
+    // **Measured from the lump's own edge and not its middle.** A lump is
+    // up to fifty metres across out at the reach, so one whose middle
+    // clears the deck by thirty still has the deck inside it.
+    ((off - wide * 0.5) / CLEARS).clamp(0.0, 1.0)
 }
 
 /// What a lump is drawn in: the gold, darkened under and thinned at the
@@ -313,7 +361,7 @@ fn ducked(reaches: f32, at: Vec3) -> Vec3 {
 /// in a file that already has the colour.
 pub fn worn(lump: &Lump) -> (Vec3, f32) {
     let shade = 1.0 - UNDERSIDE * (-lump.up).max(0.0);
-    let alpha = ALPHA * (1.0 - WISPS * lump.out);
+    let alpha = ALPHA * (1.0 - WISPS * lump.out) * lump.clear;
 
     (GOLD * shade, alpha)
 }
@@ -494,43 +542,90 @@ mod tests {
         }
     }
 
-    /// And it lies under the way in rather than across it.
+    /// And nothing you can see stands on the way in.
     ///
     /// **The one thing it must not do.** You arrive along the deck from
-    /// the east, and the landing is the first thing you need to see. Cloud
-    /// below the deck is the whole look being asked for and cloud beside it
-    /// is the same; cloud standing on the deck is a wall you walk through.
+    /// the east, and the landing is the first thing you need to see.
+    /// Cloud below the deck is the whole look being asked for and cloud
+    /// beside it is the same; cloud where your head is, is a wall you
+    /// walk through.
     ///
-    /// Asked against the deck's own height at each lump rather than
-    /// against the landing's, because the deck falls away eastward and a
-    /// lump four metres under the landing can be four metres over the deck.
+    /// **Asked of what you would be standing in, not of where lumps are.**
+    /// The fix here is a fade, so a lump over the corridor still stands
+    /// there and is simply not there to look at. The test this replaces
+    /// asked that no lump be above the deck at all, which both passed the
+    /// clamp that caused the snapping and would fail a lump eighteen
+    /// metres over your head that was never in the way.
     #[test]
-    fn it_lies_under_the_way_in_and_not_across_it() {
+    fn nothing_you_can_see_stands_on_the_way_in() {
         let foot = crate::bridge::foot(REACHES);
+        let head = 1.7;
 
         for since in [0.0f32, 29.0, 73.0, 108.0] {
-            for lump in bank(REACHES, since) {
-                if (lump.at.z - foot.z).abs() > crate::bridge::WIDE * 0.5 {
-                    continue;
-                }
+            let lumps = bank(REACHES, since);
 
-                let share = (foot.x - lump.at.x) / crate::bridge::RUN;
-
-                if !(0.0..=1.0).contains(&share) {
-                    continue;
-                }
-
-                let deck = crate::bridge::high(share);
+            for step in 0..=40 {
+                let along = step as f32 / 40.0;
+                let eye = vec3(
+                    foot.x - along * crate::bridge::RUN,
+                    crate::bridge::high(along) + head,
+                    foot.z,
+                );
+                let around: f32 = lumps
+                    .iter()
+                    .filter(|lump| (lump.at - eye).length() < lump.wide * 0.5)
+                    .map(|lump| worn(lump).1)
+                    .sum();
 
                 assert!(
-                    lump.at.y < deck,
-                    "at {since}s a lump stands {:.1} up over the deck's own {:.1}, \
-                     at {:.2} of the way along and {:.1} off its middle",
-                    lump.at.y,
-                    deck,
-                    share,
-                    lump.at.z - foot.z
+                    around < 0.01,
+                    "at {since}s, {:.2} of the way along, you would be standing in \
+                     {:.3} of cloud",
+                    along,
+                    around,
                 );
+            }
+        }
+    }
+
+    /// And it gives way gradually, so nothing snaps.
+    ///
+    /// **The negative control for the fade.** A clamp passes the test
+    /// above and is exactly what Jake saw go wrong. What makes this a
+    /// fade rather than a cut is that the number is continuous, so what
+    /// is held is that a metre of movement never costs more than a
+    /// metre's worth of it.
+    #[test]
+    fn it_gives_way_gradually() {
+        let way_in = way_in(REACHES);
+        let foot = crate::bridge::foot(REACHES);
+        let step = 0.05;
+
+        for along in [0.1f32, 0.5, 0.9, 1.0] {
+            let deck = vec3(
+                foot.x - along * crate::bridge::RUN,
+                crate::bridge::high(along),
+                foot.z,
+            );
+            let from = CLEARS * 2.0 + WIDE;
+            let mut was = clear_of(&way_in, deck + Vec3::Y * from, WIDE);
+
+            for up in 1..((from / step) as usize) {
+                let at = deck + Vec3::Y * (from - up as f32 * step);
+                let now = clear_of(&way_in, at, WIDE);
+
+                assert!(
+                    (now - was).abs() <= step / CLEARS + 1e-4,
+                    "at {:.2} along, {:.2} metres over the deck, what is left of a \
+                     lump goes {:.3} to {:.3} in {:.2} of a metre",
+                    along,
+                    at.y - deck.y,
+                    was,
+                    now,
+                    step,
+                );
+
+                was = now;
             }
         }
     }
