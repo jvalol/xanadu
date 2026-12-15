@@ -28,13 +28,19 @@ use glam::{vec3, Vec3};
 /// The can: across the roof, up, and through.
 ///
 /// **Sized by what reads at a hundred and thirty eight metres**, which is
-/// where it is looked at from and is the only distance that decided any of
+/// where it was looked at from and is the only distance that decided any of
 /// this. A degree is 2.4 metres out there. Fourteen across is just under six
 /// degrees and three and a quarter up is a degree and a third, so what
-/// arrives at the landing is a lit bar about ninety pixels by twenty in that
-/// window. The lettering inside it is half a degree and is not readable from
-/// the bridge, which is right: you read it walking up to the building, and
+/// arrived at the landing was a lit bar about ninety pixels by twenty in
+/// that window. The lettering inside it is half a degree and is not readable
+/// from there, which is right: you read it walking up to the building, and
 /// from the bridge you see that the building has a sign.
+///
+/// **The eye that reads it has moved to the foot**, per spec 0296: the
+/// landing is fifteen hundred metres up now and sees the roof in plan. From
+/// the foot the sign is forty-four metres off and twice the size it was
+/// written for, so nothing here needs changing and the numbers above are
+/// kept as the reason they are what they are.
 pub const WIDE: f32 = 14.0;
 pub const TALL: f32 = 3.25;
 pub const THICK: f32 = 0.42;
@@ -279,19 +285,30 @@ mod tests {
         );
     }
 
-    /// Spec 0293: it reads from the landing, which is the only reason it is
+    /// Spec 0293: it reads from the bridge, which is the only reason it is
     /// here.
     ///
     /// **Asked as the angle it covers and not as a height**, because the
-    /// whole argument is about what arrives at an eye a hundred and thirty
-    /// eight metres away. A degree out there is 2.4 metres, and the roof it
-    /// stands on presents about two degrees of flat. This holds the sign and
-    /// its legs to more than that, which is what *the taller half of what you
-    /// see* means, and the control is standing it flat on the lid.
+    /// whole argument is about what arrives at an eye out in the field. The
+    /// roof it stands on presents about two degrees of flat, and this holds
+    /// the sign and its legs to more than that, which is what *the taller
+    /// half of what you see* means. The control is standing it flat on the
+    /// lid.
+    ///
+    /// **From the foot of the bridge and not from its landing**, which is
+    /// spec 0296. The sign was sized against an eye at the landing, a
+    /// hundred and thirty eight metres off and nine degrees above it. The
+    /// landing is fifteen hundred metres up now and looks eighty-five
+    /// degrees down at a roof it sees in plan: the sign covers three
+    /// hundredths of a degree from up there and nothing would make it read.
+    /// What still looks at the building from outside is the foot, forty-four
+    /// metres off, where the roofline is seven degrees up and the sign
+    /// eighteen. That is the view the climb now starts from, and the sign is
+    /// the taller half of it by a wider margin than it ever was.
     #[test]
-    fn it_is_the_taller_half_of_what_the_landing_sees() {
+    fn it_is_the_taller_half_of_what_the_bridge_sees() {
         let room = room();
-        let top = crate::bridge::top(room.reaches);
+        let top = crate::bridge::foot(room.reaches);
         let eye = top.y + 1.6;
         let at = at(&room);
         let roof = roof(&room);
@@ -311,8 +328,8 @@ mod tests {
 
         assert!(
             covers > 2.0,
-            "the sign covers {:.2} degrees from the landing, which is no \
-             more than the roof it stands on",
+            "the sign covers {:.2} degrees from the foot of the bridge, \
+             which is no more than the roof it stands on",
             covers
         );
     }

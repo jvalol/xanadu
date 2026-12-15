@@ -1,0 +1,192 @@
+# 0296 Valhalla in the heavens
+
+**Status:** implemented
+**Date:** 2026-12-14
+
+## Goal
+
+Jake, over one evening and four asks: *valhalla could be so much higher in
+elevation*, then *higher. it should be dramatically high, but accessible
+without a long walk. on the bridge, give the user unnatural speed*, then
+*it should read as being in the heavens*, then *i want valhalla to be
+extremely high. this should be an accomplishment to even reach the bridge,
+go higher. the bridge shouldn't be a chore, once you get to it and the
+trail is complete it should feel like an accomplishment*, and last: *it
+should be so high up it's among the stars*.
+
+## Behavior
+
+**Fifteen hundred metres.**
+
+`bridge::RISE` is the one number. Valhalla rides on `bridge::top`, which
+reads `high(1.0)`, so the hall, the steading, the landing, the watchman and
+the gate all follow it. Twenty-six metres was six storeys of the hall and
+read as a footbridge over a field. Fifteen hundred is above the cloud
+decks, which hang at three hundred, five hundred and fifty and a thousand:
+from the landing you look down on weather.
+
+**The run stays at a hundred metres**, so all of it goes into the pitch.
+Twenty-five degrees becomes eighty-eight. Eighteen metres of standing off
+plus a hundred of run plus Valhalla's own thirty-two of depth is a hundred
+and fifty of the field's hundred and sixty, and length is the one thing
+there is none of.
+
+A hundred and forty was tried first and rejected for the haze: the
+rainbow's own bands washed out against it. Fifteen hundred goes straight
+through the haze instead of fading into it, because the deck is nearly
+vertical and the air you look along is the air right in front of you.
+
+## The ride
+
+At eighty-eight degrees there is nothing to walk. `bridge::ride` takes the
+body while it is over the deck and puts it on `high` directly: push forward
+and you go up the curve, push back and you come down it, stand still and
+you stand still. Nothing on the deck is resolved against a collider at all,
+so there is no riser to be stopped by, no step to be carried over and no
+climb budget to be charged.
+
+**Timed and not geared.** `bridge::RIDE_TAKES` is six seconds, foot to top.
+The carry it replaces was a multiple of walking pace, which is a number
+that means something different at every height: eight was two and a half
+seconds at a hundred metres and would have been forty at this one. Seconds
+read the same whatever `RISE` does next. `bridge::ride_pace` divides
+`deck_long` by it, and `deck_long` is walked off `high` in pieces because a
+raised cosine's arc length has no closed form worth writing.
+
+**Along the surface and not along the run.** At the middle a metre of run
+is twenty-seven of rise, so a pace spent on the run would throw you into
+orbit there and crawl at both ends.
+
+**And down as well as up**, which spec 0117's carry would not do. It
+carried you one way on the argument that coming down you have gravity and a
+view. Gravity down fifteen hundred metres of rainbow is four minutes of
+holding nothing, which is the chore Jake asked not to have.
+
+**It hands you over at both ends rather than holding you at them.** A clamp
+at the foot keeps you on a bridge you are walking away from; a clamp at the
+top stands you on the last tread with the landing one step west and no way
+to take it. What takes you at the foot is the ground and at the top the
+landing, which is only there once the deck is whole: a cut end still
+clamps, so nobody is handed out over the air at a thousand metres.
+
+**And it has you from the foot, not from 0.4 up.** `on_the_deck` asked for
+a fixed height off the ground, back when you walked onto the deck. At this
+pitch the ground 0.4 up is a wall and a body that had to reach it before
+being carried stood at the foot for ever: ten seconds of holding W went
+nowhere. It asks instead whether you are between the two ends of the tread
+you are standing on, with a step of slack either side, which is the same
+question said in the terms the thing is actually built in.
+
+## What the height broke
+
+Each of these was a passing test before the height moved and a failing one
+after, and every one of them was telling the truth.
+
+**The deck is no longer walkable, and three criteria said it had to be.**
+That it left the ground at an angle you could walk at, that no tread rose
+more than `walk::STEP`, and a control saying a coarser tread would not.
+All three are struck. What replaces them is the ride.
+
+**The treads are 0.5 and reach down to their own near end.** They were
+0.12, then 0.045, then worked out from the pitch, each time to keep a riser
+small enough to step over. Nothing steps over them now. What they still
+have to be is a body, and a box a third of a metre deep under a riser of
+thirteen left thirteen metres of air under every tread: a ladder of
+shelves, which the ground query fell straight through.
+
+**The landing's colliders ride from the top, like its drawing.** The deck
+is laid on the ground box by box, each tread leaning with the ground under
+it. The landing is one flat plate carried rigidly from `bridge::top`, which
+is how it is drawn and how Valhalla is carried. Laid box by box instead,
+its west end goes where the sphere's own stretch puts it: that stretch is
+the radius plus your height over the radius, eight parts in a thousand at
+twenty-six metres and half as much again at fifteen hundred. The landing's
+colliders came out three metres west of the landing, with the first of them
+standing across Valhalla's doorway and nothing drawn there at all.
+
+**And a pose up there is carried, not placed**, for the same reason, which
+is `valhalla::carries_pose`. `--go valhalla-hall` arrived twenty-two metres
+west of the hall, in the air. The same fault at twenty-six metres had put
+the camera on the hall's roof, which spec 0177 found and fixed by placing;
+placing is the half-right answer and this is the other half.
+
+**The bank's rim is written in turns of its own length.** The bank runs
+from the foot to where the deck clears your head, which was nineteen metres
+and is now five. Its four waves were picked in metres for the long one, so
+the slowest of them no longer fitted inside the bank and its edge became the
+one big lobe the waves exist to prevent.
+
+**Two float tolerances were measuring arithmetic.** A tenth of a millimetre
+between what you see and what you stand on, and the same between two treads
+on the sphere. Both are f32 metres: at six hundred the float's own step is
+already a tenth of the first bound, and at the top of the bridge a position
+stands 4700 from the world's middle, where it is six ten-thousandths. Both
+scale with the numbers now.
+
+**The sign on the roof is read from the foot of the bridge.** Spec 0293
+sized it against an eye at the landing, a hundred and thirty eight metres
+off. The landing looks eighty-five degrees down at a roof it sees in plan,
+where the sign covers three hundredths of a degree. From the foot it covers
+eleven, and the foot is what looks at the building from outside now.
+
+## What was tried and taken out again
+
+**Telling the walk what gradient counts as ground.** `walk::RAMPS` is 0.6,
+written for this building's stairs, and the deck at a hundred metres was
+1.83: read through `RAMPS`, the deck a stride ahead of your feet stopped
+being ground and you walked into it. The first fix threaded the gradient
+through `walk::rides`, `walk::climbed`, `walk::walk`, `walk::walk_turned`
+and `world::walked`, and forty call sites learned to say `walk::RAMPS`.
+
+The ride then made all of it moot, because nothing on the deck is resolved
+against a collider. Every caller was passing the one constant, so the
+parameter was a constant with forty places to write it down, and it is out.
+The lesson is the shape of the fix rather than the fix: the deck's problem
+was never the walk's allowance, it was that the deck is not a thing you
+walk.
+
+**Substepping the frame.** With the carry at eight, the body outran the
+collider resolution and came out through the deck at 0.69 of the way along.
+Cutting the frame into tenths of a metre fixed it. The ride resolves against
+nothing, so there is nothing left to outrun.
+
+## What the tests hold
+
+- `bridge::tests::the_deck_carries_you_along_and_nothing_else_does` holds
+  both directions and the four places that are not the deck.
+- `bridge::tests::the_ride_takes_the_time_it_says` holds the six seconds
+  against `RIDE_TAKES`, which is the whole of what the height cost.
+- `tests::the_bridge_is_climbed_at_the_pace_it_was_given` holds the same
+  through the game's own loop at four refresh rates, which is the ride
+  reached through the frame, the flattening and the placing. The frame
+  work is what was wrong.
+- `bridge::tests::nothing_rides_you_past_the_end` and
+  `tests::you_cannot_walk_onto_a_span_that_is_still_coming` hold the cut
+  end, the second of them against the field the arcade hands the ride.
+- `valhalla::tests::the_hall_is_a_way_in_and_a_way_out` is what found the
+  landing's colliders, and it walks with the hall's own carrying walk.
+- `bridge::tests::the_treads_lie_under_the_drawn_deck` asks that a tread's
+  top is the deck's height somewhere inside the tread's own span, which is
+  true at any pitch.
+- `bridge::tests::there_is_no_lane_under_the_bank` asks only where the bank
+  stands taller than a step, which is where being stopped by it can happen
+  to you.
+- `beacon::tests::it_is_the_taller_half_of_what_the_bridge_sees` moved its
+  eye to the foot.
+
+## Hand verified
+
+`scratchpad/rise-26.png`, `rise-45.png`, `rise-60.png`, `rise-100.png`,
+`rise-140.png` and `rise-250.png`, from the foot, which is the series that
+chose the height. `stars-top.png` and `rode-up.png`, the second of them
+replayed through the game's own loop from a log, which is how the ride was
+checked before the test build would run.
+
+## Not in this
+
+**The named shot of the bridge.** `rooms::shots` aims it part way up the
+deck, so at this height it frames cloud and a thread of rainbow. Reframing
+it is a change to `media/rooms/bridge.png`, which is Jake's picture.
+
+**What Valhalla stands in.** The gold cloud round the steading is its own
+spec, written next.

@@ -35,7 +35,7 @@ pub const OUT: f32 = 18.0;
 /// decides whether this can be walked at all, and at these it is steepest
 /// in the middle at a shade under half, which is twenty-five degrees.
 pub const RUN: f32 = 100.0;
-pub const RISE: f32 = 26.0;
+pub const RISE: f32 = 1500.0;
 
 /// How wide the deck is.
 ///
@@ -58,24 +58,22 @@ pub const PIECES: usize = 48;
 
 /// How long one tread of the collider is.
 ///
-/// **This is what makes it walkable or not.** Colliders here are boxes that
-/// cannot tilt, so a slope is a staircase to the thing walking up it, and a
-/// riser taller than `walk::STEP` is a wall. At the steepest part of the
-/// arc, a tread of 0.6 rises 0.28, and the walk steps 0.42.
+/// **Coarse, because nothing walks on them.** Spec 0296: the deck is
+/// ridden by [`ride`], which puts you on [`high`] directly, so these are
+/// not a staircase anybody climbs. What they still have to be is a body:
+/// something that stops you coming at the deck from the side and holds
+/// you if you land on it. Half a metre is two hundred boxes over the run.
 ///
-/// **Walkable is not the same as smooth, which is what 0.6 missed.**
-/// Jake: the walk up is jittery. Every riser at the steep part was most
-/// of a foot, taken at seven metres a second, which is a dozen
-/// twenty-eight centimetre hops a second and reads exactly as a jitter.
-/// Clearing `walk::STEP` only says the stairs are climbable.
+/// **And each one reaches down to the deck at its own near end**, so the
+/// run of them is a solid wall rather than a ladder of shelves. At this
+/// pitch a riser is thirteen metres and a box a third of a metre deep
+/// left thirteen metres of air under every one of them.
 ///
-/// At 0.12 the riser at the steepest point is under six centimetres,
-/// which is a kerb rather than a stair, and the staircase is close
-/// enough to the ramp it is standing in for. It costs eight hundred
-/// boxes where there were a hundred and sixty seven, which is nothing:
-/// they are axis aligned and the walk tests them with six comparisons
-/// each.
-pub const TREAD: f32 = 0.12;
+/// It was 0.6, then 0.12, then 0.045, each time to keep a riser under
+/// something a body could step over. That whole line of fixes was for a
+/// deck you walked up, and the last of them was Jake's: *the walk up is
+/// jittery*, which was a dozen twenty-eight centimetre hops a second.
+pub const TREAD: f32 = 0.5;
 
 /// Where the last of the climb is done, as a share of the run.
 ///
@@ -1961,66 +1959,145 @@ pub fn shades(reaches: f32, at: Vec3) -> bool {
     (0.0..=1.0).contains(&along) && high(along) < crate::field::TREE_TALL
 }
 
-/// How much faster you get about while you are on the deck.
+/// How long the ride up the deck takes, in seconds.
 ///
-/// **Because the bridge is a road and not a hill.** Jake: it takes way
-/// too long to run up the rainbow bridge. A hundred metres of span and
-/// twenty six of climb is eleven or twelve seconds of holding one key
-/// with nothing to do, every time, and the span is the thing that makes
-/// it read from the far side of the field. Shortening it fixes the
-/// climb by spoiling what the climb is for.
+/// **The deck is ridden and not walked.** Jake, after three goes at the
+/// height: *i want valhalla to be extremely high [...] it should be so
+/// high up it's among the stars*, and *the bridge shouldn't be a chore,
+/// once you get to it and the trail is complete it should feel like an
+/// accomplishment*. At the height that asks for, the deck stands at
+/// eighty-eight degrees, and nothing walks up that. A staircase fine
+/// enough to ride at that pitch is thirty thousand boxes, and a body
+/// moving fast enough to make the climb short outruns whatever it is
+/// standing on and lands anywhere. Those are one mistake twice, which is
+/// treating a ride as a walk with the numbers turned up.
 ///
-/// So the deck carries you. Bifröst is the road the gods ride to the
-/// well every day, and a road that carries its traffic is the most
-/// ordinary thing a mythic road could do.
+/// **Timed rather than geared**, which is why this is seconds. The carry
+/// before it was a multiple of walking pace, and a multiple is a number
+/// that means something different at every height: eight was two and a
+/// half seconds at a hundred metres and would be forty at this one.
 ///
-/// **And the budget was the bigger half of it.** `walk::CLIMBS`
-/// rations height, so twenty six metres of rise was floored at eleven
-/// seconds whatever the pace, and the carry alone only made you walk
-/// into risers faster. `walk::RAMPS` is the other half and the one
-/// that mattered: the climb is three seconds at a walk now, measured
-/// through the game's own loop by
-/// `tests::the_bridge_is_walked_up_rather_than_climbed`.
-///
-/// **Only going up.** Coming down you have gravity and a view, and a
-/// bridge that flings you back towards the building is a bridge
-/// fighting you.
-/// **Jake, twice: still laborious.** 1.8 was about five seconds at a
-/// walk, which was my judgement of what a ride should feel like
-/// against his of what it actually felt like. His wins.
-pub const CARRIES: f32 = 2.8;
+/// Bifröst is the road the gods ride to the well every day, and a road
+/// that carries its traffic is the most ordinary thing a mythic road
+/// could do.
+pub const RIDE_TAKES: f32 = 6.0;
 
-/// Whether a spot is on the deck, for the purpose of being carried.
+/// How long the deck's own surface is, foot to top.
 ///
-/// Measured off the same `treads` the walking is done on, rather than
-/// off the deck's drawn shape: two answers to where the bridge is would
-/// come apart the first time either moved.
-pub fn carries(reaches: f32, at: Vec3, going: Vec3, far: f32) -> f32 {
+/// Walked in pieces off [`high`], because the curve is a raised cosine
+/// and its arc length has no closed form worth writing.
+pub fn deck_long() -> f32 {
+    let pieces = 100;
+    let mut long = 0.0;
+    let mut was = 0.0;
+
+    for piece in 1..=pieces {
+        let now = high(piece as f32 / pieces as f32);
+        long += ((RUN / pieces as f32).powi(2) + (now - was).powi(2)).sqrt();
+        was = now;
+    }
+
+    long
+}
+
+/// How fast it carries you, in metres of its own surface a second.
+pub fn ride_pace() -> f32 {
+    deck_long() / RIDE_TAKES
+}
+
+/// Being carried along the deck, in place of walking it.
+///
+/// While you are on it the deck owns where you are. Pushing forward moves
+/// you along its own curve, pushing back brings you down it, and standing
+/// still stands still. There is nothing here for a collider to get wrong,
+/// because nothing here is resolved against one. See `village::on_a_ladder`,
+/// which is the same move for the same reason.
+///
+/// **And down as well as up.** Spec 0117 carried you one way, on the
+/// argument that coming down you have gravity and a view. Gravity down
+/// seventeen hundred metres of rainbow is four minutes of holding nothing,
+/// which is the chore Jake asked not to have.
+pub fn ride(reaches: f32, at: Vec3, going: Vec3, dt: f32, far: f32) -> Option<Vec3> {
+    let along = on_the_deck(reaches, at, far)?;
     let foot = foot(reaches);
 
-    if (at.z - foot.z).abs() > WIDE * 0.5 || at.y < 0.4 {
-        return 1.0;
+    // the deck runs west, so pushing west is going up it. `going` carries
+    // a direction and a walking pace, and the pace here is the deck's, so
+    // only the direction is read off it.
+    //
+    // **Faded rather than switched.** `going` is where the camera looks
+    // and not where the feet go, so a hard test crosses zero with the
+    // mouse: glancing aside while climbing snapped the old carry on and
+    // off. Faded, the worst a glance does is slow you.
+    let push = match going.length() > 1e-6 {
+        true => (-going.normalize().x).clamp(-1.0, 1.0),
+        false => 0.0,
+    };
+
+    // **Along the surface and not along the run.** At this pitch a metre
+    // of run is twenty-seven of rise, so a pace spent on the run would
+    // throw you into orbit at the middle and crawl at either end.
+    let leaning = (1.0 + pitch(along).powi(2)).sqrt();
+    let next = along + push * ride_pace() * dt / (RUN * leaning);
+
+    // **It hands you over at both ends rather than holding you at them.**
+    // A clamp at the foot keeps you on a bridge you are walking away
+    // from, and a clamp at the top stands you on the last tread with the
+    // landing one step west and no way to take it. What takes you at the
+    // foot is the ground, and at the top the landing, which is only there
+    // once the deck is whole: a cut end clamps, so nobody is handed out
+    // over the air at a thousand metres.
+    if next <= 0.0 || (next >= 1.0 && far >= 1.0) {
+        return None;
+    }
+
+    let along = next.min(far);
+
+    // across it you still steer, between the kerbs.
+    let half = WIDE * 0.5 - crate::RADIUS;
+    let across = (at.z + going.z * dt - foot.z).clamp(-half, half);
+
+    Some(vec3(foot.x - along * RUN, high(along), foot.z + across))
+}
+
+/// Whether you are on the deck, and how far along it if you are.
+///
+/// **Between the ends of the tread you are standing on, and not near one
+/// height.** This asked for 0.4 up, back when the deck was a staircase you
+/// walked onto. At fifteen hundred metres the first riser is 13.7 tall, so
+/// there is no walking onto anything: the ground 0.4 up is a wall, and a
+/// body that had to reach it before being carried stood at the foot for
+/// ever. Jake held W for ten seconds and went nowhere.
+///
+/// Nor is it one height with a step either side of it, which was the next
+/// go. A collider is a box that cannot tilt, so a tread tops out at the
+/// deck's height at its *far* end, a whole riser over the height at the
+/// near one. A body standing on the first tread is 0.52 above the surface
+/// under its feet, and at the middle it would be 13.7. So the window is
+/// the tread's own two ends, with a step of slack on each, which is the
+/// same thing said in the terms the thing is actually built in.
+///
+/// **Only over deck that is there.** Spec 0117: past the cut end there is
+/// nothing to stand on, and an answer that reached further would hold you
+/// walking on air.
+pub fn on_the_deck(reaches: f32, at: Vec3, far: f32) -> Option<f32> {
+    let foot = foot(reaches);
+
+    if (at.z - foot.z).abs() > WIDE * 0.5 {
+        return None;
     }
 
     let along = (foot.x - at.x) / RUN;
 
-    // **Only over deck that is there.** Spec 0117: past the cut end there is
-    // nothing to be carried up, and a carry that reached further would hold
-    // you walking on air.
     if !(0.0..=far).contains(&along) {
-        return 1.0;
+        return None;
     }
 
-    // and only while you are going up it, faded rather than switched.
-    //
-    // **A hard test here was its own jitter.** `going` is where the
-    // camera looks, not where the feet go, so walking up the deck while
-    // glancing to one side crossed `going.x == 0` and the carry
-    // snapped on and off with the mouse. Faded, the worst a glance does
-    // is slow you.
-    let up = (-going.x).clamp(0.0, 1.0);
+    let step = crate::walk::STEP;
+    let under = high(along) - step;
+    let over = high((along + TREAD / RUN).min(1.0)) + step;
 
-    1.0 + (CARRIES - 1.0) * up
+    (under..=over).contains(&at.y).then_some(along)
 }
 
 /// How far from either a tree has to be sown.
@@ -2067,8 +2144,10 @@ pub fn foot(reaches: f32) -> Vec3 {
 /// part is the middle and both ends are nearly flat. The first shape tried
 /// here was a quarter circle, which rises fastest where it leaves the
 /// ground: at the numbers above it went up 1.29 in its first 1.46, which is
-/// a wall to walk at. `it_leaves_the_ground_at_a_walkable_angle` is that
-/// mistake, kept.
+/// a wall to walk at. A test held that against it for a year, and spec
+/// 0296 struck it: at fifteen hundred metres every part of this is a wall
+/// to walk at and the deck is ridden rather than walked. The easing is
+/// kept because it is what makes the foot and the top places to stand.
 pub fn high(along: f32) -> f32 {
     let along = along.clamp(0.0, 1.0);
     let climbing = (along / LEVELS_AT).min(1.0);
@@ -2127,6 +2206,7 @@ pub fn pitch(along: f32) -> f32 {
 /// whose whole job is to be in the way sideways.
 pub const KERB_UP: f32 = 0.52;
 pub const KERB_THICK: f32 = 0.5;
+/// Ten of them.
 pub const KERB_LONG: f32 = TREAD * 10.0;
 /// How far the drawn kerb stands outside the deck's edge, which is
 /// only so that no face of it lies in a plane the deck already has.
@@ -2517,21 +2597,33 @@ pub fn kerbs(reaches: f32, reach: f32) -> Vec<Aabb> {
 pub fn treads(reaches: f32, reach: f32) -> Vec<Aabb> {
     let foot = foot(reaches);
     let reach = reach.clamp(0.0, 1.0);
-    let steps = (RUN / TREAD).ceil() as usize;
+    let tread = TREAD;
+    let steps = (RUN / tread).ceil() as usize;
     let mut out = Vec::with_capacity(steps);
 
     for step in 0..steps {
-        let from = step as f32 * TREAD / RUN;
+        let from = step as f32 * tread / RUN;
 
         if from >= reach {
             break;
         }
 
-        let to = ((step + 1) as f32 * TREAD / RUN).min(reach);
+        let to = ((step + 1) as f32 * tread / RUN).min(reach);
         let top = high(to).max(high(from));
+        // **Down to the deck at its own near end, not a slab's depth
+        // below its top.** A box is a step up as well as a step along, and
+        // while the deck topped out at twenty six that step was six
+        // centimetres and a box a third of a metre deep swallowed it. At
+        // fifteen hundred the step is four metres at the foot and
+        // thirteen at the middle, so a run of them was a ladder of
+        // shelves with air between the rungs: the ground query at a share
+        // the deck had reached looked down and found nothing at all.
+        // Taken to the near end they stack into the one solid thing the
+        // deck is at this pitch.
+        let under = high(from).min(high(to)) - DEEP;
 
         out.push(Aabb::new(
-            vec3(foot.x - to * RUN, top - DEEP, foot.z - WIDE * 0.5),
+            vec3(foot.x - to * RUN, under, foot.z - WIDE * 0.5),
             vec3(foot.x - from * RUN, top, foot.z + WIDE * 0.5),
         ));
     }
@@ -2729,10 +2821,26 @@ pub const BANK_ALONG: u32 = 120;
 ///
 /// **A metre of terrace is a terrace.** `walk` takes a rise under
 /// [`crate::walk::RIDES`] as ground rather than a step, which is a tenth of
-/// a metre, and the bank's steepest stretch climbs a quarter of a metre for
-/// every metre along. Three tenths of a metre a box keeps every riser under
-/// that, so the wedge is walked and not climbed.
-pub const BANK_LONG: f32 = 0.3;
+/// a metre, so a box may only be as long as it takes the bank to climb
+/// that much.
+///
+/// **Worked out and not written down**, per spec 0296. Three tenths was
+/// right against a bank climbing a quarter of a metre for every metre
+/// along, which is what it climbed while the deck topped out at
+/// twenty-six. At a hundred the bank meets the same `BANK_CLEAR` over
+/// half the run and leaves it at 0.535, and three tenths of that is a
+/// riser of 0.16: outside `RIDES`, so the wedge became a terrace of
+/// steps with a box's top a riser under the drawn surface at each one.
+/// The length is the question and the slope is the answer, and the
+/// slope moved.
+pub fn bank_long() -> f32 {
+    let (_, ends) = bank_runs();
+
+    (crate::walk::RIDES * BANK_SAFE / pitch(ends).max(0.05)).min(0.3)
+}
+
+/// How much of `walk::RIDES` a bank box's own riser may be.
+pub const BANK_SAFE: f32 = 0.8;
 pub const BANK_BANDS: usize = 3;
 
 /// Where the bank begins and ends, as shares along the run.
@@ -2759,9 +2867,9 @@ pub fn along_at(y: f32) -> f32 {
 /// where the deck is between knee and head height its edge is a floating
 /// slab, too high to step over and too low to duck under, and there is
 /// nothing to say so. The curve cannot fix it, since `high` eases out of
-/// the ground on purpose and the shape that leaves it sooner is the one
-/// `it_leaves_the_ground_at_a_walkable_angle` exists to keep out: steep
-/// enough to pass under quickly is steep enough to be a wall to walk up.
+/// the ground on purpose. That stretch is five metres long now rather
+/// than nineteen, since the deck clears your head almost at once, but a
+/// five metre wall is still a wall and the answer to it has not changed.
 ///
 /// So the stretch stays and is given a reason. The earth is banked against
 /// both sides and fills the gap under the deck, so the bridge grows out of
@@ -2789,12 +2897,13 @@ pub fn abutment(reaches: f32, reach: f32) -> Vec<Aabb> {
     }
 
     let half = WIDE * 0.5;
-    let steps = ((ends - begins) * RUN / BANK_LONG).ceil() as usize;
+    let long = bank_long();
+    let steps = ((ends - begins) * RUN / long).ceil() as usize;
     let mut out = Vec::new();
 
     for step in 0..steps {
-        let from = begins + step as f32 * BANK_LONG / RUN;
-        let to = (begins + (step + 1) as f32 * BANK_LONG / RUN).min(ends);
+        let from = begins + step as f32 * long / RUN;
+        let to = (begins + (step + 1) as f32 * long / RUN).min(ends);
         // **The lower end of the two, and that way round on purpose.** The
         // deck's underside rises along the box, so a box as high as the
         // bank's taller end stands through the deck at its shorter one,
@@ -2964,11 +3073,21 @@ pub fn bank_profile(under: f32, top: f32, spread: f32, out: f32) -> f32 {
 /// and their shares add to one so the narrowest it ever runs is a number
 /// rather than a guess.
 pub fn bank_rim(along: f32) -> f32 {
-    let metres = along * RUN;
-    let wobble = (metres * 0.9).sin() * 0.27
-        + (metres * 2.3 + 1.7).sin() * 0.31
-        + (metres * 4.7 + 0.5).sin() * 0.25
-        + (metres * 9.1 + 2.4).sin() * 0.17;
+    // **In turns of the bank's own length, not in metres of the deck's
+    // run.** The four waves were picked against a bank nineteen metres
+    // long, which is what it was while the deck topped out at twenty six:
+    // the slowest of them turned two and a half times over it. The bank
+    // runs from the foot to where the deck clears your head, and at
+    // fifteen hundred metres the deck clears your head in five, so that
+    // wave no longer fitted inside the bank at all and the edge became
+    // one big lobe, which is the thing this was written to keep out. Said
+    // in turns, the edge is the same edge at any height.
+    let (begins, ends) = bank_runs();
+    let turns = ((along - begins) / (ends - begins)).clamp(0.0, 1.0) * std::f32::consts::TAU;
+    let wobble = (turns * 2.7).sin() * 0.27
+        + (turns * 7.0 + 1.7).sin() * 0.31
+        + (turns * 14.0 + 0.5).sin() * 0.25
+        + (turns * 27.5 + 2.4).sin() * 0.17;
 
     1.0 - BANK_RAGGED * (0.5 + wobble * 0.5)
 }
@@ -3696,10 +3815,20 @@ pub fn rides_on_top(reaches: f32, stood: blitzkit::mesh::Transform) -> blitzkit:
 /// radius. So a tread a hundred metres out is turned by the ground under
 /// *it*, and the deck's own climb and the ground's curve compose.
 pub fn solid_turned(reaches: f32, far: f32) -> Vec<blitzkit::collision::Obb> {
-    solid_flat(reaches, far)
-        .iter()
-        .map(crate::world::laid)
-        .collect()
+    let (ramp, aloft) = solid_parts(reaches, far);
+    let stood = top(reaches);
+    let (anchor, turn) = crate::world::riding(stood);
+    let mut out: Vec<blitzkit::collision::Obb> = ramp.iter().map(crate::world::laid).collect();
+
+    out.extend(aloft.iter().map(|box_| {
+        blitzkit::collision::Obb::new(
+            anchor + turn * (box_.center() - stood),
+            turn,
+            box_.size() * 0.5,
+        )
+    }));
+
+    out
 }
 
 /// **Read by tests and no longer by the game**, which takes
@@ -3713,7 +3842,36 @@ pub fn solid(reaches: f32, far: f32) -> Vec<Aabb> {
         .collect()
 }
 
+/// **Read by tests and no longer by the game.** The game walks
+/// [`solid_turned`], which carries the two halves onto the world by their
+/// own two maps; this is the floor plan, which is both of them as written.
+#[cfg(test)]
 pub(crate) fn solid_flat(reaches: f32, far: f32) -> Vec<Aabb> {
+    let (mut out, aloft) = solid_parts(reaches, far);
+
+    out.extend(aloft);
+    out
+}
+
+/// What stops you, as two lists: the ramp, and what stands at its top.
+///
+/// **Two, because they are carried onto the world two different ways.**
+/// The deck is a hundred metres of staircase following the ground, and
+/// every tread leans with the ground under it, which is what
+/// [`crate::world::laid`] does to a box. The landing is one flat plate
+/// and is drawn by [`rides_on_top`], rigid from [`top`], along with the
+/// piers that stand on it and the hall past its west end.
+///
+/// Laid box by box instead, a corner of that plate goes where the
+/// sphere's own stretch puts it rather than where the plate is. The
+/// stretch is the radius plus your height over the radius, so while the
+/// deck topped out at twenty six metres it was eight parts in a thousand
+/// and the gap was centimetres. At fifteen hundred it is half as much
+/// again: the landing's colliders came out three metres west of the
+/// landing you can see, and the first of them stood across Valhalla's
+/// doorway with nothing drawn there at all.
+/// `valhalla::tests::the_hall_is_a_way_in_and_a_way_out` is what said so.
+fn solid_parts(reaches: f32, far: f32) -> (Vec<Aabb>, Vec<Aabb>) {
     // **As far as it has got, and no further.** Spec 0117: the deck is
     // drawn to `reach` and this is what you stand on, so the two read the
     // same number or there is invisible deck past the cut end.
@@ -3733,28 +3891,30 @@ pub(crate) fn solid_flat(reaches: f32, far: f32) -> Vec<Aabb> {
     // they come apart for the six seconds the last span is winding in:
     // asked of the trail, a landing and the piers on it would stand in the
     // air at the end of a deck that has not arrived. Spec 0119.
+    // **`runestone_at` and not `runestone`.** That one takes a trail it
+    // has not read since spec 0118 and hands back an `Option` that is
+    // always `Some`; this is the place that is left and the stone's own
+    // account of where it stands. It stands at the foot, so it rides
+    // with the ramp.
+    let (stone, size) = runestone_at(reaches);
+
+    out.push(Aabb::from_center_size(stone, size));
+
     if far < 1.0 {
-        return out;
+        return (out, Vec::new());
     }
 
-    out.extend(landing(reaches, far));
+    let mut aloft = landing(reaches, far);
     // and the piers, which oversail the kerb they stand on by enough to
     // put your head in one if they were only drawn
-    out.extend(piers(reaches, far).into_iter().map(|at| {
+    aloft.extend(piers(reaches, far).into_iter().map(|at| {
         Aabb::from_center_size(
             at + Vec3::Y * (PIER_UP + PIER_CAP) * 0.5,
             vec3(PIER_WIDE, PIER_UP + PIER_CAP, PIER_WIDE),
         )
     }));
-    // **`runestone_at` and not `runestone`.** That one takes a trail it
-    // has not read since spec 0118 and hands back an `Option` that is
-    // always `Some`; this is the place that is left and the stone's own
-    // account of where it stands.
-    let (stone, size) = runestone_at(reaches);
 
-    out.push(Aabb::from_center_size(stone, size));
-
-    out
+    (out, aloft)
 }
 
 #[cfg(test)]
@@ -3842,9 +4002,20 @@ pub mod tests {
             // distance between two middles carries the riser with it
             let apart = (one.turn.inverse() * (two.at - one.at)).x.abs();
             let fills = one.half.x + two.half.x;
+            // **Slack off the size of the numbers, not a tenth of a
+            // millimetre.** These are positions on a sphere of radius
+            // 3183, and at the top of a fifteen hundred metre bridge they
+            // stand 4700 from its middle: a float's own step there is six
+            // ten-thousandths, so the fixed bound was reading the
+            // subtraction's rounding and calling it air. Measured from
+            // the world's middle, which is where the magnitude the
+            // subtraction loses its last bits to actually comes from.
+            let middle = crate::world::middle();
+            let slack =
+                (one.at - middle).length().max((two.at - middle).length()) * f32::EPSILON * 8.0;
 
             assert!(
-                apart <= fills + 1e-4,
+                apart <= fills + slack,
                 "two treads stand {:.4} apart along the run and fill \
                  {:.4} of it, leaving {:.4} of air {:.1} up",
                 apart,
@@ -4286,11 +4457,28 @@ pub mod tests {
 
             for one in &mesh.vertices {
                 let (cut, normal) = as_cut(one);
+                // **Asked in the deck's frame and not the world's**, per
+                // spec 0296. A kerb is cut square to the deck it stands
+                // on, so its ends look along the climb and its top looks
+                // out of it, and neither is an axis once the climb is
+                // steep: at a hundred metres over the run an end face is
+                // 0.867 of x, which is under the 0.9 this read as along,
+                // and a top face is 0.479 of y, which is under the 0.5
+                // this read as up. Both agreed with the axes while the
+                // deck was a slope of a quarter, and both were failed for
+                // following the deck the moment it was not.
+                let share = (foot.x - cut.x) / RUN;
+                let rise = pitch(share.clamp(0.0, 1.0));
+                let climbing = glam::vec2(-1.0, rise).normalize();
+                let out_of_it = glam::vec2(rise, 1.0).normalize();
+                let flat = glam::vec2(normal.x, normal.y);
+
                 let across = normal.z.abs() > 0.9;
-                let along = normal.x.abs() > 0.9;
+                let along = flat.dot(climbing).abs() > 0.9;
+                let up_or_down = flat.dot(out_of_it);
 
                 assert!(
-                    across || along || normal.y.abs() > 0.5,
+                    across || along || up_or_down.abs() > 0.5,
                     "a kerb vertex at side {} faces {:?}, which is none of out across the road, along it, up or down",
                     side,
                     normal
@@ -4298,7 +4486,7 @@ pub mod tests {
 
                 // **And what faces down is the skirt's own foot**, the
                 // face that closes the bar where it hangs under the deck.
-                if normal.y < -0.5 {
+                if up_or_down < -0.5 {
                     let along = (foot.x - cut.x) / RUN;
 
                     assert!(
@@ -4881,9 +5069,9 @@ pub mod tests {
         }
     }
 
-    /// And the carry stops there too.
+    /// And the ride stops there too.
     #[test]
-    fn nothing_carries_you_past_the_end() {
+    fn nothing_rides_you_past_the_end() {
         let foot = foot(REACHES);
         let up = vec3(-1.0, 0.0, 0.0);
 
@@ -4892,9 +5080,8 @@ pub mod tests {
             let beyond = far + (1.0 - far) * 0.5;
             let at = vec3(foot.x - beyond * RUN, high(beyond), foot.z);
 
-            assert_eq!(
-                carries(REACHES, at, up, reach(&trail)),
-                1.0,
+            assert!(
+                ride(REACHES, at, up, 1.0 / 60.0, far).is_none(),
                 "it carried at {} of the run with {} built",
                 beyond,
                 far
@@ -5179,89 +5366,36 @@ pub mod tests {
         }
     }
 
-    /// The first shape here was a quarter circle, which rises fastest where
-    /// it leaves the ground: 1.29 over its first 1.46, a wall to walk at.
-    #[test]
-    fn it_leaves_the_ground_at_a_walkable_angle() {
-        let step = RUN / PIECES as f32;
-        let up = high(1.0 / PIECES as f32);
-
-        assert!(
-            up < step * 0.34,
-            "the foot rises {} over {}, which is a wall to walk at",
-            up,
-            step
-        );
-    }
-
-    /// The one that decides whether any of this can be used. A collider is
-    /// a box that cannot tilt, so the arc is a staircase to walk on, and a
-    /// riser over `walk::STEP` is a wall with a view.
-    #[test]
-    fn no_tread_rises_more_than_a_step() {
-        let treads = treads(REACHES, 1.0);
-        let mut worst: f32 = 0.0;
-
-        for pair in treads.windows(2) {
-            let up = pair[1].max.y - pair[0].max.y;
-            worst = worst.max(up);
-        }
-
-        assert!(
-            worst < crate::walk::STEP,
-            "the steepest riser is {} and a walk steps {}",
-            worst,
-            crate::walk::STEP
-        );
-    }
-
-    /// And the control for it, so the test above is known to be able to
-    /// fail: four times the tread is a staircase nobody climbs.
-    #[test]
-    fn a_coarse_tread_would_not_be_walkable() {
-        let foot = foot(REACHES);
-        // **A length of its own, not a multiple of `TREAD`.** Written
-        // as four times the real one, this control tracked whatever
-        // `TREAD` became: when the tread went to 0.12 to take the
-        // jitter out, the control went to 0.48, which is still
-        // walkable, and the test that was meant to prove the fine
-        // tread matters stopped proving anything. A metre is a coarse
-        // tread whatever the real one is doing.
-        let coarse = 1.0;
-        let steps = (RUN / coarse).ceil() as usize;
-        let mut worst: f32 = 0.0;
-        let mut was = 0.0;
-
-        for step in 0..steps {
-            let to = ((step + 1) as f32 * coarse / RUN).min(1.0);
-            let top = high(to);
-            worst = worst.max(top - was);
-            was = top;
-        }
-
-        let _ = foot;
-        assert!(
-            worst > crate::walk::STEP,
-            "the control did not go past a step"
-        );
-    }
-
     #[test]
     fn the_treads_lie_under_the_drawn_deck() {
         let treads = treads(REACHES, 1.0);
         let foot = foot(REACHES);
 
-        // one curve, two lists off it: a tread's top and the deck's height
-        // at the same place have to be the same thing
+        // one curve, two lists off it: a tread's top has to be the deck's
+        // own height somewhere inside the tread's own span.
+        //
+        // **Inside its span, and not within a fifth of a metre of its
+        // middle.** A box cannot tilt, so its top is the deck at one of
+        // its two ends and a riser away from the other. A fifth of a
+        // metre covered that while the whole deck rose twenty six; at
+        // fifteen hundred a riser is 13.7, and the bound said nothing
+        // except that the deck used to be low.
         for box_ in &treads {
-            let along = (foot.x - box_.center().x) / RUN;
+            // the deck runs west, so the box's larger `x` is its near end
+            let near = (foot.x - box_.max.x) / RUN;
+            let far = (foot.x - box_.min.x) / RUN;
+            let (low, tall) = (high(near), high(far));
+            let slack = tall.max(1.0) * 1e-4;
 
             assert!(
-                (box_.max.y - high(along)).abs() < 0.2,
-                "a tread at {} along tops out at {} and the deck is at {}",
-                along,
+                (low - slack..=tall + slack).contains(&box_.max.y),
+                "a tread over {} to {} along tops out at {} and the deck \
+                 runs {} to {} there",
+                near,
+                far,
                 box_.max.y,
-                high(along)
+                low,
+                tall
             );
         }
     }
@@ -5634,7 +5768,16 @@ pub mod tests {
             let along = ends * step as f32 / 160.0;
             let top = bank_high(along);
 
-            if top <= 0.25 {
+            // **Where it stands taller than a step**, which is where
+            // being stopped by it is a thing that can happen to you. A
+            // quarter of a metre was the bar while the bank ran nineteen
+            // metres and died back over the last six of them. It dies
+            // back over four centimetres now, because what ends it is the
+            // deck clearing your head and the deck is going up at
+            // eighty-eight degrees: inside that the drawn gravel passes a
+            // quarter of a metre with no box under it, and a notch four
+            // centimetres long is not a lane anybody gets into.
+            if top <= crate::walk::STEP {
                 continue;
             }
 
@@ -5690,8 +5833,13 @@ pub mod tests {
         for middle in stations(REACHES, 1.0) {
             let along = (foot.x - middle.x) / RUN;
 
+            // **Slack that grows with the height, because the error
+            // does.** A tenth of a millimetre held while the deck topped
+            // out at twenty six. These are f32 metres, so at six hundred
+            // the float's own step is already a tenth of that, and the
+            // bound was measuring arithmetic rather than agreement.
             assert!(
-                (middle.y - high(along)).abs() < 1e-4,
+                (middle.y - high(along)).abs() < high(along).max(1.0) * 1e-5,
                 "at {:.3} along, what you see tops out at {:.3} and what \
                  holds you up is at {:.3}",
                 along,
@@ -6194,11 +6342,19 @@ pub mod tests {
     /// Taken the way `draw_the_people` takes it, where ahead of a figure is
     /// `(sin, 0, -cos)` of its yaw. Written as a number here it would say
     /// nothing: a quarter turn is only east because of that line.
+    ///
+    /// **Compared as a bearing and not as a line**, per spec 0296. A yaw
+    /// is a compass direction and a figure standing on its feet has no
+    /// other; asked against the whole line down to the foot it agreed
+    /// only while the climb was gentle enough for the drop in it not to
+    /// matter. At a hundred metres over the same run the line falls away
+    /// at sixty degrees and he was failed for standing upright.
     #[test]
     fn the_watchman_faces_the_climb() {
         let (at, facing) = watchman(REACHES);
         let ahead = vec3(facing.sin(), 0.0, -facing.cos());
-        let climb = (foot(REACHES) - at).normalize_or_zero();
+        let down = foot(REACHES) - at;
+        let climb = vec3(down.x, 0.0, down.z).normalize_or_zero();
 
         assert!(
             ahead.dot(climb) > 0.9,
@@ -6259,19 +6415,30 @@ pub mod tests {
         for _ in 0..(seconds / step) as u32 {
             let here = crate::world::flattened(at);
             let way = vec3(to.x - here.x, 0.0, to.z - here.z);
-            let wish = if way.length_squared() > 1e-4 {
-                let going = way.normalize();
-
-                // **Carried where the game carries you**, or this walks
-                // the bridge at a pace nobody playing ever walks it at
-                // and the time it reports is a time nobody waits.
-                crate::world::stands_at(at)
-                    * (going * crate::SPEED * super::carries(REACHES, here, going, reach(&done())))
-            } else {
-                Vec3::ZERO
+            let going = match way.length_squared() > 1e-4 {
+                true => way.normalize() * crate::SPEED,
+                false => Vec3::ZERO,
             };
 
-            let (next, fell) = crate::world::walked(at, wish, falling, step, solid, true);
+            // **Ridden where the game rides**, per spec 0296, and before
+            // the walk for the same reason the game asks it first: on the
+            // deck nothing is resolved against a collider at all, so a
+            // walk asked here would report a climb nobody takes.
+            if let Some(rode) = super::ride(REACHES, here, going, step, reach(&done())) {
+                at = crate::world::placed(rode);
+                falling = 0.0;
+
+                continue;
+            }
+
+            let (next, fell) = crate::world::walked(
+                at,
+                crate::world::stands_at(at) * going,
+                falling,
+                step,
+                solid,
+                true,
+            );
             at = next;
             falling = fell;
         }
@@ -6279,55 +6446,97 @@ pub mod tests {
         crate::world::flattened(at)
     }
 
-    /// The deck carries you up itself, and only up, and only on itself.
+    /// The deck carries you along itself, both ways, and only on itself.
     #[test]
-    fn the_deck_carries_you_up_and_nothing_else_does() {
+    fn the_deck_carries_you_along_and_nothing_else_does() {
         let foot = foot(REACHES);
         let up = vec3(-1.0, 0.0, 0.0);
         let down = vec3(1.0, 0.0, 0.0);
+        let dt = 1.0 / 60.0;
         let on = vec3(foot.x - RUN * 0.5, high(0.5), foot.z);
 
-        assert_eq!(carries(REACHES, on, up, reach(&done())), CARRIES);
-        assert_eq!(
-            carries(REACHES, on, down, reach(&done())),
-            1.0,
-            "it pushes you back"
+        let rode = ride(REACHES, on, up, dt, reach(&done())).expect("carried at the middle");
+        assert!(
+            rode.y > on.y,
+            "pushed up and went from {} to {}",
+            on.y,
+            rode.y
         );
+
+        // **And down as well**, which spec 0117's carry would not do.
+        let back = ride(REACHES, on, down, dt, reach(&done())).expect("carried back down");
+        assert!(
+            back.y < on.y,
+            "pushed down and went from {} to {}",
+            on.y,
+            back.y
+        );
+
         // halfway along is inside five sixths, so one question short it
         // carries you there now. Spec 0117, and
-        // `nothing_carries_you_past_the_end` holds the other side.
-        assert_eq!(
-            carries(REACHES, on, up, reach(&nearly())),
-            CARRIES,
+        // `nothing_rides_you_past_the_end` holds the other side.
+        assert!(
+            ride(REACHES, on, up, dt, reach(&nearly())).is_some(),
             "five sixths of a bridge does not carry you at halfway"
         );
 
-        let aside = vec3(on.x, on.y, foot.z + WIDE);
-        assert_eq!(
-            carries(REACHES, aside, up, reach(&done())),
-            1.0,
-            "off the side"
-        );
+        for (what, at) in [
+            ("off the side", vec3(on.x, on.y, foot.z + WIDE)),
+            ("underneath it", vec3(on.x, 0.0, foot.z)),
+            ("past the top", vec3(foot.x - RUN * 1.4, on.y, foot.z)),
+            ("short of the foot", vec3(foot.x + 6.0, 1.4, foot.z)),
+        ]
+        .iter()
+        {
+            assert!(
+                ride(REACHES, *at, up, dt, reach(&done())).is_none(),
+                "{}",
+                what
+            );
+        }
+    }
 
-        let under = vec3(on.x, 0.0, foot.z);
-        assert_eq!(
-            carries(REACHES, under, up, reach(&done())),
-            1.0,
-            "underneath it"
-        );
+    /// And it takes the time it says it takes.
+    ///
+    /// **The whole of what the height cost.** A carry written as a
+    /// multiple of walking pace meant a different climb at every height,
+    /// and the height has now moved four times. This one is seconds, so
+    /// it reads the same at twenty six metres and at fifteen hundred.
+    #[test]
+    fn the_ride_takes_the_time_it_says() {
+        let foot = foot(REACHES);
+        let up = vec3(-1.0, 0.0, 0.0);
+        let dt = 1.0 / 60.0;
+        let far = reach(&done());
+        // a hundredth along rather than at the foot, because the ride
+        // answers your height off `high` and at the very foot that is
+        // under the 0.4 `on_the_deck` asks for: the abutment there is
+        // walked, and the deck has you from a step above it.
+        let mut at = vec3(foot.x - RUN * 0.01, high(0.01), foot.z);
+        let mut took = 0.0;
 
-        let past = vec3(foot.x - RUN * 1.4, on.y, foot.z);
-        assert_eq!(
-            carries(REACHES, past, up, reach(&done())),
-            1.0,
-            "past the top"
-        );
+        // it lets go at the top, which is how you get onto the landing,
+        // so letting go is what ends this rather than a bound on `along`
+        while took < RIDE_TAKES * 3.0 {
+            match ride(REACHES, at, up, dt, far) {
+                Some(next) => at = next,
+                None => break,
+            }
 
-        let behind = vec3(foot.x + 6.0, 1.4, foot.z);
-        assert_eq!(
-            carries(REACHES, behind, up, reach(&done())),
-            1.0,
-            "short of the foot"
+            took += dt;
+        }
+
+        assert!(
+            (took - RIDE_TAKES).abs() < RIDE_TAKES * 0.1,
+            "the ride took {:.2}s and says it takes {:.2}s",
+            took,
+            RIDE_TAKES
+        );
+        assert!(
+            at.y > RISE * 0.999,
+            "it ended {} up and the top is {}",
+            at.y,
+            RISE
         );
     }
 

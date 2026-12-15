@@ -57,8 +57,10 @@ pub const OUT: f32 = 8.0;
 /// it: the way in from the field is the garden's gap, and the way up out of
 /// the field is the bridge this is keeping clear of.
 ///
-/// Half a metre, which is one tread of the bridge's own `TREAD` four times
-/// over and enough that no course of rock is under the first riser.
+/// Half a metre, which is exactly one of the bridge's own treads and
+/// enough that no course of rock is under the first riser. It was four of
+/// them until spec 0296: a tread was 0.12 while the deck was something you
+/// walked up, and it is 0.5 now that nothing walks on them.
 pub const CLEAR_OF_THE_BRIDGE: f32 = 0.5;
 
 /// How many courses it falls in.

@@ -96,7 +96,12 @@ its E running into the tube.
 
 - It stands on the roof, foot and head of every leg. — `beacon::tests::the_sign_stands_on_the_roof`
 - On the tallest lid the building has. — `beacon::tests::it_stands_on_the_tallest_roof`
-- And it is the taller half of what the landing sees. — `beacon::tests::it_is_the_taller_half_of_what_the_landing_sees`
+- And it is the taller half of what the bridge sees. — `beacon::tests::it_is_the_taller_half_of_what_the_bridge_sees`
+
+  **It was the landing until spec 0296**, which put the landing fifteen
+  hundred metres up. From there the roof is seen in plan and the sign covers
+  three hundredths of a degree. The foot of the bridge is what looks at the
+  building from outside now, and from there the sign covers eleven.
 - Its light lands on the roof and stops in it. — `beacon::tests::its_light_lands_on_the_roof_and_stops_in_it`
 
 ### Verified by hand

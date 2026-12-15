@@ -95,6 +95,62 @@ pub fn ground(reaches: f32) -> Aabb {
     )
 }
 
+/// Where a point written in these coordinates actually stands, if it is up
+/// here at all.
+///
+/// **Carried and not placed**, per spec 0136. Every other room is laid on
+/// the ground plan and [`crate::world::placed`] is the map for it: a flat
+/// `x` is a distance along the ground, and the map bends it onto the ball.
+/// This hall is level and stays level, so it rides the ground rigidly from
+/// the bridge's top, and its own coordinates are a local frame rather than
+/// a plan.
+///
+/// The two answers agree while the anchor is near the ground and come apart
+/// with its height, because placing stretches an arc by the radius plus the
+/// height over the radius. At twenty-six metres up that was eight parts in
+/// a thousand, and what it cost was the camera for `valhalla-hall` standing
+/// on the hall's roof photographing its shingles. At fifteen hundred it is
+/// half as much again: the same camera stood twenty-two metres west of the
+/// hall with nothing under it.
+///
+/// `None` for a point that is not up here, which is every other pose in the
+/// building.
+pub fn carries_pose(reaches: f32, flat: Vec3) -> Option<Vec3> {
+    up_here(reaches, flat).then(|| crate::world::about(crate::bridge::top(reaches), flat))
+}
+
+/// And back again, which is how a thing that asked [`carries_pose`] reads
+/// its own answer.
+///
+/// **The same two maps, used the same way round.** A pose carried up here
+/// and read back with [`crate::world::flattened`] comes back twenty-two
+/// metres from where it was asked for, which is the placing's error seen
+/// from the other side. `tests::stood` checks every pose it sets, so what
+/// it checks against has to be the undoing of what it did. Only the
+/// checking asks, so this is test-only: the game sets a pose and never
+/// reads one back.
+#[cfg(test)]
+pub fn sets_down(reaches: f32, at: Vec3) -> Option<Vec3> {
+    let top = crate::bridge::top(reaches);
+    let (anchor, turn) = crate::world::riding(top);
+    let flat = top + turn.inverse() * (at - anchor);
+
+    up_here(reaches, flat).then_some(flat)
+}
+
+/// Whether a flat point is one of this hall's own.
+///
+/// Said once, because [`carries_pose`] and [`sets_down`] both ask it and
+/// the two would be answering different questions the moment either moved.
+fn up_here(reaches: f32, flat: Vec3) -> bool {
+    let yard = ground(reaches);
+    // east as far as the bridge's own top, so the landing you arrive on
+    // counts: it rides from the same anchor the hall does
+    let east = crate::bridge::top(reaches).x;
+
+    (yard.min.x..=east).contains(&flat.x) && (yard.min.z..=yard.max.z).contains(&flat.z)
+}
+
 /// One building up here: where it stands, how big, and whether it is the
 /// hall.
 #[derive(Clone, Copy, Debug)]
@@ -1769,13 +1825,15 @@ mod tests {
     /// level, so it rides the ground from one anchor at the bridge's top.
     /// A walk that placed its start would begin where the floor is not.
     fn carried(flat: Vec3) -> Vec3 {
-        crate::world::about(crate::bridge::top(REACHES), flat)
+        super::carries_pose(REACHES, flat).expect("a flat spot up at Valhalla")
     }
 
     fn set_down(at: Vec3) -> Vec3 {
         let top = crate::bridge::top(REACHES);
         let (anchor, turn) = crate::world::riding(top);
 
+        // not `super::sets_down`, which answers `None` off the hall's own
+        // ground: a walk that leaves it still has to be read back
         top + turn.inverse() * (at - anchor)
     }
 
@@ -2116,7 +2174,15 @@ mod tests {
         let (door, _, _) = doorway(REACHES);
         let outside = vec3(door.x + 3.0, door.y + 0.4, door.z);
         let in_to = vec3(one.at.x + 6.0, one.at.y, door.z);
-        let got = crate::bridge::tests::walked(outside, in_to, 10.0, &solid);
+        // **Carried and not placed.** The hall and the landing it opens
+        // onto both ride the ground from one anchor at the bridge's top,
+        // so `walked` here is the hall's own, which carries. The bridge's
+        // places each point on its own: fifteen hundred metres up that
+        // stretches an arc by half again, and a door fifteen metres west
+        // of the anchor was handed to the walk twenty two metres west.
+        // The body began inside the hall's floor slab and stood there for
+        // ten seconds. It read as a wall two metres short of the door.
+        let got = walked(outside, in_to, 10.0, &solid);
 
         assert!(
             got.x < door.x - 0.6,
@@ -2125,7 +2191,7 @@ mod tests {
             door.x
         );
 
-        let back = crate::bridge::tests::walked(
+        let back = walked(
             vec3(got.x, got.y + 0.3, got.z),
             vec3(door.x + 4.0, door.y, door.z),
             10.0,

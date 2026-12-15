@@ -2533,8 +2533,17 @@ impl Arcade {
             // the village and `--pose`.
             at: match staged_pose {
                 // placed, per spec 0177: a pose is written flat and the
-                // room it names is laid on the ball
-                Some((at, _)) => world::placed(at),
+                // room it names is laid on the ball.
+                //
+                // **Except Valhalla's, which is carried.** Spec 0296: the
+                // hall rides the ground rigidly from the bridge's top, so
+                // its coordinates are its own frame and placing one bends
+                // it. Fifteen hundred metres up that bend is twenty-two
+                // metres, which is `--go valhalla-hall` arriving in the
+                // air west of the hall. See `valhalla::carries_pose`.
+                Some((at, _)) => {
+                    valhalla::carries_pose(reaches, at).unwrap_or_else(|| world::placed(at))
+                }
                 None => match (
                     staged_at_the_shapes() || staged_in_the_back_room(),
                     staged_in_the_tesseract(),
@@ -3831,6 +3840,14 @@ impl Arcade {
             // `walk::RAMPS`: the stair is paced, the ramp is walked.
             let along = (went - over * rose).length();
 
+            // **And the deck charges nothing at all**, per spec 0296.
+            // A ramp costs nothing by definition and the only reason
+            // this one costs anything is that it is drawn as treads: a
+            // frame that steps over a riser gains its whole height with
+            // almost no ground covered, which is the stair's own
+            // signature however gentle the slope behind it. Discounted
+            // by gradient the bridge still rationed you to two metres a
+            // second up a climb of a hundred.
             (self.climbs - walk::CLIMBS * dt).max(0.0) + walk::climbed(rose.max(0.0), along)
         };
         self.at = at;
@@ -4195,7 +4212,6 @@ impl Arcade {
     /// high you are, and read as a height the climb ran a fifth quick.
     fn pace(&self) -> f32 {
         let here = world::flattened(self.at);
-        let going = world::stands_at(self.at).inverse() * self.forward();
         let own = if self.running() { SPEED * RUNS } else { SPEED };
 
         // and the rung Shift and the plus keys have wound it to, per spec
@@ -4230,9 +4246,7 @@ impl Arcade {
                 !self.the_sky_reaches_me(),
             );
 
-        // and the bridge carries you up itself, per `bridge::CARRIES`
         spa::pace(self.room.reaches, here, own)
-            * bridge::carries(self.room.reaches, here, going, self.deck_reaches)
     }
 
     /// What the line under the sight says about a toy.
@@ -12079,6 +12093,30 @@ impl Arcade {
         // `barn::ladder_hold`.
         if let Some(at) = village::on_a_ladder(self.room.reaches, self.at, going, dt) {
             return (at, 0.0);
+        }
+
+        // **And the deck before the walk, for the same reason.** Spec
+        // 0296: at this height the bridge stands at eighty-eight degrees,
+        // which is not a thing to be walked up but a thing to be carried
+        // along, and while it carries you nothing is resolved against a
+        // collider at all.
+        //
+        // **Asked flat and answered flat.** The deck is written in the
+        // terms the rooms are written in and the player is carried on the
+        // globe, and at this height those two are nowhere near each other:
+        // a point 1500 up is stretched out from the axis by half again, so
+        // the top of the deck read as a world position is two runs along a
+        // run of one. The ride let go a third of the way up because of it.
+        // Spec 0136's idiom, which every other thing out here already
+        // uses: flatten going in, place coming out.
+        if let Some(at) = bridge::ride(
+            self.room.reaches,
+            world::flattened(self.at),
+            world::stands_at(self.at).inverse() * going,
+            dt,
+            self.deck_reaches,
+        ) {
+            return (world::placed(at), 0.0);
         }
 
         let went = world::walked(
@@ -20639,7 +20677,12 @@ mod tests {
     fn stood(arcade: &mut Arcade, at: Vec3, looking_at: Vec3) {
         let (yaw, pitch) = rooms::aimed(at, looking_at);
 
-        arcade.at = world::placed(at);
+        // **Carried where the building is carried**, per spec 0136 and
+        // spec 0296. Valhalla rides the ground rigidly from the bridge's
+        // top and its coordinates are its own, so a pose up there is
+        // asked of it rather than placed: see `valhalla::carries_pose`.
+        arcade.at =
+            valhalla::carries_pose(arcade.room.reaches, at).unwrap_or_else(|| world::placed(at));
         arcade.eye = arcade.at.dot(arcade.over());
         arcade.yaw = yaw;
         arcade.pitch = pitch;
@@ -20732,7 +20775,8 @@ mod tests {
         // wrong frame and agreed; flattened, a pose set raw shows up as
         // the slide the body takes afterwards, which at Valhalla is 1.37
         // metres across the floor.
-        let here = world::flattened(arcade.at);
+        let here = valhalla::sets_down(arcade.room.reaches, arcade.at)
+            .unwrap_or_else(|| world::flattened(arcade.at));
         let drifted = vec3(here.x - at.x, 0.0, here.z - at.z).length();
 
         assert!(
@@ -22991,30 +23035,28 @@ mod tests {
         }
     }
 
-    /// And it is climbed at the pace it was given, on any screen.
+    /// And it is climbed in the time it says, on any screen.
     ///
-    /// **The fault under the one Jake saw.** `walk::over_a_step` lifts
-    /// you onto a riser and carries you most of a radius forward, which
-    /// is what being over a tread costs and is invisible on a stair.
-    /// Bifröst is a slope cut into treads 0.12 long, so every frame was
-    /// a step and every frame took the reach as well as its own
-    /// movement. The climb ran at roughly twice its pace, and at a rate
-    /// per frame rather than per second, so the better the screen the
-    /// faster the bridge: 39.9 metres a second at sixty and 50.9 at a
-    /// hundred and forty four, against a run of 23.5.
+    /// **Through the game's own loop and not through `bridge::ride`.**
+    /// `bridge::tests::the_ride_takes_the_time_it_says` asks the ride
+    /// what the ride does; this asks what a player gets, which is the
+    /// ride reached through the frame, the flattening and the placing,
+    /// and it is the frame work that was wrong. Spec 0296.
     ///
-    /// `walk::RIDES` takes the risers out of the way instead, so the
-    /// deck is walked rather than stepped. It is now 4.5 seconds foot
-    /// to top at every one of these rates, within a hundredth.
+    /// **The fault under the one Jake saw**, back when this was walked.
+    /// `walk::over_a_step` lifts you onto a riser and carries you most of
+    /// a radius forward, which is what being over a tread costs and is
+    /// invisible on a stair. Bifröst was a slope cut into treads 0.12
+    /// long, so every frame was a step and every frame took the reach as
+    /// well as its own movement. The climb ran at roughly twice its pace,
+    /// and at a rate per frame rather than per second, so the better the
+    /// screen the faster the bridge: 39.9 metres a second at sixty and
+    /// 50.9 at a hundred and forty four, against a run of 23.5.
     ///
-    /// **And steering is no longer quicker either**, which took until
-    /// 2026-11-07. It was the same double payment seen from the side:
-    /// pressed against the kerb the body is stopped by something it
-    /// cannot climb, the probe reads the deck through the verge and
-    /// calls it a step, and the carry onto that step came with a second
-    /// `wish * dt` on top of it. The step no longer walks again from
-    /// where it put you, and what holds it is
-    /// `steering_up_the_bridge_is_not_quicker_than_going_straight`.
+    /// None of that can happen now, because the deck is no longer walked
+    /// at all: nothing on it is resolved against a collider, so there is
+    /// no step to be carried over and no budget to be charged. What is
+    /// left to get wrong is the frame, which is what this holds.
     #[test]
     fn the_bridge_is_climbed_at_the_pace_it_was_given() {
         for rate in [60.0f32, 90.0, 120.0, 144.0] {
@@ -23052,19 +23094,21 @@ mod tests {
             }
 
             let took = took.expect("it gets to the top");
-            // what the pace says it should be, which is the whole point
-            let pace = SPEED * RUNS * bridge::CARRIES;
-            let ought = bridge::RUN * 0.98 / pace;
+            // what the ride says it should be, which is the whole point.
+            // Measured from a fiftieth along rather than from the foot,
+            // so the abutment's own walk is outside the window.
+            let ought = bridge::RIDE_TAKES * 0.98;
 
             assert!(
-                took > ought * 0.95,
-                "at {rate:.0} frames a second the climb took {took:.2}s, \
-                 and {:.1} a second over {:.0} metres is {ought:.2}s",
-                pace,
-                bridge::RUN * 0.98
+                took > ought * 0.9,
+                "at {:.0} frames a second the climb took {:.2}s, \
+                 and the ride says {:.2}s",
+                rate,
+                took,
+                ought
             );
             assert!(
-                took < ought * 1.25,
+                took < ought * 1.2,
                 "at {:.0} frames a second the climb took {:.2}s against \
                  {:.2}s at the pace it was given",
                 rate,
@@ -23207,15 +23251,15 @@ mod tests {
         }
     }
 
-    /// Ten seconds walking, six running.
+    /// Ten seconds either way.
     ///
-    /// **Not one number for both, since they are not one climb.** A
-    /// run is 23.5 a second and gets up in 4.5; a walk is 11.8 and
-    /// takes 8.5, because `bridge::CARRIES` multiplies whichever you
-    /// are doing. Six held for both only while every tread was handing
-    /// out a reach of free travel, which `walk::RIDES` took back.
+    /// **One number for both now, because they are one climb.** The
+    /// carry was a multiple of walking pace, so running up was twice
+    /// as quick as walking up and the two wanted different windows.
+    /// Spec 0296's ride is `bridge::RIDE_TAKES` seconds whatever your
+    /// feet are doing, and the window is that plus the walk onto it.
     fn climbed_the_bridge(running: bool) {
-        let seconds = if running { 6.0 } else { 10.0 };
+        let seconds = 10.0;
 
         climbed_the_bridge_at(running, 1.0 / 60.0, (seconds * 60.0) as u32);
     }
@@ -23227,7 +23271,7 @@ mod tests {
     /// Spec 0119: a span that is still arriving is not there yet.
     ///
     /// **The field and not the function.** `bridge::solid` and
-    /// `bridge::carries` take how far the deck has come and can only
+    /// `bridge::ride` take how far the deck has come and can only
     /// answer about that, so what is worth testing is one step up: that
     /// the arcade hands them `deck_reaches` and not `reach(&trail)`. Those
     /// two agree everywhere except the six seconds this is about, and the
@@ -23262,16 +23306,34 @@ mod tests {
         // has paid for and the building has not laid
         let coming = (one.deck_reaches + 1.0) * 0.5;
 
-        // **Facing up the climb, which is the whole of what `carries`
+        // **Facing up the climb, which is the whole of what the ride
         // asks about.** Without this the first version of this test was
         // vacuous: yaw nought faces -z, the climb runs toward -x, and a
         // body facing across the deck is not carried whatever the deck is
         // doing. It passed its own negative control.
         one.yaw = -std::f32::consts::FRAC_PI_2;
+
+        // **Asked of the arcade's own field and not of `bridge::ride`.**
+        // The ride can only answer about the reach it is handed; what is
+        // worth holding is which reach the arcade hands it.
+        let ridden = |one: &Arcade, along: f32| {
+            bridge::ride(
+                one.room.reaches,
+                vec3(
+                    foot.x - along * bridge::RUN,
+                    bridge::high(along) + 0.1,
+                    foot.z,
+                ),
+                vec3(-1.0, 0.0, 0.0),
+                1.0 / 60.0,
+                one.deck_reaches,
+            )
+            .is_some()
+        };
+
         one.at = over(coming);
-        assert_eq!(
-            one.pace(),
-            SPEED,
+        assert!(
+            !ridden(&one, coming),
             "the deck carried you at {:.2} of the way along, where it has \
              only reached {:.2}",
             coming,
@@ -23292,7 +23354,7 @@ mod tests {
 
         one.at = over(here);
         assert!(
-            one.pace() > SPEED,
+            ridden(&one, here),
             "the deck did not carry you at {:.2} of the way along, which \
              it has reached, so the other half of this proves nothing",
             here

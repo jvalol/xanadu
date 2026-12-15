@@ -665,9 +665,16 @@ out of doors.
 - Every question the building asks is in the list the bridge reads. — `trail::tests::every_one_of_them_is_in_every`
 - It springs from the ground and ends level. — `bridge::tests::it_rises_out_of_the_field_and_levels_off`
 - The rainbow is in the picture, where it was, and still blends. — `bridge::tests::every_colour_of_the_rainbow_is_still_in_the_picture`, `bridge::tests::the_rainbow_blends_rather_than_steps`
-- It leaves the ground at an angle you can walk at. — `bridge::tests::it_leaves_the_ground_at_a_walkable_angle`
-- No tread rises more than `walk::STEP`. — `bridge::tests::no_tread_rises_more_than_a_step`
-- And a coarser tread would not, so that check can fail. — `bridge::tests::a_coarse_tread_would_not_be_walkable`
+- The deck carries you along itself, both ways, and only on itself. — `bridge::tests::the_deck_carries_you_along_and_nothing_else_does`
+- And takes the time it says it takes. — `bridge::tests::the_ride_takes_the_time_it_says`
+- And lets go past the end of what is built. — `bridge::tests::nothing_rides_you_past_the_end`
+
+  **Three criteria stood here until spec 0296**, and all three were about
+  walking the deck: that it left the ground at an angle you could walk at,
+  that no tread rose more than `walk::STEP`, and a control saying a coarser
+  tread would not. The deck stands at eighty-eight degrees now and is ridden
+  rather than walked, so every one of them was false and none of them was a
+  fault. What replaces them is above: the ride, which is what gets you up.
 - The treads lie under the deck that is drawn. — `bridge::tests::the_treads_lie_under_the_drawn_deck`
 - You can walk from the foot to the top. — `bridge::tests::walked_from_the_foot_to_the_top`
 - And walking beside it does not climb, so that walk is of the deck. — `bridge::tests::a_walk_off_the_side_does_not_climb`
