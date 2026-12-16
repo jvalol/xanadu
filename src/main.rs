@@ -8040,12 +8040,28 @@ impl Arcade {
             for wall in walls {
                 scene.push_material(
                     cube,
-                    &valhalla::rides_from(
+                    &valhalla::rides_built(
                         reaches,
-                        valhalla::sits(&one),
+                        &one,
                         Transform::at(wall.center()).with_scale(wall.size()),
                     ),
                     aim::VALHALLA_WALL,
+                    aim::MATTE,
+                );
+            }
+
+            // **And the sill under them**, which is the course that takes
+            // the ground's unevenness. Laid on the ball rather than with
+            // the building, per spec 0298, because that is the whole of
+            // what it is for.
+            for stone in valhalla::sill(reaches, &one) {
+                scene.push_material(
+                    cube,
+                    &valhalla::rides(
+                        reaches,
+                        Transform::at(stone.center()).with_scale(stone.size()),
+                    ),
+                    aim::VALHALLA_SILL,
                     aim::MATTE,
                 );
             }
@@ -8082,9 +8098,9 @@ impl Arcade {
                         // were the only thing in the building doing this,
                         // and the turf beside them has always had its
                         // lean in the right place.
-                        &valhalla::rides_from(
+                        &valhalla::rides_built(
                             reaches,
-                            valhalla::sits(&one),
+                            &one,
                             Transform::at(vec3(
                                 middle.x,
                                 middle.y,
@@ -8114,9 +8130,9 @@ impl Arcade {
             for (at, size, lean, tone) in valhalla::turfing(&one) {
                 scene.push_material(
                     cube,
-                    &valhalla::rides_from(
+                    &valhalla::rides_built(
                         reaches,
-                        valhalla::sits(&one),
+                        &one,
                         Transform::at(at)
                             .with_rotation(glam::Quat::from_rotation_z(lean))
                             .with_scale(size),
@@ -8132,9 +8148,9 @@ impl Arcade {
             if one.hall {
                 scene.push_plain(
                     cube,
-                    &valhalla::rides_from(
+                    &valhalla::rides_built(
                         reaches,
-                        valhalla::sits(&one),
+                        &one,
                         Transform::at(vec3(one.at.x, one.at.y + one.ridge + 0.06, one.at.z))
                             .with_scale(vec3(0.1, 0.1, one.long * 0.92)),
                     ),
@@ -8506,8 +8522,15 @@ impl Arcade {
         // a building rides from where it sits and everything in it keeps
         // the place it had relative to that, or the posts float off a
         // floor that curves away under them.
-        let sits = valhalla::sits(&valhalla::hall(reaches));
-        let rides = |stood: Transform| valhalla::rides_from(reaches, sits, stood);
+        // **Two frames, because the floor follows the ball and the
+        // building does not.** Spec 0298. What stands on the floor rides
+        // from the hall's own point with no bed in it, so a bench sits on
+        // the boards wherever along the hall it is; the shell is bedded,
+        // so its walls straddle the ball rather than perching on the one
+        // point they touch. The two differ by `set_into`, which is 0.45,
+        // and that gap under the wall is what `sill` fills.
+        let rides = |stood: Transform| valhalla::rides_from(reaches, valhalla::sits(&one), stood);
+        let shell = |stood: Transform| valhalla::rides_built(reaches, &one, stood);
 
         // **Laid in pieces, like the ground.** The floor is the one thing
         // in here that follows the ball rather than the hall, because the
@@ -8564,7 +8587,7 @@ impl Arcade {
 
                 scene.push_material(
                     cube,
-                    &rides(
+                    &shell(
                         Transform::at(vec3(middle.x, middle.y, at_z))
                             .with_rotation(glam::Quat::from_rotation_z(-side * slope))
                             .with_scale(vec3(along * 0.96, valhalla::RAFTER_DEEP, 0.16)),
@@ -8696,7 +8719,7 @@ impl Arcade {
 
                     scene.push_material(
                         gable,
-                        &rides(
+                        &shell(
                             Transform::at(vec3(one.at.x, one.at.y + one.eaves, one.at.z + face))
                                 .with_rotation(glam::Quat::from_rotation_y(turned))
                                 .with_scale(vec3(one.wide * 0.5, rise, 1.0)),
@@ -8716,7 +8739,7 @@ impl Arcade {
                 scene.push_textured(
                     plane,
                     night,
-                    &rides(
+                    &shell(
                         Transform::at(at)
                             .with_rotation(
                                 glam::Quat::from_rotation_z(roll)

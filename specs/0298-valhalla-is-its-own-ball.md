@@ -33,12 +33,47 @@ written out twice is the fault this building keeps finding.
 
 That is the whole of `rides_from`. Bend each of a building's boxes about
 its own middle and the building stops being one thing: the hall is twenty
-four metres long, so tangent at its middle its gables fly 0.45 of a metre
+four metres across, so tangent at its middle its ends fly 0.90 of a metre
 and its posts float by the same amount. So a building takes one point,
 sits tangent there, and everything in it keeps the place it always had
-relative to that point. `sits` is that point: the building's middle, set
-into the ball by `set_into`, which is half of what the ends would
-otherwise fly by, so it straddles rather than perches.
+relative to that point. `sits` is that point, the building's middle, and
+`rides_built` sinks the piece by `set_into` on its way through, which is
+half of what the ends would otherwise fly by, so the shell straddles
+rather than perches.
+
+**The bed goes on the piece and not on the anchor.**
+
+It went on the anchor first, and that does nothing at all. `rides_from`
+measures the piece from the anchor it is handed and leans the offset, so
+an anchor dropped by the bed has the same drop added straight back: the
+hall touched the ball at its middle and flew the whole 0.90 at both ends,
+and from eight metres off you could see daylight under the wall. Jake,
+2026-12-15: *the building/houses don't lay on the curve.* Nothing in the
+suite noticed, because every test read the building against itself.
+`a_building_straddles_its_ground` is what holds it now, and its control is
+the middle: perched, a building reads nought there.
+
+**The shell is bedded and what stands on the floor is not.**
+
+Two frames inside one room, because the floor follows the ball and the
+building does not. A bench bedded with the shell sinks 0.45 into the
+boards at the hall's middle and stands that clear of them at its ends, so
+the posts, the ties, the benches, the high seat and the fire ride from the
+hall's point with no bed in them, and the walls, the roof, the rafters,
+the gable faces and the painted night are bedded. What that leaves is a
+gap under the wall at the hall's ends, which `sill` fills.
+
+**A sill is what is under a stave wall anyway.**
+
+Not a patch: the levelling course is the piece of a timber building that
+takes the ground's unevenness, and this one is laid in stones that each
+ride their own spot, rising to the wall's own foot. Thickest at the ends,
+gone by the middle where the ground has already covered the wall. Each
+stone takes the greater of its corners so the course never leaves
+daylight under the wall, and where it stands proud of the foot it reads as
+the plinth it is. It is a collider as well as a mesh, because the gap it
+fills is 0.45 and `walk::STEP` is 0.42: without it you step up under the
+wall and out the other side.
 
 The ground is the opposite and wants each piece on its own, which is what
 makes it a curve rather than a lid. That is `rides`, where the anchor is
@@ -50,8 +85,9 @@ The one exception, and it is a door. The fly at the gable plus the hall's
 own step is a threshold the walk could not climb, and the walk measured it
 at a radius of a hundred and sixty: 0.46 against a `walk::STEP` of 0.42,
 and you got to the door and stopped. Laid in pieces the floor follows the
-ball and the step at the door is the step the hall always had. The walls still meet it, because half the sag down puts
-their feet below the floor's top rather than above it.
+ball and the step at the door is the step the hall always had. The walls
+still meet it, because the bed puts their feet below the floor's top
+rather than above it.
 
 **What stops you comes from the same arithmetic as what you see.**
 

@@ -1538,6 +1538,13 @@ pub const VALHALLA_WET: f32 = 48.0;
 pub const VALHALLA_WALL: Vec4 = vec4(0.27, 0.235, 0.195, 1.0);
 pub const VALHALLA_ROOF: Vec4 = vec4(0.155, 0.135, 0.115, 1.0);
 
+/// The sill under a stave wall, per spec 0298.
+///
+/// **Its own number and not the hearth's**, which it was taken from and
+/// happens to equal. A warmer hearth is a thing Jake might ask for and a
+/// warmer sill is not the same ask.
+pub const VALHALLA_SILL: Vec4 = vec4(0.30, 0.295, 0.285, 1.0);
+
 /// And the sod laid up it, which is the thing the roof actually is.
 ///
 /// **Green, because the courses were the roof's own brown and read as

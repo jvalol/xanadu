@@ -196,13 +196,12 @@ pub fn carried_core(reaches: f32) -> Vec3 {
 
 /// How far a rigid thing of this span is set into the ball.
 ///
-/// **Half of what its ends would otherwise fly by.** Spec 0297. A flat
+/// **Half of what its ends would otherwise fly by.** Spec 0298. A flat
 /// thing laid tangent on a ball touches at one point and rises away from
-/// it as the square of the distance: the hall is twenty four metres long,
-/// so tangent at its middle its gables stand 0.45 of a metre clear, which
-/// is more than `walk::STEP` and is a threshold you cannot get over.
-/// Sunk by half of that it straddles instead, buried 0.22 in the middle
-/// and proud 0.22 at the ends, and both of those are a step.
+/// it as the square of the distance: the hall is twenty four metres
+/// across, so tangent at its middle its ends stand 0.90 of a metre clear.
+/// Sunk by half of that it straddles instead, buried 0.45 in the middle
+/// and proud 0.45 at the ends.
 ///
 /// It is the whole thing that sinks and not each box, which is why
 /// [`rides_from`] exists: nothing inside a building moves relative to
@@ -213,9 +212,46 @@ pub fn set_into(span: f32) -> f32 {
     half * half / (4.0 * BALL)
 }
 
-/// Where a building rides from: its own middle, set in.
+/// Where a building rides from: its own middle, on the plan.
 pub fn sits(one: &Built) -> Vec3 {
-    one.at - Vec3::Y * set_into(one.wide.max(one.long))
+    one.at
+}
+
+/// A point of a building, written where it stands and sunk by that
+/// building's own [`set_into`].
+///
+/// **The bed belongs to the piece and not to the anchor.** This used to
+/// be done by handing [`rides_from`] an anchor dropped by the bed, which
+/// does nothing at all: that function measures the piece from the anchor
+/// it is given and leans the offset, so a dropped anchor has the same
+/// drop added straight back. Measured at both gables, the hall touched
+/// the ball at its middle and flew 0.90 at its ends, which is the whole
+/// fly rather than the half it was meant to straddle, and from eight
+/// metres away you could see daylight under the wall. Jake, 2026-12-15:
+/// *the building/houses don't lay on the curve.*
+pub fn bedded(one: &Built, at: Vec3) -> Vec3 {
+    at - Vec3::Y * set_into(one.wide.max(one.long))
+}
+
+/// And the same for a box of one.
+pub fn bedded_box(one: &Built, box_: Aabb) -> Aabb {
+    Aabb::new(bedded(one, box_.min), bedded(one, box_.max))
+}
+
+/// A piece of a building, bedded into the ball and carried onto it.
+pub fn rides_built(
+    reaches: f32,
+    one: &Built,
+    stood: blitzkit::mesh::Transform,
+) -> blitzkit::mesh::Transform {
+    rides_from(
+        reaches,
+        sits(one),
+        blitzkit::mesh::Transform {
+            position: bedded(one, stood.position),
+            ..stood
+        },
+    )
 }
 
 /// And back off the ball into the flat plan, the inverse of [`domed`].
@@ -317,24 +353,24 @@ pub fn floor_tiles(reaches: f32) -> Vec<Aabb> {
     tiled(floor(reaches))
 }
 
-/// A slab cut into pieces of about [`GROUND_TILE`], lapping.
-fn tiled(slab: Aabb) -> Vec<Aabb> {
+/// A slab cut into pieces of about `tile`, lapping by `lap`.
+fn tiled_by(slab: Aabb, tile: f32, lap: f32) -> Vec<Aabb> {
     let size = slab.max - slab.min;
-    let across = (size.x / GROUND_TILE).ceil().max(1.0);
-    let along = (size.z / GROUND_TILE).ceil().max(1.0);
+    let across = (size.x / tile).ceil().max(1.0);
+    let along = (size.z / tile).ceil().max(1.0);
     let mut out = Vec::new();
 
     for ix in 0..across as usize {
         for iz in 0..along as usize {
             let low = vec3(
-                slab.min.x + ix as f32 * size.x / across - GROUND_LAP * 0.5,
+                slab.min.x + ix as f32 * size.x / across - lap * 0.5,
                 slab.min.y,
-                slab.min.z + iz as f32 * size.z / along - GROUND_LAP * 0.5,
+                slab.min.z + iz as f32 * size.z / along - lap * 0.5,
             );
             let high = vec3(
-                slab.min.x + (ix + 1) as f32 * size.x / across + GROUND_LAP * 0.5,
+                slab.min.x + (ix + 1) as f32 * size.x / across + lap * 0.5,
                 slab.max.y,
-                slab.min.z + (iz + 1) as f32 * size.z / along + GROUND_LAP * 0.5,
+                slab.min.z + (iz + 1) as f32 * size.z / along + lap * 0.5,
             );
 
             // **The lap is between the pieces and not outside them.**
@@ -342,6 +378,89 @@ fn tiled(slab: Aabb) -> Vec<Aabb> {
             // stand thirty centimetres proud all the way round, which at
             // the hall's gable is a pale apron laid out across the lane.
             out.push(Aabb::new(low.max(slab.min), high.min(slab.max)));
+        }
+    }
+
+    out
+}
+
+/// A slab cut into the ground's own pieces.
+fn tiled(slab: Aabb) -> Vec<Aabb> {
+    tiled_by(slab, GROUND_TILE, GROUND_LAP)
+}
+
+/// How long one stone of a sill is, how far it laps the next, how far it
+/// stands out from the wall it carries, and how far it goes down under
+/// the ground so that its own foot is never a face you can see.
+pub const SILL_STONE: f32 = 1.0;
+pub const SILL_LAP: f32 = 0.2;
+pub const SILL_OUT: f32 = 0.1;
+pub const SILL_DEEP: f32 = 0.6;
+
+/// How high the shell of a building stands over the ball at a point of
+/// its plan.
+///
+/// Negative where the ground has already covered it, which is most of the
+/// way along: a bedded building is buried by [`set_into`] at its middle
+/// and stands the same clear at its ends.
+pub fn proud(reaches: f32, one: &Built, at: Vec3) -> f32 {
+    let foot = vec3(at.x, one.at.y, at.z);
+    let core = carried_core(reaches);
+    let rigid = rides_built(reaches, one, blitzkit::mesh::Transform::at(foot)).position;
+    let ball = rides(reaches, blitzkit::mesh::Transform::at(foot)).position;
+
+    (rigid - core).length() - (ball - core).length()
+}
+
+/// The stones under a building's walls, each laid on the ball.
+///
+/// **Because a rigid thing meets a ball in one place.** Bedded, the
+/// hall's walls are buried 0.45 at its middle and stand 0.45 clear at its
+/// ends, and from eight metres off that is a building with daylight under
+/// it. Jake, 2026-12-15: *the building/houses don't lay on the curve.*
+///
+/// A sill is what is actually under a stave wall and it is the piece that
+/// takes the ground's unevenness, so this is the honest answer rather
+/// than a patch: laid in stones that each ride their own spot, rising to
+/// the wall's own foot, thickest at the ends and gone by the middle.
+/// Each stone takes the greater of its two ends, so the course never
+/// leaves daylight under the wall; where it stands proud of the foot it
+/// reads as the plinth it is.
+pub fn sill(reaches: f32, one: &Built) -> Vec<Aabb> {
+    let standing: Vec<Aabb> = if one.hall {
+        hall_walls(reaches)
+            .into_iter()
+            .filter(|wall| wall.min.y < one.at.y + 0.01)
+            .collect()
+    } else {
+        vec![one.walls()]
+    };
+    let mut out = Vec::new();
+
+    for wall in standing {
+        let slab = Aabb::new(
+            vec3(
+                wall.min.x - SILL_OUT,
+                one.at.y - SILL_DEEP,
+                wall.min.z - SILL_OUT,
+            ),
+            vec3(wall.max.x + SILL_OUT, one.at.y, wall.max.z + SILL_OUT),
+        );
+
+        for stone in tiled_by(slab, SILL_STONE, SILL_LAP) {
+            let over = proud(reaches, one, vec3(stone.min.x, 0.0, stone.min.z))
+                .max(proud(reaches, one, vec3(stone.max.x, 0.0, stone.max.z)))
+                .max(proud(reaches, one, vec3(stone.min.x, 0.0, stone.max.z)))
+                .max(proud(reaches, one, vec3(stone.max.x, 0.0, stone.min.z)));
+
+            if over <= 0.0 {
+                continue;
+            }
+
+            out.push(Aabb::new(
+                stone.min,
+                vec3(stone.max.x, one.at.y + over, stone.max.z),
+            ));
         }
     }
 
@@ -546,7 +665,7 @@ pub fn lit(reaches: f32) -> Vec<Lit> {
 
             out.push(Lit {
                 sits: sits(&one),
-                at: vec3(face - SET_BACK, one.at.y + WINDOW_UP, along),
+                at: bedded(&one, vec3(face - SET_BACK, one.at.y + WINDOW_UP, along)),
                 wide: WINDOW_WIDE,
                 high: WINDOW_HIGH,
                 looks: Vec3::X,
@@ -640,7 +759,13 @@ pub fn staves(reaches: f32) -> Vec<(Vec3, Vec3, Vec3, f32, usize)> {
                 // riding on its own middle sits tangent there, so a row
                 // of them splays and the wall shows daylight between
                 // every pair.
-                out.push((sits(&one), at, size, tone, crate::carpet::pick(seed)));
+                out.push((
+                    sits(&one),
+                    bedded(&one, at),
+                    size,
+                    tone,
+                    crate::carpet::pick(seed),
+                ));
             }
         }
     }
@@ -1287,7 +1412,12 @@ pub(crate) fn solid_anchored(reaches: f32, trail: &Trail) -> Vec<(Vec3, Aabb)> {
         return Vec::new();
     }
 
-    let hall = sits(&hall(reaches));
+    let built_hall = hall(reaches);
+    let hall = sits(&built_hall);
+    // **The shell is bedded and what stands on the floor is not**, which
+    // is the split spec 0298 draws it in: a collider written the other
+    // way is half a metre from the wall you can see.
+    let shell = |box_: Aabb| (hall, bedded_box(&built_hall, box_));
     let mut out: Vec<(Vec3, Aabb)> = ground_tiles(reaches)
         .into_iter()
         .map(|tile| (tile.center(), tile))
@@ -1297,9 +1427,19 @@ pub(crate) fn solid_anchored(reaches: f32, trail: &Trail) -> Vec<(Vec3, Aabb)> {
         built(reaches)
             .iter()
             .filter(|one| !one.hall)
-            .map(|one| (sits(one), one.walls())),
+            .map(|one| (sits(one), bedded_box(one, one.walls()))),
     );
-    out.extend(hall_walls(reaches).into_iter().map(|one| (hall, one)));
+    out.extend(hall_walls(reaches).into_iter().map(shell));
+    // **And the sill, so the gap under a wall is not a way in.** At the
+    // hall's ends the wall's foot stands 0.45 over the ball, which is
+    // inside `walk::STEP`: without this you step up under the wall and
+    // out the other side.
+    out.extend(
+        built(reaches)
+            .iter()
+            .flat_map(|one| sill(reaches, one))
+            .map(|stone| (stone.center(), stone)),
+    );
     out.extend(
         floor_tiles(reaches)
             .into_iter()
@@ -1345,7 +1485,10 @@ pub fn lamps(reaches: f32) -> Vec<(Vec3, Vec3)> {
             // off with the square of that.
             (
                 sits(&one),
-                vec3(one.at.x + one.wide * 0.5 + 5.0, one.at.y + 1.0, one.at.z),
+                bedded(
+                    &one,
+                    vec3(one.at.x + one.wide * 0.5 + 5.0, one.at.y + 1.0, one.at.z),
+                ),
             )
         })
         .collect()
@@ -2666,6 +2809,50 @@ mod tests {
             up_at(REACHES, carried(crown - Vec3::X * 6.0)).is_some(),
             "the ball does not claim its own ground six metres in",
         );
+    }
+
+    /// Spec 0298: a rigid building straddles its ground rather than
+    /// perching on the one point it touches.
+    ///
+    /// **Written because the bed was doing nothing and nothing said so.**
+    /// `sits` handed [`rides_from`] an anchor dropped by [`set_into`],
+    /// which measures the piece from that same anchor and leans the
+    /// offset, so the drop came straight back. The hall touched at its
+    /// middle and flew 0.90 at both ends, twice what it was meant to, and
+    /// what it looked like from the yard was a building with daylight
+    /// under it.
+    ///
+    /// The control is the middle: perched, it reads nought there, and
+    /// nought is what this refuses.
+    #[test]
+    fn a_building_straddles_its_ground() {
+        for one in built(REACHES) {
+            let bed = set_into(one.wide.max(one.long));
+            let out = if one.wide > one.long {
+                Vec3::X * one.wide * 0.5
+            } else {
+                Vec3::Z * one.long * 0.5
+            };
+
+            for (which, at, want) in [("middle", one.at, -bed), ("end", one.at + out, bed)] {
+                let rigid = rides_built(REACHES, &one, blitzkit::mesh::Transform::at(at)).position;
+                let ball = rides(REACHES, blitzkit::mesh::Transform::at(at)).position;
+                let core = carried_core(REACHES);
+                let over = (rigid - core).length() - (ball - core).length();
+
+                assert!(
+                    (over - want).abs() < 0.01,
+                    "the {:.0} by {:.0} is {:.3} over its ground at its {}, \
+                     where a thing bedded by {:.3} would be {:.3}",
+                    one.wide,
+                    one.long,
+                    over,
+                    which,
+                    bed,
+                    want,
+                );
+            }
+        }
     }
 
     #[test]
