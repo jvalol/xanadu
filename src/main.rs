@@ -151,6 +151,15 @@ const EYE_LAGS: f32 = 0.09;
 /// is here for.
 const ROLLS_AT: f32 = 60.0;
 
+/// How far off this ball's own up the ground under your feet may be and
+/// still be this ball's.
+///
+/// The ball's patch is square to it, and the hall's floor is laid to it in
+/// pieces of four metres, which is three degrees at the worst of a piece.
+/// The bridge's deck is a rigid thing and is twenty degrees off by the
+/// time the ball has curved away under it.
+const ON_THE_BALL: f32 = 10.0;
+
 /// What the plate says about your pace, when it is not the one the
 /// building was built at. Spec 0269.
 const PACE_SAYS: &str = "pace";
@@ -13320,7 +13329,29 @@ impl Arcade {
     /// **Valhalla's ball and nothing else**, per `rolling`: down here the
     /// world's own `Y` is Jake's choice of 2026-11-30 and stays.
     fn rolls_to(&self) -> Vec3 {
-        valhalla::up_at(self.room.reaches, self.at).unwrap_or(Vec3::Y)
+        // the village and the field keep the world's `Y` by Jake's own
+        // reading on 2026-11-30, so this is Valhalla's question alone and
+        // asking the ground costs the rest of the building nothing
+        let Some(up) = valhalla::stands(self.room.reaches, self.at) else {
+            return Vec3::Y;
+        };
+
+        // **What the feet are on, rather than where the point is.** The
+        // bridge is the one thing up here that is not this ball, and a
+        // line on the map cannot say where it is without cutting ball
+        // ground: ask the ground instead. Anything standing within
+        // `ON_THE_BALL` of this ball's own up follows the ball, the hall's
+        // floor included, which is laid to it; the deck does not, and out
+        // where the two part company the deck is twenty degrees off.
+        //
+        // With nothing underfoot the lane is the best there is, and it is
+        // what `up_at` answers: a jump in the yard holds this ball's up,
+        // and one on the deck holds the world's.
+        match world::stood_on(self.room.reaches, self.at, &self.standing_on()) {
+            Some(stood) if stood.angle_between(up) < ON_THE_BALL.to_radians() => up,
+            Some(_) => Vec3::Y,
+            None => valhalla::up_at(self.room.reaches, self.at).unwrap_or(Vec3::Y),
+        }
     }
 }
 
@@ -24466,6 +24497,73 @@ mod tests {
              it has to do both",
             went_west,
             went_north,
+        );
+    }
+
+    /// Spec 0298: walking home across this ball the view stays square to
+    /// it, including where the bridge's lane used to cut across.
+    ///
+    /// **Jake, 2026-12-16: *the camera did a rotation out of nowhere.***
+    /// He was walking home from the ball's west face and crossed the old
+    /// cut twenty-seven metres north of the bridge, standing on ball
+    /// ground with nothing over him: `up_at` was a half plane in x, so it
+    /// handed him back to the world and the view swung twenty-two degrees
+    /// at the rate it turns.
+    ///
+    /// The control is the pair: `rolls_to` back on `up_at` and that cut
+    /// back to a half plane, which swings at frame 1961 of this walk,
+    /// seventeen metres east of the yard and twenty-seven north. Either
+    /// one alone holds it, and they are kept for different reasons. The
+    /// lane is what the walk reads, which cannot ask the ground without
+    /// asking itself; the eye can, and so is exact where the lane is only
+    /// near enough: a body on this ball directly under the deck is inside
+    /// the lane and still standing on the ball.
+    #[test]
+    fn walking_home_across_this_ball_turns_nothing() {
+        let mut one = on_a_finished_bridge();
+        let reaches = one.room.reaches;
+        let core = valhalla::carried_core(reaches);
+        let slab = valhalla::ground(reaches);
+
+        // out on the west face, walking home east and a little north,
+        // which is the line his own run took
+        one.at = vec3(-1371.80, 246.30, 15.12);
+        one.eye = 1095.12;
+        one.yaw = 100.0_f32.to_radians();
+        one.pitch = -5.0_f32.to_radians();
+        one.since = 1500.0;
+        one.rolling = one.rolls_to();
+        one.walking = [true, false, false, false];
+
+        let mut crossed = false;
+
+        for n in 0..2400 {
+            one.aimed_and_moved(1.0 / 60.0);
+
+            if n < 2 {
+                continue;
+            }
+
+            let out = (one.at - core).normalize_or(Vec3::Y);
+            let flat = world::flattened(one.at);
+            let off = one.rolling.angle_between(out).to_degrees();
+
+            crossed |= flat.x > slab.max.x + 2.0;
+
+            assert!(
+                off < 0.5,
+                "at {:.1} east of the yard and {:.1} north of it, standing \
+                 on this ball, the view is {:.1} degrees off square to it",
+                flat.x - valhalla::at(reaches).x,
+                flat.z - valhalla::at(reaches).z,
+                off,
+            );
+        }
+
+        assert!(
+            crossed,
+            "the walk never got east of the old cut, which is the line it \
+             is here to cross",
         );
     }
 

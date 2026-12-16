@@ -193,21 +193,48 @@ pub const HOLDS_UP_TO: f32 = 30.0;
 /// of the ball was a ring of ground that threw you off. The bridge is over
 /// one hemisphere and the other cannot hold it.
 pub fn up_at(reaches: f32, at: Vec3) -> Option<Vec3> {
+    let up = stands(reaches, at)?;
+    let out = at - carried_core(reaches);
+
+    if out.dot(crowned(reaches)) > 0.0 && over_the_lane(reaches, crate::world::flattened(at)) {
+        return None;
+    }
+
+    Some(up)
+}
+
+/// Which way is up at a point, if this ball holds that point at all.
+///
+/// The height alone, with nothing said about the bridge, which is what
+/// the eye wants: it can ask what the feet are standing on and so does
+/// not need a line drawn on the map. [`up_at`] is this and the lane.
+pub fn stands(reaches: f32, at: Vec3) -> Option<Vec3> {
     let out = at - carried_core(reaches);
     let over = out.length() - BALL;
 
-    if over <= -GROUND_DEEP * 2.0 || over >= HOLDS_UP_TO {
-        return None;
-    }
+    (over > -GROUND_DEEP * 2.0 && over < HOLDS_UP_TO).then(|| out.normalize_or(Vec3::Y))
+}
 
-    let slab = ground(reaches);
-    let here = crate::world::flattened(at);
+/// Whether a flat point is out over the bridge's own lane.
+///
+/// **A lane and not a half of the map.** The cut was every point east of
+/// the slab, which is a line drawn clean across ball ground: walking home
+/// from the north-west Jake crossed it twenty-seven metres north of the
+/// bridge, standing on this ball with nothing above him, and the view
+/// swung twenty-two degrees at the rate it turns. *the camera did a
+/// rotation out of nowhere*, 2026-12-16.
+///
+/// So it is the deck's own width, and it stops where the ball has curved
+/// [`HOLDS_UP_TO`] below the crown: past that nothing on the deck is near
+/// enough for this ball to claim, and the lane would only be taking the
+/// ball's own ground away from a body walking round underneath it.
+fn over_the_lane(reaches: f32, here: Vec3) -> bool {
+    let crown = crown(reaches);
+    let east = (2.0 * BALL * HOLDS_UP_TO).sqrt();
 
-    if out.dot(crowned(reaches)) > 0.0 && here.x > slab.max.x {
-        return None;
-    }
-
-    Some(out.normalize_or(Vec3::Y))
+    here.x > ground(reaches).max.x
+        && here.x < crown.x + east
+        && (here.z - crown.z).abs() < crate::bridge::LANDING_WIDE * 0.5
 }
 
 /// Which way the crown stands from this ball's middle, out where it hangs.

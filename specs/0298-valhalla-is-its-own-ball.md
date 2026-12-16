@@ -206,13 +206,31 @@ while the far side was unreachable and threw you off the bottom of the
 ball once it was not. The bridge is over one hemisphere; the other cannot
 hold it.
 
-**The seam that is left is the east face**, where the ball's own ground
-runs under the bridge's deck. Coming up that side the ball hands you back
-to the world while you are still standing on it, which is the honest
-reading of a flat cut and reads as a lean. Nothing is up there and nobody
-has walked it but the test, which stops at the bottom and says so; the
-answer when it matters is to ask what the feet are standing on rather than
-where the point is.
+**And the eye asks what the feet are standing on**, which is the answer a
+line on the map cannot give. The cut was every point east of the slab, and
+that line runs clean across ball ground: walking home from the west face
+Jake crossed it twenty-seven metres north of the bridge, standing on this
+ball with nothing at all above him, and the view swung twenty-two degrees
+at `ROLLS_AT`. *the camera did a rotation out of nowhere*, 2026-12-16.
+
+Two things came of it, kept for two reasons. The cut is the deck's own
+lane now, `LANDING_WIDE` across and reaching east as far as this ball
+holds anything, since past that the lane only takes the ball's ground away
+from a body walking under it. That is what `up_at` answers and what the
+walk reads, which cannot ask the ground without asking itself. And
+`rolls_to` asks the ground: anything within `ON_THE_BALL` of this ball's
+own up is this ball's, the hall's floor included, and the deck is twenty
+degrees off by the time the ball has curved away under it. The eye is
+exact where the lane is only near enough, which matters directly under the
+deck, where a body is inside the lane and still standing on the ball.
+
+With nothing underfoot the eye falls back on the lane, so a jump in the
+yard holds this ball's up and one on the deck holds the world's.
+`walking_home_across_this_ball_turns_nothing` walks his line; its control
+is the pair, which swings at the frame he saw it.
+
+The steading's picture was blessed with this fault in it, eleven
+centimetres outside the old cut, and it stands square now.
 
 ## What it is not
 
