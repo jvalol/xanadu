@@ -46,11 +46,11 @@ the thing itself, and `ground_tiles` is what gives it pieces to use.
 
 **The hall's floor is laid to the ground and not to the hall.**
 
-The one exception, and it is a door. Half a metre of fly at the gable
-plus the hall's own step is a threshold of 0.46 against a `walk::STEP` of
-0.42, and the walk measured it: you got to the door and stopped. Laid in
-pieces the floor follows the ball and the step at the door is the step the
-hall always had. The walls still meet it, because half the sag down puts
+The one exception, and it is a door. The fly at the gable plus the hall's
+own step is a threshold the walk could not climb, and the walk measured it
+at a radius of a hundred and sixty: 0.46 against a `walk::STEP` of 0.42,
+and you got to the door and stopped. Laid in pieces the floor follows the
+ball and the step at the door is the step the hall always had. The walls still meet it, because half the sag down puts
 their feet below the floor's top rather than above it.
 
 **What stops you comes from the same arithmetic as what you see.**
@@ -62,16 +62,35 @@ way and the meshes another, which is a floor you fall through.
 **The walk needed nothing.** `world::walked` takes its frame from the box
 under your feet, which is Jake's own rule from 2026-11-29, so a leaning
 box is a leaning walk without being told. Only the eye had to learn:
-`Arcade::turned` asks `valhalla::up_at` first, which answers for anything
-within `HOLDS_UP_TO` of this ball's own ground and `None` everywhere else.
+`Arcade::turned` asks `valhalla::up_at` first, which answers for a point
+over this ball's own ground and within `HOLDS_UP_TO` of it, and `None`
+everywhere else.
+
+**And the footprint is half of that question, not a tidy-up.**
+
+Height on its own claims the bridge. The ball curves away under the deck,
+so a point sixty metres out along it is only twenty-two metres over the
+ball and well inside `HOLDS_UP_TO`; taking this ball's up out there tipped
+the player's head forty degrees while they stood on rigid stone, and the
+climb saw it as a camera 0.85 over a deck it has to stay 0.9 above. The
+footprint is the slab `ground` lays, which laps a metre under the landing,
+so the hand-off falls where the lane crosses the crown and the two ups
+agree. `up_at` asks the footprint first, and
+`this_ball_holds_you_up_over_its_own_ground_and_nowhere_else` holds it
+with the height test as its own control.
 
 ## What it is not
 
 The join at the landing is a seam. The bridge is carried rigidly and this
-ball is not, so the landing's far edge stands about fifteen centimetres
-proud of the ground beside it. That is a step and it reads as a stone
-platform's edge, so it stays until it does not.
+ball is not, so the landing's far edge stands proud of the ground beside
+it by the ball's own drop over `bridge::LANDING_OUT`, which at eighty is
+thirty centimetres. That is a step and it reads as a stone platform's
+edge, so it stays until it does not.
 
-The radius is a placeholder. A hundred and sixty is small enough to read
-as a little planet from the air and is the number every constant above was
-measured against; nobody has stood on it yet and said so.
+The radius is eighty, which Jake picked on 2026-12-15 from four renders of
+the view out from the landing. It is the smallest of the four and the one
+that gives the most sky, because the camera stands on the ball looking a
+little down and a tighter ball falls away under it sooner. The cost is on
+the other side of `set_into`: a rigid building is bedded twice as deep as
+it was at a hundred and sixty, which for the hall is forty-five
+centimetres at its middle.

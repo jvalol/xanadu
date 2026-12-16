@@ -105,17 +105,24 @@ pub fn ground(reaches: f32) -> Aabb {
 /// *make valhalla its own sphere, planet, far above the world below but
 /// self consistent.* The steading is 33 metres by 46, so the radius is
 /// what decides whether that reads as a little planet or as a very slight
-/// hill: at 160 the far side of the yard drops 3.4 metres and leans 12
-/// degrees, at 300 it drops 1.8 and leans 6.
-pub const BALL: f32 = 160.0;
+/// hill: at 80 the far side of the yard drops 6.7 metres and leans 24
+/// degrees, at 160 it drops 3.4 and leans 12.
+///
+/// **80 is Jake's pick, 2026-12-15**, off four renders of the view out from
+/// the landing at 80, 160, 400 and 1000. You stand on the ball and look a
+/// little down, so a tighter one curves away under you faster and hands the
+/// sky back; a bigger one holds its ground up near eye level and fills the
+/// frame. What it costs is [`set_into`], which doubles as the radius halves.
+pub const BALL: f32 = 80.0;
 
 /// Where its ball touches the flat plan these coordinates are written in.
 ///
 /// **At the foot of the rainbow, because that is the one point that cannot
 /// move.** `domed` is the identity here, so the bridge still meets the
 /// ground it always met; crowned anywhere else the landing sinks by the
-/// drop over the distance, which at 160 is most of a metre, and you step
-/// off the last tread into a hole you cannot climb back out of.
+/// drop over the distance, which crowned at the hall is two and a half
+/// metres, and you step off the last tread into a hole you cannot climb
+/// back out of.
 ///
 /// It does mean the steading sits on one flank rather than round the
 /// crown, which is a thing to spread out and not a thing to solve here.
@@ -149,17 +156,33 @@ pub fn domed(reaches: f32, flat: Vec3) -> Vec3 {
 /// How far above its own ground this place's ball still holds you.
 ///
 /// **Because a ball this small is not the world and should not pretend to
-/// be.** Spec 0297. Standing on it your up is its own, which twenty
-/// metres from the crown is seven degrees off the big world's; fly away
-/// and it has to hand you back. Set over the hall's ridge with room to
-/// spare, so nothing you can walk or stand on is outside it.
+/// be.** Spec 0298. Standing on it your up is its own, which twenty
+/// metres from the crown is fourteen degrees off the big world's; fly
+/// away and it has to hand you back. Set over the hall's ridge with room
+/// to spare, so nothing you can walk or stand on is outside it.
 pub const HOLDS_UP_TO: f32 = 30.0;
 
 /// Which way is up at a point, if that point is on this place's ball.
 ///
 /// `None` anywhere else, which is the big world's answer and the caller's
 /// to fall back on.
+///
+/// **Over its own ground and nowhere else.** Height alone is not enough:
+/// a point sixty metres out along the deck is still within
+/// [`HOLDS_UP_TO`] of a ball this small, because the ball has curved away
+/// underneath it, and claiming it tipped the player's head forty degrees
+/// while they stood on the rigid bridge. The footprint is the one slab
+/// [`ground`] lays, which laps a metre under the landing, so the hand-off
+/// happens where the lane crosses the crown and the two ups agree.
 pub fn up_at(reaches: f32, at: Vec3) -> Option<Vec3> {
+    let slab = ground(reaches);
+    let here = crate::world::flattened(at);
+
+    if !(slab.min.x..=slab.max.x).contains(&here.x) || !(slab.min.z..=slab.max.z).contains(&here.z)
+    {
+        return None;
+    }
+
     let out = at - carried_core(reaches);
     let over = out.length() - BALL;
 
@@ -2612,6 +2635,39 @@ mod tests {
     /// inside it. Jake, 2026-12-15: *there's something in the way of this
     /// door.* The question the name asks is about the way in and not
     /// about posts, so it asks it of all of them.
+    /// Spec 0298: this ball holds you up over its own ground and nowhere
+    /// else.
+    ///
+    /// **Because height on its own claims the bridge.** A point sixty
+    /// metres out along the deck is twenty-two metres over a ball this
+    /// small, which is well inside [`HOLDS_UP_TO`], and taking this
+    /// ball's up out there tipped the player's head forty degrees while
+    /// they stood on rigid stone.
+    #[test]
+    fn this_ball_holds_you_up_over_its_own_ground_and_nowhere_else() {
+        let crown = crown(REACHES);
+        let out = crate::world::placed(crown + Vec3::X * 60.0);
+
+        // the control, and the whole reason the footprint is asked at
+        // all: out here the height test on its own says yes.
+        let over = (out - carried_core(REACHES)).length() - BALL;
+        assert!(
+            over > -GROUND_DEEP * 2.0 && over < HOLDS_UP_TO,
+            "{:.2} over the ball, so height alone already refuses this point \
+             and the test is asking nothing",
+            over,
+        );
+
+        assert!(
+            up_at(REACHES, out).is_none(),
+            "the ball claims a point sixty metres out along the deck",
+        );
+        assert!(
+            up_at(REACHES, carried(crown - Vec3::X * 6.0)).is_some(),
+            "the ball does not claim its own ground six metres in",
+        );
+    }
+
     #[test]
     fn nothing_stands_in_the_doorway() {
         let (door, wide, high) = doorway(REACHES);
