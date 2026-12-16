@@ -196,6 +196,49 @@ What it costs is that the last 0.15 of the cellar's own slab is on show
 under the door rather than sometimes being covered by the tread, which
 is a stone sill and is what a threshold is.
 
+**The well is as wide as the door at the top of it.** It was 3.4
+against a door of 1.8, so the cellar's wall stood 0.8 over the flight at
+each side and its jambs hung over the top tread. Walk up either of those
+0.8 and the flight is a dead end: the step onto the tread below the
+threshold wants a body's room where the jamb is, `over_a_step` finds the
+carry refused and hands the climb back, and you are left three treads
+down with nothing to tell you why. The middle 1.7 of the flight got out
+and the outer 1.7 did not.
+
+Jake, 2026-12-16, from a clip: *something makes it a struggle to get
+back up*. His run came up the east side three times and slid back each
+time, and his readout has him at x -20.90, a hand's width off that wall.
+
+Narrowed rather than the door widened. 1.8 is a generous flight, a body
+is 0.9, and the thing on the other side of this wall is a door with a
+leaf and a sign over it: a way through as wide as the shaft was would be
+a gate. The shaft, its walls, its roof's hole, its lid and its sconces
+all read `well`, so one number moved them all.
+
+**The near wall is cut for the well.** It was one slab from back to
+foot, and the flight comes down through its last 0.3, so its top ran
+under the first tread for the whole 3.4 of the shaft: a floor at -3.6
+buried inside a solid that reaches -3.005. Nothing can see it and
+nothing can stand on it, and `walk` found it anyway. The ground is
+looked for a step below your feet, and a body on the second tread has
+its feet at -3.23: the tread above tops out at -3.005, which is over its
+head and out of that window, and this wall's top at -3.6 is in it. A
+body that slid a finger's width onto the top tread's lip was set down
+0.37 inside it, with the way out 0.6 over its head and `over_a_step`
+refusing anything past 0.42. Stuck for good, two treads from the cellar.
+
+Jake, 2026-12-16, from a clip: *something makes it a struggle to get
+back up*. His run reached the top tread three times and slid back each
+time.
+
+Two things hid it. The acceptance criterion read `door.y - 0.6`, which
+is two and a half of this flight's treads, so a body stuck on the second
+one passed it. And `walked` climbed with no budget, where the game
+paces a stair by `walk::CLIMBS`: a body free to climb every frame takes
+the step in the frame it is stopped, and never sits against a riser long
+enough to fall into this. Both are fixed, and the helper is now the
+game's arithmetic.
+
 **`--open-case` holds the baths' door open too.** The flag is named for
 the hall of mirrors' bookcase and carries the same reason: everything
 through this door is reachable only by pressing enter on it, so a posed
@@ -221,6 +264,7 @@ second one to check.
 - The well is a stair you can walk, both ways — `spa::tests::the_well_is_a_stair_you_can_walk`
 - No step of the flight is out of reach of a lamp — `spa::tests::the_way_down_to_the_baths_is_lit`
 - Nothing of this room has its top face in the cellar's floor — `spa::tests::nothing_of_this_room_is_laid_in_the_cellars_floor`
+- You can walk back out of the well and onto the cellar's floor, from the middle and from either wall, paced as the game paces you — `spa::tests::the_well_is_a_stair_you_can_walk`
 - Every lamp is inside the room or the well it lights — `spa::tests::every_lamp_is_in_the_room`
 - Every room of the building is on a plan of it — `plan::tests::every_room_is_named_once_and_on_itself`
 - The plan still fits the wall it hangs on — `plan::tests::it_fits_the_wall_it_is_on`

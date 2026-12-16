@@ -101,7 +101,27 @@ pub const DUG: f32 = 4.6;
 /// difference at the two metres anybody stands at.
 pub const UNDER_THE_CELLAR: f32 = 0.005;
 
-pub const WELL: f32 = 3.4;
+/// How wide the well is, which is [`DOOR`] and not a number of its own.
+///
+/// **A flight has to be no wider than the way out of it.** This was 3.4
+/// against a door of 1.8, so the cellar's wall stood 0.8 over the stair
+/// at each side and its jambs hung over the top tread. Walk up either of
+/// those 0.8 and the flight is a dead end: the step onto the tread below
+/// the threshold needs a body's room where the jamb is, `over_a_step`
+/// finds the carry refused and gives the climb back, and you are left
+/// three treads down with no way to tell why. The middle 1.7 of the
+/// flight got out and the outer 1.7 did not.
+///
+/// Jake, 2026-12-16, from a clip: *something makes it a struggle to get
+/// back up*. His run came up the east side three times and slid back
+/// each time, and the readout has him at x -20.90, which is a hand's
+/// width off that wall.
+///
+/// **Narrowed rather than the door widened.** 1.8 is a generous flight,
+/// a body is 0.9, and the thing on the other side of this wall is a door
+/// with a leaf and a sign over it. A way through as wide as the shaft
+/// was would be a gate.
+pub const WELL: f32 = DOOR;
 pub const WELL_RISE: f32 = 0.23;
 pub const WELL_GOING: f32 = 0.30;
 
@@ -964,13 +984,43 @@ pub fn built(reaches: f32) -> Vec<(Aabb, Made)> {
     // this room's floor up to its own ceiling, and above that is the roof
     // and then earth. The cellar's own wall, which used to close the ten of
     // eighteen the cellar reached, closes nothing of this room now.
-    out.push((
-        Aabb::from_center_size(
-            vec3((back + foot) * 0.5, floor + TALL * 0.5, side - THICK * 0.5),
-            vec3(DEEP, TALL, THICK),
-        ),
-        Made::Wall,
-    ));
+    //
+    // **In two pieces round the foot of the well, which it was one slab
+    // over until 2026-12-16.** The flight comes down through this wall's
+    // last 0.3, so the wall's top ran under the first tread for the whole
+    // 3.4 of the shaft: a floor at -3.6 buried inside a solid that reaches
+    // -3.005, which nothing can see and nothing can stand on.
+    //
+    // `walk` found it. The ground is looked for a step below your feet,
+    // and a body on the second tread has its feet at -3.23: the tread
+    // above tops out at -3.005, which is over its head and out of that
+    // window, and this wall's top at -3.6 is in it. So a body that slid a
+    // finger's width onto the top tread's lip was set down 0.37 inside it,
+    // on a surface that is not a surface, with the way out 0.6 over its
+    // head and `over_a_step` refusing anything past 0.42. Stuck for good,
+    // two treads from the cellar.
+    //
+    // Jake, 2026-12-16, from a clip: *something makes it a struggle to get
+    // back up*. His run reached the top tread three times and slid back
+    // each time. What hid it from the suite is that `walked` climbed
+    // without the budget `walk::CLIMBS` paces the real stair by, and a
+    // body free to climb every frame takes the step before it can fall
+    // into this.
+    let shaft = well(reaches);
+
+    for (one, two) in [(back, shaft.min.x), (shaft.max.x, foot)] {
+        if two - one <= 1e-4 {
+            continue;
+        }
+
+        out.push((
+            Aabb::new(
+                vec3(one, floor, side - THICK),
+                vec3(two, floor + TALL, side),
+            ),
+            Made::Wall,
+        ));
+    }
 
     // three walls and a ceiling. The fourth is the cellar's.
     for (middle, size) in [
@@ -1006,7 +1056,6 @@ pub fn built(reaches: f32) -> Vec<(Aabb, Made)> {
     //
     // One slab with a hole in it is not a thing a box can be, which is what
     // `floors` already says of the pool.
-    let shaft = well(reaches);
     for (one, two, three, four) in [
         (back, shaft.min.x, side, far_side),
         (shaft.max.x, foot, side, far_side),
@@ -6958,6 +7007,17 @@ mod tests {
         let mut at = from;
         let mut falling = 0.0;
 
+        // **Paced, which it was not.** A step costs its own height out of a
+        // budget that fills at `walk::CLIMBS`, and until the budget covers
+        // the next riser the game simply walks you into it. Handing `true`
+        // here let a test climb on every frame, which is a body no player
+        // has: it takes the step in the frame it is stopped, and a fault
+        // that needs a body to sit against a riser for a moment cannot
+        // happen to it. The well's first tread hid behind that for as long
+        // as the well has been there, and what found it was Jake walking
+        // it. The arithmetic is `Arcade::aimed_and_moved`'s, named there.
+        let mut climbs = 0.0f32;
+
         for _ in 0..(seconds / step) as u32 {
             let way = vec3(to.x - at.x, 0.0, to.z - at.z);
             let wish = if way.length_squared() > 1e-4 {
@@ -6966,8 +7026,20 @@ mod tests {
                 Vec3::ZERO
             };
 
-            let (next, fell) =
-                crate::walk::walk(at, wish, falling, crate::RADIUS, step, &solid, true);
+            let (next, fell) = crate::walk::walk(
+                at,
+                wish,
+                falling,
+                crate::RADIUS,
+                step,
+                &solid,
+                climbs <= 0.0,
+            );
+            let went = next - at;
+            let along = (went - Vec3::Y * went.y).length();
+
+            climbs = (climbs - crate::walk::CLIMBS * step).max(0.0)
+                + crate::walk::climbed(went.y.max(0.0), along);
             at = next;
             falling = fell;
         }
@@ -7124,7 +7196,6 @@ mod tests {
     fn the_well_is_a_stair_you_can_walk() {
         let door = doorway(REACHES);
         let shaft = well(REACHES);
-        let bottom = vec3(door.x, floor() + 0.3, shaft.max.z - 0.5);
 
         let down = walked(door + Vec3::Y * 0.3, at(REACHES), 20.0);
         assert!(
@@ -7134,13 +7205,28 @@ mod tests {
             floor()
         );
 
-        let up = walked(bottom, door, 30.0);
-        assert!(
-            up.y > door.y - 0.6,
-            "walking back to the door left you at {:.2} and the cellar's floor is at {:.2}",
-            up.y,
-            door.y
-        );
+        // **Out and not nearly out, and from the sides as well as the
+        // middle.** This walked one column and read `door.y - 0.6`, which
+        // is two and a half of this flight's treads, so a body stuck on
+        // the second one passed it. One did stick, from the day the well
+        // was dug until 2026-12-16, and it stuck everywhere but the
+        // middle: the wall over the stair hung 0.8 over each side of it
+        // and the step onto the threshold wanted the room the jamb was
+        // in. One way out is not a way out.
+        for off in [-1.0f32, 0.0, 1.0] {
+            let x = shaft.center().x + off * (WELL * 0.5 - crate::RADIUS);
+            let from = vec3(x, floor() + 0.3, shaft.max.z - 0.5);
+            let up = walked(from, vec3(x, door.y, door.z), 30.0);
+
+            assert!(
+                up.y > door.y - WELL_RISE * 0.5,
+                "walking back to the door {:.2} off the middle left you at \
+                 {:.2}, and the cellar's floor is at {:.2}",
+                x - shaft.center().x,
+                up.y,
+                door.y
+            );
+        }
     }
 
     /// Spec 0008: you can get out of the pool.
