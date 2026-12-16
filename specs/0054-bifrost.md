@@ -142,6 +142,27 @@ that begins at nothing. Climbing the well, where `walk::CLIMBS` paces a
 riser of 0.23 every tenth of a second, the biggest change in the eye's
 speed from frame to frame goes from 2.09 a second to 1.27.
 
+**And the ground a step covers is lagged too.** The two halves fixed the
+climb and left the lurch, because the lurch is across the ground rather
+than up it. A riser is paid for out of a budget that fills at
+`walk::CLIMBS`, so the body walks into the next one and stands there
+until it can afford it: up the well that is about seven frames still and
+then 0.3 of ground in one, which at a sixtieth is eighteen metres a
+second held for a frame. Jake, 2026-12-16, having walked the two halves:
+*the walk up the stairs is a little better but still a bit jerky.*
+
+So the frame that takes a step hands its ground to the camera as a debt
+instead of a move, per `TRAILS`: the camera stays where it was and comes
+back over the next tenth of a second, which is the seven frames the body
+spends standing still. The body's pace, its collisions and the stair's
+own timing are untouched. The view moves at the average rather than in
+jumps, peaking at 3.6 a second where the body does 18.
+
+Only on a step, which `walk::climbed` already decides, so on the level
+the camera is on the body exactly. A lag that ran all the time would
+park the camera half a metre behind you at a walk and glide it to a halt
+when you stopped.
+
 It cannot be made longer instead. `EYE_TRAILS` is a hard cap, and a lag
 that reaches it stops being a lag at all: the eye is pinned a fixed
 distance under the feet and follows their staircase exactly, which is
@@ -721,6 +742,7 @@ the pair, and the test reads every rung instead of the one it starts on.
 ## Acceptance criteria
 
 - The eye's climb has no jolt at the top of a step — `tests::the_eye_climbs_a_step_without_a_jolt`
+- A stair's hop is spread across the camera rather than shown to it — `tests::a_stairs_hop_is_not_a_hop_to_look_at`
 - Every rung of the ladder is a legal look, and the ladder climbs. — `bridge::tests::the_belly_is_dimmer_than_the_top_and_still_a_rainbow`, `bridge::tests::the_rails_are_seen_through_and_still_read_as_rails`, `bridge::tests::every_rung_of_the_bridge_is_brighter_than_the_last`
 - It is finished only once every `Asked` has been given. — `bridge::tests::it_is_there_once_every_room_has_answered`
 - One `Asked` short leaves the deck standing and the landing away. — `bridge::tests::one_short_has_deck_but_no_landing`

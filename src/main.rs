@@ -158,6 +158,65 @@ type Shade = (f32, Vec3, Vec3, f32, f32);
 /// 4.31, three times what it is here.
 const EYE_LAGS: f32 = 0.11;
 
+/// How far the camera is let fall behind your feet across your own up,
+/// so that a stair's hops are not hops to look at.
+///
+/// **Because a step is taken whole and the walk up to it is not.** A
+/// riser costs its own height out of a budget that fills at
+/// `walk::CLIMBS`, and until the budget covers the next one the body
+/// simply walks into it. Up the well that is about seven frames standing
+/// still and then 0.3 of ground in one: at a sixtieth that frame is
+/// eighteen metres a second, held for a frame, and the camera does every
+/// bit of it. [`EYE_LAGS`] smooths the climb and the stair still lurched
+/// at you, because the lurch is across the ground and not up it. Jake,
+/// 2026-12-16, having walked the two-stage eye: *the walk up the stairs
+/// is a little better but still a bit jerky.*
+///
+/// So the hop is handed to the camera as a debt instead of a move. The
+/// frame the step is taken, the whole of its ground goes into
+/// [`Arcade::trailing`] and the camera stays where it was; over the next
+/// tenth of a second that comes back, which is the seven frames the body
+/// spends standing still. The body's pace, its collisions and the
+/// stair's own timing are all exactly what they were. What changes is
+/// that the view moves at the average rather than in jumps: peak 3.6 a
+/// second where the body does 18, and the change in that speed from one
+/// frame to the next 1.2 where the body does 18.
+///
+/// **Only on a step**, which `walk::climbed` already decides: a ramp and
+/// the level cost nothing and leave nothing behind, so on flat ground
+/// this is nought and the camera is on the body exactly. A lag that ran
+/// all the time would park the camera half a metre behind you at a walk
+/// and glide it to a halt when you stopped.
+///
+/// Held at [`EYE_TRAILS`] like the climb, and for the same reason.
+const TRAILS: f32 = EYE_LAGS;
+
+/// One frame of the camera catching the feet up across the ground.
+///
+/// The same two stages as [`eased_eye`] and the same reason, decaying to
+/// nothing rather than easing to a height: a debt rather than a place.
+fn eased_trail(half: Vec3, trail: Vec3, dt: f32) -> (Vec3, Vec3) {
+    let by = (dt / (TRAILS * 0.5)).min(1.0);
+    let half = half - half * by;
+    let trail = trail + (half - trail) * by;
+
+    // **And nothing is nothing, rather than a tenth of a millimetre.**
+    // An ease approaches and never arrives, so a camera that had ever
+    // climbed a step stood a hair off the body for the rest of the run.
+    // Three of the thirteen room pictures moved by it, half a per cent
+    // of their pixels along every edge, which is a camera a fraction of
+    // a pixel off and nothing anybody could see. A picture that moves
+    // for no reason is worse than one that moves for a reason.
+    if trail.length_squared() < 1e-8 && half.length_squared() < 1e-8 {
+        return (Vec3::ZERO, Vec3::ZERO);
+    }
+
+    (
+        half.clamp_length_max(EYE_TRAILS),
+        trail.clamp_length_max(EYE_TRAILS),
+    )
+}
+
 /// One frame of the eye catching the feet up: the midpoint, then the eye.
 ///
 /// Free of the game so that a test can drive it with a staircase and read
@@ -2309,6 +2368,10 @@ struct Arcade {
     /// [`Arcade::plant_the_eye`], so that there is one way to put the eye
     /// somewhere rather than two places that have to agree.
     eye_half: f32,
+    /// How far the camera is behind your feet across your own up, and the
+    /// midpoint of the two lags it comes back over. See [`TRAILS`].
+    trailing: Vec3,
+    trailing_half: Vec3,
     yaw: f32,
     pitch: f32,
     /// How far the arrows have wound a turn and a tilt on, from -1 to 1.
@@ -2660,6 +2723,8 @@ impl Arcade {
             falling: 0.0,
             eye: 0.0,
             eye_half: 0.0,
+            trailing: Vec3::ZERO,
+            trailing_half: Vec3::ZERO,
             room,
             plan,
             pictures,
@@ -3926,33 +3991,52 @@ impl Arcade {
         // and a climb costs nothing in the air, or a flight up to the roof
         // spends a budget meant for stairs and you land unable to climb one
         // for the next four seconds.
-        self.climbs = if flight {
-            0.0
-        } else {
-            // **Measured along your own up, per spec 0047**, which is
-            // `y` with your frame at nought and is every other room
-            // unchanged. In a turned frame a climb does not change world
-            // `y` at all, so the budget neither filled nor drained: it
-            // sat a thousandth above nothing, which reads as a step you
-            // may never take, and frame one's flight stopped you dead
-            // four risers up. Found by driving it.
-            let over = self.over();
-            let went = at - self.at;
-            let rose = went.dot(over);
-            // and what of that a slope accounts for costs nothing, per
-            // `walk::RAMPS`: the stair is paced, the ramp is walked.
-            let along = (went - over * rose).length();
-
-            // **And the deck charges nothing at all**, per spec 0296.
-            // A ramp costs nothing by definition and the only reason
-            // this one costs anything is that it is drawn as treads: a
-            // frame that steps over a riser gains its whole height with
-            // almost no ground covered, which is the stair's own
-            // signature however gentle the slope behind it. Discounted
-            // by gradient the bridge still rationed you to two metres a
-            // second up a climb of a hundred.
-            (self.climbs - walk::CLIMBS * dt).max(0.0) + walk::climbed(rose.max(0.0), along)
+        //
+        // **Measured along your own up, per spec 0047**, which is `y`
+        // with your frame at nought and is every other room unchanged.
+        // In a turned frame a climb does not change world `y` at all, so
+        // the budget neither filled nor drained: it sat a thousandth
+        // above nothing, which reads as a step you may never take, and
+        // frame one's flight stopped you dead four risers up. Found by
+        // driving it.
+        //
+        // **And the deck charges nothing at all**, per spec 0296. A ramp
+        // costs nothing by definition and the only reason this one costs
+        // anything is that it is drawn as treads: a frame that steps over
+        // a riser gains its whole height with almost no ground covered,
+        // which is the stair's own signature however gentle the slope
+        // behind it. Discounted by gradient the bridge still rationed you
+        // to two metres a second up a climb of a hundred.
+        let over = self.over();
+        let moved = at - self.at;
+        let rose = moved.dot(over);
+        // and what of that a slope accounts for costs nothing, per
+        // `walk::RAMPS`: the stair is paced, the ramp is walked.
+        let across = moved - over * rose;
+        let cost = match flight {
+            true => 0.0,
+            false => walk::climbed(rose.max(0.0), across.length()),
         };
+
+        self.climbs = match flight {
+            true => 0.0,
+            false => (self.climbs - walk::CLIMBS * dt).max(0.0) + cost,
+        };
+
+        // **And the view is left behind by the hop the step just made**,
+        // per `TRAILS`. Only a step, which is what `cost` already says:
+        // a ramp and the level cost nothing and leave nothing behind.
+        //
+        // **And only a frame that took time.** A posed picture updates at
+        // `dt` of nought to light the room, and that frame still settles
+        // the body: set down inside something it is pushed out sideways
+        // and onto the floor, which reads here as ground covered while
+        // climbing. Three of the thirteen room pictures moved by it. A
+        // frame of no time cannot be a hop, because a hop is a pace.
+        if cost > 0.0 && dt > 0.0 {
+            self.trailing += across;
+            self.trailing_half += across;
+        }
         self.at = at;
         self.falling = falling;
 
@@ -4020,8 +4104,9 @@ impl Arcade {
 
         // and never further off than one step, per `EYE_TRAILS`
         (self.eye_half, self.eye) = eased_eye(self.eye_half, self.eye, feet, dt);
+        (self.trailing_half, self.trailing) = eased_trail(self.trailing_half, self.trailing, dt);
 
-        if behind.abs() < 1e-4 {
+        if behind.abs() < 1e-4 && self.trailing.length_squared() < 1e-8 {
             self.plant_the_eye(feet);
         }
 
@@ -4040,6 +4125,8 @@ impl Arcade {
     fn plant_the_eye(&mut self, at: f32) {
         self.eye = at;
         self.eye_half = at;
+        self.trailing = Vec3::ZERO;
+        self.trailing_half = Vec3::ZERO;
     }
 
     /// Walk the tour, if there is one. Spec 0049.
@@ -13270,7 +13357,7 @@ impl Arcade {
     fn looking_from(&self) -> Vec3 {
         let over = self.over();
 
-        self.at + over * (self.eye - self.at.dot(over) + EYE)
+        self.at + over * (self.eye - self.at.dot(over) + EYE) - self.trailing
     }
 
     /// What time it is, for everything in the building that shows one.
@@ -21155,7 +21242,13 @@ mod tests {
 
         // carried where the building is carried, per `landmark::posed`
         arcade.at = landmark::posed(arcade.room.reaches, at);
-        arcade.eye = arcade.at.dot(arcade.over());
+        // **Planted and not assigned.** This set `eye` alone, which left
+        // the stage between the eye's two lags and any debt the camera
+        // owed from `TRAILS` where the settling frames of `initialize`
+        // had put them: three of the thirteen room pictures moved by a
+        // fraction of a pixel along every edge the day the debt arrived.
+        // A posed camera owes nothing.
+        arcade.plant_the_eye(arcade.at.dot(arcade.over()));
         arcade.yaw = yaw;
         arcade.pitch = pitch;
         // **And the roll of a body that walked here**, per `ROLLS_AT`,
@@ -28763,6 +28856,68 @@ mod tests {
              in one frame, which is the jolt and not the climb",
             riser,
             worst
+        );
+    }
+
+    /// Spec 0054: a stair's hops are not hops to look at.
+    ///
+    /// **The camera's speed and not the body's.** The body is meant to
+    /// stand against a riser and then take it whole: that is
+    /// `walk::CLIMBS` pacing the stair and it is what a stair is. What
+    /// cannot be whole is the view, and up the well the body covers 0.3
+    /// of ground in one frame, which at a sixtieth is eighteen metres a
+    /// second.
+    ///
+    /// Driven against the shape of a real climb: seven frames standing
+    /// still and a hop, which is what `walk::CLIMBS` makes of a riser of
+    /// 0.23. The control is taking the debt out, so the camera is on the
+    /// body: that reads 18 both ways against the 3.6 and 1.2 below.
+    #[test]
+    fn a_stairs_hop_is_not_a_hop_to_look_at() {
+        let dt = 1.0 / 60.0;
+        let hop = vec3(0.0, 0.0, spa::WELL_GOING);
+        let every = (spa::WELL_RISE / walk::CLIMBS / dt).round() as usize;
+        let (mut half, mut trail) = (Vec3::ZERO, Vec3::ZERO);
+        let (mut body, mut camera) = (Vec3::ZERO, Vec3::ZERO);
+        let (mut was, mut worst, mut fastest) = (0.0f32, 0.0f32, 0.0f32);
+
+        for frame in 0..360 {
+            if frame % every == every - 1 {
+                body += hop;
+                trail += hop;
+                half += hop;
+            }
+
+            (half, trail) = eased_trail(half, trail, dt);
+
+            let next = body - trail;
+            let speed = (next - camera).length() / dt;
+
+            // after the first second, so the filter is in its stride and
+            // not still settling from a standing start
+            if frame > 60 {
+                worst = worst.max((speed - was).abs());
+                fastest = fastest.max(speed);
+            }
+
+            (was, camera) = (speed, next);
+        }
+
+        let bare = hop.length() / dt;
+
+        assert!(
+            fastest < bare * 0.3,
+            "the camera peaks at {:.1} a second where the body alone does \
+             {:.1}, and a hop is meant to be spread rather than shown",
+            fastest,
+            bare
+        );
+        assert!(
+            worst < bare * 0.15,
+            "the camera's speed changes by {:.1} a second in one frame, and \
+             the body alone changes by {:.1}",
+            worst,
+            bare
         );
     }
 
