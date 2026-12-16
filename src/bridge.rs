@@ -149,18 +149,28 @@ pub const RAINBOW_WIDE: u32 = 192;
 /// 0289. The picture was one row: the colours ran across the deck and
 /// nothing at all changed along it, which is the right picture for a
 /// surface and the wrong one for light. This is the axis the flows live
-/// on. At 256 over eleven hundred metres a texel is 4.3 metres, which
-/// sounds coarse and is not: what is drawn on it is `FLOWS` sines rather
-/// than an edge, so the number that has to be enough is the 64 texels a
-/// flow gets, and that one does not move with the run.
-pub const RAINBOW_TALL: u32 = 256;
+/// on. At 1024 over eleven hundred metres a texel is a metre, and what is
+/// drawn on it is `FLOWS` sines rather than an edge, so what has to be
+/// enough is the 64 texels a flow gets. It was 256 while there were four
+/// flows, which is the same 64.
+pub const RAINBOW_TALL: u32 = 1024;
 
 /// How many flows of light are on the bridge at once.
 ///
 /// **A whole number, and it has to be.** The picture repeats, so a flow
 /// that did not come out even at the ends would put a seam on the bridge
 /// and send it up the deck once a lap.
-pub const FLOWS: u32 = 4;
+///
+/// **Sixteen, because four was one swell over everything you could
+/// see.** Four put a swell every twenty five metres while the run was a
+/// hundred, and over eleven hundred it is every two hundred and seventy
+/// five: longer than the stretch of deck in front of you from anywhere in
+/// the field, so the whole of what you can see lifted and dropped
+/// together. That is a bridge throbbing and not light going somewhere,
+/// which is the one thing this is for. At sixteen a swell is sixty nine
+/// metres: two stills half a flow apart, from the field beside the foot,
+/// show the crest move off the ballast and up the deck.
+pub const FLOWS: u32 = 16;
 
 /// How far a flow lifts the rainbow over its own brightness, and drops it
 /// under, as a share of it.
@@ -176,8 +186,8 @@ pub const FLOWS_BY: f32 = 0.33;
 /// **Up and not down**, which is the whole of what this is for: the bridge
 /// goes somewhere, and the light in it goes the same way. At twelve a
 /// flow takes a minute and a half to run the deck, which is about three
-/// times walking pace, and the four of them are far enough apart over
-/// this run that one passes you every twenty three seconds.
+/// times walking pace, and `FLOWS` of them over this run means one passes
+/// you every six seconds.
 pub const FLOWS_RUN: f32 = 12.0;
 
 /// What the glow is multiplied by to leave a flow somewhere to go.
