@@ -12790,12 +12790,19 @@ impl Arcade {
     /// whoever reads it going to find the rest of the line.
     fn clipped(&mut self) {
         let now = self.since;
-        let Some(into) = blitzkit::one_argument("--record") else {
+        // **Where the engine is writing, and not what was asked for.** Spec
+        // 0081 records every run now, to the temp directory when nobody
+        // said where; asking `--record` here instead said nothing was
+        // being recorded on exactly the runs Jake plays, which is all of
+        // them. Jake, 2026-12-16: *i should always be able to record a
+        // clip if i'm running it.*
+        let Some(into) = blitzkit::recording() else {
             eprintln!("clip: nothing is being recorded, so there is nothing to mark");
             self.clip_went_nowhere = true;
 
             return;
         };
+        let into = into.display().to_string();
 
         self.clip_went_nowhere = false;
 
