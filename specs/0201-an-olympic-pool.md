@@ -154,6 +154,30 @@ border was cleared of it on whichever end it stands; that read
 sauna at the front, and the run started half a metre outside the east wall
 and ran backwards.
 
+**The well is lit by its own sconces.** Jake, 2026-12-16, standing in the
+cellar with the door open: a flat navy field where the way down should be.
+Every face in the shaft measured 29,32,94, the treads and the floor
+included, which is one ambient and no lamp. The only lit thing in the
+picture was the hot tub's foam glowing up through the way out at the
+bottom, and from the doorway that reads as a hole in the building with a
+patch of sky in it.
+
+This is `glass::stair_sconces`' fault in another stair: a flight that
+borrows its light from the room it leaves is dark halfway down whatever is
+done to either room. The cellar's lamps stop at its wall, this room's own
+start at the far end of the shaft, and the six metres between them had
+nothing. Three bowls down the well, staggered one wall then the other,
+each over the tread under it. They come off `spa::sconces`, so the bracket,
+the bowl and the lamp are one list and cannot drift apart.
+
+The spacing is its own number rather than `SCONCE_STEP`. The room's is 5.5
+across a flat floor; this is a flight that drops 4.6 in six, so each lamp
+stands lower than the one above it as well as further along, and the two
+would not stay equal if either room changed shape.
+
+This does not touch how dark the room itself is, which is below and is
+Jake's.
+
 ## Acceptance criteria
 
 - The pool is fifty by twenty five by two — `spa::tests::the_pool_is_olympic`
@@ -170,6 +194,8 @@ and ran backwards.
 - This room's roof is under the cellar's floor — `spa::tests::the_hall_is_under_the_cellars_floor`
 - Nothing of this room reaches the pond's bed — `spa::tests::nothing_of_this_room_reaches_the_ponds_bed`
 - The well is a stair you can walk, both ways — `spa::tests::the_well_is_a_stair_you_can_walk`
+- No step of the flight is out of reach of a lamp — `spa::tests::the_way_down_to_the_baths_is_lit`
+- Every lamp is inside the room or the well it lights — `spa::tests::every_lamp_is_in_the_room`
 - Every room of the building is on a plan of it — `plan::tests::every_room_is_named_once_and_on_itself`
 - The plan still fits the wall it hangs on — `plan::tests::it_fits_the_wall_it_is_on`
 - The clip still fits the film `refresh-examples` takes — `tour::tests::the_clip_s_tour_gets_all_the_way_round`

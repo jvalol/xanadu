@@ -1547,7 +1547,19 @@ pub const SAUNA_LIT: f32 = 0.55;
 /// to have close answers.
 pub const SAUNA_RANGE: f32 = 7.6;
 
-/// Where the sconces hang: down both long walls, clear of the way through.
+/// How far apart the sconces down the well stand, measured along its run.
+///
+/// **Its own number and not [`SCONCE_STEP`].** That one is 5.5 across a
+/// flat floor with a ceiling four metres over it. This is a flight that
+/// drops [`DUG`] in [`well_runs`], so each lamp here stands lower than the
+/// one above it as well as further along, and a bubble of [`LAMP_RANGE`]
+/// covers less of a way down than it does of a floor. The two numbers
+/// would not stay equal if either room changed shape, which is the test
+/// for whether a thing is said once or twice.
+pub const WELL_SCONCE_STEP: f32 = 2.0;
+
+/// Where the sconces hang: down both long walls, down the well, and clear
+/// of the way through.
 pub fn sconces(reaches: f32) -> Vec<Vec3> {
     let foot = cellar::stair_foot();
     let side = near(reaches);
@@ -1594,6 +1606,48 @@ pub fn sconces(reaches: f32) -> Vec<Vec3> {
                 along,
             ));
         }
+    }
+
+    // and down the well, which had none.
+    //
+    // Jake, 2026-12-16, standing in the cellar with the door open: a flat
+    // navy field where the way down should be. Measured off the frame,
+    // every face in the shaft came back 29,32,94 and so did the floor and
+    // the treads, which is one ambient and no lamp. The only lit thing in
+    // the picture was the tub's foam glowing up through the way out at the
+    // bottom, and from the doorway that reads as a hole in the building
+    // with a patch of sky in it.
+    //
+    // This is `glass::stair_sconces`' fault again in another stair: a
+    // flight that borrows its light from the room it leaves is dark
+    // halfway down whatever is done to either room. The cellar's lamps
+    // stop at its wall and the room's own stop at the far end of the
+    // shaft, so the six metres between them had nothing.
+    //
+    // **Staggered, one wall then the other**, which is how a flight is
+    // lit and is what makes three lamps enough: a facing pair lights one
+    // tread twice and the ones below it not at all.
+    let shaft = well(reaches);
+    let run = well_runs();
+    let many = ((run / WELL_SCONCE_STEP).round() as usize).max(1);
+
+    for n in 0..many {
+        let along = run * (n as f32 + 0.5) / many as f32;
+        let (face, into) = match n % 2 {
+            0 => (shaft.min.x, 1.0f32),
+            _ => (shaft.max.x, -1.0),
+        };
+
+        out.push(vec3(
+            face + into * (SCONCE.z * 0.5 + PIER_OUT),
+            // over the tread under it, and not over either floor. The
+            // flight's slope is `DUG` over `run`: measured from this
+            // room's floor the first lamp would be buried in the cellar's
+            // slab, and from the cellar's the last would be four metres
+            // up in the dark.
+            -cellar::DOWN - along * DUG / run + SCONCE_UP,
+            shaft.min.z + along,
+        ));
     }
 
     // **and none of them inside the sauna.** Spec 0222. The sauna is built
@@ -7546,26 +7600,87 @@ mod tests {
         );
     }
 
+    /// Spec 0201's way down is lit, which it was not.
+    ///
+    /// Jake, 2026-12-16, in the cellar with the door open: a flat navy
+    /// field where the stair should be. The shaft runs six metres and
+    /// drops 4.6, and the nearest lamp to the head of it was the cellar's,
+    /// on the far side of a wall. Every face in it measured 29,32,94, the
+    /// treads and the floor included, which is what one ambient and no
+    /// lamp looks like.
+    ///
+    /// **Walked rather than counted.** That there are sconces in the shaft
+    /// is not the claim; that no step of the flight is out of reach of one
+    /// is. The control is taking the well's block out of [`sconces`],
+    /// which leaves the head of the flight 5.13 from the nearest lamp
+    /// against a reach of 2.9.
+    #[test]
+    fn the_way_down_to_the_baths_is_lit() {
+        let lit = lamps(REACHES);
+        let shaft = well(REACHES);
+        let run = well_runs();
+        let steps = well_steps();
+
+        for n in 0..=steps {
+            let along = run * n as f32 / steps as f32;
+            // in the middle of the flight, at the height of somebody on
+            // the tread under them
+            let at = vec3(
+                shaft.center().x,
+                -cellar::DOWN - along * DUG / run + crate::EYE,
+                shaft.min.z + along,
+            );
+            let nearest = lit
+                .iter()
+                .fold(f32::MAX, |so_far, lamp| so_far.min(at.distance(*lamp)));
+
+            assert!(
+                nearest < LAMP_RANGE,
+                "{:.1} m down the flight the nearest lamp is {:.2} away, and \
+                 one carries {:.2}",
+                along,
+                nearest,
+                LAMP_RANGE
+            );
+        }
+    }
+
     /// Spec 0008: every lamp is inside the room it lights.
     ///
     /// The nook hung a sconce in its own doorway once, from a list of walls
     /// that had stopped matching the walls.
+    ///
+    /// **The room or the well**, since spec 0201 made the way in a shaft
+    /// and 2026-12-16 put lamps down it. The shaft is this room's own, cut
+    /// through this room's roof and drawn off this room's lists, and it is
+    /// outside the box the room's air fills. Both boxes rather than their
+    /// union, so a lamp still has to be inside one of them: what this
+    /// catches is a fitting hung in the open, and a hole between two boxes
+    /// is exactly where that happens.
     #[test]
     fn every_lamp_is_in_the_room() {
         let walls = room(REACHES);
+        let shaft = well(REACHES);
 
         for lamp in lamps(REACHES) {
+            let held = |box_: Aabb| {
+                lamp.x > box_.min.x
+                    && lamp.x < box_.max.x
+                    && lamp.z > box_.min.z
+                    && lamp.z < box_.max.z
+                    && lamp.y > box_.min.y
+                    && lamp.y < box_.max.y
+            };
+
             assert!(
-                lamp.x > walls.min.x
-                    && lamp.x < walls.max.x
-                    && lamp.z > walls.min.z
-                    && lamp.z < walls.max.z
-                    && lamp.y > walls.min.y
-                    && lamp.y < walls.max.y,
-                "a lamp at {:?} is outside a room from {:?} to {:?}",
+                held(walls) || held(shaft),
+                "a lamp at {:?} is in neither a room from {:?} to {:?} nor a \
+                 well from {:?} to {:?}",
                 lamp,
                 walls.min,
-                walls.max
+                walls.max,
+                shaft.min,
+                shaft.max
             );
         }
 
@@ -8808,10 +8923,18 @@ mod tests {
     /// None of them is a collider, so the only way one can hurt is by being
     /// somewhere it should not be: in the pool, in the doorway, or outside the
     /// walls it hangs on.
+    ///
+    /// **The room or the well**, for the reason
+    /// `every_lamp_is_in_the_room` says: the shaft is this room's own and
+    /// is outside the box the room's air fills, so a bracket down it rises
+    /// through a ceiling at -3.6 by every measure that only knows the one
+    /// box. One of the two, not their union, so a fitting hung in the gap
+    /// between them still fails.
     #[test]
     fn the_fittings_are_in_the_room() {
         let water = pool_box(REACHES);
         let room = room(REACHES);
+        let shaft = well(REACHES);
         let door = doorway(REACHES);
         let got = fittings(REACHES);
 
@@ -8826,22 +8949,25 @@ mod tests {
 
             // inside the room, give or take the hand's depth everything stands
             // proud of its own wall by
+            let held = |walls: Aabb| {
+                box_.min.x > walls.min.x - PIER_OUT - 1e-3
+                    && box_.max.x < walls.max.x + PIER_OUT + 1e-3
+                    && box_.min.z > walls.min.z - PIER_OUT - 1e-3
+                    && box_.max.z < walls.max.z + PIER_OUT + 1e-3
+                    && box_.max.y < walls.max.y + 1e-3
+            };
+
             assert!(
-                box_.min.x > room.min.x - PIER_OUT - 1e-3
-                    && box_.max.x < room.max.x + PIER_OUT + 1e-3
-                    && box_.min.z > room.min.z - PIER_OUT - 1e-3
-                    && box_.max.z < room.max.z + PIER_OUT + 1e-3,
-                "a {:?} at {:?} to {:?} is outside the room",
+                held(room) || held(shaft),
+                "a {:?} at {:?} to {:?} is held by neither the room, from \
+                 {:?} to {:?}, nor the well, from {:?} to {:?}",
                 made,
                 box_.min,
-                box_.max
-            );
-            assert!(
-                box_.max.y < room.max.y + 1e-3,
-                "a {:?} reaches {} through a ceiling at {}",
-                made,
-                box_.max.y,
-                room.max.y
+                box_.max,
+                room.min,
+                room.max,
+                shaft.min,
+                shaft.max
             );
 
             // and clear of the way through, which is the one piece of wall that
