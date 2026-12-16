@@ -185,7 +185,7 @@ pub const OPTIONS: Options = Options {
             name: "--open-case",
             also: "",
             takes: "",
-            says: "hold the hall of mirrors' bookcase open",
+            says: "hold the hall of mirrors' bookcase and the baths' door open, which a posed camera cannot do",
         },
         Asked {
             name: "--dump-mirrors",

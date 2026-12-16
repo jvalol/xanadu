@@ -1724,8 +1724,20 @@ impl Room {
         self.sauna_swing += (to - self.sauna_swing).clamp(-by, by);
 
         // and the door to the baths, heavier than glass and lighter than a
-        // bookcase with four hundred books in it
-        let to = if self.baths_open { 1.0 } else { 0.0 };
+        // bookcase with four hundred books in it.
+        //
+        // **`--open-case` holds this one too**, for the reason written
+        // against the bookcase above and found again on 2026-12-16: the
+        // whole way down to the baths is behind this door, so a posed
+        // camera stands at a shut one and nothing through it can be
+        // looked at offscreen. Seeing the flat navy field in the well
+        // took a fourteen second film, and then a second one to check
+        // the fix, because `--pose` could not open a door.
+        let to = if self.baths_open || blitzkit::asked_for("--open-case") {
+            1.0
+        } else {
+            0.0
+        };
         let by = dt / crate::spa::SWINGS;
 
         self.baths_swing += (to - self.baths_swing).clamp(-by, by);
