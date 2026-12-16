@@ -736,24 +736,36 @@ pub fn flies(at: Vec3, wish: Vec3, dt: f32, solid: &[blitzkit::collision::Obb]) 
 /// and whoever is falling down one is in the world's own frame until they
 /// land.
 fn standing_in(at: Vec3, solid: &[blitzkit::collision::Obb]) -> glam::Quat {
+    match stood_on(at, solid) {
+        Some(up) => glam::Quat::from_rotation_arc(Vec3::Y, up),
+        None => stands_at(at),
+    }
+}
+
+/// Which way up whatever is under your feet is, if anything is.
+///
+/// **The same question [`standing_in`] asks, with the answer to "anything
+/// at all?" left in.** The eye wants both halves: on a floor it wants the
+/// floor's up, and in the air over Valhalla's ball it wants that ball's
+/// rather than this world's, which is a different question and not one a
+/// box can answer.
+pub(crate) fn stood_on(at: Vec3, solid: &[blitzkit::collision::Obb]) -> Option<Vec3> {
     let ground = up_at(at);
     let over = crate::walk::STEP;
     let from = at + ground * over;
-    let under = solid
+
+    solid
         .iter()
         .filter_map(|box_| {
             blitzkit::collision::ray_turned(from, -ground, box_)
                 .filter(|fell| *fell <= over * 2.0)
                 .map(|fell| (fell, box_.turn * Vec3::Y))
         })
-        .min_by(|one, other| one.0.total_cmp(&other.0));
-
-    match under {
+        .min_by(|one, other| one.0.total_cmp(&other.0))
         // and nothing stood on its head: a box whose own up points away
         // from the ground's is one you are standing under rather than on
-        Some((_, up)) if up.dot(ground) > 0.0 => glam::Quat::from_rotation_arc(Vec3::Y, up),
-        _ => stands_at(at),
-    }
+        .map(|(_, up)| up)
+        .filter(|up| up.dot(ground) > 0.0)
 }
 
 /// A wish laid flat in the frame it is going to be walked in, at the pace

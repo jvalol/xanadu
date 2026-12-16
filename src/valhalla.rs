@@ -167,19 +167,33 @@ pub const HOLDS_UP_TO: f32 = 30.0;
 /// `None` anywhere else, which is the big world's answer and the caller's
 /// to fall back on.
 ///
-/// **Over its own ground and nowhere else.** Height alone is not enough:
-/// a point sixty metres out along the deck is still within
-/// [`HOLDS_UP_TO`] of a ball this small, because the ball has curved away
-/// underneath it, and claiming it tipped the player's head forty degrees
-/// while they stood on the rigid bridge. The footprint is the one slab
-/// [`ground`] lays, which laps a metre under the landing, so the hand-off
-/// happens where the lane crosses the crown and the two ups agree.
+/// **Not out over the bridge, which height alone cannot tell you.** A
+/// point sixty metres out along the deck is still within [`HOLDS_UP_TO`]
+/// of a ball this small, because the ball has curved away underneath it,
+/// and claiming it tipped the player's head forty degrees while they
+/// stood on the rigid bridge. The bridge comes in from the east and is
+/// the one built thing up here that is not on this ball, so the cut is
+/// the east edge of the slab [`ground`] lays, which laps a metre under
+/// the landing: the hand-off happens where the lane crosses the crown and
+/// the two ups agree.
+///
+/// **And east is the whole of the question**, since [`patch_at`] made the
+/// ground the ball rather than that slab. The other three edges were
+/// refusing a body standing on this ball, and the big world answered for
+/// it: twenty-nine degrees of tilt, leaning a different way out of each
+/// edge. They are not far out, either. The slab's west edge is the hall's
+/// own west gable, so one step past that wall was a step into the big
+/// world's up. Jake, 2026-12-16: *i still walk slightly tilted to the
+/// right or the left.*
+///
+/// Walk far enough round the back of the ball and the flat reading comes
+/// east again, which this still refuses. That is two hundred and fifty
+/// metres of empty ball away.
 pub fn up_at(reaches: f32, at: Vec3) -> Option<Vec3> {
     let slab = ground(reaches);
     let here = crate::world::flattened(at);
 
-    if !(slab.min.x..=slab.max.x).contains(&here.x) || !(slab.min.z..=slab.max.z).contains(&here.z)
-    {
+    if here.x > slab.max.x {
         return None;
     }
 
@@ -2876,7 +2890,7 @@ mod tests {
     /// ball's up out there tipped the player's head forty degrees while
     /// they stood on rigid stone.
     #[test]
-    fn this_ball_holds_you_up_over_its_own_ground_and_nowhere_else() {
+    fn this_ball_holds_you_up_over_its_own_ground_and_not_out_over_the_bridge() {
         let crown = crown(REACHES);
         let out = crate::world::placed(crown + Vec3::X * 60.0);
 

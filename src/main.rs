@@ -24159,6 +24159,81 @@ mod tests {
         one
     }
 
+    /// Spec 0298: the eye is level with what the feet are standing on,
+    /// walked right across Valhalla's yard.
+    ///
+    /// **Jake, 2026-12-16: *i still walk slightly tilted to the right or
+    /// the left.*** Two faults in one, and the second is why this is
+    /// walked rather than measured in one spot. The ground was four metre
+    /// tiles, each tangent at its own middle rather than under your feet,
+    /// which is two degrees of roll at a tile's corner that changes sign
+    /// as you cross into the next one. And past where that ball's slab
+    /// ended `valhalla::up_at` gave up, so the world's up answered for a
+    /// body standing on Valhalla: thirty degrees and rising.
+    ///
+    /// The control is `stood`: put the eye back on `valhalla::up_at` and
+    /// the far half of this walk is thirty degrees out.
+    #[test]
+    fn the_eye_is_level_with_the_ground_under_your_feet() {
+        let mut one = on_a_finished_bridge();
+        let reaches = one.room.reaches;
+        let middle = valhalla::at(reaches);
+        let slab = valhalla::ground(reaches);
+
+        one.at = landmark::posed(reaches, vec3(middle.x + 6.0, middle.y, middle.z - 8.0));
+        one.eye = middle.y + EYE;
+        one.yaw = -std::f32::consts::FRAC_PI_2;
+        one.pitch = 0.0;
+        one.walking = [true, false, false, false];
+
+        let mut went_west = false;
+        let mut went_north = false;
+
+        for n in 0..1200 {
+            // west out of the yard first, then north out of it, because the
+            // slab this used to be gated on has four edges and the two it
+            // was crossed at tip you opposite ways
+            if n == 600 {
+                one.yaw = 0.0;
+            }
+
+            one.aimed_and_moved(1.0 / 60.0);
+
+            // the first frame is the drop onto the ground, which is the one
+            // frame of the walk that is not standing on anything
+            if n < 2 {
+                continue;
+            }
+
+            let solid = one.standing_on();
+            let Some(stood) = world::stood_on(one.at, &solid) else {
+                continue;
+            };
+            let flat = world::flattened(one.at);
+            let tilt = stood.angle_between(one.turned() * Vec3::Y).to_degrees();
+
+            went_west |= flat.x < slab.min.x - 4.0;
+            went_north |= flat.z < slab.min.z - 4.0;
+
+            assert!(
+                tilt < 0.2,
+                "standing at {:.2} {:.2} the eye is {:.2} degrees off the \
+                 ground under it",
+                flat.x,
+                flat.z,
+                tilt,
+            );
+        }
+
+        assert!(
+            went_west && went_north,
+            "the walk got west of the old ground {} and north of it {}, and \
+             it has to do both",
+            went_west,
+            went_north,
+        );
+    }
+
     fn climbed_the_bridge_from(running: bool, dt: f32, frames: u32, askew: f32) {
         let mut one = on_a_finished_bridge();
 

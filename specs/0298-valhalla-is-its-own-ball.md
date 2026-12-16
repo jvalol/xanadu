@@ -127,18 +127,35 @@ The slab is still what `up_at` reads as a footprint, and `ground` still
 lays out where the buildings go. What it no longer does is decide where
 there is anything to stand on.
 
-**And the footprint is half of that question, not a tidy-up.**
+**And which way it is asked matters, not just how high.**
 
 Height on its own claims the bridge. The ball curves away under the deck,
 so a point sixty metres out along it is only twenty-two metres over the
 ball and well inside `HOLDS_UP_TO`; taking this ball's up out there tipped
 the player's head forty degrees while they stood on rigid stone, and the
 climb saw it as a camera 0.85 over a deck it has to stay 0.9 above. The
-footprint is the slab `ground` lays, which laps a metre under the landing,
-so the hand-off falls where the lane crosses the crown and the two ups
-agree. `up_at` asks the footprint first, and
-`this_ball_holds_you_up_over_its_own_ground_and_nowhere_else` holds it
-with the height test as its own control.
+bridge comes in from the east and is the one built thing up here that is
+not on this ball, so the cut is the east edge of the slab `ground` lays,
+which laps a metre under the landing: the hand-off falls where the lane
+crosses the crown and the two ups agree.
+`this_ball_holds_you_up_over_its_own_ground_and_not_out_over_the_bridge`
+holds it with the height test as its own control.
+
+**East is the whole of the question.** It was the whole slab at first, all
+four edges, which was right while that slab was also the only ground. It
+is not any more, and the other three edges were refusing a body standing
+on this ball: `up_at` said no and the big world answered instead, which is
+twenty-nine degrees of tilt and it leans a different way out of each edge.
+They are not far out, either. The slab runs from the hall's own west gable
+to seventeen metres east of its middle, and twenty-three either side, so
+one step west past that wall was a step into the big world's up. Jake,
+2026-12-16: *i still walk slightly tilted to the right or the left.*
+Walk far enough round the back of the ball and the flat reading comes east
+again, which this still refuses; that is two hundred and fifty metres of
+empty ball away.
+`the_eye_is_level_with_the_ground_under_your_feet` walks west out of the
+yard and then north out of it and holds the eye within a fifth of a degree
+of the ground under the feet, with the four-edged slab as its control.
 
 ## What it is not
 
