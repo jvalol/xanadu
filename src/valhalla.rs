@@ -186,21 +186,38 @@ pub const HOLDS_UP_TO: f32 = 30.0;
 /// world's up. Jake, 2026-12-16: *i still walk slightly tilted to the
 /// right or the left.*
 ///
-/// Walk far enough round the back of the ball and the flat reading comes
-/// east again, which this still refuses. That is two hundred and fifty
-/// metres of empty ball away.
+/// **And the cut is only the crown's own side of the ball**, per
+/// [`crowned`]. The flat reading comes east again round the back, which
+/// cost nothing while the far side was unreachable and everything once it
+/// was not: the walk reads this to know which way it falls, so the bottom
+/// of the ball was a ring of ground that threw you off. The bridge is over
+/// one hemisphere and the other cannot hold it.
 pub fn up_at(reaches: f32, at: Vec3) -> Option<Vec3> {
-    let slab = ground(reaches);
-    let here = crate::world::flattened(at);
-
-    if here.x > slab.max.x {
-        return None;
-    }
-
     let out = at - carried_core(reaches);
     let over = out.length() - BALL;
 
-    (over > -GROUND_DEEP * 2.0 && over < HOLDS_UP_TO).then(|| out.normalize_or(Vec3::Y))
+    if over <= -GROUND_DEEP * 2.0 || over >= HOLDS_UP_TO {
+        return None;
+    }
+
+    let slab = ground(reaches);
+    let here = crate::world::flattened(at);
+
+    if out.dot(crowned(reaches)) > 0.0 && here.x > slab.max.x {
+        return None;
+    }
+
+    Some(out.normalize_or(Vec3::Y))
+}
+
+/// Which way the crown stands from this ball's middle, out where it hangs.
+///
+/// The ball's own north, and the half of it the bridge comes in over.
+fn crowned(reaches: f32) -> Vec3 {
+    let top = crate::bridge::rides_on_top(reaches, blitzkit::mesh::Transform::at(crown(reaches)))
+        .position;
+
+    (top - carried_core(reaches)).normalize_or(Vec3::Y)
 }
 
 /// This ball's middle, out where it actually hangs.
@@ -2458,7 +2475,7 @@ mod tests {
             } else {
                 Vec3::ZERO
             };
-            let (next, fell) = crate::world::walked(at, wish, falling, step, solid, true);
+            let (next, fell) = crate::world::walked(REACHES, at, wish, falling, step, solid, true);
 
             at = next;
             falling = fell;

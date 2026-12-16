@@ -6993,6 +6993,7 @@ pub mod tests {
             }
 
             let (next, fell) = crate::world::walked(
+                REACHES,
                 at,
                 crate::world::stands_at(at) * going,
                 falling,

@@ -181,6 +181,39 @@ east out of the yard and over the hand-off, holding the view within a
 twentieth of a degree of square and the roll to a degree a frame. Its
 control is the old reading, which is twenty-six degrees out.
 
+**And the walk asks the same question the eye does**, per
+`world::upright`. The walk probes for the floor along one direction and
+throws away a box whose own up disagrees with that direction, and both
+readings were the big world's. Ninety degrees round this ball the ground
+underfoot therefore counted as a ceiling: Jake walked there in fifteen
+seconds on 2026-12-16, *i think i fell off valhalla. started spinning and
+it didn't make sense*, and his own run falls at ninety point one degrees.
+He had not fallen off it. It had stopped being under him, and the fall
+that followed was along the big world's down, which from the side of this
+ball leads away from it rather than onto it.
+
+So `standing_in` reads `upright`, which is this ball's up where `up_at`
+claims a point and the world's everywhere else, and a body in the air up
+here falls to the ball it is over. The ground was already the whole ball,
+per `patch_at`, so with the frame right you walk round the side of it and
+under it: `you_can_walk_round_the_side_of_this_ball` walks from the yard
+to the bottom, a hundred and eighty degrees, held square and never
+falling.
+
+**The east cut is the crown's own hemisphere**, not the whole of the flat
+reading. Round the back the flat x comes east again, which cost nothing
+while the far side was unreachable and threw you off the bottom of the
+ball once it was not. The bridge is over one hemisphere; the other cannot
+hold it.
+
+**The seam that is left is the east face**, where the ball's own ground
+runs under the bridge's deck. Coming up that side the ball hands you back
+to the world while you are still standing on it, which is the honest
+reading of a flat cut and reads as a lean. Nothing is up there and nobody
+has walked it but the test, which stops at the bottom and says so; the
+answer when it matters is to ask what the feet are standing on rather than
+where the point is.
+
 ## What it is not
 
 The join at the landing is a seam. The bridge is carried rigidly and this

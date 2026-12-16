@@ -3795,6 +3795,7 @@ impl Arcade {
             // being out past anything there is to meet.
             (None, true) if !self.going.godly() => (
                 self.kept_over_the_ground(world::flies(
+                    self.room.reaches,
                     self.at,
                     wish.normalize_or_zero() * pace * FLIES,
                     dt,
@@ -12304,6 +12305,7 @@ impl Arcade {
         }
 
         let went = world::walked(
+            self.room.reaches,
             self.at,
             going,
             self.falling,
@@ -24122,6 +24124,7 @@ mod tests {
 
             for _ in 0..600 {
                 one.at = one.kept_over_the_ground(world::flies(
+                    one.room.reaches,
                     one.at,
                     world::up_at(one.at) * SPEED * FLIES,
                     dt,
@@ -24162,6 +24165,7 @@ mod tests {
 
             for _ in 0..120 {
                 let went = world::walked(
+                    one.room.reaches,
                     one.at,
                     Vec3::ZERO,
                     one.falling,
@@ -24285,6 +24289,111 @@ mod tests {
         );
     }
 
+    /// Spec 0298: walking west out of the yard takes you round the side
+    /// of this ball, rather than off it.
+    ///
+    /// **Jake, 2026-12-16, after fifteen seconds of walking: *i think i
+    /// fell off valhalla. started spinning and it didn't make sense.***
+    /// His own run is in the scratchpad and the fall begins at ninety point
+    /// one degrees round from the crown, which is the whole of the cause:
+    /// the walk probed for the floor along the big world's up and threw
+    /// away any box whose own up disagreed with it, so at ninety degrees
+    /// the ground under his feet counted as a ceiling. He then fell along
+    /// the big world's down, which from there is off this ball rather than
+    /// onto it, so he rose away from it at terminal speed with the camera
+    /// upside down.
+    ///
+    /// The controls are two. Put both of `standing_in`'s readings back on
+    /// the big world's up and this falls at ninety point oh degrees, which
+    /// is his run to a tenth; either reading alone holds the body, since
+    /// each of them sets the frame the walk works in. Take the hemisphere
+    /// out of `valhalla::up_at` and the ball stops answering at the bottom,
+    /// where the flat reading comes east again.
+    ///
+    /// It walks to the bottom and stops there. Carry on round and you come
+    /// up the east face under the bridge, where this ball hands you back to
+    /// the world on purpose and the view squares to it: standing on ball
+    /// ground under a deck that is not this ball's is a seam spec 0298
+    /// names and does not pretend to have solved.
+    #[test]
+    fn you_can_walk_round_the_side_of_this_ball() {
+        let mut one = on_a_finished_bridge();
+        let reaches = one.room.reaches;
+        let middle = valhalla::at(reaches);
+        let core = valhalla::carried_core(reaches);
+
+        one.at = landmark::posed(reaches, vec3(middle.x + 6.0, middle.y, middle.z - 8.0));
+        one.eye = middle.y + EYE;
+        one.yaw = -std::f32::consts::FRAC_PI_2;
+        one.pitch = 0.0;
+        one.walking = [true, false, false, false];
+
+        let mut round = 0.0_f32;
+
+        for n in 0..3500 {
+            one.aimed_and_moved(1.0 / 60.0);
+
+            // the first frame is the drop onto the ground, which is the one
+            // frame of the walk that is not standing on anything
+            if n < 2 {
+                continue;
+            }
+
+            let out = (one.at - core).normalize_or(Vec3::Y);
+
+            round = round.max(out.angle_between(world::up_at(one.at)).to_degrees());
+
+            // out past the buildings before measuring anything, since the
+            // hall's own floor stands a half metre proud of the ball it is
+            // set into, and stepping off its edge is a half metre of honest
+            // falling
+            if round < 30.0 {
+                continue;
+            }
+
+            let over = (one.at - core).length() - valhalla::BALL;
+
+            assert!(
+                over.abs() < 0.5,
+                "{:.1} degrees round this ball the body is {:.2} off its \
+                 ground",
+                round,
+                over,
+            );
+            assert!(
+                one.falling.abs() < 0.01,
+                "{:.1} degrees round this ball the body is falling at {:.2}",
+                round,
+                one.falling,
+            );
+
+            assert!(
+                valhalla::up_at(reaches, one.at).is_some(),
+                "{:.1} degrees round this ball, standing on it, and it has \
+                 stopped answering for which way is up",
+                round,
+            );
+
+            let off = one.rolling.angle_between(out).to_degrees();
+
+            assert!(
+                off < 2.0,
+                "{:.1} degrees round this ball the view is {:.1} degrees off \
+                 square to it",
+                round,
+                off,
+            );
+        }
+
+        assert!(
+            round > 170.0,
+            "the walk only got {:.1} degrees round this ball, and it has to \
+             reach the bottom of it: that is where the flat reading comes \
+             east again",
+            round,
+        );
+    }
+
     /// Spec 0298: the eye is level with what the feet are standing on,
     /// walked right across Valhalla's yard.
     ///
@@ -24332,7 +24441,7 @@ mod tests {
             }
 
             let solid = one.standing_on();
-            let Some(stood) = world::stood_on(one.at, &solid) else {
+            let Some(stood) = world::stood_on(one.room.reaches, one.at, &solid) else {
                 continue;
             };
             let flat = world::flattened(one.at);

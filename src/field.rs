@@ -2121,6 +2121,7 @@ mod tests {
             let solid = standing_on_turned(reaches, building, &rock, at);
             let going = wish(crate::world::flattened(at), frame);
             let (next, fell) = crate::world::walked(
+                reaches,
                 at,
                 crate::world::stands_at(at) * going,
                 falling,

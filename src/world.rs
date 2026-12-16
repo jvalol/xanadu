@@ -651,6 +651,7 @@ pub fn stands_at(at: Vec3) -> glam::Quat {
 /// that walks is one body wide and every caller was passing `RADIUS`,
 /// which is the same reason `aloft::walked_in_frame` asks for none.
 pub fn walked(
+    reaches: f32,
     at: Vec3,
     wish: Vec3,
     falling: f32,
@@ -662,7 +663,7 @@ pub fn walked(
     // because it is a speed and not a direction: how fast you are going
     // down is the same number in anybody's frame, and which way down is
     // gets asked again wherever the next frame starts.
-    let turn = standing_in(at, solid);
+    let turn = standing_in(reaches, at, solid);
     let back = turn.inverse();
     let here: Vec<blitzkit::collision::Obb> = solid
         .iter()
@@ -694,8 +695,14 @@ pub fn walked(
 /// which out in the air is the ground's. A flyer has no floor to take a
 /// frame from and the ground's is the honest answer: it is the frame the
 /// boxes round you were built in.
-pub fn flies(at: Vec3, wish: Vec3, dt: f32, solid: &[blitzkit::collision::Obb]) -> Vec3 {
-    let turn = standing_in(at, solid);
+pub fn flies(
+    reaches: f32,
+    at: Vec3,
+    wish: Vec3,
+    dt: f32,
+    solid: &[blitzkit::collision::Obb],
+) -> Vec3 {
+    let turn = standing_in(reaches, at, solid);
     let back = turn.inverse();
     let here: Vec<blitzkit::collision::Obb> = solid
         .iter()
@@ -735,11 +742,28 @@ pub fn flies(at: Vec3, wish: Vec3, dt: f32, solid: &[blitzkit::collision::Obb]) 
 /// A step above the feet to a step below, since further than that is a drop
 /// and whoever is falling down one is in the world's own frame until they
 /// land.
-fn standing_in(at: Vec3, solid: &[blitzkit::collision::Obb]) -> glam::Quat {
-    match stood_on(at, solid) {
+fn standing_in(reaches: f32, at: Vec3, solid: &[blitzkit::collision::Obb]) -> glam::Quat {
+    match stood_on(reaches, at, solid) {
         Some(up) => glam::Quat::from_rotation_arc(Vec3::Y, up),
-        None => stands_at(at),
+        // **And the up of wherever you are falling, which out past
+        // Valhalla is not this world's**, per [`upright`]: a body in the
+        // air over that ball falls to that ball.
+        None => glam::Quat::from_rotation_arc(Vec3::Y, upright(reaches, at)),
     }
+}
+
+/// Which way is up at a point, asked of whichever ball holds it.
+///
+/// **Because this building has two.** Spec 0298 hung a ball of eighty
+/// metres over a world of three thousand, and the walk read the big one
+/// everywhere: it probes for the floor along this direction and throws
+/// away a box whose own up disagrees with it, so ninety degrees round
+/// Valhalla the ground underfoot counted as a ceiling. Jake walked there
+/// in fifteen seconds, 2026-12-16: *i think i fell off valhalla. started
+/// spinning and it didn't make sense.* He had not fallen off it; it had
+/// stopped being under him.
+pub fn upright(reaches: f32, at: Vec3) -> Vec3 {
+    crate::valhalla::up_at(reaches, at).unwrap_or_else(|| up_at(at))
 }
 
 /// Which way up whatever is under your feet is, if anything is.
@@ -749,8 +773,8 @@ fn standing_in(at: Vec3, solid: &[blitzkit::collision::Obb]) -> glam::Quat {
 /// floor's up, and in the air over Valhalla's ball it wants that ball's
 /// rather than this world's, which is a different question and not one a
 /// box can answer.
-pub(crate) fn stood_on(at: Vec3, solid: &[blitzkit::collision::Obb]) -> Option<Vec3> {
-    let ground = up_at(at);
+pub(crate) fn stood_on(reaches: f32, at: Vec3, solid: &[blitzkit::collision::Obb]) -> Option<Vec3> {
+    let ground = upright(reaches, at);
     let over = crate::walk::STEP;
     let from = at + ground * over;
 
@@ -831,6 +855,10 @@ impl Ratio for f32 {
 
 #[cfg(test)]
 mod tests {
+    /// How far the real building reaches, which these tests need only so
+    /// the walk can ask which ball is under a body. Nothing here is
+    /// anywhere near Valhalla.
+    const REACHES: f32 = 9.5;
 
     /// Spec 0150: a map on the far ball reads the way the ball is wound.
     ///
@@ -1600,7 +1628,7 @@ mod tests {
         let wish = vec3(crate::SPEED, 0.0, 0.0);
         let step = 1.0 / 60.0;
         let plain = crate::walk::walk_turned(from, wish, 0.0, crate::RADIUS, step, &[ground], true);
-        let frame = walked(from, wish, 0.0, step, &[ground], true);
+        let frame = walked(REACHES, from, wish, 0.0, step, &[ground], true);
 
         assert!(
             frame.0.distance(plain.0) > 1e-5,
@@ -1651,7 +1679,8 @@ mod tests {
                     let ground = patch(vec3(here.x, 0.0, here.z));
                     let up = up_at(*at);
                     let going = (Vec3::X - up * up.dot(Vec3::X)).normalize();
-                    let (next, fell) = walked(*at, going * pace, *falling, step, &[ground], true);
+                    let (next, fell) =
+                        walked(REACHES, *at, going * pace, *falling, step, &[ground], true);
 
                     *at = next;
                     *falling = fell;

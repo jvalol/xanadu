@@ -2063,7 +2063,13 @@ mod tests {
         let mut at = floor;
 
         for _ in 0..600 {
-            at = crate::world::flies(at, Vec3::Y * crate::SPEED * crate::FLIES, step, &solid);
+            at = crate::world::flies(
+                reaches,
+                at,
+                Vec3::Y * crate::SPEED * crate::FLIES,
+                step,
+                &solid,
+            );
         }
 
         assert!(

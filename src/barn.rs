@@ -1106,7 +1106,8 @@ mod tests {
                 at = next;
                 falling = 0.0;
             } else {
-                let (next, fell) = crate::world::walked(at, wish, falling, step, &solid, true);
+                let (next, fell) =
+                    crate::world::walked(reaches, at, wish, falling, step, &solid, true);
 
                 at = next;
                 falling = fell;
@@ -1275,7 +1276,8 @@ mod tests {
                 at = next;
                 falling = 0.0;
             } else {
-                let (next, fell) = crate::world::walked(at, wish, falling, step, &solid, true);
+                let (next, fell) =
+                    crate::world::walked(reaches, at, wish, falling, step, &solid, true);
 
                 at = next;
                 falling = fell;
