@@ -315,26 +315,26 @@ pub fn rides_from(
     )
 }
 
-/// How big a piece the yard's ground is cut into, and how far the pieces
+/// How big a piece a floor up here is cut into, and how far the pieces
 /// lap.
 ///
-/// **Because a box cannot curve.** The ground was one slab, which is right
+/// **Because a box cannot curve.** The floor was one slab, which is right
 /// on a flat world and is a tilted lid on a round one: domed whole it
 /// leans by the angle at its middle and leaves the far corners four
 /// metres in the air. Cut into pieces, each piece sits on the ball where
 /// it is and the chord under a piece this size is a centimetre and a
 /// quarter, which is a thirtieth of a step.
 ///
+/// **The yard's ground is not cut into these any more**, per `PATCH`: a
+/// tile is tangent at its own middle rather than under your feet, so what
+/// you walk on is one piece carried with you and the tiles are the
+/// hall's floor alone.
+///
 /// They lap because two faces meeting at the walking surface stop a walk
 /// dead and `walk` reports nothing at all, which this building has found
 /// three times. A lap buries both of them inside the neighbour.
 pub const GROUND_TILE: f32 = 4.0;
 pub const GROUND_LAP: f32 = 0.6;
-
-/// The yard's ground in pieces, for doming.
-pub fn ground_tiles(reaches: f32) -> Vec<Aabb> {
-    tiled(ground(reaches))
-}
 
 /// And the hall's floor, for the same reason and one more.
 ///
@@ -387,6 +387,36 @@ fn tiled_by(slab: Aabb, tile: f32, lap: f32) -> Vec<Aabb> {
 /// A slab cut into the ground's own pieces.
 fn tiled(slab: Aabb) -> Vec<Aabb> {
     tiled_by(slab, GROUND_TILE, GROUND_LAP)
+}
+
+/// How wide the piece of this ball you actually stand on is.
+///
+/// **Because the ground up here is the ball and not a slab on it.** What
+/// you could walk on was `ground`, which is 33 by 46 and has an edge:
+/// the ball is drawn whole, so past that edge there was ground to see and
+/// none to stand on. Jake, 2026-12-16: *i walked past a building and fell
+/// off the planet.* The slab's west edge is the hall's own west gable, so
+/// there was nothing at all to stand on past that wall.
+///
+/// So it is the field's answer, per `field::PATCH`: one piece, tangent
+/// where you are, carried with you. The error on a tangent patch is the
+/// distance from its middle squared over twice the radius, which on a
+/// ball of eighty is a centimetre and a half two metres out, where the
+/// step probe and the sweep both read it, and twenty at its own corner,
+/// which nothing stands on.
+pub const PATCH: f32 = 8.0;
+
+/// The ground under you up here, as the piece of it you are standing on.
+pub fn patch_at(reaches: f32, at: Vec3) -> blitzkit::collision::Obb {
+    let core = carried_core(reaches);
+    let up = (at - core).normalize_or(Vec3::Y);
+    let middle = core + up * (BALL - crate::room::THICK * 0.5);
+
+    blitzkit::collision::Obb::new(
+        middle,
+        glam::Quat::from_rotation_arc(Vec3::Y, up),
+        vec3(PATCH, crate::room::THICK, PATCH) * 0.5,
+    )
 }
 
 /// How long one stone of a sill is, how far it laps the next, how far it
@@ -1383,11 +1413,31 @@ pub fn solid_turned(reaches: f32, trail: &Trail) -> Vec<blitzkit::collision::Obb
         .collect()
 }
 
+/// The same with the ground under your feet on the end of it, which is
+/// what the game asks for.
+///
+/// **Because the ground up here follows you**, per [`patch_at`]. The ball
+/// is drawn whole and what holds you up is the piece of it you are
+/// standing on, so this list is a different list wherever you stand,
+/// while `solid_turned` above is the built things and is the same list
+/// from anywhere. Only while you are near enough to be on it: the patch
+/// is one box, and asked for from the arcade it would hang six hundred
+/// metres up over nobody.
+pub fn stops_you(reaches: f32, trail: &Trail, at: Vec3) -> Vec<blitzkit::collision::Obb> {
+    let mut out = solid_turned(reaches, trail);
+
+    if crate::bridge::whole(trail) && (at - carried_core(reaches)).length() < BALL + HOLDS_UP_TO {
+        out.push(patch_at(reaches, at));
+    }
+
+    out
+}
+
 /// **Read by tests and no longer by the game**, which takes
-/// `solid_turned` above.
+/// `stops_you` above.
 #[cfg(test)]
-pub fn solid(reaches: f32, trail: &Trail) -> Vec<Aabb> {
-    solid_turned(reaches, trail)
+pub fn solid(reaches: f32, trail: &Trail, at: Vec3) -> Vec<Aabb> {
+    stops_you(reaches, trail, at)
         .iter()
         .map(|box_| box_.bounds())
         .collect()
@@ -1418,10 +1468,7 @@ pub(crate) fn solid_anchored(reaches: f32, trail: &Trail) -> Vec<(Vec3, Aabb)> {
     // is the split spec 0298 draws it in: a collider written the other
     // way is half a metre from the wall you can see.
     let shell = |box_: Aabb| (hall, bedded_box(&built_hall, box_));
-    let mut out: Vec<(Vec3, Aabb)> = ground_tiles(reaches)
-        .into_iter()
-        .map(|tile| (tile.center(), tile))
-        .collect();
+    let mut out: Vec<(Vec3, Aabb)> = Vec::new();
 
     out.extend(
         built(reaches)
@@ -2320,9 +2367,9 @@ mod tests {
     /// bridge it stands on the end of.
     /// The bridge and the hall, as boxes that can be turned, which is what
     /// a walk wants: spec 0136 stands both of them on the ground.
-    fn everything_turned() -> Vec<blitzkit::collision::Obb> {
+    fn everything_turned(at: Vec3) -> Vec<blitzkit::collision::Obb> {
         let mut out = crate::bridge::solid_turned(REACHES, crate::bridge::reach(&done()));
-        out.extend(solid_turned(REACHES, &done()));
+        out.extend(stops_you(REACHES, &done(), at));
         out
     }
 
@@ -2373,13 +2420,23 @@ mod tests {
     /// The wish is a direction on the hall's own floor, so it is worked
     /// out flat and turned onto the ground the hall is carried onto before
     /// the walk sees it.
-    fn walked(from: Vec3, to: Vec3, seconds: f32, solid: &[blitzkit::collision::Obb]) -> Vec3 {
+    /// **Asked again every frame**, because the ground up here is one
+    /// patch carried with you per [`patch_at`] and a list taken once
+    /// leaves it where the walk started.
+    fn walked(
+        from: Vec3,
+        to: Vec3,
+        seconds: f32,
+        solid: impl Fn(Vec3) -> Vec<blitzkit::collision::Obb>,
+    ) -> Vec3 {
         let (_, turn) = crate::world::riding(crate::bridge::top(REACHES));
         let step = 1.0 / 60.0;
         let mut at = carried(from);
         let mut falling = 0.0;
 
         for _ in 0..(seconds / step) as u32 {
+            let solid = solid(at);
+            let solid = &solid[..];
             let here = set_down(at);
             let way = vec3(to.x - here.x, 0.0, to.z - here.z);
             let wish = if way.length_squared() > 1e-4 {
@@ -2474,8 +2531,10 @@ mod tests {
     /// worse than nothing, so it is there exactly when the bridge is.
     #[test]
     fn nothing_until_the_bridge_is_there() {
-        assert!(solid(REACHES, &Trail::new()).is_empty());
-        assert!(!solid(REACHES, &done()).is_empty());
+        let stood = carried(at(REACHES));
+
+        assert!(solid(REACHES, &Trail::new(), stood).is_empty());
+        assert!(!solid(REACHES, &done(), stood).is_empty());
     }
 
     /// Spec 0056: stepping through is stepping across and not up, and the
@@ -2549,7 +2608,6 @@ mod tests {
 
     #[test]
     fn you_cannot_walk_up_onto_the_fire() {
-        let solid = everything_turned();
         let trench = fire(REACHES);
         // both gates, and by a margin a float cannot close: a kerb written
         // against one of them came out level with the other, and whether it
@@ -2575,7 +2633,7 @@ mod tests {
             // dropped in beside it at floor height, not over the kerb
             let start = vec3(x, trench.min.y + 0.4, trench.min.z - 1.6);
             let want = vec3(x, trench.min.y, trench.max.z + 1.6);
-            let ended = walked(start, want, 6.0, &solid);
+            let ended = walked(start, want, 6.0, everything_turned);
 
             assert!(
                 ended.z < trench.min.z,
@@ -2590,17 +2648,50 @@ mod tests {
         }
     }
 
+    /// Spec 0298: the ground up here is the ball, so there is nowhere to
+    /// walk off.
+    ///
+    /// **Jake, 2026-12-16: *i walked past a building and fell off the
+    /// planet.*** What held you up was `ground`, one slab 33 by 46, while
+    /// what was drawn was the whole ball: past the slab's edge there was
+    /// ground to see and none to stand on. `patch_at` is the piece of the
+    /// ball under your own feet, so the edge is gone.
+    ///
+    /// The control is the distance: a walk that stops short of where the
+    /// slab ended never asked the question.
+    #[test]
+    fn you_cannot_walk_off_the_edge_of_the_world() {
+        let middle = at(REACHES);
+        let slab = ground(REACHES);
+        let start = vec3(middle.x - 2.0, middle.y + 0.4, middle.z - 8.0);
+        let want = vec3(middle.x - 60.0, middle.y, middle.z - 8.0);
+        let ended = walked(start, want, 30.0, everything_turned);
+
+        assert!(
+            ended.x < slab.min.x - 8.0,
+            "the walk only got to {:.2} and the ground used to end at \
+             {:.2}, so this never left it",
+            ended.x,
+            slab.min.x,
+        );
+        assert!(
+            (ended.y - middle.y).abs() < 0.6,
+            "it walked out to {:.2} and ended {:.2} up, where the ball is \
+             at {:.2}",
+            ended.x,
+            ended.y,
+            middle.y,
+        );
+    }
+
     #[test]
     fn walked_from_the_landing_into_valhalla() {
-        let mut solid = crate::bridge::solid_turned(REACHES, crate::bridge::reach(&done()));
-        solid.extend(super::solid_turned(REACHES, &done()));
-
         let landing = crate::bridge::landing(REACHES, crate::bridge::reach(&done()))[0];
         let middle = at(REACHES);
         let start = vec3(landing.max.x - 1.5, landing.max.y + 0.4, middle.z);
         // in along the lane, which is east of the hall
         let want = vec3(middle.x + 9.0, middle.y, middle.z);
-        let ended = walked(start, want, 14.0, &solid);
+        let ended = walked(start, want, 14.0, everything_turned);
 
         assert!(
             ended.x < landing.min.x - 1.0,
@@ -2708,7 +2799,6 @@ mod tests {
     /// Spec 0060: you can get in through the door, and out again.
     #[test]
     fn the_hall_is_a_way_in_and_a_way_out() {
-        let solid = everything_turned();
         let one = hall(REACHES);
         let (door, _, _) = doorway(REACHES);
         let outside = vec3(door.x + 3.0, door.y + 0.4, door.z);
@@ -2721,7 +2811,7 @@ mod tests {
         // of the anchor was handed to the walk twenty two metres west.
         // The body began inside the hall's floor slab and stood there for
         // ten seconds. It read as a wall two metres short of the door.
-        let got = walked(outside, in_to, 10.0, &solid);
+        let got = walked(outside, in_to, 10.0, everything_turned);
 
         assert!(
             got.x < door.x - 0.6,
@@ -2734,7 +2824,7 @@ mod tests {
             vec3(got.x, got.y + 0.3, got.z),
             vec3(door.x + 4.0, door.y, door.z),
             10.0,
-            &solid,
+            everything_turned,
         );
 
         assert!(
@@ -2749,14 +2839,13 @@ mod tests {
     /// the front of it.
     #[test]
     fn the_hall_is_hollow() {
-        let solid = everything_turned();
         let air = inside(REACHES);
         let (door, _, _) = doorway(REACHES);
         let start = vec3(door.x - 1.2, door.y + 0.4, door.z);
 
         for side in [-1.0f32, 1.0] {
             let want = vec3(air.min.x + 2.0, door.y, door.z + side * 2.6);
-            let got = walked(start, want, 14.0, &solid);
+            let got = walked(start, want, 14.0, everything_turned);
 
             assert!(
                 got.x < air.max.x - 8.0,
@@ -3050,20 +3139,20 @@ mod tests {
 
     /// Spec 0067: nobody on a round is ever standing on nothing.
     ///
-    /// **This place is a slab in the sky and the slab has an edge.** Every
-    /// other room in the building is walled, so a stop in the wrong place
-    /// is a stop inside a wall and `nobody_walks_through_a_wall` says so.
-    /// Up here the wrong place is off the side, where there is nothing to
-    /// be inside of, and that test passes on it exactly because there is
-    /// nothing there.
+    /// **Up here the wrong place is off the side.** Every other room in
+    /// the building is walled, so a stop in the wrong place is a stop
+    /// inside a wall and `nobody_walks_through_a_wall` says so. Jake,
+    /// 2026-11-13, looking west from the top of the climb: this person is
+    /// walking on air. The one who keeps the fire stood four metres out
+    /// past the east edge for six and a half seconds of every round,
+    /// twenty-six metres up.
     ///
-    /// Jake, 2026-11-13, looking west from the top of the climb: this
-    /// person is walking on air. The one who keeps the fire stood four
-    /// metres out past the east edge for six and a half seconds of every
-    /// round, twenty-six metres up.
-    ///
-    /// Walked and not measured, because the stops either side of a drop
-    /// can both be over ground.
+    /// **And the ball itself counts as ground, per spec 0298.** It did
+    /// not when this was written, because what you could stand on was one
+    /// slab with an edge. The ball is ground everywhere now, which in
+    /// these flat coordinates is the plan's own level, so what is left
+    /// for this to catch is somebody at the wrong height: on a roof, over
+    /// the fire, or in the air above the hall's floor.
     #[test]
     fn nobody_walks_on_air() {
         let solid = everything();
@@ -3083,13 +3172,14 @@ mod tests {
                 let doing = crate::people::doing(&round, whole * step as f32 / steps as f32);
                 // what holds them up: a top at their own feet, under the
                 // place they are standing
-                let held = solid.iter().any(|one| {
-                    doing.at.x >= one.min.x
-                        && doing.at.x <= one.max.x
-                        && doing.at.z >= one.min.z
-                        && doing.at.z <= one.max.z
-                        && (one.max.y - doing.at.y).abs() < crate::walk::RIDES
-                });
+                let held = (doing.at.y - at(REACHES).y).abs() < crate::walk::RIDES
+                    || solid.iter().any(|one| {
+                        doing.at.x >= one.min.x
+                            && doing.at.x <= one.max.x
+                            && doing.at.z >= one.min.z
+                            && doing.at.z <= one.max.z
+                            && (one.max.y - doing.at.y).abs() < crate::walk::RIDES
+                    });
 
                 assert!(
                     held,

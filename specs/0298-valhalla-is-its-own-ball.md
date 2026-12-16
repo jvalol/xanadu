@@ -102,6 +102,31 @@ box is a leaning walk without being told. Only the eye had to learn:
 over this ball's own ground and within `HOLDS_UP_TO` of it, and `None`
 everywhere else.
 
+**The ground is the ball and not a slab on it.**
+
+What you could stand on was `ground`, 33 metres by 46, cut into four metre
+tiles so each could sit on the ball where it is. The ball is drawn whole,
+so past the slab's edge there was ground to see and none to stand on: walk
+west past the hall and you went off the planet. Jake, 2026-12-16: *i
+walked past a building and fell off the planet.* The slab's west edge is
+the hall's own west gable, so there was nothing to stand on past that
+wall at all.
+
+So the yard's ground is `patch_at`, which is the field's answer to the
+same question: one piece of ball, tangent where you are, carried with you,
+eight metres across. The error on a tangent patch is the distance from its
+middle squared over twice the radius, which on a ball of eighty is a
+centimetre and a half two metres out, where the step probe and the sweep
+both read it. `you_cannot_walk_off_the_edge_of_the_world` walks sixty
+metres out and asks to still be on the ball, and its control is the
+distance, since a walk that stops short of the old edge never asks
+anything. The tiles stay for the hall's floor, which is not the ground
+and does have an edge.
+
+The slab is still what `up_at` reads as a footprint, and `ground` still
+lays out where the buildings go. What it no longer does is decide where
+there is anything to stand on.
+
 **And the footprint is half of that question, not a tidy-up.**
 
 Height on its own claims the bridge. The ball curves away under the deck,

@@ -8440,7 +8440,7 @@ impl Arcade {
             &self.trail,
             self.gate,
         ));
-        turned.extend(valhalla::solid_turned(self.room.reaches, &self.trail));
+        turned.extend(valhalla::stops_you(self.room.reaches, &self.trail, self.at));
         // and spec 0068's village, which is out in the field and so is there
         // whatever the trail says: nothing was answered to earn it
         turned.extend(village::solid_turned(self.room.reaches));
@@ -13243,6 +13243,11 @@ impl Arcade {
         // under your feet, which is Jake's own rule from 2026-11-29 and
         // is what made a second ball possible at all; this is the eye
         // catching up with the feet.
+        // **What the last walk stood on, where it stood on anything.** Spec
+        // 0298 and `stood`: working it out a second time from where you
+        // are is how the eye and the feet came apart. In the air there is
+        // nothing to read, so it is that ball where you are over it and
+        // this world otherwise.
         let up =
             valhalla::up_at(self.room.reaches, self.at).unwrap_or_else(|| world::up_at(self.at));
 
