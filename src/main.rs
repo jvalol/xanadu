@@ -149,6 +149,13 @@ const EYE_LAGS: f32 = 0.09;
 /// as long as you walked. A rate follows anything slower than itself
 /// exactly and only shows up on a step change, which is the one thing it
 /// is here for.
+/// How near a `tour::Step::Toward` has to get before it is arrived at.
+///
+/// A stride, which is what `the_clip_walks_the_whole_route` holds the
+/// planned legs to. Nothing out here is tight: the targets are a field, a
+/// ramp and a landing.
+const ARRIVES: f32 = 1.0;
+
 const ROLLS_AT: f32 = 60.0;
 
 /// How far off this ball's own up the ground under your feet may be and
@@ -444,6 +451,10 @@ struct Filming {
 /// them. `tour::clip` reads the owners.
 fn filmed(room: &room::Room) -> Option<Result<Vec<tour::Step>, String>> {
     let given = blitzkit::one_argument("--film")?;
+
+    if given == "trail" {
+        return Some(Ok(tour::trail(room)));
+    }
 
     Some(if given == "clip" {
         Ok(tour::clip(room, done_already()))
@@ -3996,6 +4007,43 @@ impl Arcade {
                     self.use_what_i_see();
                     film.at += 1;
                 }
+                tour::Step::Toward(place) => {
+                    // **Dead reckoning, because out here there is no
+                    // lattice to plan over**, per `tour::Step::Toward`.
+                    // The frame is whatever is under the feet, so the way
+                    // there is read in it rather than in the world's.
+                    let way = self.turned().inverse() * (place - self.at);
+                    let flat = vec3(way.x, 0.0, way.z);
+
+                    if flat.length() < ARRIVES {
+                        film.at += 1;
+
+                        continue;
+                    }
+
+                    let left = self.turned_toward(way.x.atan2(-way.z), dt);
+
+                    self.tilted_toward(0.0, dt);
+                    self.walking[0] = left < WALKS_WHEN;
+
+                    break;
+                }
+                tour::Step::Cube => {
+                    // **A hint at a time, which is a hand's turn**, per
+                    // `tour::Step::Cube`. `hint` says nothing while a turn
+                    // is sweeping, so this is also what waits for the
+                    // muddle to finish playing before it starts undoing
+                    // it.
+                    if self.puzzle.brought_home() {
+                        film.at += 1;
+
+                        continue;
+                    }
+
+                    self.puzzle.step();
+
+                    break;
+                }
                 tour::Step::Look(toward) => {
                     // **Tilted as well as turned.** A `Look` that only
                     // turns faces the right way along the floor and goes
@@ -4147,7 +4195,42 @@ impl Arcade {
     /// feet are and a solved cube is how the cube stands, so neither has an
     /// event to hang off; `Trail::gave` ignores a repeat, so asking every
     /// frame and asking once come out the same.
+    /// The deck walking out to meet the trail. Spec 0119, which is spec
+    /// 0117's winding built: what is drawn moves every frame for six
+    /// seconds and `before_frame` rebuilds the meshes behind it.
+    ///
+    /// **Its own method so a walk can grow it**, like
+    /// `what_the_rooms_give` beside it. It sat in `update`, which is the
+    /// frame and not the walk, so a body walking the trail with no window
+    /// on it finished every station and then walked eleven hundred metres
+    /// underneath a bridge that had never been built.
+    fn the_deck_grew(&mut self, dt: f32) {
+        self.deck_reaches = bridge::winding(self.deck_reaches, bridge::reach(&self.trail), dt);
+    }
+
     fn what_the_rooms_give(&mut self) {
+        // **One room answers by being reached, and needs nothing planted
+        // in it.** Spec 0011's space behind the hall's end wall is the
+        // answer to the question spec 0020's worn track asks by being
+        // there. Asked of where the feet are, which `noise::room_at`
+        // already works out every frame for what you can hear, rather than
+        // of a flag set at a doorway: this building has learned what two
+        // accounts of one thing do.
+        //
+        // **The field was the other one** until 2026-11-18, when it came
+        // out of the trail: the stone that names what is left stands in
+        // the field, so reading it meant having answered that one, and a
+        // question answered by arriving where it is asked is not one.
+        //
+        // **Here rather than in `update`**, since it is the same kind of
+        // answer as the two below and was the one of the three a body
+        // walked by anything but the window could not give:
+        // `the_trail_walks_itself_to_heimdall` drives the walk and not the
+        // frame.
+        if self.my_room() == noise::Room::Behind {
+            self.trail.gave(trail::Asked::GotBehindTheWall);
+        }
+
         if self.wading() {
             self.trail.gave(trail::Asked::WadedInThePool);
         }
@@ -15198,26 +15281,10 @@ impl Game for Arcade {
                 self.stand(pose);
             }
         }
-        // **One room answers by being reached, and needs nothing planted
-        // in it.** Spec 0011's space behind the hall's end wall is the
-        // answer to the question spec 0020's worn track asks by being
-        // there. Asked of where the feet are, which `noise::room_at`
-        // already works out every frame for what you can hear, rather than
-        // of a flag set at a doorway: this building has learned what two
-        // accounts of one thing do.
-        //
-        // **The field was the other one** until 2026-11-18, when it came
-        // out of the trail: the stone that names what is left stands in
-        // the field, so reading it meant having answered that one, and a
-        // question answered by arriving where it is asked is not one.
-        if self.my_room() == noise::Room::Behind {
-            self.trail.gave(trail::Asked::GotBehindTheWall);
-        }
-
-        // and the two that answer by being done rather than by being
-        // reached, which is spec 0036's own rule and what the five it had
-        // were short of: four rooms out of eleven, two of them the same
-        // room. Jake, 2026-11-18.
+        // what the rooms give up by being stood in or done, which is spec
+        // 0036's own rule and what the five it had were short of: four
+        // rooms out of eleven, two of them the same room. Jake,
+        // 2026-11-18.
         self.what_the_rooms_give();
 
         // `WHERE=1` says where you are standing, twice a second, on stderr.
@@ -15546,10 +15613,7 @@ impl Game for Arcade {
             }
         }
 
-        // and the deck walking out to meet it. Spec 0119, which is spec
-        // 0117's winding built: what is drawn moves every frame for six
-        // seconds and `before_frame` rebuilds the meshes behind it.
-        self.deck_reaches = bridge::winding(self.deck_reaches, bridge::reach(&self.trail), dt);
+        self.the_deck_grew(dt);
 
         // and the nearest voice, a piece at a time, queued again as each runs
         // out. Nothing here loops: a sound that goes on for ever is a sound a
@@ -22736,9 +22800,13 @@ mod tests {
         arcade.eye = start.y;
         arcade.what_the_rooms_give();
 
-        assert_eq!(
-            arcade.trail.given(),
-            [],
+        // **Of the sun alone, since the sweep answers for the room too.**
+        // The space the sun stands in is the one behind the wall, and
+        // that station is given by being in it, so a whole list here
+        // reads as the sun arriving every time somebody steps through the
+        // gap.
+        assert!(
+            !arcade.trail.given().contains(&trail::Asked::ReachedTheSun),
             "ten metres short of the sun already reads as being at it"
         );
 
@@ -22750,13 +22818,12 @@ mod tests {
             arcade.what_the_rooms_give();
         }
 
-        assert_eq!(
-            arcade.trail.given(),
-            [trail::Asked::ReachedTheSun],
+        assert!(
+            arcade.trail.given().contains(&trail::Asked::ReachedTheSun),
             "five seconds walked at the sun from ten metres out ended at {} \
-             and answered {} rooms",
+             and answered {:?}",
             arcade.at,
-            arcade.trail.given().len()
+            arcade.trail.given(),
         );
     }
 
@@ -24699,6 +24766,108 @@ mod tests {
     /// place the route names is arrived at, that the route finishes, and
     /// how long it takes, which is the number `refresh-examples` wants
     /// for the camera and which was being read off a log by hand.
+    /// Spec 0036 and spec 0055: the trail walks itself, and arrives.
+    ///
+    /// **Jake, 2026-12-16: *so the flow is automated and i can see it
+    /// working without having to do it myself.*** `--film trail` is the
+    /// same route in a window; this is it with the window taken off, which
+    /// is what makes it a test rather than a demonstration.
+    ///
+    /// What it asks is the whole of what the building is for: that every
+    /// station gives itself up to a body that walks to it, in the order
+    /// spec 0036 asks them, that Bifröst is there at the end of it, and
+    /// that the climb lands on the watchman's own landing.
+    #[test]
+    fn the_trail_walks_itself_to_heimdall() {
+        let tick = 1.0 / 60.0;
+        let mut game = Arcade::new();
+        let steps = tour::trail(&game.room);
+        let places = steps.len();
+
+        game.filming = Some(Filming {
+            steps,
+            at: 0,
+            following: None,
+            waiting: 0.0,
+        });
+
+        let most = 60 * 600;
+        let mut rounds = 0;
+
+        while rounds < most {
+            let was = game.filming.as_ref().map_or(places, |film| film.at);
+
+            game.the_doors_moved(tick);
+            game.on_the_tour(tick);
+            game.aimed_and_moved(tick);
+            game.what_the_rooms_give();
+            game.the_deck_grew(tick);
+            game.puzzle.advance(tick);
+            game.seen = game.what_i_see();
+            rounds += 1;
+
+            let Some(film) = game.filming.as_ref() else {
+                break;
+            };
+
+            if film.at != was {
+                let flat = world::flattened(game.at);
+                println!(
+                    "STEP {} -> {} at {:.0}s flat {:.1} {:.1} {:.1} : {:?}",
+                    was,
+                    film.at,
+                    rounds as f32 * tick,
+                    flat.x,
+                    flat.y,
+                    flat.z,
+                    film.steps.get(was),
+                );
+            }
+
+            if film.at >= places {
+                break;
+            }
+        }
+
+        let missing: Vec<&trail::Asked> = trail::Asked::every()
+            .iter()
+            .filter(|what| !game.trail.given().contains(what))
+            .collect();
+
+        assert!(
+            missing.is_empty(),
+            "the walk took {:.0} seconds and these stations never gave \
+             themselves up: {:?}",
+            rounds as f32 * tick,
+            missing,
+        );
+        assert!(
+            bridge::whole(&game.trail),
+            "the trail is done and there is no bridge",
+        );
+
+        let (watchman, _) = bridge::watchman(game.room.reaches);
+        let stood = world::flattened(game.at);
+
+        // what the walk costs, which is the thing anybody watching it
+        // wants to know and is read off a log otherwise
+        println!(
+            "the trail walks itself in {:.0} seconds",
+            rounds as f32 * tick
+        );
+
+        assert!(
+            stood.distance(watchman) < 4.0,
+            "the walk ended {:.1} from the watchman, at {:.1} {:.1} {:.1}, \
+             after {:.0} seconds",
+            stood.distance(watchman),
+            stood.x,
+            stood.y,
+            stood.z,
+            rounds as f32 * tick,
+        );
+    }
+
     #[test]
     fn the_clip_walks_the_whole_route() {
         let tick = 1.0 / 60.0;

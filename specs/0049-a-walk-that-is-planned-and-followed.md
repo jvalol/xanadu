@@ -163,6 +163,42 @@ stays a keyed one. It stops being what the clip is filmed from and becomes
 what the input path is tested with: a short keyed walk that presses
 something and reads the readout, run by the gate rather than by the camera.
 
+## And the trail walked by the same machinery
+
+Jake, 2026-12-16: *a script that walks the whole trail and lands on
+heimdall so the flow is automated and i can see it working without having
+to do it myself.* `--film trail` is `tour::trail`, which is the five
+stations spec 0036 asks for, in its order, and then out through the
+garden and up Bifröst to the watchman spec 0055 put at the top of it.
+`./walk-the-trail` is the one line that runs it. Nothing is filled in: it
+starts on an empty trail with no bridge in the field, and the deck winds
+out under it as the stations answer. Three minutes, of which seven
+seconds is the ride.
+
+**Every place comes from the room that asks it**, per `trail::stands_at`,
+so the route is a route and not a second map of the building.
+
+Two steps were wanted that the clip never needed.
+
+**`Step::Toward` walks at a point with no way planned to it.** The
+planner lays its lattice over `room::grounds`, which is the building, so
+every leg out in the field, across the dark ground behind the wall and up
+the deck has nowhere to plan over. The sun is also the hundred and nine
+metre leg the `clip` comment says is sixty-seven thousand lattice places.
+Dead reckoning is what those legs want: open country, a ramp and a ride.
+
+**`Step::Cube` brings the cube home a move at a time**, because the key
+that solves it does not count: `kociemba::brought_home` refuses a cube
+that came home under its own power, and spec 0105's hint taken one move
+at a time is still making the move yourself.
+
+Two things moved out of `update` to make the walk possible without a
+frame, both of them already the same kind of answer as what they now sit
+beside. `GotBehindTheWall` is given in `what_the_rooms_give`, and the
+deck's winding is `the_deck_grew`. The control for the second one is the
+walk itself with that line taken out: it finishes every station and then
+walks eleven hundred metres underneath a bridge that was never built.
+
 ## Acceptance criteria
 
 - The clip looks at the moon, at an hour the moon is up and west for the length of the film. — `tour::tests::the_clip_looks_at_the_moon`
@@ -186,6 +222,9 @@ something and reads the readout, run by the gate rather than by the camera.
   whose only doorway is at the far end from the
   journey. — `tour::tests::the_region_holds_the_way_into_the_nook`
 - The whole filmed tour reaches its last place. — `tour::tests::the_clip_s_tour_gets_all_the_way_round`
+- The trail walks itself: every station gives itself up to a body that
+  walks to it, the bridge is there at the end of it, and the climb lands
+  on the watchman's landing. — `tests::the_trail_walks_itself_to_heimdall`
 
 ### Verified by hand
 

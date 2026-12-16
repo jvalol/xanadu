@@ -914,11 +914,29 @@ pub enum Step {
     /// And work whatever the sight is on, which is the bookcase and the
     /// baths' leaf.
     Work,
+    /// Walk straight at here, with no way planned to it.
+    ///
+    /// **Because the planner has nowhere to lay a lattice out there.**
+    /// `room::grounds` is the building, so a `Step::At` out in the field
+    /// plans no way at all and the comment on `BACK_FROM_THE_WAY` says so.
+    /// Everything past the way out is open country, a ramp or a ride, all
+    /// three of which a body can simply be pointed at.
+    Toward(Vec3),
+    /// Muddle the cube on the nook's bench and bring it home by hand.
+    ///
+    /// **By hand, which is the whole of what the station asks.** One press
+    /// scrambles a solved cube and the next sets the solver running, and
+    /// `kociemba::brought_home` refuses the second: a cube that came home
+    /// under its own power is a cube nobody worked. So this takes the
+    /// hints one at a time, which spec 0105 says in as many words is still
+    /// making the move yourself.
+    Cube,
 }
 
 /// Read a tour off a line of text, the way `refresh-examples` writes one.
 ///
-/// `at:x,y,z` or `at:x,y,z:frame`, `stand:seconds`, `look:x,y,z`, `work`.
+/// `at:x,y,z` or `at:x,y,z:frame`, `stand:seconds`, `look:x,y,z`, `work`,
+/// `toward:x,y,z`, `cube`.
 pub fn read(tour: &str) -> Result<Vec<Step>, String> {
     let point = |bit: &str| -> Result<Vec3, String> {
         let n: Vec<f32> = bit
@@ -951,6 +969,8 @@ pub fn read(tour: &str) -> Result<Vec<Step>, String> {
                     .map_err(|_| format!("{} is not a number of seconds", how_long)),
                 (Some("look"), Some(where_), _) => Ok(Step::Look(point(where_)?)),
                 (Some("work"), None, _) => Ok(Step::Work),
+                (Some("toward"), Some(where_), _) => Ok(Step::Toward(point(where_)?)),
+                (Some("cube"), None, _) => Ok(Step::Cube),
                 _ => Err(format!("{} is not a step of a tour", word)),
             }
         })
@@ -1050,6 +1070,163 @@ const BACK_FROM_THE_WAY: f32 = 2.5;
 /// different questions: that one is where a body fits past a door, this
 /// one is where the jamb stops being in shot.
 const INSIDE_THE_FIELD: f32 = 2.0;
+
+/// The whole trail walked, deed by deed, and then up Bifröst to the
+/// watchman. Spec 0036, spec 0054, spec 0055.
+///
+/// **Jake, 2026-12-16: *walks the whole trail and lands on heimdall so
+/// the flow is automated and i can see it working without having to do it
+/// myself.*** The five stations are what spec 0036 asks a player for, and
+/// nothing had ever done the whole run in one go without a hand on the
+/// keys: `--done` fills the trail outright, which is the end of the story
+/// with the story taken out.
+///
+/// **Every place comes from the room that asks it**, per
+/// `trail::stands_at`, so this is a route rather than a second map of the
+/// building. The two it cannot take from there are the two that are about
+/// how you arrive: the case is worked from in front of it, and the sun is
+/// a hundred and nine metres out across the dark field behind the wall.
+///
+/// **Flat inside and placed outside.** The planner lays no lattice past
+/// `room::grounds`, so every leg out in the field and up the deck is a
+/// `Step::Toward`, which walks at a point in the world's own coordinates.
+/// Inside, `Step::At` takes the building's.
+pub fn trail(room: &crate::room::Room) -> Vec<Step> {
+    let reaches = room.reaches;
+    let mut route = vec![Step::At(room.doorway(), 0)];
+
+    for what in crate::trail::Asked::every() {
+        let Some(at) = crate::trail::stands_at(*what, room) else {
+            continue;
+        };
+
+        match what {
+            // the bookcase, worked from the nook's own side of it, which
+            // is the leg the clip walks to the same leaf
+            crate::trail::Asked::OpenedTheCase => {
+                let nook = room.floors()[1];
+
+                route.push(Step::At(
+                    vec3(
+                        nook.min.x + STANDS_BACK,
+                        0.0,
+                        crate::cellar::opening(reaches),
+                    ),
+                    0,
+                ));
+                route.push(Step::Look(at));
+                route.push(Step::Work);
+                route.push(Step::Stand(1.6));
+            }
+            // and down, through the baths' leaf, and in. Standing in it is
+            // the whole of what the station asks, per `spa::wading`, so
+            // there is nothing to work once the feet are wet.
+            crate::trail::Asked::WadedInThePool => {
+                let leaf = crate::spa::leaf_box(reaches, 0.0);
+                let (pool, size, deep) = crate::spa::pool(reaches);
+
+                route.push(Step::At(
+                    crate::spa::doorway(reaches) - vec3(0.0, 0.0, STANDS_BACK),
+                    0,
+                ));
+                route.push(Step::Look((leaf.min + leaf.max) * 0.5));
+                route.push(Step::Work);
+                route.push(Step::Stand(1.4));
+                // **Planned to the coping and waded in from there.** The
+                // lattice is laid on floors and the pool's is under the
+                // water: a leg planned to it has no way at all, which is
+                // the one leg of this route the planner refused.
+                route.push(Step::At(
+                    vec3(pool.x + size.x * 0.5 + STANDS_BACK, pool.y, at.z),
+                    0,
+                ));
+                route.push(Step::Look(pool));
+                route.push(Step::Toward(crate::world::placed(vec3(
+                    at.x,
+                    pool.y - deep,
+                    at.z,
+                ))));
+                route.push(Step::Stand(1.0));
+            }
+            // the cube, which is muddled by the key and brought home by
+            // hand: see `Step::Cube` for why those are not the same key
+            // twice.
+            crate::trail::Asked::SolvedTheCube => {
+                let Some(bench) = room
+                    .benches
+                    .iter()
+                    .find(|bench| bench.name == crate::kociemba::NAME)
+                else {
+                    continue;
+                };
+
+                route.push(Step::At(bench.worked_at(), 0));
+                route.push(Step::Look(bench.looked_at()));
+                route.push(Step::Work);
+                route.push(Step::Cube);
+                route.push(Step::Stand(1.0));
+            }
+            // behind the hall's end wall, which is a room you are in
+            // rather than a thing you do
+            crate::trail::Asked::GotBehindTheWall => {
+                route.push(Step::At(vec3(at.x, 0.0, reaches + INSIDE_THE_FIELD), 0));
+                route.push(Step::Stand(1.0));
+            }
+            // and out to the sun, walked rather than planned: a leg this
+            // long is the sixty-seven thousand places the comment in
+            // `clip` says stopped the picture for twenty-five seconds.
+            crate::trail::Asked::ReachedTheSun => {
+                route.push(Step::Toward(crate::world::placed(vec3(
+                    at.x,
+                    crate::orrery::PLANE,
+                    at.z,
+                ))));
+                route.push(Step::Stand(2.0));
+            }
+        }
+    }
+
+    // back in through the gap, out through the garden, and across the
+    // field to the foot of a bridge that is only there because of
+    // everything above.
+    let (west, east) = crate::behind::way();
+    let (from, to) = crate::field::way(reaches);
+    let foot = crate::bridge::foot(reaches);
+    let top = crate::bridge::top(reaches);
+    let (watchman, _) = crate::bridge::watchman(reaches);
+
+    route.push(Step::Toward(crate::world::placed(vec3(
+        (west + east) * 0.5,
+        0.0,
+        reaches - INSIDE_THE_FIELD,
+    ))));
+    route.push(Step::At(
+        vec3(
+            crate::field::starts(reaches) + BACK_FROM_THE_WAY,
+            0.0,
+            (from + to) * 0.5,
+        ),
+        0,
+    ));
+    route.push(Step::Look(crate::world::placed(top)));
+    route.push(Step::Stand(2.0));
+    route.push(Step::Toward(crate::world::placed(vec3(
+        foot.x + 1.0,
+        0.0,
+        foot.z,
+    ))));
+    // **And the deck carries you**, per `bridge::ride_pace`: holding
+    // forward on it is six seconds rather than four minutes of walking,
+    // and holding forward is what a `Toward` does.
+    route.push(Step::Toward(crate::world::placed(top)));
+    route.push(Step::Toward(crate::world::placed(
+        watchman + vec3(2.0, 0.0, 0.0),
+    )));
+    route.push(Step::Look(crate::world::placed(watchman + Vec3::Y * 1.6)));
+    route.push(Step::Stand(4.0));
+
+    route
+}
 
 /// The clip's route, as places in the building rather than as keys.
 ///
@@ -2624,6 +2801,12 @@ mod tests {
                     solid = room.solid();
                 }
                 Step::Stand(how_long) => standing += *how_long,
+                // neither of these is on the clip, and neither is a leg
+                // this can plan: a `Toward` is the walk that exists
+                // because there is no lattice to plan over, and the cube
+                // takes as long as the cube takes.
+                Step::Toward(at) => last = Some((*at, last.map_or(0, |(_, frame)| frame))),
+                Step::Cube => (),
                 Step::At(at, frame) => {
                     if let Some(from) = last {
                         legs += 1;
