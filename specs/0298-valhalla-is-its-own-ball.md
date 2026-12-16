@@ -157,6 +157,30 @@ empty ball away.
 yard and then north out of it and holds the eye within a fifth of a degree
 of the ground under the feet, with the four-edged slab as its control.
 
+**And the view is square to this ball, which down below it is not.**
+
+`Arcade::rolling` is the up the camera holds, and spec 0047 left it at
+the world's own `Y`: Jake was shown both readings down the village street
+on 2026-11-30 and chose the lean, because what the curve is for is not
+levelness. Down there it costs a degree or two.
+
+Up here the same reading is twenty-six degrees, and it tips a different
+way as you cross the yard, because this ball is eighty metres across
+where that one is three thousand. Jake, 2026-12-16, having walked it:
+*i'm mostly annoyed by the camera not being vertically perpendicular to
+the globe as i walk around.* So `rolls_to` is this ball's own up where
+`up_at` claims you and `Y` everywhere else, which leaves the village as
+he chose it.
+
+**It turns at a rate rather than easing**, per `ROLLS_AT`. The hand-off
+at the crown is a step change of twenty degrees and wants watching rather
+than cutting; everything else is the slow turn of walking, two degrees a
+second, and an ease leaves the view permanently behind that while a rate
+follows it exactly. `the_view_rolls_square_to_the_ball_you_walk_on` walks
+east out of the yard and over the hand-off, holding the view within a
+twentieth of a degree of square and the roll to a degree a frame. Its
+control is the old reading, which is twenty-six degrees out.
+
 ## What it is not
 
 The join at the landing is a seam. The bridge is carried rigidly and this

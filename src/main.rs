@@ -133,6 +133,24 @@ type Shade = (f32, Vec3, Vec3, f32, f32);
 /// unit drops a second into going down a slope.
 const EYE_LAGS: f32 = 0.09;
 
+/// How fast the view rolls from one up to another, in degrees a second.
+///
+/// **Because the hand-off at the crown is twenty degrees in one frame.**
+/// Valhalla's ball holds you upright on itself and the bridge does not,
+/// per spec 0298, and the two ups are twenty and a half degrees apart
+/// where the lane crosses the landing. Snapped, stepping off the stone is
+/// a cut; this is the roll you can watch happen, and it takes a third of
+/// a second.
+///
+/// **A rate and not a lag.** Easing towards the up you want leaves you
+/// permanently behind it while that up is moving, and on a ball of eighty
+/// it is always moving: walking turns it two degrees a second, so an ease
+/// over a third of a second sat the view most of a degree off square for
+/// as long as you walked. A rate follows anything slower than itself
+/// exactly and only shows up on a step change, which is the one thing it
+/// is here for.
+const ROLLS_AT: f32 = 60.0;
+
 /// What the plate says about your pace, when it is not the one the
 /// building was built at. Spec 0269.
 const PACE_SAYS: &str = "pace";
@@ -3889,9 +3907,24 @@ impl Arcade {
         // > of wistful playful artistic and free flowing kind of feeling
         // > i'd like to continue to explore
         //
-        // So the lean is the point. `world::stands_at(self.at) * Vec3::Y`
-        // is the other reading and is one line, if it is ever wanted.
-        self.rolling = Vec3::Y;
+        // So the lean is the point, and down there it still is.
+        //
+        // **Up on Valhalla's ball it is not**, per `rolls_to`. That ball
+        // is eighty metres across where this world is three thousand, so
+        // the same reading that leans a village street a degree or two
+        // stands you over at twenty-five in the yard and tips you a
+        // different way as you cross it. Jake, 2026-12-16, having walked
+        // it: *i'm mostly annoyed by the camera not being vertically
+        // perpendicular to the globe as i walk around.*
+        let want = self.rolls_to();
+        let off = self.rolling.angle_between(want);
+        let most = ROLLS_AT.to_radians() * dt;
+
+        self.rolling = if off <= most {
+            want
+        } else {
+            self.rolling.lerp(want, most / off).normalize_or(want)
+        };
 
         // **The eye catching up with the feet, here rather than in `update`.**
         // Nothing while you are on the level, because then they are the same
@@ -13278,6 +13311,15 @@ impl Arcade {
     fn over(&self) -> Vec3 {
         self.turned() * Vec3::Y
     }
+
+    /// Which way up the view holds where you are standing, which the roll
+    /// eases towards rather than being.
+    ///
+    /// **Valhalla's ball and nothing else**, per `rolling`: down here the
+    /// world's own `Y` is Jake's choice of 2026-11-30 and stays.
+    fn rolls_to(&self) -> Vec3 {
+        valhalla::up_at(self.room.reaches, self.at).unwrap_or(Vec3::Y)
+    }
 }
 
 /// Which of the four walking slots an arrow is, if it is one.
@@ -20948,6 +20990,10 @@ mod tests {
         arcade.eye = arcade.at.dot(arcade.over());
         arcade.yaw = yaw;
         arcade.pitch = pitch;
+        // **And the roll of a body that walked here**, per `ROLLS_AT`,
+        // which turns at so many degrees a second and so arrives at
+        // nothing at all in a frame drawn at `dt` of nought.
+        arcade.rolling = arcade.rolls_to();
     }
 
     /// A building loaded and ready to be stood in, which is the part that
@@ -24164,6 +24210,79 @@ mod tests {
         one.has_walked(walked);
 
         one
+    }
+
+    /// Spec 0298: the view is square to the ball you are walking on, and
+    /// it rolls onto it rather than cutting.
+    ///
+    /// **Jake, 2026-12-16: *i'm mostly annoyed by the camera not being
+    /// vertically perpendicular to the globe as i walk around.*** The up
+    /// the camera held was the world's `Y`, which is his own choice of
+    /// 2026-11-30 for the village and is twenty-five degrees of lean in
+    /// this yard, tipping a different way as you cross it.
+    ///
+    /// Walked east out of the yard, so it covers the hand-off as well: on
+    /// the ball the roll is the ball's and on the landing it is `Y`
+    /// again, and `ROLLS_AT` is what turns that into a roll you can
+    /// watch.
+    /// The cap is per frame at a sixtieth, so a cut would be twenty
+    /// degrees in one of them.
+    ///
+    /// The control is `rolls_to`: hand back `Vec3::Y` and the yard is
+    /// twenty-five degrees out.
+    #[test]
+    fn the_view_rolls_square_to_the_ball_you_walk_on() {
+        let mut one = on_a_finished_bridge();
+        let reaches = one.room.reaches;
+        let middle = valhalla::at(reaches);
+
+        one.at = landmark::posed(reaches, vec3(middle.x + 6.0, middle.y, middle.z - 8.0));
+        one.eye = one.at.dot(one.over());
+        one.yaw = std::f32::consts::FRAC_PI_2;
+        one.pitch = 0.0;
+        one.walking = [true, false, false, false];
+
+        let mut most = 0.0f32;
+        let mut square = 0;
+
+        for n in 0..900 {
+            let before = one.rolling;
+
+            one.aimed_and_moved(1.0 / 60.0);
+
+            if n > 0 {
+                most = most.max(before.angle_between(one.rolling).to_degrees());
+            }
+
+            let Some(up) = valhalla::up_at(reaches, one.at) else {
+                continue;
+            };
+            let off = one.rolling.angle_between(up).to_degrees();
+
+            // after the roll has had time to arrive, which is where the
+            // claim is: a frame mid-roll is the point of the rate
+            if n > 30 {
+                assert!(
+                    off < 0.05,
+                    "standing on the ball at frame {} the view is {:.2} \
+                     degrees off square to it",
+                    n,
+                    off,
+                );
+                square += 1;
+            }
+        }
+
+        assert!(
+            square > 100,
+            "only {} frames of this walk were on the ball at all",
+            square,
+        );
+        assert!(
+            most < ROLLS_AT / 60.0 + 0.01,
+            "the view rolled {:.2} degrees in one frame, which is a cut",
+            most,
+        );
     }
 
     /// Spec 0298: the eye is level with what the feet are standing on,
