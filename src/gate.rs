@@ -14,19 +14,28 @@ use glam::{vec3, Quat, Vec3};
 /// How high the gate stands to the underside of its head, how thick a leaf
 /// is, and how far the posts and the head are across.
 ///
-/// **Three and a half metres, against a parapet of 0.62.** The kerb round
-/// this landing is knee high on purpose, so a gate hung off it would be a
-/// gate you step over. It brings its own frame, and the frame is what has
-/// to read from halfway down the deck: six hundred metres off and lit from
-/// behind, the only thing of this anybody sees is its outline against
-/// Valhalla.
-pub const HIGH: f32 = 3.4;
-pub const LEAF_THICK: f32 = 0.14;
-pub const POST: f32 = 0.42;
-pub const HEAD_DEEP: f32 = 0.36;
+/// **Six metres, against a parapet of 0.62.** The kerb round this landing
+/// is knee high on purpose, so a gate hung off it would be a gate you step
+/// over. It brings its own frame, and the frame is what has to read on the
+/// way up: lit from behind, the only thing of this anybody sees is its
+/// outline against Valhalla.
+///
+/// **It was three and a half, sized while the deck was a hundred metres
+/// long.** Halfway down this one is six hundred and seventy nine metres
+/// from the gate, where three and a half stands a third of a degree tall,
+/// under five pixels of a thousand. A degree at that range wants twelve
+/// metres, which is taller than the hall standing behind it, so this is as
+/// far as the hall allows: six reads a degree from three hundred and forty
+/// metres, the last quarter of the climb rather than the last tenth.
+/// `POST` and the rest of the frame go up with it, since a post of 0.42 is
+/// one pixel across out there and a frame nobody can see is not a frame.
+pub const HIGH: f32 = 6.0;
+pub const LEAF_THICK: f32 = 0.25;
+pub const POST: f32 = 0.74;
+pub const HEAD_DEEP: f32 = 0.64;
 
 /// How far the head oversails the posts, each side.
-pub const HEAD_OUT: f32 = 0.14;
+pub const HEAD_OUT: f32 = 0.25;
 
 /// How long the leaves take to swing, in seconds.
 ///
