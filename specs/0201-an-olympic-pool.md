@@ -178,6 +178,31 @@ would not stay equal if either room changed shape.
 This does not touch how dark the room itself is, which is below and is
 Jake's.
 
+**Nothing of this room has a face in the cellar's floor.** Jake,
+2026-12-16, standing at the open door: stippling across the threshold.
+The cellar's slab runs south to the middle of the wall the two rooms
+share, so that there is ground under the doorway, and this flight is cut
+through the last 0.15 of it. The first tread's top and that slab's top
+were equal to the bit over a strip 3.4 wide, both drawn, so which one a
+pixel got was the depth buffer's coin flip: it striped at his size of
+window and not at the 1200 by 948 a picture is taken at, and a close
+look showed nothing at all.
+
+The tread's top sits five millimetres under the cellar's floor now.
+Under and not over, because what you cross on the way in is then a drop
+of five millimetres rather than a face five millimetres tall, and a face
+at the walking surface is what has stopped a body dead three times here.
+What it costs is that the last 0.15 of the cellar's own slab is on show
+under the door rather than sometimes being covered by the tread, which
+is a stone sill and is what a threshold is.
+
+**`--open-case` holds the baths' door open too.** The flag is named for
+the hall of mirrors' bookcase and carries the same reason: everything
+through this door is reachable only by pressing enter on it, so a posed
+camera stands at a shut door and nothing behind it can be looked at
+offscreen. Both of the faults above took a filmed run to see, and then a
+second one to check.
+
 ## Acceptance criteria
 
 - The pool is fifty by twenty five by two — `spa::tests::the_pool_is_olympic`
@@ -195,6 +220,7 @@ Jake's.
 - Nothing of this room reaches the pond's bed — `spa::tests::nothing_of_this_room_reaches_the_ponds_bed`
 - The well is a stair you can walk, both ways — `spa::tests::the_well_is_a_stair_you_can_walk`
 - No step of the flight is out of reach of a lamp — `spa::tests::the_way_down_to_the_baths_is_lit`
+- Nothing of this room has its top face in the cellar's floor — `spa::tests::nothing_of_this_room_is_laid_in_the_cellars_floor`
 - Every lamp is inside the room or the well it lights — `spa::tests::every_lamp_is_in_the_room`
 - Every room of the building is on a plan of it — `plan::tests::every_room_is_named_once_and_on_itself`
 - The plan still fits the wall it hangs on — `plan::tests::it_fits_the_wall_it_is_on`

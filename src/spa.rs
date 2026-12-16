@@ -89,6 +89,18 @@ pub const TALL: f32 = 4.0;
 /// `walk::STEP` is 0.42, so every rise is walkable, and 20 of them is six
 /// metres of the room's seventy nine.
 pub const DUG: f32 = 4.6;
+
+/// How far the first tread's top sits under the cellar's own floor, so
+/// that the two are not in one plane where they overlap.
+///
+/// **Five millimetres, which is a step nobody can see and a depth the
+/// buffer can tell apart.** The two tops were equal to the bit and the
+/// overlap is 0.15 deep, so which one a pixel got was a coin flip: the
+/// threshold came back striped. Small enough that the flight still starts
+/// at the cellar's floor by eye, large enough that it is not a rounding
+/// difference at the two metres anybody stands at.
+pub const UNDER_THE_CELLAR: f32 = 0.005;
+
 pub const WELL: f32 = 3.4;
 pub const WELL_RISE: f32 = 0.23;
 pub const WELL_GOING: f32 = 0.30;
@@ -581,8 +593,29 @@ fn stairwell(reaches: f32) -> Vec<(Aabb, Made)> {
     let rise = DUG / steps as f32;
     let mut out = Vec::new();
 
+    // **The first tread's top is a hair under the cellar's floor**, and
+    // not level with it. Spec 0201 runs that room's slab south to the
+    // middle of the wall the two share, so that there is ground under the
+    // doorway, and this flight is cut through the last 0.15 of it: two
+    // tops in one plane, both drawn, which is this building's oldest
+    // fault. Jake, 2026-12-16, standing at the open door: stippling
+    // across the threshold, the navy and the boards swapping in bands of
+    // thirty pixels as the angle got flatter. Which of the two wins is a
+    // coin flip the depth buffer tosses per pixel, so it shows at one
+    // size of window and not another.
+    //
+    // **Under and not over.** Either one ends the fight, and what you
+    // cross on the way in is then a drop of five millimetres rather than
+    // a face five millimetres tall. A face at the walking surface is the
+    // thing that has stopped a body dead three times in this building,
+    // and `walk` reports it as nothing at all.
     for n in 0..steps {
-        let top = -cellar::DOWN - n as f32 * rise;
+        let top = -cellar::DOWN
+            - n as f32 * rise
+            - match n {
+                0 => UNDER_THE_CELLAR,
+                _ => 0.0,
+            };
         let from_z = shaft.min.z + n as f32 * WELL_GOING;
 
         out.push((
@@ -7597,6 +7630,54 @@ mod tests {
             bowls.iter().any(|at| at.z < side + SPAN * 0.5)
                 && bowls.iter().any(|at| at.z > far_side - SPAN * 0.5),
             "every sconce is on one wall"
+        );
+    }
+
+    /// Spec 0201: nothing of this room has a face in the cellar's floor.
+    ///
+    /// Jake, 2026-12-16, at the open door: stippling across the
+    /// threshold. The cellar's slab runs south to the middle of the wall
+    /// the two rooms share and the flight is cut through the last 0.15 of
+    /// it, so the first tread's top and that slab's top were equal to the
+    /// bit over a strip 3.4 wide, both drawn. Which one a pixel got was
+    /// the depth buffer's coin flip, so it striped at one size of window
+    /// and not at another, and a close look showed nothing.
+    ///
+    /// **Asked of every box of the room and not of the tread**, because
+    /// the fault is a plane shared with a neighbour and the first tread is
+    /// only where it happened. The control is taking
+    /// [`UNDER_THE_CELLAR`] out, which puts the two tops 0.0 apart.
+    #[test]
+    fn nothing_of_this_room_is_laid_in_the_cellars_floor() {
+        let ground = cellar::ground(REACHES);
+        let mut over = 0;
+
+        for box_ in solid(REACHES) {
+            let laps = box_.min.x < ground.max.x
+                && box_.max.x > ground.min.x
+                && box_.min.z < ground.max.z
+                && box_.max.z > ground.min.z;
+
+            if !laps {
+                continue;
+            }
+
+            over += 1;
+
+            assert!(
+                (box_.max.y - ground.max.y).abs() > 1e-3,
+                "a box from {:?} to {:?} has its top in the cellar's floor, \
+                 which is at {}",
+                box_.min,
+                box_.max,
+                ground.max.y
+            );
+        }
+
+        assert!(
+            over > 0,
+            "nothing of this room is under the cellar at all, so this test \
+             is asking nothing"
         );
     }
 
