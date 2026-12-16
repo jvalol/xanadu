@@ -130,6 +130,26 @@ walked, ran and lurched up here and all of them measured the body. The
 lag is now capped at one step, which is the discontinuity the easing
 exists for and so changes nothing about a stair.
 
+**And the lag is taken in two halves.** One ease given a step is a step
+in the eye's speed: it goes from nothing to the whole riser over
+`EYE_LAGS` in the frame the step is taken, holds a frame, and decays.
+Every riser is a kick and a fade, and what you feel is the start rather
+than the travel. Jake, 2026-12-16, from a clip: *walking up and steps is
+a bit too jerky. it should feel like steps but smoother.*
+
+Two eases in series, each of half the lag, is the same lag with a speed
+that begins at nothing. Climbing the well, where `walk::CLIMBS` paces a
+riser of 0.23 every tenth of a second, the biggest change in the eye's
+speed from frame to frame goes from 2.09 a second to 1.27.
+
+It cannot be made longer instead. `EYE_TRAILS` is a hard cap, and a lag
+that reaches it stops being a lag at all: the eye is pinned a fixed
+distance under the feet and follows their staircase exactly, which is
+the jolt back at full size. Walking down a flight the feet drop 3.2 a
+second, so 0.42 over 3.2 is 0.13 and there is nowhere above it to go. At
+0.16 the cap bites and the jolt measures 4.31, three times what it is
+now.
+
 It is also the first fault in this building whose size depended on the
 refresh rate. The climb was quicker the more frames it got, because a step
 is taken at most once a frame and carries you along by a share of your own
@@ -700,6 +720,7 @@ the pair, and the test reads every rung instead of the one it starts on.
 
 ## Acceptance criteria
 
+- The eye's climb has no jolt at the top of a step — `tests::the_eye_climbs_a_step_without_a_jolt`
 - Every rung of the ladder is a legal look, and the ladder climbs. — `bridge::tests::the_belly_is_dimmer_than_the_top_and_still_a_rainbow`, `bridge::tests::the_rails_are_seen_through_and_still_read_as_rails`, `bridge::tests::every_rung_of_the_bridge_is_brighter_than_the_last`
 - It is finished only once every `Asked` has been given. — `bridge::tests::it_is_there_once_every_room_has_answered`
 - One `Asked` short leaves the deck standing and the landing away. — `bridge::tests::one_short_has_deck_but_no_landing`

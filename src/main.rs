@@ -131,7 +131,48 @@ type Shade = (f32, Vec3, Vec3, f32, f32);
 /// Short enough that it is not a thing you notice on the level, where there is
 /// nothing to catch up with anyway, and long enough to turn fourteen quarter
 /// unit drops a second into going down a slope.
-const EYE_LAGS: f32 = 0.09;
+///
+/// **Taken in two halves, which is the whole of why a stair stopped
+/// jolting.** One lag is a first order ease, and the step it is given is
+/// a step: the eye's speed goes from nothing to the whole riser over
+/// `EYE_LAGS` in a single frame, holds for a frame, and decays. A rise of
+/// 0.23 that way starts at two and a half metres a second. The body is
+/// smooth, the view is not, and what you feel is the start and not the
+/// travel. Jake, 2026-12-16, from a clip: *walking up and steps is a bit
+/// too jerky. it should feel like steps but smoother.*
+///
+/// Two eases in series, each of half this, is the same lag with a speed
+/// that begins at nothing, peaks a twentieth of a second in and comes
+/// back down. Climbing the well, where `walk::CLIMBS` paces a riser of
+/// 0.23 every tenth of a second, the biggest change in the eye's speed
+/// from one frame to the next goes from 2.09 to 1.27 a second, held by
+/// `the_eye_climbs_a_step_without_a_jolt`. The tread still arrives when
+/// it arrives: the stair is as stepped as it was.
+///
+/// **0.11 and not longer, because of [`EYE_TRAILS`].** That cap is a
+/// hard one, and a lag that reaches it stops being a lag: the eye is
+/// pinned a fixed distance under the feet and follows their staircase
+/// exactly, which is the jolt back at full size. Walking down a flight
+/// the feet drop 3.2 a second, so the eye trails the lag times that, and
+/// 0.42 over 3.2 is 0.13. At 0.16 the cap bites and the jolt measures
+/// 4.31, three times what it is here.
+const EYE_LAGS: f32 = 0.11;
+
+/// One frame of the eye catching the feet up: the midpoint, then the eye.
+///
+/// Free of the game so that a test can drive it with a staircase and read
+/// the speed off, which is the thing being judged and is not something a
+/// position can be asserted about.
+fn eased_eye(half: f32, eye: f32, feet: f32, dt: f32) -> (f32, f32) {
+    let by = (dt / (EYE_LAGS * 0.5)).min(1.0);
+    let half = half + (feet - half) * by;
+    let eye = eye + (half - eye) * by;
+
+    (
+        half.clamp(feet - EYE_TRAILS, feet + EYE_TRAILS),
+        eye.clamp(feet - EYE_TRAILS, feet + EYE_TRAILS),
+    )
+}
 
 /// How fast the view rolls from one up to another, in degrees a second.
 ///
@@ -2262,6 +2303,12 @@ struct Arcade {
     /// janky, the view was. Lagged, the feet still land on every tread and the
     /// head goes down the slope.
     eye: f32,
+    /// Where the first of the eye's two lags has got to. See [`EYE_LAGS`].
+    ///
+    /// Never read outside [`eased_eye`], and never set outside
+    /// [`Arcade::plant_the_eye`], so that there is one way to put the eye
+    /// somewhere rather than two places that have to agree.
+    eye_half: f32,
     yaw: f32,
     pitch: f32,
     /// How far the arrows have wound a turn and a tilt on, from -1 to 1.
@@ -2612,6 +2659,7 @@ impl Arcade {
             filming: None,
             falling: 0.0,
             eye: 0.0,
+            eye_half: 0.0,
             room,
             plan,
             pictures,
@@ -3852,7 +3900,7 @@ impl Arcade {
             let at = elysium::placing(self.room.reaches).of(self.at);
 
             self.at = at;
-            self.eye = at.y;
+            self.plant_the_eye(at.y);
             self.falling = 0.0;
             self.layer = self.layer.across();
 
@@ -3969,14 +4017,29 @@ impl Arcade {
         // your frame at nought and is every other room unchanged.
         let feet = self.at.dot(self.over());
         let behind = feet - self.eye;
-        self.eye += behind * (dt / EYE_LAGS).min(1.0);
+
         // and never further off than one step, per `EYE_TRAILS`
-        self.eye = self.eye.clamp(feet - EYE_TRAILS, feet + EYE_TRAILS);
+        (self.eye_half, self.eye) = eased_eye(self.eye_half, self.eye, feet, dt);
+
         if behind.abs() < 1e-4 {
-            self.eye = feet;
+            self.plant_the_eye(feet);
         }
 
         went
+    }
+
+    /// Puts the eye at a height and leaves nothing of where it was.
+    ///
+    /// **Both halves of the lag or neither.** The eye is eased in two
+    /// stages, per [`EYE_LAGS`], so a place that sets the eye and not the
+    /// stage between leaves the old height in that stage and the eye
+    /// slides back towards it over the next fifth of a second. Four
+    /// places put the eye somewhere outright: the start, the way through
+    /// to Elysium, the walk home, and `--pose`. This is so that there is
+    /// one of them and not four to keep in step.
+    fn plant_the_eye(&mut self, at: f32) {
+        self.eye = at;
+        self.eye_half = at;
     }
 
     /// Walk the tour, if there is one. Spec 0049.
@@ -12270,7 +12333,7 @@ impl Arcade {
         self.at = self.room.doorway();
         self.standing_in = 0;
         self.rolling = Vec3::Y;
-        self.eye = self.at.y;
+        self.plant_the_eye(self.at.y);
         self.yaw = 0.0;
         self.pitch = 0.0;
         self.falling = 0.0;
@@ -13193,7 +13256,7 @@ impl Arcade {
         // kilometres past anywhere the building goes.
         let over = self.over();
 
-        self.eye = (pose.eye - self.at.y) / over.y.max(1e-3) + self.at.dot(over) - EYE;
+        self.plant_the_eye((pose.eye - self.at.y) / over.y.max(1e-3) + self.at.dot(over) - EYE);
         self.yaw = pose.yaw;
         self.pitch = pose.pitch;
         self.since = pose.since;
@@ -28656,6 +28719,50 @@ mod tests {
             "a frame of aiming left the eye at {:.3} with the feet at {:.3}",
             one.eye,
             one.at.y
+        );
+    }
+
+    /// Spec 0054: the eye's climb has no jolt at the top of a step.
+    ///
+    /// **The speed and not the height.** A lag of any shape gets the eye
+    /// to the right place; what Jake felt on 2026-12-16 was the start of
+    /// each one. A single ease given a step puts the eye at full speed in
+    /// the frame the step is taken and lets it decay, so every riser is a
+    /// kick and a fade. What this holds is that the change in that speed
+    /// from one frame to the next stays small, which is the thing a
+    /// position cannot be asserted about and is why [`eased_eye`] is free
+    /// of the game.
+    ///
+    /// The control is taking the second stage out, so that the eye eases
+    /// straight at the feet over the whole of [`EYE_LAGS`]: that reads
+    /// 2.09 where the two stages read 1.27.
+    #[test]
+    fn the_eye_climbs_a_step_without_a_jolt() {
+        let dt = 1.0 / 60.0;
+        let riser = spa::WELL_RISE;
+
+        // **Paced by `walk::CLIMBS` and not by how fast you walk.** A step
+        // is taken whole, out of a budget that fills at that rate, so a
+        // flight arrives at one riser every `riser / CLIMBS` seconds
+        // whether you came at it at a walk or a run.
+        let tread = riser / walk::CLIMBS;
+        let (mut half, mut eye, mut was, mut worst) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+
+        for frame in 0..400 {
+            let feet = riser * (frame as f32 * dt / tread).floor();
+            let (next_half, next_eye) = eased_eye(half, eye, feet, dt);
+            let speed = (next_eye - eye) / dt;
+
+            worst = worst.max((speed - was).abs());
+            (half, eye, was) = (next_half, next_eye, speed);
+        }
+
+        assert!(
+            worst < 1.8,
+            "climbing risers of {} the eye's speed changed by {:.2} a second \
+             in one frame, which is the jolt and not the climb",
+            riser,
+            worst
         );
     }
 
