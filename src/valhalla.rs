@@ -99,6 +99,232 @@ pub fn ground(reaches: f32) -> Aabb {
     )
 }
 
+/// How big this place's own ball is, under spec 0298.
+///
+/// **A world of its own and not a shelf on the big one.** Jake, 2026-12-15:
+/// *make valhalla its own sphere, planet, far above the world below but
+/// self consistent.* The steading is 33 metres by 46, so the radius is
+/// what decides whether that reads as a little planet or as a very slight
+/// hill: at 160 the far side of the yard drops 3.4 metres and leans 12
+/// degrees, at 300 it drops 1.8 and leans 6.
+pub const BALL: f32 = 160.0;
+
+/// Where its ball touches the flat plan these coordinates are written in.
+///
+/// **At the foot of the rainbow, because that is the one point that cannot
+/// move.** `domed` is the identity here, so the bridge still meets the
+/// ground it always met; crowned anywhere else the landing sinks by the
+/// drop over the distance, which at 160 is most of a metre, and you step
+/// off the last tread into a hole you cannot climb back out of.
+///
+/// It does mean the steading sits on one flank rather than round the
+/// crown, which is a thing to spread out and not a thing to solve here.
+pub fn crown(reaches: f32) -> Vec3 {
+    let here = at(reaches);
+
+    vec3(
+        crate::bridge::top(reaches).x - crate::bridge::LANDING_OUT,
+        here.y,
+        here.z,
+    )
+}
+
+/// The middle of that ball, in the same flat plan.
+pub fn core(reaches: f32) -> Vec3 {
+    crown(reaches) - Vec3::Y * BALL
+}
+
+/// A flat point of this place's plan, bent onto its own ball.
+///
+/// The same map the world is laid on, [`crate::world::onto`], about a
+/// middle of our own and a hundredth of the radius. Still flat
+/// coordinates on the way out: the carry onto the big world comes after,
+/// in [`rides`].
+pub fn domed(reaches: f32, flat: Vec3) -> Vec3 {
+    let crown = crown(reaches);
+
+    crown - Vec3::Y * BALL + crate::world::onto(BALL, flat - crown)
+}
+
+/// How far above its own ground this place's ball still holds you.
+///
+/// **Because a ball this small is not the world and should not pretend to
+/// be.** Spec 0297. Standing on it your up is its own, which twenty
+/// metres from the crown is seven degrees off the big world's; fly away
+/// and it has to hand you back. Set over the hall's ridge with room to
+/// spare, so nothing you can walk or stand on is outside it.
+pub const HOLDS_UP_TO: f32 = 30.0;
+
+/// Which way is up at a point, if that point is on this place's ball.
+///
+/// `None` anywhere else, which is the big world's answer and the caller's
+/// to fall back on.
+pub fn up_at(reaches: f32, at: Vec3) -> Option<Vec3> {
+    let out = at - carried_core(reaches);
+    let over = out.length() - BALL;
+
+    (over > -GROUND_DEEP * 2.0 && over < HOLDS_UP_TO).then(|| out.normalize_or(Vec3::Y))
+}
+
+/// This ball's middle, out where it actually hangs.
+pub fn carried_core(reaches: f32) -> Vec3 {
+    crate::bridge::rides_on_top(reaches, blitzkit::mesh::Transform::at(core(reaches))).position
+}
+
+/// How far a rigid thing of this span is set into the ball.
+///
+/// **Half of what its ends would otherwise fly by.** Spec 0297. A flat
+/// thing laid tangent on a ball touches at one point and rises away from
+/// it as the square of the distance: the hall is twenty four metres long,
+/// so tangent at its middle its gables stand 0.45 of a metre clear, which
+/// is more than `walk::STEP` and is a threshold you cannot get over.
+/// Sunk by half of that it straddles instead, buried 0.22 in the middle
+/// and proud 0.22 at the ends, and both of those are a step.
+///
+/// It is the whole thing that sinks and not each box, which is why
+/// [`rides_from`] exists: nothing inside a building moves relative to
+/// anything else in it.
+pub fn set_into(span: f32) -> f32 {
+    let half = span * 0.5;
+
+    half * half / (4.0 * BALL)
+}
+
+/// Where a building rides from: its own middle, set in.
+pub fn sits(one: &Built) -> Vec3 {
+    one.at - Vec3::Y * set_into(one.wide.max(one.long))
+}
+
+/// And back off the ball into the flat plan, the inverse of [`domed`].
+///
+/// **Read by the tests and by nothing else yet**, the way `solid` is: a
+/// walk up here is set out in flat terms and has to be read back in them.
+#[cfg(test)]
+pub fn undomed(reaches: f32, on: Vec3) -> Vec3 {
+    crown(reaches) + crate::world::off(BALL, on - core(reaches))
+}
+
+/// And the turn a levelled thing standing there wears.
+pub fn leaning(reaches: f32, flat: Vec3) -> glam::Quat {
+    let up = (domed(reaches, flat) - core(reaches)).normalize_or(Vec3::Y);
+
+    glam::Quat::from_rotation_arc(Vec3::Y, up)
+}
+
+/// What everything up here is drawn through: bent onto this place's own
+/// ball, then carried onto the big one.
+///
+/// **One function, because the two have to happen in that order and in
+/// that frame.** Each draw used to call `bridge::rides_on_top` straight,
+/// and the lesson of the roof pitches is that a turn applied after a
+/// carry throws the carry away. So the lean goes in here, inside, where
+/// nobody at a call site has to remember it.
+pub fn rides(reaches: f32, stood: blitzkit::mesh::Transform) -> blitzkit::mesh::Transform {
+    rides_from(reaches, stood.position, stood)
+}
+
+/// And the same for a thing that is part of something bigger, which stands
+/// where that bigger thing stands.
+///
+/// **A building is rigid and the ground under it is not.** Spec 0297.
+/// Bend each of a building's boxes about its own middle and the building
+/// stops being one thing: the hall is twenty four metres long, so its
+/// gable ends are flat chords that fly nearly half a metre off a ball this
+/// size, which is more than `walk::STEP` and is a door you cannot get in
+/// at. The posts inside it float by the same amount. So a building takes
+/// one point, sits tangent there, and everything in it keeps the place it
+/// always had relative to that point.
+///
+/// The ground is the opposite and wants each piece on its own, which is
+/// what makes it a curve rather than a lid. That is `rides`, where the
+/// anchor is the thing itself.
+pub fn rides_from(
+    reaches: f32,
+    anchor: Vec3,
+    stood: blitzkit::mesh::Transform,
+) -> blitzkit::mesh::Transform {
+    let on = domed(reaches, anchor);
+    let lean = leaning(reaches, anchor);
+
+    crate::bridge::rides_on_top(
+        reaches,
+        blitzkit::mesh::Transform {
+            position: on + lean * (stood.position - anchor),
+            rotation: lean * stood.rotation,
+            scale: stood.scale,
+        },
+    )
+}
+
+/// How big a piece the yard's ground is cut into, and how far the pieces
+/// lap.
+///
+/// **Because a box cannot curve.** The ground was one slab, which is right
+/// on a flat world and is a tilted lid on a round one: domed whole it
+/// leans by the angle at its middle and leaves the far corners four
+/// metres in the air. Cut into pieces, each piece sits on the ball where
+/// it is and the chord under a piece this size is a centimetre and a
+/// quarter, which is a thirtieth of a step.
+///
+/// They lap because two faces meeting at the walking surface stop a walk
+/// dead and `walk` reports nothing at all, which this building has found
+/// three times. A lap buries both of them inside the neighbour.
+pub const GROUND_TILE: f32 = 4.0;
+pub const GROUND_LAP: f32 = 0.6;
+
+/// The yard's ground in pieces, for doming.
+pub fn ground_tiles(reaches: f32) -> Vec<Aabb> {
+    tiled(ground(reaches))
+}
+
+/// And the hall's floor, for the same reason and one more.
+///
+/// **A floor is laid to the ground and a building is not.** Spec 0297.
+/// The walls and the roof are one rigid thing and sit tangent where the
+/// hall sits, so its gable ends stand a little proud of the ball; the
+/// floor cannot do that, because the threshold at the door is then the
+/// hall's own step plus whatever the gable is flying by, and on a ball
+/// this size that came to 0.46 against a `walk::STEP` of 0.42. Measured
+/// at the door on 2026-12-15: you walked up to it and stopped.
+///
+/// Laid in pieces it follows the ball, the step at the door is the step
+/// the hall always had, and the walls still meet it: half the sag down at
+/// the gables puts their feet below the floor's top rather than above it.
+pub fn floor_tiles(reaches: f32) -> Vec<Aabb> {
+    tiled(floor(reaches))
+}
+
+/// A slab cut into pieces of about [`GROUND_TILE`], lapping.
+fn tiled(slab: Aabb) -> Vec<Aabb> {
+    let size = slab.max - slab.min;
+    let across = (size.x / GROUND_TILE).ceil().max(1.0);
+    let along = (size.z / GROUND_TILE).ceil().max(1.0);
+    let mut out = Vec::new();
+
+    for ix in 0..across as usize {
+        for iz in 0..along as usize {
+            let low = vec3(
+                slab.min.x + ix as f32 * size.x / across - GROUND_LAP * 0.5,
+                slab.min.y,
+                slab.min.z + iz as f32 * size.z / along - GROUND_LAP * 0.5,
+            );
+            let high = vec3(
+                slab.min.x + (ix + 1) as f32 * size.x / across + GROUND_LAP * 0.5,
+                slab.max.y,
+                slab.min.z + (iz + 1) as f32 * size.z / along + GROUND_LAP * 0.5,
+            );
+
+            // **The lap is between the pieces and not outside them.**
+            // Clamped to the slab's own edge, or the outermost pieces
+            // stand thirty centimetres proud all the way round, which at
+            // the hall's gable is a pale apron laid out across the lane.
+            out.push(Aabb::new(low.max(slab.min), high.min(slab.max)));
+        }
+    }
+
+    out
+}
+
 /// Where a point written in these coordinates actually stands, if it is up
 /// here at all.
 ///
@@ -256,6 +482,11 @@ pub const WINDOW_UP: f32 = 1.5;
 /// One lit opening: where it is, how big, and which way it faces.
 #[derive(Clone, Copy, Debug)]
 pub struct Lit {
+    /// Where the wall this is a hole in rides from, per spec 0298's
+    /// `rides_from`. An opening lies all but flush with its wall, so the
+    /// two have to be put on the ball by the same arithmetic or they
+    /// fight for the same plane.
+    pub sits: Vec3,
     pub at: Vec3,
     pub wide: f32,
     pub high: f32,
@@ -291,6 +522,7 @@ pub fn lit(reaches: f32) -> Vec<Lit> {
             }
 
             out.push(Lit {
+                sits: sits(&one),
                 at: vec3(face - SET_BACK, one.at.y + WINDOW_UP, along),
                 wide: WINDOW_WIDE,
                 high: WINDOW_HIGH,
@@ -322,7 +554,7 @@ pub const STAVE_OUT: f32 = 0.05;
 /// **Nothing across the doorway.** The hall is the one building up here you
 /// walk into, and a stave wall drawn over its opening is a door painted on
 /// a wall. Spec 0060 cut that opening and this leaves it alone.
-pub fn staves(reaches: f32) -> Vec<(Vec3, Vec3, f32, usize)> {
+pub fn staves(reaches: f32) -> Vec<(Vec3, Vec3, Vec3, f32, usize)> {
     let (door, door_wide, door_high) = doorway(reaches);
     let mut out = Vec::new();
 
@@ -380,7 +612,12 @@ pub fn staves(reaches: f32) -> Vec<(Vec3, Vec3, f32, usize)> {
                     vec3(STAVE, one.eaves, STAVE_OUT)
                 };
 
-                out.push((at, size, tone, crate::carpet::pick(seed)));
+                // **With the wall it stands against**, per spec 0298's
+                // `rides_from`. A stave is a hand's breadth across and
+                // riding on its own middle sits tangent there, so a row
+                // of them splays and the wall shows daylight between
+                // every pair.
+                out.push((sits(&one), at, size, tone, crate::carpet::pick(seed)));
             }
         }
     }
@@ -979,17 +1216,21 @@ pub fn people(reaches: f32) -> Vec<(Vec3, f32)> {
 /// What stops you, carried with the landing this hall stands on. Spec
 /// 0136, and `bridge::rides_on_top` for why it is that cluster's.
 pub fn solid_turned(reaches: f32, trail: &Trail) -> Vec<blitzkit::collision::Obb> {
-    let top = crate::bridge::top(reaches);
-    let (anchor, turn) = crate::world::riding(top);
-
-    solid_flat(reaches, trail)
+    solid_anchored(reaches, trail)
         .iter()
-        .map(|box_| {
-            blitzkit::collision::Obb::new(
-                anchor + turn * (box_.center() - top),
-                turn,
-                box_.size() * 0.5,
-            )
+        .map(|(anchor, box_)| {
+            // **Through `rides`, the same as the drawing.** Spec 0297.
+            // What you see and what stops you are one question asked
+            // twice, and two answers to it drift: before this the boxes
+            // were carried here and the meshes somewhere else, which is
+            // a floor you fall through.
+            let stood = rides_from(
+                reaches,
+                *anchor,
+                blitzkit::mesh::Transform::at(box_.center()).with_scale(box_.size()),
+            );
+
+            blitzkit::collision::Obb::new(stood.position, stood.rotation, stood.scale * 0.5)
         })
         .collect()
 }
@@ -1004,35 +1245,59 @@ pub fn solid(reaches: f32, trail: &Trail) -> Vec<Aabb> {
         .collect()
 }
 
+/// **Read by the room's own floor-plan tests and by nothing else**, since
+/// the game takes `solid_turned`. The anchors are dropped here because a
+/// plan is a plan: what it wants is where the boxes are, flat.
+#[cfg(test)]
 pub(crate) fn solid_flat(reaches: f32, trail: &Trail) -> Vec<Aabb> {
+    solid_anchored(reaches, trail)
+        .into_iter()
+        .map(|(_, box_)| box_)
+        .collect()
+}
+
+/// The same, with the point each box rides from beside it, per
+/// [`rides_from`]: a building's own middle for everything that is part of
+/// it, and the box itself for everything that is not.
+pub(crate) fn solid_anchored(reaches: f32, trail: &Trail) -> Vec<(Vec3, Aabb)> {
     if !crate::bridge::whole(trail) {
         return Vec::new();
     }
 
-    let mut out = vec![ground(reaches)];
+    let hall = sits(&hall(reaches));
+    let mut out: Vec<(Vec3, Aabb)> = ground_tiles(reaches)
+        .into_iter()
+        .map(|tile| (tile.center(), tile))
+        .collect();
 
     out.extend(
         built(reaches)
             .iter()
             .filter(|one| !one.hall)
-            .map(Built::walls),
+            .map(|one| (sits(one), one.walls())),
     );
-    out.extend(hall_walls(reaches));
-    out.push(floor(reaches));
-    out.push(fire(reaches));
+    out.extend(hall_walls(reaches).into_iter().map(|one| (hall, one)));
+    out.extend(
+        floor_tiles(reaches)
+            .into_iter()
+            .map(|tile| (tile.center(), tile)),
+    );
+    out.push((hall, fire(reaches)));
     // the yard's fire and its wood, per spec 0067. A fire you can walk
     // through is not a fire, and the ring is given the trench's own kerb
     // height for the same reason the trench has one: below that `walk`
     // rides over it and you stand in the coals.
-    out.push(Aabb::from_center_size(
+    let kerb = Aabb::from_center_size(
         ring(reaches) + Vec3::Y * FIRE_KERB * 0.5,
         vec3(RING_WIDE, FIRE_KERB, RING_WIDE),
-    ));
-    out.push(pile(reaches));
-    out.extend(posts(reaches));
-    out.extend(ties(reaches));
-    out.extend(benches(reaches));
-    out.push(high_seat(reaches));
+    );
+
+    out.push((kerb.center(), kerb));
+    out.push((pile(reaches).center(), pile(reaches)));
+    out.extend(posts(reaches).into_iter().map(|one| (hall, one)));
+    out.extend(ties(reaches).into_iter().map(|one| (hall, one)));
+    out.extend(benches(reaches).into_iter().map(|one| (hall, one)));
+    out.push((hall, high_seat(reaches)));
 
     out
 }
@@ -1043,10 +1308,11 @@ pub(crate) fn solid_flat(reaches: f32, trail: &Trail) -> Vec<Aabb> {
 /// openings are holes in the same room, so a light per hole is the same
 /// room lit four times. Just outside the face the openings are in, so what
 /// it throws lands on the lane rather than inside a wall.
-pub fn lamps(reaches: f32) -> Vec<Vec3> {
+pub fn lamps(reaches: f32) -> Vec<(Vec3, Vec3)> {
     built(reaches)
         .into_iter()
         .map(|one| {
+            // and where the wall it shines out of rides from, spec 0298
             // well out from the face and low, and further out than looks
             // right written down. Close in it shone back into the opening
             // it was supposed to be coming out of and burnt a white core
@@ -1054,7 +1320,10 @@ pub fn lamps(reaches: f32) -> Vec<Vec3> {
             // which washed a daubed wall to cream. Out here the wall is
             // five metres from it and the lane is one, and a light falls
             // off with the square of that.
-            vec3(one.at.x + one.wide * 0.5 + 5.0, one.at.y + 1.0, one.at.z)
+            (
+                sits(&one),
+                vec3(one.at.x + one.wide * 0.5 + 5.0, one.at.y + 1.0, one.at.z),
+            )
         })
         .collect()
 }
@@ -1916,7 +2185,11 @@ mod tests {
     /// level, so it rides the ground from one anchor at the bridge's top.
     /// A walk that placed its start would begin where the floor is not.
     fn carried(flat: Vec3) -> Vec3 {
-        super::carries_pose(REACHES, flat).expect("a flat spot up at Valhalla")
+        // **Through `rides`, which domes before it carries.** Spec 0297.
+        // `carries_pose` is the rigid carry alone and was right while
+        // this place was a slab; it now lands a flat point where the
+        // ground used to be rather than where it is.
+        rides(REACHES, blitzkit::mesh::Transform::at(flat)).position
     }
 
     fn set_down(at: Vec3) -> Vec3 {
@@ -1925,7 +2198,7 @@ mod tests {
 
         // not `super::sets_down`, which answers `None` off the hall's own
         // ground: a walk that leaves it still has to be read back
-        top + turn.inverse() * (at - anchor)
+        undomed(REACHES, top + turn.inverse() * (at - anchor))
     }
 
     /// A body walked from one flat place in the hall toward another, and
@@ -2393,7 +2666,7 @@ mod tests {
         let air = inside(REACHES);
         let kerb = fire(REACHES);
 
-        for at in lamps(REACHES) {
+        for (_, at) in lamps(REACHES) {
             assert!(
                 !air.contains_point(at),
                 "a lamp of the steading is at {:?}, which is inside the hall",

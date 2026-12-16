@@ -1830,6 +1830,9 @@ struct Arcade {
     /// The field's ground, the grass on it, and a trunk per kind of tree it
     /// stands. Spec 0040.
     sward: Option<MeshId>,
+    /// Valhalla's own ball, per spec 0298, which is a world a hundredth of
+    /// the size carried over the big one.
+    heaven_ball: Option<MeshId>,
     turf: Option<TextureId>,
     /// The ball of the world, one mesh a kind of ground, and the picture
     /// each kind wears. Spec 0141. Empty while the world is flat.
@@ -1840,7 +1843,7 @@ struct Arcade {
     sky_puffs: Vec<Vec<sky::Body>>,
     puff_ball: Option<MeshId>,
     puff_faces: Vec<TextureId>,
-    /// The quad and the eight outlines spec 0297's gold cloud is drawn
+    /// The quad and the eight outlines spec 0298's gold cloud is drawn
     /// with. Its own and not the sky's: the sky's are behind `PUFFS`,
     /// which is an experiment, and this is a room.
     glory_ball: Option<MeshId>,
@@ -2746,6 +2749,7 @@ impl Arcade {
             pond_bed: None,
             trunks: Vec::new(),
             sward: None,
+            heaven_ball: None,
             turf: None,
             swards: Vec::new(),
             sky_reliefs: Vec::new(),
@@ -6089,7 +6093,7 @@ impl Arcade {
     /// cut rather than tested so a lump runs into the one beside it. What
     /// differs is every reason for a colour. A sky lump is a surface the
     /// sun lights and goes grey at dusk; this one is its own light and has
-    /// no hour, which is spec 0297's whole argument.
+    /// no hour, which is spec 0298's whole argument.
     fn draw_the_glory(&self, scene: &mut Scene, camera: &Camera) {
         let (Some(ball), false) = (self.glory_ball, self.glory_faces.is_empty()) else {
             return;
@@ -8001,20 +8005,25 @@ impl Arcade {
     /// in the sky above a field with no way up to it is worse than nothing.
     fn draw_valhalla(&self, scene: &mut Scene, cube: MeshId, camera: &Camera) {
         let reaches = self.room.reaches;
-        let ground = valhalla::ground(reaches);
 
         // wet, so that what the doors throw is given back. A ground that
         // takes light and returns none of it is a ground the light landed
         // on and nobody saw.
-        scene.push_material(
-            cube,
-            &bridge::rides_on_top(
-                reaches,
-                Transform::at(ground.center()).with_scale(ground.size()),
-            ),
-            aim::VALHALLA_GROUND,
-            aim::VALHALLA_WET,
-        );
+        //
+        // **A ball and not the slab, per spec 0298.** The slab is still
+        // what you stand on and what `ground` answers; this is what you
+        // see, and a cube cannot curve however it is carried. Placed at
+        // this place's own middle and carried from there, since the
+        // middle of a ball is not a point on its own plan and doming it
+        // would mean nothing.
+        if let Some(ball) = self.heaven_ball {
+            scene.push_material(
+                ball,
+                &bridge::rides_on_top(reaches, Transform::at(valhalla::core(reaches))),
+                aim::VALHALLA_GROUND,
+                aim::VALHALLA_WET,
+            );
+        }
 
         for one in valhalla::built(reaches) {
             // **Six boxes for the hall and one for everything else.** The
@@ -8031,8 +8040,9 @@ impl Arcade {
             for wall in walls {
                 scene.push_material(
                     cube,
-                    &bridge::rides_on_top(
+                    &valhalla::rides_from(
                         reaches,
+                        valhalla::sits(&one),
                         Transform::at(wall.center()).with_scale(wall.size()),
                     ),
                     aim::VALHALLA_WALL,
@@ -8072,8 +8082,9 @@ impl Arcade {
                         // were the only thing in the building doing this,
                         // and the turf beside them has always had its
                         // lean in the right place.
-                        &bridge::rides_on_top(
+                        &valhalla::rides_from(
                             reaches,
+                            valhalla::sits(&one),
                             Transform::at(vec3(
                                 middle.x,
                                 middle.y,
@@ -8103,8 +8114,9 @@ impl Arcade {
             for (at, size, lean, tone) in valhalla::turfing(&one) {
                 scene.push_material(
                     cube,
-                    &bridge::rides_on_top(
+                    &valhalla::rides_from(
                         reaches,
+                        valhalla::sits(&one),
                         Transform::at(at)
                             .with_rotation(glam::Quat::from_rotation_z(lean))
                             .with_scale(size),
@@ -8120,8 +8132,9 @@ impl Arcade {
             if one.hall {
                 scene.push_plain(
                     cube,
-                    &bridge::rides_on_top(
+                    &valhalla::rides_from(
                         reaches,
+                        valhalla::sits(&one),
                         Transform::at(vec3(one.at.x, one.at.y + one.ridge + 0.06, one.at.z))
                             .with_scale(vec3(0.1, 0.1, one.long * 0.92)),
                     ),
@@ -8132,11 +8145,11 @@ impl Arcade {
 
         // the staves stood against the walls, which is what this place is
         // built of where the village is built of boards
-        for (at, size, tone, pick) in valhalla::staves(reaches) {
+        for (sits, at, size, tone, pick) in valhalla::staves(reaches) {
             scene.push_textured(
                 cube,
                 self.riven[pick],
-                &bridge::rides_on_top(reaches, Transform::at(at).with_scale(size)),
+                &valhalla::rides_from(reaches, sits, Transform::at(at).with_scale(size)),
                 aim::VALHALLA_WALL * tone,
                 aim::MATTE,
             );
@@ -8150,7 +8163,7 @@ impl Arcade {
         for (at, round) in valhalla::ring_stones(reaches) {
             scene.push_material(
                 cube,
-                &bridge::rides_on_top(
+                &valhalla::rides(
                     reaches,
                     Transform::at(at)
                         .with_rotation(glam::Quat::from_rotation_y(round))
@@ -8166,7 +8179,7 @@ impl Arcade {
             // a bed of coals under it, as the hall's trench has
             scene.push_material(
                 cube,
-                &bridge::rides_on_top(
+                &valhalla::rides(
                     reaches,
                     Transform::at(middle + Vec3::Y * 0.07).with_scale(vec3(
                         valhalla::RING_WIDE * 0.46,
@@ -8194,7 +8207,7 @@ impl Arcade {
 
                 scene.push_plain(
                     flame,
-                    &bridge::rides_on_top(
+                    &valhalla::rides(
                         reaches,
                         Transform::at(vec3(
                             middle.x + round.cos() * out + aside * 0.1,
@@ -8231,7 +8244,7 @@ impl Arcade {
         for (at, turn) in valhalla::logs(reaches) {
             scene.push_material(
                 cube,
-                &bridge::rides_on_top(
+                &valhalla::rides(
                     reaches,
                     Transform::at(at)
                         .with_rotation(glam::Quat::from_rotation_z(turn))
@@ -8249,10 +8262,11 @@ impl Arcade {
         // and what those openings throw, which is the whole of why they
         // are openings. One light a building rather than one a window:
         // the lamp is inside and the windows are holes in the same room.
-        for one in valhalla::lamps(reaches) {
+        for (sits, one) in valhalla::lamps(reaches) {
             scene.push_light(blitzkit::lighting::PointLight::new(
                 // carried like the walls it shines out of, per spec 0136
-                bridge::rides_on_top(reaches, Transform::at(one)).position,
+                // and ridden from the same point, per spec 0298
+                valhalla::rides_from(reaches, sits, Transform::at(one)).position,
                 aim::VALHALLA_SPILL,
                 aim::VALHALLA_SPILL_LIT,
                 aim::VALHALLA_SPILL_REACH,
@@ -8269,7 +8283,7 @@ impl Arcade {
 
             scene.push_plain(
                 cube,
-                &bridge::rides_on_top(reaches, Transform::at(one.at).with_scale(across)),
+                &valhalla::rides_from(reaches, one.sits, Transform::at(one.at).with_scale(across)),
                 aim::VALHALLA_LIT,
             );
 
@@ -8297,8 +8311,9 @@ impl Arcade {
             ] {
                 scene.push_material(
                     cube,
-                    &bridge::rides_on_top(
+                    &valhalla::rides_from(
                         reaches,
+                        one.sits,
                         Transform::at(vec3(out_to, one.at.y + off_y, one.at.z + off_z))
                             .with_scale(vec3(deep, tall, long)),
                     ),
@@ -8479,8 +8494,6 @@ impl Arcade {
     fn draw_the_hall(&self, scene: &mut Scene, cube: MeshId, camera: &Camera) {
         let reaches = self.room.reaches;
         let one = valhalla::hall(reaches);
-        let floor = valhalla::floor(reaches);
-
         // **Spec 0136: the inside rides with the outside.** Every face of
         // the hall's shell is carried onto the ground at the top of the
         // bridge by `draw_valhalla`, and nothing in here was, so once the
@@ -8489,14 +8502,27 @@ impl Arcade {
         // and the sphere falls 39 metres away from the plane laid on it
         // there, which is the hall Jake found hanging in the sky over its
         // own walls.
-        let rides = |stood: Transform| bridge::rides_on_top(reaches, stood);
+        // **The hall's own point, so the room stays one room.** Spec 0297:
+        // a building rides from where it sits and everything in it keeps
+        // the place it had relative to that, or the posts float off a
+        // floor that curves away under them.
+        let sits = valhalla::sits(&valhalla::hall(reaches));
+        let rides = |stood: Transform| valhalla::rides_from(reaches, sits, stood);
 
-        scene.push_material(
-            cube,
-            &rides(Transform::at(floor.center()).with_scale(floor.size())),
-            aim::HALL_FLOOR,
-            aim::MATTE,
-        );
+        // **Laid in pieces, like the ground.** The floor is the one thing
+        // in here that follows the ball rather than the hall, because the
+        // step at the door is a step you have to be able to take.
+        for tile in valhalla::floor_tiles(reaches) {
+            scene.push_material(
+                cube,
+                &valhalla::rides(
+                    reaches,
+                    Transform::at(tile.center()).with_scale(tile.size()),
+                ),
+                aim::HALL_FLOOR,
+                aim::MATTE,
+            );
+        }
 
         // the frame: posts in two rows, the beams across them, and the
         // benches and the high seat, which are the same timber
@@ -8777,7 +8803,7 @@ impl Arcade {
             // their shoulders used to be.
             let (planted, upright) = match rides_on {
                 Some(reaches) => {
-                    let carried = bridge::rides_on_top(reaches, Transform::at(at));
+                    let carried = valhalla::rides(reaches, Transform::at(at));
 
                     (carried.position, carried.rotation)
                 }
@@ -13187,7 +13213,15 @@ impl Arcade {
     /// beside you rising off the top of the frame. Jake, 2026-12-15:
     /// *i'm still at a tilt.*
     fn turned(&self) -> glam::Quat {
-        let up = (self.at - world::middle()).normalize_or(Vec3::Y);
+        // **And Valhalla's own ball where you are on it, per spec 0298.**
+        // It is a world a twentieth of the size carried over this one, so
+        // twenty metres from its crown its up is seven degrees off the
+        // big world's. The walk already takes its frame from the box
+        // under your feet, which is Jake's own rule from 2026-11-29 and
+        // is what made a second ball possible at all; this is the eye
+        // catching up with the feet.
+        let up =
+            valhalla::up_at(self.room.reaches, self.at).unwrap_or_else(|| world::up_at(self.at));
 
         glam::Quat::from_rotation_arc(Vec3::Y, up)
     }
@@ -14263,6 +14297,11 @@ impl Game for Arcade {
         self.hill = Some(renderer.add_mesh(&field::hill_mesh()));
         // the ground, which is a ball of the world's own radius. Spec 0136.
         self.sward = Some(renderer.add_mesh(&world::ground_mesh(field::TILE, field::DROP)));
+        self.heaven_ball = Some(renderer.add_mesh(&world::ball_mesh(
+            valhalla::BALL,
+            field::TILE,
+            world::rings_for(valhalla::BALL),
+        )));
         self.turf = Some(renderer.add_texture(&field::turf(0x51E7)));
         // **And one of those a kind of ground.** Spec 0141: the whole
         // planet was the garden's own grass tiled over it, which from a
@@ -26419,7 +26458,7 @@ mod tests {
         // of the bridge rather than where it would be on a flat earth.
         // Flat the two are one point, so this only says anything with
         // spec 0136's world turned on.
-        let fire = bridge::rides_on_top(
+        let fire = valhalla::rides(
             reaches,
             Transform::at(valhalla::fires(reaches)[valhalla::FIRES / 2]),
         )
@@ -26473,7 +26512,7 @@ mod tests {
         // of the bridge rather than where it would be on a flat earth.
         // Flat the two are one point, so this only says anything with
         // spec 0136's world turned on.
-        let fire = bridge::rides_on_top(
+        let fire = valhalla::rides(
             reaches,
             Transform::at(valhalla::fires(reaches)[valhalla::FIRES / 2]),
         )
@@ -27140,21 +27179,40 @@ mod tests {
     fn looking_straight_ahead_is_level_with_the_ground_under_you() {
         let mut one = Arcade::new();
 
-        for at in [
+        // **Each point with the ball it is on, named here.** Spec 0298
+        // gives Valhalla one of its own, so there is no single `up_at`
+        // that is right everywhere any more, and a test that asked the
+        // camera's own question back would be asking nothing.
+        // the hall and not the crown: at the crown this ball's up and the
+        // big world's are the same direction by construction, so a point
+        // there tells the two apart not at all. Twenty metres west they
+        // are seven degrees apart.
+        let steading = valhalla::rides(
+            one.room.reaches,
+            Transform::at(valhalla::hall(one.room.reaches).at),
+        )
+        .position;
+
+        for (at, up) in [
             // the middle of the building, where this was always right
-            vec3(0.0, 0.0, 0.0),
-            // the field, the village, and the steading on its heaven
-            vec3(-120.0, 0.0, 40.0),
-            vec3(-430.0, 0.0, -180.0),
-            world::placed(bridge::top(20.0)),
+            (vec3(0.0, 0.0, 0.0), None),
+            // the field and the village, out on the big world
+            (vec3(-120.0, 0.0, 40.0), None),
+            (vec3(-430.0, 0.0, -180.0), None),
+            // and the steading, on its own ball
+            (
+                steading,
+                Some((steading - valhalla::carried_core(one.room.reaches)).normalize()),
+            ),
         ] {
             one.at = at;
+            let up = up.unwrap_or_else(|| world::up_at(at));
 
             for yaw in 0..8 {
                 one.yaw = yaw as f32 * std::f32::consts::FRAC_PI_4;
                 one.pitch = 0.0;
 
-                let off = one.forward().dot(world::up_at(one.at));
+                let off = one.forward().dot(up);
 
                 assert!(
                     off.abs() < 1e-3,
