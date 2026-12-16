@@ -199,6 +199,35 @@ deck's winding is `the_deck_grew`. The control for the second one is the
 walk itself with that line taken out: it finishes every station and then
 walks eleven hundred metres underneath a bridge that was never built.
 
+## And the walk as a fault hunt
+
+Jake, 2026-12-16: *this new script could be an opportunity for you to
+identify glitches and fix them faster than i can, things like stippling
+in unexpected corners.* `./patrol` is `./walk-the-trail` with no window,
+its frames piped into `src/bin/patrol.rs`, which ranks them by two
+measures and keeps the worst ten of each as pictures with the pose they
+were drawn at.
+
+**It ranks and does not judge.** Both measures are heuristics: a lit
+window is sky and a pool is blue. A threshold picked before anybody had
+seen the numbers would be a number invented to look like a standard, so
+there is none, nothing passes or fails, and none of it is in
+`check-all`. What it saves is the walking.
+
+The first run of it found the fault Jake had caught by eye an hour
+earlier and put it at the top: 46.9% of the frame at the baths' door,
+against 15% for the next, which is the pool. **It found it because the
+walk opens doors.** The same pose rendered with `--pose` shows a shut
+door and nothing wrong, since a posed run opens nothing, so this sees a
+building a still cannot.
+
+**A bin and not part of the arcade**, because `src/main.rs` is a binary
+with no library to share. So patrol cannot call `noise::Room::sees_the_sky`
+and does not keep a copy of it: it asks whether the body was below the
+ground, which is the half of that question the readout's second number
+answers on its own, and which holds the cellar, the stair's foot and the
+baths.
+
 ## Acceptance criteria
 
 - The clip looks at the moon, at an hour the moon is up and west for the length of the film. — `tour::tests::the_clip_looks_at_the_moon`
@@ -225,6 +254,17 @@ walks eleven hundred metres underneath a bridge that was never built.
 - The trail walks itself: every station gives itself up to a body that
   walks to it, the bridge is there at the end of it, and the climb lands
   on the watchman's landing. — `tests::the_trail_walks_itself_to_heimdall`
+- A pixel standing clear of both its neighbours is
+  speckle. — `tests::a_pixel_standing_clear_of_both_its_neighbours_is_speckle`
+- **Its control:** a gradient across a wall is every pixel differing
+  from its neighbours and no speckle at
+  all. — `tests::a_gradient_is_not_speckle`
+- Sky is told from panelling by how far its blue stands over its other
+  two channels. — `tests::sky_is_blue_over_its_other_two_channels`
+- A frame is paired with the readout printed closest to
+  it. — `tests::a_frame_is_paired_with_where_the_body_was`
+- The readout says how high the body
+  was. — `tests::the_readout_says_how_high_the_body_was`
 
 ### Verified by hand
 
