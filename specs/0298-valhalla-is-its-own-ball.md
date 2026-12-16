@@ -232,6 +232,24 @@ is the pair, which swings at the frame he saw it.
 The steading's picture was blessed with this fault in it, eleven
 centimetres outside the old cut, and it stands square now.
 
+## Acceptance criteria
+
+- A body walks round the side of this ball instead of falling off it, and
+  stays upright all the way
+  round. — `tests::you_can_walk_round_the_side_of_this_ball`
+- Walking home across it turns nothing, where crossing the yard's east
+  edge north of the bridge used to swing the view twenty-two
+  degrees. — `tests::walking_home_across_this_ball_turns_nothing`
+- The view rolls square to the ball you are standing
+  on. — `tests::the_view_rolls_square_to_the_ball_you_walk_on`
+- This ball holds you up over its own ground and lets the bridge's own
+  lane
+  alone. — `valhalla::tests::this_ball_holds_you_up_over_its_own_ground_and_not_out_over_the_bridge`
+- You cannot walk off the edge of the
+  world. — `valhalla::tests::you_cannot_walk_off_the_edge_of_the_world`
+- A walk in a frame is a walk in that frame and not along the world's
+  own up. — `world::tests::a_walk_in_the_frame_is_not_a_walk_along_y`
+
 ## What it is not
 
 The join at the landing is a seam. The bridge is carried rigidly and this
