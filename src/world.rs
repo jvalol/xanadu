@@ -191,25 +191,42 @@ pub fn over_the_ground(at: Vec3) -> f32 {
 /// points that are both away from the middle, and what it keeps is distance
 /// from the middle, which is what the building's own coordinates mean.
 pub fn placed(flat: Vec3) -> Vec3 {
+    middle() + onto(radius(), flat)
+}
+
+/// The same map on a ball of any size, as an offset from that ball's own
+/// middle.
+///
+/// **Because the world is not the only ball in it.** Spec 0136 wrote this
+/// map for the one world, and Valhalla wants it again at a hundredth of
+/// the size: a steading on its own little planet, carried over the big
+/// one. The arithmetic is identical and the only thing that differs is how
+/// far the middle is, which is the argument. Written out once, because two
+/// copies of a map are two maps and they drift.
+pub fn onto(radius: f32, flat: Vec3) -> Vec3 {
     let out = glam::vec2(flat.x, flat.z);
     let along = out.length();
-    let radius = radius();
 
     if along < 1e-6 {
-        return vec3(0.0, flat.y, 0.0);
+        return Vec3::Y * (radius + flat.y);
     }
 
     let turn = along / radius;
     let aside = vec3(out.x / along, 0.0, out.y / along);
 
-    middle() + (radius + flat.y) * (turn.cos() * Vec3::Y + turn.sin() * aside)
+    (radius + flat.y) * (turn.cos() * Vec3::Y + turn.sin() * aside)
 }
 
 /// And back again, so a position on the sphere can be read in the terms the
 /// rooms are written in.
 pub fn flattened(at: Vec3) -> Vec3 {
-    let from_middle = at - middle();
-    let over = from_middle.length() - radius();
+    off(radius(), at - middle())
+}
+
+/// The same undoing on a ball of any size, taking an offset from that
+/// ball's own middle. The inverse of [`onto`].
+pub fn off(radius: f32, from_middle: Vec3) -> Vec3 {
+    let over = from_middle.length() - radius;
     let up = from_middle.normalize_or(Vec3::Y);
     let aside = up - Vec3::Y * up.dot(Vec3::Y);
 
@@ -230,7 +247,7 @@ pub fn flattened(at: Vec3) -> Vec3 {
     // radii on 2026-12-04, and it is what the tripwire on
     // `placing_a_shape_and_reading_it_back_leaves_it_where_it_was`
     // caught when `AROUND` went up.
-    let along = aside.length().atan2(up.dot(Vec3::Y)) * radius();
+    let along = aside.length().atan2(up.dot(Vec3::Y)) * radius;
     let aside = aside.normalize();
 
     vec3(aside.x * along, over, aside.z * along)
@@ -553,8 +570,17 @@ pub fn maps_at(u: f32, v: f32) -> Vec3 {
 }
 
 pub fn ground_mesh(tile: f32, below: f32) -> blitzkit::mesh::MeshData {
-    let mut mesh = blitzkit::mesh::MeshData::sphere(segments(), rings());
-    let out = radius() - below;
+    ball_mesh(radius() - below, tile, rings())
+}
+
+/// And the same ball at any size, since Valhalla wants a little one.
+///
+/// **Its own ring count, because the big one's is worked out for the big
+/// one.** `rings` answers how many a world this size needs to look round
+/// at walking distance, and a hundred-metre ball read through that comes
+/// back with a vertex every few centimetres.
+pub fn ball_mesh(out: f32, tile: f32, rings: u32) -> blitzkit::mesh::MeshData {
+    let mut mesh = blitzkit::mesh::MeshData::sphere(segments(), rings);
     // pole to pole, which is half the way round and is the same length
     // on every meridian
     let over = std::f32::consts::PI * out / tile;
