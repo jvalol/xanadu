@@ -215,8 +215,10 @@ there is none, nothing passes or fails, and none of it is in
 `check-all`. What it saves is the walking.
 
 The first run of it found the fault Jake had caught by eye an hour
-earlier and put it at the top: 46.9% of the frame at the baths' door,
-against 15% for the next, which is the pool. **It found it because the
+earlier and put it at the top: 46.9% of the frame at the baths' door.
+Nine of the ten under it were the baths, whose water is teal and whose
+walls are navy, so the measure gained the second half of its rule and a
+control named after them. **It found it because the
 walk opens doors.** The same pose rendered with `--pose` shows a shut
 door and nothing wrong, since a posed run opens nothing, so this sees a
 building a still cannot.
@@ -261,6 +263,8 @@ baths.
   all. — `tests::a_gradient_is_not_speckle`
 - Sky is told from panelling by how far its blue stands over its other
   two channels. — `tests::sky_is_blue_over_its_other_two_channels`
+- **Its control:** the baths, which are lit blue and hold a pool, are
+  not sky. — `tests::the_baths_are_not_sky`
 - A frame is paired with the readout printed closest to
   it. — `tests::a_frame_is_paired_with_where_the_body_was`
 - The readout says how high the body

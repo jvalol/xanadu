@@ -38,14 +38,23 @@ const SAYS_WHERE: f32 = 0.5;
 /// a spike, which is the engine's own tolerance for one pixel differing.
 const CHANNEL: i32 = blitzkit::picture::CHANNEL;
 
-/// How blue a pixel has to be over its other two channels to read as sky.
+/// How blue a pixel has to be over its other two channels to read as
+/// sky, and how much blue it has to have at all.
 ///
 /// The arcade indoors is browns, greys and greens, and the two things
-/// that put real blue on screen are the sky and the pool. Measured off
-/// the frame Jake caught on 2026-12-16: the cloud in the baths' door is
-/// 153,176,214 and the strip under its threshold is 36,34,90, which are
-/// 38 and 54 over their next channel.
+/// that put real blue on screen are the sky and the baths. Measured off
+/// the frame Jake caught on 2026-12-16 and the frame the first full walk
+/// put under it: the sky through the cellar's door is 29,32,94, the strip
+/// under its threshold 36,34,90 and the cloud in its pane 153,176,214,
+/// while the baths' water is 13,48,78, its walls 26,29,66 and its ceiling
+/// 10,21,45. Both tests are wanted: the water is teal and fails the
+/// first, and the walls are navy and fail the second.
+///
+/// **Which is a rule fitted to six pixels at one hour of one day**, and
+/// the reason nothing here is a gate. It sorts a walk; it does not
+/// decide anything.
 const BLUE_BY: i32 = 24;
+const BLUE_AT: i32 = 85;
 
 /// How many of the worst to hand back for each measure.
 const WORST: usize = 10;
@@ -246,7 +255,9 @@ fn blued(pixels: &[u8]) -> f32 {
     for pixel in pixels.as_chunks::<4>().0 {
         let (red, green) = (pixel[0] as i32, pixel[1] as i32);
 
-        if pixel[2] as i32 - red.max(green) > BLUE_BY {
+        let blue_ = pixel[2] as i32;
+
+        if blue_ >= BLUE_AT && blue_ - red.max(green) > BLUE_BY {
             blue += 1;
         }
     }
@@ -330,13 +341,25 @@ mod tests {
 
     #[test]
     fn sky_is_blue_over_its_other_two_channels() {
-        // the strip under the baths' door, the cloud in its pane, and
-        // the cellar's own panelling
+        // the strip under the baths' door and the cloud in its pane,
+        // against the cellar's panelling and the door's own frosted pane
         let pixels = vec![
             36, 34, 90, 255, 153, 176, 214, 255, 94, 92, 111, 255, 120, 80, 50, 255,
         ];
 
         assert_eq!(blued(&pixels), 0.5);
+    }
+
+    /// **Its control, and the one that cost a ranking.** The baths are
+    /// lit blue and hold a pool, so nine of the first ten frames the
+    /// walk flagged were water. Teal fails the first test and navy the
+    /// second.
+    #[test]
+    fn the_baths_are_not_sky() {
+        // its water, its wall, its ceiling
+        let pixels = vec![13, 48, 78, 255, 26, 29, 66, 255, 10, 21, 45, 255];
+
+        assert_eq!(blued(&pixels), 0.0);
     }
 
     #[test]
