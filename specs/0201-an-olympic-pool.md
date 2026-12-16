@@ -196,7 +196,8 @@ What it costs is that the last 0.15 of the cellar's own slab is on show
 under the door rather than sometimes being covered by the tread, which
 is a stone sill and is what a threshold is.
 
-**The well is as wide as the door at the top of it.** It was 3.4
+**The well is a wall's thickness narrower than the door at the top of
+it.** It was 3.4
 against a door of 1.8, so the cellar's wall stood 0.8 over the flight at
 each side and its jambs hung over the top tread. Walk up either of those
 0.8 and the flight is a dead end: the step onto the tread below the
@@ -209,11 +210,20 @@ Jake, 2026-12-16, from a clip: *something makes it a struggle to get
 back up*. His run came up the east side three times and slid back each
 time, and his readout has him at x -20.90, a hand's width off that wall.
 
-Narrowed rather than the door widened. 1.8 is a generous flight, a body
+Narrowed rather than the door widened. 1.5 is a generous flight, a body
 is 0.9, and the thing on the other side of this wall is a door with a
 leaf and a sign over it: a way through as wide as the shaft was would be
 a gate. The shaft, its walls, its roof's hole, its lid and its sconces
 all read `well`, so one number moved them all.
+
+And `DOOR - THICK` and not `DOOR`, which is where this went first. Flush,
+the shaft's own wall and the jamb of the door stand in one plane with
+both faces on show, and the pair came back as two brown spikes up the
+blue: Jake, 2026-12-16, one word, *stippling*, with a picture of the
+doorway from the cellar. A wall's thickness under puts the jamb's face
+in the middle of the shaft's wall rather than in its surface, which is
+this building's own answer to two surfaces that meet, and leaves a
+reveal of half that at each side.
 
 **The near wall is cut for the well.** It was one slab from back to
 foot, and the flight comes down through its last 0.3, so its top ran
@@ -265,6 +275,7 @@ second one to check.
 - No step of the flight is out of reach of a lamp — `spa::tests::the_way_down_to_the_baths_is_lit`
 - Nothing of this room has its top face in the cellar's floor — `spa::tests::nothing_of_this_room_is_laid_in_the_cellars_floor`
 - You can walk back out of the well and onto the cellar's floor, from the middle and from either wall, paced as the game paces you — `spa::tests::the_well_is_a_stair_you_can_walk`
+- The door is clear of the flight at both jambs, hanging over neither and sharing a plane with neither — `spa::tests::the_door_is_clear_of_the_well_at_both_jambs`
 - Every lamp is inside the room or the well it lights — `spa::tests::every_lamp_is_in_the_room`
 - Every room of the building is on a plan of it — `plan::tests::every_room_is_named_once_and_on_itself`
 - The plan still fits the wall it hangs on — `plan::tests::it_fits_the_wall_it_is_on`

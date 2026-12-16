@@ -117,11 +117,20 @@ pub const UNDER_THE_CELLAR: f32 = 0.005;
 /// each time, and the readout has him at x -20.90, which is a hand's
 /// width off that wall.
 ///
-/// **Narrowed rather than the door widened.** 1.8 is a generous flight,
+/// **Narrowed rather than the door widened.** 1.5 is a generous flight,
 /// a body is 0.9, and the thing on the other side of this wall is a door
 /// with a leaf and a sign over it. A way through as wide as the shaft
 /// was would be a gate.
-pub const WELL: f32 = DOOR;
+///
+/// **And [`room::THICK`] under the door and not equal to it**, which is
+/// where this went first. Flush, the shaft's own wall and the jamb of
+/// the door are one plane with both faces on show, and the pair came
+/// back as two brown spikes up the blue: Jake, 2026-12-16, one word,
+/// *stippling*, with a picture of the open doorway. A wall's thickness
+/// under puts the jamb's face in the middle of the shaft's wall rather
+/// than in its surface, which is this building's own rule for two
+/// surfaces that meet, and leaves a reveal of half that at each side.
+pub const WELL: f32 = DOOR - crate::room::THICK;
 pub const WELL_RISE: f32 = 0.23;
 pub const WELL_GOING: f32 = 0.30;
 
@@ -7184,6 +7193,73 @@ mod tests {
             "something of this room reaches {:.2} under a pond whose bed is at {:.2}",
             highest,
             bed
+        );
+    }
+
+    /// Spec 0201: the door is clear of the flight at both jambs.
+    ///
+    /// Two ways for it not to be, and this room has had both in a day.
+    /// Wider than the door, the wall hangs over the stair and the outer
+    /// strip of the flight is a dead end nobody can climb out of. Exactly
+    /// the door's width, the jamb's face and the shaft's own wall are one
+    /// plane with both faces on show, and the pair stripes.
+    ///
+    /// So the face is asked to be buried inside the shaft's wall: past it
+    /// by more than nothing and short of its far side. The controls are
+    /// `WELL = DOOR` for the first and `WELL = DOOR + anything` for the
+    /// second.
+    ///
+    /// **Read off the cellar's own boxes and not off `DOOR`.** What hangs
+    /// over the stair is a wall in another room, and the two numbers are
+    /// a relation between rooms rather than a number this one holds.
+    #[test]
+    fn the_door_is_clear_of_the_well_at_both_jambs() {
+        let shaft = well(REACHES);
+        let sill = -cellar::DOWN;
+        let mut jambs = 0;
+
+        for box_ in cellar::solid(REACHES) {
+            // the wall the way through is cut in: a slab no thicker than a
+            // wall, standing on that room's floor, across the head of the
+            // flight
+            let thin = box_.max.z - box_.min.z <= crate::room::THICK + 1e-3;
+            let stands = box_.min.y < sill + 0.1 && box_.max.y > sill + 0.1;
+            let crosses = box_.min.z < shaft.min.z + WELL_GOING && box_.max.z > shaft.min.z;
+
+            if !thin || !stands || !crosses {
+                continue;
+            }
+
+            jambs += 1;
+
+            assert!(
+                box_.max.x <= shaft.min.x || box_.min.x >= shaft.max.x,
+                "a wall from x {:.3} to {:.3} hangs over a flight from {:.3} \
+                 to {:.3}",
+                box_.min.x,
+                box_.max.x,
+                shaft.min.x,
+                shaft.max.x
+            );
+
+            let buried = match box_.max.x <= shaft.min.x {
+                true => shaft.min.x - box_.max.x,
+                false => box_.min.x - shaft.max.x,
+            };
+
+            assert!(
+                buried > crate::room::THICK * 0.25 && buried < crate::room::THICK,
+                "a jamb's face stands {:.3} off the flight, and the wall it \
+                 has to be buried in is {} thick",
+                buried,
+                crate::room::THICK
+            );
+        }
+
+        assert_eq!(
+            jambs, 2,
+            "a doorway has two jambs, and this found {jambs} walls across \
+             the head of the flight"
         );
     }
 
