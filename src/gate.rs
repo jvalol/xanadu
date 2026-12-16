@@ -17,7 +17,7 @@ use glam::{vec3, Quat, Vec3};
 /// **Three and a half metres, against a parapet of 0.62.** The kerb round
 /// this landing is knee high on purpose, so a gate hung off it would be a
 /// gate you step over. It brings its own frame, and the frame is what has
-/// to read from halfway down the deck: a hundred metres off and lit from
+/// to read from halfway down the deck: six hundred metres off and lit from
 /// behind, the only thing of this anybody sees is its outline against
 /// Valhalla.
 pub const HIGH: f32 = 3.4;

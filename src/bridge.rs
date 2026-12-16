@@ -149,9 +149,10 @@ pub const RAINBOW_WIDE: u32 = 192;
 /// 0289. The picture was one row: the colours ran across the deck and
 /// nothing at all changed along it, which is the right picture for a
 /// surface and the wrong one for light. This is the axis the flows live
-/// on. At 256 over a hundred metres a texel is 39 centimetres, and the
-/// thing drawn on it is a sine, so what it has to resolve is a curve
-/// rather than an edge.
+/// on. At 256 over eleven hundred metres a texel is 4.3 metres, which
+/// sounds coarse and is not: what is drawn on it is `FLOWS` sines rather
+/// than an edge, so the number that has to be enough is the 64 texels a
+/// flow gets, and that one does not move with the run.
 pub const RAINBOW_TALL: u32 = 256;
 
 /// How many flows of light are on the bridge at once.
@@ -174,8 +175,9 @@ pub const FLOWS_BY: f32 = 0.33;
 ///
 /// **Up and not down**, which is the whole of what this is for: the bridge
 /// goes somewhere, and the light in it goes the same way. At twelve a
-/// flow passes you every two seconds and takes eight and a half to run
-/// the deck, which is about twice what walking it takes.
+/// flow takes a minute and a half to run the deck, which is about three
+/// times walking pace, and the four of them are far enough apart over
+/// this run that one passes you every twenty three seconds.
 pub const FLOWS_RUN: f32 = 12.0;
 
 /// What the glow is multiplied by to leave a flow somewhere to go.
@@ -2010,8 +2012,9 @@ pub fn shades(reaches: f32, at: Vec3) -> bool {
 ///
 /// **Timed rather than geared**, which is why this is seconds. The carry
 /// before it was a multiple of walking pace, and a multiple is a number
-/// that means something different at every height: eight was two and a
-/// half seconds at a hundred metres and would be forty at this one.
+/// that means something different at every height: eight was three
+/// seconds while the deck was a hundred metres long and is thirty nine
+/// at this one.
 ///
 /// Bifröst is the road the gods ride to the well every day, and a road
 /// that carries its traffic is the most ordinary thing a mythic road
@@ -2793,9 +2796,9 @@ pub fn treads(reaches: f32, reach: f32) -> Vec<Aabb> {
 /// The same, stopping where the bridge has got to. Spec 0117.
 ///
 /// **The cut end is put exactly at the reach**, rather than at the last
-/// whole piece it passed. `PIECES` is 48 over a hundred metres, so rounding
-/// to one would jump the end two metres at a time while a span winds in,
-/// which is a thing lurching rather than growing.
+/// whole piece it passed. `PIECES` is 48 over eleven hundred metres, so
+/// rounding to one would jump the end twenty three metres at a time while a
+/// span winds in, which is a thing lurching rather than growing.
 pub fn stations(reaches: f32, reach: f32) -> Vec<Vec3> {
     let foot = foot(reaches);
     let (from, to) = (0.0, reach.clamp(0.0, 1.0));
@@ -4031,7 +4034,7 @@ pub fn watchman(reaches: f32) -> (Vec3, f32) {
 ///
 /// **A cluster at the end of a thing that leans.** Spec 0136. The deck
 /// leans with the ground along its whole run, station by station, because
-/// it is a hundred metres long. The landing is ten by seven and its slab,
+/// it is eleven hundred metres long. The landing is ten by seven and its slab,
 /// its parapet and its piers are level with each other, so it rides from
 /// `top` the way the village rides from its own middle.
 pub fn rides_on_top(reaches: f32, stood: blitzkit::mesh::Transform) -> blitzkit::mesh::Transform {
@@ -4052,8 +4055,8 @@ pub fn rides_on_top(reaches: f32, stood: blitzkit::mesh::Transform) -> blitzkit:
 /// with each other and have to stay so. A bridge is the opposite: Jake
 /// decided on 2026-11-28 that it leans with the ground rather than
 /// standing level on a curve, which is what took the floor off the
-/// radius. So a tread a hundred metres out is turned by the ground under
-/// *it*, and the deck's own climb and the ground's curve compose.
+/// radius. So a tread eleven hundred metres out is turned by the ground
+/// under *it*, and the deck's own climb and the ground's curve compose.
 pub fn solid_turned(reaches: f32, far: f32) -> Vec<blitzkit::collision::Obb> {
     let (ramp, aloft) = solid_parts(reaches, far);
     let stood = top(reaches);
@@ -4096,7 +4099,7 @@ pub(crate) fn solid_flat(reaches: f32, far: f32) -> Vec<Aabb> {
 /// What stops you, as two lists: the ramp, and what stands at its top.
 ///
 /// **Two, because they are carried onto the world two different ways.**
-/// The deck is a hundred metres of staircase following the ground, and
+/// The deck is eleven hundred metres of staircase following the ground, and
 /// every tread leans with the ground under it, which is what
 /// [`crate::world::laid`] does to a box. The landing is one flat plate
 /// and is drawn by [`rides_on_top`], rigid from [`top`], along with the
@@ -4900,13 +4903,15 @@ pub mod tests {
                 // **Asked in the deck's frame and not the world's**, per
                 // spec 0296. A kerb is cut square to the deck it stands
                 // on, so its ends look along the climb and its top looks
-                // out of it, and neither is an axis once the climb is
-                // steep: at a hundred metres over the run an end face is
-                // 0.867 of x, which is under the 0.9 this read as along,
-                // and a top face is 0.479 of y, which is under the 0.5
-                // this read as up. Both agreed with the axes while the
-                // deck was a slope of a quarter, and both were failed for
-                // following the deck the moment it was not.
+                // out of it, and neither of those is an axis once the
+                // climb is steep: while the deck went up fifteen hundred
+                // over a run of a hundred, four vertices a side came out
+                // 0.89 of x and 0.45 of y, which is neither the 0.9 this
+                // read as along nor the 0.5 it read as up. At the arc it
+                // is now the steepest pitch is one in one and nothing on
+                // the bar misses an axis, so this is kept for following
+                // the deck rather than for what it catches: the axes
+                // agree again, and they agree by accident.
                 let share = (foot.x - cut.x) / RUN;
                 let rise = pitch(share.clamp(0.0, 1.0));
                 let climbing = glam::vec2(-1.0, rise).normalize();
@@ -6892,8 +6897,9 @@ pub mod tests {
     /// is a compass direction and a figure standing on its feet has no
     /// other; asked against the whole line down to the foot it agreed
     /// only while the climb was gentle enough for the drop in it not to
-    /// matter. At a hundred metres over the same run the line falls away
-    /// at sixty degrees and he was failed for standing upright.
+    /// matter. Over six hundred and a run of eleven hundred that line
+    /// falls away at twenty eight degrees, which reads 0.88 against the
+    /// 0.9 below, so he was failed for standing upright.
     #[test]
     fn the_watchman_faces_the_climb() {
         let (at, facing) = watchman(REACHES);

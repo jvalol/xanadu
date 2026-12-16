@@ -15404,7 +15404,7 @@ impl Game for Arcade {
         // after the span had finished arriving. And there is nowhere to
         // play it from in any case: the bridge is a place, but what you
         // are being told is that the building did something, and a sound
-        // coming from a point a hundred metres west would be inaudible
+        // coming from a point eleven hundred metres west would be inaudible
         // from the one room nobody can hear the field from.
         //
         // **In every room, where the thunder is only under the sky.** Spec
@@ -24141,7 +24141,7 @@ mod tests {
         // **Placed, and read back flat every frame below.** Spec 0136:
         // the game walks in world coordinates and this whole test is
         // written in the bridge's own, where `high` is a height over the
-        // deck's foot and `RUN` is a hundred metres.
+        // deck's foot and `RUN` is eleven hundred metres.
         let start = vec3(foot.x - 1.0, 0.1, foot.z);
 
         one.at = world::placed(start);
