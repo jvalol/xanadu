@@ -6,13 +6,20 @@
 //!
 //! **Its own cloud and not the weather's.** The sky has three decks of it
 //! already, at three hundred, five hundred and fifty and a thousand metres
-//! over the ground, which spec 0140 hangs on shells round the world. Spec
-//! 0296 puts Valhalla a hundred metres up, and a hundred is a long way
-//! under the lowest of those: reaching the real cloud by stairs would want
-//! a flight three times again as steep as the one that is already sixty one
-//! degrees. So this is cloud that belongs to the place rather than to the
+//! over the ground, which spec 0140 hangs on shells round the world.
+//! Valhalla stands six hundred up, over the first two of those and under
+//! the third, so the weather's own cloud is not out of reach from up here:
+//! it is level with the place. What rules it out is the hour and not the
+//! height. So this is cloud that belongs to the place rather than to the
 //! hour, the way the hall's own fire is its light and the painted ceiling
 //! is its sky.
+//!
+//! **It read the other way round until the bridge became an arc.** It had
+//! Valhalla a hundred metres up a flight at sixty one degrees, with the
+//! lowest deck three times higher than the place and the real cloud
+//! somewhere stairs could not reach. Six hundred over a run of eleven
+//! hundred is a climb of forty five degrees that ends over two of the
+//! three.
 //!
 //! **Lit by nothing.** Colour is an unclamped multiplier in this engine and
 //! anything over one glows with no light on it, which is the cellar's neon
