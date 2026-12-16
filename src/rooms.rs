@@ -358,7 +358,14 @@ pub fn aimed(reaches: f32, at: Vec3, looking_at: Vec3) -> (f32, f32) {
     // through `landmark::posed`, which is the one map the rooms and the
     // landmarks already read, so a carried place is carried here too.
     let stands = crate::landmark::posed(reaches, at);
-    let up = crate::world::up_at(stands);
+    // **And in the frame the camera will actually wear.** Spec 0298 gave
+    // Valhalla a ball of its own, and `Arcade::turned` asks that ball
+    // which way is up before it asks the world. Aimed in the world's
+    // frame instead, a shot up there is out by the angle between the
+    // two, which is the distance from the crown over the ball's radius:
+    // measured, 13.63 degrees standing in the hall and 21.21 at the west
+    // end of the yard.
+    let up = crate::valhalla::up_at(reaches, stands).unwrap_or_else(|| crate::world::up_at(stands));
     let turn = glam::Quat::from_rotation_arc(Vec3::Y, up);
     let look =
         turn.inverse() * (crate::landmark::posed(reaches, looking_at) - (stands + up * eye()));
