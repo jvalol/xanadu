@@ -111,6 +111,13 @@ over what was there as it goes.
   comes to nothing, and a run that meant to be posed is still a run that must
   not write.
 
+  **A run given a route is the fourth**, from 2026-12-16 and spec 0049's
+  `--film trail`: that walk answers all five stations in under three minutes
+  with nobody at the keys, and writing it down hands somebody a finished
+  building they never walked. Driven rather than played is what the four have
+  in common. Nothing here is tested, because all four read the command line of
+  the process they are in and a test cannot hand that one a different one.
+
 ### What this costs, and it is worth saying
 
 **The building only ever answers you back once.** Spec 0119's note sounds five

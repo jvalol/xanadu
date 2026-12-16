@@ -544,9 +544,17 @@ fn forgetting() -> bool {
 /// `--forget` is not one of these and must not become one. Starting again
 /// means starting again and saving as you go, which is what its own note
 /// says.
+///
+/// **A run given a route is one of them**, since 2026-12-16 and
+/// `--film trail`: the walk answers all five stations in three minutes
+/// with nobody at the keys, and writing that down hands somebody a
+/// finished building they never walked. `filming` is the flag that says a
+/// route is driving, and driven is the whole of what the other four have
+/// in common.
 fn a_diagnostic() -> bool {
     done_already()
         || flying()
+        || filming()
         || blitzkit::one_argument("--pose").is_some()
         || blitzkit::one_argument("--layer").is_some()
 }
