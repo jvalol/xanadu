@@ -38,8 +38,28 @@ and its posts float by the same amount. So a building takes one point,
 sits tangent there, and everything in it keeps the place it always had
 relative to that point. `sits` is that point, the building's middle, and
 `rides_built` sinks the piece by `set_into` on its way through, which is
-half of what the ends would otherwise fly by, so the shell straddles
+two thirds of what the ends would otherwise fly by, so the shell straddles
 rather than perches.
+
+**Two thirds and not half, because the ends are where the door is.**
+Half is the even straddle and it leaves the gable 0.45 proud, which with
+the floor's own depth is a rise of 0.509 into the hall against a
+`walk::STEP` of 0.42. `the_hall_is_a_way_in_and_a_way_out` walks straight
+at the door from three metres out and got in on the margin a run-up buys;
+Jake came down off the bridge and shuffled in front of the same door for
+sixteen seconds. Jake, 2026-12-16: *getting in is hard now.* At two thirds
+the rise is 0.361 and the hall is 0.15 deeper in its ground at the middle,
+which on a wall 3.4 metres to the eaves is nothing to look at.
+
+A doorstep was the other way and cost more than it was worth. Raised in
+the opening, the threshold's own stone reads right where the hall is
+placed and is a lump in the floor plan, since there the stone and the
+boards are in one frame: the people walking the hall stepped into it and
+`nobody_walks_through_a_wall` said so. Laid outside the opening instead,
+it is a step the same people press into and cannot climb. The rise itself
+was the thing to change, and `the_way_in_is_a_step_you_can_take` holds it
+as arithmetic rather than as one more walk, because a walk is one
+approach and the rise is the same number at every radius.
 
 **The bed goes on the piece and not on the anchor.**
 
@@ -312,6 +332,8 @@ centimetres outside the old cut, and it stands square now.
 - What holds you up in the hall is the hall's own boards and not the ball
   it stands
   on. — `valhalla::tests::the_halls_boards_are_what_holds_you_up`
+- The way in is a step you can
+  take. — `valhalla::tests::the_way_in_is_a_step_you_can_take`
 
 ## What it is not
 

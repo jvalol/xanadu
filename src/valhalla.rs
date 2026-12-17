@@ -254,12 +254,24 @@ pub fn carried_core(reaches: f32) -> Vec3 {
 
 /// How far a rigid thing of this span is set into the ball.
 ///
-/// **Half of what its ends would otherwise fly by.** Spec 0298. A flat
-/// thing laid tangent on a ball touches at one point and rises away from
-/// it as the square of the distance: the hall is twenty four metres
+/// **Two thirds of what its ends would otherwise fly by.** Spec 0298. A
+/// flat thing laid tangent on a ball touches at one point and rises away
+/// from it as the square of the distance: the hall is twenty four metres
 /// across, so tangent at its middle its ends stand 0.90 of a metre clear.
-/// Sunk by half of that it straddles instead, buried 0.45 in the middle
-/// and proud 0.45 at the ends.
+/// Sunk, it straddles instead, buried in the middle and proud at the
+/// ends.
+///
+/// **And not half, which is where this started, because the ends are
+/// where the door is.** Proud 0.45 at the gable plus the floor's own
+/// depth is a rise of 0.509 into the hall against a `walk::STEP` of
+/// 0.42, and that is a door you walk up to and stop at. Jake, 2026-12-16,
+/// having done exactly that for sixteen seconds: *getting in is hard
+/// now.* At two thirds the rise is 0.36 and the hall is 0.15 deeper in
+/// its ground at the middle, which on a wall 3.4 to the eaves is nothing
+/// to look at. A doorstep was the other way and cost more than it was
+/// worth: raised in the opening it is a lump in the floor plan, where
+/// the stone and the boards are in one frame; laid outside it is a step
+/// the people walking the hall press into and cannot climb.
 ///
 /// It is the whole thing that sinks and not each box, which is why
 /// [`rides_from`] exists: nothing inside a building moves relative to
@@ -267,7 +279,7 @@ pub fn carried_core(reaches: f32) -> Vec3 {
 pub fn set_into(span: f32) -> f32 {
     let half = span * 0.5;
 
-    half * half / (4.0 * BALL)
+    (half * half / (2.0 * BALL)) * 2.0 / 3.0
 }
 
 /// Where a building rides from: its own middle, on the plan.
@@ -3060,6 +3072,40 @@ mod tests {
         );
     }
 
+    /// Spec 0298: and the way in is a step you can take.
+    ///
+    /// **Arithmetic and not a walk, because a walk is one approach.**
+    /// `the_hall_is_a_way_in_and_a_way_out` walks straight at the door
+    /// from three metres out and got in over a rise of 0.509 against a
+    /// `walk::STEP` of 0.42, by the margin a run-up buys. Jake came down
+    /// off the bridge and shuffled in front of the same door for sixteen
+    /// seconds: *getting in is hard now.* The rise itself is the thing to
+    /// hold, and it is the same number at every radius.
+    #[test]
+    fn the_way_in_is_a_step_you_can_take() {
+        let one = hall(REACHES);
+        let (door, _, _) = doorway(REACHES);
+        let core = carried_core(REACHES);
+        let over = |p: Vec3| (p - core).length() - BALL;
+        let boards = rides_built(
+            REACHES,
+            &one,
+            blitzkit::mesh::Transform::at(vec3(door.x, one.at.y + FLOOR_UP, door.z)),
+        )
+        .position;
+        let rise = over(boards);
+
+        // a tenth of the step in hand, since a body arrives at the door
+        // with whatever the bridge left of its climbing and not with a
+        // clean budget
+        assert!(
+            rise > 0.0 && rise < crate::walk::STEP * 0.9,
+            "the boards at the door stand {:.3} over the ball, and `walk::STEP` is {:.2}",
+            rise,
+            crate::walk::STEP
+        );
+    }
+
     /// Spec 0298: and what holds you up in there is the hall's own floor,
     /// not the ball it stands on.
     ///
@@ -3194,17 +3240,26 @@ mod tests {
     ///
     /// The control is the middle: perched, it reads nought there, and
     /// nought is what this refuses.
+    ///
+    /// **And it does not straddle evenly**, per [`set_into`]: the bed is
+    /// two thirds of the fly, because the ends are where the door is and
+    /// half left a rise of 0.509 into the hall. So what the end stands
+    /// proud is the third that is left, and the fly is worked out here
+    /// from the span rather than read back off the bed, or this says
+    /// nothing about how deep the bed is.
     #[test]
     fn a_building_straddles_its_ground() {
         for one in built(REACHES) {
-            let bed = set_into(one.wide.max(one.long));
+            let span = one.wide.max(one.long);
+            let fly = span * span * 0.25 / (2.0 * BALL);
+            let bed = set_into(span);
             let out = if one.wide > one.long {
                 Vec3::X * one.wide * 0.5
             } else {
                 Vec3::Z * one.long * 0.5
             };
 
-            for (which, at, want) in [("middle", one.at, -bed), ("end", one.at + out, bed)] {
+            for (which, at, want) in [("middle", one.at, -bed), ("end", one.at + out, fly - bed)] {
                 let rigid = rides_built(REACHES, &one, blitzkit::mesh::Transform::at(at)).position;
                 let ball = rides(REACHES, blitzkit::mesh::Transform::at(at)).position;
                 let core = carried_core(REACHES);
@@ -3213,12 +3268,13 @@ mod tests {
                 assert!(
                     (over - want).abs() < 0.01,
                     "the {:.0} by {:.0} is {:.3} over its ground at its {}, \
-                     where a thing bedded by {:.3} would be {:.3}",
+                     where a thing bedded by {:.3} of a fly of {:.3} would be {:.3}",
                     one.wide,
                     one.long,
                     over,
                     which,
                     bed,
+                    fly,
                     want,
                 );
             }
