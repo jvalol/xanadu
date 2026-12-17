@@ -35,13 +35,15 @@
 /// of a room being nice to visit. The rest arrive as their rooms grow a
 /// moment worth recording, and `Trail` does not care how many there are.
 ///
-/// **And the tesseract is not one of them.** It was, for an afternoon on
+/// **And the tesseract came off and went back on.** It came off on
 /// 2026-11-18. Jake, trying to write the stone's line for it: it is too
 /// complicated for a layperson, and if even he does not understand it then
-/// it stays in the building and comes out of the requirements. The room is
-/// spec 0021's and is worth working on; what it is not is a thing to put
-/// between somebody and the end of the trail. Working the sixth display
-/// still takes you inside, and nothing records that you went.
+/// it stays in the building and comes out of the requirements. What put it
+/// back on 2026-12-17 is spec 0301 asking a different thing of it: not the
+/// room's puzzle, which is what he threw out, but one step through its
+/// door, the room being the plainest endless thing in the building and the
+/// story now being about endless things. That reason is on
+/// `SteppedIntoTheTesseract` itself.
 ///
 /// **Five, where there were six.** The field went on 2026-11-18, the day it
 /// arrived. It was written first on the grounds that it was free, spec
