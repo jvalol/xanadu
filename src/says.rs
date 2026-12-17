@@ -304,10 +304,10 @@ pub fn given(what: crate::trail::Asked) -> &'static str {
     use crate::trail::Asked;
 
     match what {
-        Asked::DivedIntoTheSet => "[COPY - Jake] The picture in the gallery has no bottom, and somebody went looking for it.",
-        Asked::CrossedTheGlass => "[COPY - Jake] Somebody has walked through the glass and come out the other side.",
-        Asked::SteppedIntoTheTesseract => "[COPY - Jake] The sixth shape in the gallery is a door, and somebody stepped through it.",
-        Asked::WalkedTheMirrors => "[COPY - Jake] Somebody has walked the mirrors to the far end.",
+        Asked::DivedIntoTheSet => "The picture in the gallery has no bottom, and somebody went looking for it.",
+        Asked::CrossedTheGlass => "Somebody has walked through the glass and come out the other side.",
+        Asked::SteppedIntoTheTesseract => "The sixth shape in the gallery is a door, and somebody stepped through it.",
+        Asked::WalkedTheMirrors => "Somebody has walked the mirrors to the far end.",
         Asked::ReachedTheSun => "Somebody has walked all the way in to the sun.",
     }
 }
@@ -316,10 +316,10 @@ pub fn still_held(what: crate::trail::Asked) -> &'static str {
     use crate::trail::Asked;
 
     match what {
-        Asked::DivedIntoTheSet => "[COPY - Jake] The picture in the gallery has no bottom, and nobody has gone looking for it.",
-        Asked::CrossedTheGlass => "[COPY - Jake] Nobody has walked through the glass and come out the other side.",
-        Asked::SteppedIntoTheTesseract => "[COPY - Jake] The sixth shape in the gallery is a door, and nobody has stepped through it.",
-        Asked::WalkedTheMirrors => "[COPY - Jake] Nobody has walked the mirrors to the far end.",
+        Asked::DivedIntoTheSet => "The picture in the gallery has no bottom, and nobody has gone looking for it.",
+        Asked::CrossedTheGlass => "Nobody has walked through the glass and come out the other side.",
+        Asked::SteppedIntoTheTesseract => "The sixth shape in the gallery is a door, and nobody has stepped through it.",
+        Asked::WalkedTheMirrors => "Nobody has walked the mirrors to the far end.",
         Asked::ReachedTheSun => "Nobody has walked all the way in to the sun.",
     }
 }
