@@ -2711,7 +2711,12 @@ pub fn trunk_box(tree: &Tree) -> Aabb {
     Aabb::from_center_size(
         vec3(
             (tree.at.x + top.x) * 0.5,
-            tree.tall * 0.5,
+            // **Off the tree's own foot and not off nought.** Every tree
+            // in the garden and the field stands at `y` nought, so this
+            // read the same either way until Valhalla's stood at
+            // twenty-six hundred metres and its collider stayed on the
+            // plain. Spec 0299.
+            tree.at.y + tree.tall * 0.5,
             (tree.at.z + top.z) * 0.5,
         ),
         vec3(
@@ -2749,6 +2754,10 @@ pub enum Kind {
     Oak,
     /// An aspen: a pale pole with a narrow crown at the top of it.
     Aspen,
+    /// Glasir, the one gold tree, which stands in Valhalla's yard and
+    /// nowhere else. Spec 0299: a short trunk flaring into roots under a
+    /// crown that is wider than it is tall and burns.
+    Glasir,
 }
 
 /// Which picture a kind wears.
@@ -2770,7 +2779,7 @@ impl Kind {
     pub fn leaf(self) -> Leaf {
         match self {
             Kind::Pine | Kind::Bonsai | Kind::Fir => Leaf::Needle,
-            Kind::Oak | Kind::Aspen => Leaf::Broad,
+            Kind::Oak | Kind::Aspen | Kind::Glasir => Leaf::Broad,
         }
     }
 
@@ -2815,6 +2824,39 @@ impl Kind {
                 (0.83, 0.13, 0.71, 0.37),
                 (0.94, 0.07, 0.14, 0.26),
             ],
+            // **Wider than it is tall, and flat underneath.** Jake's
+            // painting is a mass that spreads from a short trunk and
+            // stops dead at its own waist: the lowest masses are the
+            // widest and sit barely over halfway up, and they step in
+            // rather than out as they go, so the outline is a dome on a
+            // stem rather than an egg.
+            // **Many small masses and not six big ones.** Six put
+            // leaves a metre and a half across on it, which read as
+            // petals: a sprig is sized off the mass it belongs to, so
+            // the way to a crown with brushwork in it is more masses,
+            // each smaller. Eleven over three rings, none of them in
+            // line with another, which is what keeps the outline
+            // broken.
+            Kind::Glasir => &[
+                (0.64, 0.52, 0.00, 0.38),
+                (0.67, 0.48, 0.17, 0.36),
+                (0.65, 0.53, 0.34, 0.39),
+                (0.68, 0.46, 0.51, 0.35),
+                (0.66, 0.51, 0.68, 0.37),
+                (0.69, 0.47, 0.85, 0.34),
+                (0.76, 0.40, 0.09, 0.34),
+                (0.78, 0.44, 0.28, 0.32),
+                (0.77, 0.38, 0.46, 0.35),
+                (0.79, 0.42, 0.64, 0.31),
+                (0.78, 0.40, 0.80, 0.33),
+                (0.86, 0.30, 0.19, 0.30),
+                (0.88, 0.25, 0.42, 0.28),
+                (0.85, 0.31, 0.66, 0.29),
+                (0.89, 0.24, 0.89, 0.26),
+                (0.94, 0.16, 0.33, 0.25),
+                (0.95, 0.12, 0.76, 0.23),
+                (0.99, 0.05, 0.55, 0.18),
+            ],
         }
     }
 
@@ -2831,6 +2873,10 @@ impl Kind {
             Kind::Fir => 6,
             Kind::Oak => 9,
             Kind::Aspen => 7,
+            // the most of any of them, because this one is read from
+            // under it and a gap in the crown of a burning tree is a
+            // hole in the fire
+            Kind::Glasir => 9,
         }
     }
 
@@ -2846,6 +2892,12 @@ impl Kind {
             Kind::Fir => (0.30, 0.22, 0.09),
             Kind::Oak => (0.46, 0.26, 0.18),
             Kind::Aspen => (0.21, 0.07, 0.04),
+            // **The flare is the tree.** What makes the painting a tree
+            // and not a flame is the dark trunk opening into roots at the
+            // foot, wider at the ground than a body is tall. The taper
+            // above it is steep to match: a stem that kept that thickness
+            // would be a tower.
+            Kind::Glasir => (2.30, 1.45, 2.60),
         };
 
         foot - on * lost + (1.0 - on).powi(4) * flare
@@ -2859,6 +2911,9 @@ impl Kind {
             Kind::Fir => 0.15,
             Kind::Oak => 0.55,
             Kind::Aspen => 0.3,
+            // all but straight: a tree somebody planted in a yard, which
+            // is not a tree that grew toward the light
+            Kind::Glasir => 0.18,
         }
     }
 
@@ -2874,6 +2929,10 @@ impl Kind {
             Kind::Fir => vec3(0.66, 0.80, 0.74),
             Kind::Oak => vec3(1.06, 1.08, 0.80),
             Kind::Aspen => vec3(1.24, 1.26, 0.78),
+            // unused: this one's crown is `aim::GLASIR_CROWN` whole
+            // rather than a bias on the leaf, the same way the turned
+            // broadleaves are
+            Kind::Glasir => vec3(1.0, 1.0, 1.0),
         }
     }
 
@@ -2894,6 +2953,10 @@ impl Kind {
             Kind::Fir => vec3(0.50, 0.47, 0.45),
             Kind::Oak => vec3(0.58, 0.55, 0.52),
             Kind::Aspen => vec3(1.55, 1.52, 1.34),
+            // nearly black, with the warmth the crown over it throws
+            // down on it. The painting's trunk is the darkest thing in
+            // the frame and the gold reads off it.
+            Kind::Glasir => vec3(0.30, 0.22, 0.18),
         }
     }
 }

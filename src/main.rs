@@ -2172,6 +2172,10 @@ struct Arcade {
     /// and there are five pointers here: comparing what is drawn with what
     /// should be drawn cannot drift from either.
     carved_says: Vec<&'static str>,
+    /// Glasir's trunk, the one tree in Valhalla's yard. Spec 0299. Its
+    /// crown and its limbs are the garden's own meshes, a sprig and a
+    /// branch being the same shapes wherever a tree stands.
+    glasir: Option<MeshId>,
     /// The band under the stone's name and what is cut into it, which is
     /// the only part of that stone that ever changes. Spec 0118.
     said_face: Option<MeshId>,
@@ -3020,6 +3024,7 @@ impl Arcade {
             rubble_mound: None,
             carved_face: None,
             carved_says: Vec::new(),
+            glasir: None,
             said_face: None,
             said_cut: None,
             span_paint: None,
@@ -6026,7 +6031,7 @@ impl Arcade {
         };
         let skin = of.get(tree.seed as usize % of.len().max(1)).copied()?;
 
-        Some((skin, aim::leaves_of(tree.kind.tint(), which, broad)))
+        Some((skin, aim::leaves_of(tree.kind, which)))
     }
 
     /// The bridge at the end of the trail, out in the field. Spec 0054.
@@ -8343,6 +8348,101 @@ impl Arcade {
     }
 
     /// in the sky above a field with no way up to it is worse than nothing.
+    /// Glasir, the gold tree in Valhalla's yard. Spec 0299.
+    ///
+    /// **The garden's tree, carried.** A trunk, a limb out to each mass
+    /// and a clump of sprigs on the end of it is what a tree is in this
+    /// building, and writing a second kind of tree for one tree is how
+    /// two lists of one thing start. What is different up here is the
+    /// frame: every piece goes through `valhalla::rides`, so the tree
+    /// stands on the ball's own normal rather than on the plan's `y`,
+    /// and leans with the ground the way the hall does.
+    fn draw_glasir(&self, scene: &mut Scene, reaches: f32) {
+        let Some(trunk) = self.glasir else { return };
+
+        let tree = valhalla::glasir(reaches);
+        let bark = Self::bark_of(&tree);
+
+        self.push_trunk(
+            scene,
+            trunk,
+            &valhalla::rides(reaches, Transform::at(tree.at)),
+            bark,
+        );
+
+        if let Some(limb) = self.limb {
+            for (from, to) in garden::limbs(&tree) {
+                let along = to - from;
+                let long = along.length();
+
+                if long > 1e-3 {
+                    scene.push_material(
+                        limb,
+                        &valhalla::rides(
+                            reaches,
+                            Transform::at(from)
+                                .with_rotation(glam::Quat::from_rotation_arc(Vec3::Y, along / long))
+                                .with_scale(vec3(
+                                    garden::LIMB_THICK * 2.4,
+                                    long,
+                                    garden::LIMB_THICK * 2.4,
+                                )),
+                        ),
+                        bark,
+                        aim::DULL,
+                    );
+                }
+            }
+        }
+
+        if let (Some(crown), Some((skin, leaves))) = (self.crown, self.foliage(&tree, tree.seed)) {
+            for sprig in garden::sprigs(&tree) {
+                let leaf = leaves[garden::shade_bucket(sprig.shade)];
+
+                // **Its own light, which no other crown in this world
+                // has.** Jake's painting is a tree that burns, and a
+                // crown lit by what is around it is a crown the colour
+                // of the night it stands in: at this hour the gold came
+                // out olive. `gives_off` divides the fill out, so what
+                // is written here is what you see, whatever the sky is
+                // doing. Spec 0299.
+                scene.push_textured(
+                    crown,
+                    skin,
+                    &valhalla::rides(
+                        reaches,
+                        Transform::at(sprig.at)
+                            .with_rotation(glam::Quat::from_rotation_y(sprig.turn))
+                            .with_scale(vec3(sprig.wide, sprig.tall, sprig.wide)),
+                    ),
+                    sky::gives_off(
+                        aim::shaded(leaf, sprig.shade).truncate(),
+                        self.since,
+                        self.looking_from(),
+                    )
+                    .extend(1.0),
+                    aim::NO_SHINE,
+                );
+            }
+
+            // **And what it throws.** A thing that burns and lights
+            // nothing is a picture of a thing that burns: this is what
+            // puts gold on the hall's gable and on the ground under the
+            // crown, which is the half of the painting that is not the
+            // tree.
+            scene.push_light(blitzkit::lighting::PointLight::new(
+                valhalla::rides(
+                    reaches,
+                    Transform::at(tree.at + Vec3::Y * tree.tall * valhalla::GLASIR_LIT),
+                )
+                .position,
+                aim::GLASIR_SHADE,
+                aim::GLASIR_THROWS,
+                valhalla::GLASIR_WIDE * 1.6,
+            ));
+        }
+    }
+
     fn draw_valhalla(&self, scene: &mut Scene, cube: MeshId, camera: &Camera) {
         let reaches = self.room.reaches;
 
@@ -8614,6 +8714,8 @@ impl Arcade {
                 aim::VOID,
             );
         }
+
+        self.draw_glasir(scene, reaches);
 
         // and what those openings throw, which is the whole of why they
         // are openings. One light a building rather than one a window:
@@ -14987,6 +15089,8 @@ impl Game for Arcade {
         // one shape rather than one drawn twice: the inscription glows
         // and the stone does not, which is two colours and so two draws
         // whatever happens, and `SLAB_PROUD` keeps them out of one plane.
+        self.glasir =
+            Some(renderer.add_mesh(&garden::trunk_mesh(&valhalla::glasir(self.room.reaches))));
         self.said_face = Some(renderer.add_mesh(&bridge::said_mesh(bridge::SLAB_PROUD)));
         self.carved_says = bridge::ledger(&self.trail);
         self.said_cut = Some(renderer.add_texture(&bridge::said_cut(&self.carved_says)));

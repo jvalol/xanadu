@@ -2581,13 +2581,47 @@ pub fn litter_of(which: u32) -> Vec4 {
 /// A species tint is a bias on a green and means nothing to a leaf whose
 /// colour is written whole, so a broadleaf takes its set from the list
 /// and what tells two species apart out here is the cutout and the bark.
-pub fn leaves_of(tint: glam::Vec3, which: u32, broad: bool) -> [Vec4; crate::garden::SHADES] {
-    if broad {
-        LEAF_CROWN[which as usize % LEAF_CROWN.len()]
-    } else {
-        [LEAF * vec4(tint.x, tint.y, tint.z, 1.0); crate::garden::SHADES]
+pub fn leaves_of(kind: crate::garden::Kind, which: u32) -> [Vec4; crate::garden::SHADES] {
+    let tint = kind.tint();
+
+    match kind {
+        // **Its own four and not one of the eight**, because the eight
+        // are what a wood is painted from and this is one tree. Picking
+        // it out of the list by a seed would hand it to whichever tree
+        // happened to land on that index the next time a colour was
+        // added.
+        crate::garden::Kind::Glasir => GLASIR_CROWN,
+        _ if kind.leaf() == crate::garden::Leaf::Broad => {
+            LEAF_CROWN[which as usize % LEAF_CROWN.len()]
+        }
+        _ => [LEAF * vec4(tint.x, tint.y, tint.z, 1.0); crate::garden::SHADES],
     }
 }
+
+/// What Glasir's leaves are, which is Jake's painting read off the board.
+///
+/// Gold with red through it, and the red scattered rather than laid on:
+/// spec 0138 cuts a crown into one mesh a shade bucket, and the sprigs of
+/// a bucket are spread through the whole crown, so a red bucket is red
+/// flecks in a gold tree. That is what the painting does with a knife.
+///
+/// **Well past one, like the turned broadleaves.** These multiply a lit
+/// result, and the thing stands at night in front of black sky. The
+/// shaded bucket is the crown's underside, which in the painting is
+/// nearly olive.
+/// The light Glasir throws on the yard, and what colour it is.
+///
+/// Gold and warm, under the hearth's own reach: the fire is a fire and
+/// this is a tree that glows, so it lights further and less hard.
+pub const GLASIR_SHADE: glam::Vec3 = glam::vec3(1.0, 0.76, 0.34);
+pub const GLASIR_THROWS: f32 = 2.4;
+
+pub const GLASIR_CROWN: [Vec4; crate::garden::SHADES] = [
+    vec4(3.40, 2.55, 0.30, 1.0),
+    vec4(1.95, 1.25, 0.20, 1.0),
+    vec4(3.90, 3.10, 0.60, 1.0),
+    vec4(3.10, 0.80, 0.14, 1.0),
+];
 
 /// The one colour a crown comes to when it is too far off to have four.
 ///

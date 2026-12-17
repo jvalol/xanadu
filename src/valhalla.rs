@@ -1131,6 +1131,51 @@ pub fn ring_stones(reaches: f32) -> Vec<(Vec3, f32)> {
         .collect()
 }
 
+/// Glasir, the one gold tree, which stands in this yard. Spec 0299.
+///
+/// **Where the fire is not.** Jake, 2026-12-17, with a painting of his
+/// own: *there should be one special tree that looks like this*, and
+/// *a tree like that feels like it should live in valhalla, minas tirith
+/// style*. The yard already has a fire south of the lane, so the tree
+/// takes the north of it, and the two stand either side of the way in
+/// with the hall's door between them.
+///
+/// **Out at the rim rather than in the middle.** Its crown is gold and so
+/// is the sky up here, per spec 0297, so a tree in the middle of the yard
+/// is gold on gold. Stood four metres from the eastern lip it has the
+/// drop behind it and, since 2026-12-17, black space behind that: the
+/// contrast the painting is built on is only available at the edge.
+///
+/// **And its crown over the lane.** The branches reach the lane's north
+/// edge at five metres up, so walking in off the bridge takes you under
+/// it. A tree you pass beside is scenery; a tree you walk under is a
+/// gate.
+pub const GLASIR_OUT: f32 = 13.5;
+pub const GLASIR_ASIDE: f32 = 12.0;
+pub const GLASIR_TALL: f32 = 15.0;
+pub const GLASIR_WIDE: f32 = 14.0;
+
+/// How far up its own height the light it throws sits, which is under
+/// the crown rather than in it: a lamp inside the leaves lights the
+/// leaves and nothing else.
+pub const GLASIR_LIT: f32 = 0.56;
+
+pub fn glasir(reaches: f32) -> crate::garden::Tree {
+    let middle = at(reaches);
+
+    crate::garden::Tree {
+        at: vec3(middle.x + GLASIR_OUT, middle.y, middle.z + GLASIR_ASIDE),
+        tall: GLASIR_TALL,
+        wide: GLASIR_WIDE,
+        // **Leaning over the yard and not off the edge**, which is the
+        // one way round a tree on a lip can lean: away, and it reads as
+        // falling.
+        leans: glam::vec2(-1.0, -0.35).normalize(),
+        kind: crate::garden::Kind::Glasir,
+        seed: 0x61A5,
+    }
+}
+
 /// How big the woodpile is, and where.
 pub const PILE_LONG: f32 = 2.6;
 pub const PILE_HIGH: f32 = 1.1;
@@ -1726,6 +1771,11 @@ pub(crate) fn solid_anchored(reaches: f32, trail: &Trail) -> Vec<(Vec3, f32, Aab
 
     out.push((kerb.center(), 0.0, kerb));
     out.push((pile(reaches).center(), 0.0, pile(reaches)));
+    // and Glasir's trunk, which is three metres through at the roots:
+    // the one thing in this yard you would walk into
+    let bole = crate::garden::trunk_box(&glasir(reaches));
+
+    out.push((bole.center(), 0.0, bole));
     out.extend(posts(reaches).into_iter().map(shell));
     out.extend(ties(reaches).into_iter().map(shell));
     out.extend(benches(reaches).into_iter().map(shell));
@@ -3388,6 +3438,121 @@ mod tests {
     /// inside it. Jake, 2026-12-15: *there's something in the way of this
     /// door.* The question the name asks is about the way in and not
     /// about posts, so it asks it of all of them.
+    /// Spec 0299: Glasir stands in the yard and in nothing that is in it.
+    ///
+    /// **A bole and not a point.** Its foot is four and a half metres
+    /// through, which is wider than the gap between two of the
+    /// outbuildings: asked as a position this would pass standing inside
+    /// a wall. The lane is in the list because a tree you cannot walk
+    /// past is a gate, and the way in is the one thing up here that has
+    /// to stay clear.
+    #[test]
+    fn glasir_stands_in_the_yard_and_clear_of_what_is_already_in_it() {
+        let reaches = REACHES;
+        let tree = glasir(reaches);
+        let bole = crate::garden::trunk_box(&tree);
+        let yard = ground(reaches);
+
+        assert!(
+            bole.min.x > yard.min.x
+                && bole.max.x < yard.max.x
+                && bole.min.z > yard.min.z
+                && bole.max.z < yard.max.z,
+            "{}",
+            format_args!("the bole {bole:?} is not inside the yard {yard:?}")
+        );
+
+        let mut in_the_way: Vec<String> = Vec::new();
+        let flat = |box_: &Aabb| {
+            bole.min.x < box_.max.x
+                && bole.max.x > box_.min.x
+                && bole.min.z < box_.max.z
+                && bole.max.z > box_.min.z
+        };
+
+        for one in built(reaches) {
+            if flat(&one.walls()) {
+                in_the_way.push(format!("a building at {:?}", one.at));
+            }
+        }
+
+        for (what, box_) in [
+            (
+                "the fire",
+                Aabb::from_center_size(ring(reaches), vec3(RING_WIDE, 1.0, RING_WIDE)),
+            ),
+            ("the woodpile", pile(reaches)),
+            (
+                "the way in",
+                Aabb::from_center_size(
+                    vec3(yard.max.x, yard.max.y, at(reaches).z),
+                    vec3(DEEP * 2.0, 1.0, crate::bridge::LANDING_WIDE),
+                ),
+            ),
+        ] {
+            if flat(&box_) {
+                in_the_way.push(what.to_string());
+            }
+        }
+
+        assert!(
+            in_the_way.is_empty(),
+            "{}",
+            format_args!("Glasir's bole stands in {in_the_way:?}")
+        );
+    }
+
+    /// Spec 0299: and its crown passes over the roofs it reaches across.
+    ///
+    /// **Because a crown is wider than the yard has free.** Fourteen
+    /// metres of it over a yard thirty-two deep reaches the store to the
+    /// north whatever is done about where the trunk goes, so what has to
+    /// be true is that the lowest leaves are over the ridge rather than
+    /// through it. The control is the crown's own bottom: dropped to the
+    /// eaves it fails on that store.
+    #[test]
+    fn the_crown_of_glasir_passes_over_what_it_reaches_across() {
+        let reaches = REACHES;
+        let tree = glasir(reaches);
+        let lowest = crate::garden::masses(&tree)
+            .iter()
+            .map(|(middle, across)| middle.y - across * 0.5)
+            .fold(f32::INFINITY, f32::min);
+        let reach = crate::garden::masses(&tree)
+            .iter()
+            .map(|(middle, across)| {
+                (
+                    middle.x - across * 0.5,
+                    middle.x + across * 0.5,
+                    middle.z - across * 0.5,
+                    middle.z + across * 0.5,
+                )
+            })
+            .collect::<Vec<_>>();
+
+        for one in built(reaches) {
+            let walls = one.walls();
+            let over = reach.iter().any(|(min_x, max_x, min_z, max_z)| {
+                *min_x < walls.max.x
+                    && *max_x > walls.min.x
+                    && *min_z < walls.max.z
+                    && *max_z > walls.min.z
+            });
+
+            if over {
+                let ridge = one.at.y + one.ridge;
+
+                assert!(
+                    lowest > ridge,
+                    "{}",
+                    format_args!(
+                        "the crown hangs to {lowest:.2} over a roof whose ridge is {ridge:.2}"
+                    )
+                );
+            }
+        }
+    }
+
     /// Spec 0298: this ball holds you up over its own ground and nowhere
     /// else.
     ///
