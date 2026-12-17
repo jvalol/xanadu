@@ -198,6 +198,31 @@ you walked the length of the fire through the flames, which is Jake's fault of
 It is `walk::STEP` and five centimetres now, and the test asks about both gates
 by a centimetre each.
 
+### And the fire stands on the floor rather than in it
+
+The trench's rim was flush with the boards, so from down the hall what you saw
+was flames on a dark plane with nothing under them. Jake, 2026-12-16: *bring
+the fire place or pit, whatever you call it, up so the middle isn't just on the
+ground.* `HEARTH_COURSES` is four courses stepping in as they rise, which is
+the arced container he asked about cut as steps; he picked it off four
+renderings, against the hearth as it was, a plain plinth and a two course
+version.
+
+**Only the lowest course can be what keeps you off the fire.** It stands
+`FIRE_KERB`, and everything over it is out of reach because of that rather
+than on its own account. Narrow was tried first, on the idea that a ledge too
+shallow to stand on refuses by itself: at 0.30 high and 0.22 out a body walked
+up it and clean over the fire, and at 0.22 high it stood on the masonry and
+stayed. A course under the gate is a step however little of it there is to
+stand on.
+
+So the kerb above is no longer the barrier and does not have to be one.
+`FIRE_RIM` is 0.25, the height a rim round a fire looks like, where `FIRE_KERB`
+is the height walking refuses. The test that held this asked about `FIRE_KERB`
+by name; it asks about the lowest course now, whatever that is made of, and it
+walks at the hearth from the floor rather than from the rim's own foot, which
+stopped being the same place the moment there were courses under it.
+
 **Nothing about the carry was wrong**, which is where this was looked for
 first. Every collider near the fire is identical, to float precision, between a
 rise that passes and one that fails.
@@ -372,8 +397,9 @@ only by accident. Not done here.
   to you.
 - `beacon::tests::it_is_the_taller_half_of_what_the_bridge_sees` moved its
   eye to the foot.
-- `valhalla::tests::you_cannot_walk_up_onto_the_fire` holds the kerb against
-  both gates, by a centimetre each, as well as walking at it.
+- `valhalla::tests::you_cannot_walk_up_onto_the_fire` holds the lowest course
+  of the hearth against both gates, by a centimetre each, as well as walking
+  at it from the floor.
 - `tests::flying_up_to_a_ceiling_leaves_your_eye_under_it` reads every
   landmark through `landmark::posed` and asks its question along the up where
   it stands, which is what the hall needed.

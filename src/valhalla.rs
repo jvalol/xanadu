@@ -1646,6 +1646,7 @@ pub(crate) fn solid_anchored(reaches: f32, trail: &Trail) -> Vec<(Vec3, f32, Aab
     );
     out.extend(floor_tiles(reaches).into_iter().map(shell));
     out.push(shell(fire(reaches)));
+    out.extend(hearth(reaches).into_iter().map(shell));
     // the yard's fire and its wood, per spec 0067. A fire you can walk
     // through is not a fire, and the ring is given the trench's own kerb
     // height for the same reason the trench has one: below that `walk`
@@ -1847,6 +1848,73 @@ pub const FIRE_WIDE: f32 = 1.3;
 /// here.
 pub const FIRE_KERB: f32 = crate::walk::STEP + 0.05;
 
+/// The courses the hearth stands on, from the floor up: how high each
+/// one is and how far it reaches out past the trench on every side.
+///
+/// **Because a fire laid in the floor is a fire on the floor.** The
+/// trench's rim was flush with the boards, so down the length of the
+/// hall what you saw was flames standing on a dark plane with nothing
+/// under them. Jake, 2026-12-16: *bring the fire place or pit, whatever
+/// you call it, up so the middle isn't just on the ground.*
+///
+/// **They step in going up**, which is what makes it masonry rather
+/// than a box. Jake picked this one off four, 2026-12-16, against a
+/// plain plinth and a two course version: it is the arced container he
+/// asked about, cut as steps.
+///
+/// **The lowest course is the one that keeps you off the fire**, and it
+/// is the only one that could be. It stands `FIRE_KERB`, which clears
+/// both of walking's gates; the thin courses over it are out of reach
+/// because of it rather than on their own account. Narrow was tried
+/// first, on the idea that a ledge too shallow to stand on refuses by
+/// itself: at 0.30 high and 0.22 out a body walked up it and clean over
+/// the fire, and at 0.22 it stood on the masonry and stayed there. A
+/// course under the gate is a step however little of it there is.
+/// — `tests::you_cannot_walk_up_onto_the_fire`
+pub const HEARTH_COURSES: &[(f32, f32)] =
+    &[(FIRE_KERB, 0.34), (0.07, 0.24), (0.07, 0.15), (0.07, 0.07)];
+
+/// How far the trench's own rim stands over the boards, which is what
+/// those courses come to.
+pub fn hearth_up() -> f32 {
+    HEARTH_COURSES.iter().map(|(high, _)| high).sum()
+}
+
+/// Those courses as boxes, widest and lowest first.
+pub fn hearth(reaches: f32) -> Vec<Aabb> {
+    let one = hall(reaches);
+    let mut foot = one.at.y + FLOOR_UP;
+    let mut out = Vec::new();
+
+    for (high, past) in HEARTH_COURSES.iter().copied() {
+        out.push(corners(
+            vec3(
+                one.at.x - FIRE_LONG * 0.5 - past,
+                foot,
+                one.at.z - FIRE_WIDE * 0.5 - past,
+            ),
+            vec3(
+                one.at.x + FIRE_LONG * 0.5 + past,
+                foot + high,
+                one.at.z + FIRE_WIDE * 0.5 + past,
+            ),
+        ));
+
+        foot += high;
+    }
+
+    out
+}
+
+/// How high the rim round the trench stands over the courses under it.
+///
+/// **It is a lip and not the barrier it used to be.** Flush with the
+/// boards, the kerb was the only thing between you and the coals and so
+/// had to clear both of walking's gates on its own. Standing on a course
+/// that already clears them, it is free to be the height a rim round a
+/// fire looks like.
+pub const FIRE_RIM: f32 = 0.25;
+
 /// The trench, which is what you cannot walk into.
 ///
 /// **The whole box and not the stones round it.** What is drawn is a rim
@@ -1854,13 +1922,13 @@ pub const FIRE_KERB: f32 = crate::walk::STEP + 0.05;
 /// middle is a fire.
 pub fn fire(reaches: f32) -> Aabb {
     let one = hall(reaches);
-    let foot = one.at.y + FLOOR_UP;
+    let foot = one.at.y + FLOOR_UP + hearth_up();
 
     corners(
         vec3(one.at.x - FIRE_LONG * 0.5, foot, one.at.z - FIRE_WIDE * 0.5),
         vec3(
             one.at.x + FIRE_LONG * 0.5,
-            foot + FIRE_KERB,
+            foot + FIRE_RIM,
             one.at.z + FIRE_WIDE * 0.5,
         ),
     )
@@ -2015,7 +2083,9 @@ pub const FIRE_UP: f32 = 0.62;
 
 pub fn fires(reaches: f32) -> Vec<Vec3> {
     let one = hall(reaches);
-    let foot = one.at.y + FLOOR_UP + FIRE_KERB + FIRE_UP;
+    // off the trench's own rim, so the courses under it carry the light
+    // up with them
+    let foot = fire(reaches).max.y + FIRE_UP;
 
     (0..FIRES)
         .map(|n| {
@@ -2849,14 +2919,21 @@ mod tests {
         // both gates, and by a margin a float cannot close: a kerb written
         // against one of them came out level with the other, and whether it
         // stopped you turned on the fourth decimal of the carry
+        // **The first riser up from the floor and not the kerb.** The
+        // kerb was the whole of it while the trench lay in the boards;
+        // with courses under it, what a body meets is the lowest of
+        // them, and the kerb above is a lip on a thing already out of
+        // reach.
+        let riser = HEARTH_COURSES[0].0;
+
         for (gate, how) in [
             (crate::walk::rides(crate::RADIUS), "rides over"),
             (crate::walk::STEP, "steps up"),
         ] {
             assert!(
-                FIRE_KERB > gate + 0.01,
-                "the kerb is {} against a body that {} {}",
-                FIRE_KERB,
+                riser > gate + 0.01,
+                "the first course up off the floor is {} against a body that {} {}",
+                riser,
                 how,
                 gate
             );
@@ -2865,20 +2942,28 @@ mod tests {
         // from beside it, straight at it, from three places down its own
         // length. Off the trench and not off the hall's middle, which is
         // not the same point: the fire sits where `hall` puts it.
+        //
+        // **And off the floor rather than off the trench's own foot**,
+        // which stopped being the same thing when the hearth got courses
+        // under it: dropped at the rim's foot the body starts up on the
+        // masonry, and a walk that begins on the hearth says nothing
+        // about getting onto it.
+        let floor = hall(REACHES).at.y + FLOOR_UP;
+        let outer = hearth(REACHES).first().copied().unwrap_or(trench);
+
         for along in [0.2, 0.5, 0.8] {
             let x = trench.min.x + along * (trench.max.x - trench.min.x);
-            // dropped in beside it at floor height, not over the kerb
-            let start = vec3(x, trench.min.y + 0.4, trench.min.z - 1.6);
-            let want = vec3(x, trench.min.y, trench.max.z + 1.6);
+            let start = vec3(x, floor + 0.4, outer.min.z - 1.6);
+            let want = vec3(x, floor, outer.max.z + 1.6);
             let ended = walked(start, want, 6.0, everything_turned);
 
             assert!(
-                ended.z < trench.min.z,
+                ended.z < outer.min.z,
                 "walked to {:?}, which is in or past the fire",
                 ended
             );
             assert!(
-                ended.y < trench.max.y,
+                ended.y < trench.min.y,
                 "ended {:.2} up, which is standing on the hearth",
                 ended.y
             );

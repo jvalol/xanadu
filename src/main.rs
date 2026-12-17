@@ -8880,8 +8880,18 @@ impl Arcade {
             }
         }
 
-        // the stones round the fire, and then the fire
+        // the courses it stands on, the stones round it, and then the
+        // fire
         let kerb = valhalla::fire(reaches);
+
+        for course in valhalla::hearth(reaches) {
+            scene.push_material(
+                cube,
+                &rides(Transform::at(course.center()).with_scale(course.size())),
+                aim::HEARTH_STONE,
+                aim::MATTE,
+            );
+        }
 
         for rail in valhalla::fire_rails(reaches) {
             scene.push_material(
