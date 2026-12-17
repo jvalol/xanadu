@@ -1073,15 +1073,33 @@ fn going_to(reaches: f32) -> Option<Pose> {
 
         std::process::exit(1);
     };
+    Some(stands_in(reaches, &place))
+}
+
+/// The pose a landmark puts you in: where it stands you, and which way
+/// it has you looking.
+///
+/// **Its own function so that something other than the command line can
+/// ask.** `going_to` reads `--go` and cannot be called from a test, and
+/// what went wrong here is a line inside it.
+/// — `tests::a_landmark_stands_you_where_its_own_map_says`
+fn stands_in(reaches: f32, place: &landmark::Landmark) -> Pose {
     let (yaw, pitch) = rooms::aimed(reaches, place.at, place.looking);
 
-    Some(Pose {
-        at: place.at,
+    Pose {
+        // **Placed, like every other reading of a landmark.** Spec 0136:
+        // `landmark::posed` is the one map, and the tests that fly up
+        // from a landmark and walk about in one both go through it. This
+        // took the flat point raw, so `--go valhalla-hall` put you six
+        // hundred metres over the field in the hall's own coordinates
+        // and you fell out of the sky from there.
+        // — `tests::going_to_a_landmark_lands_where_standing_in_it_does`
+        at: landmark::posed(reaches, place.at),
         eye: EYE,
         yaw,
         pitch,
         since: 0.0,
-    })
+    }
 }
 
 /// Which layer this run stands on. `--layer 1`. Spec 0134.
@@ -8888,7 +8906,7 @@ impl Arcade {
             scene.push_material(
                 cube,
                 &rides(Transform::at(course.center()).with_scale(course.size())),
-                aim::HEARTH_STONE,
+                aim::HALL_HEARTH,
                 aim::MATTE,
             );
         }
@@ -8897,7 +8915,7 @@ impl Arcade {
             scene.push_material(
                 cube,
                 &rides(Transform::at(rail.center()).with_scale(rail.size())),
-                aim::HEARTH_STONE,
+                aim::HALL_HEARTH,
                 aim::MATTE,
             );
         }
@@ -27172,6 +27190,46 @@ mod tests {
         let (at, looking_at) = rooms::pose(reaches(), "bridge");
 
         looks_right_at_the_end("bridge", at, looking_at);
+    }
+
+    /// Spec 0136: a landmark stands you where its own map says.
+    ///
+    /// **Because the flag read the landmark and the rest of the game
+    /// read the map.** Every other caller of `landmark::all` runs the
+    /// place through `landmark::posed`; `stands_in` did not, which is
+    /// nothing at all at the arcade, where the two agree, and six
+    /// hundred metres of falling at Valhalla, where they do not. Jake
+    /// found it as `--go valhalla-hall` dropping him in the air.
+    ///
+    /// The control is the second assert: at Valhalla the flat point and
+    /// the placed one are hundreds of metres apart, so this is a
+    /// question with an answer.
+    #[test]
+    fn a_landmark_stands_you_where_its_own_map_says() {
+        let reaches = reaches();
+        let mut up_there = 0usize;
+
+        for place in landmark::all(reaches) {
+            let want = landmark::posed(reaches, place.at);
+            let got = stands_in(reaches, &place).at;
+
+            assert!(
+                (got - want).length() < 1e-3,
+                "--go {} stands you at {:?}, where the map says {:?}",
+                place.slug,
+                got,
+                want
+            );
+
+            if (want - place.at).length() > 1.0 {
+                up_there += 1;
+            }
+        }
+
+        assert!(
+            up_there > 0,
+            "no landmark is anywhere its flat coordinates are not, so this proves nothing"
+        );
     }
 
     /// Spec 0060: inside the hall at the end of the trail.

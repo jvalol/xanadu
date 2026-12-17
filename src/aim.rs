@@ -1604,8 +1604,24 @@ pub const HALL_FLOOR: Vec4 = vec4(0.155, 0.125, 0.098, 1.0);
 /// shade warmer than the daub round them, so the frame reads against
 /// the wall rather than disappearing into it.
 pub const HALL_TIMBER: Vec4 = vec4(0.215, 0.158, 0.105, 1.0);
-/// The kerb round the fire, which is the one cold thing in here.
+/// The kerb round a fire, the village's well, and the ring on the green:
+/// the cold stone of the building.
 pub const HEARTH_STONE: Vec4 = vec4(0.30, 0.295, 0.285, 1.0);
+
+/// And the hall's own hearth at Valhalla, which is the warm one.
+///
+/// **Its own colour because the requirement moved under one of them.**
+/// This was `HEARTH_STONE`, which the village's well and the ring on the
+/// green wear too, and while the hall's was a kerb three hand widths
+/// across that was one stone and one number. Standing the fire on four
+/// courses made it the second biggest surface in the room, and a neutral
+/// stone takes the hall's blue fill and hands it straight back. Jake,
+/// 2026-12-16: *warm the stone.* He asked it of the hearth and not of
+/// the well, so the two are written twice now.
+///
+/// What it changes is where the fire falls: the treads and the rim come
+/// out sandstone, and the risers, which face away from it, stay cool.
+pub const HALL_HEARTH: Vec4 = vec4(0.405, 0.290, 0.170, 1.0);
 /// What the fire itself comes to on screen at the bottom of the night,
 /// before `sky::gives_off` divides the fill back out of it.
 ///

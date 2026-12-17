@@ -1297,6 +1297,30 @@ The third one is the one worth remembering. It was written down as a
 fact about the building, it was true when it was written, and it stayed
 true for as long as nothing stood far enough out to measure it.
 
+## Two more of the same family, 2026-12-16
+
+Both are a point at Valhalla read through the wrong one of the three maps
+up there, and both were invisible at the arcade because down here the maps
+agree.
+
+**The hall's own camera.** `carries_pose` carries a pose rigidly from the
+bridge's top, which is the landing's frame; the hall is placed in its own,
+anchored at its middle and bedded by `set_into`. The two anchors are twelve
+metres apart on a ball eighty across, so the frames differ by nine degrees,
+and the hall is twenty-four metres long. Measured: the camera for
+`valhalla-hall` stood 0.585 over the boards and what it was aimed at stood
+7.072 over them, which is why that picture had been filling with ceiling and
+why nudging the pose by the bedding made it worse rather than better. A pose
+`indoors` is carried by the hall now.
+
+**And `--go`.** `landmark::posed` exists because four callers need it and
+the note over it says so. There was a fifth: the flag read the landmark's
+flat point and stood you on it, which at the arcade is where you wanted to
+be and at Valhalla is six hundred metres over the field in the hall's
+coordinates. Jake found it as `--go valhalla-hall` dropping him out of the
+sky. The reading is one function now, `stands_in`, so something other than
+the command line can ask it, and a test does.
+
 ## Acceptance criteria
 
 **The module is `world` and not `globe`.** `globe` is the desk globe in the
@@ -1361,6 +1385,11 @@ Nothing is mapped through it yet, so these name tests that do not exist:
 - The bridge's deck follows the surface, so its landing is level in local
   terms at any radius. — `bridge::tests::the_landing_is_level_where_it_stands`
 - The static world carries a turn and a room's boxes still stop you. — `world::tests::a_turned_room_still_holds_you`
+- A pose indoors at Valhalla is carried in the hall's own frame, so it
+  stands on the boards at both ends of the
+  room. — `valhalla::tests::the_halls_pose_is_in_the_halls_own_frame`
+- A landmark stands you where its own map says, whichever reads
+  it. — `tests::a_landmark_stands_you_where_its_own_map_says`
 
 ### Verified by hand
 

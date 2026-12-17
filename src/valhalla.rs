@@ -617,7 +617,47 @@ pub fn sill(reaches: f32, one: &Built) -> Vec<Aabb> {
 /// `None` for a point that is not up here, which is every other pose in the
 /// building.
 pub fn carries_pose(reaches: f32, flat: Vec3) -> Option<Vec3> {
-    up_here(reaches, flat).then(|| crate::world::about(crate::bridge::top(reaches), flat))
+    if !up_here(reaches, flat) {
+        return None;
+    }
+
+    // **And a pose indoors is carried by the hall and not by the
+    // landing.** The two frames are anchored twelve metres apart on a
+    // ball eighty across, which is nine degrees, and the hall is
+    // twenty-four metres long: at the far end of it the two answers are
+    // metres apart. The camera for `valhalla-hall` was written two
+    // metres inside the door looking at a point at eye height down the
+    // aisle, and what it looked at stood seven metres over the boards,
+    // which is why that picture had been filling with ceiling. Measured,
+    // 2026-12-16: the feet 0.585 over the boards, the look 7.072.
+    //
+    // The hall's own frame is the one the boards are in, so a pose
+    // written at the floor line lands on the floor by construction,
+    // bedding and all. — `tests::the_halls_pose_is_in_the_halls_own_frame`
+    if indoors(reaches, flat) {
+        let one = hall(reaches);
+
+        return Some(rides_built(reaches, &one, blitzkit::mesh::Transform::at(flat)).position);
+    }
+
+    Some(crate::world::about(crate::bridge::top(reaches), flat))
+}
+
+/// Whether a flat point is in the hall's own room: its air, down to the
+/// boards and up to the ridge.
+///
+/// **The flat reading of [`under_a_roof`]**, which asks the same question
+/// of a point already placed. Both exist because the two callers hold the
+/// point at different ends of the map.
+pub fn indoors(reaches: f32, flat: Vec3) -> bool {
+    let one = hall(reaches);
+    let air = inside(reaches);
+
+    Aabb::new(
+        vec3(air.min.x, one.at.y - 0.5, air.min.z),
+        vec3(air.max.x, one.at.y + HALL_RIDGE, air.max.z),
+    )
+    .contains_point(flat)
 }
 
 /// And back again, which is how a thing that asked [`carries_pose`] reads
@@ -3155,6 +3195,47 @@ mod tests {
             back.x,
             door.x
         );
+    }
+
+    /// Spec 0136: a pose indoors is carried by the hall's own frame.
+    ///
+    /// **Because the error is in the lever and not in the height.** The
+    /// landing's frame and the hall's are anchored twelve metres apart
+    /// on a ball eighty across, so a pose written at the floor line
+    /// stands the bed over the boards where it is anchored and metres
+    /// over them at the far end of the room. Both ends are asked here:
+    /// one is the bedding, which a constant would catch, and the other
+    /// is the turn, which only a lever shows.
+    #[test]
+    fn the_halls_pose_is_in_the_halls_own_frame() {
+        let one = hall(REACHES);
+        let (door, _, _) = doorway(REACHES);
+        let floor = one.at.y + FLOOR_UP;
+
+        for (which, flat, over) in [
+            ("near the door", vec3(door.x - 2.0, floor, door.z), 0.0),
+            (
+                "down the aisle",
+                vec3(one.at.x - one.wide * 0.4, floor + 1.69, door.z),
+                1.69,
+            ),
+        ] {
+            let placed = carries_pose(REACHES, flat).expect("a pose up here");
+            let boards = rides_built(
+                REACHES,
+                &one,
+                blitzkit::mesh::Transform::at(vec3(flat.x, floor, flat.z)),
+            );
+            let stands = (placed - boards.position).dot(boards.rotation * Vec3::Y);
+
+            assert!(
+                (stands - over).abs() < 0.01,
+                "{}, a pose written {:.2} over the floor line stands {:.3} over the boards",
+                which,
+                over,
+                stands,
+            );
+        }
     }
 
     /// Spec 0298: and the way in is a step you can take.
