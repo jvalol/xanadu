@@ -53,15 +53,27 @@ suite noticed, because every test read the building against itself.
 `a_building_straddles_its_ground` is what holds it now, and its control is
 the middle: perched, a building reads nought there.
 
-**The shell is bedded and what stands on the floor is not.**
+**One frame, bedded, for the whole hall.**
 
-Two frames inside one room, because the floor follows the ball and the
-building does not. A bench bedded with the shell sinks 0.45 into the
-boards at the hall's middle and stands that clear of them at its ends, so
-the posts, the ties, the benches, the high seat and the fire ride from the
-hall's point with no bed in them, and the walls, the roof, the rafters,
-the gable faces and the painted night are bedded. What that leaves is a
-gap under the wall at the hall's ends, which `sill` fills.
+The walls, the roof, the rafters, the gable faces, the painted night, the
+floor and everything standing on it are all bedded by `set_into` and
+ridden from the hall's own point. What that leaves is a gap under the
+wall at the hall's ends, which `sill` fills.
+
+It was two frames, because the floor followed the ball and the building
+did not: the posts, the ties, the benches, the high seat and the fire
+rode from the hall's point with no bed in them so they would meet a floor
+that curved. With the floor the hall's own, the two frames differ by
+`set_into`, and that is half a metre of daylight under every bench. The
+numbers Jake saw: posts floating 0.30 at the gables and sunk 0.39 at the
+middle, the high seat floating 0.30, the benches sunk 0.37, the fire
+0.45. Jake, 2026-12-16: *fixtures in the building still seem to float.*
+
+`solid_anchored` carries the bed beside the anchor rather than sinking
+the box itself, because `solid_flat` reads the same list as a floor plan
+and a plan knows nothing about beds: sunk there, the hall's floor is a
+pit half a metre inside its own doorway and
+`room::tests::no_room_lets_you_in_and_not_out` says so.
 
 **A sill is what is under a stave wall anyway.**
 
@@ -103,15 +115,37 @@ The ground is the opposite and wants each piece on its own, which is what
 makes it a curve rather than a lid. That is `rides`, where the anchor is
 the thing itself, and `ground_tiles` is what gives it pieces to use.
 
-**The hall's floor is laid to the ground and not to the hall.**
+**The hall's floor is laid to the hall.**
 
-The one exception, and it is a door. The fly at the gable plus the hall's
-own step is a threshold the walk could not climb, and the walk measured it
-at a radius of a hundred and sixty: 0.46 against a `walk::STEP` of 0.42,
-and you got to the door and stopped. Laid in pieces the floor follows the
-ball and the step at the door is the step the hall always had. The walls
-still meet it, because the bed puts their feet below the floor's top
-rather than above it.
+It was laid to the ground, which was the one exception and was a door: the
+fly at the gable plus the hall's own step was a threshold the walk could
+not climb, measured at a radius of a hundred and sixty as 0.46 against a
+`walk::STEP` of 0.42, and you got to the door and stopped. Bedded with the
+walls it is 0.51 there and the walk takes it, because the sill's own
+course stands in the doorway and the ground outside has risen to meet it.
+`valhalla::tests::the_hall_is_a_way_in_and_a_way_out` and
+`valhalla::tests::the_hall_is_hollow`
+are what say so, and both refused the floor until it was bedded.
+
+Still laid in pieces, because a box cannot curve and the pieces are what
+let the lap bury the faces that would otherwise stop a walk dead.
+
+**And the ball does not hold you up indoors.**
+
+`stops_you` offers `patch_at` everywhere up here, which is right outside
+and wrong in the hall: the ball crosses the boards, standing 0.45 over
+them at the hall's middle and 0.43 under them at its gables, so held up by
+it you walk over the floor in the middle of the room rather than on it,
+and the furniture is a hand's breadth under your feet again. `under_a_roof`
+asks the hall's own air, carried and bedded the way the hall is, and the
+patch is left off inside it. The doorway is outside that air, so crossing
+the threshold you keep the yard under you until the floor's edge is a step
+you take.
+
+It asks the placed box rather than flattening the body with `sets_down`,
+which is the placing undone and carries its error: at the hall's own
+height that is two and a half metres, and as a doorway it is a threshold
+that moves.
 
 **What stops you comes from the same arithmetic as what you see.**
 
@@ -275,6 +309,9 @@ centimetres outside the old cut, and it stands square now.
   own up. — `world::tests::a_walk_in_the_frame_is_not_a_walk_along_y`
 - The sill runs under the doorway and lies flat there —
   `valhalla::tests::the_sill_runs_under_the_doorway_and_lies_flat_there`
+- What holds you up in the hall is the hall's own boards and not the ball
+  it stands
+  on. — `valhalla::tests::the_halls_boards_are_what_holds_you_up`
 
 ## What it is not
 

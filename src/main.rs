@@ -8806,26 +8806,24 @@ impl Arcade {
         // a building rides from where it sits and everything in it keeps
         // the place it had relative to that, or the posts float off a
         // floor that curves away under them.
-        // **Two frames, because the floor follows the ball and the
-        // building does not.** Spec 0298. What stands on the floor rides
-        // from the hall's own point with no bed in it, so a bench sits on
-        // the boards wherever along the hall it is; the shell is bedded,
-        // so its walls straddle the ball rather than perching on the one
-        // point they touch. The two differ by `set_into`, which is 0.45,
-        // and that gap under the wall is what `sill` fills.
-        let rides = |stood: Transform| valhalla::rides_from(reaches, valhalla::sits(&one), stood);
-        let shell = |stood: Transform| valhalla::rides_built(reaches, &one, stood);
+        // **One frame, bedded, for the whole hall.** Spec 0298. It was
+        // two: the shell bedded so its walls straddle the ball rather
+        // than perching on the one point they touch, and the floor and
+        // what stands on it riding with no bed in them because the floor
+        // followed the ball. The two differ by `set_into`, which is 0.45,
+        // and with the floor rigid that is the gap the furniture floated
+        // over. Jake, 2026-12-16: *fixtures in the building still seem to
+        // float.* The gap under the wall is still what `sill` fills.
+        let rides = |stood: Transform| valhalla::rides_built(reaches, &one, stood);
 
-        // **Laid in pieces, like the ground.** The floor is the one thing
-        // in here that follows the ball rather than the hall, because the
-        // step at the door is a step you have to be able to take.
+        // **Laid in pieces, like the ground, and no longer like the
+        // ground in anything else.** A tile is cut small because a box
+        // cannot curve; it rides with the hall because a floor is what
+        // the furniture stands on.
         for tile in valhalla::floor_tiles(reaches) {
             scene.push_material(
                 cube,
-                &valhalla::rides(
-                    reaches,
-                    Transform::at(tile.center()).with_scale(tile.size()),
-                ),
+                &rides(Transform::at(tile.center()).with_scale(tile.size())),
                 aim::HALL_FLOOR,
                 aim::MATTE,
             );
@@ -8871,7 +8869,7 @@ impl Arcade {
 
                 scene.push_material(
                     cube,
-                    &shell(
+                    &rides(
                         Transform::at(vec3(middle.x, middle.y, at_z))
                             .with_rotation(glam::Quat::from_rotation_z(-side * slope))
                             .with_scale(vec3(along * 0.96, valhalla::RAFTER_DEEP, 0.16)),
@@ -9003,7 +9001,7 @@ impl Arcade {
 
                     scene.push_material(
                         gable,
-                        &shell(
+                        &rides(
                             Transform::at(vec3(one.at.x, one.at.y + one.eaves, one.at.z + face))
                                 .with_rotation(glam::Quat::from_rotation_y(turned))
                                 .with_scale(vec3(one.wide * 0.5, rise, 1.0)),
@@ -9023,7 +9021,7 @@ impl Arcade {
                 scene.push_textured(
                     plane,
                     night,
-                    &shell(
+                    &rides(
                         Transform::at(at)
                             .with_rotation(
                                 glam::Quat::from_rotation_z(roll)
@@ -27222,13 +27220,16 @@ mod tests {
             return;
         };
 
-        // **Carried, the way the hall is drawn.** The lamp the scene
-        // holds is at the fire, and the fire is on the ground at the top
-        // of the bridge rather than where it would be on a flat earth.
-        // Flat the two are one point, so this only says anything with
-        // spec 0136's world turned on.
-        let fire = valhalla::rides(
+        // **Carried and bedded, the way the hall is drawn.** The lamp
+        // the scene holds is at the fire, and the fire is on the ground
+        // at the top of the bridge rather than where it would be on a
+        // flat earth. Flat the two are one point, so this only says
+        // anything with spec 0136's world turned on. Bedded because the
+        // hall is one frame now, per spec 0298: read the other way this
+        // is half a metre over the fire and the hall looks unlit.
+        let fire = valhalla::rides_built(
             reaches,
+            &valhalla::hall(reaches),
             Transform::at(valhalla::fires(reaches)[valhalla::FIRES / 2]),
         )
         .position;
@@ -27276,13 +27277,16 @@ mod tests {
             return;
         };
 
-        // **Carried, the way the hall is drawn.** The lamp the scene
-        // holds is at the fire, and the fire is on the ground at the top
-        // of the bridge rather than where it would be on a flat earth.
-        // Flat the two are one point, so this only says anything with
-        // spec 0136's world turned on.
-        let fire = valhalla::rides(
+        // **Carried and bedded, the way the hall is drawn.** The lamp
+        // the scene holds is at the fire, and the fire is on the ground
+        // at the top of the bridge rather than where it would be on a
+        // flat earth. Flat the two are one point, so this only says
+        // anything with spec 0136's world turned on. Bedded because the
+        // hall is one frame now, per spec 0298: read the other way this
+        // is half a metre over the fire and the hall looks unlit.
+        let fire = valhalla::rides_built(
             reaches,
+            &one,
             Transform::at(valhalla::fires(reaches)[valhalla::FIRES / 2]),
         )
         .position;

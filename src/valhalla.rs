@@ -291,11 +291,6 @@ pub fn bedded(one: &Built, at: Vec3) -> Vec3 {
     at - Vec3::Y * set_into(one.wide.max(one.long))
 }
 
-/// And the same for a box of one.
-pub fn bedded_box(one: &Built, box_: Aabb) -> Aabb {
-    Aabb::new(bedded(one, box_.min), bedded(one, box_.max))
-}
-
 /// A piece of a building, bedded into the ball and carried onto it.
 pub fn rides_built(
     reaches: f32,
@@ -622,7 +617,9 @@ pub fn carries_pose(reaches: f32, flat: Vec3) -> Option<Vec3> {
 /// from the other side. `tests::stood` checks every pose it sets, so what
 /// it checks against has to be the undoing of what it did. Only the
 /// checking asks, so this is test-only: the game sets a pose and never
-/// reads one back.
+/// reads one back, and [`under_a_roof`] wanted to and could not: at the
+/// hall's own height that error is two and a half metres, and as a
+/// doorway it is a threshold that moves.
 #[cfg(test)]
 pub fn sets_down(reaches: f32, at: Vec3) -> Option<Vec3> {
     let top = crate::bridge::top(reaches);
@@ -1488,7 +1485,7 @@ pub fn people(reaches: f32) -> Vec<(Vec3, f32)> {
 pub fn solid_turned(reaches: f32, trail: &Trail) -> Vec<blitzkit::collision::Obb> {
     solid_anchored(reaches, trail)
         .iter()
-        .map(|(anchor, box_)| {
+        .map(|(anchor, bed, box_)| {
             // **Through `rides`, the same as the drawing.** Spec 0297.
             // What you see and what stops you are one question asked
             // twice, and two answers to it drift: before this the boxes
@@ -1497,7 +1494,8 @@ pub fn solid_turned(reaches: f32, trail: &Trail) -> Vec<blitzkit::collision::Obb
             let stood = rides_from(
                 reaches,
                 *anchor,
-                blitzkit::mesh::Transform::at(box_.center()).with_scale(box_.size()),
+                blitzkit::mesh::Transform::at(box_.center() - Vec3::Y * *bed)
+                    .with_scale(box_.size()),
             );
 
             blitzkit::collision::Obb::new(stood.position, stood.rotation, stood.scale * 0.5)
@@ -1518,11 +1516,54 @@ pub fn solid_turned(reaches: f32, trail: &Trail) -> Vec<blitzkit::collision::Obb
 pub fn stops_you(reaches: f32, trail: &Trail, at: Vec3) -> Vec<blitzkit::collision::Obb> {
     let mut out = solid_turned(reaches, trail);
 
-    if crate::bridge::whole(trail) && (at - carried_core(reaches)).length() < BALL + HOLDS_UP_TO {
+    if crate::bridge::whole(trail)
+        && !under_a_roof(reaches, at)
+        && (at - carried_core(reaches)).length() < BALL + HOLDS_UP_TO
+    {
         out.push(patch_at(reaches, at));
     }
 
     out
+}
+
+/// Whether you are standing in the hall rather than out on its ball.
+///
+/// **Because indoors you stand on the floor and not on the planet.** The
+/// hall's floor is flat and rides with the hall, and this ball's surface
+/// crosses it: bedded by [`set_into`] the ball stands 0.45 over the
+/// boards at the hall's middle and 0.43 under them at its gables. Held
+/// up by the ball everywhere, the floor in the middle of the room is a
+/// thing you walk over rather than on.
+///
+/// The hall's own air, so the doorway is still outside it: crossing the
+/// threshold you keep the yard under you until the floor's edge is a
+/// step you take, which is what the doorstep is for.
+fn under_a_roof(reaches: f32, at: Vec3) -> bool {
+    let one = hall(reaches);
+    let air = inside(reaches);
+
+    // **Down to the floor's own underside and up to the ridge**, because
+    // a body standing on the boards has its feet on the bottom of this
+    // and the question is asked of its feet.
+    let room = Aabb::new(
+        vec3(air.min.x, one.at.y - 0.5, air.min.z),
+        vec3(air.max.x, one.at.y + HALL_RIDGE, air.max.z),
+    );
+
+    // **Placed, not flattened, and bedded like the floor.** `sets_down`
+    // is the placing undone and carries its error: read back at this
+    // height it put the body two and a half metres from where it stood,
+    // which as a doorway is a threshold that moves. The hall's air is
+    // one of the hall's own boxes, so carry it the way the hall is
+    // carried and ask the box.
+    let stood = rides_built(
+        reaches,
+        &one,
+        blitzkit::mesh::Transform::at(room.center()).with_scale(room.size()),
+    );
+
+    blitzkit::collision::Obb::new(stood.position, stood.rotation, stood.scale * 0.5)
+        .contains_point(at)
 }
 
 /// **Read by tests and no longer by the game**, which takes
@@ -1538,35 +1579,47 @@ pub fn solid(reaches: f32, trail: &Trail, at: Vec3) -> Vec<Aabb> {
 /// **Read by the room's own floor-plan tests and by nothing else**, since
 /// the game takes `solid_turned`. The anchors are dropped here because a
 /// plan is a plan: what it wants is where the boxes are, flat.
+///
+/// **And the bed with them.** A building's bed is how it straddles its
+/// ball, which is a thing the placing does and the plan knows nothing
+/// about: sunk here, the hall's floor reads as a pit half a metre inside
+/// its own doorway, and `room::tests::no_room_lets_you_in_and_not_out`
+/// says so. Flat, the floor is where it is written, a finger over the
+/// yard.
 #[cfg(test)]
 pub(crate) fn solid_flat(reaches: f32, trail: &Trail) -> Vec<Aabb> {
     solid_anchored(reaches, trail)
         .into_iter()
-        .map(|(_, box_)| box_)
+        .map(|(_, _, box_)| box_)
         .collect()
 }
 
 /// The same, with the point each box rides from beside it, per
-/// [`rides_from`]: a building's own middle for everything that is part of
-/// it, and the box itself for everything that is not.
-pub(crate) fn solid_anchored(reaches: f32, trail: &Trail) -> Vec<(Vec3, Aabb)> {
+/// [`rides_from`], and how far it is bedded before it goes there, per
+/// [`bedded`]: a building's own middle and its own bed for everything
+/// that is part of it, and the box itself and no bed for everything that
+/// is not.
+pub(crate) fn solid_anchored(reaches: f32, trail: &Trail) -> Vec<(Vec3, f32, Aabb)> {
     if !crate::bridge::whole(trail) {
         return Vec::new();
     }
 
     let built_hall = hall(reaches);
     let hall = sits(&built_hall);
-    // **The shell is bedded and what stands on the floor is not**, which
-    // is the split spec 0298 draws it in: a collider written the other
-    // way is half a metre from the wall you can see.
-    let shell = |box_: Aabb| (hall, bedded_box(&built_hall, box_));
-    let mut out: Vec<(Vec3, Aabb)> = Vec::new();
+    let bed = set_into(built_hall.wide.max(built_hall.long));
+    // **One frame, bedded, for the whole hall**, per spec 0298. The
+    // shell was bedded and what stood on the floor was not, because the
+    // floor followed the ball; with the floor the hall's own, the two
+    // differ by `set_into` and that is the half metre the furniture
+    // floated over.
+    let shell = |box_: Aabb| (hall, bed, box_);
+    let mut out: Vec<(Vec3, f32, Aabb)> = Vec::new();
 
     out.extend(
         built(reaches)
             .iter()
             .filter(|one| !one.hall)
-            .map(|one| (sits(one), bedded_box(one, one.walls()))),
+            .map(|one| (sits(one), set_into(one.wide.max(one.long)), one.walls())),
     );
     out.extend(hall_walls(reaches).into_iter().map(shell));
     // **And the sill, so the gap under a wall is not a way in.** At the
@@ -1577,14 +1630,10 @@ pub(crate) fn solid_anchored(reaches: f32, trail: &Trail) -> Vec<(Vec3, Aabb)> {
         built(reaches)
             .iter()
             .flat_map(|one| sill(reaches, one))
-            .map(|stone| (stone.center(), stone)),
+            .map(|stone| (stone.center(), 0.0, stone)),
     );
-    out.extend(
-        floor_tiles(reaches)
-            .into_iter()
-            .map(|tile| (tile.center(), tile)),
-    );
-    out.push((hall, fire(reaches)));
+    out.extend(floor_tiles(reaches).into_iter().map(shell));
+    out.push(shell(fire(reaches)));
     // the yard's fire and its wood, per spec 0067. A fire you can walk
     // through is not a fire, and the ring is given the trench's own kerb
     // height for the same reason the trench has one: below that `walk`
@@ -1594,12 +1643,12 @@ pub(crate) fn solid_anchored(reaches: f32, trail: &Trail) -> Vec<(Vec3, Aabb)> {
         vec3(RING_WIDE, FIRE_KERB, RING_WIDE),
     );
 
-    out.push((kerb.center(), kerb));
-    out.push((pile(reaches).center(), pile(reaches)));
-    out.extend(posts(reaches).into_iter().map(|one| (hall, one)));
-    out.extend(ties(reaches).into_iter().map(|one| (hall, one)));
-    out.extend(benches(reaches).into_iter().map(|one| (hall, one)));
-    out.push((hall, high_seat(reaches)));
+    out.push((kerb.center(), 0.0, kerb));
+    out.push((pile(reaches).center(), 0.0, pile(reaches)));
+    out.extend(posts(reaches).into_iter().map(shell));
+    out.extend(ties(reaches).into_iter().map(shell));
+    out.extend(benches(reaches).into_iter().map(shell));
+    out.push(shell(high_seat(reaches)));
 
     out
 }
@@ -2592,6 +2641,19 @@ mod tests {
         seconds: f32,
         solid: impl Fn(Vec3) -> Vec<blitzkit::collision::Obb>,
     ) -> Vec3 {
+        set_down(walked_to(from, to, seconds, solid))
+    }
+
+    /// The same walk, left where it stands rather than read back into the
+    /// plan, for the questions that are about height. `set_down` is the
+    /// placing undone and carries its error, which at this height is
+    /// metres; what the body is standing on is not a thing to ask of it.
+    fn walked_to(
+        from: Vec3,
+        to: Vec3,
+        seconds: f32,
+        solid: impl Fn(Vec3) -> Vec<blitzkit::collision::Obb>,
+    ) -> Vec3 {
         let (_, turn) = crate::world::riding(crate::bridge::top(REACHES));
         let step = 1.0 / 60.0;
         let mut at = carried(from);
@@ -2613,7 +2675,7 @@ mod tests {
             falling = fell;
         }
 
-        set_down(at)
+        at
     }
 
     fn done() -> Trail {
@@ -2996,6 +3058,62 @@ mod tests {
             back.x,
             door.x
         );
+    }
+
+    /// Spec 0298: and what holds you up in there is the hall's own floor,
+    /// not the ball it stands on.
+    ///
+    /// **Because the two cross.** The floor rides from the hall's one
+    /// point and the ball curves away under it, so bedded by `set_into`
+    /// the ball stands 0.45 over the boards at the hall's middle and 0.43
+    /// under them at its gables. Held up by the ball indoors, the floor
+    /// in the middle of the room is a thing you walk over rather than on,
+    /// and the furniture standing on it is a hand's breadth under your
+    /// feet. Jake, 2026-12-16: *fixtures in the building still seem to
+    /// float.*
+    #[test]
+    fn the_halls_boards_are_what_holds_you_up() {
+        let one = hall(REACHES);
+        let (door, _, _) = doorway(REACHES);
+        let start = vec3(door.x - 1.2, door.y + 0.4, door.z);
+        // bedded, the way the floor itself is laid
+        let laid = rides_built(
+            REACHES,
+            &one,
+            blitzkit::mesh::Transform::at(vec3(one.at.x, one.at.y + FLOOR_UP, one.at.z)),
+        );
+        let boards = laid.position;
+        let up = laid.rotation * Vec3::Y;
+        let mut asked = 0;
+
+        // either side of the fire, which runs down the middle and is
+        // what `the_hall_is_hollow` walks round too
+        for (along, side) in [(-9.0f32, -2.6f32), (-4.0, 2.6), (0.0, -2.6), (4.0, 2.6)] {
+            let got = walked_to(
+                start,
+                vec3(one.at.x + along, one.at.y, door.z + side),
+                14.0,
+                everything_turned,
+            );
+
+            // only where it got well inside, since this is a question
+            // about height and not about getting there
+            if set_down(got).x > door.x - 5.0 {
+                continue;
+            }
+
+            asked += 1;
+
+            assert!(
+                (got - boards).dot(up).abs() < 0.12,
+                "asked {:+.0} along the hall it stands {:+.3} over the boards, \
+                 which is the ball holding it up and not them",
+                along,
+                (got - boards).dot(up)
+            );
+        }
+
+        assert!(asked >= 3, "only {} of the spots were walked into", asked);
     }
 
     /// Spec 0060: and the hall is hollow rather than a box with a hole in
