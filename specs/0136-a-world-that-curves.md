@@ -1321,6 +1321,25 @@ coordinates. Jake found it as `--go valhalla-hall` dropping him out of the
 sky. The reading is one function now, `stands_in`, so something other than
 the command line can ask it, and a test does.
 
+## And the watchman was asking about the plan, 2026-12-16
+
+The same family again, and the worst of them, because what it broke is the
+way in. `gate::opened` measured from `gate::at`, which is where the gate
+stands on the plan, to the body, which is placed: two hundred metres apart
+by the time the deck is up, measured as the gate at x -1143.7 against a
+body at x -1329.0 standing in front of it. So the watchman had stopped
+letting anybody through and nothing said so, because his test handed the
+plan's own point back as the body and asked whether the gate was near
+itself.
+
+It measures across the ground in the body's frame now, which up there is
+the ball's. Jake found it by starting in the hall, walking out, and meeting
+a shut gate two metres away: *if i start in valhalla the door should
+already be open.* That is the other half, and it is a rule rather than a
+patch, since the gate only ever swings open: a run put down past the
+watchman has been let through, so it starts open. Put down anywhere else
+it starts shut, which the nook is the control for.
+
 ## Acceptance criteria
 
 **The module is `world` and not `globe`.** `globe` is the desk globe in the
@@ -1390,6 +1409,8 @@ Nothing is mapped through it yet, so these name tests that do not exist:
   room. — `valhalla::tests::the_halls_pose_is_in_the_halls_own_frame`
 - A landmark stands you where its own map says, whichever reads
   it. — `tests::a_landmark_stands_you_where_its_own_map_says`
+- The watchman measures to a body where the body is, and the plan's own
+  point is not a body. — `gate::tests::the_watchman_lets_you_through`
 
 ### Verified by hand
 

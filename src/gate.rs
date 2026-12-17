@@ -233,9 +233,22 @@ pub fn opened(reaches: f32, trail: &Trail, from: Vec3) -> bool {
         return false;
     }
 
-    let (stands, _) = at(reaches);
+    // **Both in the frame the body is in.** Spec 0136. `at` is where the
+    // gate stands on the plan and a body is placed, and the two are two
+    // hundred metres apart by the time the deck is up: measured, the
+    // gate on the plan at x -1143.7 against a body at x -1329.0 standing
+    // in front of it. So this never answered true and the watchman never
+    // let anybody through, in a doorway Jake had already walked up to.
+    //
+    // Across the ground and not through it, which is what the flat
+    // reading was doing with its own `y` dropped: up here the ground
+    // curves, so the drop is along the body's own up.
+    let stands =
+        bridge::rides_on_top(reaches, blitzkit::mesh::Transform::at(at(reaches).0)).position;
+    let up = (stands - crate::valhalla::carried_core(reaches)).normalize_or(Vec3::Y);
+    let apart = from - stands;
 
-    vec3(from.x - stands.x, 0.0, from.z - stands.z).length() < OPENS_WITHIN
+    (apart - up * apart.dot(up)).length() < OPENS_WITHIN
 }
 
 /// How far the gate has swung after `dt` more seconds, given where it was.
@@ -399,10 +412,20 @@ mod tests {
     /// the gate stays shut while the bridge is not there at all, so a
     /// trail nobody has walked does not leave a gate standing open in an
     /// empty field.
+    ///
+    /// **And it asks in the frame a body is in**, per spec 0136, which
+    /// is what it was getting wrong. This read the gate's own plan point
+    /// and handed it straight back as the body, so it was asking whether
+    /// the gate was near itself: true at any radius, while the game,
+    /// which passes a placed body, got false at every one. Measured
+    /// 2026-12-16: the gate on the plan at x -1143.7 against a body at
+    /// x -1329.0 standing in front of it, so the watchman had stopped
+    /// letting anybody through and nothing said so.
     #[test]
     fn the_watchman_lets_you_through() {
         let reaches = crate::room::Room::of(crate::games()).reaches;
-        let (stands, _) = at(reaches);
+        let stands =
+            bridge::rides_on_top(reaches, blitzkit::mesh::Transform::at(at(reaches).0)).position;
         let mut nothing = Trail::new();
         let mut done = Trail::new();
 
@@ -432,9 +455,21 @@ mod tests {
             "it does not open for somebody standing at it"
         );
 
+        // and the plan's own point is not a body: the control for the
+        // frame, since reading it there is what passed while the game
+        // was getting false
+        assert!(
+            !opened(reaches, &done, at(reaches).0),
+            "it opens for the point it is written at rather than for a body"
+        );
+
         // and from out of reach it does not, so the leaves are moving as
         // you come up rather than standing open the whole climb
-        let away = stands + Vec3::X * (OPENS_WITHIN + 2.0);
+        let up = (stands - crate::valhalla::carried_core(reaches)).normalize_or(Vec3::Y);
+        // back down the deck, which is the world's east laid flat on the
+        // ball here rather than the world's east
+        let out = (Vec3::X - up * Vec3::X.dot(up)).normalize_or(Vec3::X);
+        let away = stands + out * (OPENS_WITHIN + 2.0);
 
         assert!(
             !opened(reaches, &done, away),

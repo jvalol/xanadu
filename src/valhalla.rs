@@ -1565,13 +1565,20 @@ pub fn solid_turned(reaches: f32, trail: &Trail) -> Vec<blitzkit::collision::Obb
 /// from anywhere. Only while you are near enough to be on it: the patch
 /// is one box, and asked for from the arcade it would hang six hundred
 /// metres up over nobody.
+/// Whether a placed point is up here at all: within reach of this ball.
+///
+/// **Placed and not flat**, unlike [`up_here`], which asks the same of a
+/// point still on the plan. A body is always placed, so everything that
+/// asks about one asks this: what the ground under you is, and whether
+/// the watchman has already let you through.
+pub fn on_the_ball(reaches: f32, at: Vec3) -> bool {
+    (at - carried_core(reaches)).length() < BALL + HOLDS_UP_TO
+}
+
 pub fn stops_you(reaches: f32, trail: &Trail, at: Vec3) -> Vec<blitzkit::collision::Obb> {
     let mut out = solid_turned(reaches, trail);
 
-    if crate::bridge::whole(trail)
-        && !under_a_roof(reaches, at)
-        && (at - carried_core(reaches)).length() < BALL + HOLDS_UP_TO
-    {
+    if crate::bridge::whole(trail) && !under_a_roof(reaches, at) && on_the_ball(reaches, at) {
         out.push(patch_at(reaches, at));
     }
 

@@ -114,7 +114,8 @@ measured against how long the building takes to walk.
 - Nothing the building collides with, draws, shows the sight or lists as a floor, a lid or a run comes from a parked room. — `room::tests::nothing_of_the_building_is_parked`
 - The gallery has one doorway and its west wall is whole, swept along rather than checked at its ends. — `room::tests::the_gallery_has_one_doorway_and_one_whole_wall`
 - The roof carries one lantern, standing on a lid, capped, and with no lamp in it. — `room::tests::the_roof_carries_one_lantern`
-- The watchman opens the gate as you come up to it, keeps it shut while the bridge is not there, and does not open it from out of reach. — `gate::tests::the_watchman_lets_you_through`
+- The watchman opens the gate as you come up to it, keeps it shut while the bridge is not there, does not open it from out of reach, and measures all of that where a body actually stands. — `gate::tests::the_watchman_lets_you_through`
+- A run put down past the gate starts with it open, since nothing ever shuts it again. — `tests::starting_up_at_valhalla_starts_past_an_open_gate`
 - Every wall the sky can see is still dressed, including the nook's new south wall. — `room::tests::nothing_outside_is_plastered_indoors`, `room::tests::the_strip_over_a_shorter_room_is_dressed`
 - The trail has five stations and `every` holds all of them. — `trail::tests::every_one_of_them_is_in_every`
 - Every parked room still answers for itself, walking its own boxes and the building's shared walls. — `parked::aleph::tests::walked_from_the_lobby_into_the_corridor`, `parked::aloft::tests::you_can_walk_up_it`, `parked::register::tests::the_walk_starts_at_the_head_of_the_page`

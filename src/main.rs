@@ -13373,6 +13373,16 @@ impl Arcade {
         self.yaw = pose.yaw;
         self.pitch = pose.pitch;
         self.since = pose.since;
+
+        // **Put down past the watchman is having been let through.** Jake,
+        // 2026-12-16: *if i start in valhalla the door should already be
+        // open.* He is right, and the alternative is worse than untidy:
+        // the gate only ever swings open, so a run that starts inside it
+        // has a shut door behind it that nothing in the game will ever
+        // move. — `tests::starting_up_at_valhalla_starts_past_an_open_gate`
+        if gate::whole(&self.trail) && valhalla::on_the_ball(self.room.reaches, self.at) {
+            self.gate = 1.0;
+        }
     }
 
     /// Where the camera stands: your feet, with the eased height put back
@@ -27230,6 +27240,35 @@ mod tests {
             up_there > 0,
             "no landmark is anywhere its flat coordinates are not, so this proves nothing"
         );
+    }
+
+    /// Spec 0058: a run that starts up at Valhalla starts past the gate,
+    /// and it is open.
+    ///
+    /// **Because the gate only swings one way.** Nothing shuts it, which
+    /// is right for a watchman who has let you through and wrong for a
+    /// run put down on the far side of him: that one has a door behind
+    /// it that will never move. Jake found it as `--go valhalla-hall`,
+    /// walking back out of the hall into a shut gate two metres away.
+    ///
+    /// The control is the nook, which is in the arcade: standing there
+    /// leaves it shut.
+    #[test]
+    fn starting_up_at_valhalla_starts_past_an_open_gate() {
+        let reaches = room::Room::of(games()).reaches;
+
+        for (slug, want) in [("valhalla-hall", 1.0f32), ("nook", 0.0)] {
+            let mut one = on_a_finished_bridge();
+            let place = landmark::of(reaches, slug).expect("a landmark");
+
+            one.stand(stands_in(reaches, &place));
+
+            assert_eq!(
+                one.gate, want,
+                "standing in {} leaves the gate at {}",
+                slug, one.gate
+            );
+        }
     }
 
     /// Spec 0060: inside the hall at the end of the trail.
