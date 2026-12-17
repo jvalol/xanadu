@@ -42,8 +42,8 @@ pub const OUT: f32 = 18.0;
 /// length was the one thing there was none of. The ground follows whoever
 /// looks at it now, per [`crate::field::ground`], and what is drawn out
 /// there is the ball itself, so the run is as long as the arc wants.
-pub const RUN: f32 = 1100.0;
-pub const RISE: f32 = 600.0;
+pub const RUN: f32 = 1200.0;
+pub const RISE: f32 = 2600.0;
 
 /// How wide the deck is.
 ///
@@ -2104,8 +2104,26 @@ pub fn ride(reaches: f32, at: Vec3, going: Vec3, dt: f32, far: f32) -> Option<Ve
     // foot is the ground, and at the top the landing, which is only there
     // once the deck is whole: a cut end clamps, so nobody is handed out
     // over the air at a thousand metres.
-    if next <= 0.0 || (next >= 1.0 && far >= 1.0) {
+    if next <= 0.0 {
         return None;
+    }
+
+    // **And it sets you down on the top rather than short of it.** A
+    // frame of this carries you `ride_pace` over a sixtieth, which at
+    // twenty-six hundred metres is nine metres of deck, and the handover
+    // used to happen on the frame that would have passed the top: you
+    // were put off the deck up to nine metres short of it and walked the
+    // rest at four and a bit, which is a second and a half tacked onto a
+    // six second ride and grows with the deck's own length.
+    // — `tests::the_bridge_is_climbed_at_the_pace_it_was_given`
+    let whole = far >= 1.0;
+
+    if next >= 1.0 && whole {
+        if along >= 1.0 - 1e-4 {
+            return None;
+        }
+
+        return Some(vec3(foot.x - RUN, high(1.0), foot.z));
     }
 
     let along = next.min(far);
@@ -2218,10 +2236,32 @@ pub fn foot(reaches: f32) -> Vec3 {
 /// kept because it is what makes the foot and the top places to stand.
 pub fn high(along: f32) -> f32 {
     let along = along.clamp(0.0, 1.0);
-    let climbing = (along / LEVELS_AT).min(1.0);
+    let climbing = (along / LEVELS_AT).min(1.0).powf(CLIMBS);
 
     RISE * (1.0 - (climbing * std::f32::consts::PI).cos()) * 0.5
 }
+
+/// How far the climb is held back into the second half of the run.
+///
+/// **Because an arc arches over what it arrives at.** Spec 0297 found it
+/// from the field: the deck's highest point in the sky is not its top but
+/// its middle, which is nearer, and the gold has to stand over that or the
+/// bridge is seen going over the heavens rather than into them. A symmetric
+/// easing, which is what this was, puts the crest halfway along. At six
+/// hundred metres up the gap was ten degrees and a hundred and ten metres
+/// of cloud covered it; at twenty-six hundred, which is where Valhalla
+/// went on 2026-12-17, the same easing opens it to nineteen and no cloud
+/// anybody would call a cloud covers that.
+///
+/// Squared holds the first half of the run down and spends the climb in
+/// the second, which brings the crest back to ten degrees over the top:
+/// the same arch as before at four times the height. It costs the steepest
+/// part of the deck, which goes from sixty-seven degrees to seventy-four,
+/// and that part is ridden rather than walked.
+///
+/// One is the symmetric easing this was until then, and the whole of
+/// `high` and `pitch` still reads as it did at that value.
+pub const CLIMBS: f32 = 1.6;
 
 /// How steeply it climbs there, as a rise over the run.
 ///
@@ -2234,8 +2274,15 @@ pub fn pitch(along: f32) -> f32 {
     }
 
     let climbing = along / LEVELS_AT;
+    let held = climbing.powf(CLIMBS);
 
-    RISE * std::f32::consts::PI * (climbing * std::f32::consts::PI).sin() / (2.0 * RUN * LEVELS_AT)
+    // the chain rule through `CLIMBS`: the easing's own slope times the
+    // slope of the holding back, so the two stay one shape
+    RISE * std::f32::consts::PI
+        * CLIMBS
+        * climbing.powf(CLIMBS - 1.0)
+        * (held * std::f32::consts::PI).sin()
+        / (2.0 * RUN * LEVELS_AT)
 }
 
 /// The kerb down either side of the ramp: how high it stands, how
@@ -3041,8 +3088,15 @@ pub fn bank_runs() -> (f32, f32) {
 /// How far along the run the deck stands `y` high: the inverse of [`high`].
 pub fn along_at(y: f32) -> f32 {
     let cos = (1.0 - 2.0 * y / RISE).clamp(-1.0, 1.0);
+    // **Through `CLIMBS` as well, or this is not the inverse.** It was the
+    // easing's inverse alone, and holding the climb back on 2026-12-17 made
+    // the two disagree at once: the bank, which begins and ends at two
+    // heights read through here, came back empty, and three of its own
+    // tests said so. A curve and its inverse are one thing written twice
+    // and the only way to keep them one is to change them together.
+    let along = (cos.acos() / std::f32::consts::PI).powf(1.0 / CLIMBS);
 
-    (LEVELS_AT * cos.acos() / std::f32::consts::PI).clamp(0.0, 1.0)
+    (LEVELS_AT * along).clamp(0.0, 1.0)
 }
 
 /// The earth the bridge comes out of. Spec 0117.

@@ -61,7 +61,7 @@ use glam::{vec3, Vec3};
 /// which is past the arc's own crest, so the deck climbs into the bank
 /// rather than running under a shelf of it. Wider than this and the last
 /// third of the walk is spent under gold with the field seen through it.
-pub const REACH: f32 = 20.0;
+pub const REACH: f32 = 24.0;
 
 /// Where the bank stands highest, and where it has fallen back to the
 /// floor, in the same shares.
@@ -104,7 +104,7 @@ pub const BANKS_TO: f32 = 2.0;
 /// is the lid this was written not to have. The two ends of the bridge
 /// want opposite things of this number and it sits where they meet.
 pub const PILES_AT: f32 = 16.0;
-pub const PILES: f32 = 110.0;
+pub const PILES: f32 = 260.0;
 
 /// And how much thicker the slab of it is at the crest than on the floor.
 ///
@@ -240,7 +240,7 @@ pub const WISPS: f32 = 0.92;
 /// not duck by three metres. It fell seven hundred, in one frame, and was
 /// gone. Nothing has to move for this: a lump nearer the deck than this
 /// is thinner for it, and one on the deck is not there at all.
-pub const CLEARS: f32 = 9.0;
+pub const CLEARS: f32 = 16.0;
 
 /// The seed the eight outlines are cut from.
 pub const FACES_FROM: u32 = 0x60_1D;

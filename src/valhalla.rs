@@ -196,7 +196,10 @@ pub fn up_at(reaches: f32, at: Vec3) -> Option<Vec3> {
     let up = stands(reaches, at)?;
     let out = at - carried_core(reaches);
 
-    if out.dot(crowned(reaches)) > 0.0 && over_the_lane(reaches, crate::world::flattened(at)) {
+    // **Set down in this ball's own frame and not the world's.** The two
+    // are the rigid carry and the bending, and they part company by more
+    // the higher this place stands: see [`sets_down`].
+    if out.dot(crowned(reaches)) > 0.0 && over_the_lane(reaches, off_the_top(reaches, at)) {
         return None;
     }
 
@@ -667,18 +670,36 @@ pub fn indoors(reaches: f32, flat: Vec3) -> bool {
 /// and read back with [`crate::world::flattened`] comes back twenty-two
 /// metres from where it was asked for, which is the placing's error seen
 /// from the other side. `tests::stood` checks every pose it sets, so what
-/// it checks against has to be the undoing of what it did. Only the
-/// checking asks, so this is test-only: the game sets a pose and never
-/// reads one back, and [`under_a_roof`] wanted to and could not: at the
-/// hall's own height that error is two and a half metres, and as a
-/// doorway it is a threshold that moves.
+/// it checks against has to be the undoing of what it did.
+///
+/// **And the undoing itself is [`off_the_top`], which the game does ask.**
+/// This was written test-only on the grounds that the error at the hall's
+/// own height is two and a half metres. The height is twenty-six hundred
+/// metres since 2026-12-17 and the error goes with it: a flat offset read
+/// back through [`crate::world::flattened`] is stretched by the ratio of
+/// the two radii, which up here is a factor of 1.8 and tens of metres.
+/// [`up_at`] asked the lane question of a flattened point, and up here
+/// that put the body's own yard inside the bridge's lane and dropped it
+/// off the ball a second into a walk.
 #[cfg(test)]
 pub fn sets_down(reaches: f32, at: Vec3) -> Option<Vec3> {
-    let top = crate::bridge::top(reaches);
-    let (anchor, turn) = crate::world::riding(top);
-    let flat = top + turn.inverse() * (at - anchor);
+    let flat = off_the_top(reaches, at);
 
     up_here(reaches, flat).then_some(flat)
+}
+
+/// The same undoing with nothing asked about where it lands.
+///
+/// **Because the frame and the footprint are two questions.** A body that
+/// has walked west off the yard is off this place's map and still wants
+/// reading in its frame, to say how far off it has got: asked through
+/// [`sets_down`] it comes back as nothing, and asked through
+/// `world::flattened` it comes back somewhere else entirely.
+pub fn off_the_top(reaches: f32, at: Vec3) -> Vec3 {
+    let top = crate::bridge::top(reaches);
+    let (anchor, turn) = crate::world::riding(top);
+
+    top + turn.inverse() * (at - anchor)
 }
 
 /// Whether a flat point is one of this hall's own.
@@ -3378,7 +3399,17 @@ mod tests {
     #[test]
     fn this_ball_holds_you_up_over_its_own_ground_and_not_out_over_the_bridge() {
         let crown = crown(REACHES);
-        let out = crate::world::placed(crown + Vec3::X * 60.0);
+        // **Carried and not bent.** This place rides rigidly on the
+        // bridge's top and `world::placed` bends a flat point onto the big
+        // world instead: at six hundred metres the two answers were a few
+        // metres apart and this read as the deck, and at twenty-six
+        // hundred the bending stretches the sixty metres to a hundred and
+        // nine and the point is off the ball altogether.
+        let out = crate::bridge::rides_on_top(
+            REACHES,
+            blitzkit::mesh::Transform::at(crown + Vec3::X * 60.0),
+        )
+        .position;
 
         // the control, and the whole reason the footprint is asked at
         // all: out here the height test on its own says yes.

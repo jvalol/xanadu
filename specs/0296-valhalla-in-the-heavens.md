@@ -361,6 +361,58 @@ and it is not free, because `bridge::on_the_deck` reads `TREAD` as well, as how
 far over the deck the ride still catches you, and those two are the same number
 only by accident. Not done here.
 
+## Above the air, 2026-12-17
+
+Jake, from orbit, with a screenshot of the planet and a gold smear lying on
+its limb: *i think valhalla could be well outside the main planet's
+atmosphere so it feels more literally among the stars.* Which is this
+spec's own last ask finished rather than a new one: six hundred metres is
+inside the troposphere, whose top is seven hundred, and the air as a whole
+goes to sixteen hundred and eighty.
+
+**Twenty-six hundred metres up and twelve hundred across.** That is nine
+hundred metres of clear space over the air, and from a ring at
+`moon::ORBIT` the place stands off the glow rather than in it.
+
+**The run came down rather than up, which is the whole of what was learned
+here.** The first build of this took the run out to thirty-two hundred, on
+the old rule that the run wants about twice the rise for the arc to read as
+an arc. This world is twenty thousand metres round, so thirty-two hundred
+metres out is fifty-eight degrees of it: the curve drops the far end
+fourteen hundred and seventy metres, Valhalla reads one degree *below* the
+horizon from the foot of its own bridge, and the render is a thread going
+up into cloud with nothing on the end of it. At twelve hundred the same
+height reads forty-four degrees up, which is three times what it read at
+six hundred.
+
+The air's top is a share of the world's radius, `scaled(168)`, so above the
+air always means above half a radius; an arc of the old shape to there is a
+run of about a whole radius, which is sixty degrees round any world at any
+size. Nothing is bought by a bigger globe. The other way out, thinning the
+air so that six hundred metres clears it, was built and looked at: the
+planet goes white and banded from orbit with no blue limb, which is worse
+than the thing being fixed.
+
+**What it costs, and Jake chose it with the two pictures side by side.**
+From the field the gold heaven goes from filling a third of the sky to a
+ball high overhead with a coloured thread under it. The slant from the foot
+to the place is twenty-nine hundred metres against twelve hundred and
+fifty, so everything up there reads less than half the size it did.
+
+**The climb is held back into the second half of the run**, which is
+`bridge::CLIMBS`, because an arc arches over what it arrives at and at four
+times the height the arch opened from ten degrees to nineteen. See the
+constant for the arithmetic and spec 0297 for what the gold has to do about
+it.
+
+**And the ride sets you down on the top.** A frame of the carry is
+`ride_pace` over a sixtieth, which is nine metres of deck up here, and the
+handover happened on the frame that would have passed the top: you were put
+off up to nine metres short and walked the rest at four and a bit, which is
+a second and a half on a six second ride. The carry now puts you on the top
+itself and hands over from there.
+ — `tests::the_bridge_is_climbed_at_the_pace_it_was_given`
+
 ## What the tests hold
 
 - `bridge::tests::the_deck_carries_you_along_and_nothing_else_does` holds

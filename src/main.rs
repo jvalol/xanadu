@@ -11269,8 +11269,12 @@ impl Arcade {
         // because that Aabb is written on the plane and the eye is placed
         // on the ball.
         let eye = self.looking_from();
-        let indoors_up_there =
-            valhalla::inside(self.room.reaches).contains_point(world::flattened(eye));
+        // **Set down in Valhalla's own frame**, not flattened onto the
+        // big world: the place is carried rigidly and the two answers
+        // part by the ratio of the radii, which at twenty-six hundred
+        // metres is tens of metres and a hall twenty-four long.
+        let indoors_up_there = valhalla::inside(self.room.reaches)
+            .contains_point(valhalla::off_the_top(self.room.reaches, eye));
 
         if self.room.out_of_doors(eye) && !indoors_up_there {
             scene.air_about_you(
@@ -24454,6 +24458,15 @@ mod tests {
             let eye = from + up * EYE;
             let roof = solid
                 .iter()
+                // **A lid and not a stick.** The ray is one line and a
+                // hall is full of thin members: at Valhalla it came up
+                // under a rafter 0.32 across, called that the ceiling at
+                // a metre over the eye, and then the flight slipped past
+                // it between its neighbours, which is a fault in the
+                // question rather than in the roof. Anything a body can
+                // pass beside is not what is over you, so a lid has to be
+                // wider than a body both ways.
+                .filter(|box_| box_.half.x.min(box_.half.z) > RADIUS)
                 .filter_map(|box_| blitzkit::collision::ray_turned(eye, up, box_))
                 .fold(f32::INFINITY, f32::min);
 
@@ -24665,7 +24678,12 @@ mod tests {
         let core = valhalla::carried_core(reaches);
 
         one.at = landmark::posed(reaches, vec3(middle.x + 6.0, middle.y, middle.z - 8.0));
-        one.eye = middle.y + EYE;
+        // **Read off where the feet landed and not off the plan.** This was
+        // the flat height plus an eye, which is the yard's own y and not the
+        // height the yard stands at: six hundred metres up that is a metre
+        // or two and nothing failed, and at twenty-six hundred it is the
+        // whole of the difference between the two frames.
+        one.eye = one.at.dot(one.over()) + EYE;
         one.yaw = -std::f32::consts::FRAC_PI_2;
         one.pitch = 0.0;
         one.walking = [true, false, false, false];
@@ -24786,7 +24804,11 @@ mod tests {
             let Some(stood) = world::stood_on(one.room.reaches, one.at, &solid) else {
                 continue;
             };
-            let flat = world::flattened(one.at);
+            // set down in the ball's own frame, which is the frame the
+            // slab is written in: `world::flattened` undoes the bending
+            // and this place is carried rigidly, and up here the two are
+            // tens of metres apart. See `valhalla::sets_down`.
+            let flat = valhalla::off_the_top(reaches, one.at);
             let tilt = stood.angle_between(one.turned() * Vec3::Y).to_degrees();
 
             went_west |= flat.x < slab.min.x - 4.0;
@@ -24836,10 +24858,20 @@ mod tests {
         let core = valhalla::carried_core(reaches);
         let slab = valhalla::ground(reaches);
 
-        // out on the west face, walking home east and a little north,
-        // which is the line his own run took
-        one.at = vec3(-1371.80, 246.30, 15.12);
-        one.eye = 1095.12;
+        // **Out on the west face, walking home east and a little north,
+        // which is the line his own run took.** Taken off the ball rather
+        // than off his recording: the three numbers that were here are a
+        // point in open air now that Valhalla stands at twenty-six hundred
+        // metres, and a captured pose cannot follow the thing it was
+        // captured on. A hundred metres west in the ball's own plan is
+        // seventy-one degrees round from the crown, which is where his
+        // fall began.
+        one.at = valhalla::rides(
+            reaches,
+            blitzkit::mesh::Transform::at(valhalla::crown(reaches) - Vec3::X * 100.0),
+        )
+        .position;
+        one.eye = one.at.dot(one.over());
         one.yaw = 100.0_f32.to_radians();
         one.pitch = -5.0_f32.to_radians();
         one.since = 1500.0;
@@ -24856,7 +24888,7 @@ mod tests {
             }
 
             let out = (one.at - core).normalize_or(Vec3::Y);
-            let flat = world::flattened(one.at);
+            let flat = valhalla::off_the_top(reaches, one.at);
             let off = one.rolling.angle_between(out).to_degrees();
 
             crossed |= flat.x > slab.max.x + 2.0;

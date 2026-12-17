@@ -310,6 +310,39 @@ is the pair, which swings at the frame he saw it.
 The steading's picture was blessed with this fault in it, eleven
 centimetres outside the old cut, and it stands square now.
 
+## Two frames, and the height told them apart, 2026-12-17
+
+This place is carried rigidly from the bridge's top and the world is bent;
+a flat offset read back through `world::flattened` is stretched by the
+ratio of the two radii. At six hundred metres that is a factor of 1.19 and
+a couple of metres, which is why it sat here unnoticed with a note saying
+the error was small. At twenty-six hundred it is 1.82 and tens of metres,
+and three things broke at once:
+
+- `valhalla::up_at` asked the lane question of a flattened point, so a body
+  standing in the yard read as standing under the bridge and the ball
+  stopped holding it. Walking east out of the yard fell off it in a second.
+- The air said you were out of doors inside the hall, because
+  `valhalla::inside` was asked of a flattened eye.
+- Two walk tests measured how far they had got with the same stretch in
+  their arithmetic, and a third carried a pose captured off one of Jake's
+  own runs, which is a point in open air a mile under the ball now that the
+  ball has moved.
+
+`valhalla::off_the_top` is the undoing of the rigid carry, which is what
+all of those wanted. `sets_down` is that plus the footprint question and
+stays test-only: the lane is asked of points out over the deck, which are
+off the footprint by construction, so the gate would answer none of them.
+
+**A pose captured off a recording cannot follow the thing it stood on.**
+The west-face walk now derives its start from the ball: a hundred metres
+west in the ball's own plan, which is the seventy-one degrees round where
+his fall began.
+
+ — `tests::walking_home_across_this_ball_turns_nothing`,
+`tests::the_eye_is_level_with_the_ground_under_your_feet`,
+`valhalla::tests::this_ball_holds_you_up_over_its_own_ground_and_not_out_over_the_bridge`
+
 ## Acceptance criteria
 
 - A body walks round the side of this ball instead of falling off it, and

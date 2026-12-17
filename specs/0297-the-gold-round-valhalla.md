@@ -195,6 +195,32 @@ hills with open sky over them.
 bank is still a bright sliver standing in open sky, because the gold
 clears the crest by two degrees and not by ten. Ten is a lid.
 
+## Re-tuned for the height, 2026-12-17
+
+Valhalla went to twenty-six hundred metres (spec 0296) and every number in
+here was fitted at six hundred. What broke is the rule this spec exists to
+hold: the gold stands over the arc's crest seen from the field, or the
+bridge is seen going over the heavens rather than into them. At the new
+height the crest read forty-one and a half degrees and the gold thirty-one,
+and no bank anybody would call a cloud covers ten degrees at that distance:
+measured, the lump the test counts would have wanted eight hundred and
+sixty metres of lift.
+
+So the arc gave way first, in `bridge::CLIMBS`, which brought the crest
+down to where the cloud could reach it. Then three numbers here moved, and
+they moved together because each alone ran out:
+
+- `PILES` 110 to 260. On its own this is worth a third of a degree for
+  every ninety metres, which is why it is not the whole answer.
+- `REACH` 20 to 24. Wider brings the near rim of the bank toward the eye in
+  the field, which is worth more per metre than height is.
+- `CLEARS` 9 to 16. The wider, taller bank put cloud back on the deck at
+  the arrival, which the other rule here forbids: the way in is cleared
+  further from the deck to pay for it.
+
+ — `glory::tests::it_stands_over_the_top_of_the_arc`,
+`glory::tests::nothing_you_can_see_stands_on_the_way_in`
+
 ## What the tests hold
 
 - `glory::tests::nothing_of_it_stands_where_you_walk`: no lump above the
