@@ -27,6 +27,17 @@ pub const WANDER: f64 = 2.0;
 pub const PANS: f64 = 0.5;
 pub const ZOOMS: f64 = 1.7;
 
+/// How far in the trail asks you to go, as a multiple of the view it
+/// opens on. Spec 0301.
+///
+/// **A thousand, which the panel's own readout is already counting.** The
+/// set is the easiest of the five stations and the one that teaches what
+/// the others are: the picture has no bottom, and the only way to learn
+/// that is to go down a way and find more of it. A thousand is about
+/// eleven seconds of holding the key, and the depth it reaches is detail
+/// that was not there when you started.
+pub const DIVED: f64 = 1000.0;
+
 /// How far in it can get.
 ///
 /// **In double rather than single, which is twenty nine more doublings.**

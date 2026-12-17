@@ -153,6 +153,23 @@ already ask them, and the bridge reads the list rather than a count: a room
 that starts asking something joins the condition without either spec being
 touched.
 
+## The five, and what they are, 2026-12-17
+
+Spec 0301 replaced four of the five stations. What this spec asked for
+was a trail that uses the whole building rather than adding to it, and
+the list it got was a list of things somebody had done: a handle pulled,
+a pool waded in, a cube solved, a wall walked through, a sun arrived at.
+Jake, looking at it: *needs a better story or something.*
+
+The five now are five kinds of endlessness the building already had, and
+the bridge is what meeting each of them earns. That spec carries the
+argument and the list.
+
+It costs this one two rooms: the cellar and the baths are off the trail,
+and so is the hall's own secret, though the room behind it is still the
+way to the sun. A trail of five cannot hold eleven rooms, which this spec
+said in its own way when it warned that a checklist is not a game.
+
 ## What is still open
 
 **Nothing, as of 2026-11-06.** Valhalla is

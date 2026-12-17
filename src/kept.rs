@@ -90,7 +90,7 @@ mod tests {
         let mut trail = Trail::new();
 
         trail.gave(Asked::ReachedTheSun);
-        trail.gave(Asked::OpenedTheCase);
+        trail.gave(Asked::DivedIntoTheSet);
 
         write(&at, &trail);
 

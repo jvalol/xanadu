@@ -922,6 +922,16 @@ pub enum Step {
     /// Everything past the way out is open country, a ramp or a ride, all
     /// three of which a body can simply be pointed at.
     Toward(Vec3),
+    /// Dive into the picture the sight is on until it is `mandel::DIVED`
+    /// in, which is what holding shift and up does there.
+    ///
+    /// **Its own step for the reason `Cube` is.** The arrows are the
+    /// thing the panel takes, and a tour that held an arrow down for
+    /// eleven seconds would be eleven seconds of route written out as
+    /// standing still. What this does is the same key, counted by the
+    /// depth rather than by the clock, so the step ends when the station
+    /// is given and not a frame before or after.
+    Dive,
     /// Muddle the cube on the nook's bench and bring it home by hand.
     ///
     /// **By hand, which is the whole of what the station asks.** One press
@@ -936,7 +946,7 @@ pub enum Step {
 /// Read a tour off a line of text, the way `refresh-examples` writes one.
 ///
 /// `at:x,y,z` or `at:x,y,z:frame`, `stand:seconds`, `look:x,y,z`, `work`,
-/// `toward:x,y,z`, `cube`.
+/// `toward:x,y,z`, `cube`, `dive`.
 pub fn read(tour: &str) -> Result<Vec<Step>, String> {
     let point = |bit: &str| -> Result<Vec3, String> {
         let n: Vec<f32> = bit
@@ -971,6 +981,7 @@ pub fn read(tour: &str) -> Result<Vec<Step>, String> {
                 (Some("work"), None, _) => Ok(Step::Work),
                 (Some("toward"), Some(where_), _) => Ok(Step::Toward(point(where_)?)),
                 (Some("cube"), None, _) => Ok(Step::Cube),
+                (Some("dive"), None, _) => Ok(Step::Dive),
                 _ => Err(format!("{} is not a step of a tour", word)),
             }
         })
@@ -1101,81 +1112,105 @@ pub fn trail(room: &crate::room::Room) -> Vec<Step> {
         };
 
         match what {
-            // the bookcase, worked from the nook's own side of it, which
-            // is the leg the clip walks to the same leaf
-            crate::trail::Asked::OpenedTheCase => {
-                let nook = room.floors()[1];
-
-                route.push(Step::At(
-                    vec3(
-                        nook.min.x + STANDS_BACK,
-                        0.0,
-                        crate::cellar::opening(reaches),
-                    ),
-                    0,
-                ));
+            // the picture on the gallery's back wall, stood in front of
+            // and then dived into. The panel is at x nought on the far
+            // wall and faces back down the room, so standing off it is
+            // one coordinate.
+            crate::trail::Asked::DivedIntoTheSet => {
+                route.push(Step::At(vec3(at.x, 0.0, at.z + STANDS_BACK), 0));
+                route.push(Step::Look(at));
+                route.push(Step::Dive);
+                route.push(Step::Stand(1.0));
+            }
+            // the sixth plinth in the gallery, which is a door: looking
+            // at it and pressing is the whole way in. Stood off toward
+            // the middle of the room, the ranks being `OFF_THE_WALL` in
+            // from either side.
+            crate::trail::Asked::SteppedIntoTheTesseract => {
+                route.push(Step::At(vec3(at.x * 0.45, 0.0, at.z), 0));
                 route.push(Step::Look(at));
                 route.push(Step::Work);
                 route.push(Step::Stand(1.6));
-            }
-            // and down, through the baths' leaf, and in. Standing in it is
-            // the whole of what the station asks, per `spa::wading`, so
-            // there is nothing to work once the feet are wet.
-            crate::trail::Asked::WadedInThePool => {
-                let leaf = crate::spa::leaf_box(reaches, 0.0);
-                let (pool, size, deep) = crate::spa::pool(reaches);
-
-                route.push(Step::At(
-                    crate::spa::doorway(reaches) - vec3(0.0, 0.0, STANDS_BACK),
-                    0,
-                ));
-                route.push(Step::Look((leaf.min + leaf.max) * 0.5));
+                // and out again by the same plinth, which is the only
+                // way out and is the cell you arrive in. The rest of the
+                // trail is in the building.
                 route.push(Step::Work);
-                route.push(Step::Stand(1.4));
-                // **Planned to the coping and waded in from there.** The
-                // lattice is laid on floors and the pool's is under the
-                // water: a leg planned to it has no way at all, which is
-                // the one leg of this route the planner refused.
-                route.push(Step::At(
-                    vec3(pool.x + size.x * 0.5 + STANDS_BACK, pool.y, at.z),
-                    0,
-                ));
-                route.push(Step::Look(pool));
-                route.push(Step::Toward(crate::world::placed(vec3(
-                    at.x,
-                    pool.y - deep,
-                    at.z,
-                ))));
                 route.push(Step::Stand(1.0));
             }
-            // the cube, which is muddled by the key and brought home by
-            // hand: see `Step::Cube` for why those are not the same key
-            // twice.
-            crate::trail::Asked::SolvedTheCube => {
-                let Some(bench) = room
-                    .benches
-                    .iter()
-                    .find(|bench| bench.name == crate::kociemba::NAME)
-                else {
+            // and the mirrors, through the nook's other leaf and then
+            // the length of the corridor, which is what the station
+            // asks.
+            crate::trail::Asked::WalkedTheMirrors => {
+                let Some(leaf) = room.mirror_handle() else {
                     continue;
                 };
+                let nook = room.floors()[1];
+                let leaf_at = (leaf.min + leaf.max) * 0.5;
 
-                route.push(Step::At(bench.worked_at(), 0));
-                route.push(Step::Look(bench.looked_at()));
+                route.push(Step::At(vec3(nook.min.x + STANDS_BACK, 0.0, leaf_at.z), 0));
+                route.push(Step::Look(leaf_at));
                 route.push(Step::Work);
-                route.push(Step::Cube);
+                route.push(Step::Stand(1.6));
+                route.push(Step::At(at, 0));
                 route.push(Step::Stand(1.0));
+                // and back out through the leaf, because the next leg
+                // is in the nook and a corridor with one end has to be
+                // left the way it was entered. A leg from in here to the
+                // glass wing's stair is one the planner refuses.
+                route.push(Step::At(vec3(nook.min.x + STANDS_BACK, 0.0, leaf_at.z), 0));
             }
-            // behind the hall's end wall, which is a room you are in
-            // rather than a thing you do
-            crate::trail::Asked::GotBehindTheWall => {
-                route.push(Step::At(vec3(at.x, 0.0, reaches + INSIDE_THE_FIELD), 0));
+            // up the glass wing's stair and straight at the ball, which
+            // takes hold of you itself: spec 0133's crossing wants
+            // nothing held down and nothing worked. Then back through
+            // it, the fold being its own way home, because the rest of
+            // the route is in this world.
+            crate::trail::Asked::CrossedTheGlass => {
+                let foot = crate::glass::stair_foot(reaches);
+                let head = crate::glass::stair_head(reaches);
+
+                // **Planned to the nook and walked from there.** The
+                // stair's foot stands exactly on the line where the nook
+                // ends and the wing begins, which is a point the lattice
+                // lays nothing on: planned to, the leg is refused. So the
+                // plan stops a stride short of it and the flight itself
+                // is walked, the way the pool's water is.
+                route.push(Step::At(foot + vec3(0.0, 0.0, 0.8), 0));
+                route.push(Step::Look(head));
+                route.push(Step::Toward(crate::world::placed(head)));
+                route.push(Step::Stand(1.0));
+                route.push(Step::Look(at));
+                route.push(Step::Toward(crate::world::placed(at)));
+                route.push(Step::Stand(2.0));
+                // and back through it, the fold being its own way home,
+                // because the rest of the trail is in this world
+                route.push(Step::Toward(crate::world::placed(at)));
+                route.push(Step::Stand(2.0));
+                route.push(Step::Toward(crate::world::placed(head)));
+                // **Well clear of the bottom tread.** A stride past the
+                // foot leaves you standing on the lowest riser at a
+                // quarter of a metre up, and the next leg is planned
+                // from where the body is: the lattice is laid on floors,
+                // so a body on a stair has nothing under it and the plan
+                // is refused.
+                route.push(Step::Toward(crate::world::placed(
+                    foot + vec3(0.0, 0.0, 2.5),
+                )));
                 route.push(Step::Stand(1.0));
             }
             // and out to the sun, walked rather than planned: a leg this
             // long is the sixty-seven thousand places the comment in
             // `clip` says stopped the picture for twenty-five seconds.
             crate::trail::Asked::ReachedTheSun => {
+                // **Through the gap first**, which used to be a station
+                // of its own and is now only the way in: the sun stands
+                // eighty metres past the hall's near end wall and a body
+                // pointed at it from this side walks into plaster.
+                let (west, east) = crate::behind::way();
+
+                route.push(Step::At(
+                    vec3((west + east) * 0.5, 0.0, reaches + INSIDE_THE_FIELD),
+                    0,
+                ));
                 route.push(Step::Toward(crate::world::placed(vec3(
                     at.x,
                     crate::orrery::PLANE,
@@ -2806,7 +2841,7 @@ mod tests {
                 // because there is no lattice to plan over, and the cube
                 // takes as long as the cube takes.
                 Step::Toward(at) => last = Some((*at, last.map_or(0, |(_, frame)| frame))),
-                Step::Cube => (),
+                Step::Cube | Step::Dive => (),
                 Step::At(at, frame) => {
                     if let Some(from) = last {
                         legs += 1;

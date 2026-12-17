@@ -2817,10 +2817,10 @@ fn stands_at(what: crate::trail::Asked) -> usize {
     use crate::trail::Asked;
 
     match what {
-        Asked::OpenedTheCase => 0,
-        Asked::WadedInThePool => 1,
-        Asked::SolvedTheCube => 2,
-        Asked::GotBehindTheWall => 3,
+        Asked::DivedIntoTheSet => 0,
+        Asked::SteppedIntoTheTesseract => 1,
+        Asked::WalkedTheMirrors => 2,
+        Asked::CrossedTheGlass => 3,
         Asked::ReachedTheSun => 4,
     }
 }

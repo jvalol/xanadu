@@ -3303,18 +3303,11 @@ impl Arcade {
             Some(room::Seen::MirrorCase) => {
                 self.room.mirror_open = !self.room.mirror_open;
             }
-            Some(room::Seen::Case) => {
-                self.room.open = !self.room.open;
-
-                // **Whichever way it swung.** This read `if self.room.open`
-                // first, on the grounds that shutting the case is not an
-                // answer. It is not, and the guard was still dead: `gave`
-                // ignores a repeat, so recording on both halves of a toggle
-                // and recording on one come out the same, and the control
-                // written for it could not fail. The case starts shut, so
-                // the press that matters is the first one either way.
-                self.trail.gave(trail::Asked::OpenedTheCase);
-            }
+            // **And nothing is recorded for it**, since spec 0301. Pulling
+            // the book was the trail's first station for a month, and what
+            // it asks is that you found a handle. The five the trail asks
+            // now are each a thing in this building that does not end.
+            Some(room::Seen::Case) => self.room.open = !self.room.open,
             // and the sauna's glass, which is a door and behaves like one.
             // Spec 0008.
             Some(room::Seen::Sauna) => self.room.sauna_open = !self.room.sauna_open,
@@ -4303,6 +4296,21 @@ impl Arcade {
 
                     break;
                 }
+                // **The arrows' own work, counted by the depth.** Per
+                // `tour::Step::Dive`. The panel takes the arrows while
+                // the sight is on it, and `moved` is what an arrow does
+                // for a frame, so this is the key held down.
+                tour::Step::Dive => {
+                    if self.view.deep() >= mandel::DIVED {
+                        film.at += 1;
+
+                        continue;
+                    }
+
+                    self.view = self.view.moved((0.0, 0.0), 1.0, dt);
+
+                    break;
+                }
                 tour::Step::Cube => {
                     // **A hint at a time, which is a hand's turn**, per
                     // `tour::Step::Cube`. `hint` says nothing while a turn
@@ -4502,16 +4510,25 @@ impl Arcade {
         // walked by anything but the window could not give:
         // `the_trail_walks_itself_to_heimdall` drives the walk and not the
         // frame.
-        if self.my_room() == noise::Room::Behind {
-            self.trail.gave(trail::Asked::GotBehindTheWall);
+        // **The five are five kinds of thing that do not end**, per spec
+        // 0301: a picture with no bottom, a room inside itself, a cube with
+        // a direction you cannot point at, two mirrors facing each other,
+        // and the one that is actually big rather than endless, which is a
+        // solar system at the scale it really is.
+        if self.view.deep() >= mandel::DIVED {
+            self.trail.gave(trail::Asked::DivedIntoTheSet);
         }
 
-        if self.wading() {
-            self.trail.gave(trail::Asked::WadedInThePool);
+        if self.layer == layers::ELYSIUM {
+            self.trail.gave(trail::Asked::CrossedTheGlass);
         }
 
-        if self.puzzle.brought_home() {
-            self.trail.gave(trail::Asked::SolvedTheCube);
+        if self.inside.is_some() {
+            self.trail.gave(trail::Asked::SteppedIntoTheTesseract);
+        }
+
+        if mirrors::walked_it(world::flattened(self.at)) {
+            self.trail.gave(trail::Asked::WalkedTheMirrors);
         }
 
         // and the sun at the middle of spec 0015's room, which is the
@@ -22280,33 +22297,35 @@ mod tests {
 
     #[test]
     fn a_press_gives_its_room_up() {
-        // the cellar's bookcase, by the one leaf in it that is a handle
-        let mut arcade = Arcade::new();
-        arcade.seen = Some(room::Seen::Case);
-        arcade.use_what_i_see();
-        assert_eq!(
-            arcade.trail.given(),
-            [trail::Asked::OpenedTheCase],
-            "the case opened and the building did not notice"
-        );
-
-        // and working it again is not a second answer
-        arcade.use_what_i_see();
-        assert_eq!(
-            arcade.trail.given().len(),
-            1,
-            "working the case twice answered the room twice"
-        );
-
-        // and the sixth display, which takes you inside and is asked for
-        // by nobody: Jake took it out of the trail on 2026-11-18 for being
-        // too much to explain. See `trail::Asked`.
+        // the sixth display in the gallery, which is a door: one press
+        // and you are inside the eight rooms that are one room.
         let mut arcade = Arcade::new();
         arcade.seen = Some(room::Seen::Display(display::tesseract()));
         arcade.use_what_i_see();
+        arcade.what_the_rooms_give();
+        assert_eq!(
+            arcade.trail.given(),
+            [trail::Asked::SteppedIntoTheTesseract],
+            "the door opened and the building did not notice"
+        );
+
+        // and being in there a second frame is not a second answer
+        arcade.what_the_rooms_give();
+        assert_eq!(
+            arcade.trail.given().len(),
+            1,
+            "standing inside it answered the room twice"
+        );
+
+        // and the cellar's bookcase, which is asked for by nobody since
+        // spec 0301: finding a handle is not one of the five.
+        let mut arcade = Arcade::new();
+        arcade.seen = Some(room::Seen::Case);
+        arcade.use_what_i_see();
+        arcade.what_the_rooms_give();
         assert!(
             arcade.trail.is_empty(),
-            "going inside the tesseract answered something"
+            "opening the cellar's case answered something"
         );
     }
 
@@ -23195,40 +23214,31 @@ mod tests {
     /// The control is in the test: standing in the hall first, and
     /// checking the building has been given nothing, so that a record that
     /// filled itself the moment anybody moved would fail here.
+    /// **Through the arcade's own sweep and not a copy of its test.**
+    /// This used to carry the condition inline, which is the shape that
+    /// passes while the game asks nothing at all: it was the test and
+    /// the code both.
     #[test]
     fn a_room_reached_gives_itself_up() {
         let mut arcade = Arcade::new();
-        let reaches = arcade.room.reaches;
 
-        // the hall asks nothing by being stood in
-        arcade.at = vec3(0.0, EYE, 0.0);
-        assert_eq!(
-            noise::room_at(reaches, arcade.at),
-            noise::Room::Hall,
-            "the middle of the hall is not the hall, so this proves nothing"
-        );
-        if noise::room_at(reaches, arcade.at) == noise::Room::Behind {
-            arcade.trail.gave(trail::Asked::GotBehindTheWall);
-        }
+        // the doorway of the mirrors asks nothing by being stood in: the
+        // room is the walk down it
+        let end = mirrors::far_end();
+
+        arcade.at = world::placed(vec3(end.x, 0.0, mirrors::SOUTH + 0.5));
+        arcade.what_the_rooms_give();
         assert!(
             arcade.trail.is_empty(),
-            "standing in the hall answered a room"
+            "standing at the near end of the mirrors answered the room"
         );
 
-        // behind the hall's near end wall, per spec 0011
-        arcade.at = behind::at(reaches) + Vec3::Y * EYE;
-        assert_eq!(
-            noise::room_at(reaches, arcade.at),
-            noise::Room::Behind,
-            "that point is not behind the wall, so this proves nothing"
-        );
-        if noise::room_at(reaches, arcade.at) == noise::Room::Behind {
-            arcade.trail.gave(trail::Asked::GotBehindTheWall);
-        }
+        arcade.at = world::placed(end);
+        arcade.what_the_rooms_give();
         assert_eq!(
             arcade.trail.given(),
-            [trail::Asked::GotBehindTheWall],
-            "getting behind the wall gave that room up"
+            [trail::Asked::WalkedTheMirrors],
+            "walking the mirrors to the far end gave that room up"
         );
     }
 
@@ -24360,11 +24370,11 @@ mod tests {
         one.update(dt, &mut geometry, &mut text, &sound);
         assert!(!at.exists(), "a run that has answered nothing wrote a file");
 
-        one.trail.gave(trail::Asked::OpenedTheCase);
+        one.trail.gave(trail::Asked::DivedIntoTheSet);
         one.update(dt, &mut geometry, &mut text, &sound);
         assert_eq!(
             kept::read(&at).given(),
-            &[trail::Asked::OpenedTheCase],
+            &[trail::Asked::DivedIntoTheSet],
             "the cellar answered and the file does not say so"
         );
 
@@ -24381,7 +24391,7 @@ mod tests {
         // nothing, however much it answers
         let mut quiet = Arcade::new();
 
-        quiet.trail.gave(trail::Asked::OpenedTheCase);
+        quiet.trail.gave(trail::Asked::DivedIntoTheSet);
         quiet.update(dt, &mut geometry, &mut text, &sound);
 
         assert!(
@@ -24455,14 +24465,14 @@ mod tests {
             "a run that has answered nothing has a note waiting"
         );
 
-        one.trail.gave(trail::Asked::OpenedTheCase);
+        one.trail.gave(trail::Asked::DivedIntoTheSet);
         assert_eq!(
             one.notes_due().collect::<Vec<usize>>(),
             vec![0],
             "the cellar answered and the first span was silent"
         );
 
-        one.trail.gave(trail::Asked::WadedInThePool);
+        one.trail.gave(trail::Asked::CrossedTheGlass);
         one.update(dt, &mut geometry, &mut text, &sound);
         assert_eq!(
             one.notes_due().len(),
@@ -24470,7 +24480,7 @@ mod tests {
             "the frame that answered the baths left its note unplayed"
         );
 
-        one.trail.gave(trail::Asked::OpenedTheCase);
+        one.trail.gave(trail::Asked::DivedIntoTheSet);
         one.update(dt, &mut geometry, &mut text, &sound);
         assert_eq!(
             one.notes_due().len(),
@@ -24482,8 +24492,8 @@ mod tests {
         // has answered two rooms and sounded neither owes two notes
         let mut fresh = Arcade::new();
 
-        fresh.trail.gave(trail::Asked::OpenedTheCase);
-        fresh.trail.gave(trail::Asked::WadedInThePool);
+        fresh.trail.gave(trail::Asked::DivedIntoTheSet);
+        fresh.trail.gave(trail::Asked::CrossedTheGlass);
         assert_eq!(
             fresh.notes_due().collect::<Vec<usize>>(),
             vec![0, 1],

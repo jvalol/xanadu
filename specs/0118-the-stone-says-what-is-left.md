@@ -221,8 +221,10 @@ stone does not move when the next one lands.
   differently. — `bridge::tests::the_kerbs_are_a_record_of_your_own_walk`
 - There is a slot in the strip for every span the deck grows in. —
   `bridge::tests::there_is_a_slot_for_every_span`
-- Nothing is asked for before the room it is in can be reached. —
-  `trail::tests::nothing_is_asked_for_before_its_room_can_be_reached`
+- Nothing is asked for in a room that is shut. — Spec 0301's five all
+  stand in rooms a run that has answered nothing can walk into, so this
+  is no longer an order to hold and is a place to hold instead. —
+  `trail::tests::nothing_is_asked_for_in_a_room_that_is_shut`
 - The cube counts only when it went round and came back by hand. —
   `kociemba::tests::the_cube_has_to_go_round_and_come_back`
 
@@ -250,9 +252,11 @@ trail should want something from you is a separate question and a better one.
 **The order the stations are asked in**, which was out of scope for about two
 minutes. The stone reads `Asked::every` order and nobody had designed that
 order, so the first thing it would ever have named was riding to the sun,
-which happens inside the room `GotBehindTheWall` is about. It is a curve now
-and the two orderings the building fixes are held by
-`trail::tests::nothing_is_asked_for_before_its_room_can_be_reached`.
+which happens inside the room `GotBehindTheWall` was about. It was a curve
+after that, with two orderings the building itself fixed. Spec 0301's five
+are not behind each other at all, so the order is taste and what is held
+instead is that no station stands in a room that is shut:
+`trail::tests::nothing_is_asked_for_in_a_room_that_is_shut`.
 
 **Making the tesseract intelligible.** It came out of the requirements on the
 same day, Jake not being able to write a line for it he understood himself.

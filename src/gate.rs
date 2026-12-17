@@ -442,7 +442,7 @@ mod tests {
             "it opens for somebody standing where it is not"
         );
 
-        nothing.gave(crate::trail::Asked::OpenedTheCase);
+        nothing.gave(crate::trail::Asked::DivedIntoTheSet);
 
         assert!(
             !opened(reaches, &nothing, stands),

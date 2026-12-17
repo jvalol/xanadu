@@ -73,6 +73,38 @@ pub fn wide() -> f32 {
 /// Two centimetres, and it matters more than it looks: the plane handed to
 /// the engine is the glass's and not the wall's, and reflecting in the wall
 /// would put the whole corridor two centimetres deeper than it is.
+/// The far end of the corridor, which is the point you have walked it
+/// once you are standing on.
+///
+/// **One account of where that is**, read by `trail::stands_at` to point
+/// the stone and the tour at it and by `walked_it` to say you got there.
+/// Spec 0301.
+///
+/// In the middle of that last stretch, so the marker is a place a body
+/// can stand and is inside what `walked_it` answers yes to by half of
+/// `REACHED` rather than by nothing. A point exactly on the line is a tie
+/// and the float decides it: placed on the ball and read back, this one
+/// came home at 5.1499996 against a line at 5.15.
+pub fn far_end() -> Vec3 {
+    vec3(middle(), 0.0, NORTH - REACHED * 0.5)
+}
+
+/// How much of the far end of the corridor is the far end.
+///
+/// A stride and a bit, which is near enough the wall that you have walked
+/// the whole of it and far enough off that the walk stops rather than
+/// ending against the plaster.
+pub const REACHED: f32 = 1.2;
+
+/// Whether a body standing here has walked the corridor to its far end.
+///
+/// Inside the room and into the last `REACHED` of it, which is what the
+/// walk is: the mirrors only show you anything while you are moving down
+/// them, so the station is the length of the room rather than the doorway.
+pub fn walked_it(at: Vec3) -> bool {
+    at.x > WEST && at.x < EAST && at.z >= NORTH - REACHED
+}
+
 pub const PROUD: f32 = 0.02;
 
 /// How far the frames stand off, which is further than the glass.

@@ -94,29 +94,34 @@
 /// takes to walk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Asked {
-    /// Opening the bookcase in the cellar, by the one leaf in it that is a
-    /// handle. Spec 0007.
-    OpenedTheCase,
-    /// Getting into the pool rather than standing on the coping looking at
-    /// it. Spec 0030, and `spa::wading` is the same test the wade's own
-    /// pace is taken from.
+    /// Diving into the set on the gallery's back wall, past `mandel::DIVED`
+    /// of the view it opens on. Spec 0039.
     ///
-    /// **After the case, and it has to be.** `room::open` is the case over
-    /// the way down, the cellar is at the foot of that stair, and
-    /// `spa::near` cuts the baths' doorway in the wall the baths share with
-    /// the cellar. Named before it, this is a room with no way in.
-    WadedInThePool,
-    /// Solving the cube on the nook's sixth bench. Spec 0105.
+    /// The easiest of the five and the one that teaches what the other
+    /// four are about: the picture has no bottom, and the readout on the
+    /// panel is counting how far in you have gone.
+    DivedIntoTheSet,
+    /// Stepping into the room behind the gallery's sixth display, which is
+    /// eight rooms that are one room. Spec 0021.
     ///
-    /// The hard one, and deliberately not the last: see the note on the
-    /// enum about what the tail is for.
-    SolvedTheCube,
-    /// Getting behind the hall's near end wall. Spec 0011, and the answer
-    /// to the question spec 0020's worn track asks by existing.
+    /// **Stepping in and not finding the way out.** Jake took this room
+    /// off the trail on 2026-11-18, on the grounds that it is too
+    /// complicated for a layperson and that nothing that hard belongs
+    /// between somebody and the end of the trail. What is asked here is
+    /// one step through a door, which is not that room's puzzle: you are
+    /// inside, the station is given, and whether you ever work out where
+    /// you are is your own business.
+    SteppedIntoTheTesseract,
+    /// Walking the mirrored corridor as far as its far end. Spec 0061.
     ///
-    /// Nothing shuts this way; it is only hidden, and the worn track is
-    /// the clue it already had.
-    GotBehindTheWall,
+    /// **The far end and not the doorway**, because the room is the walk:
+    /// it is the only place in the building that shows you yourself, and
+    /// it only shows you anything while you are moving down it.
+    WalkedTheMirrors,
+    /// Walking through the glass over the nook and coming out in the copy
+    /// of that room on the other side. Spec 0133, and `went_through` is
+    /// the moment the fold turns over.
+    CrossedTheGlass,
     /// Walking in to the sun at the middle of spec 0015's room, the one
     /// with the planets and the moons going round it.
     ///
@@ -129,10 +134,9 @@ pub enum Asked {
     /// you arrive at is a sun with the planets turning round it rather
     /// than a ball on a slab.
     ///
-    /// **After getting behind the wall, and it has to be.** This sun is at
-    /// the middle of that room. Written first, as it was until 2026-11-18,
-    /// the first thing spec 0118's stone could ever name was a thing in a
-    /// room nobody has found.
+    /// **Last, and it has to be.** It is the deepest thing in the
+    /// building: eighty metres in through a model, in a room reached by
+    /// walking through a wall that nothing marks.
     ReachedTheSun,
 }
 
@@ -161,10 +165,10 @@ impl Asked {
     /// it compiling rather than being quietly unwritable.
     pub fn named(self) -> &'static str {
         match self {
-            Asked::OpenedTheCase => "opened-the-case",
-            Asked::WadedInThePool => "waded-in-the-pool",
-            Asked::SolvedTheCube => "solved-the-cube",
-            Asked::GotBehindTheWall => "got-behind-the-wall",
+            Asked::DivedIntoTheSet => "dived-into-the-set",
+            Asked::CrossedTheGlass => "crossed-the-glass",
+            Asked::SteppedIntoTheTesseract => "stepped-into-the-tesseract",
+            Asked::WalkedTheMirrors => "walked-the-mirrors",
             Asked::ReachedTheSun => "reached-the-sun",
         }
     }
@@ -189,10 +193,10 @@ impl Asked {
 
     pub fn every() -> &'static [Asked] {
         &[
-            Asked::OpenedTheCase,
-            Asked::WadedInThePool,
-            Asked::SolvedTheCube,
-            Asked::GotBehindTheWall,
+            Asked::DivedIntoTheSet,
+            Asked::SteppedIntoTheTesseract,
+            Asked::WalkedTheMirrors,
+            Asked::CrossedTheGlass,
             Asked::ReachedTheSun,
         ]
     }
@@ -204,9 +208,9 @@ impl Asked {
 /// uses here: a station added to [`Asked`] stops the build on this line
 /// rather than quietly having nowhere to be.
 ///
-/// **Each answer comes from its own room's code.** The case asks
-/// `Room::handle`, the pool asks `spa::pool`, the cube asks the bench it
-/// stands on, the wall asks `behind::way` and the sun asks
+/// **Each answer comes from its own room's code.** The set asks
+/// `mandel::panel`, the glass asks `glass::ball`, the tesseract asks
+/// `display::stands`, the mirrors ask `mirrors::far_end` and the sun asks
 /// `behind::sun_at`. A second list of coordinates is the fault this
 /// building has written down under ten other names, and the shape it would
 /// take here is a marker standing on an empty patch of floor.
@@ -214,37 +218,15 @@ impl Asked {
 /// `None` where the room has not built the thing yet, which is a bench that
 /// is not there and a bookcase with no leaf in it.
 pub fn stands_at(what: Asked, room: &crate::room::Room) -> Option<glam::Vec3> {
-    use glam::{vec3, Vec3};
-
     let reaches = room.reaches;
 
     Some(match what {
-        Asked::OpenedTheCase => {
-            let leaf = room.handle()?;
-
-            (leaf.min + leaf.max) * 0.5
+        Asked::DivedIntoTheSet => crate::mandel::panel(reaches).0,
+        Asked::CrossedTheGlass => crate::glass::ball(reaches).0,
+        Asked::SteppedIntoTheTesseract => {
+            crate::display::stands(reaches, crate::display::tesseract())
         }
-        // **Under the surface and not on it.** `spa::pool` gives the
-        // water's own level, and `spa::wading`, which is what records this
-        // station, wants your feet below it. The map reads this for its x
-        // and z alone, so the drop changes nothing that is drawn and keeps
-        // the place one the room would say yes to.
-        Asked::WadedInThePool => crate::spa::pool(reaches).0 - Vec3::Y * 0.1,
-        Asked::SolvedTheCube => {
-            let bench = room
-                .benches
-                .iter()
-                .find(|bench| bench.name == crate::kociemba::NAME)?;
-
-            bench.at + Vec3::Y * bench.size.y
-        }
-        // the way in rather than the room beyond it, because what you are
-        // being pointed at is the thing to walk through
-        Asked::GotBehindTheWall => {
-            let (from, to) = crate::behind::way();
-
-            vec3((from + to) * 0.5, 0.0, reaches)
-        }
+        Asked::WalkedTheMirrors => crate::mirrors::far_end(),
         Asked::ReachedTheSun => crate::behind::sun_at(reaches),
     })
 }
@@ -344,43 +326,51 @@ mod tests {
     /// checked nothing.
     fn sits_at(what: Asked) -> usize {
         match what {
-            Asked::OpenedTheCase => 0,
-            Asked::WadedInThePool => 1,
-            Asked::SolvedTheCube => 2,
-            Asked::GotBehindTheWall => 3,
+            Asked::DivedIntoTheSet => 0,
+            Asked::SteppedIntoTheTesseract => 1,
+            Asked::WalkedTheMirrors => 2,
+            Asked::CrossedTheGlass => 3,
             Asked::ReachedTheSun => 4,
         }
     }
 
-    /// What has to be answered before what, as pairs.
-    ///
-    /// **Written here and not beside the list**, because the list is what
-    /// this checks: a constraint that lives inside the thing it constrains
-    /// is a comment. Each pair is a room you cannot reach until the other
-    /// one has been answered, and both are doors rather than opinions.
-    const NEEDS: [(Asked, Asked); 2] = [
-        (Asked::OpenedTheCase, Asked::WadedInThePool),
-        (Asked::GotBehindTheWall, Asked::ReachedTheSun),
-    ];
-
     /// Spec 0118: the stone never names a room there is no way into.
     ///
-    /// **Which it did.** Riding to the sun was written first and getting
-    /// behind the wall fourth, and the ride happens inside that room, so
-    /// the first thing the stone could have said to anybody was the name
-    /// of a thing in a place nobody has found.
+    /// **It used to be an order and is now a place.** Two of the five were
+    /// behind doors another station opened, the case before the pool and
+    /// the wall before the sun, and what this test held was the pair's
+    /// order in `every`. Spec 0301's five are not behind each other at
+    /// all: every one of them can be walked to from the door on a run
+    /// that has answered nothing, so there is no order left to hold and
+    /// the stone may name any of them first.
+    ///
+    /// What is worth holding instead is the thing that would make that
+    /// false. The building shuts four things, and two of them, the
+    /// cellar's case and the baths' leaf, are the way into rooms nothing
+    /// else reaches: a station down there is a station behind a door
+    /// again. So this says none of them is down there, and a sixth that
+    /// went into the cellar would arrive here rather than in a run.
     #[test]
-    fn nothing_is_asked_for_before_its_room_can_be_reached() {
-        for (first, then) in NEEDS {
+    fn nothing_is_asked_for_in_a_room_that_is_shut() {
+        let room = crate::room::Room::of(crate::games());
+
+        for what in Asked::every() {
+            let Some(at) = stands_at(*what, &room) else {
+                continue;
+            };
+            let where_ = crate::noise::room_at(room.reaches, at);
+
             assert!(
-                sits_at(first) < sits_at(then),
-                "{:?} is asked for at {} and {:?} at {}, which is the \
-                 wrong way round: you cannot reach the second without \
-                 having answered the first",
-                first,
-                sits_at(first),
-                then,
-                sits_at(then)
+                !matches!(
+                    where_,
+                    crate::noise::Room::Cellar
+                        | crate::noise::Room::Baths
+                        | crate::noise::Room::Stair
+                ),
+                "{:?} is asked for in the {:?}, which is behind the one door \
+                 nothing else in the trail opens",
+                what,
+                where_
             );
         }
     }
@@ -426,13 +416,13 @@ mod tests {
     fn a_room_that_answers_twice_answered_once() {
         let mut trail = Trail::new();
 
-        trail.gave(Asked::OpenedTheCase);
-        trail.gave(Asked::OpenedTheCase);
+        trail.gave(Asked::DivedIntoTheSet);
+        trail.gave(Asked::DivedIntoTheSet);
 
         assert_eq!(
             trail.given().len(),
             1,
-            "opening the bookcase again scored again"
+            "diving into the set again scored again"
         );
     }
 
@@ -447,8 +437,8 @@ mod tests {
         let mut trail = Trail::new();
 
         trail.gave(Asked::ReachedTheSun);
-        trail.gave(Asked::OpenedTheCase);
-        trail.gave(Asked::SolvedTheCube);
+        trail.gave(Asked::DivedIntoTheSet);
+        trail.gave(Asked::SteppedIntoTheTesseract);
 
         let back = Trail::read_back(&trail.written());
 
@@ -460,8 +450,8 @@ mod tests {
         assert_ne!(
             back.given(),
             &[
-                Asked::OpenedTheCase,
-                Asked::SolvedTheCube,
+                Asked::DivedIntoTheSet,
+                Asked::SteppedIntoTheTesseract,
                 Asked::ReachedTheSun
             ],
             "it came back in `every` order, so the order was not kept and \
@@ -471,18 +461,21 @@ mod tests {
 
     /// Spec 0120: a file from an older arcade still opens.
     ///
-    /// **Which is a thing that has already happened three times.** The
+    /// **Which is a thing that has already happened four times.** The
     /// tesseract came out of `Asked` on 2026-11-18, the field came out the
-    /// same day, and the order became a curve. A save written before any
-    /// of those names a station this arcade no longer has.
+    /// same day, the order became a curve, and spec 0301 replaced four of
+    /// the five outright. A save written before any of those names a
+    /// station this arcade no longer has, and both of the unknown names
+    /// here are real ones: one from each of those two days.
     #[test]
     fn a_file_from_an_older_arcade_still_opens() {
-        let older = "reached-the-sun\nturned-the-sixth-display\nopened-the-case\n";
+        let older =
+            "reached-the-sun\nturned-the-sixth-display\nopened-the-case\ndived-into-the-set\n";
         let back = Trail::read_back(older);
 
         assert_eq!(
             back.given(),
-            &[Asked::ReachedTheSun, Asked::OpenedTheCase],
+            &[Asked::ReachedTheSun, Asked::DivedIntoTheSet],
             "a name this arcade does not know took the rest of the file \
              with it"
         );
@@ -497,8 +490,8 @@ mod tests {
         for (text, wants) in [
             ("", 0),
             ("\n\n\n", 0),
-            ("  opened-the-case  \n", 1),
-            ("opened-the-case\nopened-the-case\n", 1),
+            ("  dived-into-the-set  \n", 1),
+            ("dived-into-the-set\ndived-into-the-set\n", 1),
             ("{\"given\": [1, 2, 3]}", 0),
             ("\u{0}\u{1}\u{2}", 0),
         ] {
@@ -546,12 +539,12 @@ mod tests {
     #[test]
     fn it_keeps_the_order_they_came_in() {
         let mut one = Trail::new();
-        one.gave(Asked::OpenedTheCase);
+        one.gave(Asked::DivedIntoTheSet);
         one.gave(Asked::ReachedTheSun);
 
         let mut other = Trail::new();
         other.gave(Asked::ReachedTheSun);
-        other.gave(Asked::OpenedTheCase);
+        other.gave(Asked::DivedIntoTheSet);
 
         assert_ne!(
             one.given(),
@@ -607,22 +600,17 @@ mod tests {
     /// would fire at.
     ///
     /// **Asked of the room's own answer and not of a number in here.**
-    /// Wading, the sun and being behind the wall are each recorded by a
-    /// function that reads where your feet are, and those three are the
-    /// ones that can say yes or no about a spot. A marker standing where
+    /// The sun and the far end of the mirrors are each recorded by a
+    /// function that reads where your feet are, and those two are the
+    /// ones that can say yes or no about a spot: the other three are a
+    /// picture's depth, a layer and a room you are inside, none of which
+    /// a point on the floor answers. A marker standing where
     /// the thing that records the station would not fire is a marker
     /// pointing at the wrong floor, which is the whole failure this guards.
     #[test]
     fn a_station_stands_where_its_own_room_would_record_it() {
         let room = crate::room::Room::of(crate::games());
         let reaches = room.reaches;
-
-        let pool = stands_at(Asked::WadedInThePool, &room).expect("the pool has a place");
-        assert!(
-            crate::spa::wading(reaches, pool),
-            "the pool's marker stands at {:?}, where nobody is wading",
-            pool
-        );
 
         let sun = stands_at(Asked::ReachedTheSun, &room).expect("the sun has a place");
         assert!(
@@ -631,11 +619,11 @@ mod tests {
             sun
         );
 
-        let wall = stands_at(Asked::GotBehindTheWall, &room).expect("the wall has a place");
+        let end = stands_at(Asked::WalkedTheMirrors, &room).expect("the mirrors have a place");
         assert!(
-            crate::behind::inside(reaches, wall),
-            "the wall's marker stands at {:?}, which is not behind it",
-            wall
+            crate::mirrors::walked_it(end),
+            "the mirrors' marker stands at {:?}, which is not the end of them",
+            end
         );
     }
 }
