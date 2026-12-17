@@ -174,6 +174,28 @@ keys the hall offers, one measured a mouse turn against a yaw of nought, and
 `walk_through`'s routes are all written from the doorway. Each says where it
 stands now.
 
+## The lines sit on the part you can read, 2026-12-17
+
+Jake, with a shot from the opening pose: *lots of space above the text and
+very little below it.*
+
+The slab is set into the heap, and the near end of it is inside: the face
+goes under `mound_high` about four fifths of the way along. The picture is
+laid on the slab corner to corner, so the fifth that is buried is still
+part of the picture, and a block centred on the picture is not centred on
+what shows. Five rows centred that way put the last row a tenth of the
+slab *below* where the gravel starts, which is why a finished trail showed
+four lines and a fresh one had its last line on the stone's edge.
+
+`ledger_shows` walks the face in from the far edge, asks `mound_high` where
+it goes under, and takes `LEDGER_CLEARS` off that for the rubble, which
+stands proud of the surface it sits on. The rows are centred in what is
+left. Nothing about an entry's own place has changed: the block is still
+laid out for all five however many are written, so an entry already on the
+stone does not move when the next one lands.
+
+ — `bridge::tests::every_line_of_the_ledger_lies_on_stone_you_can_read`
+
 ## Acceptance criteria
 
 - The game opens in front of the stone, far enough back to see it and looking

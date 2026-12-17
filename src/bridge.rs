@@ -1357,10 +1357,59 @@ fn ledger_tall() -> f32 {
 fn ledger_foot(row: usize, tall: f32) -> f32 {
     let rows = rows();
     let block = (rows - 1) as f32 * LEDGER_PITCH * tall + tall;
-    let bottom = (1.0 - block) * 0.5;
+    let shows = ledger_shows();
+    let bottom = (1.0 - shows) + (shows - block) * 0.5;
 
     bottom + (rows - 1 - row.min(rows - 1)) as f32 * LEDGER_PITCH * tall
 }
+
+/// How much of the ledger's face you can actually read, as a share of its
+/// length counted from the far edge.
+///
+/// **Because the slab is set into the heap and the near end of it is
+/// inside.** The picture is laid corner to corner, so a block centred on
+/// the picture is not centred on what shows: Jake, 2026-12-17, *lots of
+/// space above the text and very little below it*. The bottom row of five
+/// sat in the rubble and the whole block rode low, which on a fresh trail
+/// put the last line on the edge of the stone.
+///
+/// Read off `mound_high`, which is what the heap is drawn to, rather than
+/// guessed at: the slab lies where the heap puts it and this moves with
+/// it.
+fn ledger_shows() -> f32 {
+    let (at, lean) = slab_at();
+    let up = vec3(-lean.sin(), lean.cos(), 0.0) * SLAB_PROUD;
+    let face = |t: f32| {
+        let along = (t - 0.5) * SLAB_LONG;
+
+        (at.x + along * lean.cos(), at.y + up.y + along * lean.sin())
+    };
+
+    // where the face goes under the heap, walked in from the far edge
+    const STEPS: u32 = 200;
+    let mut under = 1.0;
+
+    for step in 0..=STEPS {
+        let t = step as f32 / STEPS as f32;
+        let (x, high) = face(t);
+
+        if mound_high(x / RUBBLE_OUT) > high {
+            under = t;
+            break;
+        }
+    }
+
+    (under - LEDGER_CLEARS).clamp(0.2, 1.0)
+}
+
+/// How far clear of the heap the last line stays, as a share of the
+/// ledger's length.
+///
+/// **A lump is not the mound it sits on.** `mound_high` is the heap's
+/// surface and the rubble on it stands proud of that by as much again, so
+/// a row set right at the crossing is read through gravel. Set by eye off
+/// a render from the stone, which is where the game opens.
+const LEDGER_CLEARS: f32 = 0.16;
 
 /// What a line would have to come down to, to fit `CUT_WIDE` of the face
 /// at `tall`.
@@ -5514,6 +5563,58 @@ pub mod tests {
                 rows()
             );
         }
+    }
+
+    /// Spec 0118: every line of the ledger lies on stone you can read.
+    ///
+    /// **Which is not the whole slab.** The near end of it is inside the
+    /// heap it is set into, and the picture is laid corner to corner, so
+    /// a block centred on the picture is not centred on what shows: Jake
+    /// read it back as space above the text and none below, with the last
+    /// line on the edge of the stone. The control is `LEDGER_CLEARS` at
+    /// nought, which puts the bottom row within a centimetre of the
+    /// gravel.
+    #[test]
+    fn every_line_of_the_ledger_lies_on_stone_you_can_read() {
+        let (at, lean) = slab_at();
+        let up = vec3(-lean.sin(), lean.cos(), 0.0) * SLAB_PROUD;
+        let tall = ledger_tall();
+
+        for row in 0..rows() {
+            // the foot is a share up from the near end, and the near end
+            // is the one in the heap
+            let t = 1.0 - ledger_foot(row, tall);
+            let along = (t - 0.5) * SLAB_LONG;
+            let (x, high) = (at.x + along * lean.cos(), at.y + up.y + along * lean.sin());
+            let heap = mound_high(x / RUBBLE_OUT);
+
+            assert!(
+                high > heap,
+                "{}",
+                format_args!(
+                    "row {row} sits {:.3} m into the heap, its foot being \
+                     {:.3} of the way along the slab",
+                    heap - high,
+                    t
+                )
+            );
+        }
+
+        // and the block is centred on what shows rather than on the
+        // picture, which is the fault itself: with the old arithmetic the
+        // gap below came out a fifth of the gap above
+        let shows = ledger_shows();
+        let over = 1.0 - (ledger_foot(0, tall) + tall);
+        let under = ledger_foot(rows() - 1, tall) - (1.0 - shows);
+
+        assert!(
+            (over - under).abs() < shows * 0.1,
+            "{}",
+            format_args!(
+                "the ledger has {over:.3} of the slab over it and {under:.3} \
+                 under it, of the {shows:.3} that shows"
+            )
+        );
     }
 
     /// Spec 0119: the ledger's picture is the slab's own shape.
