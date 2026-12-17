@@ -158,6 +158,12 @@ the one line the building is still holding, the bridge's own stub of rainbow
 in the sky to the left, and the lit building behind your shoulder. Nothing
 was added to the world for it; it is where you are put.
 
+**This overrides spec 0036's hiding rule**, which says somebody who never
+finds the trail should not be able to tell it is there. Opening on the stone
+that names the trail's end is the plain opposite of that. Jake, asked which
+gave: *0118 wins.* 0036 carries the reversal and what survives of the rule,
+which is that where the trail goes and what it asks stay unmarked.
+
 The place is the stone's own landmark, so `--go stone` and a fresh run stand
 together. `R` still returns you to the doorway, which is a way out of being
 stuck inside and not an opening.

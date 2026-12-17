@@ -110,6 +110,26 @@ carpet is still a thing that happened and nothing in the building says go
 left. What is spoiled is that there is an end. Where it is and what it
 asks are untouched.
 
+**And since 2026-12-17 it is gone for the building too.** The game opens in
+front of the runestone, out in the field, per spec 0118: the first frame a
+new player sees is BIFROST cut in rock and a line saying what the building
+is still holding. There is no reading of this under which the trail is
+hidden. Jake, asked which spec gave: *0118 wins.*
+
+What the rule was protecting is still protected, and it is worth being exact
+about which half that is. The rooms are untouched: each still works standing
+alone, nothing in the hall says go left, and the lane in the carpet is still
+a thing that happened. Knowing an end exists is not knowing where it is or
+what it asks, and the eleven questions are as unmarked as they ever were.
+What has gone is only the ignorance of there being an end at all, and that
+was already given away on the front page a month before this.
+
+The honest reason is that the first thing a player saw was twelve cabinets,
+which says what the building has and nothing about what it is for. A secret
+nobody is looking for is not a secret, it is an unvisited field. So the
+stone opens the game and the hiding moves to where it earns something: what
+each room asks, and that the way to the field is through the building.
+
 **A story.** The player is a guest, not a protagonist. Nobody is rescued and
 nothing is explained at the end.
 
