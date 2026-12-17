@@ -76,13 +76,13 @@ pub const OPTIONS: Options = Options {
             name: "--pose",
             also: "",
             takes: "<seven numbers>",
-            says: "[COPY - Jake] stand here, at this moment, rather than out at the stone: the line the plate prints under M, with or without commas",
+            says: "stand here, at this moment, rather than out at the stone: the line the plate prints under M, with or without commas",
         },
         Asked {
             name: "--go",
             also: "",
             takes: "<a landmark>",
-            says: "[COPY - Jake] start standing at a landmark rather than out at the stone: the pool, the pond, the cellar. Name one that is not a landmark and it lists the ones that are",
+            says: "start standing at a landmark rather than out at the stone: the pool, the pond, the cellar. Name one that is not a landmark and it lists the ones that are",
         },
         Asked {
             name: "--where",
