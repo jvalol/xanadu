@@ -887,6 +887,22 @@ const RIDE_LAPS: f32 = 0.25;
 /// of the frame and leaves the top half for the space it stands in.
 const RIDES_TILTED: f32 = -55.0;
 
+/// And which way it faces.
+///
+/// **Because a ride used to inherit whatever the game opened on.** It was
+/// nought by fall-through and nobody chose it; on 2026-12-17 the opening
+/// moved out to the runestone and took its heading with it, so `--orbit`
+/// swung sixty-six degrees and nothing in the file said that was wrong.
+/// Spec 0138's framing is this heading and `RIDES_TILTED` together, so the
+/// two are written together.
+///
+/// Seventy degrees, picked off four renders rather than restored: it lays
+/// the limb down the left of the frame, leaves the moon in the black
+/// clear of the help plate, and at this hour puts the lit ground on the
+/// terminator where you can see it. Nought, which is what it was, is the
+/// planet in the top corner and a diagonal.
+const RIDES_FACING: f32 = -70.0;
+
 /// The ring a ride goes round.
 fn ridden(high: f32) -> orbit::Orbit {
     orbit::Orbit {
@@ -3088,6 +3104,9 @@ impl Arcade {
                     (_, true, _) => tesseract::posed().1,
                     (_, _, true) if staged_in_the_village() => village::posed(reaches).1,
                     (_, _, true) => posed_yaw,
+                    // **And a ride faces along its ring**, spec 0138, the
+                    // other half of the framing `RIDES_TILTED` is.
+                    _ if riding().is_some() => RIDES_FACING.to_radians(),
                     _ => opens.yaw,
                 },
             },

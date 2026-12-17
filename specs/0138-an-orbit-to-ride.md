@@ -177,6 +177,26 @@ place, so there is nothing for a phase to be of and no planet to put a shadow
 anywhere. The lean and the lap that moved are the two the shadow moved, and
 neither reaches the plane, so not one blessed picture of it changed.
 
+## The heading was nobody's, 2026-12-17
+
+A ride's framing is two numbers, how far down it looks and which way it
+faces, and only the first of them was ever written: the second fell through
+to the pose a plain run opens on, which was nought because the game opened
+in the hall's doorway. Spec 0118 moved the opening out to the runestone,
+and `--orbit` quietly swung sixty-six degrees with it and hung the planet
+off the left edge.
+
+So the heading is named beside the tilt now, and it is not the nought it was
+by accident. Seventy degrees, picked off four renders: the limb lies down
+the left of the frame, the moon is in the black clear of the help plate, and
+the lit ground sits on the terminator. Nought is the planet in the top
+corner and a diagonal.
+
+**No test holds this**, and that is worth saying rather than leaving. Both
+arms are inside `Arcade::new` and read the command line, which a unit test
+here cannot set, so what catches the next one of these is that the two
+numbers are written together with a reason.
+
 ## Acceptance criteria
 
 - An orbit puts a thing at its own radius from the world's middle, wherever in
