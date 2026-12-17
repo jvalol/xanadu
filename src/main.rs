@@ -903,6 +903,47 @@ const RIDES_TILTED: f32 = -55.0;
 /// planet in the top corner and a diagonal.
 const RIDES_FACING: f32 = -70.0;
 
+/// How far off the deck's own line the view may stray while the bridge is
+/// carrying you, in degrees.
+///
+/// **Because at this pitch the deck leaves the frame.** Jake, 2026-12-17,
+/// off his own ride: *going up or down the bridge, the bridge i'm on
+/// should be in view. it's disorienting if while going on it all i see is
+/// sky.* Coming down, the deck falls away at sixty degrees under a level
+/// sight line and there is nothing else out there to look at: the picture
+/// is the sky with a thread of rainbow in it, and a thread gives you no
+/// heading and no speed.
+///
+/// Twenty degrees, the frame being sixty tall. The window itself could be
+/// thirty, which is the frame's own half, but the view follows it rather
+/// than being pinned to it and the crest swings fifty-seven degrees in a
+/// quarter of a second: measured, the line goes five degrees past the
+/// window there and twenty-five off the middle, so twenty is what leaves
+/// the overshoot inside the picture.
+/// — `tests::riding_the_deck_keeps_it_in_the_frame`
+const DECK_IN_VIEW: f32 = 20.0;
+
+/// How fast the view is brought back to that window, as a share of what
+/// is left over a second.
+///
+/// **Eased rather than clamped**, so stepping onto the deck and pushing
+/// off is a view swinging up to the climb and not a cut. A clamp is this
+/// at infinity and reads as the game taking the mouse off you.
+///
+/// A share of what is left, which is `bridge::HOLDS_THE_LANE`'s idiom:
+/// fast where the view is far outside the window and slow as it arrives,
+/// so the crest is followed and the walk on is not a snap. Twenty takes
+/// the worst of it, which is the crest, inside the frame.
+const DECK_PULLS: f32 = 20.0;
+
+/// How far ahead of you the deck's line is read, in seconds of the ride.
+///
+/// **Time and not length**, because the top of the deck is covered four
+/// times as fast as the middle: a fixed sixty metres of run is a third of
+/// a second down there and a tenth at the crest, which is where the line
+/// swings and where the lead is wanted.
+const DECK_READS: f32 = 0.5;
+
 /// The ring a ride goes round.
 fn ridden(high: f32) -> orbit::Orbit {
     orbit::Orbit {
@@ -4100,6 +4141,21 @@ impl Arcade {
         }
         self.at = at;
         self.falling = falling;
+
+        // **And the deck you are being carried along stays in the frame**,
+        // per `DECK_IN_VIEW`. Only while it is carrying you: standing on
+        // the deck to look about is a thing to be allowed to do, and the
+        // window is wide enough that the arrows and the mouse never feel
+        // it in the half of the sky it leaves you.
+        // — `tests::riding_down_the_deck_keeps_the_deck_in_the_frame`
+        if moved.length_squared() > 1e-8 {
+            if let Some(runs) = self.deck_runs() {
+                let off = DECK_IN_VIEW.to_radians();
+                let want = self.pitch.clamp(runs - off, runs + off);
+
+                self.pitch += (want - self.pitch) * (DECK_PULLS * dt).min(1.0);
+            }
+        }
 
         // and a body that has fallen out of the world is given the door
         // back rather than falling for ever. Spec 0018, and after `went` so
@@ -13773,6 +13829,54 @@ impl Arcade {
             Some(_) => Vec3::Y,
             None => valhalla::up_at(self.room.reaches, self.at).unwrap_or(Vec3::Y),
         }
+    }
+
+    /// Which way the deck under you runs, as a pitch, in the direction you
+    /// are facing, when a deck is under you at all.
+    ///
+    /// **Taken on the ball and not flat**, per spec 0136's idiom: the deck
+    /// is written in the rooms' own terms and stood on placed, and at the
+    /// top of this one the two are not close. Flat it climbs seventy-eight
+    /// degrees where the map lays it at sixty-two, and sixteen degrees is
+    /// half a frame.
+    ///
+    /// **Nothing while you are looking across it.** The window this feeds
+    /// is about where the deck is in the picture, and a body turned to
+    /// look out over the field has nothing of the deck in the picture
+    /// whatever its pitch. Half a right angle either side of the deck's
+    /// own line, which is the half where the answer means anything.
+    fn deck_runs(&self) -> Option<f32> {
+        let reaches = self.room.reaches;
+        let flat = world::flattened(self.at);
+        let along = bridge::on_the_deck(reaches, flat, self.deck_reaches)?;
+
+        // the deck runs west, so facing west is facing up it
+        let facing = -self.forward().x;
+
+        if facing.abs() < 0.5 {
+            return None;
+        }
+
+        // **A chord of the deck ahead of you, not the tangent under your
+        // feet.** `DECK_READS` of it. The tangent is the slope you are
+        // standing on and it swings eighty degrees in half a second at
+        // the crest, where a flat top read on the ball tips twenty-one
+        // degrees under the world's horizontal: a view that chases that
+        // whips, and one that lags it arrives at Valhalla looking at the
+        // sky. The chord is already pointing at the landing while the
+        // tread under you is still climbing, so the swing is spent over
+        // the whole of the top.
+        let lead = bridge::steps_along(along, DECK_READS) * facing.signum();
+        let next = (along + lead).clamp(0.0, 1.0);
+        let here = world::placed(bridge::deck_at(reaches, along));
+        let ahead = world::placed(bridge::deck_at(reaches, next));
+        let runs = (ahead - here).normalize_or_zero() * facing.signum();
+
+        if runs == Vec3::ZERO {
+            return None;
+        }
+
+        Some(runs.y.clamp(-1.0, 1.0).asin())
     }
 }
 
@@ -24008,6 +24112,82 @@ mod tests {
                     bridge::high(along)
                 );
             }
+        }
+    }
+
+    /// And the deck is in the picture the whole way, both ways.
+    ///
+    /// Jake, 2026-12-17, off his own ride: *going up or down the bridge,
+    /// the bridge i'm on should be in view. it's disorienting if while
+    /// going on it all i see is sky.* Spec 0300. Both starts here are a
+    /// level sight line, which is what walking onto the deck leaves you
+    /// with and is the picture he is describing coming down: the deck
+    /// sixty degrees under the middle of the frame and nothing in it.
+    ///
+    /// **The deck's line and not the deck**, which is the thing a frame
+    /// can be asked about: within half the frame of the middle, the deck
+    /// is in the picture, and `DECK_IN_VIEW` is inside that with room to
+    /// spare. Where the surface lies in the picture after that is a
+    /// drawing question and this is a camera one.
+    #[test]
+    fn riding_the_deck_keeps_it_in_the_frame() {
+        // up from the foot of the climb, and down from near the top
+        for (from, west) in [(0.05f32, true), (0.80, false)] {
+            let mut one = on_a_finished_bridge();
+            let foot = bridge::foot(one.room.reaches);
+            let start = vec3(
+                foot.x - from * bridge::RUN,
+                bridge::high(from) + 0.1,
+                foot.z,
+            );
+
+            one.at = world::placed(start);
+            one.eye = world::placed(start).y;
+            one.yaw = std::f32::consts::FRAC_PI_2 * if west { -1.0 } else { 1.0 };
+            one.pitch = 0.0;
+            one.walking = [true, false, false, false];
+
+            let mut went = 0.0f32;
+            let mut worst = 0.0f32;
+
+            for frame in 0..480 {
+                one.aimed_and_moved(1.0 / 60.0);
+
+                let along = (foot.x - world::flattened(one.at).x) / bridge::RUN;
+
+                went = went.max((along - from).abs());
+
+                let Some(runs) = one.deck_runs() else {
+                    continue;
+                };
+
+                // a fifth of a second of easing, which is what
+                // `DECK_PULLS` costs to swing a level sight line onto the
+                // steepest part of this deck
+                if frame < 12 {
+                    continue;
+                }
+
+                worst = worst.max((one.pitch - runs).abs().to_degrees());
+            }
+
+            assert!(
+                went > 0.3,
+                "from {}: carried {:.2} of the deck, so this asked nothing",
+                from,
+                went
+            );
+            // half the frame: past this the deck's line is outside the
+            // picture, which is the whole of what the window is for
+            let frame = Camera::new().fov_y.to_degrees() * 0.5;
+
+            assert!(
+                worst <= frame,
+                "from {}: the deck's own line went {:.1} degrees off the middle of the frame, which is more than the {:.0} that is in it",
+                from,
+                worst,
+                frame
+            );
         }
     }
 

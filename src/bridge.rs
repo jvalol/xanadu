@@ -2123,6 +2123,21 @@ pub fn ride_pace() -> f32 {
 /// width in half a second, which is one stride at `walk::FASTEST`.
 pub const HOLDS_THE_LANE: f32 = 6.0;
 
+/// How much of the run the ride covers from `along` in `dt`, as a share.
+///
+/// **Along the surface and not along the run.** At this pitch a metre of
+/// run is twenty-seven of rise, so a pace spent on the run would throw
+/// you into orbit at the middle and crawl at either end.
+///
+/// Public because the view asks it as well: `main`'s `deck_runs` reads
+/// the deck a fixed time ahead of you rather than a fixed length, the
+/// top of the deck being covered four times as fast as the middle.
+pub fn steps_along(along: f32, dt: f32) -> f32 {
+    let leaning = (1.0 + pitch(along).powi(2)).sqrt();
+
+    ride_pace() * dt / (RUN * leaning)
+}
+
 pub fn ride(reaches: f32, at: Vec3, going: Vec3, dt: f32, far: f32) -> Option<Vec3> {
     let along = on_the_deck(reaches, at, far)?;
     let foot = foot(reaches);
@@ -2140,11 +2155,7 @@ pub fn ride(reaches: f32, at: Vec3, going: Vec3, dt: f32, far: f32) -> Option<Ve
         false => 0.0,
     };
 
-    // **Along the surface and not along the run.** At this pitch a metre
-    // of run is twenty-seven of rise, so a pace spent on the run would
-    // throw you into orbit at the middle and crawl at either end.
-    let leaning = (1.0 + pitch(along).powi(2)).sqrt();
-    let next = along + push * ride_pace() * dt / (RUN * leaning);
+    let next = along + push * steps_along(along, dt);
 
     // **It hands you over at both ends rather than holding you at them.**
     // A clamp at the foot keeps you on a bridge you are walking away
@@ -2912,6 +2923,18 @@ pub fn treads(reaches: f32, reach: f32) -> Vec<Aabb> {
     out
 }
 
+/// The middle of the deck's top surface a share `along` of the way out.
+///
+/// **One point of the curve [`stations`] samples.** They are the same
+/// reading of [`high`] and this is here on its own because a camera asks
+/// about the piece it is standing on: `stations` answers in pieces, and
+/// two of these are a tangent.
+pub fn deck_at(reaches: f32, along: f32) -> Vec3 {
+    let foot = foot(reaches);
+
+    vec3(foot.x - along.clamp(0.0, 1.0) * RUN, high(along), foot.z)
+}
+
 /// The middle of the deck's top surface, every piece of the way along.
 ///
 /// **The one account of where the deck is**, which the mesh is built from
@@ -2925,9 +2948,8 @@ pub fn treads(reaches: f32, reach: f32) -> Vec<Aabb> {
 /// rounding to one would jump the end twenty three metres at a time while a
 /// span winds in, which is a thing lurching rather than growing.
 pub fn stations(reaches: f32, reach: f32) -> Vec<Vec3> {
-    let foot = foot(reaches);
     let (from, to) = (0.0, reach.clamp(0.0, 1.0));
-    let at = |along: f32| vec3(foot.x - along * RUN, high(along), foot.z);
+    let at = |along: f32| deck_at(reaches, along);
     let near = |one: &Vec3, other: &Vec3| (one.x - other.x).abs() <= 1e-4;
     let mut out = vec![at(from)];
 
