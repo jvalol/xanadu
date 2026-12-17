@@ -75,6 +75,30 @@ the plinth it is. It is a collider as well as a mesh, because the gap it
 fills is 0.45 and `walk::STEP` is 0.42: without it you step up under the
 wall and out the other side.
 
+**And it runs under the doorway, flat.**
+
+The course was laid under the walls that reach the floor, which of the
+hall's six boxes drops exactly one: the lintel over the door. So it broke
+where the way in is, and that is the one stretch of the wall a body walks
+across. The hall stood with daylight under its door and the floor's edge
+hanging over it. Jake, 2026-12-16: *the hall's floor floats above the
+ground.* A sill runs under a wall and a doorway is a hole in the wall,
+not a hole in the ground.
+
+That one stone stops at the floor rather than at the foot plus what the
+wall stands proud. Everywhere else the proud part is the plinth the look
+wants; at the gable it is 0.43, and across a way in it would be a step
+past `walk::STEP` and a door nobody can walk through.
+
+`SILL_OUT` also grew a course at the ends of a run and not only across
+its face, which at a corner is the next wall's own course and at the
+doorway was 0.3 of plinth standing 0.43 high inside each jamb: the well's
+fault of the same morning, a dead end down each side of a way through. A
+run of wall has a length and a thickness and the course grows across the
+thickness only. A house is one box standing for a whole outline, which
+has neither, so that one still grows all round; the steading's picture is
+what said so.
+
 The ground is the opposite and wants each piece on its own, which is what
 makes it a curve rather than a lid. That is `rides`, where the anchor is
 the thing itself, and `ground_tiles` is what gives it pieces to use.
@@ -249,6 +273,8 @@ centimetres outside the old cut, and it stands square now.
   world. — `valhalla::tests::you_cannot_walk_off_the_edge_of_the_world`
 - A walk in a frame is a walk in that frame and not along the world's
   own up. — `world::tests::a_walk_in_the_frame_is_not_a_walk_along_y`
+- The sill runs under the doorway and lies flat there —
+  `valhalla::tests::the_sill_runs_under_the_doorway_and_lies_flat_there`
 
 ## What it is not
 

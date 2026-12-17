@@ -515,24 +515,58 @@ pub fn proud(reaches: f32, one: &Built, at: Vec3) -> f32 {
 /// leaves daylight under the wall; where it stands proud of the foot it
 /// reads as the plinth it is.
 pub fn sill(reaches: f32, one: &Built) -> Vec<Aabb> {
-    let standing: Vec<Aabb> = if one.hall {
-        hall_walls(reaches)
+    // Each wall's footprint, and how high the course over it may stand.
+    //
+    // **Every wall of the hall and not only the ones that reach the
+    // floor.** This filtered on `min.y`, which of the six boxes drops
+    // exactly one: the lintel over the doorway. So the course broke
+    // where the way in is, and that is the one stretch of the wall a
+    // body walks across: the hall stood with daylight under its door and
+    // the floor's edge hanging over it. Jake, 2026-12-16: *the hall's
+    // floor floats above the ground.* A sill runs under a wall and a
+    // doorway is a hole in the wall, not a hole in the ground.
+    //
+    // **And that stone stops at the floor.** Everywhere else the course
+    // rises to the wall's foot plus what it stands proud, which is the
+    // plinth the look wants; at the gable that is 0.43, and across a way
+    // in it would be a step you cannot get over, since `walk::STEP` is
+    // 0.42. A threshold is flush with the boards or it is a wall.
+    let standing: Vec<(Aabb, Vec3, f32)> = match one.hall {
+        true => hall_walls(reaches)
             .into_iter()
-            .filter(|wall| wall.min.y < one.at.y + 0.01)
-            .collect()
-    } else {
-        vec![one.walls()]
+            .map(|wall| {
+                // **Out across the wall's thickness and not along its
+                // length.** `SILL_OUT` is how far a sill stands out from
+                // the face it carries, and a course grown at its ends as
+                // well reaches past the wall into whatever is beyond it.
+                // At a corner that is the next wall's own course and
+                // nobody can tell; at the doorway it is the way in, and
+                // each jamb had 0.3 of plinth standing 0.43 high inside
+                // the opening. That is the fault the well had the same
+                // morning, a dead end down each side of a way through.
+                let across = match wall.max.x - wall.min.x >= wall.max.z - wall.min.z {
+                    true => vec3(0.0, 0.0, SILL_OUT),
+                    false => vec3(SILL_OUT, 0.0, 0.0),
+                };
+
+                match wall.min.y > one.at.y + 0.01 {
+                    true => (wall, across, one.at.y + FLOOR_UP),
+                    false => (wall, across, f32::INFINITY),
+                }
+            })
+            .collect(),
+        // **All round for a house**, which is one box standing for the
+        // whole outline rather than a run of wall: it has no length and
+        // no thickness, so there is no end to leave alone. The steading
+        // is what said so, its plinth 0.1 short at four corners.
+        false => vec![(one.walls(), vec3(SILL_OUT, 0.0, SILL_OUT), f32::INFINITY)],
     };
     let mut out = Vec::new();
 
-    for wall in standing {
+    for (wall, across, highest) in standing {
         let slab = Aabb::new(
-            vec3(
-                wall.min.x - SILL_OUT,
-                one.at.y - SILL_DEEP,
-                wall.min.z - SILL_OUT,
-            ),
-            vec3(wall.max.x + SILL_OUT, one.at.y, wall.max.z + SILL_OUT),
+            vec3(wall.min.x, one.at.y - SILL_DEEP, wall.min.z) - across,
+            vec3(wall.max.x, one.at.y, wall.max.z) + across,
         );
 
         for stone in tiled_by(slab, SILL_STONE, SILL_LAP) {
@@ -547,7 +581,7 @@ pub fn sill(reaches: f32, one: &Built) -> Vec<Aabb> {
 
             out.push(Aabb::new(
                 stone.min,
-                vec3(stone.max.x, one.at.y + over, stone.max.z),
+                vec3(stone.max.x, (one.at.y + over).min(highest), stone.max.z),
             ));
         }
     }
@@ -2307,6 +2341,77 @@ mod tests {
     use crate::trail::Asked;
 
     const REACHES: f32 = 20.0;
+
+    /// Spec 0060: the sill runs under the doorway too, and lies flat there.
+    ///
+    /// **Both halves, because each is a way to get it wrong.** Left out,
+    /// the course breaks where the way in is and the hall stands with
+    /// daylight under its door: Jake, 2026-12-16, *the hall's floor
+    /// floats above the ground*. Laid like the rest of the course, it
+    /// rises as far proud of the foot as the gable does, which at 0.43
+    /// is a step past `walk::STEP` and a door you cannot walk through.
+    ///
+    /// Sampled across the whole east wall rather than at the doorway
+    /// alone, so the question is asked of the course and not of the one
+    /// piece this was about.
+    #[test]
+    fn the_sill_runs_under_the_doorway_and_lies_flat_there() {
+        let reaches = REACHES;
+        let one = hall(reaches);
+        let (door, wide, _) = doorway(reaches);
+        let stones = sill(reaches, &one);
+        let east = one.at.x + one.wide * 0.5 - WALL_THICK * 0.5;
+        let (south, north) = (one.at.z - one.long * 0.5, one.at.z + one.long * 0.5);
+        let mut asked = 0;
+
+        for n in 0..=40 {
+            let z = south + (north - south) * n as f32 / 40.0;
+            let at = vec3(east, 0.0, z);
+            let over = proud(reaches, &one, at);
+
+            if over <= 0.0 {
+                continue;
+            }
+
+            asked += 1;
+
+            let under: Vec<&Aabb> = stones
+                .iter()
+                .filter(|s| s.min.x <= east && s.max.x >= east && s.min.z <= z && s.max.z >= z)
+                .collect();
+
+            assert!(
+                under
+                    .iter()
+                    .any(|s| s.min.y <= one.at.y - over && s.max.y >= one.at.y),
+                "the wall stands {:.3} clear of the ball at z {:.2} and no \
+                 stone there reaches from the ground to its foot",
+                over,
+                z - door.z
+            );
+
+            if (z - door.z).abs() > wide * 0.5 {
+                continue;
+            }
+
+            for stone in under {
+                assert!(
+                    stone.max.y <= one.at.y + FLOOR_UP + 1e-3,
+                    "a stone in the doorway tops out {:.3} over the floor, \
+                     and `walk::STEP` is {}",
+                    stone.max.y - one.at.y - FLOOR_UP,
+                    crate::walk::STEP
+                );
+            }
+        }
+
+        assert!(
+            asked > 20,
+            "only {} of the samples stood clear of the ball, so this test \
+             asked almost nothing",
+            asked
+        );
+    }
 
     /// Spec 0068: a roof is pieces, and two courses do not line up.
     ///
