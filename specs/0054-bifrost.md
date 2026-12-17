@@ -739,6 +739,27 @@ stand is letting a dial walk one past the other, because the kerb has to
 be the more solid of the two or it stops being an edge. Each rung carries
 the pair, and the test reads every rung instead of the one it starts on.
 
+## The lane holds you, 2026-12-16
+
+Across the deck you used to steer, with the result clamped a body's radius
+short of the kerb. At a walk that is a choice; at a run it is bouncing off
+one rail and then the other, and a flick of the mouse carries you the whole
+width. Jake: *when on the bridge, the player should always be in the middle.
+it can be jarring to bounce between the guardrails at high speed.*
+
+So the deck takes the steering out and eases what is left of your offset
+away at `HOLDS_THE_LANE`, which clears the kerb's own two and a half metres
+inside one stride. Eased rather than snapped, because a snap on the frame
+you step on reads as the lane moving you rather than as the lane taking
+you, and the test asks for both: off the middle on the first frame, on it
+half a second later.
+
+What it costs is stepping aside to look over the edge while the deck is
+carrying you. The rail is at the top of a drop of up to fifteen hundred
+metres and the view over it is the view you already have, so the trade is
+worth taking; the place to stand and look down is the landing, which is
+walked rather than ridden.
+
 ## Acceptance criteria
 
 - The eye's climb has no jolt at the top of a step — `tests::the_eye_climbs_a_step_without_a_jolt`
@@ -756,6 +777,7 @@ the pair, and the test reads every rung instead of the one it starts on.
 - It springs from the ground and ends level. — `bridge::tests::it_rises_out_of_the_field_and_levels_off`
 - The rainbow is in the picture, where it was, and still blends. — `bridge::tests::every_colour_of_the_rainbow_is_still_in_the_picture`, `bridge::tests::the_rainbow_blends_rather_than_steps`
 - The deck carries you along itself, both ways, and only on itself. — `bridge::tests::the_deck_carries_you_along_and_nothing_else_does`
+- And down its own middle, however hard you push sideways. — `bridge::tests::the_deck_walks_you_down_its_middle`
 - And takes the time it says it takes. — `bridge::tests::the_ride_takes_the_time_it_says`
 - And lets go past the end of what is built. — `bridge::tests::nothing_rides_you_past_the_end`
 

@@ -2066,6 +2066,14 @@ pub fn ride_pace() -> f32 {
 /// argument that coming down you have gravity and a view. Gravity down
 /// seventeen hundred metres of rainbow is four minutes of holding nothing,
 /// which is the chore Jake asked not to have.
+/// How fast the deck brings you back to its own middle, as a share of
+/// what is left over a second.
+///
+/// **Fast enough that a run never reaches a rail and slow enough to
+/// see.** Six takes the kerb's two and a half metres down to a hand's
+/// width in half a second, which is one stride at `walk::FASTEST`.
+pub const HOLDS_THE_LANE: f32 = 6.0;
+
 pub fn ride(reaches: f32, at: Vec3, going: Vec3, dt: f32, far: f32) -> Option<Vec3> {
     let along = on_the_deck(reaches, at, far)?;
     let foot = foot(reaches);
@@ -2102,9 +2110,17 @@ pub fn ride(reaches: f32, at: Vec3, going: Vec3, dt: f32, far: f32) -> Option<Ve
 
     let along = next.min(far);
 
-    // across it you still steer, between the kerbs.
-    let half = WIDE * 0.5 - crate::RADIUS;
-    let across = (at.z + going.z * dt - foot.z).clamp(-half, half);
+    // **And down the middle of it.** You used to steer across the deck,
+    // clamped a body's radius short of the kerbs, and what that is at a
+    // run is bouncing off one rail and then the other. Jake, 2026-12-16:
+    // *when on the bridge, the player should always be in the middle. it
+    // can be jarring to bounce between the guardrails at high speed.*
+    //
+    // Eased and not snapped, and the ease is what makes stepping on at an
+    // angle read as the lane taking you rather than as the lane moving
+    // you: at `HOLDS_THE_LANE` the kerb's own two and a half metres are
+    // gone inside a stride. — `tests::the_deck_walks_you_down_its_middle`
+    let across = (at.z - foot.z) * (1.0 - (dt * HOLDS_THE_LANE).min(1.0));
 
     Some(vec3(foot.x - along * RUN, high(along), foot.z + across))
 }
@@ -7006,6 +7022,47 @@ pub mod tests {
         }
 
         crate::world::flattened(at)
+    }
+
+    /// Spec 0117: the deck walks you down its own middle.
+    ///
+    /// **Because steering across it is bouncing off the rails.** It used
+    /// to take `going.z` and clamp the result a body's radius short of
+    /// the kerb, so holding a diagonal at a run parked you against one
+    /// rail, and a flick of the mouse sent you across to the other. Jake,
+    /// 2026-12-16: *it can be jarring to bounce between the guardrails at
+    /// high speed.*
+    ///
+    /// Started hard against the kerb, which is where the old carry left
+    /// you, and pushed sideways the whole way, which is the input that
+    /// used to hold you there. The control is the first frame: it is not
+    /// a snap, so the answer has to be off the middle before it is on it.
+    #[test]
+    fn the_deck_walks_you_down_its_middle() {
+        let foot = foot(REACHES);
+        let kerb = WIDE * 0.5 - crate::RADIUS;
+        let dt = 1.0 / 60.0;
+        // up the deck and hard to one side, which is the diagonal that
+        // used to pin you
+        let going = vec3(-1.0, 0.0, 1.0).normalize() * crate::SPEED;
+        let mut at = vec3(foot.x - RUN * 0.5, high(0.5), foot.z + kerb);
+        let first = ride(REACHES, at, going, dt, reach(&done())).expect("carried");
+
+        assert!(
+            (first.z - foot.z).abs() < kerb && (first.z - foot.z).abs() > kerb * 0.5,
+            "the first frame put you {:.2} off the middle, which is a snap and not an ease",
+            first.z - foot.z
+        );
+
+        for _ in 0..30 {
+            at = ride(REACHES, at, going, dt, reach(&done())).expect("carried");
+        }
+
+        assert!(
+            (at.z - foot.z).abs() < 0.15,
+            "half a second of pushing sideways leaves you {:.2} off the middle",
+            at.z - foot.z
+        );
     }
 
     /// The deck carries you along itself, both ways, and only on itself.
