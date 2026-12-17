@@ -82,6 +82,19 @@ from nought rather than from the tree's own foot, which was the same
 answer for every tree in the garden and the field and twenty-six hundred
 metres wrong for this one.
 
+**And a word to get to it.** `--go glasir`, standing twenty-two metres
+south of the tree and looking up at it: that is most of the yard, a tree
+fourteen metres across needing about half as far again as it is wide
+before it reads as one thing. The hall's own landmark stands you inside
+the hall, so before this the only way to look at the tree was to arrive
+and walk out.
+
+**Brighter than first written**, by about half. The first palette was
+read off the painting as a colour, which came out olive beside the gold
+cloud: these are multipliers on a lit surface and the leaves shade each
+other, so what is written has to be what the brightest of them should
+reach rather than what the paint looks like.
+
 ## What the tests hold
 
 - `valhalla::tests::glasir_stands_in_the_yard_and_clear_of_what_is_already_in_it`:

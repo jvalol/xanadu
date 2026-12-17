@@ -2617,10 +2617,10 @@ pub const GLASIR_SHADE: glam::Vec3 = glam::vec3(1.0, 0.76, 0.34);
 pub const GLASIR_THROWS: f32 = 2.4;
 
 pub const GLASIR_CROWN: [Vec4; crate::garden::SHADES] = [
-    vec4(3.40, 2.55, 0.30, 1.0),
-    vec4(1.95, 1.25, 0.20, 1.0),
-    vec4(3.90, 3.10, 0.60, 1.0),
-    vec4(3.10, 0.80, 0.14, 1.0),
+    vec4(4.90, 3.70, 0.45, 1.0),
+    vec4(2.85, 1.85, 0.30, 1.0),
+    vec4(5.60, 4.50, 0.90, 1.0),
+    vec4(4.50, 1.20, 0.20, 1.0),
 ];
 
 /// The one colour a crown comes to when it is too far off to have four.

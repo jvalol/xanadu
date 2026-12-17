@@ -176,6 +176,26 @@ pub fn all(reaches: f32) -> Vec<Landmark> {
         at_the_end: false,
     });
 
+    // **Glasir, which is the one thing up there worth being sent to.**
+    // Spec 0299. The hall's own landmark stands you inside it, so before
+    // this the yard had no word at all: the way to look at the tree was
+    // to arrive at the hall and walk out of it.
+    //
+    // South of the tree and twenty-two metres off, which is most of the
+    // yard: at twelve the crown was the whole frame, a tree of fourteen
+    // metres across needing about half as far again as it is wide to be
+    // seen as one thing. Still looking up at it, the painting's own view
+    // being from underneath.
+    let tree = crate::valhalla::glasir(reaches);
+
+    out.push(Landmark {
+        slug: "glasir",
+        at: vec3(tree.at.x - 1.5, tree.at.y, tree.at.z - 22.0),
+        looking: tree.at + Vec3::Y * tree.tall * 0.58,
+        // only standing once the bridge is finished, like the hall
+        at_the_end: true,
+    });
+
     // down the street rather than across it, which is the fifty eight.
     // The village is staged by `--screenshot=village` and not by
     // `rooms::shots`, so this one is written here.
