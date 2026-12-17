@@ -56,6 +56,22 @@ pub const HIGH: f32 = crate::study::CASE.z;
 /// own height is a lid across the top of the flight.
 pub const HEADROOM: f32 = 2.1;
 
+/// The top of the stair head: where the shaft's sides stop and the lid over
+/// the whole of it sits.
+///
+/// **The stair runs outside the building**, behind the bookcase and under the
+/// lawn, and before 2026-12-17 it was open to the sky: the soffit was a slab a
+/// third of a unit thick following the flight down, with nothing over it, so
+/// its back came out of the grass as a timber ramp rising two and a half
+/// metres to the wall. Jake walked up it from the field: *this ramp goes
+/// nowhere i can see and the bookcase is accessible through it.* Filling what
+/// is over the soffit makes the stair head solid, and this is the one height
+/// the fill and the sides both stop at, because the lid is what closes the
+/// shaft.
+pub fn capped() -> f32 {
+    HEADROOM + THICK
+}
+
 /// How wide the passage behind it is.
 ///
 /// Wider than you by half again. A corridor with a hand's breadth either side
@@ -1455,6 +1471,28 @@ pub fn solid(reaches: f32) -> Vec<Aabb> {
     out
 }
 
+/// What the way down puts between the sight and whatever is past it.
+///
+/// **The whole shell, and the stair head is why.** `Room::opaque` held the
+/// building's own walls, and the shaft out under the lawn is not one of them:
+/// measured 2026-12-17, seventy-six standing places in the field behind the
+/// building could point straight through four metres of masonry at the book
+/// that opens the cellar and pull it. Jake found the near half of that from
+/// on top of the stair head: *the bookcase is accessible through it.*
+///
+/// **The shaft, and not the cellar's own walls.** Those have the way through
+/// to the baths cut in them, and a door set in a wall is at the wall's own
+/// distance: handed the whole shell, the sight lost the baths' door from
+/// inside the cellar, which `tests::the_sight_finds_what_each_work_in_the_clip_works`
+/// caught. What is wanted here is the masonry between the field and the
+/// book, which is the stair head and the two sides under it.
+pub fn stops_the_sight(reaches: f32) -> Vec<Aabb> {
+    let mut out = sides(reaches);
+
+    out.extend(head(reaches));
+    out
+}
+
 /// The slab the cellar's floor actually is, which `room::Room::grounds`
 /// gathers with every other room's.
 ///
@@ -1536,18 +1574,7 @@ fn shell(reaches: f32) -> Vec<Aabb> {
     // the soffit either. They reached the wall's near face and a unit and a
     // half above the nook's floor, which puts them inside the wall and inside
     // the room over it.
-    let shaft = SHAFT - LANDING - THICK;
-    let up = HEADROOM + THICK;
-    for side in [-1.0f32, 1.0] {
-        out.push(Aabb::from_center_size(
-            vec3(
-                face - THICK - shaft * 0.5,
-                (up - DOWN) * 0.5,
-                along + side * (PASSAGE + THICK) * 0.5,
-            ),
-            vec3(shaft, up + DOWN, THICK),
-        ));
-    }
+    out.extend(sides(reaches));
 
     // and the cellar's own walls, up to its own low ceiling
     let middle = -DOWN + TALL * 0.5;
@@ -1615,12 +1642,186 @@ fn shell(reaches: f32) -> Vec<Aabb> {
         out.push(Aabb::from_center_size(at, size));
     }
 
+    out.extend(head(reaches));
     out
+}
+
+/// The stair head: the mass between the rake and the lid.
+///
+/// **What makes the part of the way down that stands out in the lawn a solid
+/// thing rather than a ramp.** See `capped`. One box a step, sitting on the
+/// rake, because the rake is a slope and a flat-bottomed block over it would
+/// hang down into the landing at the top of the flight.
+///
+/// Between the shaft's sides rather than over them, so what shows outdoors
+/// is the sides' own faces and this one's flat top, and nothing of it shares
+/// a plane with anything already on show.
+pub fn head(reaches: f32) -> Vec<Aabb> {
+    let along = opening(reaches);
+    let face = back();
+
+    (0..STEPS)
+        .map(|n| {
+            let on = -(n as f32) * RISER + HEADROOM;
+            let from = face - LANDING - n as f32 * TREAD;
+
+            Aabb::from_center_size(
+                vec3(from - TREAD * 0.5, (on + capped()) * 0.5, along),
+                vec3(TREAD, capped() - on, PASSAGE),
+            )
+        })
+        .collect()
+}
+
+/// The shaft's two sides, so a stair with no bannister is still a stair you
+/// cannot walk off sideways.
+pub fn sides(reaches: f32) -> Vec<Aabb> {
+    let along = opening(reaches);
+    let face = back();
+    let shaft = SHAFT - LANDING - THICK;
+    let up = capped();
+
+    [-1.0f32, 1.0]
+        .iter()
+        .copied()
+        .map(|side| {
+            Aabb::from_center_size(
+                vec3(
+                    face - THICK - shaft * 0.5,
+                    (up - DOWN) * 0.5,
+                    along + side * (PASSAGE + THICK) * 0.5,
+                ),
+                vec3(shaft, up + DOWN, THICK),
+            )
+        })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A room of this building, for the two tests below that want one.
+    fn room() -> crate::room::Room {
+        crate::room::Room::of(
+            (0..12)
+                .map(|n| {
+                    crate::cabinet::Cabinet::found(
+                        &format!("game{}", n),
+                        std::path::Path::new("/nowhere"),
+                    )
+                })
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    /// A body of your size walked from one point towards another.
+    fn walked(solid: &[Aabb], from: Vec3, to: Vec3, seconds: f32) -> Vec3 {
+        let step = 1.0 / 60.0;
+        let (mut at, mut falling, mut owed) = (from, 0.0f32, 0.0f32);
+
+        for _ in 0..(seconds / step) as u32 {
+            let way = vec3(to.x - at.x, 0.0, to.z - at.z);
+            let wish = match way.length_squared() > 1e-4 {
+                true => way.normalize() * crate::SPEED,
+                false => Vec3::ZERO,
+            };
+            let (next, fell) =
+                crate::walk::walk(at, wish, falling, crate::RADIUS, step, solid, owed <= 0.0);
+
+            owed = (owed - crate::walk::CLIMBS * step).max(0.0) + (next.y - at.y).max(0.0);
+            at = next;
+            falling = fell;
+        }
+
+        at
+    }
+
+    /// Spec 0007: the stair head is a wall from the lawn, not a ramp up it.
+    ///
+    /// **The flight runs outside the building.** It leaves the nook behind
+    /// the bookcase, goes down under the lawn, and what was over it was a
+    /// rake a third of a unit thick with the sky on top: from the field its
+    /// back came out of the grass and climbed two and a half metres to the
+    /// wall in steps of a quarter, which is four tenths under `walk::STEP`.
+    /// Jake walked up it and asked what it was for. Filled to `capped` it is
+    /// a stair head, which is what a cellar stair outside a building has.
+    ///
+    /// Walked at rather than measured, because what was wrong with it was
+    /// that you could walk up it.
+    #[test]
+    fn the_stair_head_is_a_wall_from_the_lawn() {
+        let one = room();
+        let along = opening(one.reaches);
+        let ground = -DOWN + TALL;
+        let got = walked(
+            &one.solid(),
+            vec3(stair_foot() - 2.0, ground, along),
+            vec3(back(), ground, along),
+            6.0,
+        );
+
+        assert!(
+            got.y < ground + crate::walk::STEP,
+            "six seconds at the stair head puts you {:.2} up it",
+            got.y - ground
+        );
+        // and stopped at its face rather than inside it
+        assert!(
+            got.x < stair_foot() + TREAD,
+            "it walked to {:.2}, and the head starts at {:.2}",
+            got.x,
+            stair_foot()
+        );
+    }
+
+    /// Spec 0007: the lawn cannot point at the book that opens the cellar.
+    ///
+    /// **The sight is stopped by walls and the shaft is not one.** Measured
+    /// before this: seventy-six standing places in the field behind the
+    /// building could aim through the stair head at the one book and pull
+    /// it. Jake found it from on top of the head, which is the easiest half
+    /// of it to meet. `stops_the_sight` is the fix and this is what says so.
+    ///
+    /// The shaft's own footprint is left out of the sweep, because a body
+    /// in there is a body on the stair, and from the stair the case at the
+    /// top of the flight is exactly what you are meant to be able to point
+    /// at.
+    #[test]
+    fn nothing_in_the_lawn_can_point_at_the_book() {
+        let one = room();
+        let book = one.handle().expect("a book that is a handle");
+        let along = opening(one.reaches);
+        let aside = PASSAGE * 0.5 + THICK + crate::RADIUS;
+        let mut seen = Vec::new();
+        let mut x = stair_foot() - 5.0;
+
+        while x < back() {
+            let mut z = along - 4.0;
+
+            while z < along + 4.0 {
+                let outdoors = x < stair_foot() - crate::RADIUS || (z - along).abs() > aside;
+                let from = vec3(x, -DOWN + TALL + crate::EYE, z);
+
+                if outdoors
+                    && one.looking_at(from, book.center() - from) == Some(crate::room::Seen::Case)
+                {
+                    seen.push((x, z));
+                }
+
+                z += 0.5;
+            }
+
+            x += 0.5;
+        }
+
+        assert!(
+            seen.is_empty(),
+            "{} places in the lawn can pull the book, the first at {:?}",
+            seen.len(),
+            seen.first()
+        );
+    }
 
     /// Spec 0007: you stop far enough from the fire to see it.
     ///

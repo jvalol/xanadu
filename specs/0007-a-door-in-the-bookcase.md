@@ -275,6 +275,29 @@ mirrored in the same week: a layout convention that only a screenshot can check
 is one that gets checked by Jake.
 
 
+## The stair head, 2026-12-17
+
+The flight runs outside the building. It leaves the nook behind the bookcase,
+crosses under the back wall and goes down under the lawn, and what was over it
+was a rake a third of a unit thick with the sky on top. The stair starts at the
+nook's floor and the ground outside is a little below that, so the rake has to
+come out of the grass whatever else is true: from the field its back rose two
+and a half metres to the wall in steps of a quarter, and a quarter is four
+tenths under `walk::STEP`. Jake walked up it and asked what it was for.
+
+It is filled now, between the shaft's two sides and up to the same lid they
+stop at, so what stands in the lawn is a flat-topped stair head: a wall from
+every side, which is what a cellar stair outside a building has over it. The
+rake stays exactly as it was, because from underneath it was never wrong.
+
+The second half he found from on top of it. The sight is stopped by walls and
+the shaft is not one of them, so it could point through the whole stair head at
+the book that opens the cellar: measured, seventy-six standing places in the
+field behind the building could pull it. The shaft and its head stop the sight
+now. Not the cellar's own walls, which have the way through to the baths cut in
+them, and a door set in a wall is at the wall's own distance: handed those as
+well, the sight lost the baths' door from inside the cellar.
+
 ## Acceptance criteria
 
 - You can walk up a step, and the shallowest is not the hardest. — `walk::tests::it_climbs_a_step`
@@ -285,6 +308,8 @@ is one that gets checked by Jake.
 - Walking off a step takes you down it. — `walk::tests::it_walks_you_back_down`
 - And a wall still stops you, which is what the room is built of. — `walk::tests::a_wall_is_still_a_wall`
 - A tread is well inside what you can climb. — `cellar::tests::a_tread_is_lower_than_a_step`
+- The stair head is a wall from the lawn, not a ramp up it. — `cellar::tests::the_stair_head_is_a_wall_from_the_lawn`
+- And nothing standing in the lawn can point at the book that opens the cellar. — `cellar::tests::nothing_in_the_lawn_can_point_at_the_book`
 - And the run fits the shaft that holds it. — `cellar::tests::the_stair_fits_the_shaft`
 - You can walk down the stair and back up it. — `cellar::tests::you_can_walk_down_it_and_back_up`
 - Shut, the way down is not there; open, it is, off the middle as well as along it. — `room::tests::the_case_is_a_door`

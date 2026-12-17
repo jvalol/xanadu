@@ -2782,7 +2782,14 @@ impl Room {
         // has somebody in it". Jake walked it and found that. Spec 0063
         // parked all three, and what is left is the walls this room has
         // always had.
-        self.walls.clone()
+        // **And the way down to the cellar**, which is out under the lawn
+        // behind the building and is not in any room's wall list. See
+        // `cellar::stops_the_sight`: without it the field could point at
+        // the one book through the whole of the stair head.
+        let mut out = self.walls.clone();
+
+        out.extend(crate::cellar::stops_the_sight(self.reaches));
+        out
     }
 
     /// What you are looking at: the nearest thing the line of sight meets, said
