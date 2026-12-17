@@ -143,8 +143,35 @@ every boundary, five times up the climb. The kerb is swept a run at a time
 now, a run being a span or a joint, and nothing is shared across a boundary,
 so the change is where the change is.
 
+## The game opens in front of it, 2026-12-17
+
+The stone has stood out in the field from the first minute since this spec,
+and the game opened indoors with its back to it, in the hall's doorway, where
+the building says what it has (twelve cabinets) and nothing about what it is
+for. Jake: *instead of starting in the arcade start in front of the stone that
+gives clues to where the trail ends: valhalla.*
+
+So a plain run now opens five and a half metres off the stone's carved face
+and two and a half aside, looking up at the top of the band. What is in that
+frame is the stone saying BIFROST in runes, the ledger slab at its foot with
+the one line the building is still holding, the bridge's own stub of rainbow
+in the sky to the left, and the lit building behind your shoulder. Nothing
+was added to the world for it; it is where you are put.
+
+The place is the stone's own landmark, so `--go stone` and a fresh run stand
+together. `R` still returns you to the doorway, which is a way out of being
+stuck inside and not an opening.
+
+**Eight tests took the opening as "indoors by default"**, which is the part of
+this worth writing down: one asked for the map the hall draws, one for the
+keys the hall offers, one measured a mouse turn against a yaw of nought, and
+`walk_through`'s routes are all written from the doorway. Each says where it
+stands now.
+
 ## Acceptance criteria
 
+- The game opens in front of the stone, far enough back to see it and looking
+  at it. — `tests::the_game_opens_in_front_of_the_stone`
 - The stone and its footing are there before anything has been answered. —
   `bridge::tests::the_stone_stands_before_the_first_answer`
 - The face names the first station not given, and names nothing once every one

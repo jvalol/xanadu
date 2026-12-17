@@ -1083,6 +1083,9 @@ fn going_to(reaches: f32) -> Option<Pose> {
 /// ask.** `going_to` reads `--go` and cannot be called from a test, and
 /// what went wrong here is a line inside it.
 /// — `tests::a_landmark_stands_you_where_its_own_map_says`
+/// The landmark the game opens at, per spec 0118 and Jake on 2026-12-17.
+const OPENS_AT: &str = "stone";
+
 fn stands_in(reaches: f32, place: &landmark::Landmark) -> Pose {
     let (yaw, pitch) = rooms::aimed(reaches, place.at, place.looking);
 
@@ -2667,6 +2670,21 @@ impl Arcade {
         // the aisle, worked out from a cabinet rather than written as a
         // bearing so a thirteenth game cannot leave it pointing at a wall.
         let (posed_at, posed_yaw) = posed(&room);
+        // **Where the game opens.** Jake, 2026-12-17: *instead of starting
+        // in the arcade start in front of the stone that gives clues to
+        // where the trail ends: valhalla.* It opened in the hall's doorway,
+        // which is the room the games are in and says nothing about what
+        // the building is for; the stone says BIFROST in runes, carries the
+        // ledger at its foot, and stands under the sky the bridge is
+        // missing from. Spec 0118 put it out there from the first minute
+        // for exactly this reason and then left you indoors.
+        //
+        // `landmark` holds where it is, so `--go stone` and the opening are
+        // one place. — `tests::the_game_opens_in_front_of_the_stone`
+        let opens = landmark::of(reaches, OPENS_AT)
+            .as_ref()
+            .map(|place| stands_in(reaches, place))
+            .expect("the landmark the game opens at");
         let (pool_at, pool_size, pool_deep) = spa::pool(reaches);
         let (tub_at, tub_wide, tub_deep) = spa::tub(room.reaches);
         let mut pool = blitzkit::water::Water::new(pool_at, pool_size, pool_deep, spa::CELLS);
@@ -2732,7 +2750,7 @@ impl Arcade {
                     (_, true, _) => tesseract::posed().0,
                     (_, _, true) if staged_in_the_village() => village::posed(reaches).0,
                     (_, _, true) => posed_at,
-                    _ => doorway,
+                    _ => opens.at,
                 },
             },
             standing_in: 0,
@@ -3070,11 +3088,12 @@ impl Arcade {
                     (_, true, _) => tesseract::posed().1,
                     (_, _, true) if staged_in_the_village() => village::posed(reaches).1,
                     (_, _, true) => posed_yaw,
-                    _ => 0.0,
+                    _ => opens.yaw,
                 },
             },
             // level out past the door, where there is no floor worth looking
-            // down at, and a little down in the hall
+            // down at, a little down in the hall, and a little up at the
+            // stone the game opens in front of
             pitch: match staged_pose {
                 Some((at, looking_at)) => rooms::aimed(reaches, at, looking_at).1,
                 None => match (staged_in_the_tesseract(), staged() && staged_in_the_hall()) {
@@ -3086,7 +3105,7 @@ impl Arcade {
                     // Not straight down: the limb and the space over it
                     // are what say you are in orbit rather than flying.
                     _ if riding().is_some() => RIDES_TILTED.to_radians(),
-                    _ => 0.0,
+                    _ => opens.pitch,
                 },
             },
             turning: 0.0,
@@ -20667,6 +20686,12 @@ fn walk_through(route: &str) -> (bool, Option<room::Seen>) {
     let mut eaten = Vec::new();
     let mut stuck = Vec::new();
 
+    // **From the doorway, which every route here is written from.** The
+    // game opens out at the stone since 2026-12-17 and these walk the
+    // building: left to wherever the opening happens to be, twelve of
+    // them walked across a lawn and passed. A route is written from a
+    // place, so this says which rather than inheriting one.
+    one.back_to_the_door();
     one.seen = one.what_i_see();
 
     for (n, step) in steps.iter().enumerate() {
@@ -25725,7 +25750,7 @@ mod tests {
     /// starts in is the one the list holds.
     #[test]
     fn no_voice_reaches_another_layer() {
-        let mut game = Arcade::new();
+        let mut game = at_the_door();
         let ear = game.looking_from();
         let places = [(
             noise::room_at(game.room.reaches, game.at),
@@ -25762,7 +25787,7 @@ mod tests {
     /// halves, so only the layer can be what silences it.
     #[test]
     fn no_map_is_drawn_on_another_layer() {
-        let mut game = Arcade::new();
+        let mut game = at_the_door();
 
         let mut here = Geometry::new();
         game.draw_the_map(&mut here);
@@ -25838,7 +25863,7 @@ mod tests {
     /// checked the field could pass without this change existing.
     #[test]
     fn no_map_is_drawn_where_there_is_nothing_to_map() {
-        let mut game = Arcade::new();
+        let mut game = at_the_door();
 
         let mut inside = Geometry::new();
         game.draw_the_map(&mut inside);
@@ -25878,7 +25903,7 @@ mod tests {
     /// constant passes any test that only looks at one place.
     #[test]
     fn the_key_list_is_told_where_you_are_standing() {
-        let mut game = Arcade::new();
+        let mut game = at_the_door();
         let door = game.stood_where();
 
         assert!(
@@ -26086,7 +26111,7 @@ mod tests {
     /// taken out.
     #[test]
     fn no_map_of_the_building_is_drawn_inside_the_tesseract() {
-        let mut game = Arcade::new();
+        let mut game = at_the_door();
 
         let mut out = Geometry::new();
         game.draw_the_map(&mut out);
@@ -27269,6 +27294,79 @@ mod tests {
                 slug, one.gate
             );
         }
+    }
+
+    /// A game standing in the hall's doorway, which is where the arcade
+    /// opened until 2026-12-17.
+    ///
+    /// **Because a test about the building has to say it is in the
+    /// building.** The opening is out at the stone now, and eight tests
+    /// here took `Arcade::new`'s standing place as "indoors by default":
+    /// one asked for the map that is drawn in the hall, one for the keys
+    /// the hall offers, and one measured a turn against a yaw of nought.
+    /// Each of those is about something the hall has, so each says so.
+    fn at_the_door() -> Arcade {
+        let mut one = Arcade::new();
+
+        one.back_to_the_door();
+        one
+    }
+
+    /// Spec 0118: the game opens in front of the stone, not in the hall.
+    ///
+    /// **Because the room you start in says nothing about the building.**
+    /// Jake, 2026-12-17: *instead of starting in the arcade start in front
+    /// of the stone that gives clues to where the trail ends: valhalla.*
+    /// The stone has stood out there from the first minute since 0118 and
+    /// the game opened with its back to it.
+    ///
+    /// Three things, and the third is the one that would rot quietly: the
+    /// opening is the stone's landmark and not a second copy of where the
+    /// stone is, so `--go stone` and a fresh run stand in the same place.
+    #[test]
+    fn the_game_opens_in_front_of_the_stone() {
+        let reaches = room::Room::of(games()).reaches;
+        let place = landmark::of(reaches, OPENS_AT).expect("the opening landmark");
+        let pose = stands_in(reaches, &place);
+        let (stone, size) = bridge::runestone_at(reaches);
+        let stood = world::flattened(pose.at);
+
+        // in front of its carved face, which is the side the ledger lies on
+        assert!(
+            stood.x > stone.x,
+            "the game opens behind the stone, at {:.2} against its {:.2}",
+            stood.x,
+            stone.x
+        );
+
+        // and near enough to read it: the whole stone inside a half of the
+        // view, which is what the frame is for
+        let off = (stood - stone).length();
+
+        assert!(
+            off > size.y && off < size.y * 3.0,
+            "it opens {:.1} from a stone {:.1} tall",
+            off,
+            size.y
+        );
+
+        // and looking at it rather than past it
+        let at = pose.at + world::up_at(pose.at) * crate::EYE;
+        let way = world::placed(place.looking) - at;
+        let round = (way.normalize().dot((world::placed(stone) - at).normalize())).acos();
+
+        // measured against what the stone itself takes up from there, so
+        // the rule is that it is in the middle of the view rather than a
+        // number somebody picked: the look is up at the top of the carved
+        // band, which is well inside the rock and nowhere near its middle.
+        let subtends = (size.y * 0.5 / off).atan();
+
+        assert!(
+            round < subtends,
+            "it opens looking {:.2} radians off a stone that takes up {:.2} from there",
+            round,
+            subtends
+        );
     }
 
     /// Spec 0060: inside the hall at the end of the trail.
@@ -28695,7 +28793,7 @@ mod tests {
     /// both and a test that forgets the tail is testing the old behaviour.
     fn turned_for(held: f32) -> Arcade {
         let dt = 1.0 / 60.0;
-        let mut one = Arcade::new();
+        let mut one = at_the_door();
 
         one.looking[3] = true;
         for _ in 0..frames(held) {
@@ -28849,7 +28947,7 @@ mod tests {
     /// 0003's sight has to follow the hand exactly.
     #[test]
     fn the_mouse_is_not_eased() {
-        let mut one = Arcade::new();
+        let mut one = at_the_door();
 
         one.locked = true;
         one.mouse_motion(glam::vec2(100.0, 0.0));
@@ -29952,7 +30050,7 @@ mod tests {
     /// so a room that moves takes its own anchor with it.
     #[test]
     fn the_fill_gets_to_the_rooms_that_are_open() {
-        let mut one = Arcade::new();
+        let mut one = at_the_door();
         let reaches = one.room.reaches;
         // eye height over the cellar's floor, which is where the pool table
         // stands. Beside it rather than over it: the table is 0.78 tall and an

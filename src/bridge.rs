@@ -2177,7 +2177,10 @@ pub const CLEARS: f32 = 3.0;
 ///
 /// The clearing round it has to hold either way, so the place it stands is
 /// its own question and [`runestone`] is that place plus the bridge.
-fn runestone_at(reaches: f32) -> (Vec3, Vec3) {
+///
+/// **Public since 2026-12-17**, because the game now opens in front of it
+/// and `landmark` works out where to stand from where it is.
+pub fn runestone_at(reaches: f32) -> (Vec3, Vec3) {
     let foot = foot(reaches);
 
     (

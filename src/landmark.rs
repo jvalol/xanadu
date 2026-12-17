@@ -36,6 +36,15 @@ pub struct Landmark {
     pub at_the_end: bool,
 }
 
+/// How far in front of the runestone's face the game opens, and how far
+/// aside.
+///
+/// Five and a half metres takes the whole of a 3.6 metre stone without
+/// tipping your head back, and two and a half aside is what moves the
+/// bridge's own line out from behind it.
+const STANDS_OFF: f32 = 5.5;
+const STANDS_ASIDE: f32 = 2.5;
+
 /// Every one of them, rooms first and then the things inside a room.
 pub fn all(reaches: f32) -> Vec<Landmark> {
     let mut out = Vec::new();
@@ -64,10 +73,40 @@ pub fn all(reaches: f32) -> Vec<Landmark> {
         });
     }
 
+    // **The stone out in the field, which is where the game opens.**
+    // Jake, 2026-12-17: *instead of starting in the arcade start in front
+    // of the stone that gives clues to where the trail ends: valhalla.*
+    //
+    // In front of its carved face, which is the side the ledger slab lies
+    // on, and a little aside so the stone does not stand in front of the
+    // bridge it is about: from here the rainbow's stub is off to one side
+    // and the building is behind your shoulder. Far enough back that the
+    // whole stone is in the frame without looking up at it.
+    //
+    // Named here rather than in `main`, the same as the pool's metre and
+    // a half off the coping: where the stone is belongs to `bridge`, and
+    // where a person stands to read it belongs to this list.
+    let (stone, size) = crate::bridge::runestone_at(reaches);
+
+    out.push(Landmark {
+        slug: "stone",
+        at: vec3(stone.x + STANDS_OFF, 0.0, stone.z + STANDS_ASIDE),
+        // the top of the carved band, which lifts the frame off the grass
+        // and puts the bridge's own stub in the sky beside the stone. The
+        // band's middle was level, and level here is a lot of lawn.
+        looking: vec3(
+            stone.x,
+            stone.y - size.y * 0.5 + size.y * crate::bridge::FACE_TO,
+            stone.z,
+        ),
+        at_the_end: false,
+    });
+
     // **The hall, which has no staged pose of its own**, its picture
-    // being `media/screenshot.png` and worked out from a cabinet. Where
-    // this one starts you is where the game starts you, which is the one
-    // account of that: `room::Room::doorway`.
+    // being `media/screenshot.png` and worked out from a cabinet. It
+    // stands you in the doorway, which is where the game used to open and
+    // is still the one account of where that is: `room::Room::doorway`,
+    // which R also comes back to.
     let room = crate::room::Room::of(crate::games());
     let door = room.doorway();
 
