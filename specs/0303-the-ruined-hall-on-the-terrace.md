@@ -161,9 +161,12 @@ which is a square of its length plus its breadth. Asked of the box it is
 drawn in, two blocks whose boxes merely touch still go through each
 other, since both are spun about their middles.
 
-**Drawn at the stone's own size.** `boxed` lays six faces a box with the
-UVs counted in metres over `TILE` 1.9, which is six courses of
-`carpet::stonework` to the tile. A scaled cube would carry those six
+**Drawn at the stone's own size.** `carpet::stone_box` lays six faces a
+box with the UVs counted in metres over `STONE_TILE` 1.9, which is six
+courses of `carpet::stonework` to the tile. It sits beside that picture
+rather than in this hall, because how big the stone is drawn is a fact
+about the picture: Asgard's wall is laid in the same course off the same
+one, and a copy of the number here would be two lists of it. A scaled cube would carry those six
 courses stretched over whatever the face is, which is the fault this
 building has made in four rooms. The tone is `aim::RUIN_SHADE`, the
 shaded one of the pair the colonnade through the glass is cut from.

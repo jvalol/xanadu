@@ -15,6 +15,7 @@
 //! time.
 
 use blitzkit::texture::TextureData;
+use glam::Vec3;
 
 /// How many texels across one tile of it is.
 pub const WOVEN: u32 = 160;
@@ -514,6 +515,65 @@ pub const STONE_SEED: u32 = 0x5EED_0006;
 const STONE_PALE: i32 = 206;
 const STONE_JOINT: i32 = 128;
 
+/// How many courses [`stonework`] lays to one tile of itself, and how many
+/// metres of wall that tile covers.
+///
+/// **Here and not in the wall that wears it**, which is where they started.
+/// A course is 1.9 over six, 0.317, and a block in it is about half a metre
+/// by a third: a stone two people lift. That is a fact about this picture
+/// and about how big it is drawn, so it is one fact however many walls are
+/// built out of it. The ruined hall had it, and when Asgard's wall wanted
+/// the same course it would have had to read the ruin's, which is a wall
+/// taking its masonry from another building rather than from the stone.
+pub const STONE_COURSES: u32 = 6;
+pub const STONE_TILE: f32 = 1.9;
+pub const COURSE: f32 = STONE_TILE / STONE_COURSES as f32;
+
+/// One box, as six faces with the stone laid on them at its own size.
+///
+/// **And not a scaled cube.** A cube's picture runs nought to one on every
+/// face however big that face is, so one of these stretched over a twelve
+/// metre wall is six courses twelve metres long: blocks you can count from
+/// across the field. Here each face counts its own tiles out of its own
+/// size, so the picture is the same size on a wall and on a stone that came
+/// off it.
+///
+/// `turn` is about y, since everything built out of this stands up.
+pub fn stone_box(out: &mut blitzkit::mesh::MeshData, box_: blitzkit::collision::Aabb, turn: f32) {
+    let middle = box_.center();
+    let half = box_.size() * 0.5;
+    let spin = glam::Quat::from_rotation_y(turn);
+
+    for (way, up) in [
+        (Vec3::X, Vec3::Y),
+        (Vec3::NEG_X, Vec3::Y),
+        (Vec3::Z, Vec3::Y),
+        (Vec3::NEG_Z, Vec3::Y),
+        (Vec3::Y, Vec3::Z),
+        (Vec3::NEG_Y, Vec3::Z),
+    ] {
+        let across = up.cross(way);
+        let deep = (half * way.abs()).length();
+        let wide = (half * across.abs()).length();
+        let high = (half * up.abs()).length();
+        let face = middle + spin * (way * deep);
+        let (u, v) = (spin * across, spin * up);
+        let normal = (spin * way).to_array();
+        let first = out.vertices.len() as u32;
+
+        for (x, y) in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+            out.vertices.push(blitzkit::mesh::Vertex::new(
+                (face + u * (wide * x) + v * (high * y)).to_array(),
+                normal,
+                [(x + 1.0) * wide / STONE_TILE, (y + 1.0) * high / STONE_TILE],
+            ));
+        }
+
+        out.indices
+            .extend_from_slice(&[first, first + 1, first + 2, first, first + 2, first + 3]);
+    }
+}
+
 pub fn stonework(seed: u32) -> TextureData {
     let mut rng = seed | 1;
     let mut next = move || {
@@ -525,7 +585,7 @@ pub fn stonework(seed: u32) -> TextureData {
 
     // where each course sits and where the joints in it fall, decided before
     // any pixel is laid so a block is one block all the way across
-    let courses = 6u32;
+    let courses = STONE_COURSES;
     let deep = STONE / courses;
     let laid: Vec<(i32, Vec<u32>)> = (0..courses)
         .map(|_| {

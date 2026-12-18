@@ -40,11 +40,12 @@ pub const WALL: f32 = COURSE * 2.0;
 /// How many metres of wall one tile of [`crate::carpet::stonework`]
 /// covers.
 ///
-/// **Six courses to the tile**, which is what that texture draws, so a
-/// course is 1.9 / 6 and a block in it is about half a metre by a
-/// third. That is a stone two people lift, which is the size the rest of
-/// this building's masonry is drawn at.
-pub const TILE: f32 = 1.9;
+/// **Read from the picture and not written here.** Six courses to the
+/// tile is what that texture draws, and how big the tile is drawn is a
+/// fact about the stone rather than about this hall: Asgard's wall is
+/// laid in the same course off the same picture, and a second copy of
+/// the number here would be two lists of one thing.
+pub const TILE: f32 = crate::carpet::STONE_TILE;
 
 /// How far the hall stands clear of the yard's own walls, so there is a
 /// way round the outside of it.
@@ -93,7 +94,7 @@ pub const DOORWAY: f32 = TILE;
 /// wall does not fall into dice. A block that came off this wall is one
 /// course high, a whole number of courses long, and either the wall's
 /// full thickness or split down the bed.
-pub const COURSE: f32 = TILE / 6.0;
+pub const COURSE: f32 = crate::carpet::COURSE;
 
 /// How long a fallen block is, in courses, and how deep, as a share of
 /// the wall's thickness. Three lengths and two depths, which is what a
@@ -1093,6 +1094,10 @@ pub fn mesh(room: &crate::room::Room) -> MeshData {
 
 /// One box, as six faces with the stone laid on them at its own size.
 ///
+/// `carpet::stone_box`'s, since Asgard's wall wanted the same six faces
+/// and a wall taking its masonry from another building is not where that
+/// belongs.
+///
 /// **Not a scaled cube.** A cube's texture runs nought to one on every
 /// face however big the face is, so a twelve metre wall drawn from one
 /// would carry six courses of masonry stretched the length of it. This
@@ -1308,38 +1313,7 @@ pub fn chips(room: &crate::room::Room) -> Vec<(Aabb, f32)> {
 }
 
 fn boxed(out: &mut MeshData, box_: Aabb, turn: f32) {
-    let middle = box_.center();
-    let half = box_.size() * 0.5;
-    let spin = glam::Quat::from_rotation_y(turn);
-
-    for (way, up) in [
-        (Vec3::X, Vec3::Y),
-        (Vec3::NEG_X, Vec3::Y),
-        (Vec3::Z, Vec3::Y),
-        (Vec3::NEG_Z, Vec3::Y),
-        (Vec3::Y, Vec3::Z),
-        (Vec3::NEG_Y, Vec3::Z),
-    ] {
-        let across = up.cross(way);
-        let deep = (half * way.abs()).length();
-        let wide = (half * across.abs()).length();
-        let high = (half * up.abs()).length();
-        let face = middle + spin * (way * deep);
-        let (u, v) = (spin * across, spin * up);
-        let normal = (spin * way).to_array();
-        let first = out.vertices.len() as u32;
-
-        for (x, y) in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-            out.vertices.push(blitzkit::mesh::Vertex::new(
-                (face + u * (wide * x) + v * (high * y)).to_array(),
-                normal,
-                [(x + 1.0) * wide / TILE, (y + 1.0) * high / TILE],
-            ));
-        }
-
-        out.indices
-            .extend_from_slice(&[first, first + 1, first + 2, first, first + 2, first + 3]);
-    }
+    crate::carpet::stone_box(out, box_, turn)
 }
 
 #[cfg(test)]
