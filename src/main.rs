@@ -8979,22 +8979,24 @@ impl Arcade {
         // rather than in `room::solid` because that list is the building's
         // own plan and an outline has no roof on it.
         out.extend(roof::solid(&self.room));
+        // and the rock the building stands on, which is square because
+        // the building is. Spec 0136.
         out.extend(base::solid(&self.room));
         turned.extend(behind::solid_turned(self.room.reaches, self.at));
 
-        if field::underfoot(&out, self.at) {
-            turned.extend(field::solid_turned(self.room.reaches, self.at));
-        }
+        // **What grows out there stops you wherever you are standing,
+        // and the field's own ground only holds you up where it is what
+        // is under your feet.** Those are two questions and this used to
+        // ask one: `underfoot` gated the whole of the field, so a body on
+        // the rock, which reads as a body inside the building, lost the
+        // trees and bushes along with the ground, and walked through
+        // every one of them. Six of them stand inside the pad's own
+        // rectangle.
+        turned.extend(field::things_turned(self.room.reaches, self.at));
 
-        // and the rock the building stands on, which is square because the
-        // building is. Spec 0136.
-        //
-        // **Added after `underfoot` and not before.** That asks whether
-        // anything of the building is over your head or under your feet,
-        // in the flat frame the building is written in, and the rock's own
-        // boxes are in the world's. Asked of both, a body standing on the
-        // rock read as a body inside the building.
-        out.extend(base::solid(&self.room));
+        if field::underfoot(&out, self.at) {
+            turned.push(field::ground_turned(self.at));
+        }
 
         // and the bridge, which is out in the field and is not there at
         // all until every room has given up what it asks. Spec 0054, and
@@ -24268,6 +24270,83 @@ mod tests {
 
     fn climbed_the_bridge_at(running: bool, dt: f32, frames: u32) {
         climbed_the_bridge_from(running, dt, frames, 0.0);
+    }
+
+    /// Spec 0136: what grows on the rock is still in your way while you
+    /// are standing on it.
+    ///
+    /// **Because `underfoot` is a question about the building and the
+    /// rock is not the building.** It asks whether anything of the plan
+    /// is over your head, round you or under your feet, and answers no
+    /// for a body out in the field, which is what puts the field's own
+    /// ground, its wall and everything growing in it into the list. The
+    /// rock's boxes cover the whole pad and reach `base::DEEP` below it,
+    /// so a list with them in it answers yes everywhere on the rock: the
+    /// body reads as standing inside the building, and the field is
+    /// never asked.
+    ///
+    /// The rock held you up either way, which is why this went unseen.
+    /// What it cost was everything else out there: six things with
+    /// height to them stand inside the pad's own rectangle, and a body
+    /// on the rock walked through all six.
+    #[test]
+    fn what_grows_on_the_rock_is_still_in_the_way() {
+        let mut one = Arcade::new();
+        let reaches = one.room.reaches;
+        let rock = base::solid(&one.room);
+        let pad = base::around(&one.room);
+        let over = |at: Vec3| {
+            rock.iter().any(|box_| {
+                box_.min.x <= at.x && box_.max.x >= at.x && box_.min.z <= at.z && box_.max.z >= at.z
+            })
+        };
+
+        // the first thing with any height to it that stands where the
+        // rock is under it. Asked of the field rather than written down:
+        // what grows out there is a scatter, and a spot copied in here
+        // is a spot that moves the day the seed does.
+        let mut grows = None;
+        let mut x = pad.min.x;
+
+        while x < pad.max.x && grows.is_none() {
+            let mut z = pad.min.z;
+
+            while z < pad.max.z && grows.is_none() {
+                let ask = vec3(x, 0.0, z);
+
+                if over(ask) {
+                    grows = field::solid_turned(reaches, ask)
+                        .into_iter()
+                        .map(|one| one.bounds())
+                        .find(|box_| {
+                            box_.size().y > 0.8 && over(vec3(box_.center().x, 0.0, box_.center().z))
+                        });
+                }
+
+                z += 3.0;
+            }
+
+            x += 3.0;
+        }
+
+        let grows = grows.expect("nothing with any height to it grows on the rock at all");
+        let middle = grows.center();
+
+        // stood beside it, at its own height, which is on the rock by
+        // the search above
+        one.at = vec3(middle.x + 1.6, middle.y, middle.z);
+
+        assert!(
+            one.standing_on()
+                .iter()
+                .any(|box_| box_.contains_point(middle)),
+            "standing on the rock at {:.1} {:.1}, the thing growing at \
+             {:.1} {:.1} is not in the way",
+            one.at.x,
+            one.at.z,
+            middle.x,
+            middle.z
+        );
     }
 
     /// Spec 0119: a span that is still arriving is not there yet.

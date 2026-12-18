@@ -1068,6 +1068,29 @@ fn trunk(kind: usize, stood: &Stood) -> (f32, f32) {
     (tall.min(1.8), 0.26 * stood.size)
 }
 
+/// The field's two halves, since they are asked for in two places.
+///
+/// **Because the ground under you is a question and a tree is not.**
+/// Whether the field's own ground is what holds you up depends on where
+/// you are standing: over the building's pad it is not, and
+/// `field::underfoot` is the question that says so. Whether a trunk
+/// stops you does not depend on that at all. Taken as one list, a body
+/// standing on the rock walked through everything growing on it, which
+/// `main::tests::what_grows_on_the_rock_is_still_in_the_way` caught on
+/// 2026-12-18.
+pub fn ground_turned(at: Vec3) -> blitzkit::collision::Obb {
+    patch_at(at)
+}
+
+/// Everything out here that is not the ground: the plank bridge and the
+/// trunks.
+pub fn things_turned(reaches: f32, at: Vec3) -> Vec<blitzkit::collision::Obb> {
+    let mut out = solid_turned(reaches, at);
+
+    out.remove(0);
+    out
+}
+
 pub fn solid_turned(reaches: f32, at: Vec3) -> Vec<blitzkit::collision::Obb> {
     // **Asked flat for everything but the patch.** Spec 0136: the wall
     // and the scatter are both written in the building's own

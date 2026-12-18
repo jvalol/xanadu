@@ -1470,3 +1470,34 @@ The order is reversed now when the face looks the other way, and
 the rock's meshes and compares each triangle's winding against the
 normal its own vertices carry. It is the general form of the fault, so
 it holds for the treads and the terrace too.
+
+## Six things on the rock you walked straight through, 2026-12-18
+
+`standing_on` asked `field::underfoot` of a list with the rock in it,
+and then asked it again of a list without. Both lines were there: the
+earlier one came in when the world went round, the later one with a note
+saying it must come after and not before. The note was right about the
+reading and wrong about which half of the field it was protecting.
+
+`underfoot` is a question about the building: whether any of the plan is
+over your head, around you, or under your feet. The rock's boxes cover
+the whole pad and reach `base::DEEP` below it, so a list holding them
+answers yes everywhere on the rock, and a body standing on the rock read
+as a body inside the building. That is what the note describes.
+
+What it took away was not only the field's ground. `field::solid_turned`
+is the ground *and* everything standing in it, so a body on the rock
+lost the trees and the bushes too: six things with height to them stand
+inside the pad's own rectangle, mostly on the lawn over the baths, and a
+body on the rock walked through all six.
+
+Two questions, so two lists. `field::ground_turned` is the patch under
+your feet and is still asked behind `underfoot`, because over the pad it
+is not what holds you up: offered there, it settles a standing body by
+two centimetres, which
+`tests::a_walked_corner_turns_as_far_as_a_pivot_and_goes_somewhere`
+reads as a pivot that walked. `field::things_turned` is the plank bridge
+and the trunks, and goes in wherever you are standing.
+`tests::what_grows_on_the_rock_is_still_in_the_way` asks the field what
+grows on the pad rather than naming a spot, since what is out there is a
+scatter, and fails if the walk cannot feel it.
