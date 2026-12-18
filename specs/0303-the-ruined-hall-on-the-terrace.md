@@ -30,17 +30,23 @@ own line and the pad's north rim, so a hall written here cannot stand
 still while the terrace under it moves. Inside that yard the hall keeps
 `ROUND` 2.5 metres clear on each long side, stands
 `BEHIND_THE_GARDEN` 11 metres off the garden's wall and stops `SHORT`
-12 metres before the rim, which is 11.2 by 37.2 metres of hall in a yard
-of 16.2 by 60.2.
+12 metres before the rim. Those three are a least and not a figure: see
+the setting-out below, which takes the hall down to the whole blocks
+that fit inside them and gives the remainder back to the way round and
+to the floor the stair arrives on. In a yard of 16.2 by 60.2 that
+leaves 10.8 by 36.7 metres of hall, which is 34 courses by 116.
 
 **What is left of each wall is a shape, not a measurement.** `left_of`
 gives each side its stretches as shares of its own length with a height
 each: the west wall low and gapped, the east carrying most of its height,
 the north gable with the piece of its peak that is still up, the south
 with the doorway in it. Written as shares, the ruin is the same ruin
-whatever size the yard turns out to be. The doorway is the exception at
-`DOORWAY` 1.5 metres, because a hole a body goes through is its own
-requirement and this building's own doors are 0.95.
+whatever size the yard turns out to be, and each boundary between two
+stretches is taken to the nearest course line when the run is built.
+The doorway is the exception at `DOORWAY`, because a hole a body goes
+through is its own requirement and this building's own doors are 0.95:
+one `TILE`, which is 1.9 and twice the door, and six courses so that
+centred in an even-numbered gable both jambs land on a course line.
 
 **The crest is what says ruin.** The first build drew each stretch as a
 box, and a box's top is a straight line a hundred blocks long: what
@@ -75,6 +81,44 @@ three high, and every stretch's height is snapped to a course line when
 the run is built. `left_of` still says how much is left in metres,
 which is the right way to say it, but a wall is built in blocks, and
 left unsnapped every top in the ruin stopped halfway up one.
+
+**And the plan is in courses, which is the half that was missing.**
+Jake, of the build with the stone sized and the heights snapped:
+*there are still irregular shapes that make it seem like nobody
+measured them or the layout plan when it was built.* The stone was in
+courses by then and the hall holding it was not. The three insets are
+clearances, and a clearance is a distance a body needs rather than a
+length a mason lays, so taken straight they left the hall 11.15 by
+37.15: 35.2 courses by 117.3. No wall of it was a whole number of
+blocks long, and everything set out from a corner of it inherited the
+remainder, which is the fault read from outside as nobody having
+measured anything.
+
+So `in_courses` cuts each span back to the courses that fit, and to an
+even number of them between the two wall faces, since the posts stand
+either side of the centre line and the door is centred in its gable:
+an odd count puts both on the half course, which is a block sawn down
+its length to make the setting-out come out. The leftover goes where it
+was wanted anyway, half to each side of the way round and all of the
+north end's to the stair's landing.
+
+**The posts stand on bays.** They stood at 0.18, 0.38, 0.58 and 0.78 of
+the hall's length, which is how you space four things evenly and says
+nothing about a building: the gaps were a fifth of whatever the hall
+turned out to be, so the roof they carried had no bay in it and the end
+bays were half the size of the middle ones. `BAY` is two tiles of the
+wall's own picture, twelve courses and 3.8 metres, and the row is laid
+out from the centre line at half a bay and carries on while there is
+room, so the spacing is the bay, the count is however many bays the
+hall turns out to be long, and the row is symmetric about the middle.
+Sixteen stumps in the hall as it stands, against eight.
+
+Across, `AISLE` puts them eight courses in from each inner face, which
+leaves 2.22 metres clear between wall and post against the 1.05 the
+skill asks for, and the nave at fourteen courses: a nave narrower than
+its aisles is a corridor with a corridor each side of it. The row stops
+while a post still has that same clearance from the gable, which is why
+the end bay is the long one.
 
 **And weathered.** Jake again: *there isn't any crumbling, blocks like
 this aged by centuries get weathered and fall apart a bit.* Every loose
@@ -197,6 +241,11 @@ near each other by coincidence and answer different questions.
   `ruin::tests::no_stone_of_it_stands_in_another`
 - Every loose stone is one course high and a whole number of courses
   long. — `ruin::tests::every_stone_came_off_this_wall`
+- Measured from the hall's south-west corner, no face of a wall, a post
+  or a crest stone falls between two courses. —
+  `ruin::tests::it_is_set_out_in_courses`
+- Each row of posts is one bay between neighbours and centred on the
+  hall. — `ruin::tests::the_posts_stand_on_the_bays`
 - The hall is not counted as spec 0133's colonnade. —
   `tests::neither_place_can_see_the_other`
 

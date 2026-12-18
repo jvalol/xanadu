@@ -67,11 +67,15 @@ pub const BEHIND_THE_GARDEN: f32 = 11.0;
 
 /// How wide the way in is.
 ///
-/// **Its own number and not a share of the wall.** A doorway is as wide
-/// as the body going through it, which is 0.9, and this building's own
-/// doors are 0.95. Half as much again, because the leaf is long gone and
-/// what is left is the hole it hung in.
-pub const DOORWAY: f32 = 1.5;
+/// **One tile of the wall's own picture**, which is six courses and
+/// 1.9. A doorway is as wide as the body going through it, which is
+/// 0.9, and this building's own doors are 0.95: twice that, because
+/// the leaf is long gone and what is left is the hole it hung in.
+///
+/// It is in courses like everything else in plan here, and in an even
+/// number of them, so that centred in its gable both jambs stand on a
+/// course line rather than halfway through a block.
+pub const DOORWAY: f32 = TILE;
 
 /// The course the wall is laid in, which is the picture's own: six to
 /// `TILE`, as `carpet::stonework` lays them.
@@ -124,6 +128,25 @@ const CREST_SEED: u32 = 0x1F35_A7C1;
 const FELL_SEED: u32 = 0x77B1_0E25;
 const CHIP_SEED: u32 = 0x4D9C_3B07;
 
+/// How long a bay is.
+///
+/// **Two tiles of the wall's own picture**, which is twelve courses
+/// and 3.8. A bay is the span a pair of posts carries, so it is the
+/// one length in this building that is neither a stone nor a
+/// clearance, and taking it off the masonry's own module is what keeps
+/// the posts standing on course lines.
+pub const BAY: f32 = TILE * 2.0;
+
+/// How far in from the inner face of a side wall the posts stand.
+///
+/// **Eight courses, which leaves seven clear.** The post is two
+/// courses thick, so an aisle set out at eight has 2.22 between the
+/// wall and the post, against the 1.05 the skill asks for anywhere
+/// somebody has to pass. That puts the nave at fourteen courses, 4.43,
+/// which is wider than either aisle: a nave narrower than its aisles
+/// is a corridor with a corridor each side of it.
+pub const AISLE: f32 = COURSE * 8.0;
+
 /// The yard the hall stands in: the piece of the terrace that spec 0302
 /// filled, bounded by what was already round it.
 pub fn yard(room: &crate::room::Room) -> Aabb {
@@ -144,18 +167,60 @@ pub fn yard(room: &crate::room::Room) -> Aabb {
     )
 }
 
-/// The hall's own outline, which is the yard less the way round it.
+/// The hall's own outline, which is the yard less the way round it,
+/// cut back to the courses that fit.
+///
+/// **Whole blocks both ways.** Jake, of the first build: *there are
+/// still irregular shapes that make it seem like nobody measured them
+/// or the layout plan when it was built.* The insets round this hall
+/// are round numbers of metres because every one of them is a
+/// clearance, and a clearance is a distance a body needs rather than a
+/// length a mason lays. Taken straight they left the hall 11.15 by
+/// 37.15, which is 35.2 courses by 117.3, so no wall of it was a whole
+/// number of blocks long and nothing standing on one could be set out
+/// from a corner.
+///
+/// So the clearances stay what they are, a least and not a figure, and
+/// the outline is the courses that fit inside them. What will not make
+/// a whole block goes where it is wanted anyway: half to each side of
+/// the way round, and all of the north end's to the floor the stair
+/// arrives on.
 pub fn walls(room: &crate::room::Room) -> Aabb {
     let yard = yard(room);
+    let (west, east) = (yard.min.x + ROUND, yard.max.x - ROUND);
+    let south = yard.min.z + BEHIND_THE_GARDEN;
+    let north = yard.max.z - SHORT;
+    let (wide, long) = (in_courses(east - west), in_courses(north - south));
+    let spare = (east - west - wide) * 0.5;
 
     Aabb::new(
-        vec3(
-            yard.min.x + ROUND,
-            yard.min.y,
-            yard.min.z + BEHIND_THE_GARDEN,
-        ),
-        vec3(yard.max.x - ROUND, yard.min.y, yard.max.z - SHORT),
+        vec3(west + spare, yard.min.y, south),
+        vec3(west + spare + wide, yard.min.y, south + long),
     )
+}
+
+/// A span cut down to the courses that fit in it, with an even number
+/// of them between the two wall faces.
+///
+/// **Even, so the hall has a middle.** The posts stand either side of
+/// the centre line rather than on it and the door is centred in its
+/// gable, so an odd count puts both of them on the half course, which
+/// is a block sawn down its length to make the setting-out come out.
+fn in_courses(span: f32) -> f32 {
+    let inside = ((span - WALL * 2.0) / COURSE).floor() as i32;
+
+    (inside - inside.rem_euclid(2)) as f32 * COURSE + WALL * 2.0
+}
+
+/// A distance along a wall, taken to the nearest course line.
+///
+/// **The shares in [`left_of`] say the shape and the courses say the
+/// stone.** A stretch 0.22 of the wall long ends partway through a
+/// block, and then the crest laid along its top starts partway through
+/// one as well, which is the fault read from the outside as nobody
+/// having measured anything.
+fn on_a_course(along: f32) -> f32 {
+    (along / COURSE).round() * COURSE
 }
 
 /// What is left standing of each wall, as the stretches it is left in.
@@ -219,7 +284,10 @@ pub fn runs(room: &crate::room::Room) -> Vec<(Aabb, Vec3)> {
             // nobody measured them*.
             let high = (high / COURSE).round() * COURSE;
 
-            let (low, far) = (from + (to - from) * start, from + (to - from) * end);
+            let (low, far) = (
+                from + on_a_course((to - from) * start),
+                from + on_a_course((to - from) * end),
+            );
 
             for (low, far) in cut_for_the_door(side, low, far, walls) {
                 let near = if along_x {
@@ -285,21 +353,40 @@ fn cut_for_the_door(side: Vec3, from: f32, to: f32, walls: Aabb) -> Vec<(f32, f3
 /// aisles and a nave, and what says so once the roof is off is where the
 /// posts stood. Cut off at the height the rot stopped at, which is about
 /// a knee.
+///
+/// **On the bays, and not at shares of the hall.** They stood at 0.18,
+/// 0.38, 0.58 and 0.78 of its length, which is how you space four
+/// things in a row and not how a hall is set out: a post carries the
+/// end of a bay, so the spacing is [`BAY`] and the count is however
+/// many bays the hall turns out to be long. Laid out from the centre
+/// line at half a bay, so the row is symmetric about the middle of the
+/// hall and every span between two of them is one bay.
+///
+/// The end bay is the long one. A post wants [`AISLE`]'s 1.05 of
+/// clearance from the gable as much as from the side wall, so the row
+/// stops while there is room for that rather than carrying on to a
+/// stump standing against the end wall.
 pub fn posts(room: &crate::room::Room) -> Vec<Aabb> {
     let walls = walls(room);
     let floor = walls.min.y;
-    let wide = walls.max.x - walls.min.x;
-    let long = walls.max.z - walls.min.z;
+    let middle = (walls.min.z + walls.max.z) * 0.5;
+    let room_for_one = (walls.max.z - walls.min.z) * 0.5 - WALL - AISLE;
     let mut out = Vec::new();
 
-    for side in [0.26f32, 0.74] {
-        for along in [0.18f32, 0.38, 0.58, 0.78] {
-            let at = vec3(walls.min.x + wide * side, floor, walls.min.z + long * along);
+    for side in [walls.min.x + WALL + AISLE, walls.max.x - WALL - AISLE] {
+        let mut step = BAY * 0.5;
 
-            out.push(Aabb::new(
-                at - vec3(POST * 0.5, 0.0, POST * 0.5),
-                at + vec3(POST * 0.5, POST_UP, POST * 0.5),
-            ));
+        while step <= room_for_one {
+            for along in [middle - step, middle + step] {
+                let at = vec3(side, floor, along);
+
+                out.push(Aabb::new(
+                    at - vec3(POST * 0.5, 0.0, POST * 0.5),
+                    at + vec3(POST * 0.5, POST_UP, POST * 0.5),
+                ));
+            }
+
+            step += BAY;
         }
     }
 
@@ -1605,5 +1692,112 @@ mod tests {
             gone,
             standing
         );
+    }
+
+    /// **Every face of it in plan stands on a course line.** Jake, of
+    /// the build before this one: *there are still irregular shapes
+    /// that make it seem like nobody measured them or the layout plan
+    /// when it was built.* The stones themselves were already sized in
+    /// courses by then; what was not was the hall they are laid in,
+    /// whose outline came straight off clearances in round metres. A
+    /// wall 35.2 courses long cannot be built out of whole blocks, and
+    /// everything set out from its corners inherits the remainder.
+    ///
+    /// So this asks the question of the plan rather than of the stone:
+    /// measured from the hall's south-west corner, no face of a wall,
+    /// a post or a stone on a wall head falls between two courses.
+    #[test]
+    fn it_is_set_out_in_courses() {
+        let room = building();
+        let walls = walls(&room);
+        let mut pieces: Vec<(&str, Aabb)> = Vec::new();
+
+        for (run, _) in runs(&room) {
+            pieces.push(("a wall", run));
+        }
+
+        for post in posts(&room) {
+            pieces.push(("a post", post));
+        }
+
+        for stone in crest(&room) {
+            pieces.push(("a stone on a wall head", stone));
+        }
+
+        for (what, box_) in pieces {
+            for (way, at) in [
+                ("west", box_.min.x - walls.min.x),
+                ("east", box_.max.x - walls.min.x),
+                ("south", box_.min.z - walls.min.z),
+                ("north", box_.max.z - walls.min.z),
+            ] {
+                let courses = at / COURSE;
+                let off = (courses - courses.round()).abs() * COURSE;
+
+                assert!(
+                    off < 1e-3,
+                    "the {} face of {} stands {:.4} off the course line, \
+                     which is {:.2} of a block, and it is {:.3} courses \
+                     from the corner",
+                    way,
+                    what,
+                    off,
+                    off / COURSE,
+                    courses
+                );
+            }
+        }
+    }
+
+    /// **Each row of posts is a row of bays.** They used to stand at
+    /// 0.18, 0.38, 0.58 and 0.78 of the hall's length, which spaces
+    /// four things evenly and says nothing about the building: the
+    /// gaps were 0.2 of whatever the hall turned out to be, so the
+    /// roof they carried had no bay in it and the end bays were half
+    /// the size of the middle ones.
+    ///
+    /// Now the gap is [`BAY`] and the count is what fits, so this asks
+    /// for exactly that, and for the row to be centred: a hall read
+    /// from one gable and from the other is the same hall.
+    #[test]
+    fn the_posts_stand_on_the_bays() {
+        let room = building();
+        let walls = walls(&room);
+        let middle = (walls.min.z + walls.max.z) * 0.5;
+
+        for side in [walls.min.x + WALL + AISLE, walls.max.x - WALL - AISLE] {
+            let mut row: Vec<f32> = posts(&room)
+                .into_iter()
+                .filter(|post| (post.center().x - side).abs() < 1e-3)
+                .map(|post| post.center().z)
+                .collect();
+
+            row.sort_by(|a, b| a.partial_cmp(b).unwrap());
+
+            assert!(
+                row.len() >= 4,
+                "a hall {:.1} long has {} posts down one side of it",
+                walls.max.z - walls.min.z,
+                row.len()
+            );
+
+            for pair in row.windows(2) {
+                assert!(
+                    (pair[1] - pair[0] - BAY).abs() < 1e-3,
+                    "two posts in a row stand {:.3} apart and a bay is {:.3}",
+                    pair[1] - pair[0],
+                    BAY
+                );
+            }
+
+            let ends = (row[0] + row[row.len() - 1]) * 0.5;
+
+            assert!(
+                (ends - middle).abs() < 1e-3,
+                "a row of posts is centred on {:.3} and the hall on {:.3}",
+                ends,
+                middle
+            );
+        }
     }
 }
