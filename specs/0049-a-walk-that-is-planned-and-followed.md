@@ -230,6 +230,43 @@ ground, which is the half of that question the readout's second number
 answers on its own, and which holds the cellar, the stair's foot and the
 baths.
 
+## A bucket as wide as the reach, 2026-12-17
+
+The glass room was an island in the graph for as long as this has existed,
+and nothing noticed because the tour walked that flight by hand. Spec
+0301's trail planned a leg to it and `--tour` said what it had been saying
+all along: *there is no way from the door*, about a stair Jake walks up.
+
+Two places join when they are within `NEIGHBOUR`, which is half a step
+more than the lattice's spacing, and the sweep that finds candidates looks
+in the cells that touch the one a place is in. Those cells were `APART`
+wide, so a pair 0.65 apart could sit two cells away and never be put to
+the walk test at all. Both halves were written on purpose and each is
+right on its own; together they mean the reach is a third longer than the
+search.
+
+A stair is where it bites, because a stair is the one place the lattice
+is not on the lattice. A tread narrower than `APART` carries one place in
+its middle, and the floor's own last place at the foot is thrown out,
+since a body standing there stands in the bottom step. So the gap from
+floor to first tread is wider than anywhere else in the building and
+wider than the search, while `walked` and `walked_straight` both say the
+walker walks it.
+
+The buckets are `NEIGHBOUR` wide now. The distance test is unchanged, so
+no edge exists that did not before; what changed is that the pairs are
+asked. It costs the cheap half of the sweep and not the walk tests, which
+are what this is slow for: the whole suite is unmoved.
+
+What it retires is scaffolding. Spec 0301's route reached the glass room
+by a waypoint a stride short of the foot, a hand-walked flight and a
+hand-walked return, and left the mirrors by a waypoint in the nook; all
+four were the same fault seen four times. The flight is planned both
+ends now. The crossing's way home stays hand-walked for a reason of its
+own: it is made from the other side of spec 0134's fold, where the glass
+stair is not in `elysium::solid` and a plan is refused on geometry that
+really is not there.
+
 ## Acceptance criteria
 
 - The clip looks at the moon, at an hour the moon is up and west for the length of the film. — `tour::tests::the_clip_looks_at_the_moon`
@@ -269,6 +306,9 @@ baths.
   it. — `tests::a_frame_is_paired_with_where_the_body_was`
 - The readout says how high the body
   was. — `tests::the_readout_says_how_high_the_body_was`
+- A flight is joined to the floor it stands on, both from the door and
+  from a body standing on the flight. —
+  `tour::tests::a_flight_is_joined_to_the_floor_it_stands_on`
 
 ### Verified by hand
 

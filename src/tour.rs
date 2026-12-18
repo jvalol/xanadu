@@ -23,6 +23,15 @@ use glam::{vec3, Vec3};
 /// test per neighbour and this already does thousands.
 pub const APART: f32 = 0.5;
 
+/// How far apart two places may be and still be joined.
+///
+/// Half a step more than the lattice's own spacing, because a tread puts
+/// its one place in its middle rather than on the lattice, and because a
+/// place a body does not fit in is thrown away, which leaves its
+/// neighbours further apart than `APART`. The buckets the joining sweeps
+/// are this wide for the same reason.
+pub const NEIGHBOUR: f32 = APART * 1.5;
+
 /// How close counts as arrived, both for the planner's own walk tests and
 /// for the follower.
 pub const NEAR: f32 = APART * 0.45;
@@ -313,15 +322,27 @@ pub fn ways(grounds: &[(&'static str, Aabb)], solid: &[Aabb], within: Aabb) -> W
     let mut next = vec![Vec::new(); spots.len()];
     // **Bucketed, because this is the expensive part.** Every pair that is
     // close enough costs a walk, and asking every pair whether it is close
-    // enough costs the square of the lattice. The buckets are the lattice's
-    // own spacing, so a place's neighbours are in the nine round it.
+    // enough costs the square of the lattice.
+    //
+    // **A bucket is as wide as the furthest a neighbour may be**, which is
+    // the whole point of the ±1 sweep below: two places in cells that
+    // touch are within two cells of each other, so a bucket narrower than
+    // `NEIGHBOUR` hides pairs the distance test would have taken. It was
+    // `APART`, a third narrower, and what it hid was the way onto a stair.
+    // The nook's own last place at the glass flight's foot is thrown out
+    // by `stood`, a body there standing in the bottom step, so the floor
+    // stops 0.65 from the first tread: two cells of 0.5 apart, one cell of
+    // 0.75. The walker walks it, `walked` and `walked_straight` both said
+    // so, and the pair was never put to them. Fourteen treads joined each
+    // other and nothing else, so the glass room was an island and the tour
+    // walked the flight by hand.
     let mut buckets: std::collections::HashMap<(i32, i32, i32), Vec<usize>> =
         std::collections::HashMap::new();
     let cell = |at: Vec3| {
         (
-            (at.x / APART).floor() as i32,
-            (at.y / APART).floor() as i32,
-            (at.z / APART).floor() as i32,
+            (at.x / NEIGHBOUR).floor() as i32,
+            (at.y / NEIGHBOUR).floor() as i32,
+            (at.z / NEIGHBOUR).floor() as i32,
         )
     };
 
@@ -346,7 +367,7 @@ pub fn ways(grounds: &[(&'static str, Aabb)], solid: &[Aabb], within: Aabb) -> W
 
                         // neighbours only, which at this spacing is the
                         // eight round you and anything a step up or down
-                        if spots[one].at.distance(spots[two].at) > APART * 1.5 {
+                        if spots[one].at.distance(spots[two].at) > NEIGHBOUR {
                             continue;
                         }
 
@@ -1153,11 +1174,6 @@ pub fn trail(room: &crate::room::Room) -> Vec<Step> {
                 route.push(Step::Stand(1.6));
                 route.push(Step::At(at, 0));
                 route.push(Step::Stand(1.0));
-                // and back out through the leaf, because the next leg
-                // is in the nook and a corridor with one end has to be
-                // left the way it was entered. A leg from in here to the
-                // glass wing's stair is one the planner refuses.
-                route.push(Step::At(vec3(nook.min.x + STANDS_BACK, 0.0, leaf_at.z), 0));
             }
             // up the glass wing's stair and straight at the ball, which
             // takes hold of you itself: spec 0133's crossing wants
@@ -1168,38 +1184,27 @@ pub fn trail(room: &crate::room::Room) -> Vec<Step> {
                 let foot = crate::glass::stair_foot(reaches);
                 let head = crate::glass::stair_head(reaches);
 
-                // **Planned to the nook and walked from there.** The
-                // stair's foot stands exactly on the line where the nook
-                // ends and the wing begins, which is a point the lattice
-                // lays nothing on: planned to, the leg is refused. So the
-                // plan stops a stride short of it and the flight itself
-                // is walked, the way the pool's water is.
-                route.push(Step::At(foot + vec3(0.0, 0.0, 0.8), 0));
-                route.push(Step::Look(head));
-                route.push(Step::Toward(crate::world::placed(head)));
-                route.push(Step::Stand(1.0));
+                route.push(Step::At(foot, 0));
+                route.push(Step::At(head, 0));
                 route.push(Step::Look(at));
                 route.push(Step::Toward(crate::world::placed(at)));
                 route.push(Step::Stand(2.0));
-                // and back through it, the fold being its own way home,
-                // because the rest of the trail is in this world
+                // **And home on foot, because a plan cannot be made from
+                // the other side.** Crossing puts the body on spec 0134's
+                // other layer, where what stops you is `elysium::solid`
+                // and the glass stair is not in it, so a leg planned
+                // while over there is refused and the route walks off the
+                // landing. Pointed at and walked, the fold is its own way
+                // back and the stair is a stair again by the time the
+                // next leg plans anything.
                 route.push(Step::Toward(crate::world::placed(at)));
                 route.push(Step::Stand(2.0));
                 route.push(Step::Toward(crate::world::placed(head)));
-                // **Well clear of the bottom tread.** A stride past the
-                // foot leaves you standing on the lowest riser at a
-                // quarter of a metre up, and the next leg is planned
-                // from where the body is: the lattice is laid on floors,
-                // so a body on a stair has nothing under it and the plan
-                // is refused.
                 route.push(Step::Toward(crate::world::placed(
                     foot + vec3(0.0, 0.0, 2.5),
                 )));
                 route.push(Step::Stand(1.0));
             }
-            // and out to the sun, walked rather than planned: a leg this
-            // long is the sixty-seven thousand places the comment in
-            // `clip` says stopped the picture for twenty-five seconds.
             crate::trail::Asked::ReachedTheSun => {
                 // **Through the gap first**, which used to be a station
                 // of its own and is now only the way in: the sun stands
@@ -2764,6 +2769,47 @@ mod tests {
         assert!(
             ways.plan((from, 0), (to, 0), &solid).is_some(),
             "there is no way from the door to the far end of the nook"
+        );
+    }
+
+    /// A flight is joined to the floor it stands on.
+    ///
+    /// **The glass room was an island and the lattice was not the reason.**
+    /// Its fourteen treads each carried two places and joined each other,
+    /// the nook's floor carried five hundred, and no edge ran between the
+    /// two, so `--tour` answered "there is no way from the door" about a
+    /// stair Jake walks up. The buckets the joining sweeps were `APART`
+    /// wide while the joining reached `APART * 1.5`, which can only find a
+    /// pair two cells apart by luck. A stair is exactly where that bites:
+    /// the floor's own last place at the foot is thrown out, a body there
+    /// standing in the bottom step, so the gap to the first tread is 0.65
+    /// and no two places in the building are further apart than that and
+    /// still meant to join.
+    ///
+    /// Written at the glass stair because that is where it was found, and
+    /// the cellar's flight answers the same question from the other side:
+    /// its treads are narrower than the lattice and it was reachable all
+    /// along, so a pass here is not a pass by accident.
+    #[test]
+    fn a_flight_is_joined_to_the_floor_it_stands_on() {
+        let room = crate::room::Room::of(crate::games());
+        let solid = room.solid();
+        let from = room.doorway();
+        let head = crate::glass::stair_head(room.reaches);
+        let ways = ways(&room.walkable(), &solid, region(from, head));
+
+        assert!(
+            ways.plan((from, 0), (head, 0), &solid).is_some(),
+            "there is no way from the door to the head of the glass stair"
+        );
+
+        // and from a body standing on the flight, which is where a leg
+        // planned after walking one starts from
+        let on_it = crate::glass::stair_foot(room.reaches) + Vec3::Y * crate::cellar::RISER;
+
+        assert!(
+            ways.plan((on_it, 0), (head, 0), &solid).is_some(),
+            "a body on the bottom tread can plan nothing"
         );
     }
 
