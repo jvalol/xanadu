@@ -138,3 +138,26 @@ ground it stands in, which is what keeps the outermost one reaching the
 field. The tallest drawn is 0.20 against 1.28, and
 `base::tests::no_riser_stands_taller_than_its_step` measures the drawn
 triangles rather than the boxes, because the boxes were never wrong.
+
+## Grass on the lawn over the baths, 2026-12-18
+
+Jake, in the same picture: *the grass abruptly changes pattern.*
+
+The pattern is the same picture either side of the line. What changes is
+that one side has things growing out of it. `field::cover` sows tufts,
+flowers and leaf fall wherever `bears` says the field is, and `bears`
+asks `roofed`, which keeps the field off the thirty three by eighty four
+metres over the bath house. That rule is right for what it was written
+for: a plant is placed on the globe, and over that room the globe is more
+than a metre under the lawn, so what grew there grew buried.
+
+The answer is the height, not the keep-out. `field::padded` says whether
+a spot is on that lawn and hands back `base::top`, and a plant with one
+stands flat on the pad with no tilt, because the pad does not follow the
+curve and nothing standing on it should either. `base::top` is the shelf's
+own height, named once now that two places ask it.
+
+Still bare: the quarter the terrace filled this morning, which is east of
+`field::starts` and so outside the half plane the field sows at all. That
+is the ground the ruins go on, and it can have its cover when it knows
+what it is.

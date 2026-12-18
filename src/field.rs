@@ -306,14 +306,38 @@ pub fn in_the_wall(reaches: f32, at: Vec3) -> bool {
 /// Each room's own box and not a list of footprints written here, because
 /// a second account of where a room is is one that drifts from the room.
 fn roofed(reaches: f32, at: Vec3) -> bool {
-    let over = |box_: Aabb| {
-        at.x >= box_.min.x - crate::room::THICK
-            && at.x <= box_.max.x + crate::room::THICK
-            && at.z >= box_.min.z - crate::room::THICK
-            && at.z <= box_.max.z + crate::room::THICK
-    };
+    over(crate::spa::room(reaches), at) || over(crate::cellar::ground(reaches), at)
+}
 
-    over(crate::spa::room(reaches)) || over(crate::cellar::ground(reaches))
+/// Whether a spot is over a room, with the wall's thickness counted in.
+fn over(box_: Aabb, at: Vec3) -> bool {
+    at.x >= box_.min.x - crate::room::THICK
+        && at.x <= box_.max.x + crate::room::THICK
+        && at.z >= box_.min.z - crate::room::THICK
+        && at.z <= box_.max.z + crate::room::THICK
+}
+
+/// The lawn on the bath house's roof, and how high it is.
+///
+/// **Grass grows on it, which it did not until 2026-12-18.** [`roofed`]
+/// keeps the field from sowing the globe under a pad that is a metre
+/// above it, and that was the whole answer: nothing at all grew on the
+/// thirty three by eighty four metres over the baths, while the meadow
+/// up to its edge is tufts, flowers and leaf fall. Jake, standing at the
+/// rock's north-west corner: *the grass abruptly changes pattern.* What
+/// changes is not the pattern. One side has things growing on it.
+///
+/// So the sowing asks this instead, and what it gets back is the height
+/// to stand the plant at: flat, on the pad, with no tilt, because the
+/// pad does not follow the curve and neither does anything standing on
+/// it. Only the baths, whose roof is the lawn. The cellar's pad is the
+/// hall's own ground and the rooms are what stands on that.
+pub fn padded(reaches: f32, at: Vec3) -> Option<f32> {
+    if open(reaches, at) && !in_the_wall(reaches, at) && over(crate::spa::room(reaches), at) {
+        Some(crate::base::top(reaches))
+    } else {
+        None
+    }
 }
 
 /// Whether the ground at a spot bears trees.
@@ -702,6 +726,9 @@ pub enum What {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stood {
     pub at: Vec3,
+    /// The pad it stands on, if it stands on one rather than on the
+    /// globe: the height to put it at. See [`padded`].
+    pub pad: Option<f32>,
     /// How far round its own upright it is turned.
     pub turn: f32,
     /// How big it is against the thing it is one of.
@@ -800,7 +827,15 @@ pub fn kinds() -> [crate::garden::Tree; TREES] {
 /// to match it, so a tree out past the horizon stands on the ground rather
 /// than through it.
 pub fn rooted(stood: &Stood) -> (Vec3, glam::Quat) {
-    crate::world::stood(stood.at, stood.turn)
+    match stood.pad {
+        // flat on the building's own floor, upright in the building's
+        // own frame, since that floor does not follow the curve
+        Some(top) => (
+            vec3(stood.at.x, top, stood.at.z),
+            glam::Quat::from_rotation_y(stood.turn),
+        ),
+        None => crate::world::stood(stood.at, stood.turn),
+    }
 }
 
 /// Where a part of a tree standing in the field ends up.
@@ -928,6 +963,7 @@ pub fn trees(reaches: f32, cell: (i32, i32)) -> Vec<Stood> {
 
         out.push(Stood {
             at,
+            pad: None,
             turn,
             size,
             what,
@@ -947,7 +983,13 @@ pub fn cover(reaches: f32, cell: (i32, i32)) -> Vec<Stood> {
         let turn = rolls.next() * std::f32::consts::TAU;
         let size = 0.7 + rolls.next() * 0.7;
 
-        if !bears(reaches, at) || !grows(at) {
+        // **Or on the pad, which is a floor and not ground, and
+        // carries its own answer for how high.** `bears` asks whether
+        // the globe here is field, and over the bath house it is not:
+        // it is a metre under a lawn. See [`padded`].
+        let pad = padded(reaches, at);
+
+        if pad.is_none() && (!bears(reaches, at) || !grows(at)) {
             continue;
         }
 
@@ -991,6 +1033,7 @@ pub fn cover(reaches: f32, cell: (i32, i32)) -> Vec<Stood> {
 
         out.push(Stood {
             at,
+            pad,
             turn,
             size,
             what: if n < FLOWERS_A_CELL {
@@ -2788,6 +2831,7 @@ mod turning_tests {
     fn stood(at: Vec3) -> Stood {
         Stood {
             at,
+            pad: None,
             turn: 0.0,
             size: 1.0,
             what: What::Tree(0),

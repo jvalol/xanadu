@@ -998,6 +998,7 @@ pub fn trees(reaches: f32) -> Vec<crate::field::Stood> {
         }
 
         out.push(crate::field::Stood {
+            pad: None,
             at: vec3(middle.x + off.x, isle_up(), middle.z + off.y),
             turn,
             size,
@@ -1048,6 +1049,7 @@ pub fn standing_round(reaches: f32) -> Vec<crate::field::Stood> {
             let at = rim_at(reaches, *on, *out);
 
             crate::field::Stood {
+                pad: None,
                 at: vec3(at.x, section(*out), at.z),
                 // off its own place, so no two of them are turned the same
                 // way and none of it is written down twice
@@ -1095,6 +1097,7 @@ pub fn litter(reaches: f32) -> Vec<crate::field::Stood> {
             );
 
             out.push(crate::field::Stood {
+                pad: None,
                 // on the soil and not over it: what lays a patch of
                 // leaves the hair's breadth clear of the ground it is on is
                 // the drawing, the same hair's breadth the field's own
