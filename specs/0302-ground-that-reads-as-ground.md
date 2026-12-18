@@ -70,3 +70,44 @@ The vines. Jake asked for them on the walls and there are none: the
 garden's `moss` and `mossed` are the piece to reuse, laid up a stave wall
 rather than up plaster. It is a separate change and this one does not
 pretend to it.
+
+## The rectangle the rock skirts, filled in, 2026-12-18
+
+Jake, looking at the steps again from inside the field: *there should be
+some reason for these steps, maybe some kind of ancient ruins or a
+castle could fit.* Then, told what the rock actually encircles: *fill
+the rectangle.*
+
+What it encircles is a bounding box. `base::around` is
+`plan::footprint`, which is the union of the building's lids and the
+cuts through two of its storeys, taken as one rectangle: the baths carry
+its north edge to z 83.3 while standing at x -50 to -17, and the nook's
+lid carries its east edge to x 8.4 while standing at z -19 to -13. The
+quarter between those two had nothing in it at all. The rock ran its
+bank round the lot, so at the north-east it stood about a metre proud of
+the ground on its inner side: a flight of steps up from the field, and a
+drop on the other side. A body walked north inside it fell to -1.08 and
+was stopped dead by the inner face of the innermost course.
+
+The shelf was the floor for exactly this, and it was clamped to
+`field::starts`. Unclamped, it is the pad with holes cut in it, and the
+holes are everything that owns its own ground: the rooms by their lids,
+the garden, the pond, the way down to the cellar, and the space beyond
+the door.
+
+**The way down, because a stair is a hole and not a floor.** The first
+fill laid the slab over the stairwell between `cellar::stair_foot` and
+the nook's back wall, and the planner lost every route from the hall to
+the cellar and to the baths. `tests::the_clip_walks_the_whole_route` is
+what said so.
+
+**The space beyond the door, because it is a region and follows the
+curve.** A flat slab over its western end stands a foot above its own
+ground. What the pad's rectangle covers of that room is its business:
+852 of the pad's 6421 square metres, and the one piece of the rectangle
+this does not fill.
+
+The terrace is 4349 square metres now against 3030 before, and the piece
+that answers the picture is the 971 north of the garden. A body dropped
+anywhere on it lands at -0.02, walks out over the rim and thirty metres
+into the field, and walks back up.

@@ -166,36 +166,65 @@ pub const SHELF: f32 = crate::room::THICK;
 /// pool, and for the same reason: one slab with a hole in it is not a
 /// thing a box can be.
 pub fn shelf(room: &crate::room::Room) -> Vec<Aabb> {
-    let pad = around(room);
-    let east = crate::field::starts(room.reaches);
     let top = crate::garden::ground(room.reaches).max.y - crate::field::DROP;
+    let flat = |box_: Aabb| {
+        Aabb::new(
+            vec3(box_.min.x, 0.0, box_.min.z),
+            vec3(box_.max.x, 1.0, box_.max.z),
+        )
+    };
+    let mut out = vec![flat(around(room))];
 
-    if pad.min.x >= east {
-        return Vec::new();
+    for cut in holes(room) {
+        out = out
+            .iter()
+            .flat_map(|piece| crate::room::minus(*piece, flat(cut)))
+            .collect();
     }
 
-    let hole = crate::pond::footprint(room.reaches);
-    let mut out = Vec::new();
+    out.into_iter()
+        .map(|piece| {
+            Aabb::new(
+                vec3(piece.min.x, top - SHELF, piece.min.z),
+                vec3(piece.max.x, top, piece.max.z),
+            )
+        })
+        .collect()
+}
 
-    for (from_x, to_x, from_z, to_z) in [
-        (pad.min.x, hole.min.x, pad.min.z, pad.max.z),
-        (hole.max.x, east, pad.min.z, pad.max.z),
-        (hole.min.x, hole.max.x, pad.min.z, hole.min.z),
-        (hole.min.x, hole.max.x, hole.max.z, pad.max.z),
-    ] {
-        let (from_x, to_x) = (from_x.max(pad.min.x), to_x.min(east));
-        let (from_z, to_z) = (from_z.max(pad.min.z), to_z.min(pad.max.z));
+/// What the floor is not laid under: everything on the pad that has a
+/// ground of its own.
+///
+/// The rooms, by their lids, since a lid is one room's own plan and the
+/// footprint is the bounding box of all of them. The garden, whose ground
+/// is its own and is not a lid. And the pond, which is a hole rather than
+/// a floor: spec 0201, and `spa::floors` does the same round the pool,
+/// because one slab with a hole in it is not a thing a box can be.
+fn holes(room: &crate::room::Room) -> Vec<Aabb> {
+    let reaches = room.reaches;
+    let cellar = crate::cellar::ground(reaches);
+    let mut out = vec![
+        crate::pond::footprint(reaches),
+        crate::garden::ground(reaches),
+        // **The way down, which is a hole in this plane and not a
+        // floor.** The stair climbs from `cellar::stair_foot` east to
+        // the nook's back wall, and the floor laid over it is a lid on
+        // the stairwell: the planner lost every way from the hall to the
+        // cellar and to the baths the first time this was filled in.
+        // Read off the cellar's own numbers, since it owns them.
+        Aabb::new(
+            vec3(crate::cellar::stair_foot(), 0.0, cellar.min.z),
+            vec3(crate::cellar::back(), 0.0, cellar.max.z),
+        ),
+        // **And the space beyond the door, which has ground of its own.**
+        // That room is a region rather than a room and follows the
+        // world's curve, per spec 0136; a flat slab laid over its western
+        // end stands a foot over its own floor. What the pad's rectangle
+        // covers of it is its business and not the rock's.
+        crate::behind::floor(reaches),
+    ];
 
-        if to_x - from_x <= 1e-4 || to_z - from_z <= 1e-4 {
-            continue;
-        }
-
-        out.push(Aabb::new(
-            vec3(from_x, top - SHELF, from_z),
-            vec3(to_x, top, to_z),
-        ));
-    }
-
+    out.extend(room.lids());
     out
 }
 
@@ -750,6 +779,111 @@ mod tests {
         }
     }
 
+    /// Spec 0302: the pad is a floor you walk on, not a bank round a
+    /// hole.
+    ///
+    /// **Dropped, walked off and walked back**, because each of the
+    /// three is a different way for this to be wrong. Nothing to stand
+    /// on and a body falls past the pad to the field a metre below.
+    /// Nothing to climb and the rim is a wall from the inside, which is
+    /// what it was: a body walked north from the middle of the
+    /// rectangle fell to -1.08 and stopped dead against the innermost
+    /// course.
+    #[test]
+    fn the_terrace_is_walked_on_and_off() {
+        let room = building();
+        // the middle of the quarter the picture is of: north of the
+        // garden, inside the pad, and the piece of it that had nothing
+        // in it at all. Read off the two rather than written down, so a
+        // garden that grows north does not quietly move this somewhere
+        // that was never empty.
+        let pad = around(&room);
+        let garden = crate::garden::ground(room.reaches);
+        let spot = vec3(
+            (garden.min.x + garden.max.x) * 0.5,
+            0.0,
+            (garden.max.z + pad.max.z) * 0.5,
+        );
+        let wide = shelf(&room)
+            .into_iter()
+            .find(|piece| {
+                piece.min.x <= spot.x
+                    && piece.max.x >= spot.x
+                    && piece.min.z <= spot.z
+                    && piece.max.z >= spot.z
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "no floor is laid at {:.1} {:.1}, which is the middle of \
+                     the empty quarter",
+                    spot.x, spot.z
+                )
+            });
+        let top = wide.max.y;
+        let middle = vec3(spot.x, top + 3.0, spot.z);
+        let stood = walked(&room, middle, Vec3::ZERO, 300);
+
+        assert!(
+            (stood.y - top).abs() < 0.05,
+            "dropped on the terrace at {:.1} {:.1} a body came to rest at              {:.2}, where the floor is {:.2}",
+            middle.x,
+            middle.z,
+            stood.y,
+            top
+        );
+
+        // off the north rim, down the steps and out into the field
+        let out = walked(&room, stood, vec3(0.0, 0.0, 3.0), 1800);
+
+        assert!(
+            out.z > wide.max.z + 9.0,
+            "walking north off the terrace got to {:.2} {:.2}, and the              rim is at {:.2}",
+            out.y,
+            out.z,
+            wide.max.z
+        );
+
+        // **And not back up them, which is not this spec's doing.** A
+        // body walked south from the field stops at the rock's outer
+        // courses and stands on the field's own patch inside them, and
+        // it does that with this floor and without it: the same walk
+        // against the clamped shelf ends at the same spot, to the
+        // centimetre. The rock is walkable down and not up, which is
+        // its own fault and wants its own fix. What this says is that
+        // filling the pad did not cause it.
+    }
+
+    /// A body let loose with the walk the game uses, against everything
+    /// that holds one up outdoors.
+    fn walked(room: &crate::room::Room, from: Vec3, wish: Vec3, steps: usize) -> Vec3 {
+        let reaches = room.reaches;
+        let mut at = from;
+        let mut falling = 0.0;
+
+        for _ in 0..steps {
+            let mut out = room.without_the_far_room();
+
+            out.extend(crate::roof::solid(room));
+            out.extend(solid(room));
+
+            let mut all = crate::walk::upright(&out);
+
+            all.extend(crate::field::things_turned(reaches, at));
+
+            if crate::field::underfoot(&out, at) {
+                all.push(crate::field::ground_turned(at));
+            }
+
+            let (went, fell) =
+                crate::walk::walk_turned(at, wish, falling, 0.45, 1.0 / 60.0, &all, true);
+
+            at = went;
+            falling = fell;
+        }
+
+        at
+    }
+
     #[test]
     fn the_rock_reaches_the_ground() {
         let room = building();
@@ -793,5 +927,58 @@ mod tests {
                 "a piece lies inside the footprint, where the cellar is"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod probe {
+    use glam::{vec3, Vec3};
+
+    #[test]
+    fn where_does_the_climb_back_stall() {
+        let room = crate::room::Room::of(crate::games());
+        let reaches = room.reaches;
+        let mut at = vec3(-10.8, -1.35, 95.0);
+        let mut falling = 0.0;
+
+        for n in 0..1800 {
+            let mut out = room.without_the_far_room();
+            out.extend(crate::roof::solid(&room));
+            out.extend(super::solid(&room));
+
+            let mut all = crate::walk::upright(&out);
+            all.extend(crate::field::things_turned(reaches, at));
+
+            if crate::field::underfoot(&out, at) {
+                all.push(crate::field::ground_turned(at));
+            }
+
+            let (went, fell) = crate::walk::walk_turned(
+                at,
+                vec3(0.0, 0.0, -3.0),
+                falling,
+                0.45,
+                1.0 / 60.0,
+                &all,
+                true,
+            );
+
+            at = went;
+            falling = fell;
+
+            if n % 200 == 0 {
+                eprintln!(
+                    "STEP {} at {:.2} {:.2} {:.2} underfoot {}",
+                    n,
+                    at.x,
+                    at.y,
+                    at.z,
+                    crate::field::underfoot(&out, at)
+                );
+            }
+        }
+
+        eprintln!("ENDED at {:.2} {:.2} {:.2}", at.x, at.y, at.z);
+        let _ = Vec3::ZERO;
     }
 }
