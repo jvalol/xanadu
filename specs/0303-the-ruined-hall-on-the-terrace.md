@@ -179,6 +179,23 @@ wall and how far it creeps over the ground are facts about moss rather
 than about that garden, so there is one account of them. What is the
 ruin's own is where its walls are.
 
+**And it grows up out of the ground**, which it had not been doing.
+Jake, off a screenshot: *the moss seems to start from above the
+ground.* `mossed` draws its thick foot at v nought and gives out
+upward in clumps, and `room::laid_on` is asked for one thing only,
+that the quad's face look the way the wall does; which way the roll
+leaves v pointing is whatever falls out of the turn it picks, and it
+picks differently on opposite walls. So two faces of any room had the
+moss the right way up and two had it hanging from the top of the strip
+with bare wall underneath, in this garden since the moss was written.
+A half turn would have righted two and turned over two, which is the
+tell that the fault is not a sign: nothing was asking for the roll at
+all. `garden::moss_on` builds the turn out of both of the things the
+moss wants, the face at `looks` and the picture's foot at the ground,
+and the third axis follows. `laid_on` is left alone, being the
+plaster's and the tiling's and the pool lining's as well, where the
+picture tiles and which way up it goes cannot be seen.
+
 The creeper is not the garden's, which has none, and it is not a
 picture either. Jake, standing against the first build: *the vines need
 improving, they look cheap.* That build was a cut-out hung on the wall
@@ -211,8 +228,26 @@ leaves the red past one, which is a traffic light hanging on a wall.
 One leaf in twenty is turned.
 
 A patch and not a coat: a face takes a fall of runners on a roll, and
-the fall is `VINE_ALONG` 3.4 metres across at most however long the
-wall is. Every face green is a hedge with a door in it.
+the fall is `VINE_ALONG` across at most however long the wall is.
+Every face green is a hedge with a door in it.
+
+**Narrower and thicker**, which is the other half of the same thought.
+Jake: *vines or ivy could be more impressive.* Eight runners over 3.4
+metres stand 0.43 apart and a leaf is 0.125 across, so no leaf could
+reach its neighbour and what hung there was eight separate strings of
+them with bare stone between: ivy is read by the mat, and a mat is
+leaves touching. Fourteen over 2.3 is 0.16 apart, a leaf's own width,
+so they close up sideways and the patch is a column of green rather
+than a veil drawn over the whole face. The argument for the smaller
+patch is the crest's: what says a wall has stood a long time is one
+part of it gone over and the stone beside it bare.
+
+With four leaves to a piece of stem rather than three, and each
+sitting up to `LEAF_ASIDE` 0.085 off the stem's own line rather than
+0.06. Three on a piece 0.26 long left a leaf every 0.09 against a leaf
+0.125 across, all of them within 0.06 of the line, so the stem ran
+down the middle of them as a bare stick. A creeper does not show its
+stem; what you see is the leaves and the stem is under them.
 
 **Its own tone, `aim::WEATHERED`.** The first draw wore
 `aim::RUIN_SHADE`, which is the colonnade's shadowed stone across the
@@ -248,6 +283,9 @@ near each other by coincidence and answer different questions.
   hall. — `ruin::tests::the_posts_stand_on_the_bays`
 - The hall is not counted as spec 0133's colonnade. —
   `tests::neither_place_can_see_the_other`
+- The moss picture's foot points at the ground on all four walls, and
+  its face still looks the way the wall does. —
+  `garden::tests::the_moss_grows_up_from_the_ground`
 
 ### Verified by hand
 
@@ -256,7 +294,9 @@ near each other by coincidence and answer different questions.
   `./stand --pose -10.7,1.6,78,1.7,0,-4,233.6`
 - The creeper reads as a plant and not as a sticker. — stand against
   the wall it is on:
-  `./stand --pose -8.6,1.4,59.4,1.7,90,-10,233.6`
+  `./stand --pose -3.0,0,48,1.7,270,8,233.6`
+- The moss starts at the ground on every wall. — stand at the foot of
+  one: `./stand --pose -17.9,0,50,0.7,90,-16,233.6`
 
 ## Out of scope
 

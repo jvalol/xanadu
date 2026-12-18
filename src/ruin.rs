@@ -704,7 +704,7 @@ pub fn moss(room: &crate::room::Room) -> Vec<(Vec3, glam::Vec2, glam::Quat)> {
                     floor + crate::garden::MOSS_UP * 0.5,
                 ),
                 glam::vec2(run_long, crate::garden::MOSS_UP),
-                crate::room::laid_on(looks),
+                crate::garden::moss_on(looks),
             ));
 
             // and out over the floor, thickest where the two meet
@@ -732,10 +732,24 @@ pub const VINE_WANTS: f32 = 1.6;
 /// How far a runner reaches at most, how much of a wall's length one
 /// fall of them covers, how often a face that could carry one does,
 /// and how many runners come over together.
-pub const VINE_DOWN: f32 = 2.4;
-pub const VINE_ALONG: f32 = 3.4;
+///
+/// **Narrower and thicker.** Jake, off a screenshot on 2026-12-18:
+/// *vines or ivy could be more impressive.* Eight runners spread over
+/// 3.4 metres stand 0.43 apart and a leaf is 0.125 across, so no leaf
+/// could reach its neighbour and what hung on the wall was eight
+/// separate strings of them with bare stone between. Ivy is read by
+/// the mat, and a mat is leaves touching.
+///
+/// Fourteen over 2.3 is 0.16 apart, which is a leaf's own width: they
+/// close up sideways, and the patch is a column of green rather than a
+/// veil drawn across the whole face. The same argument as the crest's,
+/// that what says a wall has stood a long time is one part of it gone
+/// over and the stone beside it bare, now says the patch should be
+/// smaller as well as thicker.
+pub const VINE_DOWN: f32 = 3.0;
+pub const VINE_ALONG: f32 = 2.3;
 pub const VINE_HANGS: f32 = 0.55;
-pub const VINE_RUNNERS: usize = 8;
+pub const VINE_RUNNERS: usize = 14;
 pub const VINE_SEED: u32 = 0x5A17_3E09;
 pub const MOSS_SEED: u32 = 0x2C0F_8811;
 
@@ -758,10 +772,16 @@ const STEM_WANDERS: f32 = 0.22;
 /// long against how wide, how far out from the stem it sits, how far
 /// off the wall, the roll over which it is one of the turned ones, and
 /// what each is scaled by at this range.
-const LEAVES_ON_A_PIECE: usize = 3;
+///
+/// **Four to a piece and further off the stem.** Three on a piece
+/// 0.26 long left a leaf every 0.09 against a leaf 0.125 across, all
+/// of them sitting within 0.06 of the stem's own line, so the stem ran
+/// down the middle of them as a bare stick. A creeper does not show
+/// its stem; what you see is the leaves and the stem is under them.
+const LEAVES_ON_A_PIECE: usize = 4;
 const LEAF_WIDE: f32 = 0.125;
 pub const LEAF_LONG: f32 = 1.3;
-const LEAF_ASIDE: f32 = 0.06;
+const LEAF_ASIDE: f32 = 0.085;
 const LEAF_PROUD: f32 = 0.014;
 const LEAF_DEEP: f32 = 0.055;
 const LEAF_TURNS: f32 = 0.95;

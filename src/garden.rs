@@ -1512,7 +1512,7 @@ pub fn moss(reaches: f32) -> Vec<(Vec3, Vec2, glam::Quat)> {
         out.push((
             vec3(along.x, MOSS_UP * 0.5, along.z),
             vec2(run, MOSS_UP),
-            crate::room::laid_on(looks),
+            moss_on(looks),
         ));
 
         // and out over the gravel, turned so v runs away from the wall and
@@ -1529,6 +1529,34 @@ pub fn moss(reaches: f32) -> Vec<(Vec3, Vec2, glam::Quat)> {
     }
 
     out
+}
+
+/// How to turn the moss picture so it stands the right way up on a wall.
+///
+/// **`laid_on` says nothing about which way up.** It is asked for one thing,
+/// that the quad's face look the way `looks` does, and it answers that
+/// correctly on all four walls; where v ends up pointing is whatever falls out
+/// of the turn it picks. On the north and west faces v runs up the wall and on
+/// the south and east it runs down, so half the moss in this garden has hung
+/// upside down since it was written: a solid green band along the top of the
+/// strip, its islands dangling toward the grass, and bare wall underneath.
+/// Jake saw it on the ruin on 2026-12-18, where the strip stands against cut
+/// stone with nothing else at the foot of the wall to read it against.
+///
+/// A half turn put right the two that were wrong and turned over the two that
+/// were right, which is the lesson: the fault is not a sign, it is that
+/// nothing was asking for the roll at all. So this builds the turn from both
+/// of the things the moss wants. The quad's face is its local +Y and is handed
+/// `looks`; the picture's foot is at its local -Z and is handed the ground.
+/// The third column follows from those two, and the basis comes out
+/// right-handed, which is the check that they can both be had at once.
+///
+/// Only the moss, not `laid_on` itself. That one is the plaster's, the
+/// tiling's and the pool lining's as well, and every one of those carries a
+/// picture that tiles, so which way up it goes cannot be seen. Pinning the
+/// roll there to fix it here would move four surfaces to look at one.
+pub fn moss_on(looks: Vec3) -> glam::Quat {
+    glam::Quat::from_mat3(&glam::Mat3::from_cols(looks.cross(Vec3::Y), looks, Vec3::Y))
 }
 
 /// Moss, as a picture with a ragged edge cut out of it.
@@ -4152,6 +4180,47 @@ mod tests {
     // half of the garden's own questions are asked against: what the hour
     // is, what the weather is doing, and whether the light reaches here.
     use crate::sky::*;
+
+    /// **The moss grows up out of the ground and not down out of the
+    /// air.** `mossed` draws its thick foot at v nought and gives out
+    /// upward, and `laid_on` stands a quad up with v running down the
+    /// wall, so for as long as the moss used it straight the picture hung
+    /// upside down: a solid green band along the top of the strip with
+    /// islands dangling toward the grass and bare wall underneath. Jake
+    /// saw it on the ruin on 2026-12-18, where the strip stands against
+    /// cut stone and there is nothing else at the foot of the wall to
+    /// read it against.
+    ///
+    /// So this asks the one thing that was wrong: which way the picture's
+    /// v points once the quad is on a wall. Down, in world terms, is
+    /// where v nought has to be.
+    #[test]
+    fn the_moss_grows_up_from_the_ground() {
+        for looks in [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z] {
+            let turn = moss_on(looks);
+            let foot = turn * Vec3::NEG_Z;
+
+            assert!(
+                foot.y < -0.9,
+                "on a wall looking {:?} the moss picture's foot points \
+                 {:?}, and it has to point at the ground",
+                looks,
+                foot
+            );
+
+            // and the half `laid_on` was asked for, since a turn built
+            // out of two requirements can satisfy the new one by
+            // dropping the old
+            let face = turn * Vec3::Y;
+
+            assert!(
+                face.dot(looks) > 0.99,
+                "the moss on a wall looking {:?} faces {:?}",
+                looks,
+                face
+            );
+        }
+    }
 
     /// A sprig picture is hung on a quad whose uvs run nought to one, and
     /// the engine samples with `Repeat`, so anything on the picture's own
