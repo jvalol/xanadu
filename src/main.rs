@@ -2039,8 +2039,13 @@ struct Arcade {
     /// picture with the stone cut out of it and a quad apiece.
     ruin_moss: Option<TextureId>,
     ruin_moss_mesh: Vec<MeshId>,
-    ruin_vine: Option<TextureId>,
-    ruin_vine_mesh: Vec<MeshId>,
+    /// and its creeper, which is a thing in the world rather than a
+    /// picture of one: a stem in pieces, a leaf at a time, one quad
+    /// and one grey leaf between the lot of them
+    ruin_leaf: Option<TextureId>,
+    ruin_leaf_mesh: Option<MeshId>,
+    ruin_stems: Vec<ruin::Stem>,
+    ruin_leaves: Vec<ruin::Leaf>,
     terrace: Option<MeshId>,
     /// The floor and the lid of the space beyond the door, as sheets laid
     /// on the ground. Spec 0136: that room is a hundred and fifty nine
@@ -3006,8 +3011,10 @@ impl Arcade {
             ruin: None,
             ruin_moss: None,
             ruin_moss_mesh: Vec::new(),
-            ruin_vine: None,
-            ruin_vine_mesh: Vec::new(),
+            ruin_leaf: None,
+            ruin_leaf_mesh: None,
+            ruin_stems: Vec::new(),
+            ruin_leaves: Vec::new(),
             terrace: None,
             far_floor: None,
             far_lid: None,
@@ -5480,18 +5487,27 @@ impl Arcade {
             }
         }
 
-        if let Some(vine) = self.ruin_vine {
-            for ((at, size, turn), mesh) in ruin::vines(&self.room)
-                .into_iter()
-                .zip(&self.ruin_vine_mesh)
-            {
+        if let Some(cube) = self.cube {
+            for (at, turn, size) in &self.ruin_stems {
+                scene.push_plain(
+                    cube,
+                    &Transform::at(*at).with_rotation(*turn).with_scale(*size),
+                    aim::BARK,
+                );
+            }
+        }
+
+        if let (Some(leaf), Some(blade)) = (self.ruin_leaf, self.ruin_leaf_mesh) {
+            for (at, turn, wide, worn) in &self.ruin_leaves {
                 scene.push_textured(
-                    mesh.to_owned(),
-                    vine,
-                    &Transform::at(at)
-                        .with_rotation(turn)
-                        .with_scale(vec3(size.x, 1.0, size.y)),
-                    aim::GARDEN_MOSS,
+                    blade,
+                    leaf,
+                    &Transform::at(*at).with_rotation(*turn).with_scale(vec3(
+                        *wide,
+                        1.0,
+                        *wide * ruin::LEAF_LONG,
+                    )),
+                    *worn,
                     aim::MATTE,
                 );
             }
@@ -15312,16 +15328,14 @@ impl Game for Arcade {
             .map(|(_, size, _)| renderer.add_mesh(&room::tiled_plane(*size / widest)))
             .collect();
 
-        let hung = ruin::vines(&self.room);
-        let longest = hung
-            .iter()
-            .fold(glam::Vec2::ZERO, |most, (_, size, _)| most.max(*size));
+        // the creeper is worked out once rather than every frame,
+        // being a few hundred leaves that cannot move
+        let (stems, leaves) = ruin::climbed(&self.room);
 
-        self.ruin_vine = Some(renderer.add_texture(&ruin::creeper(ruin::VINE_SEED, longest)));
-        self.ruin_vine_mesh = hung
-            .iter()
-            .map(|(_, size, _)| renderer.add_mesh(&room::tiled_plane(*size / longest)))
-            .collect();
+        self.ruin_stems = stems;
+        self.ruin_leaves = leaves;
+        self.ruin_leaf = Some(renderer.add_texture(&ruin::leaf(ruin::LEAF_TEXELS)));
+        self.ruin_leaf_mesh = Some(renderer.add_mesh(&room::tiled_plane(glam::Vec2::ONE)));
         self.terrace = (!terrace.vertices.is_empty()).then(|| renderer.add_mesh(&terrace));
         self.far_floor = Some(renderer.add_mesh(&behind::floor_mesh(self.room.reaches)));
         self.far_lid = Some(renderer.add_mesh(&behind::lid_mesh(self.room.reaches)));

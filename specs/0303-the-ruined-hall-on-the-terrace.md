@@ -61,6 +61,20 @@ the yard's own walls.
 Every loose block is `BLOCK` 0.38 tall, which is under `walk::STEP`, so
 the floor of the ruin is walked over rather than picked through.
 
+**And every loose stone asks what is already there.** Jake, off a clip:
+*the blocks in the ruins seem to overlap each other towards the end.*
+Each stone was placed by a roll alone, so stone fell through the wall it
+came off, a heap was one block standing in the next, and at a corner,
+where two runs stand in the same stone, the shorter one's crest was
+buried in the taller one's wall. A block is now offered up to `TRIES`
+places and left out if it finds none: a heap one block short is still a
+heap.
+
+The question is asked of the room a block takes **once it is turned**,
+which is a square of its length plus its breadth. Asked of the box it is
+drawn in, two blocks whose boxes merely touch still go through each
+other, since both are spun about their middles.
+
 **Drawn at the stone's own size.** `boxed` lays six faces a box with the
 UVs counted in metres over `TILE` 1.9, which is six courses of
 `carpet::stonework` to the tile. A scaled cube would carry those six
@@ -79,20 +93,40 @@ wall and how far it creeps over the ground are facts about moss rather
 than about that garden, so there is one account of them. What is the
 ruin's own is where its walls are.
 
-The creeper is not the garden's, which has none: `ruin::creeper` is
-runners coming over a crest with leaves in two ranks and stone showing
-between them. The first build widened the stem as it went instead of
-drawing leaves, which over a wall is a row of fat green caterpillars.
-It is worked in metres and not in the picture's own units, since a
-curtain is wider than it is tall and a leaf drawn round in `u` and `v`
-is an oval lying on its side, a different oval on every curtain cut
-from the picture at a different size. A few leaves are turning,
-because the meadow round this ruin is in leaf fall and a climber still
-summer green in it is a plastic one.
+The creeper is not the garden's, which has none, and it is not a
+picture either. Jake, standing against the first build: *the vines need
+improving, they look cheap.* That build was a cut-out hung on the wall
+like the moss, and a picture of leaves is flat from every angle, lit as
+one flat surface, and its leaves are all the same leaf because they are
+the same pixels. `ruin::climbed` is a stem walked down the wall in
+pieces and a leaf at a time, each leaf a quad with its own size, angle,
+tilt and colour, standing off the stone far enough to cast into its
+neighbours. That is what the eye reads as foliage.
 
-A patch and not a coat: a face takes a curtain on a roll, and the
-curtain is `VINE_ALONG` 3.4 metres at most however long the wall is.
-Every face green is a hedge with a door in it.
+A runner turns back when it reaches the end of its own stretch, and
+stops above the moss, the foot of a wall being the moss's.
+
+The leaf is a heart and not an ellipse: the first build drew buttons on
+a string, and the outline with its two lobes and its point is the one
+thing that says ivy before anything else does. The picture is grey, so
+what it carries is the shape, the veins and the darker rim, and the
+colour is the instance's.
+
+**Out of `aim::LEAF_CROWN` and scaled.** The trees round this ruin are
+painted from that list, and a creeper with a green of its own is the
+one plant in the frame in a different season. Three of its five greens,
+since two are the near-yellow of a whole tree catching the sun and one
+leaf of that at arm's length has turned. And every entry scaled: the
+greens at `IN_SHADE` 0.58, because a leaf on the shaded side of a wall
+is darker than the same leaf at the top of a tree, and the turned ones
+at `CLOSE_UP` 0.21, because they are written 2.80 and 2.60 on the red
+channel for a crown against the sky and anything over about a quarter
+leaves the red past one, which is a traffic light hanging on a wall.
+One leaf in twenty is turned.
+
+A patch and not a coat: a face takes a fall of runners on a roll, and
+the fall is `VINE_ALONG` 3.4 metres across at most however long the
+wall is. Every face green is a hedge with a door in it.
 
 **Its own tone, `aim::WEATHERED`.** The first draw wore
 `aim::RUIN_SHADE`, which is the colonnade's shadowed stone across the
@@ -112,11 +146,13 @@ near each other by coincidence and answer different questions.
 - The stretch that fell dropped more stone than the stretch beside it
   that is still standing. —
   `ruin::tests::the_wall_that_lost_the_most_dropped_the_most`
-- Every piece of moss and every curtain of creeper is on a wall that is
-  there, and none hangs below its floor. —
+- Every piece of moss, every stem and every leaf is on a wall that is
+  there, and nothing of the creeper hangs down into the moss. —
   `ruin::tests::what_grows_on_it_grows_on_stone`
 - Some of the faces tall enough to be climbed are, and not all of
   them. — `ruin::tests::the_creeper_is_a_patch_and_not_a_coat`
+- No loose stone stands in a wall, a post, or another loose stone. —
+  `ruin::tests::no_stone_of_it_stands_in_another`
 - The hall is not counted as spec 0133's colonnade. —
   `tests::neither_place_can_see_the_other`
 
@@ -125,6 +161,9 @@ near each other by coincidence and answer different questions.
 - It reads as a ruin and not as a wall. — stand at the north rim and
   look down the hall:
   `./stand --pose -10.7,1.6,78,1.7,0,-4,233.6`
+- The creeper reads as a plant and not as a sticker. — stand against
+  the wall it is on:
+  `./stand --pose -8.6,1.4,59.4,1.7,90,-10,233.6`
 
 ## Out of scope
 

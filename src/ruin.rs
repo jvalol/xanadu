@@ -270,6 +270,14 @@ pub fn fallen(room: &crate::room::Room) -> Vec<(Aabb, f32)> {
     let walls = walls(room);
     let floor = walls.min.y;
     let mut out = Vec::new();
+    // what is already standing there: the walls, the posts, the crest,
+    // and then every block as it lands
+    let mut taken: Vec<Aabb> = runs(room)
+        .into_iter()
+        .map(|(box_, _)| box_)
+        .chain(posts(room))
+        .chain(crest(room))
+        .collect();
     let mut roll = 0x9E37_79B9u32;
     let mut next = move || {
         roll ^= roll << 13;
@@ -293,43 +301,81 @@ pub fn fallen(room: &crate::room::Room) -> Vec<(Aabb, f32)> {
             let many = (lost / STONE_EACH).round() as usize;
 
             for _ in 0..many.min(MOST_OF_IT) {
-                let along = from + (to - from) * (start + (end - start) * next());
-                let (long, broad) = (0.7 + next() * 0.7, 0.4 + next() * 0.3);
-                // **Both ways off the wall, and further in than out.**
-                // A wall drops its stone on each side, and on this one
-                // the room is not the same on each: the way round the
-                // outside is `ROUND` wide and the floor inside is nine
-                // metres. A scatter written one width and thrown both
-                // ways puts stone through the yard's own walls, which
-                // is how the first build of this failed its own test.
-                let (face, out_of) = if next() > 0.45 {
-                    (in_from(side, walls), -(0.3 + next() * SPILLS_IN))
-                } else {
-                    (out_from(side, walls), WALL + next() * SPILLS_OUT)
-                };
-                let at = if along_x {
-                    vec3(along, floor, face + side.z * out_of)
-                } else {
-                    vec3(face + side.x * out_of, floor, along)
-                };
-                let half = if along_x {
-                    vec3(long * 0.5, BLOCK * 0.5, broad * 0.5)
-                } else {
-                    vec3(broad * 0.5, BLOCK * 0.5, long * 0.5)
-                };
-
-                out.push((
-                    Aabb::new(
-                        at - vec3(half.x, 0.0, half.z),
-                        at + vec3(half.x, BLOCK, half.z),
-                    ),
-                    (next() - 0.5) * 2.0 * LIES,
-                ));
+                for _ in 0..TRIES {
+                    if throw(
+                        &mut next, side, along_x, from, to, start, end, floor, walls, &mut taken,
+                        &mut out,
+                    ) {
+                        break;
+                    }
+                }
             }
         }
     }
 
     out
+}
+
+/// How many places a block is offered before it is left out.
+///
+/// **Left out and not forced in.** A heap that is one block short is a
+/// heap; a block put down where there is no room is the fault above.
+const TRIES: usize = 12;
+
+/// One block, thrown. True if it found somewhere to lie.
+#[allow(clippy::too_many_arguments)]
+fn throw(
+    next: &mut impl FnMut() -> f32,
+    side: Vec3,
+    along_x: bool,
+    from: f32,
+    to: f32,
+    start: f32,
+    end: f32,
+    floor: f32,
+    walls: Aabb,
+    taken: &mut Vec<Aabb>,
+    out: &mut Vec<(Aabb, f32)>,
+) -> bool {
+    let along = from + (to - from) * (start + (end - start) * next());
+    let (long, broad) = (0.7 + next() * 0.7, 0.4 + next() * 0.3);
+    // **Both ways off the wall, and further in than out.**
+    // A wall drops its stone on each side, and on this one
+    // the room is not the same on each: the way round the
+    // outside is `ROUND` wide and the floor inside is nine
+    // metres. A scatter written one width and thrown both
+    // ways puts stone through the yard's own walls, which
+    // is how the first build of this failed its own test.
+    let (face, out_of) = if next() > 0.45 {
+        (in_from(side, walls), -(0.3 + next() * SPILLS_IN))
+    } else {
+        (out_from(side, walls), WALL + next() * SPILLS_OUT)
+    };
+    let at = if along_x {
+        vec3(along, floor, face + side.z * out_of)
+    } else {
+        vec3(face + side.x * out_of, floor, along)
+    };
+    let half = if along_x {
+        vec3(long * 0.5, BLOCK * 0.5, broad * 0.5)
+    } else {
+        vec3(broad * 0.5, BLOCK * 0.5, long * 0.5)
+    };
+
+    let stone = Aabb::new(
+        at - vec3(half.x, 0.0, half.z),
+        at + vec3(half.x, BLOCK, half.z),
+    );
+    let room_it_takes = swept(&stone);
+
+    if !room_for(&room_it_takes, taken) {
+        return false;
+    }
+
+    taken.push(room_it_takes);
+    out.push((stone, (next() - 0.5) * 2.0 * LIES));
+
+    true
 }
 
 /// How tall the hall stood before any of it came down, which is what the
@@ -364,6 +410,39 @@ const LIES: f32 = std::f32::consts::FRAC_PI_2;
 /// at four heights. Nothing else about it had to change. A course of
 /// loose stones along the top, a quarter of them missing and none of
 /// them the same height, is the whole of the difference.
+/// How much of a hair a stone is shrunk by before it is asked whether
+/// it is inside something, so that resting on a wall is resting.
+const HAIR: f32 = 0.004;
+
+/// The room a loose block takes once it is turned, which is more than
+/// its own box: spun about its middle, a block `long` by `broad`
+/// sweeps a square of their sum. Asked of the box it is drawn in, two
+/// blocks whose boxes merely touch still go through each other.
+fn swept(box_: &Aabb) -> Aabb {
+    let middle = (box_.min + box_.max) * 0.5;
+    let half = (box_.max - box_.min) * 0.5;
+    let wide = half.x + half.z;
+
+    Aabb::new(
+        vec3(middle.x - wide, box_.min.y, middle.z - wide),
+        vec3(middle.x + wide, box_.max.y, middle.z + wide),
+    )
+}
+
+/// Is there room for this piece, given what is down already?
+///
+/// **Jake, off a clip of the hall: *the blocks in the ruins seem to
+/// overlap each other towards the end.*** Every piece here was placed
+/// by a roll and nothing asked what was already there, so stone fell
+/// through the wall it came off, two crests met at a corner and stood
+/// in each other, and a heap was one block in three.
+pub fn room_for(box_: &Aabb, taken: &[Aabb]) -> bool {
+    let hair = vec3(HAIR, HAIR, HAIR);
+    let shrunk = Aabb::new(box_.min + hair, box_.max - hair);
+
+    !taken.iter().any(|one| one.intersects(&shrunk))
+}
+
 pub fn crest(room: &crate::room::Room) -> Vec<Aabb> {
     let mut out = Vec::new();
     let mut roll = 0x2545_F491u32;
@@ -374,6 +453,11 @@ pub fn crest(room: &crate::room::Room) -> Vec<Aabb> {
 
         (roll >> 8) as f32 / (1u32 << 24) as f32
     };
+
+    // the walls themselves first, since at a corner two runs stand in
+    // the same stone and the shorter one's crest is inside the taller
+    // one's wall
+    let mut taken: Vec<Aabb> = runs(room).into_iter().map(|(box_, _)| box_).collect();
 
     for (run, side) in runs(room) {
         let along_x = side.z.abs() > 0.5;
@@ -404,7 +488,12 @@ pub fn crest(room: &crate::room::Room) -> Vec<Aabb> {
                     )
                 };
 
-                out.push(Aabb::new(near, far));
+                let stone = Aabb::new(near, far);
+
+                if room_for(&stone, &taken) {
+                    taken.push(stone);
+                    out.push(stone);
+                }
             }
 
             at += long;
@@ -494,33 +583,71 @@ pub fn moss(room: &crate::room::Room) -> Vec<(Vec3, glam::Vec2, glam::Quat)> {
 
 /// How tall a stretch has to be before anything climbs it.
 ///
-/// **Because a curtain of leaves needs a wall to hang on.** Under about
+/// **Because a fall of leaves needs a wall to hang on.** Under about
 /// this the stretch is a footing with a crest on it, and what grows on
 /// a footing is the moss already at its foot.
 pub const VINE_WANTS: f32 = 1.6;
 
-/// How far a curtain of creeper hangs, how much of a wall's length one
-/// covers at most, how far it stands off the stone, and how fine its
-/// picture is.
-pub const VINE_DOWN: f32 = 2.1;
+/// How far a runner reaches at most, how much of a wall's length one
+/// fall of them covers, how often a face that could carry one does,
+/// and how many runners come over together.
+pub const VINE_DOWN: f32 = 2.4;
 pub const VINE_ALONG: f32 = 3.4;
-pub const VINE_PROUD: f32 = 0.012;
-pub const VINE_PER_UNIT: f32 = 140.0;
+pub const VINE_HANGS: f32 = 0.55;
+pub const VINE_RUNNERS: usize = 8;
 pub const VINE_SEED: u32 = 0x5A17_3E09;
 pub const MOSS_SEED: u32 = 0x2C0F_8811;
 
-/// The creeper hanging off the stretches tall enough to carry it.
+/// A piece of stem: its middle, how it is turned, and how long and
+/// thick it is.
+pub type Stem = (Vec3, glam::Quat, Vec3);
+
+/// A leaf: where it sits, how it is turned, how far across it is, and
+/// what it is wearing.
+pub type Leaf = (Vec3, glam::Quat, f32, glam::Vec4);
+
+/// How long a piece of stem is, how thick, how far off the wall it
+/// runs, and how much its lean changes from one piece to the next.
+const STEM_STEP: f32 = 0.26;
+const STEM_THICK: f32 = 0.016;
+const STEM_OUT: f32 = 0.028;
+const STEM_WANDERS: f32 = 0.22;
+
+/// How many leaves are on a piece of stem, how far across one is, how
+/// long against how wide, how far out from the stem it sits, how far
+/// off the wall, the roll over which it is one of the turned ones, and
+/// what each is scaled by at this range.
+const LEAVES_ON_A_PIECE: usize = 3;
+const LEAF_WIDE: f32 = 0.125;
+pub const LEAF_LONG: f32 = 1.3;
+const LEAF_ASIDE: f32 = 0.06;
+const LEAF_PROUD: f32 = 0.014;
+const LEAF_DEEP: f32 = 0.055;
+const LEAF_TURNS: f32 = 0.95;
+const CLOSE_UP: f32 = 0.21;
+const IN_SHADE: f32 = 0.58;
+pub const LEAF_TEXELS: u32 = 128;
+
+/// The creeper on the stretches tall enough to carry it: a stem in
+/// pieces and a leaf at a time, both of them things in the world.
+///
+/// **Geometry and not a picture.** The first build was a cut-out hung
+/// on the wall like the moss, and Jake, standing against it: *the vines
+/// need improving, they look cheap.* A picture of leaves is flat from
+/// every angle, lit as one flat surface, and its leaves are all the
+/// same leaf because they are literally the same pixels; up close that
+/// is a sticker. A leaf that is a quad of its own has a size, an angle
+/// and a colour of its own, stands off the stone far enough to cast
+/// into its neighbours, and takes the light by how it is turned, which
+/// is the whole of what the eye reads as foliage.
 ///
 /// **A patch and not a coat.** Every face green is a hedge with a door
 /// in it; what says a wall has been standing a long time is one side of
-/// it gone over and the stone beside it bare. So a stretch takes a
-/// curtain on a roll, and the curtain is `VINE_ALONG` at most however
-/// long the wall is.
-///
-/// Hung from the crest down, because that is where it came over from.
-pub fn vines(room: &crate::room::Room) -> Vec<(Vec3, glam::Vec2, glam::Quat)> {
+/// it gone over and the stone beside it bare. So a face takes a fall on
+/// a roll, and the fall is `VINE_ALONG` across at most however long the
+/// wall is.
+pub fn climbed(room: &crate::room::Room) -> (Vec<Stem>, Vec<Leaf>) {
     let floor = walls(room).min.y;
-    let mut out = Vec::new();
     let mut roll = VINE_SEED;
     let mut next = move || {
         roll ^= roll << 13;
@@ -529,6 +656,8 @@ pub fn vines(room: &crate::room::Room) -> Vec<(Vec3, glam::Vec2, glam::Quat)> {
 
         (roll >> 8) as f32 / (1u32 << 24) as f32
     };
+    let mut stems = Vec::new();
+    let mut leaves = Vec::new();
 
     for (run, side) in runs(room) {
         let high = run.max.y - floor;
@@ -538,16 +667,16 @@ pub fn vines(room: &crate::room::Room) -> Vec<(Vec3, glam::Vec2, glam::Quat)> {
         }
 
         let along_x = side.z.abs() > 0.5;
+        let along = if along_x { Vec3::X } else { Vec3::Z };
         let (from, to) = if along_x {
             (run.min.x, run.max.x)
         } else {
             (run.min.z, run.max.z)
         };
         let long = VINE_ALONG.min(to - from);
-        let down = VINE_DOWN.min(high - crate::garden::MOSS_UP);
 
         for looks in [side, -side] {
-            if next() > HANGS {
+            if next() > VINE_HANGS {
                 continue;
             }
 
@@ -563,148 +692,201 @@ pub fn vines(room: &crate::room::Room) -> Vec<(Vec3, glam::Vec2, glam::Quat)> {
             } else {
                 run.min.x
             };
-            let middle = if along_x {
-                vec3(
-                    at + long * 0.5,
-                    run.max.y - down * 0.5,
-                    face + looks.z * VINE_PROUD,
-                )
-            } else {
-                vec3(
-                    face + looks.x * VINE_PROUD,
-                    run.max.y - down * 0.5,
-                    at + long * 0.5,
-                )
+            // a point on this face, given how far along it, how high,
+            // and how far out of the stone
+            let on = |a: f32, up: f32, out: f32| {
+                if along_x {
+                    vec3(a, up, face + looks.z * out)
+                } else {
+                    vec3(face + looks.x * out, up, a)
+                }
             };
 
-            out.push((middle, glam::vec2(long, down), crate::room::laid_on(looks)));
+            for _ in 0..VINE_RUNNERS {
+                let mut a = at + long * next();
+                let mut up = run.max.y - next() * 0.12;
+                let mut lean = (next() - 0.5) * 0.5;
+                let reaches = VINE_DOWN.min(high - crate::garden::MOSS_UP) * (0.4 + next() * 0.6);
+                let mut gone = 0.0;
+
+                while gone < reaches {
+                    let step = STEM_STEP * (0.75 + next() * 0.5);
+                    let edge = STEM_THICK + LEAF_ASIDE;
+
+                    // **And it turns back at the end of its own
+                    // wall.** A runner that wanders far enough is off
+                    // the stretch it is on and hanging in the gap
+                    // beside it, which is a plant growing on air.
+                    if a + lean * step < from + edge || a + lean * step > to - edge {
+                        lean = -lean;
+                    }
+
+                    // **It stops above the moss.** What is at the foot
+                    // of these walls is the moss's, and a runner that
+                    // goes on down leaves ivy growing out of it.
+                    if up - step < floor + crate::garden::MOSS_UP {
+                        break;
+                    }
+                    let head = on(a, up, STEM_OUT);
+                    let tail = on(
+                        (a + lean * step).clamp(from + edge, to - edge),
+                        up - step,
+                        STEM_OUT,
+                    );
+                    let way = tail - head;
+                    let long_way = way.length();
+
+                    stems.push((
+                        (head + tail) * 0.5,
+                        glam::Quat::from_rotation_arc(Vec3::Y, way / long_way),
+                        vec3(STEM_THICK, long_way, STEM_THICK),
+                    ));
+
+                    for k in 0..LEAVES_ON_A_PIECE {
+                        let t = (k as f32 + next()) / LEAVES_ON_A_PIECE as f32;
+                        let out = LEAF_PROUD + next() * LEAF_DEEP;
+                        let aside = (next() - 0.5) * 2.0 * LEAF_ASIDE;
+                        let seat = head + way * t + along * aside + looks * out;
+                        // smaller toward the tip, which is this year's
+                        let wide = LEAF_WIDE
+                            * (0.7 + next() * 0.6)
+                            * (1.0 - (gone / reaches.max(0.01)) * 0.3);
+                        // out of the wall and tilted, which is what
+                        // gives one leaf a different light from the
+                        // next
+                        let faces = (looks
+                            + along * (next() - 0.5) * 1.1
+                            + Vec3::Y * ((next() - 0.5) * 0.9 - 0.2))
+                            .normalize();
+                        // and rolled about that so the tip hangs,
+                        // mostly: a leaf is held by its stalk and the
+                        // rest of it is weight
+                        let arc = glam::Quat::from_rotation_arc(Vec3::Y, faces);
+                        let now = arc * Vec3::Z;
+                        let down =
+                            (Vec3::NEG_Y - faces * Vec3::NEG_Y.dot(faces)).normalize_or_zero();
+                        let roll =
+                            now.cross(down).dot(faces).atan2(now.dot(down)) + (next() - 0.5) * 1.2;
+
+                        leaves.push((
+                            seat,
+                            glam::Quat::from_axis_angle(faces, roll) * arc,
+                            wide,
+                            wearing(next(), next()),
+                        ));
+                    }
+
+                    a = (a + lean * step).clamp(from + edge, to - edge);
+                    up -= step;
+                    gone += step;
+                    lean += (next() - 0.5) * STEM_WANDERS;
+                }
+            }
         }
     }
 
-    out
+    (stems, leaves)
 }
 
-/// How often a face that could carry a curtain does.
-const HANGS: f32 = 0.55;
-
-/// Creeper, as a picture of runners hanging from its top edge.
+/// What one leaf is wearing.
 ///
-/// **Leaves and not a stalk.** The first build widened the strand as it
-/// went instead of drawing leaves on it, which over a wall is a row of
-/// fat green caterpillars: what tells you a thing is a climber is the
-/// leaves standing off the stem in two ranks, and the stone showing
-/// between them.
+/// **The field's own crowns and not a green written here.** Every tree
+/// round this ruin is painted out of `aim::LEAF_CROWN`, and a creeper
+/// with a green of its own is the one plant in the frame that is in a
+/// different season from the rest.
 ///
-/// **Worked in metres and not in the picture's own units.** A curtain
-/// is wider than it is tall, so a leaf drawn round in `u` and `v` comes
-/// out an oval lying on its side, and worse, a different oval on every
-/// curtain that is cut from this picture at a different size.
-pub fn creeper(seed: u32, size: glam::Vec2) -> blitzkit::texture::TextureData {
-    let across = ((size.x * VINE_PER_UNIT).round() as u32).clamp(8, 2048);
-    let up = ((size.y * VINE_PER_UNIT).round() as u32).clamp(8, 1024);
-    let hash = move |x: i32, y: i32| {
-        let mut n =
-            (x as u32).wrapping_mul(0x85EB_CA6B) ^ (y as u32).wrapping_mul(0xC2B2_AE35) ^ seed;
-        n ^= n >> 13;
-        n = n.wrapping_mul(0x27D4_EB2D);
-        n ^= n >> 16;
+/// **Three of its greens and not all five.** That list is for a crown,
+/// which is a mass of leaves read at fifty metres, so two of its
+/// entries are the near-yellow of a whole tree catching the sun. One
+/// leaf of that colour at arm's length is a leaf that has turned, and
+/// a wall of them is a wall in autumn.
+///
+/// **And every one of them scaled.** The list is written for a crown
+/// with the sky behind it, the greens bright and the turned ones past
+/// one on the red channel, and the first build took them as they are:
+/// mint green leaves with glowing orange among them at a metre and a
+/// half, which is a plastic plant. A leaf on the shaded side of a wall
+/// is darker than the same leaf at the top of a tree, so the greens go
+/// at `IN_SHADE` and the turned ones at `CLOSE_UP`, which is a fifth.
+/// A fifth and not a half because those two entries are 2.80 and 2.60
+/// on the red channel: anything over about a quarter leaves the red
+/// at or past one, which the frame cannot hold and which comes out as
+/// a traffic light hanging on a wall rather than as a leaf going over.
+/// What is wanted is the bronze an old leaf goes, and that is a dark
+/// colour.
+fn wearing(kind: f32, shade: f32) -> glam::Vec4 {
+    const GREENS: [usize; 3] = [0, 2, 4];
+    const TURNED: [usize; 2] = [6, 7];
 
-        (n >> 8) as f32 / ((1u32 << 24) as f32)
+    let shades = crate::garden::SHADES;
+    let which = ((shade * shades as f32) as usize).min(shades - 1);
+
+    let (worn, by) = if kind > LEAF_TURNS {
+        (
+            crate::aim::LEAF_CROWN[TURNED[(kind * 97.0) as usize % TURNED.len()]][which],
+            CLOSE_UP,
+        )
+    } else {
+        (
+            crate::aim::LEAF_CROWN[GREENS[(kind * 61.0) as usize % GREENS.len()]][which],
+            IN_SHADE,
+        )
     };
-    // where each runner came over the top, how far down it got, which
-    // way it leans on the way, and where its leaves fall along it
-    let runners: Vec<(f32, f32, f32, f32)> = (0..RUNNERS)
-        .map(|n| {
-            (
-                hash(n as i32, 1) * size.x,
-                (0.3 + hash(n as i32, 2) * 0.7) * size.y,
-                (hash(n as i32, 3) - 0.5) * LEANS,
-                hash(n as i32, 4),
-            )
-        })
-        .collect();
-    let mut pixels = Vec::with_capacity((across * up * 4) as usize);
 
-    for j in 0..up {
-        let down = (1.0 - j as f32 / (up - 1).max(1) as f32) * size.y;
+    glam::vec4(worn.x * by, worn.y * by, worn.z * by, 1.0)
+}
 
-        for i in 0..across {
-            let along = i as f32 / (across - 1).max(1) as f32 * size.x;
-            let mut stem = 0.0f32;
-            let mut leaf = 0.0f32;
-            let mut which = 0.0f32;
+/// One leaf, as a picture with the shape cut out of it.
+///
+/// **Grey and not green**, since every leaf wears a colour of its own
+/// from the list above. What the picture carries is the shape, the
+/// veins and the way a leaf is darker at its rim.
+///
+/// **A heart and not a circle.** The first build drew each leaf as an
+/// ellipse, which at arm's length is a row of green buttons on a
+/// string. The one thing that says ivy before anything else does is the
+/// outline: two lobes at the stalk and a point at the tip.
+pub fn leaf(wide: u32) -> blitzkit::texture::TextureData {
+    let mut pixels = Vec::with_capacity((wide * wide * 4) as usize);
 
-            for (at, reaches, leans, offset) in runners.iter().copied() {
-                if down > reaches {
-                    continue;
-                }
+    for j in 0..wide {
+        // the stalk end is the top of the picture, since a leaf is
+        // drawn with its length down the quad and the quad is turned so
+        // its length hangs
+        let y = 1.0 - (j as f32 + 0.5) / wide as f32 * 2.0;
 
-                let line = at + leans * (down / size.y).powf(1.5) * size.y;
+        for i in 0..wide {
+            let x = (i as f32 + 0.5) / wide as f32 * 2.0 - 1.0;
+            let (hx, hy) = (x * 1.26, y * 1.12 + 0.13);
+            let in_it = (hx * hx + hy * hy - 1.0).powi(3) - hx * hx * hy * hy * hy;
 
-                if (along - line).abs() < STEM {
-                    stem = 1.0;
-                }
-
-                // the nearest leaf on this runner, and which side of
-                // the stem it stands out on
-                let step = (down / LEAF_STEP + offset).round();
-                let node = (step - offset) * LEAF_STEP;
-
-                if node > reaches {
-                    continue;
-                }
-
-                let side = if (step as i32) % 2 == 0 { 1.0 } else { -1.0 };
-                let middle = line + side * LEAF_OUT;
-                let round =
-                    ((along - middle) / LEAF_WIDE).powi(2) + ((down - node) / LEAF_TALL).powi(2);
-
-                if round < 1.0 && leaf < 1.0 - round {
-                    leaf = 1.0 - round;
-                    which = hash((node * 31.0) as i32, (at * 17.0) as i32);
-                }
-            }
-
-            if stem < 0.5 && leaf < 0.08 {
+            if in_it > 0.0 {
                 pixels.extend_from_slice(&[0, 0, 0, 0]);
                 continue;
             }
 
-            if leaf < 0.08 {
-                // the stem itself, which is wood
-                pixels.extend_from_slice(&[58, 54, 38, 255]);
-                continue;
-            }
+            // the veins, which run from the stalk to the tip and the
+            // lobes, and the rim, which is darker on every leaf there
+            // has ever been
+            let stalk = glam::vec2(x, y - 0.80);
+            let turn = stalk.x.atan2(-stalk.y);
+            let near = VEINS
+                .iter()
+                .fold(9.0f32, |least, way| least.min((turn - way).abs()));
+            let on_a_vein = near * stalk.length() < 0.055 && stalk.length() < 1.5;
+            let inside = ((-in_it) / 0.30).min(1.0).sqrt();
+            let value = 0.62 + inside * 0.30 + if on_a_vein { 0.10 } else { 0.0 };
+            let lit = (value * 255.0).min(255.0) as u8;
 
-            // **A few of them turning**, because the field round this
-            // ruin is in leaf fall and a climber that is still summer
-            // green in an autumn meadow is a plastic one.
-            let turning = (which > 0.82) as u32 as f32;
-            let lit = 0.55 + leaf.sqrt() * 0.45;
-
-            pixels.extend_from_slice(&[
-                (lit * (46.0 + turning * 120.0)) as u8,
-                (lit * (104.0 - turning * 28.0)) as u8,
-                (lit * (38.0 - turning * 14.0)) as u8,
-                255,
-            ]);
+            pixels.extend_from_slice(&[lit, lit, lit, 255]);
         }
     }
 
-    blitzkit::texture::TextureData::from_pixels(across, up, pixels)
+    blitzkit::texture::TextureData::from_pixels(wide, wide, pixels)
 }
 
-/// How many runners are in one picture, how far a runner leans over its
-/// own length, how thick its stem is, how big a leaf is, how far out
-/// from the stem one stands and how far apart they fall. In metres, bar
-/// the lean, which is a share.
-const RUNNERS: usize = 14;
-const LEANS: f32 = 0.30;
-const STEM: f32 = 0.012;
-const LEAF_WIDE: f32 = 0.075;
-const LEAF_TALL: f32 = 0.055;
-const LEAF_OUT: f32 = 0.055;
-const LEAF_STEP: f32 = 0.155;
+/// Which ways the veins leave the stalk, in radians off straight down.
+const VEINS: [f32; 5] = [-1.15, -0.58, 0.0, 0.58, 1.15];
 
 /// What you cannot walk through.
 pub fn solid(room: &crate::room::Room) -> Vec<Aabb> {
@@ -951,42 +1133,118 @@ mod tests {
             );
         }
 
-        for (at, size, _) in vines(&room) {
+        let (stems, leaves) = climbed(&room);
+
+        for (at, _, _) in stems {
             assert!(
-                on_a_wall(at, VINE_PROUD * 2.0),
-                "a curtain at {:.1} {:.1} {:.1} hangs off nothing",
+                on_a_wall(at, STEM_OUT * 2.0),
+                "a stem at {:.1} {:.1} {:.1} runs down nothing",
+                at.x,
+                at.y,
+                at.z
+            );
+        }
+
+        for (at, _, wide, _) in leaves {
+            assert!(
+                on_a_wall(at, STEM_OUT + LEAF_PROUD + LEAF_DEEP + LEAF_ASIDE + wide),
+                "a leaf at {:.1} {:.1} {:.1} hangs off nothing",
                 at.x,
                 at.y,
                 at.z
             );
             assert!(
-                at.y - size.y * 0.5 >= floor + crate::garden::MOSS_UP - 1e-3,
-                "a curtain hangs to {:.2}, which is into the moss at {:.2}",
-                at.y - size.y * 0.5,
+                at.y >= floor + crate::garden::MOSS_UP * 0.5,
+                "a leaf is at {:.2}, which is down in the moss at {:.2}",
+                at.y,
                 floor + crate::garden::MOSS_UP
             );
         }
     }
 
-    /// **Some of it and not all of it.** A curtain on every face is a
+    /// **Nothing of it is inside anything else.** Jake, off a clip:
+    /// *the blocks in the ruins seem to overlap each other towards the
+    /// end.* Every stone was placed by a roll with nothing asked about
+    /// what was already there.
+    ///
+    /// Asked of the loose stone only. Two walls do stand in each other
+    /// at a corner, which is what a corner is, and the faces that meet
+    /// there are inside the stone and not on show.
+    #[test]
+    fn no_stone_of_it_stands_in_another() {
+        let room = building();
+        let walls: Vec<Aabb> = runs(&room)
+            .into_iter()
+            .map(|(box_, _)| box_)
+            .chain(posts(&room))
+            .collect();
+        let loose: Vec<Aabb> = crest(&room)
+            .into_iter()
+            .chain(fallen(&room).into_iter().map(|(box_, _)| swept(&box_)))
+            .collect();
+
+        for (n, one) in loose.iter().enumerate() {
+            for wall in &walls {
+                assert!(
+                    room_for(one, std::slice::from_ref(wall)),
+                    "a loose stone at {:.1} {:.1} {:.1} is in a wall \
+                     that runs x {:.1}..{:.1} z {:.1}..{:.1}",
+                    one.min.x,
+                    one.min.y,
+                    one.min.z,
+                    wall.min.x,
+                    wall.max.x,
+                    wall.min.z,
+                    wall.max.z
+                );
+            }
+
+            assert!(
+                room_for(one, &loose[n + 1..]),
+                "two loose stones stand in each other at {:.1} {:.1} \
+                 {:.1}",
+                one.min.x,
+                one.min.y,
+                one.min.z
+            );
+        }
+    }
+
+    /// **Some of it and not all of it.** A fall on every face is a
     /// hedge with a door in it, and none at all is a wall nobody has
     /// walked past in a thousand years either.
+    ///
+    /// Counted by the faces that carry a leaf rather than by the
+    /// leaves, since one runner more on a wall that is already green
+    /// says nothing about how much of the ruin is.
     #[test]
     fn the_creeper_is_a_patch_and_not_a_coat() {
         let room = building();
-        let hung = vines(&room);
-        let faces = runs(&room)
+        let (_, leaves) = climbed(&room);
+        let floor = walls(&room).min.y;
+        let could = runs(&room)
             .into_iter()
-            .filter(|(run, _)| run.max.y - walls(&room).min.y >= VINE_WANTS)
+            .filter(|(run, _)| run.max.y - floor >= VINE_WANTS)
             .count()
             * 2;
+        let faces = runs(&room)
+            .into_iter()
+            .filter(|(run, _)| {
+                leaves.iter().any(|(at, _, _, _)| {
+                    at.x >= run.min.x - 1.0
+                        && at.x <= run.max.x + 1.0
+                        && at.z >= run.min.z - 1.0
+                        && at.z <= run.max.z + 1.0
+                })
+            })
+            .count();
 
         assert!(
-            !hung.is_empty() && hung.len() < faces,
-            "{} of the {} faces tall enough to be climbed have a curtain \
-             on them",
-            hung.len(),
-            faces
+            faces > 0 && faces < could,
+            "{} of the {} faces tall enough to be climbed are, and a \
+             patch is neither none of them nor all",
+            faces,
+            could
         );
     }
 
