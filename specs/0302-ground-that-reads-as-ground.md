@@ -161,3 +161,36 @@ Still bare: the quarter the terrace filled this morning, which is east of
 `field::starts` and so outside the half plane the field sows at all. That
 is the ground the ruins go on, and it can have its cover when it knows
 what it is.
+
+## Falling off the world at the pad's north rim, 2026-12-18
+
+Jake, with a clip: *somehow fell off the world.*
+
+The clip replays offscreen with `--play <file> --where --picture-for 78`,
+which is how this was read rather than guessed. He pressed `g` at 68.8
+seconds, which cycles god to walk, landed on the field north of the rock,
+walked south over the pad's edge at x -39, and from 73.0 seconds fell at
+terminal speed. The last line of the log has him at -39.8 and gaining.
+
+There is no rock at x -39. `courses` takes a line the west face may not
+pass and `pieces` handed it Bifröst's foot, which was right when the pad's
+west edge stood at -35.45, a metre and a half from that foot. Spec 0201
+took the baths to thirty three metres wide and the pad's west edge out to
+-50.45. The line stayed where the bridge is, and what it cut was every
+course west of the foot on three sides: a hundred and nine metres of
+skirt, for a foot six metres wide.
+
+What that leaves is a floor at the pad's rim with no rock under it, which
+is a lip you walk under. The field is not offered to a body with the
+building over its head, so under the lip there is nothing.
+
+It is a box round the foot now, as wide as the deck with half a metre
+clear at each side. Everything else has its stair back, and the pad's west
+face is a flight rather than a bluff, which is the other half of what the
+old line was doing.
+
+`base::tests::nowhere_round_the_rim_drops_a_body_through_the_world` walks
+a body in from outside at twenty places round the rim. With the line back
+in, two of them end on the bath house's roof slab at -3.3, which is under
+the pad by three metres; with the box, every one of them ends on the
+floor.

@@ -254,12 +254,49 @@ fn holes(room: &crate::room::Room) -> Vec<Aabb> {
 /// from the pad at its inner edge to the ground at its outer, and `pieces`
 /// is the one account of them that the rock and its picture both read.
 fn pieces(room: &crate::room::Room) -> Vec<(Aabb, Vec3)> {
-    courses(
-        around(room),
-        Vec3::ZERO,
-        // and the line the west face stops at, which is the bridge's. See
-        // `CLEAR_OF_THE_BRIDGE`.
-        Some(crate::bridge::foot(room.reaches).x + CLEAR_OF_THE_BRIDGE),
+    let clear = clear_of_the_bridge(room.reaches);
+
+    courses(around(room), Vec3::ZERO, None)
+        .into_iter()
+        .flat_map(|(piece, way)| {
+            crate::room::minus(piece, clear)
+                .into_iter()
+                .map(move |bit| (bit, way))
+        })
+        .collect()
+}
+
+/// The room Bifröst's foot needs, which no course of rock may stand in.
+///
+/// **A window at the foot and not a line down the whole west side,
+/// 2026-12-18.** `courses` takes a line the west face may not pass, and
+/// this used to hand it the bridge's. That was right when the pad's west
+/// edge was -35.45, a metre and a half from the foot: the line took off
+/// the west face and nothing else. Spec 0201 took the baths to thirty
+/// three metres wide and the pad's west edge with them, out to -50.45,
+/// and the line stayed where the bridge is. What it cut then was every
+/// course west of the foot on all three of those sides: a hundred and
+/// nine metres of skirt, for a foot six metres wide.
+///
+/// What that leaves is a pad with its floor out at the rim and no rock
+/// under it, which is a lip you walk under. Jake, on a clip this
+/// morning: *somehow fell off the world.* He walked south over the pad's
+/// north edge at x -39, under the terrace, and fell: the field is not
+/// offered to a body with the building over its head, and there was
+/// nothing else there. He was falling at terminal speed when the clip
+/// ended.
+///
+/// So it is a box round the foot now, as wide as the deck and half a
+/// metre clear at each side, running west from the foot to past where any
+/// course could reach. Everything else gets its stair.
+fn clear_of_the_bridge(reaches: f32) -> Aabb {
+    let foot = crate::bridge::foot(reaches);
+    let half = crate::bridge::WIDE * 0.5 + CLEAR_OF_THE_BRIDGE;
+    let deep = DEEP * 4.0;
+
+    Aabb::new(
+        vec3(foot.x - OUT * 4.0, -deep, foot.z - half),
+        vec3(foot.x + CLEAR_OF_THE_BRIDGE, deep, foot.z + half),
     )
 }
 
@@ -850,6 +887,70 @@ mod tests {
              is {:.2}, so the rock is walls and not stairs",
             worst,
             most
+        );
+    }
+
+    /// **You cannot walk under the pad**, which is how Jake fell off the
+    /// world on 2026-12-18.
+    ///
+    /// Walked in from outside at a dozen places round the rim rather
+    /// than at the one he found, because the lip was a hundred and nine
+    /// metres long and the spot that catches it next will not be his.
+    /// A body that ends up more than five metres under the pad has gone
+    /// through the ground: there is nothing down there to land on, and
+    /// his was still gaining speed when the clip ended.
+    #[test]
+    fn nowhere_round_the_rim_drops_a_body_through_the_world() {
+        let room = building();
+        let pad = around(&room);
+        let out = OUT + 6.0;
+        let mut fell = Vec::new();
+        let mut from = Vec::new();
+        let mut along = pad.min.x + 2.0;
+
+        while along <= pad.max.x - 2.0 {
+            from.push((
+                vec3(along, 2.0, pad.max.z + out),
+                vec3(0.0, 0.0, -3.0),
+                along,
+            ));
+            from.push((
+                vec3(along, 2.0, pad.min.z - out),
+                vec3(0.0, 0.0, 3.0),
+                along,
+            ));
+            along += 6.0;
+        }
+
+        // **Under the pad and not through the world**, which is the
+        // line a machine can draw. Jake's own fall had nothing under it
+        // at all and was still gaining speed when the clip ended, but a
+        // body that walks in under the lip anywhere else lands on
+        // whatever that stretch of the building has down there: the
+        // bath house's roof slab at -3.3 is what these walks found. Both
+        // are the same fault and neither is a floor you meant to be on.
+        // The garden's own lawn sits half a metre under the pad, so the
+        // line is below that and well above the slab.
+        let under = top(room.reaches) - 1.5;
+
+        for (at, wish, _) in &from {
+            let ended = walked(&room, *at, *wish, 1200);
+
+            if ended.y < under {
+                fell.push((at.x, at.z, ended.y));
+            }
+        }
+
+        assert!(
+            fell.is_empty(),
+            "{} of {} walks into the rock ended under the pad, the first \
+             from {:.1} {:.1} and down at {:.2}, where the floor is {:.2}",
+            fell.len(),
+            from.len(),
+            fell[0].0,
+            fell[0].1,
+            fell[0].2,
+            top(room.reaches)
         );
     }
 
