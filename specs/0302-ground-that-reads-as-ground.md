@@ -1,0 +1,72 @@
+# 0302 Ground that reads as ground
+
+**Status:** implemented
+**Date:** 2026-12-18
+
+## Goal
+
+Jake, 2026-12-18, flying over the field and then standing at Valhalla:
+*this path looks like an unfinished thought. valhalla's ground should
+read more naturally, not a flat bland color. grass, moss, vines on the
+walls, whatever would be accurate for the setting.*
+
+Two surfaces, one fault each, and the second one is not a path.
+
+## Valhalla's ball was the only ground drawn as a colour
+
+The field carries `field::turf`. The garden's lawn carries it. Every kind
+of land out on the big globe carries its own grain through
+`land::grain`. Valhalla's ball carried `aim::VALHALLA_GROUND` and
+nothing else, so the yard was one olive sheet with a lamp pool on it, and
+from the hall's door to the horizon there was not a mark in it.
+
+`world::ball_mesh` already cuts that ball with `field::TILE`, the same
+tile the big one uses, so the picture needed no new numbers: it lies up
+there at the size it lies down here. What is written in
+`aim::VALHALLA_GROUND` is now what the grass is lit by rather than what
+the ground is, which is why it is greener than it was grey and a third of
+`FIELD_GROUND`: a dry meadow in full sun against a hill at night.
+
+**And the blades that stand off it**, which is what makes a field read as
+a field from inside it. The near ground in the field is
+`field::tuft_mesh` scattered by `field::cover`, and that scatter is the
+field's own and does not reach a ball two and a half kilometres up. So
+`valhalla::tufts` scatters the same mesh and the same pictures over the
+yard at `TUFTS_A_METRE`, off the buildings' own footprints and off the
+woodpile.
+
+## The path in the meadow is the rock the arcade stands on
+
+`base::around` runs the pad eight metres past the building on every side.
+West and south that is the ground the garden stands on and it is already
+turfed, per Jake's call of 2026-12-04. North and east the building is
+nowhere near it, so what the courses left lying in the grass was a band
+of ballast eight metres wide with a right angle in it and a square end at
+each side: a path from nothing to nothing, which is what he saw from the
+air and what this spec's first sentence is about.
+
+The fix is his earlier call applied one course down. `base::steps` draws
+the risers and `base::treads` draws the flats, as two meshes because a
+draw carries one picture. Stone on the drop, where the rock reads as
+rock; the field's turf on the tread, because the flat of a step is
+ground.
+
+## What the tests hold
+
+- The ball's picture is cut to the same size everywhere, which is what
+  lets one tile serve a sphere. —
+  `world::tests::the_grass_is_cut_to_the_same_size_everywhere`
+- Nothing stands in a building or in the woodpile. —
+  `valhalla::tests::nothing_grows_through_a_floor`
+- Every course has a tread drawn on it and a riser under it. —
+  `base::tests::every_course_wears_grass_and_stone`
+- And the pictures: `tests::the_steading_is_lived_in`,
+  `tests::the_hall_up_the_bridge_still_casts_its_own_fire` and
+  `tests::the_horizon_is_drawn`, all three re-blessed.
+
+## What is left
+
+The vines. Jake asked for them on the walls and there are none: the
+garden's `moss` and `mossed` are the piece to reuse, laid up a stave wall
+rather than up plaster. It is a separate change and this one does not
+pretend to it.

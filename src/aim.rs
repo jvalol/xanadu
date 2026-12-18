@@ -1525,7 +1525,17 @@ pub const RUNE_GLAZE: f32 = 0.96;
 /// thrown by the doors landed on something already bright and read as
 /// nothing at all. The same lesson as the garden's bark, twice in two
 /// days: what a colour does here is decided by what is next to it.
-pub const VALHALLA_GROUND: Vec4 = vec4(0.085, 0.088, 0.078, 1.0);
+///
+/// **And a tint on the field's own turf rather than a colour of its
+/// own.** Jake, 2026-12-18: *valhalla's ground should read more
+/// naturally, not a flat bland color.* It was the only ground in the
+/// world drawn as one flat value: the field, the garden's lawn and every
+/// kind of land out on the big ball carry `field::turf`, and this ball
+/// carries the same picture at the same tile. What is written here is
+/// what the grass is lit by, which is why it is a third of
+/// `FIELD_GROUND` and greener than it was grey: a dry meadow in full sun
+/// against a hill at night under a gold tree.
+pub const VALHALLA_GROUND: Vec4 = vec4(0.105, 0.145, 0.085, 1.0);
 
 /// And how tight a highlight it takes.
 ///
@@ -1535,6 +1545,14 @@ pub const VALHALLA_GROUND: Vec4 = vec4(0.085, 0.088, 0.078, 1.0);
 /// smaller number is a broader highlight: this is wide enough to streak
 /// under a door rather than to put a dot on the floor.
 pub const VALHALLA_WET: f32 = 48.0;
+
+/// What a blade of the grass standing in the yard is lit by.
+///
+/// **Brighter than the ground it stands in, because it stands up.** The
+/// sward is a sheet seen nearly along and takes almost nothing from a sky
+/// at this hour; a tuft is a few blades held upright into whatever light
+/// there is, which is how you see grass in a field at dusk at all.
+pub const VALHALLA_GRASS: Vec4 = vec4(0.165, 0.215, 0.115, 1.0);
 pub const VALHALLA_WALL: Vec4 = vec4(0.27, 0.235, 0.195, 1.0);
 pub const VALHALLA_ROOF: Vec4 = vec4(0.155, 0.135, 0.115, 1.0);
 

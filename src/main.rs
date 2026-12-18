@@ -2027,9 +2027,11 @@ struct Arcade {
     /// once: it is a frame of courses round the whole footprint and
     /// nothing about it moves.
     ///
-    /// Two meshes, because the steps wear the bridge's stone and the
-    /// terrace on top wears the field's turf. See `base::level`.
+    /// Three meshes, because the risers wear the bridge's stone while the
+    /// treads and the terrace over them wear the field's turf. See
+    /// `base::steps` and `base::level`.
     rock: Option<MeshId>,
+    rock_treads: Option<MeshId>,
     terrace: Option<MeshId>,
     /// The floor and the lid of the space beyond the door, as sheets laid
     /// on the ground. Spec 0136: that room is a hundred and fifty nine
@@ -2991,6 +2993,7 @@ impl Arcade {
             hands: Vec::new(),
             bob: None,
             rock: None,
+            rock_treads: None,
             terrace: None,
             far_floor: None,
             far_lid: None,
@@ -5392,6 +5395,18 @@ impl Arcade {
                 &Transform::at(Vec3::ZERO),
                 aim::BALLAST,
                 aim::MATTE,
+            );
+        }
+
+        // and the grass over the treads, which is the same argument as
+        // the terrace's one course down: the flat of a step is ground.
+        if let (Some(treads), Some(turf)) = (self.rock_treads, self.turf) {
+            scene.push_textured(
+                treads,
+                turf,
+                &Transform::at(Vec3::ZERO),
+                aim::FIELD_GROUND,
+                aim::NO_SHINE,
             );
         }
 
@@ -8529,13 +8544,48 @@ impl Arcade {
         // this place's own middle and carried from there, since the
         // middle of a ball is not a point on its own plan and doming it
         // would mean nothing.
-        if let Some(ball) = self.heaven_ball {
-            scene.push_material(
+        if let (Some(ball), Some(turf)) = (self.heaven_ball, self.turf) {
+            // **Grass on it, the way every other ground in the world has
+            // grass on it.** `world::ball_mesh` is already cut with the
+            // field's own tile, so the picture lies on this ball at the
+            // size it lies on the big one and nothing here has to say how
+            // big a blade is.
+            scene.push_textured(
                 ball,
+                turf,
                 &bridge::rides_on_top(reaches, Transform::at(valhalla::core(reaches))),
                 aim::VALHALLA_GROUND,
                 aim::VALHALLA_WET,
             );
+        }
+
+        // and the grass standing in it, which is the field's own tuft
+        // at the field's own sizes: a blade up here is a blade.
+        if let Some(mesh) = self.tuft {
+            for (at, turn, size) in valhalla::tufts(reaches) {
+                let Some(blades) = self
+                    .blades
+                    .get((turn * 97.0) as usize % self.blades.len().max(1))
+                    .copied()
+                else {
+                    break;
+                };
+                let tall = field::TUFT_TALL * size;
+                let wide = field::TUFT_WIDE * size;
+
+                scene.push_textured(
+                    mesh,
+                    blades,
+                    &valhalla::rides(
+                        reaches,
+                        Transform::at(at)
+                            .with_rotation(glam::Quat::from_rotation_y(turn))
+                            .with_scale(vec3(wide, tall, wide)),
+                    ),
+                    aim::VALHALLA_GRASS,
+                    aim::NO_SHINE,
+                );
+            }
         }
 
         for one in valhalla::built(reaches) {
@@ -15165,9 +15215,11 @@ impl Game for Arcade {
         // world is flat, since there is no gap to fill then, and a mesh
         // with no vertices in it is a thing the renderer has no use for.
         let rock = base::steps(&self.room);
+        let treads = base::treads(&self.room);
         let terrace = base::level(&self.room);
 
         self.rock = (!rock.vertices.is_empty()).then(|| renderer.add_mesh(&rock));
+        self.rock_treads = (!treads.vertices.is_empty()).then(|| renderer.add_mesh(&treads));
         self.terrace = (!terrace.vertices.is_empty()).then(|| renderer.add_mesh(&terrace));
         self.far_floor = Some(renderer.add_mesh(&behind::floor_mesh(self.room.reaches)));
         self.far_lid = Some(renderer.add_mesh(&behind::lid_mesh(self.room.reaches)));

@@ -356,18 +356,22 @@ pub fn solid(room: &crate::room::Room) -> Vec<Aabb> {
 /// face, since a face here is six metres long and one tile stretched over
 /// that is a grey wall.
 ///
+/// **And the two come out as two meshes**, because grass over the treads
+/// and stone on the risers is Jake's call, 2026-12-18, and a draw carries
+/// one picture. It is the same call he made about the terrace on
+/// 2026-12-04, asked again by what the rock looks like from the field on
+/// the sides the building is nowhere near: the pad reaches eight metres
+/// past the walls all round, so north and east it leaves a band of
+/// gravel lying in the meadow with a right angle in it and a square end.
+/// Jake, flying over it: *this path looks like an unfinished thought.*
+/// The flat of it is ground, which is grass; the drop is rock, which is
+/// stone.
+///
 /// The terrace is not in here; it is `level`, and it is turf.
 pub fn steps(room: &crate::room::Room) -> blitzkit::mesh::MeshData {
     let mut out = blitzkit::mesh::MeshData::default();
 
     for (piece, way) in pieces(room) {
-        lay(
-            &mut out,
-            vec3(piece.min.x, piece.max.y, piece.min.z),
-            vec3(piece.max.x, piece.max.y, piece.max.z),
-            TILE,
-        );
-
         // and the face it drops over, which is the outward one.
         //
         // **As far as the course outside it and not as far as the box
@@ -405,6 +409,25 @@ pub fn steps(room: &crate::room::Room) -> blitzkit::mesh::MeshData {
         };
 
         stand(&mut out, one, two, way, TILE);
+    }
+
+    out
+}
+
+/// The tread of each course, which is the ground on top of the rock.
+///
+/// Laid in the field's own tile rather than the rock's, for the reason
+/// `level` is: what a tread continues is the grass either side of it.
+pub fn treads(room: &crate::room::Room) -> blitzkit::mesh::MeshData {
+    let mut out = blitzkit::mesh::MeshData::default();
+
+    for (piece, _) in pieces(room) {
+        lay(
+            &mut out,
+            vec3(piece.min.x, piece.max.y, piece.min.z),
+            vec3(piece.max.x, piece.max.y, piece.max.z),
+            crate::field::TILE,
+        );
     }
 
     out
@@ -607,6 +630,70 @@ mod tests {
     /// all the way round, measured at the rock's furthest corner, so at
     /// the garden's own way out it overshot by nearly two metres and a
     /// body walking down it went into a trench with the grass overhead.
+    /// Spec 0302: grass over the treads, stone on the risers.
+    ///
+    /// **Both halves, because either alone passes while the rock is
+    /// wrong.** Drop `treads` and the flats are gone and the rock is a
+    /// stack of floating risers; leave the tops in `steps` as well and
+    /// the gravel is still there, under the grass, in the one plane with
+    /// it, which is this building's oldest fault.
+    #[test]
+    fn every_course_wears_grass_and_stone() {
+        let room = crate::room::Room::of(crate::games());
+        let many = pieces(&room).len();
+        let treads = treads(&room);
+        let steps = steps(&room);
+
+        assert!(many > 0, "the rock has no courses at all");
+        assert_eq!(
+            treads.vertices.len(),
+            many * 4,
+            "{} courses want {} tread corners, not {}",
+            many,
+            many * 4,
+            treads.vertices.len()
+        );
+        assert_eq!(
+            steps.vertices.len(),
+            many * 4,
+            "{} courses want {} riser corners, not {}",
+            many,
+            many * 4,
+            steps.vertices.len()
+        );
+
+        for vertex in treads.vertices.iter() {
+            assert!(
+                vertex.normal[1] > 0.99,
+                "a tread faces {:?}, which is not up",
+                vertex.normal
+            );
+        }
+
+        for vertex in steps.vertices.iter() {
+            assert!(
+                vertex.normal[1].abs() < 0.01,
+                "a riser faces {:?}, so a flat is still drawn in stone",
+                vertex.normal
+            );
+        }
+
+        // and the grass is laid where the rock's own tops are, rather
+        // than somewhere a reader of two lists would have to check
+        for (piece, _) in pieces(&room) {
+            assert!(
+                treads
+                    .vertices
+                    .iter()
+                    .any(|vertex| (vertex.position[1] - piece.max.y).abs() < 1e-4
+                        && (vertex.position[0] - piece.min.x).abs() < 1e-4
+                        && (vertex.position[2] - piece.min.z).abs() < 1e-4),
+                "no tread corner stands at {:?}",
+                piece.min
+            );
+        }
+    }
+
     #[test]
     fn the_rock_reaches_the_ground() {
         let room = building();

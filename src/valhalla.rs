@@ -752,6 +752,71 @@ impl Built {
     }
 }
 
+/// How thick the grass stands in the yard, in tufts to the square metre.
+///
+/// **Thinner than the field's**, which is half a tuft a metre over
+/// hundreds of them. This is a yard people walk in rather than a meadow,
+/// and what it wants is enough standing grass to say the ground is grass
+/// and not enough to hide where anybody has walked.
+pub const TUFTS_A_METRE: f32 = 0.90;
+
+/// The grass standing in the yard: where each tuft is, how far round it
+/// is turned, and how big it is.
+///
+/// **Standing grass on top of the ground's own picture, the way the field
+/// does it.** Jake, 2026-12-18: *valhalla's ground should read more
+/// naturally.* The ball carries `field::turf` now, which is grass seen
+/// from above and is a flat sheet seen along; what makes a field read as
+/// a field close up is the blades that stand off it, and this building
+/// already has them in `field::tuft_mesh` and `field::blades`.
+///
+/// **Off the buildings and off the woodpile**, which is the field's own
+/// footprint rule: grass growing up through a floor is what a scatter
+/// does to anything it was not told about. Nothing is kept off the lane,
+/// because the lane is spec 0302's path and takes its own strip out of
+/// this.
+pub fn tufts(reaches: f32) -> Vec<(Vec3, f32, f32)> {
+    let slab = ground(reaches);
+    let middle = at(reaches);
+    let wide = slab.max.x - slab.min.x;
+    let long = slab.max.z - slab.min.z;
+    let many = (wide * long * TUFTS_A_METRE) as u32;
+    let built = built(reaches);
+    let pile = pile(reaches);
+    let mut out = Vec::new();
+    let mut seed = 0x51E7_u64;
+    let mut roll = move || {
+        seed ^= seed >> 30;
+        seed = seed.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        seed ^= seed >> 27;
+        seed = seed.wrapping_mul(0x94D0_49BB_1331_11EB);
+        seed ^= seed >> 31;
+
+        (seed >> 40) as f32 / (1u64 << 24) as f32
+    };
+
+    for _ in 0..many {
+        let at = vec3(
+            slab.min.x + roll() * wide,
+            middle.y,
+            slab.min.z + roll() * long,
+        );
+        let turn = roll() * std::f32::consts::TAU;
+        let size = 0.7 + roll() * 0.7;
+        let under = |box_: &Aabb| {
+            at.x > box_.min.x && at.x < box_.max.x && at.z > box_.min.z && at.z < box_.max.z
+        };
+
+        if built.iter().any(|one| under(&one.walls())) || under(&pile) {
+            continue;
+        }
+
+        out.push((at, turn, size));
+    }
+
+    out
+}
+
 /// The hall and its outbuildings.
 ///
 /// **The hall faces the bridge**, so what you see on arriving is its door
@@ -3237,6 +3302,45 @@ mod tests {
     }
 
     /// Spec 0060: you can get in through the door, and out again.
+    /// Spec 0302: and nothing grows up through a floor.
+    ///
+    /// The field's own scatter rule, which it learned from flowers coming
+    /// up through a cart's bed: a scatter puts things on everything it
+    /// was not told about. The hall is hollow and its door is open, so a
+    /// tuft inside it is one you can see from the yard.
+    #[test]
+    fn nothing_grows_through_a_floor() {
+        let reaches = crate::room::Room::of(crate::games()).reaches;
+        let pile = pile(reaches);
+        let tufts = tufts(reaches);
+
+        assert!(tufts.len() > 100, "the yard has {} tufts", tufts.len());
+
+        for (at, _, _) in tufts.iter() {
+            for one in built(reaches) {
+                let walls = one.walls();
+
+                assert!(
+                    at.x <= walls.min.x
+                        || at.x >= walls.max.x
+                        || at.z <= walls.min.z
+                        || at.z >= walls.max.z,
+                    "a tuft at {:?} stands inside a building",
+                    at
+                );
+            }
+
+            assert!(
+                at.x <= pile.min.x
+                    || at.x >= pile.max.x
+                    || at.z <= pile.min.z
+                    || at.z >= pile.max.z,
+                "a tuft at {:?} stands in the woodpile",
+                at
+            );
+        }
+    }
+
     #[test]
     fn the_hall_is_a_way_in_and_a_way_out() {
         let one = hall(REACHES);
