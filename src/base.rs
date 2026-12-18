@@ -165,8 +165,19 @@ pub const SHELF: f32 = crate::room::THICK;
 /// Four pieces round a hole is what `spa::floors` already does for the
 /// pool, and for the same reason: one slab with a hole in it is not a
 /// thing a box can be.
+/// How high the pad's own floor lies.
+///
+/// **Named here because two places ask it now.** The floor the rock lays
+/// is one height all over, and since 2026-12-18 the field asks the same
+/// number so it can sow the lawn on the roof at the height the lawn
+/// actually is. Written twice it is two accounts of one plane, and the
+/// one that drifts is the one nobody is standing on.
+pub fn top(reaches: f32) -> f32 {
+    crate::garden::ground(reaches).max.y - crate::field::DROP
+}
+
 pub fn shelf(room: &crate::room::Room) -> Vec<Aabb> {
-    let top = crate::garden::ground(room.reaches).max.y - crate::field::DROP;
+    let top = top(room.reaches);
     let flat = |box_: Aabb| {
         Aabb::new(
             vec3(box_.min.x, 0.0, box_.min.z),
@@ -355,6 +366,16 @@ fn along(side: &Aabb, way: Vec3, course: usize, anchor: Vec3) -> Vec<(Aabb, Vec3
 /// tenth of what a step is out where the rock stands.
 pub const SEGMENT: f32 = 6.0;
 
+/// How far a riser is drawn past the top of the course outside it.
+///
+/// **Because the course outside is a shade lower than this one's own
+/// fall says.** A piece works out its step from the fall at its own
+/// distance, and the piece beyond it is further out, so its top sits
+/// a centimetre or two under where the one inside would put it. Drawn
+/// to the arithmetic they part by that much and the gap is a hairline
+/// of meadow seen through the stair.
+const LAP: f32 = 0.05;
+
 /// How many metres of rock one tile of the picture covers.
 ///
 /// Two, which is the stone the bridge is founded on at the size it is cut:
@@ -412,7 +433,19 @@ pub fn steps(room: &crate::room::Room) -> blitzkit::mesh::MeshData {
         // metre, and the rock read from the field as ten concentric
         // walls lying across the grass. Spec 0136, and Jake saw it in
         // the first daylight picture of the west side.
-        let drops = piece.min.y + DEEP;
+        //
+        // **Its own share and not the whole fall, 2026-12-18.** That is
+        // what the paragraph above says and it is not what this line
+        // did: `piece.min.y + DEEP` is the ground under the piece, so
+        // the innermost course, whose top is the pad plane, hung a face
+        // the whole 1.28 metres down to the meadow. Each one is buried
+        // in the course outside it from most angles, which is why it
+        // took a camera standing at the west end of the north skirt,
+        // where the courses are cut off and nothing is outside them, to
+        // show what they are: Jake, flying there, *the steps read very
+        // awkwardly.* What they read as is ten slabs on edge.
+        let foot = piece.min.y + DEEP;
+        let drops = (piece.max.y - -foot / COURSES as f32 - LAP).max(foot);
         let (one, two) = if way.x.abs() > 0.5 {
             let x = if way.x > 0.0 {
                 piece.max.x
@@ -779,6 +812,47 @@ mod tests {
         }
     }
 
+    /// **No riser is taller than the step it is the face of**, which is
+    /// what the paragraph on [`steps`] promises and did not hold.
+    ///
+    /// Measured off the drawn triangles rather than off the boxes,
+    /// because what went wrong was the drawing and the boxes were
+    /// right. The bound is the deepest piece's own share of the fall,
+    /// read from the same pieces, so a rock that grows or a world that
+    /// curves harder does not have to be remembered here.
+    #[test]
+    fn no_riser_stands_taller_than_its_step() {
+        let room = building();
+        let deepest = pieces(&room)
+            .iter()
+            .map(|(piece, _)| -(piece.min.y + DEEP))
+            .fold(0.0f32, f32::max);
+        let most = deepest / COURSES as f32 + LAP + 0.01;
+        let mesh = steps(&room);
+        let mut worst = 0.0f32;
+
+        for face in mesh.indices.chunks(3) {
+            let (mut low, mut high) = (f32::MAX, f32::MIN);
+
+            for corner in face {
+                let y = mesh.vertices[*corner as usize].position[1];
+
+                low = low.min(y);
+                high = high.max(y);
+            }
+
+            worst = worst.max(high - low);
+        }
+
+        assert!(
+            worst <= most,
+            "the tallest riser drawn is {:.2} metres and one step down \
+             is {:.2}, so the rock is walls and not stairs",
+            worst,
+            most
+        );
+    }
+
     /// Spec 0302: the pad is a floor you walk on, not a bank round a
     /// hole.
     ///
@@ -927,58 +1001,5 @@ mod tests {
                 "a piece lies inside the footprint, where the cellar is"
             );
         }
-    }
-}
-
-#[cfg(test)]
-mod probe {
-    use glam::{vec3, Vec3};
-
-    #[test]
-    fn where_does_the_climb_back_stall() {
-        let room = crate::room::Room::of(crate::games());
-        let reaches = room.reaches;
-        let mut at = vec3(-10.8, -1.35, 95.0);
-        let mut falling = 0.0;
-
-        for n in 0..1800 {
-            let mut out = room.without_the_far_room();
-            out.extend(crate::roof::solid(&room));
-            out.extend(super::solid(&room));
-
-            let mut all = crate::walk::upright(&out);
-            all.extend(crate::field::things_turned(reaches, at));
-
-            if crate::field::underfoot(&out, at) {
-                all.push(crate::field::ground_turned(at));
-            }
-
-            let (went, fell) = crate::walk::walk_turned(
-                at,
-                vec3(0.0, 0.0, -3.0),
-                falling,
-                0.45,
-                1.0 / 60.0,
-                &all,
-                true,
-            );
-
-            at = went;
-            falling = fell;
-
-            if n % 200 == 0 {
-                eprintln!(
-                    "STEP {} at {:.2} {:.2} {:.2} underfoot {}",
-                    n,
-                    at.x,
-                    at.y,
-                    at.z,
-                    crate::field::underfoot(&out, at)
-                );
-            }
-        }
-
-        eprintln!("ENDED at {:.2} {:.2} {:.2}", at.x, at.y, at.z);
-        let _ = Vec3::ZERO;
     }
 }

@@ -111,3 +111,30 @@ The terrace is 4349 square metres now against 3030 before, and the piece
 that answers the picture is the 971 north of the garden. A body dropped
 anywhere on it lands at -0.02, walks out over the rim and thirty metres
 into the field, and walks back up.
+
+## Ten slabs on edge, 2026-12-18
+
+Jake, standing at the west end of the north skirt, where the courses are
+cut off at the bridge's clearance and nothing is outside them: *the steps
+read very awkwardly.* The picture is three stone panels a metre tall
+standing in the meadow with grass on both sides of each.
+
+What they are is the risers, drawn from each course's top down to the
+ground under that course rather than down to the course outside it. The
+paragraph on `steps` has said since spec 0136 that a riser is "its own
+share of the fall" and that drawing it to the foot of the box hung ten
+concentric walls across the grass. The line under that paragraph was
+`piece.min.y + DEEP`, which is the ground. So the innermost course, whose
+top is the pad plane, carried a face the whole 1.28 metres down.
+
+It took that camera to show it because every one of those faces is buried
+in the course outside it from any angle with the stair in front of you.
+Cut the stair off, stand at the cut, and they are ten slabs on edge.
+
+A riser is now its top less one step, which is the fall at its own
+distance over `COURSES`, less `LAP` so it laps the course outside rather
+than leaving a hairline of meadow between them, and never below the
+ground it stands in, which is what keeps the outermost one reaching the
+field. The tallest drawn is 0.20 against 1.28, and
+`base::tests::no_riser_stands_taller_than_its_step` measures the drawn
+triangles rather than the boxes, because the boxes were never wrong.
