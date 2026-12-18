@@ -1841,6 +1841,14 @@ pub(crate) fn solid_anchored(reaches: f32, trail: &Trail) -> Vec<(Vec3, f32, Aab
     let bole = crate::garden::trunk_box(&glasir(reaches));
 
     out.push((bole.center(), 0.0, bole));
+    // Asgard's wall, spec 0304, which is the steading's own edge: on the
+    // ball where each piece of it is, like the sill and the ring, since
+    // it follows the ground rather than standing rigid on it.
+    out.extend(
+        crate::asgard::solid(reaches)
+            .into_iter()
+            .map(|box_| (box_.center(), 0.0, box_)),
+    );
     out.extend(posts(reaches).into_iter().map(shell));
     out.extend(ties(reaches).into_iter().map(shell));
     out.extend(benches(reaches).into_iter().map(shell));

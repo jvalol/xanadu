@@ -2,6 +2,7 @@
 
 mod aim;
 mod art;
+mod asgard;
 mod back;
 mod bands;
 mod barn;
@@ -2033,6 +2034,10 @@ struct Arcade {
     /// `base::steps` and `base::level`.
     rock: Option<MeshId>,
     rock_treads: Option<MeshId>,
+    /// Asgard's wall, round the steading at the top of the bridge.
+    /// Spec 0304.
+    asgard: Option<MeshId>,
+
     /// The ruined hall on the terrace. Spec 0303.
     ruin: Option<MeshId>,
     /// The moss at its feet and the creeper on its faces, each a
@@ -3008,6 +3013,7 @@ impl Arcade {
             bob: None,
             rock: None,
             rock_treads: None,
+            asgard: None,
             ruin: None,
             ruin_moss: None,
             ruin_moss_mesh: Vec::new(),
@@ -8673,6 +8679,20 @@ impl Arcade {
                     aim::NO_SHINE,
                 );
             }
+        }
+
+        // Asgard's wall round the whole steading, spec 0304. One mesh,
+        // already bent onto this place's ball and written from the
+        // bridge's top, so the only thing left is the carry onto the big
+        // world.
+        if let (Some(round_it), Some(stone)) = (self.asgard, self.stonework) {
+            scene.push_textured(
+                round_it,
+                stone,
+                &bridge::rides_on_top(reaches, Transform::at(bridge::top(reaches))),
+                aim::ASGARD_STONE,
+                aim::MATTE,
+            );
         }
 
         for one in valhalla::built(reaches) {
@@ -15310,6 +15330,12 @@ impl Game for Arcade {
 
         self.rock = (!rock.vertices.is_empty()).then(|| renderer.add_mesh(&rock));
         self.rock_treads = (!treads.vertices.is_empty()).then(|| renderer.add_mesh(&treads));
+        // Asgard's wall, bent onto the steading's own ball at build time
+        // rather than a piece at a time at the draw. See `asgard::mesh`.
+        let round_it = asgard::mesh(self.room.reaches);
+
+        self.asgard = (!round_it.vertices.is_empty()).then(|| renderer.add_mesh(&round_it));
+
         let hall = ruin::mesh(&self.room);
 
         self.ruin = (!hall.vertices.is_empty()).then(|| renderer.add_mesh(&hall));
@@ -25407,17 +25433,28 @@ mod tests {
         // fall began.
         one.at = valhalla::rides(
             reaches,
-            blitzkit::mesh::Transform::at(valhalla::crown(reaches) - Vec3::X * 100.0),
+            blitzkit::mesh::Transform::at(
+                valhalla::crown(reaches) - Vec3::X * 100.0 + Vec3::Z * 5.2,
+            ),
         )
         .position;
         one.eye = one.at.dot(one.over());
-        one.yaw = 100.0_f32.to_radians();
+        // **Straight east, which is the line the gateway is on.** It was
+        // 100 degrees, which over a hundred metres drifts seventeen north
+        // of the crown, and spec 0304's wall now stands round the
+        // steading with its gap where the bridge lands: a walk home that
+        // is not on that line walks into the wall and never reaches the
+        // cut this test is about. Jake picked the open far side on
+        // 2026-12-18, so the walk out west is still a walk; the walk back
+        // in comes through the gateway, like anybody's.
+        one.yaw = std::f32::consts::FRAC_PI_2;
         one.pitch = -5.0_f32.to_radians();
         one.since = 1500.0;
         one.rolling = one.rolls_to();
         one.walking = [true, false, false, false];
 
         let mut crossed = false;
+        let mut got = f32::NEG_INFINITY;
 
         for n in 0..2400 {
             one.aimed_and_moved(1.0 / 60.0);
@@ -25430,7 +25467,8 @@ mod tests {
             let flat = valhalla::off_the_top(reaches, one.at);
             let off = one.rolling.angle_between(out).to_degrees();
 
-            crossed |= flat.x > slab.max.x + 2.0;
+            got = got.max(flat.x);
+            crossed |= flat.x > slab.min.x + 2.0;
 
             assert!(
                 off < 0.5,
@@ -25442,10 +25480,21 @@ mod tests {
             );
         }
 
+        // **The west cut and not the east one.** Both edges of the old
+        // slab are the same seam and crossing either asks the same
+        // question; this crosses the west one because spec 0304's wall
+        // now stands round the steading and the east edge is the
+        // gateway, which the hall sits square in the middle of. A walk
+        // that got through there would be threading a slot half a metre
+        // wide, which is a trick and not a test. The walk itself is
+        // unchanged: a hundred metres out on the ball, in over the open
+        // far side, and the length of the yard.
         assert!(
             crossed,
-            "the walk never got east of the old cut, which is the line it \
-             is here to cross",
+            "the walk got to {:.2} and the old cut is at {:.2}, which is \
+             the line it is here to cross",
+            got,
+            slab.min.x + 2.0,
         );
     }
 

@@ -1576,6 +1576,20 @@ pub const VALHALLA_ROOF: Vec4 = vec4(0.155, 0.135, 0.115, 1.0);
 /// warmer sill is not the same ask.
 pub const VALHALLA_SILL: Vec4 = vec4(0.30, 0.295, 0.285, 1.0);
 
+/// Asgard's wall, spec 0304.
+///
+/// **Paler than anything else up here, because it is new.** The hall is
+/// 0.27 and weathers dark under a turf roof; this is dressed stone that
+/// went up in one winter and has stood a handful of days. It is also the
+/// one thing in the steading seen against gold cloud rather than against
+/// the hall, so a tone near `VALHALLA_WALL` would read as a shadow on the
+/// sky.
+///
+/// Warmer than spec 0303's `WEATHERED`, which is the same stonework
+/// picture on the terrace a thousand years older and six hundred metres
+/// lower, in daylight rather than in glory.
+pub const ASGARD_STONE: Vec4 = vec4(0.78, 0.755, 0.70, 1.0);
+
 /// And the sod laid up it, which is the thing the roof actually is.
 ///
 /// **Green, because the courses were the roof's own brown and read as
