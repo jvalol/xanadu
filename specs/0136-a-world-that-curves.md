@@ -1449,3 +1449,24 @@ own source and cut it at the first `#[cfg(test)]`, and with `around`
 wearing one up in the code the scan stopped at line 171 and called the
 other six hundred and ninety clean. It cuts at the tests module now,
 which is what its own comment said it was doing.
+
+## A hundred and seventy two triangles the rock never drew, 2026-12-18
+
+Found while asking what the steps in the meadow are for. `base::stand`
+writes a face's four corners for a wall looking along positive x or
+positive z, and the two sides looking the other way took the same order.
+The renderer culls by winding and lights by normal, and those are set in
+different places: every one of those faces carried the correct normal
+and would have been lit correctly, and none of them was drawn. Of the
+rock's 742 triangles, 172 were wound inward, which is every riser on the
+south side and every riser on the west.
+
+Nothing caught it because a riser is about a tenth of a metre tall, so
+what showed through the hole was the grass that would have been behind
+it.
+
+The order is reversed now when the face looks the other way, and
+`base::tests::every_face_is_wound_the_way_it_faces` reads all three of
+the rock's meshes and compares each triangle's winding against the
+normal its own vertices carry. It is the general form of the fault, so
+it holds for the treads and the terrace too.

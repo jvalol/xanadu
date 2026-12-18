@@ -485,7 +485,7 @@ fn stand(
     tile: f32,
 ) {
     let (lo, hi) = (one.min(two), one.max(two));
-    let across = if way.x.abs() > 0.5 {
+    let mut across = if way.x.abs() > 0.5 {
         [
             vec3(one.x, hi.y, lo.z),
             vec3(one.x, hi.y, hi.z),
@@ -500,6 +500,20 @@ fn stand(
             vec3(hi.x, lo.y, one.z),
         ]
     };
+
+    // **And wound the way it faces.** Both of those lists are written
+    // out for a face looking along positive x or positive z, and a face
+    // looking the other way is the same four corners in the other order:
+    // the normal a vertex carries is what lights it, but what decides
+    // whether it is drawn at all is the order its corners come in. Taken
+    // as written, the rock's south and west risers were wound inward and
+    // the renderer threw away 172 of its 742 triangles. Nothing caught
+    // it because a riser is a tenth of a metre tall and what shows
+    // through the hole is the grass that would have been behind it.
+    // Found on 2026-12-18, hunting for what the steps are for.
+    if way.x < -0.5 || way.z < -0.5 {
+        across.reverse();
+    }
 
     quad(out, across, way, tile);
 }
@@ -691,6 +705,48 @@ mod tests {
                 "no tread corner stands at {:?}",
                 piece.min
             );
+        }
+    }
+
+    /// Every face of the rock is wound the way it faces.
+    ///
+    /// **Because the renderer culls by winding and lights by normal, and
+    /// the two are set in different places.** A face can carry the right
+    /// normal, light correctly in every calculation, and never be drawn.
+    /// That is what the south and west risers did from the day the rock
+    /// was built until 2026-12-18: `stand` writes its corners for a face
+    /// looking along positive x or positive z, and the other two sides
+    /// took the same order. A riser is a tenth of a metre tall, so the
+    /// hole showed the grass that would have been behind it and nobody
+    /// saw a thing.
+    #[test]
+    fn every_face_is_wound_the_way_it_faces() {
+        let room = building();
+
+        for (what, mesh) in [
+            ("the steps", steps(&room)),
+            ("the treads", treads(&room)),
+            ("the terrace", level(&room)),
+        ] {
+            assert!(!mesh.indices.is_empty(), "{} has no faces at all", what);
+
+            for tri in mesh.indices.chunks(3) {
+                let at = |n: usize| {
+                    let one = &mesh.vertices[tri[n] as usize];
+                    vec3(one.position[0], one.position[1], one.position[2])
+                };
+                let said = mesh.vertices[tri[0] as usize].normal;
+                let said = vec3(said[0], said[1], said[2]);
+                let wound = (at(1) - at(0)).cross(at(2) - at(0)).normalize_or_zero();
+
+                assert!(
+                    wound.dot(said) > 0.0,
+                    "a face of {} says {:?} and winds {:?}, so it is culled",
+                    what,
+                    said,
+                    wound
+                );
+            }
         }
     }
 
