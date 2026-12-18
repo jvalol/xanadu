@@ -58,8 +58,50 @@ since the way round the outside is 2.5 metres and the floor inside is
 nine: the first build threw one width both ways and put stone through
 the yard's own walls.
 
-Every loose block is `BLOCK` 0.38 tall, which is under `walk::STEP`, so
-the floor of the ruin is walked over rather than picked through.
+**Sized in the wall's own courses.** Jake, of the first build: *the
+blocks don't seem planned, so while most are normal sized some are
+really thin.* They were rolled between a low and a high number on each
+of three axes, which gives slabs, planks and dice, and a wall does not
+fall into dice. `COURSE` is the course `carpet::stonework` lays, six to
+`TILE` and so 0.317, and a block off this wall is one course high, two
+or three or one course long, and either the wall's full thickness or
+split down the bed. A course lying on its side is under `walk::STEP`'s
+0.42, so the floor of the ruin is walked over rather than picked
+through.
+
+**Everything about the wall is in courses too**, which is the rest of
+the same note: `WALL` is two courses thick, a post is two square and
+three high, and every stretch's height is snapped to a course line when
+the run is built. `left_of` still says how much is left in metres,
+which is the right way to say it, but a wall is built in blocks, and
+left unsnapped every top in the ruin stopped halfway up one.
+
+**And weathered.** Jake again: *there isn't any crumbling, blocks like
+this aged by centuries get weathered and fall apart a bit.* Every loose
+stone is drawn by `chipped` rather than `boxed`: the same six faces,
+each corner pulled in by its own share of the stone's size, so no two
+faces are parallel and the normals come off the corners as they end up.
+A share and not a length, or a chip the size of a fist is rounded away
+to nothing. The pull is squared, so most
+corners are barely touched and one or two are knocked right off: an
+even roll takes the same bite out of all eight, which reads as a stone
+carved that way rather than one that has lost pieces.
+
+With them the chips, which is the other half of what Jake asked for:
+*there should be chips off the blocks, and pilings of them on the
+ground and on the lower blocks.* `CHIPS_EACH` to a fallen block, heaped
+on one side of it rather than ringed round it, since whatever knocked
+the corner off threw it one way, and one in three of them on the block
+itself. Along the foot of everything still standing at
+`CHIPS_A_METRE`, which is the wall shedding where it stands. And on the
+head of the wall, on the crest stones themselves, because a course
+coming apart drops its pieces on the course under it before anything
+reaches the floor.
+
+The standing wall is not weathered this way. It wears
+`carpet::stonework`, which has its own joints and wear painted in, and a
+face of it is a flat surface you walk past; a stone on the ground is
+looked at from a metre.
 
 **And every loose stone asks what is already there.** Jake, off a clip:
 *the blocks in the ruins seem to overlap each other towards the end.*
@@ -153,6 +195,8 @@ near each other by coincidence and answer different questions.
   them. — `ruin::tests::the_creeper_is_a_patch_and_not_a_coat`
 - No loose stone stands in a wall, a post, or another loose stone. —
   `ruin::tests::no_stone_of_it_stands_in_another`
+- Every loose stone is one course high and a whole number of courses
+  long. — `ruin::tests::every_stone_came_off_this_wall`
 - The hall is not counted as spec 0133's colonnade. —
   `tests::neither_place_can_see_the_other`
 

@@ -35,7 +35,7 @@ use glam::{vec3, Vec3};
 /// A wall whose top is open to the weather is read by its top, and a
 /// thin one reads as a screen stood on edge. Eight tenths is two blocks
 /// and a joint.
-pub const WALL: f32 = 0.8;
+pub const WALL: f32 = COURSE * 2.0;
 
 /// How many metres of wall one tile of [`crate::carpet::stonework`]
 /// covers.
@@ -73,13 +73,56 @@ pub const BEHIND_THE_GARDEN: f32 = 11.0;
 /// what is left is the hole it hung in.
 pub const DOORWAY: f32 = 1.5;
 
-/// How tall a loose block is, lying on its side.
+/// The course the wall is laid in, which is the picture's own: six to
+/// `TILE`, as `carpet::stonework` lays them.
 ///
-/// **Under `walk::STEP`**, which is 0.42, so every stone on this floor
-/// is one you walk over rather than one that stops you. A ruin you have
-/// to pick your way through on a route the planner lays is a ruin that
-/// makes the place worse.
-pub const BLOCK: f32 = 0.38;
+/// **A loose stone lying on its side is one course tall**, which is
+/// 0.317, and that is under `walk::STEP`'s 0.42, so every stone on this
+/// floor is one you walk over rather than one that stops you. A ruin
+/// you have to pick your way through on a route the planner lays is a
+/// ruin that makes the place worse.
+///
+/// **Every loose stone is sized off this.** Jake, of the first build:
+/// *the blocks don't seem planned, so while most are normal sized some
+/// are really thin.* They were rolled between a low and a high number
+/// on each of three axes, which gives slabs, planks and dice, and a
+/// wall does not fall into dice. A block that came off this wall is one
+/// course high, a whole number of courses long, and either the wall's
+/// full thickness or split down the bed.
+pub const COURSE: f32 = TILE / 6.0;
+
+/// How long a fallen block is, in courses, and how deep, as a share of
+/// the wall's thickness. Three lengths and two depths, which is what a
+/// course of ashlar has in it.
+const LONGS: [f32; 3] = [3.0, 2.0, 1.0];
+const DEEPS: [f32; 2] = [1.0, 0.5];
+
+/// How far a corner is pulled in when a stone is weathered, as a share
+/// of the stone's own size, and how big a chip off one is.
+///
+/// **Jake: *there isn't any crumbling, blocks like this aged by
+/// centuries get weathered and fall apart a bit.*** A box has eight
+/// right angles and a stone that has lain out in this weather since the
+/// roof went has none, so every corner of every loose stone is pulled
+/// in by its own amount and no two faces of it are parallel. A share of
+/// the stone and not a length, so a chip the size of a fist is chipped
+/// like one rather than rounded away to nothing.
+const CHIPPED: f32 = 0.42;
+const CHIP: f32 = 0.30;
+/// How many chips lie along a metre of standing wall.
+const CHIPS_A_METRE: f32 = 0.55;
+/// How many are offered to each stone of a crest, and how often one
+/// of them is there: a wall head with rubble on every block of it is
+/// a gravel path laid along the top.
+const CHIPS_ON_A_CREST: usize = 3;
+const SHEDS: f32 = 0.45;
+const CHIPS_EACH: usize = 7;
+
+/// What each kind of loose stone weathers by, since one seed for all
+/// of them would chip every stone in a heap the same way.
+const CREST_SEED: u32 = 0x1F35_A7C1;
+const FELL_SEED: u32 = 0x77B1_0E25;
+const CHIP_SEED: u32 = 0x4D9C_3B07;
 
 /// The yard the hall stands in: the piece of the terrace that spec 0302
 /// filled, bounded by what was already round it.
@@ -167,6 +210,14 @@ pub fn runs(room: &crate::room::Room) -> Vec<(Aabb, Vec3)> {
             if high <= 0.0 {
                 continue;
             }
+
+            // **On a course line.** `left_of` gives a shape in metres,
+            // which is the right way to say how much of a wall is
+            // left, and a wall is built in courses: left unsnapped,
+            // every top in this ruin stopped halfway up a block, which
+            // is Jake's *irregular shapes that make it seem like
+            // nobody measured them*.
+            let high = (high / COURSE).round() * COURSE;
 
             let (low, far) = (from + (to - from) * start, from + (to - from) * end);
 
@@ -256,8 +307,8 @@ pub fn posts(room: &crate::room::Room) -> Vec<Aabb> {
 }
 
 /// How thick a post is and how much of it is left.
-pub const POST: f32 = 0.58;
-pub const POST_UP: f32 = 0.95;
+pub const POST: f32 = COURSE * 2.0;
+pub const POST_UP: f32 = COURSE * 3.0;
 
 /// The stone that came off the walls, lying where it fell: the block and
 /// the angle it lies at.
@@ -338,7 +389,8 @@ fn throw(
     out: &mut Vec<(Aabb, f32)>,
 ) -> bool {
     let along = from + (to - from) * (start + (end - start) * next());
-    let (long, broad) = (0.7 + next() * 0.7, 0.4 + next() * 0.3);
+    let long = COURSE * LONGS[(next() * LONGS.len() as f32) as usize % LONGS.len()];
+    let broad = WALL * DEEPS[(next() * DEEPS.len() as f32) as usize % DEEPS.len()];
     // **Both ways off the wall, and further in than out.**
     // A wall drops its stone on each side, and on this one
     // the room is not the same on each: the way round the
@@ -357,14 +409,14 @@ fn throw(
         vec3(face + side.x * out_of, floor, along)
     };
     let half = if along_x {
-        vec3(long * 0.5, BLOCK * 0.5, broad * 0.5)
+        vec3(long * 0.5, COURSE * 0.5, broad * 0.5)
     } else {
-        vec3(broad * 0.5, BLOCK * 0.5, long * 0.5)
+        vec3(broad * 0.5, COURSE * 0.5, long * 0.5)
     };
 
     let stone = Aabb::new(
         at - vec3(half.x, 0.0, half.z),
-        at + vec3(half.x, BLOCK, half.z),
+        at + vec3(half.x, COURSE, half.z),
     );
     let room_it_takes = swept(&stone);
 
@@ -380,7 +432,7 @@ fn throw(
 
 /// How tall the hall stood before any of it came down, which is what the
 /// stone on the ground is measured against.
-const STOOD: f32 = 3.6;
+const STOOD: f32 = COURSE * 11.0;
 
 /// How many square metres of wall one block on the ground stands for.
 const STONE_EACH: f32 = 3.0;
@@ -469,13 +521,20 @@ pub fn crest(room: &crate::room::Room) -> Vec<Aabb> {
         let mut at = from;
 
         while at < to {
-            let long = (LOOSE + next() * LOOSE).min(to - at);
+            let long = COURSE * LONGS[(next() * LONGS.len() as f32) as usize % LONGS.len()];
+
+            // **The end of a run is a gap and not a short stone.** A
+            // course is laid in whole blocks, so what will not fit is
+            // the stone that is no longer there.
+            if at + long > to {
+                break;
+            }
 
             // a quarter of them gone, which is what the gaps in a crest
             // are: the stone that rolled off rather than a stone laid
             // short
-            if next() > GONE && long > LOOSE * 0.5 {
-                let high = CREST * (0.45 + next() * 0.55);
+            if next() > GONE {
+                let high = COURSE;
                 let (near, far) = if along_x {
                     (
                         vec3(at, run.max.y, run.min.z),
@@ -502,11 +561,6 @@ pub fn crest(room: &crate::room::Room) -> Vec<Aabb> {
 
     out
 }
-
-/// How long a loose stone on a crest is, and how tall the tallest of
-/// them stands over the wall it sits on.
-const LOOSE: f32 = 0.55;
-const CREST: f32 = 0.42;
 
 /// How many of them are gone, as the roll that keeps one.
 const GONE: f32 = 0.26;
@@ -907,16 +961,24 @@ pub fn mesh(room: &crate::room::Room) -> MeshData {
         boxed(&mut out, box_, 0.0);
     }
 
-    for stone in crest(room) {
-        boxed(&mut out, stone, 0.0);
+    // the loose stone is weathered and the standing wall is not: a
+    // wall carries `carpet::stonework`, which has its own joints and
+    // wear in it, and a face of it is one flat surface a body walks
+    // past. A stone on the ground is looked at from a metre.
+    for (n, stone) in crest(room).into_iter().enumerate() {
+        chipped(&mut out, stone, 0.0, CREST_SEED ^ n as u32);
     }
 
     for post in posts(room) {
         boxed(&mut out, post, 0.0);
     }
 
-    for (box_, turn) in fallen(room) {
-        boxed(&mut out, box_, turn);
+    for (n, (box_, turn)) in fallen(room).into_iter().enumerate() {
+        chipped(&mut out, box_, turn, FELL_SEED ^ n as u32);
+    }
+
+    for (n, (box_, turn)) in chips(room).into_iter().enumerate() {
+        chipped(&mut out, box_, turn, CHIP_SEED ^ n as u32);
     }
 
     out
@@ -929,6 +991,215 @@ pub fn mesh(room: &crate::room::Room) -> MeshData {
 /// would carry six courses of masonry stretched the length of it. This
 /// building has made that mistake in four rooms. Every face here counts
 /// its own tiles.
+/// A stone that has stood out in the weather: the same six faces, but
+/// every corner pulled in by its own amount, so no two of them are
+/// parallel and the light catches each face differently.
+///
+/// **Jake: *there isn't any crumbling, blocks like this aged by
+/// centuries get weathered and fall apart a bit.*** A box is eight
+/// right angles, which is what a stone looks like the day it is cut.
+///
+/// The pull is a share of the stone's own size rather than a length, so
+/// a chip the size of a fist is chipped like one instead of being
+/// rounded away altogether, and the normals are worked out from the
+/// corners as they end up rather than from the face the stone would
+/// have had.
+fn chipped(out: &mut MeshData, box_: Aabb, turn: f32, seed: u32) {
+    let middle = box_.center();
+    let half = box_.size() * 0.5;
+    let spin = glam::Quat::from_rotation_y(turn);
+    let mut roll = seed | 1;
+    let mut next = move || {
+        roll ^= roll << 13;
+        roll ^= roll >> 17;
+        roll ^= roll << 5;
+
+        (roll >> 8) as f32 / (1u32 << 24) as f32
+    };
+    let mut pulled = [[0.0f32; 3]; 8];
+
+    for corner in pulled.iter_mut() {
+        for axis in corner.iter_mut() {
+            // **Squared, so most corners are barely touched and one
+            // or two are knocked right off.** An even roll takes the
+            // same bite out of all eight, which reads as a stone that
+            // was carved that way rather than one that has lost
+            // pieces.
+            let roll = next();
+
+            *axis = roll * roll * CHIPPED;
+        }
+    }
+
+    let at = |sign: Vec3| {
+        let n = (sign.x > 0.0) as usize
+            | ((sign.y > 0.0) as usize) << 1
+            | ((sign.z > 0.0) as usize) << 2;
+        let pull = pulled[n];
+
+        middle
+            + spin
+                * vec3(
+                    sign.x * half.x * (1.0 - pull[0]),
+                    sign.y * half.y * (1.0 - pull[1]),
+                    sign.z * half.z * (1.0 - pull[2]),
+                )
+    };
+
+    for (way, up) in [
+        (Vec3::X, Vec3::Y),
+        (Vec3::NEG_X, Vec3::Y),
+        (Vec3::Z, Vec3::Y),
+        (Vec3::NEG_Z, Vec3::Y),
+        (Vec3::Y, Vec3::Z),
+        (Vec3::NEG_Y, Vec3::Z),
+    ] {
+        let across = up.cross(way);
+        let wide = (half * across.abs()).length();
+        let high = (half * up.abs()).length();
+        let corners: Vec<Vec3> = [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+            .iter()
+            .map(|(x, y)| at(way + across * *x + up * *y))
+            .collect();
+        let normal = (corners[1] - corners[0])
+            .cross(corners[2] - corners[0])
+            .normalize_or_zero()
+            .to_array();
+        let first = out.vertices.len() as u32;
+
+        for (n, (x, y)) in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+            .iter()
+            .enumerate()
+        {
+            out.vertices.push(blitzkit::mesh::Vertex::new(
+                corners[n].to_array(),
+                normal,
+                [(x + 1.0) * wide / TILE, (y + 1.0) * high / TILE],
+            ));
+        }
+
+        out.indices
+            .extend_from_slice(&[first, first + 1, first + 2, first, first + 2, first + 3]);
+    }
+}
+
+/// The chips off the loose stone: what fell apart where it landed.
+///
+/// **Round the stone it came off and not scattered over the yard.** A
+/// chip is a piece of the block beside it, so it lies against it; a
+/// scatter of gravel over the whole floor is a gravel floor.
+pub fn chips(room: &crate::room::Room) -> Vec<(Aabb, f32)> {
+    let mut out = Vec::new();
+    let mut roll = 0xB5C0_1A3Du32;
+    let mut next = move || {
+        roll ^= roll << 13;
+        roll ^= roll >> 17;
+        roll ^= roll << 5;
+
+        (roll >> 8) as f32 / (1u32 << 24) as f32
+    };
+    let chip = |out: &mut Vec<(Aabb, f32)>, at: Vec3, wide: f32, next: &mut dyn FnMut() -> f32| {
+        out.push((
+            Aabb::new(
+                at - vec3(wide * 0.5, 0.0, wide * 0.5),
+                at + vec3(wide * 0.5, wide * (0.4 + next() * 0.7), wide * 0.5),
+            ),
+            (next() - 0.5) * 2.0 * LIES,
+        ));
+    };
+
+    for (stone, _) in fallen(room) {
+        // the heap is on one side of the block rather than round it,
+        // since what knocked the corner off threw it one way
+        let heaped = next() * std::f32::consts::TAU;
+        let out_by = stone.size().x.max(stone.size().z) * 0.5;
+
+        for n in 0..CHIPS_EACH {
+            let wide = COURSE * CHIP * (0.4 + next() * 0.9);
+            let way = heaped + (next() - 0.5) * 1.5;
+            // **And some of them on the block itself.** A chip off the
+            // course above lands on the course below as often as it
+            // lands on the floor, and a stone with rubble sitting on
+            // it is the thing that says the wall came apart rather
+            // than being taken down.
+            let on_it = n % 3 == 0;
+            let gone = if on_it {
+                next() * out_by * 0.7
+            } else {
+                out_by + wide + next() * COURSE * 1.6
+            };
+            let at = vec3(
+                stone.center().x + way.cos() * gone,
+                if on_it { stone.max.y } else { stone.min.y },
+                stone.center().z + way.sin() * gone,
+            );
+
+            chip(&mut out, at, wide, &mut next);
+        }
+    }
+
+    // **And on the head of the wall itself.** Jake asked for them on
+    // the lower blocks as well as on the ground, and that is where
+    // they would be: a course coming apart drops its pieces onto the
+    // course under it before anything reaches the floor.
+    for stone in crest(room) {
+        for _ in 0..CHIPS_ON_A_CREST {
+            if next() > SHEDS {
+                continue;
+            }
+
+            let wide = COURSE * CHIP * (0.4 + next() * 0.8);
+            let half = stone.size() * 0.5 - vec3(wide, 0.0, wide);
+            let at = vec3(
+                stone.center().x + (next() - 0.5) * 2.0 * half.x.max(0.0),
+                stone.max.y,
+                stone.center().z + (next() - 0.5) * 2.0 * half.z.max(0.0),
+            );
+
+            chip(&mut out, at, wide, &mut next);
+        }
+    }
+
+    // and the line of them along the foot of what is still standing,
+    // which is the wall shedding where it stands
+    for (run, side) in runs(room) {
+        let along_x = side.z.abs() > 0.5;
+        let (from, to) = if along_x {
+            (run.min.x, run.max.x)
+        } else {
+            (run.min.z, run.max.z)
+        };
+        let many = ((to - from) * CHIPS_A_METRE).round() as usize;
+
+        for _ in 0..many {
+            let along = from + (to - from) * next();
+            let wide = COURSE * CHIP * (0.4 + next() * 0.9);
+            let looks = if next() > 0.5 { side } else { -side };
+            let face = if along_x {
+                if looks.z > 0.0 {
+                    run.max.z
+                } else {
+                    run.min.z
+                }
+            } else if looks.x > 0.0 {
+                run.max.x
+            } else {
+                run.min.x
+            };
+            let out_by = wide * 0.6 + next() * COURSE;
+            let at = if along_x {
+                vec3(along, run.min.y, face + looks.z * out_by)
+            } else {
+                vec3(face + looks.x * out_by, run.min.y, along)
+            };
+
+            chip(&mut out, at, wide, &mut next);
+        }
+    }
+
+    out
+}
+
 fn boxed(out: &mut MeshData, box_: Aabb, turn: f32) {
     let middle = box_.center();
     let half = box_.size() * 0.5;
@@ -1158,6 +1429,56 @@ mod tests {
                 "a leaf is at {:.2}, which is down in the moss at {:.2}",
                 at.y,
                 floor + crate::garden::MOSS_UP
+            );
+        }
+    }
+
+    /// **Every stone came off this wall.** Jake: *the blocks don't
+    /// seem planned, so while most are normal sized some are really
+    /// thin.* A size rolled on each of three axes gives slabs and
+    /// dice; a wall falls into the courses it was laid in.
+    ///
+    /// The chips are not asked, being what fell off a block rather
+    /// than a block.
+    #[test]
+    fn every_stone_came_off_this_wall() {
+        let room = building();
+        let loose: Vec<Aabb> = crest(&room)
+            .into_iter()
+            .chain(fallen(&room).into_iter().map(|(box_, _)| box_))
+            .collect();
+        // a whole number of courses, or the wall's thickness, which is
+        // what a stone laid through the wall is as wide as
+        let courses = |v: f32| {
+            v >= COURSE * 0.99 && (v / COURSE).fract().min(1.0 - (v / COURSE).fract()) < 1e-2
+        };
+        let thick = |v: f32| (v - WALL).abs() < 1e-3 || (v - WALL * 0.5).abs() < 1e-3;
+
+        assert!(!loose.is_empty(), "there is no loose stone at all");
+
+        for stone in loose {
+            let size = stone.size();
+
+            assert!(
+                (size.y - COURSE).abs() < 1e-3,
+                "a stone at {:.1} {:.1} stands {:.2} and a course is \
+                 {:.2}",
+                stone.min.x,
+                stone.min.z,
+                size.y,
+                COURSE
+            );
+            assert!(
+                (courses(size.x) && (courses(size.z) || thick(size.z)))
+                    || (courses(size.z) && (courses(size.x) || thick(size.x))),
+                "a stone at {:.1} {:.1} is {:.2} by {:.2} in plan, and \
+                 a course is {:.2} in a wall {:.2} thick",
+                stone.min.x,
+                stone.min.z,
+                size.x,
+                size.z,
+                COURSE,
+                WALL
             );
         }
     }
