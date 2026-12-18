@@ -917,6 +917,19 @@ pub const RUIN: Vec4 = vec4(0.87, 0.86, 0.83, 1.0);
 /// One value and not a second colour. A step reads by the line between its
 /// faces, and that line only exists if the two are not the same.
 pub const RUIN_SHADE: Vec4 = vec4(0.71, 0.70, 0.67, 1.0);
+/// The ruined hall on the terrace, spec 0303.
+///
+/// **Its own and not `RUIN_SHADE`**, which is the colonnade's shadowed
+/// stone across the water. Those two happen to be near each other and
+/// are answers to different questions: that one is marble in the sun of
+/// spec 0133's place, this is ashlar that has stood in this weather
+/// long enough to lose a roof. `tests::neither_place_can_see_the_other`
+/// tells the two places apart by what their stone is wearing, so one
+/// constant for both put the hall in the colonnade's count.
+///
+/// Warmer and a shade darker, which is what a thousand years of this
+/// field's rain does to a wall that nobody has washed.
+pub const WEATHERED: Vec4 = vec4(0.66, 0.645, 0.60, 1.0);
 /// The dark that opens in the glass while spec 0133's crossing runs.
 ///
 /// **Not quite nought in any channel.** Pure black takes the ambient and

@@ -58,6 +58,7 @@ mod roof;
 mod roofing;
 mod room;
 mod rooms;
+mod ruin;
 mod says;
 mod sign;
 mod sky;
@@ -2032,6 +2033,14 @@ struct Arcade {
     /// `base::steps` and `base::level`.
     rock: Option<MeshId>,
     rock_treads: Option<MeshId>,
+    /// The ruined hall on the terrace. Spec 0303.
+    ruin: Option<MeshId>,
+    /// The moss at its feet and the creeper on its faces, each a
+    /// picture with the stone cut out of it and a quad apiece.
+    ruin_moss: Option<TextureId>,
+    ruin_moss_mesh: Vec<MeshId>,
+    ruin_vine: Option<TextureId>,
+    ruin_vine_mesh: Vec<MeshId>,
     terrace: Option<MeshId>,
     /// The floor and the lid of the space beyond the door, as sheets laid
     /// on the ground. Spec 0136: that room is a hundred and fifty nine
@@ -2994,6 +3003,11 @@ impl Arcade {
             bob: None,
             rock: None,
             rock_treads: None,
+            ruin: None,
+            ruin_moss: None,
+            ruin_moss_mesh: Vec::new(),
+            ruin_vine: None,
+            ruin_vine_mesh: Vec::new(),
             terrace: None,
             far_floor: None,
             far_lid: None,
@@ -5424,6 +5438,63 @@ impl Arcade {
                 // the line where they meet.
                 aim::NO_SHINE,
             );
+        }
+
+        // and what the terrace is the floor of, which is spec 0303's
+        // ruined hall: the same stonework the cellar's surround is laid
+        // in, at a stone's own size rather than stretched over a wall,
+        // and `aim::RUIN`, which is the pale old stone the colonnade
+        // through the glass is cut from.
+        if let (Some(hall), Some(stone)) = (self.ruin, self.stonework) {
+            scene.push_textured(
+                hall,
+                stone,
+                &Transform::at(Vec3::ZERO),
+                // its own tone and not the colonnade's, which
+                // `tests::neither_place_can_see_the_other` reads as
+                // the mark of spec 0133's place
+                aim::WEATHERED,
+                aim::MATTE,
+            );
+        }
+
+        // and what grows on it, which is the other half of what Jake
+        // asked for on 2026-12-18: moss where the floor keeps the foot
+        // of a wall damp, and creeper over the faces tall enough to
+        // have been climbed. Both are pictures with the stone cut out
+        // of them rather than green boxes, which is the garden's own
+        // argument in `garden::moss`.
+        if let Some(moss) = self.ruin_moss {
+            for ((at, size, turn), mesh) in
+                ruin::moss(&self.room).into_iter().zip(&self.ruin_moss_mesh)
+            {
+                scene.push_textured(
+                    mesh.to_owned(),
+                    moss,
+                    &Transform::at(at)
+                        .with_rotation(turn)
+                        .with_scale(vec3(size.x, 1.0, size.y)),
+                    aim::GARDEN_MOSS,
+                    aim::MATTE,
+                );
+            }
+        }
+
+        if let Some(vine) = self.ruin_vine {
+            for ((at, size, turn), mesh) in ruin::vines(&self.room)
+                .into_iter()
+                .zip(&self.ruin_vine_mesh)
+            {
+                scene.push_textured(
+                    mesh.to_owned(),
+                    vine,
+                    &Transform::at(at)
+                        .with_rotation(turn)
+                        .with_scale(vec3(size.x, 1.0, size.y)),
+                    aim::GARDEN_MOSS,
+                    aim::MATTE,
+                );
+            }
         }
 
         // the bank under it, which is the wet ground the stones are set in
@@ -8982,6 +9053,7 @@ impl Arcade {
         // and the rock the building stands on, which is square because
         // the building is. Spec 0136.
         out.extend(base::solid(&self.room));
+        out.extend(ruin::solid(&self.room));
         turned.extend(behind::solid_turned(self.room.reaches, self.at));
 
         // **What grows out there stops you wherever you are standing,
@@ -15222,6 +15294,34 @@ impl Game for Arcade {
 
         self.rock = (!rock.vertices.is_empty()).then(|| renderer.add_mesh(&rock));
         self.rock_treads = (!treads.vertices.is_empty()).then(|| renderer.add_mesh(&treads));
+        let hall = ruin::mesh(&self.room);
+
+        self.ruin = (!hall.vertices.is_empty()).then(|| renderer.add_mesh(&hall));
+
+        // one picture of each for the whole ruin, counted off the
+        // biggest quad so a leaf is the same size wherever it hangs,
+        // and a quad apiece. The garden's moss, since moss is moss.
+        let feet = ruin::moss(&self.room);
+        let widest = feet
+            .iter()
+            .fold(glam::Vec2::ZERO, |most, (_, size, _)| most.max(*size));
+
+        self.ruin_moss = Some(renderer.add_texture(&garden::mossed(ruin::MOSS_SEED, widest)));
+        self.ruin_moss_mesh = feet
+            .iter()
+            .map(|(_, size, _)| renderer.add_mesh(&room::tiled_plane(*size / widest)))
+            .collect();
+
+        let hung = ruin::vines(&self.room);
+        let longest = hung
+            .iter()
+            .fold(glam::Vec2::ZERO, |most, (_, size, _)| most.max(*size));
+
+        self.ruin_vine = Some(renderer.add_texture(&ruin::creeper(ruin::VINE_SEED, longest)));
+        self.ruin_vine_mesh = hung
+            .iter()
+            .map(|(_, size, _)| renderer.add_mesh(&room::tiled_plane(*size / longest)))
+            .collect();
         self.terrace = (!terrace.vertices.is_empty()).then(|| renderer.add_mesh(&terrace));
         self.far_floor = Some(renderer.add_mesh(&behind::floor_mesh(self.room.reaches)));
         self.far_lid = Some(renderer.add_mesh(&behind::lid_mesh(self.room.reaches)));
