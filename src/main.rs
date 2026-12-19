@@ -1002,14 +1002,22 @@ const RIDES_FACING: f32 = -70.0;
 /// is the sky with a thread of rainbow in it, and a thread gives you no
 /// heading and no speed.
 ///
-/// Twenty degrees, the frame being sixty tall. The window itself could be
-/// thirty, which is the frame's own half, but the view follows it rather
-/// than being pinned to it and the crest swings fifty-seven degrees in a
-/// quarter of a second: measured, the line goes five degrees past the
-/// window there and twenty-five off the middle, so twenty is what leaves
-/// the overshoot inside the picture.
+/// Fourteen degrees, the frame being sixty tall. The window itself could
+/// be thirty, which is the frame's own half, but the view follows it
+/// rather than being pinned to it and the crest swings fifty-seven degrees
+/// in a quarter of a second, so the window has to leave the overshoot
+/// inside the picture.
+///
+/// **Twenty until spec 0312**, and twenty was measured against
+/// `deck_runs`, which is the thing the window is built on: the view sits
+/// at the window's own lower edge the whole climb, because nothing pulls
+/// it to the middle, so a window of twenty put the view twenty below the
+/// chord by construction and the measurement could only ever come back
+/// inside it. Against where the body is actually going, which is the deck,
+/// twenty puts the deck's line 31.8 degrees off the middle of a frame that
+/// holds thirty. Fourteen is 25.8 going up and 28.5 coming down.
 /// — `tests::riding_the_deck_keeps_it_in_the_frame`
-const DECK_IN_VIEW: f32 = 20.0;
+const DECK_IN_VIEW: f32 = 14.0;
 
 /// How fast the view is brought back to that window, as a share of what
 /// is left over a second.
@@ -14221,7 +14229,15 @@ impl Arcade {
         let next = (along + lead).clamp(0.0, 1.0);
         let here = world::placed(bridge::deck_at(reaches, along));
         let ahead = world::placed(bridge::deck_at(reaches, next));
-        let runs = (ahead - here).normalize_or_zero() * facing.signum();
+        // **The signum is on the lead and not here as well.** Spec 0312.
+        // `next` is already the point ahead of you in the direction you
+        // are facing, so `ahead - here` already runs that way; turning it
+        // round a second time pointed it back up the deck. Climbing, the
+        // two signs were both positive and nothing showed. Coming down,
+        // the view was held at plus thirty-eight where the deck falls at
+        // minus thirty-eight, so it sprang back up every time Jake let go
+        // of the key and he never saw the rainbow he was riding down.
+        let runs = (ahead - here).normalize_or_zero();
 
         if runs == Vec3::ZERO {
             return None;
@@ -24657,15 +24673,30 @@ mod tests {
             let mut worst = 0.0f32;
 
             for frame in 0..480 {
+                let was = one.at;
+
                 one.aimed_and_moved(1.0 / 60.0);
 
                 let along = (foot.x - world::flattened(one.at).x) / bridge::RUN;
 
                 went = went.max((along - from).abs());
 
-                let Some(runs) = one.deck_runs() else {
+                // **Where the body is actually going, and not what
+                // `deck_runs` says about it.** Spec 0312. This asked
+                // whether the view agreed with the assist, which is the
+                // assist against itself: `deck_runs` had the deck running
+                // the wrong way coming down, the view was held at plus
+                // thirty-eight where the deck falls at minus thirty-eight,
+                // and this passed. Being carried along the deck, the way
+                // you are moving is the deck, and it is the one answer
+                // here that is not the one under test.
+                let went_to = (one.at - was).normalize_or_zero();
+
+                if went_to == Vec3::ZERO {
                     continue;
-                };
+                }
+
+                let runs = went_to.dot(one.over()).clamp(-1.0, 1.0).asin();
 
                 // a fifth of a second of easing, which is what
                 // `DECK_PULLS` costs to swing a level sight line onto the
