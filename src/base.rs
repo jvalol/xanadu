@@ -1059,6 +1059,59 @@ mod tests {
         at
     }
 
+    /// Spec 0307: the rock is walked up as well as down.
+    ///
+    /// **Out in the field and inward**, which is the direction nobody
+    /// tested. `the_terrace_is_walked_on_and_off` walks off the north rim
+    /// and out, and a body that can get down a flight can be stopped
+    /// halfway back up it by one riser: that is what this was.
+    ///
+    /// Asked of the whole north face a body can reach, because the one
+    /// that stalled was at two x of the six first tried and the five
+    /// round it were fine. A riser seven millimetres over the walk's
+    /// reach is not a place, it is a coincidence of where the body's feet
+    /// were when it arrived.
+    #[test]
+    fn the_rock_is_walked_up_from_the_field() {
+        let room = building();
+        let pad = around(&room);
+        let top = top(room.reaches);
+
+        for x in [
+            -45.0f32, -40.0, -35.0, -30.0, -25.0, -20.0, -15.0, -10.0, -5.0,
+        ] {
+            let out = vec3(x, 0.0, pad.max.z + 12.0);
+            let away = glam::vec2(out.x, out.z).length();
+            let stood = walked(
+                &room,
+                vec3(out.x, -crate::world::drops_over(away) + 2.0, out.z),
+                Vec3::ZERO,
+                240,
+            );
+            let went = walked(&room, stood, -Vec3::Z * 3.0, 600);
+
+            assert!(
+                went.y > top - 0.15,
+                "walking south out of the field at x {:.1} the body got to \
+                 {:.2} {:.2} and stopped {:.2} under the rock's own floor \
+                 at {:.2}",
+                x,
+                went.z,
+                went.y,
+                top - went.y,
+                top
+            );
+            assert!(
+                went.z < pad.max.z,
+                "at x {:.1} the body never reached the rim at {:.2}: it is \
+                 at {:.2}",
+                x,
+                pad.max.z,
+                went.z
+            );
+        }
+    }
+
     #[test]
     fn the_rock_reaches_the_ground() {
         let room = building();

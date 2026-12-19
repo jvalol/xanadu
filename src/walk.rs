@@ -380,7 +380,32 @@ pub fn walk_turned(
         let asked = wish.length() * dt;
 
         if let Some(ground) = standing_at(at, at.y - STEP, at.y + rides(asked), solid) {
-            at.y = ground;
+            // **And never down past a riser you are standing against.**
+            // Spec 0307. A rise between what this can lift you onto and
+            // what stops you dead is a hole: the rock's courses rise 0.14
+            // where `rides` at a walk reaches 0.13, so the tread ahead was
+            // seven millimetres over this window's top, the search went on
+            // down and found the world's own ground four tenths below, and
+            // the body was set there, inside the rock. It then walked on
+            // the spot for ever, because every frame did it again.
+            //
+            // A sphere is what hid it. The riser was in the way and the
+            // body was not stopped by it: a sphere meeting a 0.14 lip
+            // rolls up the edge and covers 0.0498 of the 0.05 it asked
+            // for, against a `BLOCKED` of 0.995, so `over_a_step` never
+            // ran and the step that would have carried it up was never
+            // asked for.
+            //
+            // So when there is a top overhead within a step, this leaves
+            // the height alone. One frame later the body is further into
+            // the riser, is properly stopped by it, and climbs it the way
+            // anything else is climbed.
+            let riser =
+                ground < at.y && standing_at(at, at.y + rides(asked), at.y + STEP, solid).is_some();
+
+            if !riser {
+                at.y = ground;
+            }
         }
     }
 
