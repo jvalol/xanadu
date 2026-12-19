@@ -2033,7 +2033,7 @@ pub fn held_line(trail: &Trail) -> Option<&'static str> {
 /// running the whole hundred is a lane pointing at the one thing spec 0036
 /// says nobody should be able to tell is there. This reaches as far as the
 /// deck is lower than a tree and no further, which is about a fifth of it.
-pub fn shades(reaches: f32, at: Vec3) -> bool {
+pub fn shades(reaches: f32, at: Vec3, far: f32) -> bool {
     let foot = foot(reaches);
     let (stone, size) = runestone_at(reaches);
 
@@ -2056,9 +2056,10 @@ pub fn shades(reaches: f32, at: Vec3) -> bool {
         return false;
     }
 
-    let along = (foot.x - at.x) / RUN;
+    let (run, _) = grown(far);
+    let along = (foot.x - at.x) / run.max(1e-3);
 
-    (0.0..=1.0).contains(&along) && high(along) < crate::field::TREE_TALL
+    (0.0..=1.0).contains(&along) && high(along, far) < crate::field::TREE_TALL
 }
 
 /// How long the ride up the deck takes flat out, in seconds.
@@ -2101,14 +2102,14 @@ pub const RIDE_TAKES: f32 = 10.0;
 ///
 /// Walked in pieces off [`high`], because the curve is a raised cosine
 /// and its arc length has no closed form worth writing.
-pub fn deck_long() -> f32 {
+pub fn deck_long(far: f32) -> f32 {
     let pieces = 100;
     let mut long = 0.0;
     let mut was = 0.0;
 
     for piece in 1..=pieces {
-        let now = high(piece as f32 / pieces as f32);
-        long += ((RUN / pieces as f32).powi(2) + (now - was).powi(2)).sqrt();
+        let now = high(piece as f32 / pieces as f32, far);
+        long += ((grown(far).0 / pieces as f32).powi(2) + (now - was).powi(2)).sqrt();
         was = now;
     }
 
@@ -2116,8 +2117,26 @@ pub fn deck_long() -> f32 {
 }
 
 /// How fast it carries you, in metres of its own surface a second.
-pub fn ride_pace() -> f32 {
-    deck_long() / RIDE_TAKES
+pub fn ride_pace(far: f32) -> f32 {
+    deck_long(far) / RIDE_TAKES
+}
+
+/// How fast it carries you here: the pace, wound on and off, and never
+/// slower than your own feet.
+///
+/// **Because a road that carries you has to be worth stepping onto.**
+/// Jake, 2026-12-19, walking at a one-span bridge: *the velocity drops
+/// dramatically from normal when approaching going up.* It did. The pace
+/// comes off the length of the arc that stands, so a one-span deck is
+/// carried at 20 metres a second against the finished one's 312, and
+/// [`eases`] spends the first `EASES_OVER` of the run at `SLOWEST` of
+/// that, which is 2.5. A body runs at `walk::FASTEST`, which is 9. The
+/// bridge was taking the legs off him.
+///
+/// On the finished deck the eased ends are 37 metres a second, so this
+/// floor has never been reached there and nothing about that ride moves.
+pub fn pace_at(along: f32, far: f32) -> f32 {
+    (ride_pace(far) * eases(along)).max(crate::walk::FASTEST)
 }
 
 /// Being carried along the deck, in place of walking it.
@@ -2149,10 +2168,10 @@ pub const HOLDS_THE_LANE: f32 = 6.0;
 /// Public because the view asks it as well: `main`'s `deck_runs` reads
 /// the deck a fixed time ahead of you rather than a fixed length, the
 /// top of the deck being covered four times as fast as the middle.
-pub fn steps_along(along: f32, dt: f32) -> f32 {
-    let leaning = (1.0 + pitch(along).powi(2)).sqrt();
+pub fn steps_along(along: f32, dt: f32, far: f32) -> f32 {
+    let leaning = (1.0 + pitch(along, far).powi(2)).sqrt();
 
-    ride_pace() * dt / (RUN * leaning)
+    pace_at(along, far) * dt / (grown(far).0.max(1e-3) * leaning)
 }
 
 /// How far into the run the ride winds up to its pace, and how far out
@@ -2184,14 +2203,21 @@ pub const SLOWEST: f32 = 0.12;
 /// fifth of a long fast one. At the reaches where the two ramps overlap
 /// the lower of them wins and the ride never reaches full pace, which is
 /// the right answer for a deck with no middle to it.
-pub fn eases(along: f32, far: f32) -> f32 {
+pub fn eases(along: f32) -> f32 {
     let ramp = |x: f32| {
         let t = (x / EASES_OVER).clamp(0.0, 1.0);
 
         t * t * (3.0 - 2.0 * t)
     };
 
-    ramp(along).min(ramp(far - along)).max(SLOWEST)
+    // **Wound off approaching one, and not approaching the reach.** The
+    // same units fault as the handover below: spec 0316 makes `along` a
+    // share of the arc that stands, so the head is at one however far the
+    // bridge has got. Written against `far`, everything past the reach
+    // gave a negative to the ramp and the ride spent five sixths of a
+    // one-span deck pinned at `SLOWEST`. Jake, 2026-12-19: *the velocity
+    // drops dramatically from normal when approaching going up.*
+    ramp(along).min(ramp(1.0 - along)).max(SLOWEST)
 }
 
 pub fn ride(reaches: f32, at: Vec3, going: Vec3, dt: f32, far: f32) -> Option<Vec3> {
@@ -2211,7 +2237,7 @@ pub fn ride(reaches: f32, at: Vec3, going: Vec3, dt: f32, far: f32) -> Option<Ve
         false => 0.0,
     };
 
-    let next = along + push * steps_along(along, dt) * eases(along, far);
+    let next = along + push * steps_along(along, dt, far);
 
     // **It hands you over at both ends rather than holding you at them.**
     // A clamp at the foot keeps you on a bridge you are walking away
@@ -2234,7 +2260,16 @@ pub fn ride(reaches: f32, at: Vec3, going: Vec3, dt: f32, far: f32) -> Option<Ve
     // rest at four and a bit, which is a second and a half tacked onto a
     // six second ride and grows with the deck's own length.
     // — `tests::the_bridge_is_climbed_at_the_pace_it_was_given`
-    if next >= far {
+    // **One, and not the reach.** Spec 0316 makes `along` a share of the
+    // arc that stands rather than of the finished run, so the head is at
+    // one at every stage. This still read `far`, which on a bridge of one
+    // span of six put the head at a sixth of the way along: every frame
+    // past that answered `Some(head)` and stood you back on the landing.
+    // Climbing, that is the ride racing you to the top the moment you step
+    // on; coming down, it is the deck refusing to let you off the landing
+    // at all. — Jake, 2026-12-19, and
+    // `tests::the_ride_carries_you_down_a_bridge_that_is_still_growing`
+    if next >= 1.0 {
         let head = head(reaches, far);
 
         // **Whether you are standing on the head, and not whether you are
@@ -2266,7 +2301,11 @@ pub fn ride(reaches: f32, at: Vec3, going: Vec3, dt: f32, far: f32) -> Option<Ve
     // gone inside a stride. — `tests::the_deck_walks_you_down_its_middle`
     let across = (at.z - foot.z) * (1.0 - (dt * HOLDS_THE_LANE).min(1.0));
 
-    Some(vec3(foot.x - along * RUN, high(along), foot.z + across))
+    Some(vec3(
+        foot.x - along * grown(far).0,
+        high(along, far),
+        foot.z + across,
+    ))
 }
 
 /// Whether you are on the deck, and how far along it if you are.
@@ -2296,15 +2335,16 @@ pub fn on_the_deck(reaches: f32, at: Vec3, far: f32) -> Option<f32> {
         return None;
     }
 
-    let along = (foot.x - at.x) / RUN;
+    let (run, _) = grown(far);
+    let along = (foot.x - at.x) / run.max(1e-3);
 
-    if !(0.0..=far).contains(&along) {
+    if !(0.0..=1.0).contains(&along) {
         return None;
     }
 
     let step = crate::walk::STEP;
-    let under = high(along) - step;
-    let over = high((along + TREAD / RUN).min(1.0)) + step;
+    let under = high(along, far) - step;
+    let over = high((along + TREAD / run.max(1e-3)).min(1.0), far) + step;
 
     (under..=over).contains(&at.y).then_some(along)
 }
@@ -2360,11 +2400,59 @@ pub fn foot(reaches: f32) -> Vec3 {
 /// 0296 struck it: at fifteen hundred metres every part of this is a wall
 /// to walk at and the deck is ridden rather than walked. The easing is
 /// kept because it is what makes the foot and the top places to stand.
-pub fn high(along: f32) -> f32 {
+pub fn high(along: f32, far: f32) -> f32 {
+    grown(far).1 * unit(along)
+}
+
+/// The shape on its own, from nought at the foot to one at the head.
+///
+/// **One curve, scaled.** [`grown`] says how big the arc is and this says
+/// what shape it is, so the bridge at one span and the bridge at six are
+/// the same drawing at two sizes rather than two curves that have to be
+/// kept in step.
+pub fn unit(along: f32) -> f32 {
     let along = along.clamp(0.0, 1.0);
     let climbing = (along / LEVELS_AT).min(1.0).powf(CLIMBS);
 
-    RISE * (1.0 - (climbing * std::f32::consts::PI).cos()) * 0.5
+    (1.0 - (climbing * std::f32::consts::PI).cos()) * 0.5
+}
+
+/// How far the arc reaches out and how high it gets, as it stands.
+///
+/// **The bridge is a whole arc at every size.** Spec 0316. Jake,
+/// 2026-12-19, standing on the head of the work: *the top of the curve
+/// reads like the edge of a black diamond ski slope, you can't even tell
+/// it's there till you look down off the edge.* It was a cut face at
+/// sixty-five degrees with a level slab on top, so the deck under him was
+/// out of sight from standing height and the first of it he could see was
+/// fifteen metres below his feet. *I'm picturing a gently slope down, like
+/// there is a gentle slope up.*
+///
+/// So the deck is not the finished curve stopped early. It is its own
+/// complete arc, easing out of the ground at the foot and easing to level
+/// at the head, and it grows into the finished one as the spans go in.
+/// Every head is a place to stand because every head is a top.
+///
+/// **The run scales with how far it has come and the rise follows the
+/// finished curve.** So the head always sits exactly where the finished
+/// bridge will pass through that place, and the arc that gets it there is
+/// a whole arc rather than a stump. One span in that is a 21 degree
+/// slope, a line barely off the field; by four it is reaching nineteen
+/// hundred metres over eight hundred of run. Jake picked it over scaling
+/// both together: *as the bridge extends it goes from a bare whisper of a
+/// bridge to something dramatic, instead of linearly growing it.*
+///
+/// **It costs the middle of the build.** Reaching the finished height
+/// over a short run is steeper than reaching it over the whole one, so
+/// four and five spans in the steepest part is 80 degrees against the
+/// finished bridge's 78.7, and then it eases back. The climb is hardest
+/// two thirds of the way through the work rather than at the end of it.
+/// That is the price of the whisper, and it is paid on a deck that is
+/// ridden rather than walked.
+pub fn grown(far: f32) -> (f32, f32) {
+    let far = far.clamp(0.0, 1.0);
+
+    (RUN * far, RISE * unit(far))
 }
 
 /// How far the climb is held back into the second half of the run.
@@ -2392,10 +2480,16 @@ pub const CLIMBS: f32 = 1.6;
 /// How steeply it climbs there, as a rise over the run.
 ///
 /// The slope of [`high`], which is what a drawn piece is tilted by.
-pub fn pitch(along: f32) -> f32 {
+pub fn pitch(along: f32, far: f32) -> f32 {
     let along = along.clamp(0.0, 1.0);
 
     if along >= LEVELS_AT {
+        return 0.0;
+    }
+
+    let (run, rise) = grown(far);
+
+    if run <= 0.0 {
         return 0.0;
     }
 
@@ -2404,11 +2498,11 @@ pub fn pitch(along: f32) -> f32 {
 
     // the chain rule through `CLIMBS`: the easing's own slope times the
     // slope of the holding back, so the two stay one shape
-    RISE * std::f32::consts::PI
+    rise * std::f32::consts::PI
         * CLIMBS
         * climbing.powf(CLIMBS - 1.0)
         * (held * std::f32::consts::PI).sin()
-        / (2.0 * RUN * LEVELS_AT)
+        / (2.0 * run * LEVELS_AT)
 }
 
 /// The kerb down either side of the ramp: how high it stands, how
@@ -2535,18 +2629,18 @@ pub const KERB_PROUD: f32 = 0.04;
 /// near end cap all want it, and the taper and the sweep disagreeing
 /// about where the rail starts is a bar that begins in mid-air or a rail
 /// you cannot see holding you.
-pub fn kerb_starts() -> f32 {
-    along_at(KERB_FROM)
+pub fn kerb_starts(far: f32) -> f32 {
+    along_at(KERB_FROM, far)
 }
 
-pub fn kerb_up(along: f32) -> f32 {
-    let drop = ((high(along) - KERB_FROM) / (KERB_BY - KERB_FROM)).clamp(0.0, 1.0);
+pub fn kerb_up(along: f32, far: f32) -> f32 {
+    let drop = ((high(along, far) - KERB_FROM) / (KERB_BY - KERB_FROM)).clamp(0.0, 1.0);
 
     KERB_UP * drop * drop * (3.0 - 2.0 * drop)
 }
 
-pub fn kerb_skirt(along: f32) -> f32 {
-    let slope = pitch(along);
+pub fn kerb_skirt(along: f32, far: f32) -> f32 {
+    let slope = pitch(along, far);
 
     DEEP * (1.0 + slope * slope).sqrt() + KERB_CLEARS
 }
@@ -2684,8 +2778,8 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
     // what a corner stands over the deck where it is: the top of the bar,
     // or the hanging skirt
     let over = |top: bool, along: f32| match top {
-        true => kerb_up(along),
-        false => -kerb_skirt(along),
+        true => kerb_up(along, reach),
+        false => -kerb_skirt(along, reach),
     };
 
     // **Swept a run at a time, a run being a span or a joint between two.**
@@ -2697,7 +2791,7 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
     // shared across a boundary, so the change is where the change is.
     // **From where the rail stands**, per [`kerb_starts`]. A run wholly
     // below it is not drawn and one that straddles it starts there.
-    let starts = kerb_starts().min(reach);
+    let starts = kerb_starts(reach).min(1.0);
     let runs: Vec<_> = kerb_runs(reach)
         .into_iter()
         .filter(|(_, to, _)| *to > starts)
@@ -2723,8 +2817,8 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
                 let (from_up, to_up) = (over(from_up, along), over(to_up, along));
 
                 crate::world::placed(vec3(
-                    foot.x - along * RUN,
-                    high(along) + from_up + (to_up - from_up) * v,
+                    foot.x - along * grown(reach).0,
+                    high(along, reach) + from_up + (to_up - from_up) * v,
                     from_z + (to_z - from_z) * v,
                 ))
             }));
@@ -2756,10 +2850,10 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
             runs.last().map(|one| one.2).unwrap_or(0),
         ),
     ] {
-        let on = high(at);
-        let x = foot.x - at * RUN;
-        let under = -kerb_skirt(at);
-        let top = kerb_up(at);
+        let on = high(at, reach);
+        let x = foot.x - at * grown(reach).0;
+        let under = -kerb_skirt(at, reach);
+        let top = kerb_up(at, reach);
         let mut cap = blitzkit::mesh::MeshData::surface(1, 1, |u, v| {
             crate::world::placed(vec3(
                 x,
@@ -2897,21 +2991,22 @@ fn stands_at(what: crate::trail::Asked) -> usize {
 pub fn kerbs(reaches: f32, reach: f32) -> Vec<Aabb> {
     let foot = foot(reaches);
     let reach = reach.clamp(0.0, 1.0);
-    let pieces = (RUN / KERB_LONG).ceil() as usize;
+    let run = grown(reach).0.max(1e-3);
+    let pieces = (run / KERB_LONG).ceil() as usize;
     let mut out = Vec::with_capacity(pieces * 2);
 
     for piece in 0..pieces {
-        let from = piece as f32 * KERB_LONG / RUN;
+        let from = piece as f32 * KERB_LONG / run;
 
-        if from >= reach {
+        if from >= 1.0 {
             break;
         }
 
-        let to = ((piece + 1) as f32 * KERB_LONG / RUN).min(reach);
+        let to = ((piece + 1) as f32 * KERB_LONG / run).min(1.0);
 
         // and nothing where there is no rail, per `kerb_starts`: a box of
         // the rail's zero height is the deck's own surface said twice.
-        if to <= kerb_starts() {
+        if to <= kerb_starts(reach) {
             continue;
         }
 
@@ -2919,19 +3014,19 @@ pub fn kerbs(reaches: f32, reach: f32) -> Vec<Aabb> {
         // [`kerb_up`], so the piece that stops you is the piece you can
         // see. Taken at the higher end of the piece, as its top is, since
         // a collider short of the drawn bar is a rail you walk through.
-        let up = kerb_up(to).max(kerb_up(from));
-        let top = high(to).max(high(from)) + up;
+        let up = kerb_up(to, reach).max(kerb_up(from, reach));
+        let top = high(to, reach).max(high(from, reach)) + up;
 
         for side in [-1.0f32, 1.0] {
             let middle = foot.z + side * (WIDE * 0.5 - KERB_THICK * 0.5);
 
             out.push(Aabb::new(
                 vec3(
-                    foot.x - to * RUN,
+                    foot.x - to * run,
                     top - up - DEEP,
                     middle - KERB_THICK * 0.5,
                 ),
-                vec3(foot.x - from * RUN, top, middle + KERB_THICK * 0.5),
+                vec3(foot.x - from * run, top, middle + KERB_THICK * 0.5),
             ));
         }
     }
@@ -2946,28 +3041,33 @@ pub fn kerbs(reaches: f32, reach: f32) -> Vec<Aabb> {
 /// a staircase to walk on, and a staircase fine enough to walk is far too
 /// fine to draw as boxes. Both come out of `high`, which is the one place
 /// the shape is written.
-/// The same, stopping where the deck does. Spec 0117.
+/// The same, over the whole of the arc that stands. Spec 0117, as spec
+/// 0316 left it.
 ///
 /// **What holds you up ends where what is drawn ends**, or an unfinished
 /// bridge has invisible deck past its own cut end and you walk out into the
 /// air on nothing. The two come off the same reach for that reason, the way
-/// they already come off the same `high`.
+/// they already come off the same `high`. Since 0316 that end is the arc's
+/// own head rather than a cut through a longer curve, so both run the whole
+/// of `along` and the reach says how big the arc is instead of where to
+/// stop it.
 pub fn treads(reaches: f32, reach: f32) -> Vec<Aabb> {
     let foot = foot(reaches);
     let reach = reach.clamp(0.0, 1.0);
     let tread = TREAD;
-    let steps = (RUN / tread).ceil() as usize;
+    let run = grown(reach).0.max(1e-3);
+    let steps = (run / tread).ceil() as usize;
     let mut out = Vec::with_capacity(steps);
 
     for step in 0..steps {
-        let from = step as f32 * tread / RUN;
+        let from = step as f32 * tread / run;
 
-        if from >= reach {
+        if from >= 1.0 {
             break;
         }
 
-        let to = ((step + 1) as f32 * tread / RUN).min(reach);
-        let top = high(to).max(high(from));
+        let to = ((step + 1) as f32 * tread / run).min(1.0);
+        let top = high(to, reach).max(high(from, reach));
         // **Down to the deck at its own near end, not a slab's depth
         // below its top.** A box is a step up as well as a step along, and
         // while the deck topped out at twenty six that step was six
@@ -2978,11 +3078,11 @@ pub fn treads(reaches: f32, reach: f32) -> Vec<Aabb> {
         // the deck had reached looked down and found nothing at all.
         // Taken to the near end they stack into the one solid thing the
         // deck is at this pitch.
-        let under = high(from).min(high(to)) - DEEP;
+        let under = high(from, reach).min(high(to, reach)) - DEEP;
 
         out.push(Aabb::new(
-            vec3(foot.x - to * RUN, under, foot.z - WIDE * 0.5),
-            vec3(foot.x - from * RUN, top, foot.z + WIDE * 0.5),
+            vec3(foot.x - to * run, under, foot.z - WIDE * 0.5),
+            vec3(foot.x - from * run, top, foot.z + WIDE * 0.5),
         ));
     }
 
@@ -2995,10 +3095,15 @@ pub fn treads(reaches: f32, reach: f32) -> Vec<Aabb> {
 /// reading of [`high`] and this is here on its own because a camera asks
 /// about the piece it is standing on: `stations` answers in pieces, and
 /// two of these are a tangent.
-pub fn deck_at(reaches: f32, along: f32) -> Vec3 {
+pub fn deck_at(reaches: f32, along: f32, far: f32) -> Vec3 {
     let foot = foot(reaches);
+    let (run, _) = grown(far);
 
-    vec3(foot.x - along.clamp(0.0, 1.0) * RUN, high(along), foot.z)
+    vec3(
+        foot.x - along.clamp(0.0, 1.0) * run,
+        high(along, far),
+        foot.z,
+    )
 }
 
 /// The middle of the deck's top surface, every piece of the way along.
@@ -3014,8 +3119,8 @@ pub fn deck_at(reaches: f32, along: f32) -> Vec3 {
 /// rounding to one would jump the end twenty three metres at a time while a
 /// span winds in, which is a thing lurching rather than growing.
 pub fn stations(reaches: f32, reach: f32) -> Vec<Vec3> {
-    let (from, to) = (0.0, reach.clamp(0.0, 1.0));
-    let at = |along: f32| deck_at(reaches, along);
+    let (from, to) = (0.0, 1.0);
+    let at = |along: f32| deck_at(reaches, along, reach);
     let near = |one: &Vec3, other: &Vec3| (one.x - other.x).abs() <= 1e-4;
     let mut out = vec![at(from)];
 
@@ -3202,10 +3307,10 @@ pub const BANK_ALONG: u32 = 120;
 /// steps with a box's top a riser under the drawn surface at each one.
 /// The length is the question and the slope is the answer, and the
 /// slope moved.
-pub fn bank_long() -> f32 {
-    let (_, ends) = bank_runs();
+pub fn bank_long(far: f32) -> f32 {
+    let (_, ends) = bank_runs(far);
 
-    (crate::walk::RIDES * BANK_SAFE / pitch(ends).max(0.05)).min(0.3)
+    (crate::walk::RIDES * BANK_SAFE / pitch(ends, far).max(0.05)).min(0.3)
 }
 
 /// How much of `walk::RIDES` a bank box's own riser may be.
@@ -3218,13 +3323,22 @@ pub const BANK_BANDS: usize = 3;
 /// the deck clears your head, which are the two heights the bank is for.
 /// **Said once**, because the drawing and the boxes that stop you both want
 /// it and two lists of one thing drift.
-pub fn bank_runs() -> (f32, f32) {
-    (-BANK_AHEAD / RUN, along_at(BANK_CLEAR))
+pub fn bank_runs(far: f32) -> (f32, f32) {
+    (
+        -BANK_AHEAD / grown(far).0.max(1e-3),
+        along_at(BANK_CLEAR, far),
+    )
 }
 
 /// How far along the run the deck stands `y` high: the inverse of [`high`].
-pub fn along_at(y: f32) -> f32 {
-    let cos = (1.0 - 2.0 * y / RISE).clamp(-1.0, 1.0);
+pub fn along_at(y: f32, far: f32) -> f32 {
+    let (_, rise) = grown(far);
+
+    if rise <= 0.0 {
+        return 0.0;
+    }
+
+    let cos = (1.0 - 2.0 * y / rise).clamp(-1.0, 1.0);
     // **Through `CLIMBS` as well, or this is not the inverse.** It was the
     // easing's inverse alone, and holding the climb back on 2026-12-17 made
     // the two disagree at once: the bank, which begins and ends at two
@@ -3265,15 +3379,15 @@ pub fn along_at(y: f32) -> f32 {
 pub fn abutment(reaches: f32, reach: f32) -> Vec<Aabb> {
     let foot = foot(reaches);
     let reach = reach.clamp(0.0, 1.0);
-    let (begins, ends) = bank_runs();
-    let ends = ends.min(reach);
+    let (begins, ends) = bank_runs(reach);
+    let ends = ends.min(1.0);
 
     if ends <= begins {
         return Vec::new();
     }
 
     let half = WIDE * 0.5;
-    let long = bank_long();
+    let long = bank_long(reach);
     let steps = ((ends - begins) * RUN / long).ceil() as usize;
     let mut out = Vec::new();
 
@@ -3287,7 +3401,7 @@ pub fn abutment(reaches: f32, reach: f32) -> Vec<Aabb> {
         // round leaves the box a riser under the drawn surface, and at
         // `BANK_LONG` along a slope of a quarter that riser is 0.08:
         // inside `walk::RIDES`, so it is walked rather than stepped.
-        let top = bank_high(to).min(bank_high(from));
+        let top = bank_high(to, reach).min(bank_high(from, reach));
 
         // **The apron is walked over and not stopped at.** A bed of
         // gravel a hand deep is under `crate::walk::RIDES`, so boxes for
@@ -3374,14 +3488,14 @@ pub fn abutment(reaches: f32, reach: f32) -> Vec<Aabb> {
 /// grey bars lying across the rainbow. The bars move when you move, which
 /// is the tell. The bank has no reason to touch the deck; it has to fill
 /// the gap, and a hand's breadth of air does that just as well.
-pub fn bank_high(along: f32) -> f32 {
-    let (begins, ends) = bank_runs();
+pub fn bank_high(along: f32, far: f32) -> f32 {
+    let (begins, ends) = bank_runs(far);
 
     if !(begins..=ends).contains(&along) {
         return 0.0;
     }
 
-    let under = bank_under(along);
+    let under = bank_under(along, far);
     let stands = BANK_CLEAR - DEEP - BANK_SHY;
 
     if under >= stands {
@@ -3417,8 +3531,8 @@ pub fn bank_high(along: f32) -> f32 {
 /// [`BANK_LEAST`]; under the deck it follows the soffit down and is
 /// buried, which is right: raising it to the apron's depth there would
 /// put gravel over the first three metres of the rainbow.
-pub fn bank_under(along: f32) -> f32 {
-    high(along) - DEEP - BANK_SHY
+pub fn bank_under(along: f32, far: f32) -> f32 {
+    high(along, far) - DEEP - BANK_SHY
 }
 
 /// How high the bank stands `out` metres from the middle of the deck, where
@@ -3448,7 +3562,7 @@ pub fn bank_profile(under: f32, top: f32, spread: f32, out: f32) -> f32 {
 /// is an edge with no shape at all. Four small waves, none of them large,
 /// and their shares add to one so the narrowest it ever runs is a number
 /// rather than a guess.
-pub fn bank_rim(along: f32) -> f32 {
+pub fn bank_rim(along: f32, far: f32) -> f32 {
     // **In turns of the bank's own length, not in metres of the deck's
     // run.** The four waves were picked against a bank nineteen metres
     // long, which is what it was while the deck topped out at twenty six:
@@ -3458,7 +3572,7 @@ pub fn bank_rim(along: f32) -> f32 {
     // wave no longer fitted inside the bank at all and the edge became
     // one big lobe, which is the thing this was written to keep out. Said
     // in turns, the edge is the same edge at any height.
-    let (begins, ends) = bank_runs();
+    let (begins, ends) = bank_runs(far);
     let turns = ((along - begins) / (ends - begins)).clamp(0.0, 1.0) * std::f32::consts::TAU;
     let wobble = (turns * 2.7).sin() * 0.27
         + (turns * 7.0 + 1.7).sin() * 0.31
@@ -3475,18 +3589,18 @@ pub fn bank_rim(along: f32) -> f32 {
 /// the boxes that stop you are checked against them, which is the only way
 /// `nothing_stops_you_higher_than_the_bank_is_drawn` tests anything: a test
 /// against a second copy of the arithmetic passes whatever the copy says.
-pub fn bank_spread(along: f32) -> f32 {
-    let (begins, ends) = bank_runs();
+pub fn bank_spread(along: f32, far: f32) -> f32 {
+    let (begins, ends) = bank_runs(far);
 
     if !(begins..=ends).contains(&along) {
         return 0.0;
     }
 
-    (BANK_APRON + bank_high(along) * BANK_SLOPE) * bank_rim(along)
+    (BANK_APRON + bank_high(along, far) * BANK_SLOPE) * bank_rim(along, far)
 }
 
-pub fn bank_at(along: f32, across: f32) -> f32 {
-    let top = bank_high(along);
+pub fn bank_at(along: f32, across: f32, far: f32) -> f32 {
+    let top = bank_high(along, far);
     // **In front of the foot the bed runs right across.** Past that it
     // keeps to the soffit and is buried, which is what stops gravel lying
     // over the first stretch of the rainbow; but there is no deck in front
@@ -3507,11 +3621,11 @@ pub fn bank_at(along: f32, across: f32) -> f32 {
     // lies on the ground across its whole width, which buries the ramp's
     // first three metres, and that is the thing wanted: the ramp comes
     // out of the gravel rather than starting on top of it.
-    let sunk = (high(along) - DEEP).max(0.0);
+    let sunk = (high(along, far) - DEEP).max(0.0);
     let onto = (sunk / BANK_ONTO).clamp(0.0, 1.0);
-    let inner = top * (1.0 - onto) + bank_under(along).min(top) * onto;
+    let inner = top * (1.0 - onto) + bank_under(along, far).min(top) * onto;
 
-    bank_profile(inner, top, bank_spread(along), across)
+    bank_profile(inner, top, bank_spread(along, far), across)
 }
 
 /// The bank as one surface, the way `mound_mesh` is one surface.
@@ -3532,8 +3646,8 @@ pub fn bank_mesh(reaches: f32, reach: f32) -> blitzkit::mesh::MeshData {
     let foot = foot(reaches);
     let reach = reach.clamp(0.0, 1.0);
     let half = WIDE * 0.5;
-    let (begins, ends) = bank_runs();
-    let ends = ends.min(reach);
+    let (begins, ends) = bank_runs(reach);
+    let ends = ends.min(1.0);
     let stretch = (ends - begins).max(0.0);
 
     let mut mesh = crate::garden::faceted(blitzkit::mesh::MeshData::surface(
@@ -3541,10 +3655,10 @@ pub fn bank_mesh(reaches: f32, reach: f32) -> blitzkit::mesh::MeshData {
         BANK_ACROSS,
         |u, v| {
             let along = begins + u * stretch;
-            let spread = bank_spread(along);
+            let spread = bank_spread(along, reach);
             let out = half + spread;
             let z = (v * 2.0 - 1.0) * out;
-            let y = bank_at(along, z.abs());
+            let y = bank_at(along, z.abs(), reach);
             // and broken up on the way down, the way the mound is
             let down = if spread > 0.0 {
                 ((z.abs() - half) / spread).clamp(0.0, 1.0)
@@ -3768,14 +3882,14 @@ pub fn on_the_ledger(reaches: f32, at: Vec3) -> bool {
 
 pub fn banked(reaches: f32, at: Vec3) -> bool {
     let foot = foot(reaches);
-    let (begins, ends) = bank_runs();
+    let (begins, ends) = bank_runs(1.0);
     let along = (foot.x - at.x) / RUN;
 
     if !(begins..=ends).contains(&along) {
         return false;
     }
 
-    (at.z - foot.z).abs() <= WIDE * 0.5 + bank_spread(along)
+    (at.z - foot.z).abs() <= WIDE * 0.5 + bank_spread(along, 1.0)
 }
 
 /// The loose stone lying on the bank: where each piece sits, how big it is
@@ -3802,8 +3916,8 @@ pub fn bank_up(along: f32, across: f32) -> Vec3 {
     // bank's shape and not its mottling
     let step = 0.25;
     let run = step / RUN;
-    let fall = bank_at(along + run, across) - bank_at(along - run, across);
-    let tilt = bank_at(along, across + step) - bank_at(along, across - step);
+    let fall = bank_at(along + run, across, 1.0) - bank_at(along - run, across, 1.0);
+    let tilt = bank_at(along, across + step, 1.0) - bank_at(along, across - step, 1.0);
 
     // the run goes west, so a rise with `along` is a fall in x
     vec3(fall, 2.0 * step, -tilt).normalize_or_zero()
@@ -3812,8 +3926,8 @@ pub fn bank_up(along: f32, across: f32) -> Vec3 {
 pub fn bank_stones(reaches: f32, reach: f32) -> Vec<(Vec3, Vec3, glam::Quat)> {
     let foot = foot(reaches);
     let reach = reach.clamp(0.0, 1.0);
-    let (begins, ends) = bank_runs();
-    let ends = ends.min(reach);
+    let (begins, ends) = bank_runs(reach);
+    let ends = ends.min(1.0);
 
     if ends <= begins {
         return Vec::new();
@@ -3833,7 +3947,7 @@ pub fn bank_stones(reaches: f32, reach: f32) -> Vec<(Vec3, Vec3, glam::Quat)> {
 
     for _ in 0..BANK_STONES {
         let along = begins + roll(next()) * (ends - begins);
-        let spread = bank_spread(along);
+        let spread = bank_spread(along, reach);
         // **Out past the deck's edge, which is all of it you can see.**
         // Under the deck the bank is a flat top in shadow and anything
         // lying on it is hidden by the deck itself.
@@ -3848,7 +3962,7 @@ pub fn bank_stones(reaches: f32, reach: f32) -> Vec<(Vec3, Vec3, glam::Quat)> {
         let z = foot.z + side * out_by;
         // sitting into the bank by about a third of itself, which is what
         // stops them reading as dropped
-        let up = foot.y + bank_at(along, out_by) - across * 0.34;
+        let up = foot.y + bank_at(along, out_by, reach) - across * 0.34;
 
         out.push((
             vec3(foot.x - along * RUN, up, z),
@@ -4074,8 +4188,9 @@ fn ribbon(reaches: f32, soffit: bool, to: f32) -> blitzkit::mesh::MeshData {
             // the reach, so the last station is wherever that falls and the
             // two stopped agreeing: the cross-section at the cut end stood
             // at the wrong pitch and the rainbow's mapping ran short.
-            let along_run = (foot(reaches).x - middle.x) / RUN;
-            let slope = pitch(along_run);
+            let run = grown(to).0.max(1e-3);
+            let along_run = (foot(reaches).x - middle.x) / run;
+            let slope = pitch(along_run, to);
             let over = vec3(slope, 1.0, 0.0).normalize();
             let under = *middle - over * DEEP;
 
@@ -4178,7 +4293,7 @@ pub const WAY_WIDE: f32 = 3.0;
 /// At `far` of one this is [`top`], which is what it was before spec 0117
 /// gave the head a landing of its own.
 pub fn head(reaches: f32, far: f32) -> Vec3 {
-    deck_at(reaches, far)
+    deck_at(reaches, 1.0, far)
 }
 
 /// Where the top of the deck is: the far end of the run, at full height.
@@ -4864,7 +4979,7 @@ pub mod tests {
     #[test]
     fn no_rail_is_drawn_where_there_is_no_rail() {
         let foot = foot(REACHES);
-        let starts = kerb_starts();
+        let starts = kerb_starts(1.0);
 
         for side in [-1.0f32, 1.0] {
             let mesh = kerb_mesh(REACHES, side, 1.0);
@@ -4933,7 +5048,7 @@ pub mod tests {
 
             // the ground out here is flat at nought, and the deck has to
             // be steppable too or there is nothing to step onto
-            if over > step || high(metres / RUN) > step {
+            if over > step || high(metres / RUN, 1.0) > step {
                 break;
             }
 
@@ -4959,17 +5074,17 @@ pub mod tests {
         for n in 0..=400 {
             let along = n as f32 / 400.0;
 
-            if high(along) < KERB_BY {
+            if high(along, 1.0) < KERB_BY {
                 continue;
             }
 
             assert!(
-                (kerb_up(along) - KERB_UP).abs() < 1e-4,
+                (kerb_up(along, 1.0) - KERB_UP).abs() < 1e-4,
                 "the deck stands {:.1} up at {:.3} along and its rail is {:.3}, \
                  which is not a rail",
-                high(along),
+                high(along, 1.0),
                 along,
-                kerb_up(along)
+                kerb_up(along, 1.0)
             );
         }
     }
@@ -5342,6 +5457,88 @@ pub mod tests {
     /// blocks don't convey meaning.* What holds both ends is that each
     /// block keeps its own hue at full strength and no part of it is
     /// over one.
+    /// Spec 0316: the ride never carries you slower than your own feet.
+    ///
+    /// **And it has not taken the finished bridge's ride off it.** The
+    /// floor is a `max`, which is the kind of guard that can quietly
+    /// become the whole answer: on the deck this was written for it
+    /// catches two and a half metres a second, and on the one it was not
+    /// written for it must catch nothing at all.
+    #[test]
+    fn the_ride_is_never_slower_than_your_own_feet() {
+        for far in [1.0 / 6.0, 2.0 / 6.0, 4.0 / 6.0, 1.0] {
+            for n in 0..=200 {
+                let along = n as f32 / 200.0;
+
+                assert!(
+                    pace_at(along, far) >= crate::walk::FASTEST - 1e-3,
+                    "a bridge reaching {:.3} carries you at {:.2} metres a second at {:.3} along, and you run at {:.2}",
+                    far,
+                    pace_at(along, far),
+                    along,
+                    crate::walk::FASTEST
+                );
+            }
+        }
+
+        for n in 0..=200 {
+            let along = n as f32 / 200.0;
+            let its_own = ride_pace(1.0) * eases(along);
+
+            assert!(
+                (pace_at(along, 1.0) - its_own).abs() < 1e-2,
+                "the floor has taken over the finished bridge at {:.3} along: {:.2} against its own {:.2}",
+                along,
+                pace_at(along, 1.0),
+                its_own
+            );
+        }
+    }
+
+    /// Spec 0316: the ride carries you down a bridge that is still growing.
+    ///
+    /// **Jake, 2026-12-19, on a bridge of one span:** *i still get stuck
+    /// trying to come down.* The handover at the head asked whether the
+    /// next step was past `far` while `along` had become a share of the
+    /// arc that stands, so on a sixth of a bridge everything past a sixth
+    /// of the deck answered with the head. Stepping off the landing put
+    /// you straight back on it.
+    ///
+    /// Ridden rather than walked, because the ride is what carries you and
+    /// a walk on the deck is resolved against no collider at all.
+    #[test]
+    fn the_ride_carries_you_down_a_bridge_that_is_still_growing() {
+        for far in [1.0 / 6.0, 2.0 / 6.0, 4.0 / 6.0, 1.0] {
+            let dt = 1.0 / 60.0;
+            let foot = foot(REACHES);
+            let mut at = crate::world::placed(deck_at(REACHES, 0.99, far));
+            let mut ended = None;
+
+            // down the deck is east, and the whole ride is RIDE_TAKES
+            for _ in 0..(RIDE_TAKES * 5.0 / dt) as u32 {
+                let flat = crate::world::flattened(at);
+
+                match ride(REACHES, flat, vec3(1.0, 0.0, 0.0), dt, far) {
+                    Some(went) => at = crate::world::placed(went),
+                    None => {
+                        ended = Some(flat);
+                        break;
+                    }
+                }
+            }
+
+            let end = ended.unwrap_or_else(|| crate::world::flattened(at));
+
+            assert!(
+                (end.x - foot.x).abs() < 1.0,
+                "a bridge reaching {:.3} rode you down to {:.1} metres from its foot \
+                 rather than to the foot, and a way up you cannot come down is a trap",
+                far,
+                (end.x - foot.x).abs()
+            );
+        }
+    }
+
     #[test]
     fn an_unlaid_block_is_stone_with_a_painted_top() {
         let far = 0.3333;
@@ -5473,15 +5670,15 @@ pub mod tests {
         let along = (foot.x - ends) / RUN;
 
         assert!(
-            high(along) <= BANK_CLEAR + 1e-3,
+            high(along, 1.0) <= BANK_CLEAR + 1e-3,
             "the bank runs to {} up, past the {} it is for",
-            high(along),
+            high(along, 1.0),
             BANK_CLEAR
         );
         assert!(
-            high(along) > BANK_CLEAR - 0.5,
+            high(along, 1.0) > BANK_CLEAR - 0.5,
             "the bank gives up at {} up and leaves a wall to {}",
-            high(along),
+            high(along, 1.0),
             BANK_CLEAR
         );
     }
@@ -5500,7 +5697,7 @@ pub mod tests {
     /// `the_bank_is_narrower_...` came to prove nothing.
     #[test]
     fn the_gravel_runs_to_the_foot_and_past_it() {
-        let (begins, _) = bank_runs();
+        let (begins, _) = bank_runs(1.0);
 
         assert!(
             begins < 0.0,
@@ -5509,9 +5706,9 @@ pub mod tests {
         );
 
         assert!(
-            bank_high(-1.0 / RUN) > 0.03,
+            bank_high(-1.0 / RUN, 1.0) > 0.03,
             "the bed is {} deep a metre in front of the foot",
-            bank_high(-1.0 / RUN)
+            bank_high(-1.0 / RUN, 1.0)
         );
 
         let half = WIDE * 0.5;
@@ -5521,25 +5718,25 @@ pub mod tests {
             // where the deck's underside leaves the ground. In front of
             // the foot it is thinning away, per `BANK_EDGE`, so the depth
             // there is asked for once above rather than all along.
-            let along = along_at(DEEP) * step as f32 / 200.0;
+            let along = along_at(DEEP, 1.0) * step as f32 / 200.0;
 
             assert!(
-                bank_high(along) >= 0.04,
+                bank_high(along, 1.0) >= 0.04,
                 "the gravel is {} deep a share {} along",
-                bank_high(along),
+                bank_high(along, 1.0),
                 along
             );
             assert!(
-                bank_spread(along) >= 0.25,
+                bank_spread(along, 1.0) >= 0.25,
                 "the gravel reaches {} past the deck a share {} along",
-                bank_spread(along),
+                bank_spread(along, 1.0),
                 along
             );
             // and it is a bed on the ground, not a lip standing off it
             assert!(
-                bank_at(along, half + bank_spread(along)) <= 1e-3,
+                bank_at(along, half + bank_spread(along, 1.0), 1.0) <= 1e-3,
                 "the gravel's toe stands {} proud of the field",
-                bank_at(along, half + bank_spread(along))
+                bank_at(along, half + bank_spread(along, 1.0), 1.0)
             );
             // **and nowhere under the field.** Where the bed's middle
             // sank below the ground there was no deck over it yet, so
@@ -5549,9 +5746,9 @@ pub mod tests {
                 let out = half * across as f32 / 12.0;
 
                 assert!(
-                    bank_at(along, out) > 1e-3,
+                    bank_at(along, out, 1.0) > 1e-3,
                     "the bed is {} at {} out a share {} along, under the field",
-                    bank_at(along, out),
+                    bank_at(along, out, 1.0),
                     out,
                     along
                 );
@@ -5579,13 +5776,13 @@ pub mod tests {
     /// holds everywhere the two actually run together.
     #[test]
     fn the_bank_is_not_in_the_decks_own_plane() {
-        let (_, ends) = bank_runs();
-        let begins = along_at(DEEP + BANK_ONTO + 0.05);
+        let (_, ends) = bank_runs(1.0);
+        let begins = along_at(DEEP + BANK_ONTO + 0.05, 1.0);
 
         for step in 0..=400 {
             let along = begins + (ends - begins) * step as f32 / 400.0;
-            let soffit = high(along) - DEEP;
-            let bank = bank_at(along, 0.0);
+            let soffit = high(along, 1.0) - DEEP;
+            let bank = bank_at(along, 0.0, 1.0);
 
             assert!(
                 bank <= soffit - CLEARS_THE_SOFFIT,
@@ -5604,7 +5801,7 @@ pub mod tests {
 
         for box_ in abutment(REACHES, 1.0) {
             let along = (foot.x - box_.max.x) / RUN;
-            let deck = foot.y + high(along);
+            let deck = foot.y + high(along, 1.0);
 
             assert!(
                 box_.max.y <= deck - DEEP - CLEARS_THE_SOFFIT,
@@ -5644,7 +5841,7 @@ pub mod tests {
             for end in 0..=4 {
                 let span = (box_.max.x - box_.min.x) * end as f32 / 4.0;
                 let along = (foot.x - box_.max.x + span) / RUN;
-                let drawn = bank_at(along, outer);
+                let drawn = bank_at(along, outer, 1.0);
 
                 assert!(
                     stands <= drawn + 0.06,
@@ -5700,17 +5897,25 @@ pub mod tests {
                     let (cut, _) = as_cut(one);
                     let along = ((foot.x - cut.x) / RUN).clamp(0.0, 1.0);
 
-                    kerb_up(along) > KERB_UP * 0.99
-                        && near(cut.y, high(along) + y(along))
+                    kerb_up(along, 1.0) > KERB_UP * 0.99
+                        && near(cut.y, high(along, 1.0) + y(along))
                         && near(cut.z, z)
                 })
             };
 
             for (name, y, z) in [
-                ("outer foot", (|a| -kerb_skirt(a)) as fn(f32) -> f32, outer),
-                ("outer top", (|a| kerb_up(a)) as fn(f32) -> f32, outer),
-                ("inner top", (|a| kerb_up(a)) as fn(f32) -> f32, inner),
-                ("inner foot", (|a| -kerb_skirt(a)) as fn(f32) -> f32, inner),
+                (
+                    "outer foot",
+                    (|a| -kerb_skirt(a, 1.0)) as fn(f32) -> f32,
+                    outer,
+                ),
+                ("outer top", (|a| kerb_up(a, 1.0)) as fn(f32) -> f32, outer),
+                ("inner top", (|a| kerb_up(a, 1.0)) as fn(f32) -> f32, inner),
+                (
+                    "inner foot",
+                    (|a| -kerb_skirt(a, 1.0)) as fn(f32) -> f32,
+                    inner,
+                ),
             ] {
                 assert!(
                     has(y, z),
@@ -5749,7 +5954,7 @@ pub mod tests {
                 // the deck rather than for what it catches: the axes
                 // agree again, and they agree by accident.
                 let share = (foot.x - cut.x) / RUN;
-                let rise = pitch(share.clamp(0.0, 1.0));
+                let rise = pitch(share.clamp(0.0, 1.0), 1.0);
                 let climbing = glam::vec2(-1.0, rise).normalize();
                 let out_of_it = glam::vec2(rise, 1.0).normalize();
                 let flat = glam::vec2(normal.x, normal.y);
@@ -5771,11 +5976,11 @@ pub mod tests {
                     let along = (foot.x - cut.x) / RUN;
 
                     assert!(
-                        (cut.y - (high(along) - kerb_skirt(along))).abs() < CUT_SLACK,
+                        (cut.y - (high(along, 1.0) - kerb_skirt(along, 1.0))).abs() < CUT_SLACK,
                         "a kerb face at side {} looks down from {:?}, which is not its foot at {}",
                         side,
                         cut,
-                        high(along) - kerb_skirt(along)
+                        high(along, 1.0) - kerb_skirt(along, 1.0)
                     );
                 }
 
@@ -5837,11 +6042,11 @@ pub mod tests {
                 // runs out to nothing, and down there a top corner sits
                 // on the deck's own surface and lands a rounding either
                 // side of it.
-                if near(cut.y, high(along) + kerb_up(along)) {
+                if near(cut.y, high(along, 1.0) + kerb_up(along, 1.0)) {
                     continue;
                 }
 
-                let soffit = high(along) - DEEP * (1.0 + pitch(along).powi(2)).sqrt();
+                let soffit = high(along, 1.0) - DEEP * (1.0 + pitch(along, 1.0).powi(2)).sqrt();
 
                 assert!(
                     cut.y <= soffit,
@@ -5931,7 +6136,7 @@ pub mod tests {
     /// shape, since the thing wanted is an edge with no shape at all.
     #[test]
     fn the_bank_is_wider_than_the_deck_and_its_edge_wanders() {
-        let (begins, ends) = bank_runs();
+        let (begins, ends) = bank_runs(1.0);
         let mut least = f32::MAX;
         let mut most = f32::MIN;
 
@@ -5942,7 +6147,7 @@ pub mod tests {
             // old 1.5 as well: the rim happens to run narrow just where
             // the bank is tallest, so the sampled widest came in under the
             // bar and the test said nothing about the constant at all.
-            let spread = BANK_APRON + bank_high(along) * BANK_SLOPE;
+            let spread = BANK_APRON + bank_high(along, 1.0) * BANK_SLOPE;
 
             assert!(
                 spread * 2.0 >= WIDE * 0.8,
@@ -5961,13 +6166,13 @@ pub mod tests {
             );
 
             assert!(
-                bank_spread(along) <= spread + 1e-4,
+                bank_spread(along, 1.0) <= spread + 1e-4,
                 "the wander puts the edge out to {} past a spread of {}",
-                bank_spread(along),
+                bank_spread(along, 1.0),
                 spread
             );
 
-            let rim = bank_rim(along);
+            let rim = bank_rim(along, 1.0);
 
             assert!(
                 (1.0 - BANK_RAGGED - 1e-4..=1.0 + 1e-4).contains(&rim),
@@ -6466,7 +6671,7 @@ pub mod tests {
         for trail in [Trail::new(), nearly()] {
             let far = reach(&trail);
             let beyond = far + (1.0 - far) * 0.5;
-            let at = vec3(foot.x - beyond * RUN, high(beyond), foot.z);
+            let at = vec3(foot.x - beyond * RUN, high(beyond, 1.0), foot.z);
 
             assert!(
                 ride(REACHES, at, up, 1.0 / 60.0, far).is_none(),
@@ -6517,7 +6722,7 @@ pub mod tests {
 
         for far in stops {
             let dt = 1.0 / 60.0;
-            let mut at = crate::world::placed(deck_at(REACHES, far * 0.5));
+            let mut at = crate::world::placed(deck_at(REACHES, 0.5, far));
             let mut handed = None;
 
             for _ in 0..(RIDE_TAKES * 5.0 / dt) as u32 {
@@ -6834,17 +7039,20 @@ pub mod tests {
 
     #[test]
     fn it_rises_out_of_the_field_and_levels_off() {
-        assert_eq!(high(0.0), 0.0, "it starts on the ground");
-        assert!((high(1.0) - RISE).abs() < 0.001, "it reaches its full rise");
+        assert_eq!(high(0.0, 1.0), 0.0, "it starts on the ground");
+        assert!(
+            (high(1.0, 1.0) - RISE).abs() < 0.001,
+            "it reaches its full rise"
+        );
 
         // level over the last stretch, which is what makes the top a place
         // to stand rather than an edge
-        assert!((high(LEVELS_AT) - high(1.0)).abs() < 0.001);
+        assert!((high(LEVELS_AT, 1.0) - high(1.0, 1.0)).abs() < 0.001);
 
         // and climbing all the way up to there
         let mut was = -1.0;
         for step in 0..=40 {
-            let now = high(step as f32 / 40.0 * LEVELS_AT);
+            let now = high(step as f32 / 40.0 * LEVELS_AT, 1.0);
             assert!(now > was, "it climbs the whole way to the level part");
             was = now;
         }
@@ -6868,7 +7076,7 @@ pub mod tests {
             // the deck runs west, so the box's larger `x` is its near end
             let near = (foot.x - box_.max.x) / RUN;
             let far = (foot.x - box_.min.x) / RUN;
-            let (low, tall) = (high(near), high(far));
+            let (low, tall) = (high(near, 1.0), high(far, 1.0));
             let slack = tall.max(1.0) * 1e-4;
 
             assert!(
@@ -7245,12 +7453,12 @@ pub mod tests {
     fn there_is_no_lane_under_the_bank() {
         let foot = foot(REACHES);
         let boxes = abutment(REACHES, 1.0);
-        let (_, ends) = bank_runs();
+        let (_, ends) = bank_runs(1.0);
         let half = WIDE * 0.5;
 
         for step in 0..=160 {
             let along = ends * step as f32 / 160.0;
-            let top = bank_high(along);
+            let top = bank_high(along, 1.0);
 
             // **Where it stands taller than a step**, which is where
             // being stopped by it is a thing that can happen to you. A
@@ -7323,12 +7531,12 @@ pub mod tests {
             // the float's own step is already a tenth of that, and the
             // bound was measuring arithmetic rather than agreement.
             assert!(
-                (middle.y - high(along)).abs() < high(along).max(1.0) * 1e-5,
+                (middle.y - high(along, 1.0)).abs() < high(along, 1.0).max(1.0) * 1e-5,
                 "at {:.3} along, what you see tops out at {:.3} and what \
                  holds you up is at {:.3}",
                 along,
                 middle.y,
-                high(along)
+                high(along, 1.0)
             );
         }
     }
@@ -7833,13 +8041,13 @@ pub mod tests {
 
                 if (0.0..=1.0).contains(&along)
                     && (stood.at.z - foot.z).abs() < WIDE * 0.5
-                    && high(along) < crate::field::TREE_TALL
+                    && high(along, 1.0) < crate::field::TREE_TALL
                 {
                     panic!(
                         "a tree is sown under the deck at {:?}, where it is \
                          {:.2} up and a tree is {:.2}",
                         stood.at,
-                        high(along),
+                        high(along, 1.0),
                         crate::field::TREE_TALL
                     );
                 }
@@ -8147,7 +8355,7 @@ pub mod tests {
         // up the deck and hard to one side, which is the diagonal that
         // used to pin you
         let going = vec3(-1.0, 0.0, 1.0).normalize() * crate::SPEED;
-        let mut at = vec3(foot.x - RUN * 0.5, high(0.5), foot.z + kerb);
+        let mut at = vec3(foot.x - RUN * 0.5, high(0.5, 1.0), foot.z + kerb);
         let first = ride(REACHES, at, going, dt, reach(&done())).expect("carried");
 
         assert!(
@@ -8174,7 +8382,7 @@ pub mod tests {
         let up = vec3(-1.0, 0.0, 0.0);
         let down = vec3(1.0, 0.0, 0.0);
         let dt = 1.0 / 60.0;
-        let on = vec3(foot.x - RUN * 0.5, high(0.5), foot.z);
+        let on = vec3(foot.x - RUN * 0.5, high(0.5, 1.0), foot.z);
 
         let rode = ride(REACHES, on, up, dt, reach(&done())).expect("carried at the middle");
         assert!(
@@ -8193,12 +8401,16 @@ pub mod tests {
             back.y
         );
 
-        // halfway along is inside five sixths, so one question short it
-        // carries you there now. Spec 0117, and
-        // `nothing_rides_you_past_the_end` holds the other side.
+        // **And halfway up a bridge that is not finished.** Spec 0316:
+        // the deck at five sixths is its own arc rather than five sixths
+        // of this one, so the middle of it is somewhere else in the
+        // world. The question is still whether the ride has you there.
+        let short = reach(&nearly());
+        let halfway = vec3(foot.x - grown(short).0 * 0.5, high(0.5, short), foot.z);
+
         assert!(
-            ride(REACHES, on, up, dt, reach(&nearly())).is_some(),
-            "five sixths of a bridge does not carry you at halfway"
+            ride(REACHES, halfway, up, dt, short).is_some(),
+            "five sixths of a bridge does not carry you at its own halfway"
         );
 
         for (what, at) in [
@@ -8242,7 +8454,7 @@ pub mod tests {
         // answers your height off `high` and at the very foot that is
         // under the 0.4 `on_the_deck` asks for: the abutment there is
         // walked, and the deck has you from a step above it.
-        let mut at = vec3(foot.x - RUN * 0.01, high(0.01), foot.z);
+        let mut at = vec3(foot.x - RUN * 0.01, high(0.01, 1.0), foot.z);
         let mut took = 0.0;
 
         // it lets go at the top, which is how you get onto the landing,
@@ -8294,7 +8506,7 @@ pub mod tests {
         // how many metres of deck a second of pushing covers from here
         let second_from = |from: f32| {
             let foot = foot(REACHES);
-            let mut at = vec3(foot.x - RUN * from, high(from), foot.z);
+            let mut at = vec3(foot.x - RUN * from, high(from, 1.0), foot.z);
             let mut went = 0.0;
 
             for _ in 0..60 {
@@ -8334,8 +8546,8 @@ pub mod tests {
         // and the winding never gives you more than the pace itself, nor
         // so little that the handover at the head is never reached
         for step in 0..=40 {
-            let along = far * step as f32 / 40.0;
-            let got = eases(along, far);
+            let along = step as f32 / 40.0;
+            let got = eases(along);
 
             assert!(
                 (SLOWEST..=1.0).contains(&got),

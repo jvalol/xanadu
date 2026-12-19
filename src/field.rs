@@ -1019,7 +1019,7 @@ pub fn trees(reaches: f32, cell: (i32, i32)) -> Vec<Stood> {
         // here rather than inside `pond`, because the crown is what this
         // loop already works out and a second reckoning of it is a second
         // number for one thing.
-        if crate::bridge::shades(reaches, at)
+        if crate::bridge::shades(reaches, at, 1.0)
             || crate::village::shades(reaches, at)
             || crate::village::along_the_path(reaches, at)
             || crate::pond::crowds(reaches, at, reach)

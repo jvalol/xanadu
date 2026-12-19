@@ -436,7 +436,7 @@ fn way_in(reaches: f32) -> Vec<Vec3> {
 
             vec3(
                 foot.x - along * crate::bridge::RUN,
-                crate::bridge::high(along),
+                crate::bridge::high(along, 1.0),
                 foot.z,
             )
         })
@@ -677,7 +677,7 @@ mod tests {
                 eye,
                 vec3(
                     foot.x - metres,
-                    crate::bridge::high(metres / crate::bridge::RUN),
+                    crate::bridge::high(metres / crate::bridge::RUN, 1.0),
                     foot.z,
                 ),
             );
@@ -816,7 +816,7 @@ mod tests {
                 let along = step as f32 / 40.0;
                 let eye = vec3(
                     foot.x - along * crate::bridge::RUN,
-                    crate::bridge::high(along) + head,
+                    crate::bridge::high(along, 1.0) + head,
                     foot.z,
                 );
                 let around: f32 = lumps
@@ -852,7 +852,7 @@ mod tests {
         for along in [0.1f32, 0.5, 0.9, 1.0] {
             let deck = vec3(
                 foot.x - along * crate::bridge::RUN,
-                crate::bridge::high(along),
+                crate::bridge::high(along, 1.0),
                 foot.z,
             );
             let from = CLEARS * 2.0 + WIDE;

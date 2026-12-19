@@ -77,6 +77,12 @@ pub const OPTIONS: Options = Options {
             says: "every question on the trail already answered, so the bridge and the hall at the top of it are there",
         },
         Asked {
+            name: "--spans",
+            also: "",
+            takes: "<one to six>",
+            says: "[COPY - Jake] the bridge standing at this many of its six spans, with the rooms that paid for them answered. Nothing from this run is kept",
+        },
+        Asked {
             name: "--forget",
             also: "",
             takes: "",

@@ -697,6 +697,29 @@ fn done_already() -> bool {
             .is_some_and(|place| place.at_the_end)
 }
 
+/// How many spans of the bridge stand when the run opens. `--spans <n>`,
+/// one to [`bridge::SPANS`].
+///
+/// **Because every stage of it is a different bridge now.** Spec 0316:
+/// the deck is a whole arc at whatever size it has reached, so one span
+/// is a line barely off the field and four is a vault, and the only way
+/// to look at any of them was to play up to it. Jake asked for a way to
+/// start with the bridge complete at any of its stages.
+///
+/// **It gives the trail, the way `--done` does**, rather than forcing the
+/// deck, so the rooms it says you have answered and the spans it says you
+/// have laid are one account and not two.
+///
+/// **And the run does not save.** A flag for looking at a stage that
+/// wrote that stage over what you had actually built would cost you the
+/// walk you took to build it. `--forget` saves as it goes because
+/// starting again is what it is for; this is not that.
+fn spans_asked() -> Option<usize> {
+    blitzkit::one_argument("--spans")
+        .and_then(|said| said.trim().parse::<usize>().ok())
+        .map(|many| many.clamp(1, bridge::SPANS))
+}
+
 /// Whether this run opens with nothing answered, whatever the building
 /// remembers. `--forget`.
 ///
@@ -741,6 +764,7 @@ fn forgetting() -> bool {
 /// in common.
 fn a_diagnostic() -> bool {
     done_already()
+        || spans_asked().is_some()
         || flying()
         || filming()
         || blitzkit::one_argument("--pose").is_some()
@@ -2840,18 +2864,24 @@ impl Arcade {
         // that has been done.
         let trail = {
             let mut trail = trail::Trail::new();
+            // **And laid, since spec 0314.** Done means the building is
+            // done, and since the crane that is two things: every room
+            // answered and every span standing. Giving without laying
+            // would open `--done` on a stub with five stones waiting in
+            // the sling, which is not a state anybody asked for.
+            //
+            // `--spans n` is the same thing stopped early, per spec 0316.
+            // The deck opens with one span standing before anything is
+            // answered, so n spans is n - 1 rooms laid.
+            let lay = match (spans_asked(), done_already()) {
+                (Some(many), _) => many - 1,
+                (None, true) => trail::Asked::every().len(),
+                (None, false) => 0,
+            };
 
-            if done_already() {
-                for one in trail::Asked::every() {
-                    trail.gave(*one);
-                    // **And laid, since spec 0314.** Done means the
-                    // building is done, and since the crane that is two
-                    // things: every room answered and every span standing.
-                    // Giving without laying would open `--done` on a stub
-                    // with five stones waiting in the sling, which is not
-                    // a state anybody asked this flag for.
-                    trail.lay_one();
-                }
+            for one in trail::Asked::every().iter().take(lay) {
+                trail.gave(*one);
+                trail.lay_one();
             }
 
             trail
@@ -14350,10 +14380,10 @@ impl Arcade {
         // sky. The chord is already pointing at the landing while the
         // tread under you is still climbing, so the swing is spent over
         // the whole of the top.
-        let lead = bridge::steps_along(along, DECK_READS) * facing.signum();
+        let lead = bridge::steps_along(along, DECK_READS, self.deck_reaches) * facing.signum();
         let next = (along + lead).clamp(0.0, 1.0);
-        let here = world::placed(bridge::deck_at(reaches, along));
-        let ahead = world::placed(bridge::deck_at(reaches, next));
+        let here = world::placed(bridge::deck_at(reaches, along, self.deck_reaches));
+        let ahead = world::placed(bridge::deck_at(reaches, next, self.deck_reaches));
         // **The signum is on the lead and not here as well.** Spec 0312.
         // `next` is already the point ahead of you in the direction you
         // are facing, so `ahead - here` already runs that way; turning it
@@ -21875,7 +21905,7 @@ fn main() {
         // what it remembers, unless this run was told to open with nothing
         // (`--forget`) or has been handed a whole trail of its own
         // (`--done`, in `Arcade::new`), which reading over would undo
-        if !forgetting() && !done_already() {
+        if !forgetting() && !done_already() && spans_asked().is_none() {
             arcade.has_walked(kept::read(&at));
         }
 
@@ -24487,7 +24517,7 @@ mod tests {
             let along = step as f32 / steps as f32;
             let flat = vec3(
                 foot.x - bridge::RUN * along,
-                bridge::high(along) + 0.2,
+                bridge::high(along, 1.0) + 0.2,
                 foot.z,
             );
 
@@ -24758,11 +24788,11 @@ mod tests {
                 }
 
                 assert!(
-                    here.y > bridge::high(along) - 0.5,
+                    here.y > bridge::high(along, 1.0) - 0.5,
                     "askew {askew:.2}, off the bridge at {along:.2} of the way along, \
                      {:.1} up where the deck is {:.1}",
                     here.y,
-                    bridge::high(along)
+                    bridge::high(along, 1.0)
                 );
             }
         }
@@ -24790,7 +24820,7 @@ mod tests {
             let foot = bridge::foot(one.room.reaches);
             let start = vec3(
                 foot.x - from * bridge::RUN,
-                bridge::high(from) + 0.1,
+                bridge::high(from, 1.0) + 0.1,
                 foot.z,
             );
 
@@ -24986,19 +25016,25 @@ mod tests {
         // a tenth of a metre over the deck, where it has got to, placed
         // on the ground the bridge stands on. Spec 0136: `high` is a
         // height over the deck's foot and the game walks in world terms.
-        let over = |along: f32| {
+        let over = |along: f32, on_arc: f32| {
             world::placed(vec3(
-                foot.x - along * bridge::RUN,
-                bridge::high(along) + 0.1,
+                foot.x - along * bridge::grown(on_arc).0,
+                bridge::high(along, on_arc) + 0.1,
                 foot.z,
             ))
         };
         // and a hair under your own feet, which out there is not under
         // the world's
         let under = |at: Vec3| at - world::up_at(at) * 0.2;
-        // halfway between the cut end and the top, which is deck the trail
-        // has paid for and the building has not laid
-        let coming = (one.deck_reaches + 1.0) * 0.5;
+        // **On the arc one span further on, out past this one's head.**
+        // Spec 0316 changed what a coming span is. The deck is a whole
+        // arc at whatever size it has reached rather than the finished
+        // curve stopped early, so the deck that is still arriving is not
+        // further along this curve: it is a bigger curve that has not
+        // been drawn yet. Nine tenths of that one stands well past this
+        // one's head, which is the place a body must not be held.
+        let next = (one.deck_reaches + 1.0 / 6.0).min(1.0);
+        let coming = over(0.9, next);
 
         // **Facing up the climb, which is the whole of what the ride
         // asks about.** Without this the first version of this test was
@@ -25010,14 +25046,10 @@ mod tests {
         // **Asked of the arcade's own field and not of `bridge::ride`.**
         // The ride can only answer about the reach it is handed; what is
         // worth holding is which reach the arcade hands it.
-        let ridden = |one: &Arcade, along: f32| {
+        let ridden = |one: &Arcade, at: Vec3| {
             bridge::ride(
                 one.room.reaches,
-                vec3(
-                    foot.x - along * bridge::RUN,
-                    bridge::high(along) + 0.1,
-                    foot.z,
-                ),
+                at,
                 vec3(-1.0, 0.0, 0.0),
                 1.0 / 60.0,
                 one.deck_reaches,
@@ -25025,41 +25057,39 @@ mod tests {
             .is_some()
         };
 
-        one.at = over(coming);
+        one.at = coming;
         assert!(
-            !ridden(&one, coming),
-            "the deck carried you at {:.2} of the way along, where it has \
-             only reached {:.2}",
+            !ridden(&one, world::flattened(coming)),
+            "the deck carried you out at {:?}, on the arc a span further \
+             on than the {:.2} it has reached",
             coming,
             one.deck_reaches
         );
         assert!(
             !one.standing_on()
                 .iter()
-                .any(|box_| box_.contains_point(under(over(coming)))),
-            "there is something to stand on at {:.2} of the way along, \
-             where the deck has only reached {:.2}",
+                .any(|box_| box_.contains_point(under(coming))),
+            "there is something to stand on at {:?}, on the arc a span \
+             further on than the {:.2} it has reached",
             coming,
             one.deck_reaches
         );
 
-        // and the control, on the span that has arrived
-        let here = one.deck_reaches * 0.5;
+        // and the control, on the middle of the arc that stands
+        let here = over(0.5, one.deck_reaches);
 
-        one.at = over(here);
+        one.at = here;
         assert!(
-            ridden(&one, here),
-            "the deck did not carry you at {:.2} of the way along, which \
-             it has reached, so the other half of this proves nothing",
-            here
+            ridden(&one, world::flattened(here)),
+            "the deck did not carry you at the middle of the arc it has \
+             reached, so the other half of this proves nothing"
         );
         assert!(
             one.standing_on()
                 .iter()
-                .any(|box_| box_.contains_point(under(over(here)))),
-            "there is nothing to stand on at {:.2} of the way along, which \
-             the deck has reached",
-            here
+                .any(|box_| box_.contains_point(under(here))),
+            "there is nothing to stand on at the middle of the arc the \
+             deck has reached"
         );
     }
 
@@ -26143,7 +26173,7 @@ mod tests {
                 continue;
             }
 
-            let deck = bridge::high(along.min(1.0));
+            let deck = bridge::high(along.min(1.0), 1.0);
             let under = deck - here.y;
 
             if under > worst {

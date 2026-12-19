@@ -286,7 +286,7 @@ pub fn shots(reaches: f32) -> Vec<Shot> {
             foot + vec3(back, 0.0, 0.0),
             vec3(
                 foot.x - looking * bridge::RUN,
-                bridge::high(looking),
+                bridge::high(looking, 1.0),
                 foot.z,
             ),
         )),

@@ -695,7 +695,7 @@ mod tests {
                     named("in the village")
                 );
                 assert!(
-                    !crate::bridge::shades(reaches, edge),
+                    !crate::bridge::shades(reaches, edge, 1.0),
                     "{}",
                     named("under Heimdall's bridge")
                 );
