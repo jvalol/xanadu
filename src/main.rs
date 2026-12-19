@@ -12129,6 +12129,7 @@ impl Arcade {
             None => String::from("--"),
         };
         let counted = self.counted;
+
         let mut lines = vec![
             format!(
                 "work {}   95th {}   worst {}",
@@ -14604,8 +14605,18 @@ impl Game for Arcade {
         // was looking.
         let eye = *renderer.camera();
 
+        // **And out of doors first**, which is the game's own answer
+        // and not a second one. `draw_the_field` turns on this: with it
+        // false the field is not drawn at all, so the water standing in
+        // the field is not drawn either and cutting it is waste that no
+        // frustum will ever catch. A frustum is a cone and a cone goes
+        // through walls: from the nook it reached the garden's pool and
+        // the pond out in the field, and cut both, 1.7 ms a frame for
+        // two sheets of water four rooms away.
+        let outside = self.sees_outdoors;
+
         if let Some(mesh) = self.pond_mesh {
-            if in_sight(&eye, spreads(&self.pool_in_the_garden)) {
+            if outside && in_sight(&eye, spreads(&self.pool_in_the_garden)) {
                 renderer.update_mesh(mesh, &self.pool_in_the_garden.surface());
             }
         }
@@ -14619,7 +14630,7 @@ impl Game for Arcade {
             }
         }
         if let Some(mesh) = self.pond_field_mesh {
-            if in_sight(&eye, spreads(&self.pond_in_the_field)) {
+            if outside && in_sight(&eye, spreads(&self.pond_in_the_field)) {
                 renderer.update_mesh(
                     mesh,
                     &pond::water_mesh(self.room.reaches, &self.pond_in_the_field),
@@ -14627,7 +14638,7 @@ impl Game for Arcade {
             }
         }
         if let Some(mesh) = self.brook_mesh {
-            if in_sight(&eye, spreads(&self.brook_in_the_field)) {
+            if outside && in_sight(&eye, spreads(&self.brook_in_the_field)) {
                 renderer.update_mesh(
                     mesh,
                     &brook::water_mesh(&self.brook_in_the_field, &self.brook_cut),
@@ -30153,6 +30164,47 @@ mod tests {
             !stood_in(baths, middle + Vec3::X * (baths.max.x - baths.min.x)),
             "and a room away from them"
         );
+    }
+
+    /// And the water out in the field asks whether you are out there.
+    ///
+    /// **The frustum cannot answer this one.** A cone goes through
+    /// walls: standing in the nook, four rooms in, it reached the
+    /// garden's pool and the pond out in the field and cut both, 1.7 ms
+    /// a frame. `sees_outdoors` is the game's own answer and
+    /// `draw_the_field` already turns on it, so water that is not drawn
+    /// is not cut either.
+    #[test]
+    fn the_water_in_the_field_asks_whether_you_are_out_there() {
+        const WHOLE: &str = include_str!("main.rs");
+
+        let from = WHOLE
+            .find("let eye = *renderer.camera();")
+            .expect("the water is cut somewhere");
+        let to = WHOLE[from..]
+            .find("if self.wants_recut {")
+            .map(|at| from + at)
+            .expect("and the street is cut after it");
+        let run: Vec<&str> = WHOLE[from..to].lines().collect();
+
+        for water in [
+            "self.pool_in_the_garden",
+            "self.pond_in_the_field",
+            "self.brook_in_the_field",
+        ] {
+            let asked = run
+                .iter()
+                .find(|line| line.contains(&format!("spreads(&{})", water)))
+                .unwrap_or_else(|| panic!("{} is not cut here any more", water));
+
+            assert!(
+                asked.contains("outside"),
+                "{} is cut on the frustum alone, which from indoors reaches \
+                 through the walls: {:?}",
+                water,
+                asked.trim()
+            );
+        }
     }
 
     /// And nothing writes a water surface without asking first.

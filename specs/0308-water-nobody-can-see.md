@@ -65,6 +65,15 @@ it unseeable and nothing but the room knows that, so the baths ask
 `stood_in` instead, grown by `THROUGH_THE_DOOR` so that standing in the
 opening counts.
 
+**And out of doors before either**, which is the game's own answer
+rather than a third one. `draw_the_field` already turns on
+`sees_outdoors`, and with it false the field is not drawn, so the
+water standing in the field is not drawn either. The first build of
+this spec left the three outdoor waters on the frustum alone and the
+cone went straight through four rooms: from the nook it cut the
+garden's pool and the pond out in the field, 1.7 ms a frame for two
+sheets of water nobody indoors can see.
+
 **The camera is a frame old**, because this runs before the frame's own
 camera exists. What that can cost is a surface you turn to face being
 16 ms stale on the frame you meet it, which is a wave that has moved by
@@ -73,7 +82,8 @@ layer since spec 0133 and nobody has seen that either.
 
 ## Behavior
 
-- Standing in the nook: **26.04 ms → 10.82**.
+- Standing in the nook: **26.04 ms → 9.02**. The cellar reads 4.71
+  and the gallery 5.00.
 - On the terrace: **28.17 → 10.80**, with the same 375 draws and the
   same 4,229,964 triangles, so the picture is to the pixel what it was
   and only the waste is gone. Its 95th went 33.1 → 11.13 and its worst
@@ -92,6 +102,9 @@ layer since spec 0133 and nobody has seen that either.
 - And no surface in that run writes itself without asking first, which
   is the one that will still be true after the next pool is added. —
   `tests::every_surface_cut_every_frame_asks_whether_it_is_seen`
+- And the three waters out in the field ask whether you are out there,
+  which the frustum cannot answer. —
+  `tests::the_water_in_the_field_asks_whether_you_are_out_there`
 
 ### Verified by hand
 
@@ -100,8 +113,14 @@ layer since spec 0133 and nobody has seen that either.
 
 ## Out of scope
 
-**The ten milliseconds that are left.** They are drawing, they move
-with what is in the picture, and they are a different question.
+**What is left.** Measured, and it is drawing. Indoors the frame is
+4.7 to 9.0 and most of it is the renderer's own encode: in the nook
+`before_frame` is now 0.5, `update` 1.7 and the scene build 1.45,
+against 5.2 inside the engine for 506 draws. Out of doors the frame is
+about 16 and the scene build is 9 of it, which is the field's cover
+within 22 metres of you at 3.6 and the bridge at 2.7. Every one of
+those is a thing you are looking at, so they move with the picture and
+are a different question from this one.
 
 **An occlusion test.** The engine has the pass and no way to ask it
 which mesh survived. With one, both halves of this become the one
