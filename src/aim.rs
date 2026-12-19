@@ -2661,24 +2661,6 @@ pub fn leaves_of(kind: crate::garden::Kind, which: u32) -> [Vec4; crate::garden:
 pub const GLASIR_SHADE: glam::Vec3 = glam::vec3(1.0, 0.76, 0.34);
 pub const GLASIR_THROWS: f32 = 2.4;
 
-/// The light the glory throws up at the underside of the little planet,
-/// and what colour it is. Spec 0305.
-///
-/// **The cloud's own gold, brought down to a light.** `glory::GOLD` is
-/// (2.55, 1.46, 0.46), which is a colour past one in its red so the lumps
-/// glow with no light on them; divided by its own brightest channel it is
-/// the same hue at a light's scale.
-///
-/// **Twenty, where the hearth is three and Glasir two and a half**, which
-/// are things you stand beside and this is a thing three kilometres off.
-/// The falloff is `(1 - d/range)` squared, so a third of this survives the
-/// hundred and twenty metres down to the ball, and the ball's own colour
-/// is dark. Measured against the same frame with no fill: at 1.1 it moved
-/// four pixels in a hundred thousand, which is nothing, and past about
-/// forty the highlight on wet ground reads as a lamp rather than a sky.
-pub const GLORY_FILL: glam::Vec3 = glam::vec3(1.0, 0.57, 0.18);
-pub const GLORY_THROWS: f32 = 20.0;
-
 pub const GLASIR_CROWN: [Vec4; crate::garden::SHADES] = [
     vec4(7.00, 5.30, 0.70, 1.0),
     vec4(3.60, 2.40, 0.40, 1.0),

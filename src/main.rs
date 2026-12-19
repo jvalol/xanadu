@@ -17042,8 +17042,8 @@ impl Game for Arcade {
         if self.sees_outdoors && !valhalla::on_the_ball(self.room.reaches, self.looking_from()) {
             scene.push_light(blitzkit::lighting::PointLight::new(
                 valhalla::lit_from(self.room.reaches),
-                aim::GLORY_FILL,
-                aim::GLORY_THROWS,
+                valhalla::GLORY_FILL,
+                valhalla::GLORY_THROWS,
                 valhalla::GLORY_UNDER + valhalla::BALL * 2.0,
             ));
         }

@@ -1720,6 +1720,32 @@ pub fn lit_from(reaches: f32) -> Vec3 {
     core - crate::world::up_at(core) * (BALL + GLORY_UNDER)
 }
 
+/// The light the glory throws up at the underside of this planet, and
+/// what colour it is. Spec 0305.
+///
+/// **Here and not in `aim`, where every other colour in the building
+/// lives.** `aim` is a signed copy file, so a constant added to it costs
+/// Jake a reading of its prose before anything can be pushed: twice on
+/// 2026-12-18 for two lines that are not copy and never will be. Jake's
+/// call, the second time. A colour that belongs to one place can live in
+/// that place.
+///
+/// **The cloud's own gold, brought down to a light.** [`crate::glory::GOLD`]
+/// is (2.55, 1.46, 0.46), a colour past one in its red so the lumps glow
+/// with no light on them; divided by its own brightest channel it is the
+/// same hue at a light's scale.
+///
+/// **Twenty, where the hearth is three and Glasir two and a half**, which
+/// are things you stand beside and this is a thing three kilometres off.
+/// The falloff is `(1 - d/range)` squared, so a third of this survives
+/// the hundred and twenty metres down to the ball, and the ball's own
+/// colour is dark. Measured against the same frame with no fill: at 1.1
+/// it moved four pixels in a hundred thousand, which is nothing, and past
+/// about forty the highlight on wet ground reads as a lamp rather than a
+/// sky.
+pub const GLORY_FILL: Vec3 = vec3(1.0, 0.57, 0.18);
+pub const GLORY_THROWS: f32 = 20.0;
+
 /// How far under the ball that light stands.
 ///
 /// **Far enough to be a sky and not a spotlight.** Against the ball's 80
