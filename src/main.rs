@@ -529,6 +529,92 @@ fn the_ball_can_use(room: &Aabb, at: Vec3, reach: f32, traced: bool) -> bool {
         && at.z < grown.max.z
 }
 
+/// Whether a thing that is recut every frame is worth recutting now.
+///
+/// **Spec 0308: a surface nobody can see does not need a new one.** The
+/// water in this building is a heightfield that is stepped in `update`
+/// and whose mesh is written again in `before_frame`, and the writing is
+/// the dear half: measured in the nook, indoors and nowhere near any of
+/// it, the frame spent 16.6 ms cutting water, against 1.7 for stepping
+/// every pool, pond, brook and sea there is.
+///
+/// The sea on the other layer was the one that had a guard, and the
+/// argument beside it is the whole of this: *rewriting a thousand nodes a
+/// frame for water on a layer you are not standing on is a bill nobody
+/// can see*. It was never asked of the other five.
+///
+/// **The frustum and not a distance**, which is `the_ball_is_traced`'s
+/// reasoning: a cull that disagrees with the drawing keeps a thing while
+/// nobody is looking or drops it while somebody is, and the only cull
+/// that cannot disagree with the drawing is the drawing's own.
+///
+/// **The box and not a sphere round it**, which is engine spec 0151
+/// and the reason that exists: the brook is a hundred and sixty metres
+/// of water three across, and the sphere round it reaches eighty in
+/// every direction and is in front of you from almost anywhere. Asked
+/// by sphere this saved a tenth of a millisecond of the sixteen.
+///
+/// It is tighter than the renderer's own cull, which is by sphere, so
+/// there is a band where the water is kept for drawing and not recut.
+/// That band is water whose box is wholly outside the frustum, which is
+/// water with no part of it on the screen.
+///
+/// **The camera is a frame old.** This runs
+/// before the frame's own camera exists, so what it asks is where you
+/// were looking last frame. A sphere round a rectangle is generous at the
+/// corners, and what one frame of lag can cost is that a wave you turn to
+/// face is 16 ms stale on the frame you meet it, which is a surface that
+/// has moved by less than a millimetre. The sea has been frozen outright
+/// for a whole layer since spec 0133 and nobody has seen that either.
+fn in_sight(camera: &Camera, held: Aabb) -> bool {
+    camera.frustum().holds_aabb(held)
+}
+
+/// Whether you are in a room, with its doorway's worth of slack.
+///
+/// **The other half of spec 0308, and the one the frustum cannot
+/// answer.** A frustum is a cone and the building is full of walls: from
+/// the nook, which is indoors and has no water in it, the cone reaches
+/// out through three rooms and the field beyond, so every pool in it was
+/// still being cut. A room's walls are what makes the water inside it
+/// unseeable, and nothing but the room knows that.
+///
+/// Grown by [`THROUGH_THE_DOOR`] so that standing in the opening, where
+/// you can see the whole room, counts as being in it.
+fn stood_in(room: Aabb, at: Vec3) -> bool {
+    let grown = Aabb::new(
+        room.min - Vec3::splat(THROUGH_THE_DOOR),
+        room.max + Vec3::splat(THROUGH_THE_DOOR),
+    );
+
+    at.x >= grown.min.x
+        && at.x <= grown.max.x
+        && at.y >= grown.min.y
+        && at.y <= grown.max.y
+        && at.z >= grown.min.z
+        && at.z <= grown.max.z
+}
+
+/// How far outside a room you can stand and still see into it.
+///
+/// A doorway's depth and a stride either side of it. It is slack on a
+/// cull and not a measurement of anything, so it is generous: what it
+/// costs when it is too big is a pool cut for a frame nobody looked at,
+/// and what it costs when it is too small is a pool that is a frame
+/// stale as you walk in.
+const THROUGH_THE_DOOR: f32 = 3.0;
+
+/// The box a body of water stands in, for [`in_sight`] to ask about.
+///
+/// Its own function rather than four spellings of the same sum, and a
+/// conversion rather than a second rule: the rule is above, and this says
+/// only where a `Water` is.
+fn spreads(water: &blitzkit::water::Water) -> Aabb {
+    let half = vec3(water.size.x, water.rises_to, water.size.y) * 0.5;
+
+    Aabb::new(water.at - half, water.at + half)
+}
+
 /// A tour of the building, walked rather than replayed. Spec 0049.
 ///
 /// **It drives the same keys a player would**, rather than setting the
@@ -14512,32 +14598,46 @@ impl Game for Arcade {
         // the water, written over rather than uploaded again. Spec 0042 of the
         // engine is what this is for: without it a surface that moves is a new
         // mesh every frame and a program that grows until it stops.
+        // **Asked once and of the one rule**, per spec 0308. Every
+        // surface below is written again every frame whatever is in
+        // front of you, and five of the six never asked whether anybody
+        // was looking.
+        let eye = *renderer.camera();
+
         if let Some(mesh) = self.pond_mesh {
-            renderer.update_mesh(mesh, &self.pool_in_the_garden.surface());
+            if in_sight(&eye, spreads(&self.pool_in_the_garden)) {
+                renderer.update_mesh(mesh, &self.pool_in_the_garden.surface());
+            }
         }
 
         // and spec 0133's, only while you are over there: rewriting a
         // thousand nodes a frame for water on a layer you are not standing
         // on is a bill nobody can see, which is `SEES`'s argument again.
         if let Some(mesh) = self.elysium_sea_mesh {
-            if self.layer == layers::ELYSIUM {
+            if self.layer == layers::ELYSIUM && in_sight(&eye, spreads(&self.elysium_sea)) {
                 renderer.update_mesh(mesh, &self.elysium_sea.surface());
             }
         }
         if let Some(mesh) = self.pond_field_mesh {
-            renderer.update_mesh(
-                mesh,
-                &pond::water_mesh(self.room.reaches, &self.pond_in_the_field),
-            );
+            if in_sight(&eye, spreads(&self.pond_in_the_field)) {
+                renderer.update_mesh(
+                    mesh,
+                    &pond::water_mesh(self.room.reaches, &self.pond_in_the_field),
+                );
+            }
         }
         if let Some(mesh) = self.brook_mesh {
-            renderer.update_mesh(
-                mesh,
-                &brook::water_mesh(&self.brook_in_the_field, &self.brook_cut),
-            );
+            if in_sight(&eye, spreads(&self.brook_in_the_field)) {
+                renderer.update_mesh(
+                    mesh,
+                    &brook::water_mesh(&self.brook_in_the_field, &self.brook_cut),
+                );
+            }
         }
         if let Some(mesh) = self.pool_mesh {
-            renderer.update_mesh(mesh, &self.pool.surface());
+            if stood_in(spa::room(self.room.reaches), self.looking_from()) {
+                renderer.update_mesh(mesh, &self.pool.surface());
+            }
         }
         // the crust every frame and one of the other three beside it, per
         // `spa::what_to_cut`. Each has its own rate and its own reason for
@@ -14561,6 +14661,16 @@ impl Game for Arcade {
         // every slot after.
         self.cut_frame = self.cut_frame.wrapping_add(1);
 
+        // **The room and not the tub, for everything but the tub's own
+        // water.** Spec 0308. The crust and its bubbles stand on the tub
+        // and go out of sight with it; the grain, the caustics and the
+        // fountain's thread do not. The net of light is thrown on the
+        // walls, and a wall of the baths is in front of you in plenty of
+        // places the tub is not, so what those three ask is whether the
+        // room is in frame.
+        let baths = stood_in(spa::room(self.room.reaches), self.looking_from());
+        let tub = baths && in_sight(&eye, spreads(&self.tub));
+
         let cut = spa::what_to_cut(self.cut_frame);
 
         if cut[spa::CUT_CRUST] {
@@ -14579,7 +14689,7 @@ impl Game for Arcade {
         // `foam_cut_since` and not `self.since`, which is the same value
         // now and says why it is the right one: the moment is the crust's
         // and they still cannot stand where the crust no longer is.
-        if cut[spa::CUT_LUMPS] && !self.foam_skin.is_empty() {
+        if tub && cut[spa::CUT_LUMPS] && !self.foam_skin.is_empty() {
             self.lumps = spa::lumps(
                 self.tub.at,
                 spa::TUB,
@@ -14589,7 +14699,7 @@ impl Game for Arcade {
             );
         }
 
-        if cut[spa::CUT_CRUST] && !self.foam_skin.is_empty() {
+        if tub && cut[spa::CUT_CRUST] && !self.foam_skin.is_empty() {
             let bands = spa::foam_skin(self.tub.at, spa::TUB, self.since, &|x, z| {
                 self.tub.height_at(x, z)
             });
@@ -14618,18 +14728,18 @@ impl Game for Arcade {
         // rather than being the one picture the whole game long. Its own
         // rate, per `spa::CUT_EVERY`: the crust is cut to keep up with
         // the water and this is cut to keep up with a bubble.
-        if let (Some(face), true) = (self.foam_face, cut[spa::CUT_FACE]) {
+        if let (Some(face), true) = (self.foam_face, baths && cut[spa::CUT_FACE]) {
             renderer.write_texture(face, &spa::foam_face(self.since));
         }
 
         // and the net of light the water throws on the walls, which runs
         // on its own clock because it is the surface's folds and not its
         // bubbles, per `spa::CUT_EVERY`
-        if let (Some(face), true) = (self.caustic_face, cut[spa::CUT_CAUSTIC]) {
+        if let (Some(face), true) = (self.caustic_face, baths && cut[spa::CUT_CAUSTIC]) {
             renderer.write_texture(face, &spa::caustic_face(self.since));
         }
 
-        if let Some(mesh) = self.tub_mesh {
+        if let (Some(mesh), true) = (self.tub_mesh, tub) {
             let mut sheet = self.tub.surface();
 
             // and held inside the tub's turned wall, per spec 0218: the
@@ -14640,7 +14750,7 @@ impl Game for Arcade {
 
         // and the fountain's thread, whose beads run down it. Written over
         // rather than uploaded again, per spec 0042.
-        if let Some(mesh) = self.stream {
+        if let (Some(mesh), true) = (self.stream, baths) {
             renderer.update_mesh(mesh, &spa::stream_mesh(self.since));
         }
 
@@ -30003,6 +30113,98 @@ mod tests {
 
         press(&mut one, KeyboardKey::O);
         assert!(!one.showing_solid, "O did not put it away again");
+    }
+
+    /// Spec 0308: a surface nobody can see is not cut again.
+    ///
+    /// The two halves of the rule, each asked of the thing it is for. A
+    /// frustum is the right question out of doors, where there is nothing
+    /// between you and the water; a room is the right one indoors, where
+    /// a frustum is a cone that goes straight through three walls. Asked
+    /// by frustum alone, standing in the nook saved a tenth of a
+    /// millisecond of sixteen.
+    #[test]
+    fn water_out_of_sight_is_not_cut_again() {
+        let mut camera = Camera::new();
+        camera.position = Vec3::ZERO;
+        camera.look_at(-Vec3::Z);
+
+        let seen = camera;
+        let ahead = Aabb::new(vec3(-4.0, -1.0, -30.0), vec3(4.0, 1.0, -10.0));
+        let behind = Aabb::new(vec3(-4.0, -1.0, 10.0), vec3(4.0, 1.0, 30.0));
+
+        assert!(in_sight(&seen, ahead), "water in front of you is cut");
+        assert!(!in_sight(&seen, behind), "water at your back is not");
+    }
+
+    /// And the indoor half: the baths are cut from in the baths.
+    ///
+    /// The doorway counts, per `THROUGH_THE_DOOR`, because standing in
+    /// the opening you can see the whole room and the pool in it.
+    #[test]
+    fn the_baths_are_cut_from_inside_the_baths() {
+        let arcade = Arcade::new();
+        let reaches = arcade.room.reaches;
+        let baths = spa::room(reaches);
+        let middle = (baths.min + baths.max) * 0.5;
+
+        assert!(stood_in(baths, middle), "standing in the baths");
+        assert!(
+            !stood_in(baths, middle + Vec3::X * (baths.max.x - baths.min.x)),
+            "and a room away from them"
+        );
+    }
+
+    /// And nothing writes a water surface without asking first.
+    ///
+    /// **Read off this file, because what is guarded is which call is
+    /// made.** Six surfaces and two pictures are rewritten every frame in
+    /// `before_frame`, and the one that had a guard had it because
+    /// somebody thought of it for that one. A seventh added without one
+    /// puts the sixteen milliseconds back and nothing else notices.
+    #[test]
+    fn every_surface_cut_every_frame_asks_whether_it_is_seen() {
+        const WHOLE: &str = include_str!("main.rs");
+
+        let from = WHOLE
+            .find("let eye = *renderer.camera();")
+            .expect("the water is cut somewhere");
+        let to = WHOLE[from..]
+            .find("if self.wants_recut {")
+            .map(|at| from + at)
+            .expect("and the street is cut after it");
+        let run: Vec<&str> = WHOLE[from..to].lines().collect();
+
+        let gates = ["in_sight", "stood_in", "tub", "baths"];
+        let mut found = 0;
+
+        for (n, line) in run.iter().enumerate() {
+            if !line.contains("renderer.update_mesh(") && !line.contains("renderer.write_texture(")
+            {
+                continue;
+            }
+
+            found += 1;
+            let asked = run[..n]
+                .iter()
+                .rev()
+                .find(|before| before.trim_start().starts_with("if "))
+                .unwrap_or(&"");
+
+            assert!(
+                gates.iter().any(|gate| asked.contains(gate)),
+                "the write on line {} of the run is under {:?}, which asks nobody whether it \
+                 can be seen",
+                n,
+                asked.trim()
+            );
+        }
+
+        assert!(
+            found >= 8,
+            "only {} writes found, so the run moved and this is guarding nothing",
+            found
+        );
     }
 
     /// Spec 0024: nothing in the back room starts a process, and its gauges
