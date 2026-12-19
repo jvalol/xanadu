@@ -29,11 +29,15 @@ landing is material; a stone in the air is a job somebody walked away from,
 and it is the only thing up here that says the work stopped rather than
 ended.
 
-Five blocks are stacked against the north parapet, each carrying the colour
-of the band it will be, at `UNLAID_PAINT` of it. **The road, before it is
-road.** What is stacked here is plainly the same rainbow you walked up, so
-the bridge stops because these have not been laid and nothing has to say so
-in words.
+Five blocks are stacked against the north parapet, with daylight between
+them. Each is grey stone with a painted course on the top, in the colour of
+the band it will be. **The road, before it is road.** What is stacked here
+is plainly the same rainbow you walked up, so the bridge stops because these
+have not been laid and nothing has to say so in words.
+
+**The colour is on the top and the block is stone.** A solid coloured cuboid
+is a coloured cuboid; a grey stone with its face painted is a piece of this
+road waiting to be laid.
 
 The finished bridge has none of it. A crane left standing on a finished
 span is a crane nobody came back for.
@@ -51,10 +55,16 @@ and the gaps between them, so two of the five hung in the air off the east
 end over a thousand metres of nothing. From the climb they read as two
 coloured slabs floating beside the bridge, which is how it was found.
 
-**The blocks glowed.** `spectrum` answers above one, which is right for a
-rainbow and turns a stone block into a slab of light. `UNLAID_PAINT` takes
-them to a fifth of it, where they read as stone somebody has coloured and
-the band each one is for is still plain.
+**The blocks glowed, and then they said nothing.** `spectrum` answers above
+one, which is right for a rainbow and turns a stone block into a slab of
+light. Scaling the whole spectrum by a fifth put the glow out and took the
+hue with it, and Jake read that one off the landing at dawn: *these colored
+blocks don't convey meaning.* They did not. `UNLAID_PAINT` is a ceiling now
+rather than a multiplier, so each block keeps its own hue at full strength
+and none of them lights itself.
+
+That is two misses on one number in one afternoon, which is why the test
+holds both ends of it and has a control at each.
 
 ## Acceptance criteria
 
@@ -64,6 +74,9 @@ the band each one is for is still plain.
   top. — `bridge::tests::the_work_stands_on_the_landing`
 - The slung stone hangs past the west parapet and under its own jib. —
   `bridge::tests::the_slung_stone_hangs_out_over_the_drop`
+- A block is stone with a painted top, no two the same colour, and no part
+  of the paint over one. —
+  `bridge::tests::an_unlaid_block_is_stone_with_a_painted_top`
 - Nothing of the work stands in the lane you walk up. —
   `bridge::tests::the_way_up_the_landing_is_clear_of_the_work`
 

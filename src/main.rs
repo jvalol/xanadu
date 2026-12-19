@@ -6516,16 +6516,21 @@ impl Arcade {
             }
         }
 
-        for (box_, paint) in bridge::unlaid(self.room.reaches, self.deck_reaches) {
-            scene.push_plain(
-                cube,
-                &bridge::rides_on_head(
-                    reaches,
-                    self.deck_reaches,
-                    Transform::at(box_.center()).with_scale(box_.size()),
-                ),
-                glam::vec4(paint.x, paint.y, paint.z, 1.0),
-            );
+        for (stone, cap, paint) in bridge::unlaid(self.room.reaches, self.deck_reaches) {
+            for (box_, colour) in [
+                (stone, aim::PIER),
+                (cap, glam::vec4(paint.x, paint.y, paint.z, 1.0)),
+            ] {
+                scene.push_plain(
+                    cube,
+                    &bridge::rides_on_head(
+                        reaches,
+                        self.deck_reaches,
+                        Transform::at(box_.center()).with_scale(box_.size()),
+                    ),
+                    colour,
+                );
+            }
         }
 
         for at in bridge::balusters(self.room.reaches, self.deck_reaches) {

@@ -4306,14 +4306,31 @@ pub const SLUNG_DROP: f32 = 2.3;
 /// which is how a block of road is set.
 pub const SLUNG: Vec3 = vec3(1.4, 0.5, 2.6);
 
-/// How much of the rainbow's own colour an unlaid block carries.
+/// How bright the colour on an unlaid block's top is allowed to get.
 ///
-/// **A third, because the road's colours are not paint.** `spectrum`
-/// answers above one so the deck glows with no light on it, which is
-/// right for a rainbow and makes a stone block into a slab of light. At
-/// a third these read as stone somebody has coloured, and the band each
-/// one is for is still plain.
-pub const UNLAID_PAINT: f32 = 0.22;
+/// **A ceiling and not a multiplier.** `spectrum` answers above one so
+/// the deck glows with no light on it, which is right for a rainbow and
+/// makes a stone block into a slab of light. Scaling the whole spectrum
+/// by a fifth was the first fix and it took the colour out with the
+/// glow: Jake, 2026-12-19, at dawn on the landing, *these colored blocks
+/// don't convey meaning.* They did not. Held just under one instead,
+/// each block keeps its own hue at full strength and none of them
+/// lights itself.
+pub const UNLAID_PAINT: f32 = 0.92;
+
+/// How thick the painted course on top of a block is.
+///
+/// **The colour is on the top and the block is stone.** A solid coloured
+/// cuboid is a coloured cuboid; a grey stone with its face painted is a
+/// piece of this road before it is road, which is the whole of what the
+/// stack is for saying.
+pub const UNLAID_CAP: f32 = 0.09;
+
+/// How far apart two blocks in the stack sit.
+///
+/// **Enough to see daylight between them.** Five of them shoulder to
+/// shoulder is a wall with stripes on it.
+pub const UNLAID_APART: f32 = 0.34;
 
 /// How many blocks are stacked on the landing waiting to be laid.
 pub const UNLAID: usize = 5;
@@ -4501,7 +4518,7 @@ pub fn slung(reaches: f32, far: f32, owes: usize) -> Option<(Aabb, Aabb)> {
 /// band it will be, so what is stacked here is plainly the same rainbow
 /// you walked up: the bridge stops because these have not been laid, and
 /// nothing has to say so in words.
-pub fn unlaid(reaches: f32, far: f32) -> Vec<(Aabb, Vec3)> {
+pub fn unlaid(reaches: f32, far: f32) -> Vec<(Aabb, Aabb, Vec3)> {
     if far >= 1.0 {
         return Vec::new();
     }
@@ -4511,7 +4528,7 @@ pub fn unlaid(reaches: f32, far: f32) -> Vec<(Aabb, Vec3)> {
     // clear of the gantry's own post
     let z = head.z + LANDING_WIDE * 0.5 - RAIL_THICK - SLUNG.z * 0.5 - 0.25;
     let west = head.x - LANDING_OUT + GANTRY_IN + GANTRY_THICK + 0.6;
-    let step = SLUNG.x + 0.22;
+    let step = SLUNG.x + UNLAID_APART;
 
     (0..UNLAID)
         .map(|n| {
@@ -4523,14 +4540,21 @@ pub fn unlaid(reaches: f32, far: f32) -> Vec<(Aabb, Vec3)> {
                 head.y + up as f32 * SLUNG.y,
                 z,
             );
-
-            (
-                Aabb::new(
-                    vec3(at.x, at.y, at.z - SLUNG.z * 0.5),
-                    vec3(at.x + SLUNG.x, at.y + SLUNG.y, at.z + SLUNG.z * 0.5),
+            let stone = Aabb::new(
+                vec3(at.x, at.y, at.z - SLUNG.z * 0.5),
+                vec3(
+                    at.x + SLUNG.x,
+                    at.y + SLUNG.y - UNLAID_CAP,
+                    at.z + SLUNG.z * 0.5,
                 ),
-                spectrum(n as f32 / (UNLAID - 1) as f32) * UNLAID_PAINT,
-            )
+            );
+            let cap = Aabb::new(
+                vec3(at.x, stone.max.y, at.z - SLUNG.z * 0.5),
+                vec3(at.x + SLUNG.x, at.y + SLUNG.y, at.z + SLUNG.z * 0.5),
+            );
+            let paint = spectrum(n as f32 / (UNLAID - 1) as f32);
+
+            (stone, cap, paint / paint.max_element() * UNLAID_PAINT)
         })
         .collect()
 }
@@ -4697,7 +4721,11 @@ fn solid_parts(reaches: f32, far: f32) -> (Vec<Aabb>, Vec<Aabb>) {
     // listed with them because a crane you can walk through at the top
     // and not at the bottom is worse than either.
     aloft.extend(gantry(reaches, far));
-    aloft.extend(unlaid(reaches, far).into_iter().map(|(box_, _)| box_));
+    aloft.extend(
+        unlaid(reaches, far)
+            .into_iter()
+            .map(|(stone, cap, _)| Aabb::new(stone.min, cap.max)),
+    );
     // and the piers, which oversail the kerb they stand on by enough to
     // put your head in one if they were only drawn
     aloft.extend(piers(reaches, far).into_iter().map(|at| {
@@ -5278,7 +5306,11 @@ pub mod tests {
         let standing = gantry(REACHES, far)
             .into_iter()
             .filter(|box_| box_.min.y < head.y + 1e-3)
-            .chain(unlaid(REACHES, far).into_iter().map(|(box_, _)| box_));
+            .chain(
+                unlaid(REACHES, far)
+                    .into_iter()
+                    .map(|(stone, cap, _)| Aabb::new(stone.min, cap.max)),
+            );
 
         for box_ in standing {
             assert!(
@@ -5297,6 +5329,68 @@ pub mod tests {
                 box_,
                 head.y
             );
+        }
+    }
+
+    /// Spec 0313: a block is stone with its top painted, and the paint
+    /// does not light itself.
+    ///
+    /// **Twice wrong before this was written.** `spectrum` answers above
+    /// one, so the first cut drew five slabs of light; scaling the whole
+    /// of it by a fifth put that right and took the hue out with it, and
+    /// Jake read the second one off the landing at dawn: *these colored
+    /// blocks don't convey meaning.* What holds both ends is that each
+    /// block keeps its own hue at full strength and no part of it is
+    /// over one.
+    #[test]
+    fn an_unlaid_block_is_stone_with_a_painted_top() {
+        let far = 0.3333;
+        let stacked = unlaid(REACHES, far);
+
+        assert_eq!(stacked.len(), UNLAID, "the stack is the wrong size");
+
+        for (stone, cap, paint) in stacked {
+            assert!(
+                (cap.min.y - stone.max.y).abs() < 1e-4,
+                "the cap starts at {} and the stone ends at {}",
+                cap.min.y,
+                stone.max.y
+            );
+            assert!(
+                (cap.max.y - cap.min.y - UNLAID_CAP).abs() < 1e-4,
+                "the painted course is {} thick and wants {}",
+                cap.max.y - cap.min.y,
+                UNLAID_CAP
+            );
+            assert!(
+                stone.max.y - stone.min.y > UNLAID_CAP,
+                "there is more paint on this block than stone in it"
+            );
+            assert!(
+                paint.max_element() <= 1.0,
+                "the paint is {:?}, which lights itself",
+                paint
+            );
+            assert!(
+                paint.max_element() > 0.5,
+                "the paint is {:?}, which is grey with an opinion",
+                paint
+            );
+        }
+
+        // and no two of them are the same colour, or the stack says
+        // nothing about which band each one is for
+        let painted = unlaid(REACHES, far);
+
+        for (n, (_, _, one)) in painted.iter().enumerate() {
+            for (_, _, two) in painted.iter().skip(n + 1) {
+                assert!(
+                    one.distance(*two) > 0.2,
+                    "two blocks are painted {:?} and {:?}",
+                    one,
+                    two
+                );
+            }
         }
     }
 
@@ -5341,7 +5435,11 @@ pub mod tests {
         let standing = gantry(REACHES, far)
             .into_iter()
             .filter(|box_| box_.min.y < head.y + crate::walk::CLIMBS)
-            .chain(unlaid(REACHES, far).into_iter().map(|(box_, _)| box_));
+            .chain(
+                unlaid(REACHES, far)
+                    .into_iter()
+                    .map(|(stone, cap, _)| Aabb::new(stone.min, cap.max)),
+            );
 
         for box_ in standing {
             assert!(
