@@ -68,6 +68,38 @@ the cloud 35.32 ms a frame against 36.02 without the fog, and on the ground
 which is larger than either difference. One noise lookup per half per deck a
 frame, against the shell's own four million texels, is why.
 
+## Amended 2026-12-18: the wash is a colour the frame can show
+
+Jake, after flying up off the bridge: *made a clip, found myself in an
+impossible situation to navigate out of.* He had quit eleven hundred feet up,
+inside the cirrus deck, with every direction a flat white fill and nothing in
+any of them to steer by.
+
+**The depth was not the fault. The colour was.** The alpha this spec computes
+is right and always was: 0.215 at a deck's edge, 0.76 in the middle of the
+stratus, 0.868 in the cirrus, which leaves between a tenth and four fifths of
+the world showing through. What went over the frame was white at every one of
+them.
+
+The wash was handed its colour through `gives_off`, which divides the fill
+out so that a mesh shader's own multiply puts it back. Every other cloud in
+this sky is a mesh and wants exactly that. The wash is not: `draw_the_cloud`
+lays it down as a flat quad, and `quad.wgsl` is two lines that return the
+colour they were handed. So the fill was divided out and never put back, and
+the wash came to between 3.3 and 4.7 in a channel. At 3.3 an alpha of 0.215
+is already a clipped white, which is why the deck's thin edge whited out as
+hard as its middle.
+
+**The fill is a sky, so it is far more blue than red**, and dividing by it
+does not only make a cloud too bright. It makes it gold: the stratus deck's
+own cloud reads (0.86, 0.90, 1.00) and the wash read (1.00, 0.87, 0.60).
+
+So the wash takes the cloud's colour straight, and is then brought inside
+what a quad can show by dividing by its own brightest channel where that is
+past one. Divided rather than clamped channel by channel, which is the same
+white by another road: at (1.09, 1.14, 1.27) a clamp hands back white and the
+blue in the cloud is gone.
+
 ## Acceptance criteria
 
 - The thickest place on a deck fogs, and the clearest place on the same deck,
@@ -78,6 +110,10 @@ frame, against the shell's own four million texels, is why.
   the cumulus deck on the arcade's own ball.
 - A flat world has no deck, so there is nothing to be inside of. — the same
   test.
+- The wash inside a cloud is a colour the frame can show, and is the colour
+  of the cloud you are standing in rather than that colour with the fill
+  divided out of it. —
+  `sky::tests::the_wash_inside_a_cloud_is_a_colour_the_frame_can_show`
 
 ### Verified by hand
 

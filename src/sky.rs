@@ -4355,12 +4355,27 @@ pub fn in_the_cloud(sky: u32, since: f32, eye: Vec3) -> glam::Vec4 {
         // no cloud face you are looking at and the light in there has come
         // from every way at once. `Hour::facing` of nothing is a half,
         // which is a quarter turn off the sun.
-        colour += gives_off(hour.cloudlit(its.cloud, Vec3::ZERO) * deck.pale, since, eye) * mine;
+        colour += hour.cloudlit(its.cloud, Vec3::ZERO) * deck.pale * mine;
         share = share + mine - share * mine;
     }
 
     match share > 0.0 {
-        true => (colour / share).extend(share),
+        true => {
+            let colour = colour / share;
+
+            // **And brought inside what a quad can show, keeping its
+            // hue.** Spec 0182. A cloud top in sunlight is past one in a
+            // channel on purpose, that being what a glow is on an eight
+            // bit canvas, and every other cloud in this sky is a mesh
+            // whose shader has the fill to multiply it by. This is a flat
+            // quad and `quad.wgsl` returns the colour it is handed, so
+            // past one is a channel that clips and the three of them
+            // clipping is white. Divided by the brightest rather than
+            // clamped channel by channel, which is the same white by
+            // another road: at 1.09, 1.14, 1.27 a per-channel clamp hands
+            // back one, one, one and the blue in the cloud is gone.
+            (colour / colour.max_element().max(1.0)).extend(share)
+        }
         false => glam::Vec4::ZERO,
     }
 }
@@ -6135,6 +6150,81 @@ mod tests {
                 out
             );
         });
+    }
+
+    /// Spec 0182: the wash inside a cloud is a colour the frame can show.
+    ///
+    /// **Because what it is laid on multiplies nothing back in.** Every
+    /// other cloud in this sky is a mesh, and a mesh's colour goes through
+    /// [`gives_off`], which divides the fill out so the shader's own
+    /// multiply puts it back. The wash is a flat quad over the frame and
+    /// `quad.wgsl` returns the colour it is handed. Handed one with the
+    /// fill divided out it came to between 3.3 and 4.7 in a channel, so a
+    /// wash of alpha 0.215 at a deck's edge already clipped to white and
+    /// every deck was an opaque white room: Jake, 2026-12-18, *made a clip,
+    /// found myself in an impossible situation to navigate out of*, which
+    /// was eleven hundred feet up in the cirrus with nothing to steer by.
+    ///
+    /// One past one in a channel is the whole of the fault, so that is
+    /// what this asks, at the thickest place in each deck where the wash
+    /// is strongest and in the two skies that have cloud in them.
+    #[test]
+    fn the_wash_inside_a_cloud_is_a_colour_the_frame_can_show() {
+        let at = |way: Vec3, up: f32| crate::world::middle() + way * (crate::world::radius() + up);
+
+        for sky in ["fair", "overcast"] {
+            holding(named(sky).expect("a sky by that name"), || {
+                let since = when(0.25);
+
+                for deck in DECKS.iter() {
+                    let (most, _) = fogged_most_and_least(since, deck);
+                    let fog = in_the_cloud(BAKED_WITH, since, at(most.1, deck_up(deck)));
+
+                    assert!(
+                        fog.w > 0.0,
+                        "the thickest place on the {} deck in a {} sky fogs \
+                         nothing, so this test is asking nothing",
+                        deck.name,
+                        sky
+                    );
+                    assert!(
+                        fog.truncate().max_element() <= 1.0,
+                        "the wash in the {} deck in a {} sky is {:?}, and a \
+                         channel past one clips, so whatever its alpha says \
+                         the frame is white",
+                        deck.name,
+                        sky,
+                        fog.truncate()
+                    );
+
+                    // **And it is the cloud's own colour and not a
+                    // brightness that happens to fit.** Dividing the fill
+                    // out does not only make it too bright: the fill is a
+                    // sky, so it is far more blue than red, and dividing
+                    // by it turns a white cloud gold. Brought to the same
+                    // scale as the deck's own, which is how a hue is
+                    // compared without comparing a brightness twice.
+                    let hour = Hour::at(since, at(most.1, deck_up(deck)));
+                    let its = deck_overhead(deck, since);
+                    let want = hour.cloudlit(its.cloud, Vec3::ZERO) * deck.pale;
+                    let (mine, theirs) = (
+                        fog.truncate() / fog.truncate().max_element().max(1e-6),
+                        want / want.max_element().max(1e-6),
+                    );
+
+                    assert!(
+                        (mine - theirs).abs().max_element() < 0.05,
+                        "the wash in the {} deck in a {} sky reads {:?} \
+                         where the deck's own cloud is {:?}, so it is not \
+                         the colour of the cloud you are standing in",
+                        deck.name,
+                        sky,
+                        mine,
+                        theirs
+                    );
+                }
+            });
+        }
     }
 
     /// Spec 0181: the relief over the arcade's head is the field's slope
