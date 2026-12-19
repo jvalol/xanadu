@@ -1434,7 +1434,7 @@ fn stretches_to(up: f32) -> f32 {
 /// Flat coordinates, because every one of these modules writes itself flat
 /// and spec 0136 turns it afterwards. The pace is asked flat for the same
 /// reason.
-fn noticeable(reaches: f32) -> [Vec3; 7] {
+fn noticeable(reaches: f32, far: f32) -> [Vec3; 8] {
     [
         // the garden and the arcade's own door
         garden::at(reaches),
@@ -1445,6 +1445,17 @@ fn noticeable(reaches: f32) -> [Vec3; 7] {
         // the other
         bridge::foot(reaches),
         bridge::top(reaches),
+        // **and at the head of the work, which for five of its six
+        // lengths is neither end.** Spec 0309. Both ends was the whole
+        // list while the deck was built or not built; laid a span at a
+        // time, the place you are actually set down at is four hundred
+        // metres from the foot and eight hundred from the top, which is
+        // open country by this measure. So the ride handed you onto a
+        // seven metre slab at a hundred and twelve metres a second: four
+        // frames across it, a parapet half a metre thick stepped clean
+        // over, and a fall of three hundred metres. At a reach of one
+        // this is `top` again and the list is the one it was.
+        bridge::head(reaches, far),
         // and spec 0133's shore beyond the door
         elysium::at(reaches),
     ]
@@ -1458,13 +1469,13 @@ fn noticeable(reaches: f32) -> [Vec3; 7] {
 /// **Horizontal distance, because the bridge goes up.** Valhalla stands at
 /// the top of it and the shore is at the bottom, so a straight distance
 /// would have you crossing the sky at a run while standing over the steading.
-fn stretched(most: f32, reaches: f32, here: Vec3, indoors: bool) -> f32 {
+fn stretched(most: f32, reaches: f32, far: f32, here: Vec3, indoors: bool) -> f32 {
     if indoors || most <= 1.0 {
         return 1.0;
     }
 
     let (beside, top) =
-        noticeable(reaches)
+        noticeable(reaches, far)
             .iter()
             .fold((f32::MAX, f32::MIN), |(beside, top), one| {
                 (
@@ -1482,10 +1493,14 @@ fn stretched(most: f32, reaches: f32, here: Vec3, indoors: bool) -> f32 {
     // is not standing in it.
     //
     // **Over the top of it and not over the ground**, which is what keeps
-    // the reason above true. Bifröst's `RISE` is 26 metres and the hall at
-    // the end of it sits under that, so everything this building has is
-    // inside the first 26 metres and nothing that walks or climbs any of it
-    // reads a height at all. What this adds is the air above the lot.
+    // the reason above true. What this adds is the air above the lot, and
+    // nothing that walks or climbs the building reads a height at all,
+    // because `top` is the highest of the things worth stopping at and the
+    // bridge's own top is one of them. This said that Bifröst's `RISE` is
+    // 26 metres until spec 0309 and spec 0296 had taken it to 2600 a
+    // fortnight before: the sentence was still true of the ground and no
+    // longer true of the bridge, which is the second time a number moved
+    // under a reason written down beside it.
     let near = beside.hypot((here.y - top).max(0.0));
 
     let out = ((near - NOTICES) / NOTICES_OVER).clamp(0.0, 1.0);
@@ -4792,6 +4807,7 @@ impl Arcade {
             * stretched(
                 stretches_to(world::over_the_ground(self.at)),
                 self.room.reaches,
+                self.deck_reaches,
                 here,
                 // **A roof over you and not a wall in sight.**
                 // `sees_outdoors` is true in a room with a window, which is
@@ -29238,7 +29254,7 @@ mod tests {
         let aloft = vec3(garden.x, 13_000.0, garden.z);
 
         assert_eq!(
-            super::stretched(super::STRETCHES_MOST, reaches, aloft, false),
+            super::stretched(super::STRETCHES_MOST, reaches, 1.0, aloft, false),
             super::STRETCHES_MOST,
             "thirteen kilometres over the garden is still the garden"
         );
@@ -29248,7 +29264,7 @@ mod tests {
         let low = vec3(garden.x, 100.0, garden.z);
 
         assert_eq!(
-            super::stretched(super::STRETCHES_MOST, reaches, low, false),
+            super::stretched(super::STRETCHES_MOST, reaches, 1.0, low, false),
             1.0,
             "a hundred metres over the garden is already out in the open"
         );
@@ -29259,7 +29275,7 @@ mod tests {
 
         assert!(top.y > 20.0, "the bridge only rises {} metres", top.y);
         assert_eq!(
-            super::stretched(super::STRETCHES_MOST, reaches, top, false),
+            super::stretched(super::STRETCHES_MOST, reaches, 1.0, top, false),
             1.0,
             "standing at the top of the bridge is standing in the air over it"
         );
@@ -29288,7 +29304,7 @@ mod tests {
         // the world this was built on stretches nothing, whatever is near
         for &here in &[far, super::village::at(reaches)] {
             assert_eq!(
-                super::stretched(1.0, reaches, here, false),
+                super::stretched(1.0, reaches, 1.0, here, false),
                 1.0,
                 "the arcade's own world stretches the pace"
             );
@@ -29296,14 +29312,14 @@ mod tests {
 
         // indoors is your own pace on any world
         assert_eq!(
-            super::stretched(super::STRETCHES_MOST, reaches, far, true),
+            super::stretched(super::STRETCHES_MOST, reaches, 1.0, far, true),
             1.0,
             "a big world stretches the pace indoors"
         );
 
         // and so is anything worth stopping at
-        for one in super::noticeable(reaches) {
-            let got = super::stretched(super::STRETCHES_MOST, reaches, one, false);
+        for one in super::noticeable(reaches, 1.0) {
+            let got = super::stretched(super::STRETCHES_MOST, reaches, 1.0, one, false);
 
             assert_eq!(
                 got, 1.0,
@@ -29314,7 +29330,7 @@ mod tests {
 
         // out in the open it is the whole stretch
         assert_eq!(
-            super::stretched(super::STRETCHES_MOST, reaches, far, false),
+            super::stretched(super::STRETCHES_MOST, reaches, 1.0, far, false),
             super::STRETCHES_MOST,
             "a big world does not stretch the pace out in the open"
         );
@@ -29374,7 +29390,7 @@ mod tests {
         for step in 0..=40 {
             let out = step as f32 / 40.0 * (super::NOTICES + super::NOTICES_OVER + 100.0);
             let here = from + vec3(out, 0.0, 0.0);
-            let now = super::stretched(super::STRETCHES_MOST, reaches, here, false);
+            let now = super::stretched(super::STRETCHES_MOST, reaches, 1.0, here, false);
 
             assert!(
                 now >= was - 1e-5,
@@ -29392,6 +29408,41 @@ mod tests {
             );
 
             was = now;
+        }
+    }
+
+    /// Spec 0309: and the head of the work is one of those places, at
+    /// every reach and not only at the last.
+    ///
+    /// **The pace and not the parapet**, which is where this went wrong.
+    /// `bridge::tests::the_head_of_the_work_stops_you_walking_off_it`
+    /// walks the same slab at every incomplete reach and passes, and has
+    /// since the landing went in: it walks at twelve. Jake rode up on
+    /// 2026-12-19 and went over the side, because out here he was moving
+    /// at a hundred and twelve. Four frames crossed the seven metres and
+    /// the fifth was past a parapet half a metre thick. A collider cannot
+    /// answer that; what answers it is not being carried at a hundred and
+    /// twelve metres a second on a slab ten metres across.
+    #[test]
+    fn the_head_of_the_work_is_somewhere_your_pace_is_your_own() {
+        let reaches = 20.0;
+        let mut trail = crate::trail::Trail::new();
+        let mut reaches_at = vec![super::bridge::reach(&trail)];
+
+        for one in crate::trail::Asked::every() {
+            trail.gave(*one);
+            reaches_at.push(super::bridge::reach(&trail));
+        }
+
+        for far in reaches_at {
+            let head = super::bridge::head(reaches, far);
+            let got = super::stretched(super::STRETCHES_MOST, reaches, far, head, false);
+
+            assert_eq!(
+                got, 1.0,
+                "at a reach of {far} the head of the work is at {head:?}, \
+                 where you move {got} times your own pace"
+            );
         }
     }
 
