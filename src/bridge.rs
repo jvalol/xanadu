@@ -2056,7 +2056,19 @@ pub fn shades(reaches: f32, at: Vec3) -> bool {
     (0.0..=1.0).contains(&along) && high(along) < crate::field::TREE_TALL
 }
 
-/// How long the ride up the deck takes, in seconds.
+/// How long the ride up the deck takes flat out, in seconds.
+///
+/// **Flat out, which is no longer the whole trip.** [`eases`] winds the
+/// pace on over the first `EASES_OVER` of the run and off again into the
+/// head, so the measured climb from the foot to the top is 12.4 seconds
+/// at this value and not ten. The two numbers are kept apart rather than
+/// folded together because this one is what sets the pace and the other
+/// is what the ramps cost: writing the trip's own length here would be a
+/// number that silently changes whenever either ramp moves.
+///
+/// Six until 2026-12-19, which is five hundred and twenty metres a
+/// second. Jake, having ridden it: *too fast in general*. Ten is three
+/// hundred and twelve.
 ///
 /// **The deck is ridden and not walked.** Jake, after three goes at the
 /// height: *i want valhalla to be extremely high [...] it should be so
@@ -2078,7 +2090,7 @@ pub fn shades(reaches: f32, at: Vec3) -> bool {
 /// Bifröst is the road the gods ride to the well every day, and a road
 /// that carries its traffic is the most ordinary thing a mythic road
 /// could do.
-pub const RIDE_TAKES: f32 = 6.0;
+pub const RIDE_TAKES: f32 = 10.0;
 
 /// How long the deck's own surface is, foot to top.
 ///
@@ -2138,6 +2150,45 @@ pub fn steps_along(along: f32, dt: f32) -> f32 {
     ride_pace() * dt / (RUN * leaning)
 }
 
+/// How far into the run the ride winds up to its pace, and how far out
+/// from the head it winds back down. A share of the run, so 0.12 is a
+/// hundred and forty four metres at either end.
+pub const EASES_OVER: f32 = 0.12;
+
+/// And the least of its pace it ever gives you, so that the winding down
+/// at the head is an arrival and not an asymptote.
+///
+/// **Not nought**, which is what a smoothstep wants to be at its own end.
+/// The handover happens when a step would carry you past the head, and a
+/// rate going to nought never takes one.
+pub const SLOWEST: f32 = 0.12;
+
+/// How much of the ride's pace you are given here, as a share of it.
+///
+/// **Wound on and off at both ends of what is laid.** Jake, 2026-12-19,
+/// having ridden it: *the velocity up the bridge starts a lot sooner than
+/// i expected, and is too fast in general, a more gentle slope in to the
+/// velocity increase as well as out would make sense.* The ride had no
+/// shape at all before this: `steps_along` is a flat rate, so stepping on
+/// put you at five hundred and twenty metres a second on the frame your
+/// foot touched the first tread, and the handover at the head took it
+/// back to nothing just as abruptly.
+///
+/// **Measured from the head of the work and not from the top**, so a deck
+/// that is two spans long is a short gentle ride rather than the first
+/// fifth of a long fast one. At the reaches where the two ramps overlap
+/// the lower of them wins and the ride never reaches full pace, which is
+/// the right answer for a deck with no middle to it.
+pub fn eases(along: f32, far: f32) -> f32 {
+    let ramp = |x: f32| {
+        let t = (x / EASES_OVER).clamp(0.0, 1.0);
+
+        t * t * (3.0 - 2.0 * t)
+    };
+
+    ramp(along).min(ramp(far - along)).max(SLOWEST)
+}
+
 pub fn ride(reaches: f32, at: Vec3, going: Vec3, dt: f32, far: f32) -> Option<Vec3> {
     let along = on_the_deck(reaches, at, far)?;
     let foot = foot(reaches);
@@ -2155,7 +2206,7 @@ pub fn ride(reaches: f32, at: Vec3, going: Vec3, dt: f32, far: f32) -> Option<Ve
         false => 0.0,
     };
 
-    let next = along + push * steps_along(along, dt);
+    let next = along + push * steps_along(along, dt) * eases(along, far);
 
     // **It hands you over at both ends rather than holding you at them.**
     // A clamp at the foot keeps you on a bridge you are walking away
@@ -2179,11 +2230,21 @@ pub fn ride(reaches: f32, at: Vec3, going: Vec3, dt: f32, far: f32) -> Option<Ve
     // six second ride and grows with the deck's own length.
     // — `tests::the_bridge_is_climbed_at_the_pace_it_was_given`
     if next >= far {
-        if along >= far - 1e-4 {
+        let head = head(reaches, far);
+
+        // **Whether you are standing on the head, and not whether you are
+        // nearly there.** This asked `along >= far - 1e-4`, which was four
+        // hundredths of a step while a step was 0.0043 of the run, and is
+        // half a step now that spec 0310 winds the pace down to `SLOWEST`
+        // coming in. So the last creep landed inside the epsilon and the
+        // ride let go nine centimetres under the head instead of putting
+        // you on it. The distance is the question the epsilon was standing
+        // in for, and it does not care what a step is worth.
+        if at.distance(head) < 1e-3 {
             return None;
         }
 
-        return Some(head(reaches, far));
+        return Some(head);
     }
 
     let along = next;
@@ -5902,8 +5963,13 @@ pub mod tests {
     /// deck cut at half its run, which went green at a reach of a sixth
     /// and red at a half.
     ///
-    /// Thirty seconds at full push, which is five times `RIDE_TAKES`, so
-    /// it reaches the head whatever the reach and hands over there.
+    /// Five times `RIDE_TAKES` at full push, so it reaches the head
+    /// whatever the reach and hands over there.
+    ///
+    /// **Taken off the constant and not written out.** This said thirty,
+    /// which was five times six, and spec 0310 made it ten: the window
+    /// stayed at thirty while the ride itself grew, and the loop ran out
+    /// nine centimetres under the head of a deck laid to a third.
     #[test]
     fn the_ride_sets_you_down_on_the_landing_at_the_head() {
         let mut trail = Trail::new();
@@ -5919,7 +5985,7 @@ pub mod tests {
             let mut at = crate::world::placed(deck_at(REACHES, far * 0.5));
             let mut handed = None;
 
-            for _ in 0..(30.0 / dt) as u32 {
+            for _ in 0..(RIDE_TAKES * 5.0 / dt) as u32 {
                 let flat = crate::world::flattened(at);
 
                 match ride(REACHES, flat, vec3(-1.0, 0.0, 0.0), dt, far) {
@@ -5934,8 +6000,10 @@ pub mod tests {
             let head = head(REACHES, far);
             let flat = handed.unwrap_or_else(|| {
                 panic!(
-                    "thirty seconds at full push up a deck reaching {} never                      reached its head at {:?}",
-                    far, head
+                    "{:.0} seconds at full push up a deck reaching {} never                      reached its head at {:?}",
+                    RIDE_TAKES * 5.0,
+                    far,
+                    head
                 )
             });
 
@@ -7614,7 +7682,16 @@ pub mod tests {
         }
     }
 
-    /// And it takes the time it says it takes.
+    /// And the whole climb is a climb and not a chore.
+    ///
+    /// **Bounds and not a number**, since spec 0310. The trip is
+    /// `RIDE_TAKES` plus whatever the two ramps cost, which is two
+    /// numbers and not one, and writing their sum down here would be a
+    /// third that goes quietly wrong whenever either moves. What is worth
+    /// holding is the feel: long enough that two and a half thousand
+    /// metres took something, short enough that Jake's *the bridge
+    /// shouldn't be a chore* still holds. It measures 12.05 at the values
+    /// in the file.
     ///
     /// **The whole of what the height cost.** A carry written as a
     /// multiple of walking pace meant a different climb at every height,
@@ -7645,10 +7722,9 @@ pub mod tests {
         }
 
         assert!(
-            (took - RIDE_TAKES).abs() < RIDE_TAKES * 0.1,
-            "the ride took {:.2}s and says it takes {:.2}s",
-            took,
-            RIDE_TAKES
+            (11.0..=14.0).contains(&took),
+            "the whole climb took {:.2}s, which wants to be between 11 and 14",
+            took
         );
         assert!(
             at.y > RISE * 0.999,
@@ -7656,6 +7732,85 @@ pub mod tests {
             at.y,
             RISE
         );
+    }
+
+    /// Spec 0310: and it is wound on and off rather than switched.
+    ///
+    /// **Metres of deck in a second, from three standing starts.** Jake,
+    /// 2026-12-19: *the velocity up the bridge starts a lot sooner than i
+    /// expected [...] a more gentle slope in to the velocity increase as
+    /// well as out would make sense.* Before this there was no shape at
+    /// all: `steps_along` is a flat rate along the deck's own surface and
+    /// nothing multiplied it, so the frame your foot touched the first
+    /// tread you were at five hundred and twenty metres a second.
+    ///
+    /// **Along the surface and not along the run**, which is the one way
+    /// to write this that says anything. The pace is already divided by
+    /// the lean, so a second spent on the flat at the foot covers a great
+    /// deal of run at any pace at all and a second at the steep middle
+    /// covers almost none at full pace. In metres of deck the two are
+    /// the same number when nothing is winding them.
+    #[test]
+    fn the_ride_is_wound_on_and_off_rather_than_switched() {
+        let up = vec3(-1.0, 0.0, 0.0);
+        let dt = 1.0 / 60.0;
+        let far = reach(&done());
+
+        // how many metres of deck a second of pushing covers from here
+        let second_from = |from: f32| {
+            let foot = foot(REACHES);
+            let mut at = vec3(foot.x - RUN * from, high(from), foot.z);
+            let mut went = 0.0;
+
+            for _ in 0..60 {
+                match ride(REACHES, at, up, dt, far) {
+                    Some(next) => {
+                        went += (next.x - at.x).hypot(next.y - at.y);
+                        at = next;
+                    }
+                    None => break,
+                }
+            }
+
+            went
+        };
+
+        let (on, middle, off) = (
+            second_from(0.01),
+            second_from(far * 0.5),
+            second_from(far - EASES_OVER * 0.3),
+        );
+
+        assert!(
+            on < middle * 0.5,
+            "the first second covered {:.1} metres of deck and a second at \
+             the middle covers {:.1}: it is switched on, not wound",
+            on,
+            middle
+        );
+        assert!(
+            off < middle * 0.5,
+            "the last second covered {:.1} metres of deck and a second at \
+             the middle covers {:.1}: it is switched off, not wound",
+            off,
+            middle
+        );
+
+        // and the winding never gives you more than the pace itself, nor
+        // so little that the handover at the head is never reached
+        for step in 0..=40 {
+            let along = far * step as f32 / 40.0;
+            let got = eases(along, far);
+
+            assert!(
+                (SLOWEST..=1.0).contains(&got),
+                "at {:.3} of a deck laid to {:.3} the ride is given {} of \
+                 its pace",
+                along,
+                far,
+                got
+            );
+        }
     }
 
     #[test]
@@ -7666,23 +7821,26 @@ pub mod tests {
 
         // dropped in from above the foot rather than placed, because a
         // point on a deck can be inside it
-        // **Nine seconds and not a minute.** Jake: it takes way too long
-        // to run up the rainbow bridge, and a test that gave it a
-        // minute could never have told anybody that. This is a walk
-        // rather than a run, so `CARRIES` is the whole of what gets it
-        // up inside the window: unassisted, 4.2 a second over a hundred
-        // metres is twenty four.
+        // **Half as long again as the ride, and not a minute.** Jake: it
+        // takes way too long to run up the rainbow bridge, and a test
+        // that gave it a minute could never have told anybody that. So
+        // the window is tight on purpose and it still fails the day the
+        // climb becomes a chore.
         //
-        // It was six, which fitted while the climb was getting a reach
-        // of free travel out of `walk::over_a_step` at every one of its
-        // 0.12 treads. Taking that away is what `walk::RIDES` did, and
-        // a walk up here is now the 8.5 seconds the pace says it is.
+        // **Off `RIDE_TAKES` rather than written out**, which is what
+        // broke it: nine seconds fitted a ride of six, spec 0310 made it
+        // ten with ramps at either end costing two more, and nine
+        // seconds got to 2064 of 2600. The half again is for getting
+        // onto the deck at the bottom and off it at the top, neither of
+        // which the ride's own constant covers.
+        let window = RIDE_TAKES * 1.5;
         let start = vec3(foot.x - 1.0, 1.4, foot.z);
-        let ended = walked(start, top, 9.0, &solid);
+        let ended = walked(start, top, window, &solid);
 
         assert!(
             ended.y > RISE * 0.9,
-            "walked for nine seconds and got to {} up, and the top is {}",
+            "walked for {:.0} seconds and got to {} up, and the top is {}",
+            window,
             ended.y,
             RISE
         );

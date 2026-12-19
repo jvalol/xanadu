@@ -14095,8 +14095,40 @@ impl Arcade {
         // are is how the eye and the feet came apart. In the air there is
         // nothing to read, so it is that ball where you are over it and
         // this world otherwise.
-        let up =
-            valhalla::up_at(self.room.reaches, self.at).unwrap_or_else(|| world::up_at(self.at));
+        // **And this world's where the deck is under you, whatever the
+        // ball says.** Spec 0311. `rolls_to` beside this already holds
+        // that the deck is the one thing up here that is not the ball,
+        // and settles it by asking what is underfoot; this asked only
+        // where you are, so the two came apart exactly where the ball's
+        // own up reaches over the deck's last stretch. For five frames at
+        // 0.969 of the run `up_at` answered and the eye's up swung from
+        // x -0.368 to x +0.359 and back. Everything measured along up
+        // went with it: the eye reads its height as `at.dot(over)`, so it
+        // jumped from 2822 to 1285 and eased back, and the camera sat
+        // 0.84 over the deck instead of 1.13.
+        //
+        // Nobody had been there for a frame before. Those five are 3.6
+        // metres of deck and the ride used to cross them inside one, at
+        // five hundred and twenty metres a second; spec 0310 slowed it to
+        // 312 and wound it down coming in, and 3.6 metres became 80
+        // milliseconds of dipping camera.
+        //
+        // `on_the_deck` is the deck's own account of whether you are on
+        // it and the one the ride already acts on, so this is the eye and
+        // the carry reading one answer rather than two.
+        let on_the_deck = bridge::on_the_deck(
+            self.room.reaches,
+            world::flattened(self.at),
+            self.deck_reaches,
+        )
+        .is_some();
+
+        let up = match on_the_deck {
+            true => world::up_at(self.at),
+            false => {
+                valhalla::up_at(self.room.reaches, self.at).unwrap_or_else(|| world::up_at(self.at))
+            }
+        };
 
         glam::Quat::from_rotation_arc(Vec3::Y, up)
     }
@@ -24289,6 +24321,46 @@ mod tests {
     /// climb budget and reported four seconds for something that took
     /// eleven in the hand. This one walks the real loop, budget and
     /// all, which is the only place the two agree or do not.
+    /// Spec 0311: and the up over the deck is this world's, the whole
+    /// way along it.
+    ///
+    /// **Swept rather than sampled at the one place it broke.** The fault
+    /// was five frames wide at 0.969 of the run, where Valhalla's ball
+    /// reaches over the deck's last stretch and `up_at` answered. A test
+    /// written at 0.969 would hold that spot and nothing else, and the
+    /// ball is a shape, not a point.
+    #[test]
+    fn the_up_over_the_deck_is_this_world_s_all_the_way_along() {
+        let mut one = on_a_finished_bridge();
+        let reaches = one.room.reaches;
+        let foot = bridge::foot(reaches);
+        let steps = 2000;
+
+        for step in 0..=steps {
+            let along = step as f32 / steps as f32;
+            let flat = vec3(
+                foot.x - bridge::RUN * along,
+                bridge::high(along) + 0.2,
+                foot.z,
+            );
+
+            one.at = world::placed(flat);
+
+            let got = one.over();
+            let want = world::up_at(one.at);
+
+            assert!(
+                got.angle_between(want).to_degrees() < 0.1,
+                "at {:.4} of the way up the deck the eye's up is {:?} and \
+                 this world's is {:?}, {:.2} degrees apart",
+                along,
+                got,
+                want,
+                got.angle_between(want).to_degrees()
+            );
+        }
+    }
+
     #[test]
     fn the_bridge_is_walked_up_rather_than_climbed() {
         climbed_the_bridge(false);
@@ -24312,13 +24384,13 @@ mod tests {
     /// of them.
     #[test]
     fn a_long_frame_does_not_drop_you_through_the_deck() {
-        climbed_the_bridge_at(true, 1.0 / 18.0, 110);
+        climbed_the_bridge_at(true, 1.0 / 18.0, (climbing_window() * 18.0) as u32);
     }
 
     #[test]
     fn the_camera_stays_above_the_deck_however_fast_the_screen_is() {
         for rate in [60.0f32, 90.0, 120.0, 144.0] {
-            climbed_the_bridge_at(true, 1.0 / rate, (6.0 * rate) as u32);
+            climbed_the_bridge_at(true, 1.0 / rate, (climbing_window() * rate) as u32);
         }
     }
 
@@ -24346,6 +24418,8 @@ mod tests {
     /// left to get wrong is the frame, which is what this holds.
     #[test]
     fn the_bridge_is_climbed_at_the_pace_it_was_given() {
+        let mut times = Vec::new();
+
         for rate in [60.0f32, 90.0, 120.0, 144.0] {
             let dt = 1.0 / rate;
             let mut one = on_a_finished_bridge();
@@ -24364,7 +24438,7 @@ mod tests {
 
             let (mut on, mut took) = (None, None);
 
-            for frame in 0..(10.0 * rate) as u32 {
+            for frame in 0..(climbing_window() * rate) as u32 {
                 one.aimed_and_moved(dt);
 
                 let along = (foot.x - world::flattened(one.at).x) / bridge::RUN;
@@ -24380,29 +24454,33 @@ mod tests {
                 }
             }
 
-            let took = took.expect("it gets to the top");
-            // what the ride says it should be, which is the whole point.
-            // Measured from a fiftieth along rather than from the foot,
-            // so the abutment's own walk is outside the window.
-            let ought = bridge::RIDE_TAKES * 0.98;
-
-            assert!(
-                took > ought * 0.9,
-                "at {:.0} frames a second the climb took {:.2}s, \
-                 and the ride says {:.2}s",
-                rate,
-                took,
-                ought
-            );
-            assert!(
-                took < ought * 1.2,
-                "at {:.0} frames a second the climb took {:.2}s against \
-                 {:.2}s at the pace it was given",
-                rate,
-                took,
-                ought
-            );
+            times.push((rate, took.expect("it gets to the top")));
         }
+
+        // **The four against each other, and not each against a number.**
+        // Spec 0310 put ramps at either end of the ride, so what a climb
+        // takes is `RIDE_TAKES` plus what those cost, and this held
+        // `RIDE_TAKES * 0.98` with a fifth either side: it passed only
+        // while the ride had no shape. The claim worth making was never
+        // the number anyway. It is that the four agree, which is what
+        // frame-rate independence is, and
+        // `bridge::tests::the_ride_takes_the_time_it_says` is where the
+        // trip's own length is held.
+        let (slowest, quickest) = times.iter().fold((0.0f32, f32::MAX), |(hi, lo), (_, t)| {
+            (hi.max(*t), lo.min(*t))
+        });
+
+        assert!(
+            slowest - quickest < quickest * 0.05,
+            "the climb took {:?} at those rates, which is {:.2}s apart",
+            times,
+            slowest - quickest
+        );
+        assert!(
+            (11.0..=14.0).contains(&quickest),
+            "the climb took {:?} at those rates, and it wants 11 to 14",
+            times
+        );
     }
 
     /// And steered rather than driven straight up the middle, which is
@@ -24410,7 +24488,12 @@ mod tests {
     #[test]
     fn the_bridge_is_climbed_off_the_straight_without_falling_through() {
         for tenth in -6..=6 {
-            climbed_the_bridge_from(true, 1.0 / 60.0, 360, tenth as f32 * 0.05);
+            climbed_the_bridge_from(
+                true,
+                1.0 / 60.0,
+                (climbing_window() * 60.0) as u32,
+                tenth as f32 * 0.05,
+            );
         }
     }
 
@@ -24614,17 +24697,26 @@ mod tests {
         }
     }
 
-    /// Ten seconds either way.
+    /// How long a test gives the whole climb, in seconds.
     ///
-    /// **One number for both now, because they are one climb.** The
-    /// carry was a multiple of walking pace, so running up was twice
-    /// as quick as walking up and the two wanted different windows.
-    /// Spec 0296's ride is `bridge::RIDE_TAKES` seconds whatever your
-    /// feet are doing, and the window is that plus the walk onto it.
-    fn climbed_the_bridge(running: bool) {
-        let seconds = 10.0;
+    /// **One number for both paces, because they are one climb.** The
+    /// carry was a multiple of walking pace, so running up was twice as
+    /// quick as walking up and the two wanted different windows. Spec
+    /// 0296's ride is `bridge::RIDE_TAKES` whatever your feet are doing,
+    /// and the window is that plus the walk onto it and off it.
+    ///
+    /// **Off the constant and not written out.** This was ten, which
+    /// fitted a ride of six, and spec 0310 made it ten with ramps at
+    /// either end costing two more: six tests in this module failed at
+    /// once, each reporting a climb that stopped partway up. Four of
+    /// them are about falling through the deck and one about the camera,
+    /// and none of them was about the clock.
+    fn climbing_window() -> f32 {
+        bridge::RIDE_TAKES * 1.5
+    }
 
-        climbed_the_bridge_at(running, 1.0 / 60.0, (seconds * 60.0) as u32);
+    fn climbed_the_bridge(running: bool) {
+        climbed_the_bridge_at(running, 1.0 / 60.0, (climbing_window() * 60.0) as u32);
     }
 
     fn climbed_the_bridge_at(running: bool, dt: f32, frames: u32) {
