@@ -12158,6 +12158,8 @@ impl Arcade {
         }
 
         let window = Vec2::new(self.window.0, self.window.1);
+        // and never the whole of it, per `sky::CLOSES_TO`
+        let fog = fog.truncate().extend(fog.w.min(sky::CLOSES_TO));
 
         geometry.push_quad(&Quad::colored(window * 0.5, window, fog));
     }
@@ -28586,11 +28588,24 @@ mod tests {
 
             let drawn = washed(&thick).expect("the thickest place on a deck draws no wash");
 
+            // **The colour is the sky's and the alpha is capped.** Spec
+            // 0182 as amended: what the eye is standing in is
+            // `in_the_cloud`'s answer and the whole of it, and how much of
+            // the frame that answer may take is `sky::CLOSES_TO`, so that
+            // the thick of a deck is still a place you can steer out of.
             assert!(
-                (drawn - fog).abs().max_element() < 1e-6,
+                (drawn.truncate() - fog.truncate()).abs().max_element() < 1e-6,
                 "the wash over the frame is {:?} where the cloud at the eye is {:?}, so what the frame shows is not what the sky says",
                 drawn,
                 fog
+            );
+
+            assert!(
+                (drawn.w - fog.w.min(sky::CLOSES_TO)).abs() < 1e-6,
+                "the thickest place on the {} deck closes {:.3} of the frame against a cap of {}, so the cloud you are inside is a wall",
+                deck.name,
+                drawn.w,
+                sky::CLOSES_TO
             );
 
             // and it covers the frame, since it is the air you are

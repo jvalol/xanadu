@@ -4308,6 +4308,35 @@ pub fn deck_through(deck: &Deck) -> f32 {
 /// this is a sky mesh's colour and the shader multiplies it by the fill
 /// alone, so the sheet's own [`lit_as`] would come out times the ambient.
 /// Inside a cloud there is no side facing the sun anyway.
+/// How much of the frame the wash inside a cloud is allowed to take.
+///
+/// **Because the thick of a deck is otherwise a room with nothing in it.**
+/// Spec 0182's depth and cover are right and were never the fault: measured
+/// at a deck's own middle the wash closes 0.76 of the frame in the stratus,
+/// 0.65 in the cumulus and 0.87 in the cirrus, and over the thin edge of one
+/// it is 0.215. What was wrong was its colour, which came through
+/// [`gives_off`] and clipped to white at any of those. With that fixed the
+/// edge of a deck reads as cloud and the middle of one still does not: at
+/// the cirrus's own middle the frame holds within ten levels of itself
+/// whichever way you turn, which is a lilac wall and not weather.
+///
+/// **Giving it a bearing was tried and does not work.** Asking
+/// [`in_the_cloud`] at a look direction, so that turning toward the sun
+/// brightened it, moved the frame seven levels across the whole range of
+/// pitch and came out pinker. There is no cue in there to recover, because
+/// inside a cloud there is nothing to see.
+///
+/// So some of the world always shows through. Two fifths, which is Jake's
+/// pick of the two he was shown, 2026-12-18: at 0.4 the land's shapes come
+/// through well enough to steer by and at 0.6 the frame is as featureless as
+/// it was with no cap at all.
+///
+/// **A cap on the frame and not on the cloud.** [`in_the_cloud`] answers
+/// what the eye is standing in, which is what the tests ask it and what
+/// `fogged_most_and_least` sorts directions by. The limit belongs where the
+/// quad is laid over the frame, which is `main`'s `draw_the_cloud`.
+pub const CLOSES_TO: f32 = 0.4;
+
 pub fn in_the_cloud(sky: u32, since: f32, eye: Vec3) -> glam::Vec4 {
     let hour = Hour::at(since, eye);
 

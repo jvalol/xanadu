@@ -100,6 +100,27 @@ past one. Divided rather than clamped channel by channel, which is the same
 white by another road: at (1.09, 1.14, 1.27) a clamp hands back white and the
 blue in the cloud is gone.
 
+## And some of the world always shows through
+
+With the colour fixed, the thin edge of a deck reads as cloud and the thick
+of one does not. At the cirrus deck's own middle the frame holds within ten
+levels of itself at every pitch from straight down to straight up, which is
+a lilac wall rather than weather, and it is where Jake was standing.
+
+Giving the wash a bearing was tried first, since a cloud with the sun on one
+side of it is a thing you can steer by. Asked at a look direction it moved
+the frame seven levels across the whole range of pitch and came out pinker.
+There is no cue in there to recover.
+
+So `draw_the_cloud` lays the wash over no more than `sky::CLOSES_TO` of the
+frame, which is two fifths. Jake's pick of the two he was shown: at 0.4 the
+land's shapes come through well enough to steer by, and at 0.6 the frame is
+as featureless as it was with no cap at all.
+
+**A cap on the frame and not on the cloud.** `in_the_cloud` still answers
+what the eye is standing in, whole, which is what the tests ask of it and
+what `fogged_most_and_least` sorts directions by. Only the quad is capped.
+
 ## Acceptance criteria
 
 - The thickest place on a deck fogs, and the clearest place on the same deck,
@@ -114,6 +135,9 @@ blue in the cloud is gone.
   of the cloud you are standing in rather than that colour with the fill
   divided out of it. —
   `sky::tests::the_wash_inside_a_cloud_is_a_colour_the_frame_can_show`
+- And it never takes the whole frame: at the thickest place on a deck the
+  quad carries the sky's own colour and `sky::CLOSES_TO` of its alpha. —
+  `tests::the_cloud_reaches_the_frame`
 
 ### Verified by hand
 
