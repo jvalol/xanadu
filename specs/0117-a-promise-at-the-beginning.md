@@ -177,3 +177,12 @@ here is written down twice. Which act each of those rooms asks for is spec
 **A counter anywhere.** No panel, no ticks, no "3 of 5". The bridge is the
 only thing that says how far you have got, and it says it by being that
 long.
+
+## Amended by 0305
+
+The landing at the top still waits for the last span, for the reason
+written above. What is at the top of it no longer does: spec 0305 draws
+Asgard and its cloud from the first minute, on Jake's argument that
+something up in the sky you cannot reach is a lure rather than the
+ending given away. A way up to nothing is a worse offer than a way up to
+a place you can already see.

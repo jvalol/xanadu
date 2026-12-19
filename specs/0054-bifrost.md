@@ -840,3 +840,10 @@ walked rather than ridden.
 rainbow is a question for whoever wants it.
 
 **Getting down.** You walk back.
+
+## Amended by 0305
+
+Jake, 2026-12-18: *0054 is in the past, i think having something up in
+the sky unreachable until the trail is completed is a lure.* What this
+spec called the ending is the far end of a promise now. Asgard is drawn
+from the first minute and still cannot be reached; see spec 0305.

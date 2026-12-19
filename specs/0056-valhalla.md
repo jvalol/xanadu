@@ -68,7 +68,10 @@ into a corridor.
 
 ## Acceptance criteria
 
-- None of it is there until the bridge is. — `valhalla::tests::nothing_until_the_bridge_is_there`
+- None of it holds you up until the bridge is there. Spec 0305 draws the
+  place from the first minute and leaves this as it was: what waits for
+  the last span is the standing on it. —
+  `valhalla::tests::nothing_until_the_bridge_is_there`
 - Its ground is flush with the top of the deck and the landing. — `valhalla::tests::the_ground_is_flush_with_the_landing`
 - You can walk from the landing onto it. — `valhalla::tests::walked_from_the_landing_into_valhalla`
 - The hall faces the bridge. — `valhalla::tests::the_hall_faces_the_way_you_come_in`

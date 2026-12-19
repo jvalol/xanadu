@@ -2037,6 +2037,7 @@ struct Arcade {
     /// Asgard's wall, round the steading at the top of the bridge.
     /// Spec 0304.
     asgard: Option<MeshId>,
+    heaven_cube: Option<MeshId>,
 
     /// The ruined hall on the terrace. Spec 0303.
     ruin: Option<MeshId>,
@@ -3014,6 +3015,7 @@ impl Arcade {
             rock: None,
             rock_treads: None,
             asgard: None,
+            heaven_cube: None,
             ruin: None,
             ruin_moss: None,
             ruin_moss_mesh: Vec::new(),
@@ -6595,16 +6597,26 @@ impl Arcade {
             }
         }
 
-        // **And what is at the top, only when there is a top.** Spec 0117:
-        // these hung in the sky over a field with no way up to them the
-        // moment the deck stopped gating the whole of this function, which
-        // is the ending given away to anybody who walked out of the garden
-        // on their first minute.
+        // **And what is at the top, which is up there from the first
+        // minute.** Spec 0305, and Jake on 2026-12-18: *0054 is in the
+        // past, i think having something up in the sky unreachable until
+        // the trail is completed is a lure.* Spec 0117 hid these because
+        // a place with no way up to it was the ending given away; what
+        // changed is that the way up is now visibly unbuilt, so the place
+        // at the top of it is a promise rather than a spoiler.
+        self.draw_valhalla(scene, cube, camera);
+
+        // The gate at the landing stays with the landing, which is the
+        // bridge's and not Asgard's: spec 0058's riddle is asked of
+        // somebody arriving, and there is nobody arriving until there is
+        // a deck to arrive on.
         if bridge::whole(&self.trail) {
-            self.draw_valhalla(scene, cube, camera);
             self.draw_the_gate(scene, cube);
-            self.draw_the_glory(scene, camera);
         }
+
+        // and the cloud last of the three, because it is blended and they
+        // are not.
+        self.draw_the_glory(scene, camera);
     }
 
     /// The gold cloud the steading stands in. Spec 0297.
@@ -8626,6 +8638,12 @@ impl Arcade {
 
     fn draw_valhalla(&self, scene: &mut Scene, cube: MeshId, camera: &Camera) {
         let reaches = self.room.reaches;
+        // **Everything up here is drawn with the air off**, per spec 0305,
+        // which is one shadowed binding rather than a decision at each of
+        // the thirty pushes below. Three kilometres is past the haze's
+        // reach, and what is at the top of the bridge has to read from the
+        // bottom of it now.
+        let cube = self.heaven_cube.unwrap_or(cube);
 
         // wet, so that what the doors throw is given back. A ground that
         // takes light and returns none of it is a ground the light landed
@@ -14729,6 +14747,10 @@ impl Game for Arcade {
         renderer.set_contact_shadows(false);
 
         self.cube = Some(renderer.add_mesh(&MeshData::cube()));
+        // and the same cube with the air off, for the steading three
+        // kilometres up: see `heaven_ball` below for why, and
+        // `draw_valhalla` for where it goes.
+        self.heaven_cube = Some(renderer.add_airless_mesh(&MeshData::cube()));
         self.shaft = Some(renderer.add_mesh(&display::shaft_mesh()));
         // The carpet covers the aisle alone now, which is less than half the
         // width of the quad it used to be, so its count comes down with it. The
@@ -15109,7 +15131,12 @@ impl Game for Arcade {
         self.hill = Some(renderer.add_mesh(&field::hill_mesh()));
         // the ground, which is a ball of the world's own radius. Spec 0136.
         self.sward = Some(renderer.add_mesh(&world::ground_mesh(field::TILE, field::DROP)));
-        self.heaven_ball = Some(renderer.add_mesh(&world::ball_mesh(
+        // **Airless, because it is a body in the sky and not a thing on
+        // the ground.** Spec 0305. From the field it is three kilometres
+        // off, and the haze is full at 2.6: hazed, the whole steading
+        // came out as a pale blue-grey lump in the middle of its own gold
+        // cloud. The moon is uploaded the same way for the same reason.
+        self.heaven_ball = Some(renderer.add_airless_mesh(&world::ball_mesh(
             valhalla::BALL,
             field::TILE,
             world::rings_for(valhalla::BALL),
@@ -15334,7 +15361,7 @@ impl Game for Arcade {
         // rather than a piece at a time at the draw. See `asgard::mesh`.
         let round_it = asgard::mesh(self.room.reaches);
 
-        self.asgard = (!round_it.vertices.is_empty()).then(|| renderer.add_mesh(&round_it));
+        self.asgard = (!round_it.vertices.is_empty()).then(|| renderer.add_airless_mesh(&round_it));
 
         let hall = ruin::mesh(&self.room);
 
@@ -28956,6 +28983,42 @@ mod tests {
                 true,
                 Some(since),
             ),
+        );
+    }
+
+    /// Spec 0305: Asgard from the field, with nothing given.
+    ///
+    /// **The lure, which is the whole of this spec.** Jake, 2026-12-18:
+    /// *0054 is in the past, i think having something up in the sky
+    /// unreachable until the trail is completed is a lure.* Gated again,
+    /// this frame is empty sky, which is what the reference holds it to.
+    ///
+    /// **A fair hour, so the picture is of the thing and not of the
+    /// weather.** Three kilometres of sky between here and it, and an
+    /// overcast afternoon puts a deck in the way of all of it.
+    #[test]
+    fn asgard_is_up_there_with_nothing_given() {
+        let reaches = reaches();
+        let since = (0..20_000)
+            .map(|n| n as f32 * 0.05)
+            .find(|since| {
+                let hour = sky::hour(*since);
+
+                (0.2..0.4).contains(&hour) && sky::weather(*since).name == "fair"
+            })
+            .expect("no fair afternoon in a thousand seconds");
+        // **Both of these flat**, which is what `stood` wants: it places
+        // the one and aims from the two, and a point already carried onto
+        // the globe is carried twice. Given world coordinates the frame
+        // came out with the glory in a corner.
+        let from = bridge::foot(reaches) + vec3(140.0, 8.0, 0.0);
+
+        blitzkit::picture::drawn_looks_right(
+            &reference("lure"),
+            (WIDE, TALL),
+            // false, which is the point: nothing of the trail given and
+            // the place at the top of the bridge still up there
+            standing_when(from, valhalla::at(reaches), false, Some(since)),
         );
     }
 
