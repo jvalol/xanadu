@@ -46,6 +46,17 @@ pub const BIFROST: &str = "BIFROST";
 ///
 /// What stands here is his own: he struck the line I drafted out of those
 /// four and wrote this one in its place.
+/// What the gantry says with a span owed, and with none. Spec 0314.
+///
+/// **The first one names the key and the second names what is wanted**,
+/// which is the split spec 0093 made for every other thing here that can
+/// be worked: a plate that says the same words whether or not the thing
+/// will do anything is a plate nobody reads twice.
+pub const GANTRY_LAYS_A_SPAN: &str =
+    "A stone waits in the sling. Press Enter to lay it.";
+pub const GANTRY_WANTS_AN_ANSWER: &str =
+    "The sling is empty. The bridge grows by what the rooms give up.";
+
 pub const WATCHMAN_LETS_YOU_BY: &str =
     "I have stood at this gate since the beginning of time. You may go on through.";
 

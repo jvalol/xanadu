@@ -145,6 +145,9 @@ pub fn cube_scramble(keys: &str) -> String {
 /// The watchman, who keeps the threshold and lets you through.
 pub const WATCHMAN: &str = "The watchman";
 
+/// The gantry at the head of the work, per spec 0314.
+pub const GANTRY: &str = "The gantry";
+
 /// The shapes on their plinths, per spec 0093.
 ///
 /// It read "to turn it" whether or not you were holding it and said

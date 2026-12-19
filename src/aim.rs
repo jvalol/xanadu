@@ -1433,6 +1433,16 @@ pub const GARDEN_STONE: Vec4 = vec4(0.52, 0.51, 0.47, 1.0);
 /// Darker than the garden's stonework, which sits in a walled garden at
 /// dusk. This stands in open sky twenty-six metres up with nothing shading
 /// it, and the garden's value up there is snow.
+/// The gantry's timber at the head of the work.
+///
+/// **Oak and not the stair's walnut.** `GLASS_RAIL` is almost this colour
+/// and they have nothing to do with each other: one is a handrail indoors
+/// and this is a baulk left out in the weather a thousand metres up.
+pub const WORK_TIMBER: Vec4 = vec4(0.40, 0.26, 0.15, 1.0);
+
+/// The fall hanging off its jib.
+pub const WORK_FALL: Vec4 = vec4(0.58, 0.55, 0.49, 1.0);
+
 pub const THRESHOLD: Vec4 = vec4(0.30, 0.295, 0.275, 1.0);
 pub const THRESHOLD_RAIL: Vec4 = vec4(0.235, 0.23, 0.215, 1.0);
 
