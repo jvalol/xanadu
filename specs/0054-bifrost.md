@@ -766,7 +766,13 @@ walked rather than ridden.
 - A stair's hop is spread across the camera rather than shown to it — `tests::a_stairs_hop_is_not_a_hop_to_look_at`
 - Every rung of the ladder is a legal look, and the ladder climbs. — `bridge::tests::the_belly_is_dimmer_than_the_top_and_still_a_rainbow`, `bridge::tests::the_rails_are_seen_through_and_still_read_as_rails`, `bridge::tests::every_rung_of_the_bridge_is_brighter_than_the_last`
 - It is finished only once every `Asked` has been given. — `bridge::tests::it_is_there_once_every_room_has_answered`
-- One `Asked` short leaves the deck standing and the landing away. — `bridge::tests::one_short_has_deck_but_no_landing`
+- One `Asked` short leaves the deck standing and its landing closed on the west. — `bridge::tests::one_short_has_a_landing_with_no_way_through`
+
+  **And the second of them changed again on 2026-12-19.** It read that one
+  short leaves the landing away, and spec 0117's last amendment puts a
+  landing at the head of the work at every length. What one short is now
+  without is the way through its west parapet, which is spec 0055's
+  threshold, and everything that stands on it.
 
   **Both of these said something else until spec 0117.** Nothing was drawn and
   nothing was solid until the building was done, which is what

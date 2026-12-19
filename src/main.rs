@@ -6238,8 +6238,9 @@ impl Arcade {
         {
             scene.push_plain(
                 cube,
-                &bridge::rides_on_top(
+                &bridge::rides_on_head(
                     reaches,
+                    self.deck_reaches,
                     Transform::at(box_.center()).with_scale(box_.size()),
                 ),
                 if n == 0 {
@@ -6258,8 +6259,9 @@ impl Arcade {
         for at in bridge::piers(self.room.reaches, self.deck_reaches) {
             scene.push_plain(
                 cube,
-                &bridge::rides_on_top(
+                &bridge::rides_on_head(
                     reaches,
+                    self.deck_reaches,
                     Transform::at(at + Vec3::Y * bridge::PIER_UP * 0.5).with_scale(vec3(
                         bridge::PIER_WIDE,
                         bridge::PIER_UP,
@@ -6272,8 +6274,9 @@ impl Arcade {
             // of shadow a pier has
             scene.push_plain(
                 cube,
-                &bridge::rides_on_top(
+                &bridge::rides_on_head(
                     reaches,
+                    self.deck_reaches,
                     Transform::at(at + Vec3::Y * (bridge::PIER_UP + bridge::PIER_CAP * 0.5))
                         .with_scale(vec3(
                             bridge::PIER_WIDE * 1.14,
@@ -6288,8 +6291,9 @@ impl Arcade {
         for at in bridge::balusters(self.room.reaches, self.deck_reaches) {
             scene.push_plain(
                 cube,
-                &bridge::rides_on_top(
+                &bridge::rides_on_head(
                     reaches,
+                    self.deck_reaches,
                     Transform::at(at + Vec3::Y * bridge::RAIL_HIGH * 0.5).with_scale(vec3(
                         bridge::BALUSTER,
                         bridge::RAIL_HIGH,
@@ -6307,8 +6311,9 @@ impl Arcade {
 
             scene.push_plain(
                 cube,
-                &bridge::rides_on_top(
+                &bridge::rides_on_head(
                     reaches,
+                    self.deck_reaches,
                     Transform::at((from + to) * 0.5 + up).with_scale(vec3(
                         along.x.abs().max(bridge::BALUSTER * 1.6),
                         bridge::BALUSTER,
@@ -6325,15 +6330,19 @@ impl Arcade {
             return;
         };
 
-        // **The landing and what stands on it only when it is finished.**
-        // Spec 0117 lets the deck grow a span at a time, and the landing is
-        // what the bridge arrives at: there is nothing to arrive at until
-        // the last span is in, and a stone platform hanging in the air
-        // ahead of the deck would be the end given away. The deck below
-        // this is drawn at every length including the first.
-        if bridge::whole(&self.trail) {
-            self.draw_the_landing(scene, cube);
-        }
+        // **The landing at every length, and its ironwork only at the
+        // end.** Spec 0117 lets the deck grow a span at a time and the
+        // landing is what the bridge arrives at, so for five of its six
+        // lengths it arrived at nothing: a cut face at up to seventy-seven
+        // degrees with no standing place on it. The slab and its kerb now
+        // stand at the head of the work and travel up with it.
+        //
+        // What is still held back is the way through the west parapet and
+        // the piers and iron on top of it, which is spec 0055's threshold
+        // onto spec 0056's Valhalla and would be the end given away. `bridge::landing` and
+        // `bridge::parapet_runs` hold that line between them, off the
+        // reach rather than off the trail.
+        self.draw_the_landing(scene, cube);
 
         // and the deck, which is one mesh built along the arc rather than a
         // row of boxes: see `bridge::deck_mesh`. It is already in the
@@ -28940,9 +28949,17 @@ mod tests {
         let source = include_str!("main.rs");
         let mut found = Vec::new();
 
-        for (n, _) in source.match_indices("rides_on_top(") {
+        // **Both maps.** `rides_on_head` is the same turn about the head
+        // of the work and `rides_on_top` is it asked at the end of the
+        // run, so a draw that turns itself after either one is the same
+        // fault. Matched on the shared stem rather than listed, since a
+        // third would otherwise go unwatched.
+        for (n, _) in source.match_indices("rides_on_") {
+            let Some(open) = source[n..].find('(') else {
+                continue;
+            };
             let mut depth = 1;
-            let mut at = n + "rides_on_top(".len();
+            let mut at = n + open + 1;
 
             while depth > 0 && at < source.len() {
                 match source.as_bytes()[at] {

@@ -2138,40 +2138,6 @@ pub fn steps_along(along: f32, dt: f32) -> f32 {
     ride_pace() * dt / (RUN * leaning)
 }
 
-/// How far back from a cut end the ride sets you down, in metres of run.
-///
-/// **Because a clamp exactly at the cut end does not hold.** Spec 0117 has
-/// the ride stop at `far` so that nobody is handed out over the air, and it
-/// stopped there to the last bit of an `f32` and no further. Every position
-/// on the deck makes a round trip through the globe between frames, per spec
-/// 0136: `ride` answers flat, `main` places it, and the next frame flattens
-/// it again. That trip costs about three quarters of a millimetre at this
-/// radius, which `world::tests::placing_a_shape_and_reading_it_back_leaves_it_where_it_was`
-/// holds under two. Read back as a share of the run it is six hundredths of
-/// a millionth, and `on_the_deck` answers nothing past `far`: measured at a
-/// deck cut at half its run, the ride let go on the frame it arrived, at
-/// `along` 0.500000060, nine hundred and seventy six metres up. Nothing
-/// chose that fall. — `tests::the_ride_holds_you_at_a_cut_end`
-///
-/// **A body's radius, which is the number that means something.** It has to
-/// beat that sixth of a millionth and anything would; what it should be is
-/// the distance at which you are standing on the deck rather than with your
-/// middle over its last edge. At the steepest part of the run that is half a
-/// metre of rise out of two thousand six hundred, so there is nothing to
-/// see.
-///
-/// It is the cut end only. A whole bridge is handed to the landing at the
-/// top and must not be held short of it.
-pub const STANDS_BACK: f32 = crate::RADIUS;
-
-/// How far along the run the ride will carry you, for a deck reaching `far`.
-pub fn rides_to(far: f32) -> f32 {
-    match far >= 1.0 {
-        true => far,
-        false => (far - STANDS_BACK / RUN).max(0.0),
-    }
-}
-
 pub fn ride(reaches: f32, at: Vec3, going: Vec3, dt: f32, far: f32) -> Option<Vec3> {
     let along = on_the_deck(reaches, at, far)?;
     let foot = foot(reaches);
@@ -2193,34 +2159,34 @@ pub fn ride(reaches: f32, at: Vec3, going: Vec3, dt: f32, far: f32) -> Option<Ve
 
     // **It hands you over at both ends rather than holding you at them.**
     // A clamp at the foot keeps you on a bridge you are walking away
-    // from, and a clamp at the top stands you on the last tread with the
+    // from, and a clamp at the head stands you on the last tread with the
     // landing one step west and no way to take it. What takes you at the
-    // foot is the ground, and at the top the landing, which is only there
-    // once the deck is whole: a cut end holds you [`STANDS_BACK`] short of
-    // itself, so nobody is handed out over the air at a thousand metres.
+    // foot is the ground, and at the head the landing, which stands at
+    // every reach and not only at the last. Spec 0117 as amended
+    // 2026-12-19: while there was no landing under a cut end this held
+    // you a body's radius short of it instead, because letting go there
+    // was a fall of nine hundred and seventy six metres that nobody chose.
     if next <= 0.0 {
         return None;
     }
 
-    // **And it sets you down on the top rather than short of it.** A
+    // **And it sets you down on the head rather than short of it.** A
     // frame of this carries you `ride_pace` over a sixtieth, which at
     // twenty-six hundred metres is nine metres of deck, and the handover
-    // used to happen on the frame that would have passed the top: you
+    // used to happen on the frame that would have passed the head: you
     // were put off the deck up to nine metres short of it and walked the
     // rest at four and a bit, which is a second and a half tacked onto a
     // six second ride and grows with the deck's own length.
     // — `tests::the_bridge_is_climbed_at_the_pace_it_was_given`
-    let whole = far >= 1.0;
-
-    if next >= 1.0 && whole {
-        if along >= 1.0 - 1e-4 {
+    if next >= far {
+        if along >= far - 1e-4 {
             return None;
         }
 
-        return Some(vec3(foot.x - RUN, high(1.0), foot.z));
+        return Some(head(reaches, far));
     }
 
-    let along = next.min(rides_to(far));
+    let along = next;
 
     // **And down the middle of it.** You used to steer across the deck,
     // clamped a body's radius short of the kerbs, and what that is at a
@@ -4135,62 +4101,104 @@ pub const RAIL_THICK: f32 = 0.34;
 /// are one straight way through.
 pub const WAY_WIDE: f32 = 3.0;
 
+/// Where the head of the work is: the far end of what has been laid.
+///
+/// **One place, because four things ask it.** The landing stands here, the
+/// ride hands you over here, the map that carries the landing onto the
+/// globe turns about here, and the collider for all of it is anchored
+/// here. Written out at any one of them, a span winding in would move some
+/// of those and not the others.
+///
+/// At `far` of one this is [`top`], which is what it was before spec 0117
+/// gave the head a landing of its own.
+pub fn head(reaches: f32, far: f32) -> Vec3 {
+    deck_at(reaches, far)
+}
+
 /// Where the top of the deck is: the far end of the run, at full height.
 pub fn top(reaches: f32) -> Vec3 {
-    let foot = foot(reaches);
-
-    vec3(foot.x - RUN, high(1.0), foot.z)
+    head(reaches, 1.0)
 }
 
 /// The landing, as its slab and the three sides of parapet round it.
 ///
-/// Empty until the building has been done, like everything else here.
+/// **At the head of the work, and not only at the top.** Spec 0117 as
+/// amended 2026-12-19. The deck is laid a span at a time and for five of
+/// its six lengths it ended in a cut face at sixty-six degrees with
+/// nothing on it: Jake rode to it twice, stood turning on the spot, and
+/// both times went looking from the air for what he was standing on.
+/// `LEVELS_AT` already says why the finished deck flattens before its
+/// top, that arriving somewhere is standing on it, and the head of the
+/// work is somewhere you arrive at five times before you arrive at the
+/// last one.
+///
+/// **The same pieces either way**, because it is the same thing: a slab
+/// you stand on with a kerb round the sides you did not come in over. It
+/// is the building's own account of an arrival and not a sign saying one.
+///
+/// **Closed where the way through will be, until there is somewhere to go
+/// through it to.** The finished landing's west parapet is in two pieces
+/// with `WAY_WIDE` between them, which is spec 0056's way to Valhalla.
+/// Until the last span is in there is nothing past the west edge but air,
+/// so that run is one piece. The gap opening is what says the work is
+/// done, which is a better end to the climb than a landing appearing.
 ///
 /// **It laps the deck rather than meeting it.** Two faces at the walking
 /// surface stop a walk dead and `walk` reports nothing whatever, which this
 /// building has been caught by three times in one day before now. The slab
-/// runs back under the last stretch of deck by a tread's length.
+/// runs back under the last stretch of deck by a tread's length. That lap
+/// works at every reach and not only at the level top, because a tread is
+/// a box that tops out at the deck's height at its *far* end: the last one
+/// is flat at `high(far)` for its whole half metre however steeply the
+/// deck is climbing through it.
 pub fn landing(reaches: f32, far: f32) -> Vec<Aabb> {
-    if far < 1.0 {
-        return Vec::new();
+    let head = head(reaches, far);
+    let whole = far >= 1.0;
+    // east is where you arrive from, so the slab starts back under the deck
+    let east = head.x + TREAD;
+    let west = head.x - LANDING_OUT;
+    let (south, north) = (head.z - LANDING_WIDE * 0.5, head.z + LANDING_WIDE * 0.5);
+
+    // the slab, its top flush with the deck's
+    let mut out = vec![Aabb::new(
+        vec3(west, head.y - LANDING_DEEP, south),
+        vec3(east, head.y, north),
+    )];
+
+    // and the parapet on the three sides you do not arrive over. Each
+    // one runs the full corner so that two of them meet rather than
+    // leaving a notch you could step through.
+    //
+    // The far one is in two pieces with the way through between them,
+    // the way the garden's west wall is split round the way out to the
+    // field, and in one piece while there is nowhere to go.
+    match whole {
+        true => {
+            out.push(Aabb::new(
+                vec3(west, head.y, south),
+                vec3(west + RAIL_THICK, head.y + RAIL_UP, head.z - WAY_WIDE * 0.5),
+            ));
+            out.push(Aabb::new(
+                vec3(west, head.y, head.z + WAY_WIDE * 0.5),
+                vec3(west + RAIL_THICK, head.y + RAIL_UP, north),
+            ));
+        }
+        false => out.push(Aabb::new(
+            vec3(west, head.y, south),
+            vec3(west + RAIL_THICK, head.y + RAIL_UP, north),
+        )),
     }
 
-    let top = top(reaches);
-    // east is where you arrive from, so the slab starts back under the deck
-    let east = top.x + TREAD;
-    let west = top.x - LANDING_OUT;
-    let (south, north) = (top.z - LANDING_WIDE * 0.5, top.z + LANDING_WIDE * 0.5);
+    out.push(Aabb::new(
+        vec3(west, head.y, south),
+        vec3(east, head.y + RAIL_UP, south + RAIL_THICK),
+    ));
+    out.push(Aabb::new(
+        vec3(west, head.y, north - RAIL_THICK),
+        vec3(east, head.y + RAIL_UP, north),
+    ));
 
-    vec![
-        // the slab, its top flush with the deck's
-        Aabb::new(
-            vec3(west, top.y - LANDING_DEEP, south),
-            vec3(east, top.y, north),
-        ),
-        // and the parapet on the three sides you do not arrive over. Each
-        // one runs the full corner so that two of them meet rather than
-        // leaving a notch you could step through.
-        //
-        // The far one is in two pieces with the way through between them,
-        // the way the garden's west wall is split round the way out to the
-        // field.
-        Aabb::new(
-            vec3(west, top.y, south),
-            vec3(west + RAIL_THICK, top.y + RAIL_UP, top.z - WAY_WIDE * 0.5),
-        ),
-        Aabb::new(
-            vec3(west, top.y, top.z + WAY_WIDE * 0.5),
-            vec3(west + RAIL_THICK, top.y + RAIL_UP, north),
-        ),
-        Aabb::new(
-            vec3(west, top.y, south),
-            vec3(east, top.y + RAIL_UP, south + RAIL_THICK),
-        ),
-        Aabb::new(
-            vec3(west, top.y, north - RAIL_THICK),
-            vec3(east, top.y + RAIL_UP, north),
-        ),
-    ]
+    out
 }
 
 /// Where the watchman stands, and which way he faces.
@@ -4226,11 +4234,26 @@ pub fn watchman(reaches: f32) -> (Vec3, f32) {
 /// its parapet and its piers are level with each other, so it rides from
 /// `top` the way the village rides from its own middle.
 pub fn rides_on_top(reaches: f32, stood: blitzkit::mesh::Transform) -> blitzkit::mesh::Transform {
-    let top = top(reaches);
-    let (anchor, turn) = crate::world::riding(top);
+    rides_on_head(reaches, 1.0, stood)
+}
+
+/// The same, about the head of the work, for a landing that is not at the
+/// top yet.
+///
+/// **One map and not two.** The landing moves up the arc as spans wind in
+/// and everything standing on it moves with it; `rides_on_top` is this
+/// map asked at the end of the run, so a change to how a cluster is
+/// carried cannot reach one of them and miss the other.
+pub fn rides_on_head(
+    reaches: f32,
+    far: f32,
+    stood: blitzkit::mesh::Transform,
+) -> blitzkit::mesh::Transform {
+    let head = head(reaches, far);
+    let (anchor, turn) = crate::world::riding(head);
 
     blitzkit::mesh::Transform {
-        position: anchor + turn * (stood.position - top),
+        position: anchor + turn * (stood.position - head),
         rotation: turn * stood.rotation,
         scale: stood.scale,
     }
@@ -4247,7 +4270,7 @@ pub fn rides_on_top(reaches: f32, stood: blitzkit::mesh::Transform) -> blitzkit:
 /// under *it*, and the deck's own climb and the ground's curve compose.
 pub fn solid_turned(reaches: f32, far: f32) -> Vec<blitzkit::collision::Obb> {
     let (ramp, aloft) = solid_parts(reaches, far);
-    let stood = top(reaches);
+    let stood = head(reaches, far);
     let (anchor, turn) = crate::world::riding(stood);
     let mut out: Vec<blitzkit::collision::Obb> = ramp.iter().map(crate::world::laid).collect();
 
@@ -4313,15 +4336,15 @@ fn solid_parts(reaches: f32, far: f32) -> (Vec<Aabb>, Vec<Aabb>) {
     // is too low to duck under and too high to step over. Spec 0117.
     out.extend(abutment(reaches, far));
 
-    // and the landing and what stands on it, which are the finished
-    // bridge's rather than the reaching one's: there is no top to arrive at
-    // until the last span is in.
+    // and the landing and what stands on it.
     //
     // **Asked of the reach and not of the trail.** They say the same thing
     // at rest, `reach` being exactly 1.0 when every question is given, and
     // they come apart for the six seconds the last span is winding in:
-    // asked of the trail, a landing and the piers on it would stand in the
-    // air at the end of a deck that has not arrived. Spec 0119.
+    // asked of the trail, the landing would stand in the air at the end of
+    // a deck that has not arrived. Spec 0119. It travels up the arc with
+    // the head while a span winds in, which is the same answer said for
+    // every reach rather than only the last.
     // **`runestone_at` and not `runestone`.** That one takes a trail it
     // has not read since spec 0118 and hands back an `Option` that is
     // always `Some`; this is the place that is left and the stone's own
@@ -4330,10 +4353,6 @@ fn solid_parts(reaches: f32, far: f32) -> (Vec<Aabb>, Vec<Aabb>) {
     let (stone, size) = runestone_at(reaches);
 
     out.push(Aabb::from_center_size(stone, size));
-
-    if far < 1.0 {
-        return (out, Vec::new());
-    }
 
     let mut aloft = landing(reaches, far);
     // and the piers, which oversail the kerb they stand on by enough to
@@ -4783,9 +4802,27 @@ pub mod tests {
         );
     }
 
+    /// Every run of the landing's west parapet, as the stretch of `z` it
+    /// covers. The south and north runs start at the same `x` and are the
+    /// length of the whole slab, so they are told apart by thickness.
+    fn west_runs(built: &[Aabb], head: Vec3) -> Vec<(f32, f32)> {
+        let west = head.x - LANDING_OUT;
+
+        built[1..]
+            .iter()
+            .filter(|box_| {
+                (box_.min.x - west).abs() < 1e-4 && box_.max.x - box_.min.x < RAIL_THICK * 1.5
+            })
+            .map(|box_| (box_.min.z, box_.max.z))
+            .collect()
+    }
+
+    /// Spec 0117 as amended 2026-12-19: one answer short there is a
+    /// landing, and no way off the west side of it.
     #[test]
-    fn one_short_has_deck_but_no_landing() {
+    fn one_short_has_a_landing_with_no_way_through() {
         let nearly = nearly();
+        let far = reach(&nearly);
 
         assert!(!whole(&nearly), "one answer short and it is still there");
         assert!(
@@ -4793,16 +4830,48 @@ pub mod tests {
             "five sixths of a bridge is still a bridge"
         );
 
-        // **And nothing of the landing**, which is what the bridge arrives
-        // at: a stone platform standing in the air ahead of the deck would
-        // be the ending given away. Spec 0117.
+        let head = head(REACHES, far);
+        let built = landing(REACHES, far);
+
         assert!(
-            landing(REACHES, reach(&nearly)).is_empty(),
-            "there is a landing before there is a top"
+            !built.is_empty(),
+            "the work has a head and nothing stands at it"
         );
         assert!(
-            piers(REACHES, reach(&nearly)).is_empty(),
-            "piers on no landing"
+            (built[0].max.y - head.y).abs() < 1e-4,
+            "the slab tops out at {:.3} and the head is at {:.3}",
+            built[0].max.y,
+            head.y
+        );
+
+        // **Closed where the way through will be.** A gap in the west
+        // parapet is spec 0056's door to Valhalla, and there is nothing
+        // past this one but a thousand metres of air.
+        let runs = west_runs(&built, head);
+
+        assert_eq!(
+            runs.len(),
+            1,
+            "the west parapet is in {} pieces one answer short, so there              is a way through to nowhere",
+            runs.len()
+        );
+        assert!(
+            (runs[0].0 - (head.z - LANDING_WIDE * 0.5)).abs() < 1e-4
+                && (runs[0].1 - (head.z + LANDING_WIDE * 0.5)).abs() < 1e-4,
+            "the west parapet runs {:?} of a landing {} wide",
+            runs[0],
+            LANDING_WIDE
+        );
+
+        // and no ironwork on it, which is what a mason puts up once the
+        // span is standing
+        assert!(
+            piers(REACHES, far).is_empty(),
+            "piers on the head of the work"
+        );
+        assert!(
+            balusters(REACHES, far).is_empty(),
+            "iron on the head of the work"
         );
     }
 
@@ -5814,6 +5883,10 @@ pub mod tests {
 
     /// And it holds you there rather than letting go of you there.
     ///
+    /// Spec 0117 as amended 2026-12-19: the ride sets you down on the
+    /// landing at the head of the work, at every reach and not only at the
+    /// last.
+    ///
     /// **Driven through the round trip the game drives it through.** Spec
     /// 0136: `main` hands `ride` a flattened position and places the answer
     /// back on the globe, so the frames are joined by `placed` and
@@ -5822,16 +5895,17 @@ pub mod tests {
     /// nothing about the one thing that went wrong, which is that the trip
     /// reads back a sixth of a millionth of the run past the clamp.
     ///
-    /// Twenty seconds at full push, which is three times the ride's own
-    /// `RIDE_TAKES`, so it arrives at the cut end and then stays there.
-    ///
     /// **Every reach and not two of them.** The round trip's error is a
-    /// property of the numbers, so whether it lands over the clamp or under
-    /// it is a different question at each of the six places the deck can
-    /// stop. With the stand-off taken out this goes green at a reach of a
-    /// sixth and red at a half, which is the one Jake was standing on.
+    /// property of the numbers, so where it lands is a different question
+    /// at each of the six places the deck can stop. The fault it was
+    /// written for was a fall of nine hundred and seventy six metres off a
+    /// deck cut at half its run, which went green at a reach of a sixth
+    /// and red at a half.
+    ///
+    /// Thirty seconds at full push, which is five times `RIDE_TAKES`, so
+    /// it reaches the head whatever the reach and hands over there.
     #[test]
-    fn the_ride_holds_you_at_a_cut_end() {
+    fn the_ride_sets_you_down_on_the_landing_at_the_head() {
         let mut trail = Trail::new();
         let mut stops = vec![reach(&trail)];
 
@@ -5840,37 +5914,59 @@ pub mod tests {
             stops.push(reach(&trail));
         }
 
-        // a whole bridge hands you to the landing at the top, which is
-        // `nothing_rides_you_past_the_end`'s business and not this one's.
-        for far in stops.into_iter().filter(|far| *far < 1.0) {
-            let foot = foot(REACHES);
+        for far in stops {
             let dt = 1.0 / 60.0;
             let mut at = crate::world::placed(deck_at(REACHES, far * 0.5));
+            let mut handed = None;
 
-            for frame in 0..(20.0 / dt) as u32 {
+            for _ in 0..(30.0 / dt) as u32 {
                 let flat = crate::world::flattened(at);
-                let up = crate::world::stands_at(at) * vec3(-1.0, 0.0, 0.0);
-                let went = ride(
-                    REACHES,
-                    flat,
-                    crate::world::stands_at(at).inverse() * up,
-                    dt,
-                    far,
-                );
 
-                let went = went.unwrap_or_else(|| {
-                    panic!(
-                        "the deck let go at frame {} of a run it reaches {} of, \
-                         at {} along and {:.1} metres up",
-                        frame,
-                        far,
-                        (foot.x - flat.x) / RUN,
-                        flat.y
-                    )
-                });
-
-                at = crate::world::placed(went);
+                match ride(REACHES, flat, vec3(-1.0, 0.0, 0.0), dt, far) {
+                    Some(went) => at = crate::world::placed(went),
+                    None => {
+                        handed = Some(flat);
+                        break;
+                    }
+                }
             }
+
+            let head = head(REACHES, far);
+            let flat = handed.unwrap_or_else(|| {
+                panic!(
+                    "thirty seconds at full push up a deck reaching {} never                      reached its head at {:?}",
+                    far, head
+                )
+            });
+
+            // it let go at the head and nowhere short of it
+            assert!(
+                (flat.x - head.x).abs() < 0.05 && (flat.y - head.y).abs() < 0.05,
+                "the ride let go at {:?} of a deck whose head is {:?}, a reach of {}",
+                flat,
+                head,
+                far
+            );
+
+            // and the landing's slab is under its feet, which is what
+            // takes you now that nothing holds you short of the end
+            let slab = landing(REACHES, far)[0];
+
+            assert!(
+                (slab.max.y - head.y).abs() < 1e-4,
+                "the landing's top is {:.3} and the head is {:.3}, a reach of {}",
+                slab.max.y,
+                head.y,
+                far
+            );
+            assert!(
+                (slab.min.x..=slab.max.x).contains(&flat.x)
+                    && (slab.min.z..=slab.max.z).contains(&flat.z),
+                "it was set down at {:?}, off a slab from {:?} to {:?}",
+                flat,
+                slab.min,
+                slab.max
+            );
         }
     }
 
@@ -6906,25 +7002,76 @@ pub mod tests {
     /// Walked rather than measured, which is the lesson of the pool's
     /// steps: four legal risers in a row were one solid block you could
     /// not get out of, and every rise passed.
-    /// Spec 0055: nothing of the threshold exists until the building has
-    /// been done, on the same condition and from the same list as the deck.
+    /// Spec 0055 as amended by 0117 on 2026-12-19: the landing stands at
+    /// the head of the work from the first span, and the way off its west
+    /// side opens only when the building has been done.
     ///
-    /// A watchman on a bridge that is not there is a man standing in a
-    /// field.
+    /// **Every reach, because the head moves.** A landing written against
+    /// the top would sit at the end of a run the deck has not reached, and
+    /// one written against the trail would stand in the air for the six
+    /// seconds the last span winds in. Spec 0119.
     #[test]
-    fn no_threshold_until_the_building_is_done() {
-        assert!(
-            landing(REACHES, reach(&Trail::new())).is_empty(),
-            "the landing is up before anything has been given"
-        );
-        assert!(
-            landing(REACHES, reach(&nearly())).is_empty(),
-            "the landing is up one question short"
-        );
-        assert!(
-            !landing(REACHES, reach(&done())).is_empty(),
-            "the building is done and there is nothing at the top"
-        );
+    fn the_way_through_opens_only_when_the_building_is_done() {
+        let mut trail = Trail::new();
+        let mut stops = vec![reach(&trail)];
+
+        for one in Asked::every() {
+            trail.gave(*one);
+            stops.push(reach(&trail));
+        }
+
+        for far in stops {
+            let head = head(REACHES, far);
+            let built = landing(REACHES, far);
+
+            assert!(
+                !built.is_empty(),
+                "nothing stands at the head of a deck reaching {}",
+                far
+            );
+            assert!(
+                (built[0].max.y - head.y).abs() < 1e-4,
+                "at a reach of {} the slab tops out at {:.3} and the head                  is at {:.3}",
+                far,
+                built[0].max.y,
+                head.y
+            );
+
+            let runs = west_runs(&built, head);
+
+            match far >= 1.0 {
+                // the two pieces and spec 0056's way between them, on the
+                // line you walk in on
+                true => {
+                    assert_eq!(runs.len(), 2, "the way through is not open at the top");
+
+                    let gap = (
+                        runs[0].1.min(runs[1].1).max(runs[0].0.min(runs[1].0)),
+                        runs[0].0.max(runs[1].0),
+                    );
+
+                    assert!(
+                        (gap.1 - gap.0 - WAY_WIDE).abs() < 1e-4,
+                        "the way through is {:.3} wide and should be {}",
+                        gap.1 - gap.0,
+                        WAY_WIDE
+                    );
+                    assert!(
+                        ((gap.0 + gap.1) * 0.5 - head.z).abs() < 1e-4,
+                        "the way through is centred at {:.3} and the deck                          comes in at {:.3}",
+                        (gap.0 + gap.1) * 0.5,
+                        head.z
+                    );
+                }
+                false => assert_eq!(
+                    runs.len(),
+                    1,
+                    "at a reach of {} the west parapet is in {} pieces, so                      there is a way through to nowhere",
+                    far,
+                    runs.len()
+                ),
+            }
+        }
     }
 
     /// Spec 0055: you step out onto it rather than up onto it.
@@ -7162,6 +7309,54 @@ pub mod tests {
         );
     }
 
+    /// Spec 0117 as amended 2026-12-19: and the parapet at the head of
+    /// the work stops you where the stand-off used to.
+    ///
+    /// **Walked and not measured**, because what this replaces was a
+    /// clamp inside the ride and this is a kerb you walk into. Nine
+    /// hundred and seventy six metres up at the reach Jake was standing
+    /// on, which is the whole reason for it.
+    #[test]
+    fn the_head_of_the_work_stops_you_walking_off_it() {
+        let mut trail = Trail::new();
+        let mut stops = vec![reach(&trail)];
+
+        for one in Asked::every() {
+            trail.gave(*one);
+            stops.push(reach(&trail));
+        }
+
+        for far in stops.into_iter().filter(|far| *far < 1.0) {
+            let solid = solid_turned(REACHES, far);
+            let head = head(REACHES, far);
+            let slab = landing(REACHES, far)[0];
+            // a metre out onto the slab, walking on west at the parapet
+            let start = vec3(head.x - 1.0, head.y + 0.6, head.z);
+            let ended = walked_on(
+                start,
+                vec3(slab.min.x - 40.0, head.y, head.z),
+                12.0,
+                far,
+                &solid,
+            );
+
+            assert!(
+                ended.x > slab.min.x,
+                "at a reach of {} it walked out to {:.2} and the landing                  stops at {:.2}",
+                far,
+                ended.x,
+                slab.min.x
+            );
+            assert!(
+                ended.y > head.y - 1.0,
+                "at a reach of {} it ended {:.2} up, off a landing at {:.2}",
+                far,
+                ended.y,
+                head.y
+            );
+        }
+    }
+
     /// Spec 0055: he is on the landing, not in the air and not in the
     /// parapet.
     #[test]
@@ -7270,6 +7465,25 @@ pub mod tests {
     /// the bridge's top that frame is eighteen degrees off the world's, and
     /// a walk that does not ask for it arrives short.
     pub fn walked(from: Vec3, to: Vec3, seconds: f32, solid: &[blitzkit::collision::Obb]) -> Vec3 {
+        walked_on(from, to, seconds, reach(&done()), solid)
+    }
+
+    /// The same on a bridge that has only got so far.
+    ///
+    /// **Because the ride below reads a reach and this one hard-coded a
+    /// whole one.** A body put down anywhere on a finished deck is picked
+    /// up and carried at `ride_pace`, which is two hundred metres a second
+    /// of run: asked about the head of a deck reaching a sixth, the helper
+    /// rode it thirty metres up the arc in four frames and through every
+    /// collider on the way. Nothing was wrong with the bridge and the
+    /// reading was four hundred metres a second.
+    pub fn walked_on(
+        from: Vec3,
+        to: Vec3,
+        seconds: f32,
+        far: f32,
+        solid: &[blitzkit::collision::Obb],
+    ) -> Vec3 {
         let step = 1.0 / 60.0;
         let mut at = crate::world::placed(from);
         let mut falling = 0.0;
@@ -7286,7 +7500,7 @@ pub mod tests {
             // the walk for the same reason the game asks it first: on the
             // deck nothing is resolved against a collider at all, so a
             // walk asked here would report a climb nobody takes.
-            if let Some(rode) = super::ride(REACHES, here, going, step, reach(&done())) {
+            if let Some(rode) = super::ride(REACHES, here, going, step, far) {
                 at = crate::world::placed(rode);
                 falling = 0.0;
 
@@ -7598,6 +7812,14 @@ pub const BALUSTER_STEP: f32 = 0.14;
 /// Taken off `landing` rather than written again, so a parapet that
 /// moves takes its railing with it.
 pub fn parapet_runs(reaches: f32, far: f32) -> Vec<(Vec3, Vec3)> {
+    // **The finished landing's only.** The head of the work carries the
+    // same slab and the same stone kerb, and no ironwork: a railing with
+    // piers and bars is what a mason puts up once the span is standing,
+    // and the working end is where the work has got to.
+    if far < 1.0 {
+        return Vec::new();
+    }
+
     landing(reaches, far)
         .into_iter()
         .skip(1)

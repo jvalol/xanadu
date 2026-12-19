@@ -67,7 +67,14 @@ standing in a field.
 
 ## Acceptance criteria
 
-- Nothing of it exists until every `Asked` has been given. — `bridge::tests::no_threshold_until_the_building_is_done`
+- Nothing of it exists until every `Asked` has been given, and until then the west parapet is one unbroken run. — `bridge::tests::the_way_through_opens_only_when_the_building_is_done`
+
+  **This was `no_threshold_until_the_building_is_done` until 2026-12-19.**
+  There was no landing at all below the last span then, so the test had
+  only to find nothing. There is one at every length now, per spec 0117's
+  last amendment, and what it has to find is a wall where the door will
+  go. The condition above is unchanged: the threshold is still the whole
+  trail's.
 - The landing's top is level with the top of the deck. — `bridge::tests::the_landing_is_flush_with_the_deck`
 - It laps the deck rather than meeting it. — `bridge::tests::the_landing_laps_the_deck`
 - It is wider than the deck on both sides. — `bridge::tests::the_landing_is_wider_than_the_deck`

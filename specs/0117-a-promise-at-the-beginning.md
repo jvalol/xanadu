@@ -65,6 +65,11 @@ field: enough to see from the garden, not enough to read as a way anywhere.
   is still real and there is still no rail, but the deck holds you at its
   end rather than running out from under you. The rise was 26 metres when
   the line above was written and is 2600 now.
+
+  **Amended again 2026-12-19**, in the last section of this spec: the head
+  of the work has a landing on it, walled on three sides, and the hold
+  above is gone because the wall does that job standing up. The cut face
+  is still a cut face when you look at it from outside.
 - `carries` carries you up the spans that exist and no further.
 - Nothing inside any room changes. The bridge is in the field.
 
@@ -235,9 +240,96 @@ the end of the bridge and being dropped by it.
 
 ### Acceptance criteria
 
-- Riding a cut deck at full push for twenty seconds arrives at the end and
+- Riding a cut deck at full push for thirty seconds arrives at the end and
   stays there, driven through the same `placed` and `flattened` round trip
   the game drives it through, at every reach the deck can stop at. —
-  `bridge::tests::the_ride_holds_you_at_a_cut_end`
+  `bridge::tests::the_ride_sets_you_down_on_the_landing_at_the_head`
 - And a whole bridge is still handed over at the top rather than held short
   of it. — `bridge::tests::nothing_rides_you_past_the_end`
+
+  **The first of those was `the_ride_holds_you_at_a_cut_end` and the hold
+  it tested is gone**, replaced by the landing below. What it asked is
+  still asked, by the same walk at the same reaches: the ride lets go, and
+  where it lets go of you is a floor.
+
+## Amended 2026-12-19: a landing at the head of the work
+
+Jake, having ridden up an unfinished bridge twice more: *there should be
+something at the end of the incomplete bridge, i don't know if it should be
+a rail. open to suggestions, but if you look at my last run it can be
+confusing at the top of the incomplete bridge.* Then, of the next run:
+*my last run is even more confusing at the top.*
+
+**It is not the fall any more, it is not knowing you have arrived.** His
+first run reached the end at a third of the run and stood there eight
+seconds, turning and pitching down to seventy-four degrees, which is a man
+looking for the floor. The hold from the amendment above worked and he did
+not fall. The confusion is in the shape: at a third of the run the deck is
+pitched 2.28 rise over run, so the way the bridge is going is sixty-six
+degrees above the eyeline. Looking level at the end of it you see the deck
+behind you and below you, and ahead of you nothing but sea and cloud. There
+is no edge in the frame, no floor, and nothing saying the bridge stops here
+rather than carrying on through the haze.
+
+**The answer was already written in this repo.** `LEVELS_AT` says why the
+finished deck flattens before its top: *it ends level. Arriving somewhere is
+standing on it, and a deck still climbing at its last piece is a thing you
+walk off the end of.* The finished bridge arrives at a landing ten metres by
+seven with a parapet round it. The unfinished one arrived at a cut face at
+up to seventy-seven degrees with nothing on it at all. The same argument
+covers both, and for five of its six lengths the bridge was not getting it.
+
+So `landing` is built at the head of the work rather than at the top of the
+run, and `head(reaches, far)` is where that is. The slab laps back over the
+deck's last tread, which is flat at the deck's height for its whole half
+metre however steep the deck, so the lap sits flush at every reach. The
+parapet stands on the south, the north and the west.
+
+**Closed on the west until there is somewhere to go through it to.** The
+finished landing's west side is two runs with `WAY_WIDE` between them,
+which is spec 0055's threshold and the door to Valhalla. At a cut end there
+is nothing on the other side, so the west side is one unbroken run. That is
+the whole of the difference between the head of the work and the end of the
+bridge, and it is the right one: a wall you can lean on and look over, with
+the door in it once the building is finished.
+
+**The ironwork waits for the span.** Piers, balusters and the rail on top of
+the parapet are `parapet_runs`' and are still the finished landing's only. A
+mason puts a railing up once the span is standing; a work in progress gets
+the kerb. The cut face below the landing is unchanged, and from the field
+the bridge still reads as a thing that stops in mid-air.
+
+**`STANDS_BACK` is gone with it.** Holding the rider a body's radius short
+of the lip was the 2026-12-18 fix, and a parapet does that job by being
+there. Two halves of one guarantee is the arrangement where reverting either
+one passes.
+
+### Acceptance criteria
+
+- The ride hands you over at the head at every reach, and where it hands you
+  over is the landing's slab. —
+  `bridge::tests::the_ride_sets_you_down_on_the_landing_at_the_head`
+- Walking west off the head at every cut reach is stopped by the parapet
+  rather than being a fall. —
+  `bridge::tests::the_head_of_the_work_stops_you_walking_off_it`
+- The way through the west parapet opens only when the building is done, and
+  below that the west side is one unbroken run. —
+  `bridge::tests::the_way_through_opens_only_when_the_building_is_done`
+- One short still has no way through. —
+  `bridge::tests::one_short_has_a_landing_with_no_way_through`
+
+### Verified by hand
+
+- Arriving at the head of a cut bridge reads as arriving somewhere. — ride
+  up an unfinished bridge and look.
+
+### What this cost to find
+
+**`walked`, the test helper, rode a finished bridge whatever reach it was
+asked about.** It calls `ride` with `reach(&done())` written into it, so a
+body put down at the head of a deck reaching a sixth was picked up by a
+whole deck's ride and carried thirty metres up the arc in four frames, at
+four hundred metres a second, through every collider on the way. The walk
+test failed at the lowest reach and passed at the other five, which reads
+exactly like a geometry fault at low heights. It was an hour of looking at
+the bridge. `walked_on` takes the reach now.
