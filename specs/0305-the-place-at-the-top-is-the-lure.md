@@ -47,12 +47,33 @@ meshes are right in both places.
 **What it actually looks like from down there**, which is worth writing
 down because it is not what the geometry suggests. The steading is on
 top of the ball and the field is below it, so from the ground you see
-the ball's underside, which takes no sun. In the evening that reads as a
-dark body inside a glowing gold cloud. In a fair afternoon the cloud is
-bright enough that the body nearly washes out: measured from the field
-at a fair hour, the darkest pixel on the ball is 456 of 765 against a
-sky of 483. The lure from the ground is the cloud. The place inside it
-is what you come round to on the way up.
+the ball's underside, which takes no sun. The lure from the ground is the
+cloud. The place inside it is what you come round to on the way up.
+
+**So the cloud lights it, which Jake asked for on 2026-12-18.** Lit by
+the sun alone the underside was a flat grey disc cut out of its own
+glory, and a body sitting inside something luminous is lit by it. One
+point light at `valhalla::lit_from`, a hundred and twenty metres under
+the ball on the line from the world's middle, in the glory's own gold
+brought down to a light's scale.
+
+**Pushed with the frame's own light and not with the glory**, because a
+scene keeps the first 128 point lights it is handed and the arcade hands
+it two hundred. Pushed where it belongs, beside the lumps it comes off,
+it was dropped every frame: the measured difference it made to the
+picture was four pixels in a hundred thousand. First come is the whole of
+the ordering the engine offers. It is skipped under a roof and skipped
+while you are up there, which are the two ways to know the underside is
+not in the frame.
+
+**What it buys, and what it does not.** In daylight it puts a warm floor
+on the underside and the ball reads as a body rather than a hole; at
+natural size the change is small, which is right for a sky and is why the
+strength is twenty and not forty. At dusk it does nothing at all, and the
+reason is worth writing down: the glory in front of the ball is bright
+enough by then to hide the ball, so the frame does not move at any
+strength, two hundred included. What the field sees at dusk is the gold
+ring alone.
 
 The grass tufts up there are still hazed, and are a third of a pixel at
 that range.
@@ -63,6 +84,9 @@ that range.
   trail given. — `tests::asgard_is_up_there_with_nothing_given`
 - And still nothing up there holds you up. —
   `valhalla::tests::nothing_until_the_bridge_is_there`
+- The glory's fill stands under the ball and not over it, and outside the
+  ball and not inside it. —
+  `valhalla::tests::the_glory_lights_it_from_underneath`
 
 ### Verified by hand
 
@@ -72,9 +96,9 @@ that range.
 
 ## Out of scope
 
-Lighting the underside of the ball so the steading reads from below. The
-sun is above it and the field is beneath it, and the dark side of a body
-in the sky is the dark side of a body in the sky.
+Making the steading itself read from below. It is on top of the ball and
+the field is underneath, so what faces you is the ground's other side.
+The fill lights that face; it does not turn it round.
 
 Any change to how the bridge grows. Spec 0117's deck is untouched: it is
 still a sixth of the way out with nothing given and a span longer with

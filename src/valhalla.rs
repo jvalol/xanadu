@@ -1702,6 +1702,31 @@ pub fn solid_turned(reaches: f32, trail: &Trail) -> Vec<blitzkit::collision::Obb
 /// point still on the plan. A body is always placed, so everything that
 /// asks about one asks this: what the ground under you is, and whether
 /// the watchman has already let you through.
+/// Where the glory's fill light stands: under the little planet, on the
+/// line from the world's middle through this place. Spec 0305.
+///
+/// **Under, because the sun is over.** The steading is on top of the ball
+/// and the sun is above that, so the face the field sees takes no sun at
+/// all. What lights it is the raft of cloud it stands in, and the part of
+/// that raft which can see the underside is the ring past the limb. This
+/// is that ring's own axis, which at three kilometres is the same thing.
+///
+/// Its own function so the test below can ask where it is, a sign error
+/// here being a lamp over the roofs rather than under the floor and
+/// nothing in a picture of a grey dot to say which.
+pub fn lit_from(reaches: f32) -> Vec3 {
+    let core = carried_core(reaches);
+
+    core - crate::world::up_at(core) * (BALL + GLORY_UNDER)
+}
+
+/// How far under the ball that light stands.
+///
+/// **Far enough to be a sky and not a spotlight.** Against the ball's 80
+/// this opens the cone past the limb, so the underside comes up as a lit
+/// body rather than as a disc with a bright patch in the middle.
+pub const GLORY_UNDER: f32 = 120.0;
+
 pub fn on_the_ball(reaches: f32, at: Vec3) -> bool {
     (at - carried_core(reaches)).length() < BALL + HOLDS_UP_TO
 }
@@ -3159,6 +3184,45 @@ mod tests {
                 ended.y
             );
         }
+    }
+
+    /// Spec 0305: the glory's fill stands under the ball, not over it.
+    ///
+    /// **Because the one thing it must not be is on the steading's own
+    /// side.** The sun is already there, and a second light beside it
+    /// would read as a second sun on the roofs while the face the field
+    /// sees stayed exactly as grey as it was. The sign is the whole of
+    /// the risk here and a picture of a twenty-pixel dot cannot show it.
+    #[test]
+    fn the_glory_lights_it_from_underneath() {
+        let core = carried_core(REACHES);
+        let under = lit_from(REACHES);
+        let up = crate::world::up_at(core);
+        let down = (under - core).normalize();
+
+        assert!(
+            down.dot(up) < -0.99,
+            "the fill stands {:?} off the ball's middle, where up is {:?}",
+            down,
+            up
+        );
+
+        let out = (under - core).length();
+
+        assert!(
+            out > BALL + 1.0,
+            "the fill stands {:.1} from the middle of a ball {:.1} across, \
+             so it is inside it",
+            out,
+            BALL
+        );
+        assert!(
+            out < BALL + crate::glory::PILES,
+            "the fill stands {:.1} out and the cloud it stands for reaches \
+             {:.1}, so it is outside its own glory",
+            out,
+            BALL + crate::glory::PILES
+        );
     }
 
     /// Spec 0298: the ground up here is the ball, so there is nowhere to

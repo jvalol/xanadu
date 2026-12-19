@@ -17014,6 +17014,40 @@ impl Game for Arcade {
         // has.
         scene.light.fill_in_the_shadow = sky::shadowed_share(scene.light.ambient);
 
+        // **And what the glory throws up at the thing standing in it.**
+        // Spec 0305, Jake's call on 2026-12-18. The steading is on top of
+        // its ball and the sun is above that, so from the field what
+        // faces you is the underside, which takes no sun at all and read
+        // as a flat grey disc cut out of its own cloud.
+        //
+        // **One light under it, standing for a ring.** The glory is a raft
+        // rather than a shell: `glory::PILES` puts it 260 metres out from
+        // a ball 80 across, so what lights the underside is the part of
+        // the raft past the limb, which is a ring seen edge on from down
+        // here. A point light on that ring's own axis is the cheapest
+        // thing that puts the right colour in the right place, and at
+        // three kilometres the difference between a ring and its axis is
+        // a pixel.
+        //
+        // **Pushed here, before any room's lamps.** A scene keeps the
+        // first 128 it is handed and the arcade hands it 200, so pushed
+        // with the glory this was dropped every frame and the measured
+        // difference it made was four pixels in ten thousand. First come
+        // is the whole of the ordering the engine offers.
+        //
+        // **And not at all with no sky over you or standing up there**,
+        // which are the two ways to be certain the underside is not in
+        // the frame: indoors it would be a slot spent on nothing, and in
+        // the yard the ground you stand on is between you and it.
+        if self.sees_outdoors && !valhalla::on_the_ball(self.room.reaches, self.looking_from()) {
+            scene.push_light(blitzkit::lighting::PointLight::new(
+                valhalla::lit_from(self.room.reaches),
+                aim::GLORY_FILL,
+                aim::GLORY_THROWS,
+                valhalla::GLORY_UNDER + valhalla::BALL * 2.0,
+            ));
+        }
+
         // and a strike on top of the day, per spec 0016, as far as the sky
         // reaches you and no further, per spec 0250.
         //
