@@ -5539,6 +5539,55 @@ pub mod tests {
         }
     }
 
+    /// The deck carries you faster than feet could ever keep up with.
+    ///
+    /// **Which is why `Game::aimed_and_moved` has to know about it.**
+    /// Jake, 2026-12-19, on the finished bridge: *the bridge sounds like
+    /// something i can't describe and the sounds seem to overlap since
+    /// they play for quite a while after i stopped moving.* The footfall
+    /// in `main` adds up the ground you covered and sounds a step every
+    /// stride, which is right for a body and nonsense for a body being
+    /// carried: one frame of this ride is several strides, so it fired on
+    /// every frame there was, sixty a second, against files a third of a
+    /// second long.
+    ///
+    /// This is the number that makes the guard necessary, held at every
+    /// stage rather than only at the finished bridge, where it is worst.
+    /// The day the ride is slow enough that a frame of it is less than a
+    /// stride, the guard can go and this will say so.
+    #[test]
+    fn the_deck_carries_you_faster_than_feet_can_keep_up() {
+        let frame = 1.0 / 60.0;
+        let stride = crate::noise::stride(true);
+
+        let whole = pace_at(0.5, 1.0) * frame;
+
+        assert!(
+            whole > stride * 2.0,
+            "a frame of the finished ride covers {:.2} m against a running \
+             stride of {:.2}, so it could be paced as a walk after all and \
+             `aimed_and_moved` need not know about it",
+            whole,
+            stride
+        );
+
+        // **And the guard cannot be hung on the speed**, which is the other
+        // half of this. A one-span deck is carried at a fifth of the
+        // finished one's pace and a frame of it is well inside a stride, so
+        // a guard that only caught a fast ride would leave the short
+        // bridges sounding footfalls for a body that is standing still on
+        // a moving floor. What settles it is being carried, not how fast.
+        let short = pace_at(0.5, 1.0 / 6.0) * frame;
+
+        assert!(
+            short < stride,
+            "a frame of a one-span ride covers {:.2} m against a stride of \
+             {:.2}, so the two cases are not as far apart as this test says",
+            short,
+            stride
+        );
+    }
+
     #[test]
     fn an_unlaid_block_is_stone_with_a_painted_top() {
         let far = 0.3333;

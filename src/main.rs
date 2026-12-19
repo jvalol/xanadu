@@ -4287,9 +4287,31 @@ impl Arcade {
             // first time if i'm still holding forward my motion stops.
             return 0.0;
         }
+        // **And the deck is a ride too.** Jake, 2026-12-19, on the finished
+        // bridge: *the bridge sounds like something i can't describe and
+        // the sounds seem to overlap since they play for quite a while
+        // after i stopped moving.* The deck carries you at `ride_pace`,
+        // which is three hundred metres a second, and this read that as
+        // walking: a stride is six tenths of a metre and a frame of the
+        // ride is five of them, so the footfall below fired on every
+        // frame it could, which is sixty a second against files a third
+        // of a second long. Nineteen gravel steps sounding at once is not
+        // a sound anybody can name, and the backlog is what went on after
+        // he stopped.
+        //
+        // Asked of `bridge::on_the_deck`, which is the question the ride
+        // itself asks, so what you hear and what carries you cannot
+        // disagree about whether your feet are doing anything.
+        let carried = bridge::on_the_deck(
+            self.room.reaches,
+            world::flattened(self.at),
+            self.deck_reaches,
+        )
+        .is_some();
+
         // the ride is not walking, so it takes no steps. Spec 0004 reads this
         // for the footfalls and `went` is all it reads.
-        let went = if riding.is_some() || flight {
+        let went = if riding.is_some() || flight || carried {
             0.0
         } else {
             (at - self.at).length() / dt.max(1e-4)
