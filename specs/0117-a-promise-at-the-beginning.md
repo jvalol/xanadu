@@ -60,6 +60,11 @@ field: enough to see from the garden, not enough to read as a way anywhere.
   up what exists and run out of bridge, and the drop at the end is real.
   That is the want made physical and it is the whole point of the shape.
   Jake, 2026-11-17, asked about exactly this: the fall makes sense.
+
+  **Amended 2026-12-18**, in the section at the foot of this spec: the drop
+  is still real and there is still no rail, but the deck holds you at its
+  end rather than running out from under you. The rise was 26 metres when
+  the line above was written and is 2600 now.
 - `carries` carries you up the spans that exist and no further.
 - Nothing inside any room changes. The bridge is in the field.
 
@@ -157,8 +162,10 @@ does.
 
 - It can be seen from the garden at nothing given, and reads as a thing
   rather than as scenery. — stand at the garden's west opening and look.
-- The drop off the cut end is a fall worth having rather than an
-  annoyance. — walk up an unfinished bridge and off it.
+- ~~The drop off the cut end is a fall worth having rather than an
+  annoyance. — walk up an unfinished bridge and off it.~~ Struck
+  2026-12-18, and it is the line that aged rather than one that was wrong:
+  see the section below.
 
 ## Out of scope
 
@@ -186,3 +193,51 @@ Asgard and its cloud from the first minute, on Jake's argument that
 something up in the sky you cannot reach is a lure rather than the
 ending given away. A way up to nothing is a worse offer than a way up to
 a place you can already see.
+
+## Amended 2026-12-18: the cut end holds you
+
+Jake, having ridden up an unfinished bridge: *the last clip had me walk off
+the bridge. and fall. there should be some way of handling ending the end of
+the bridge when it's not complete better than that.*
+
+**The fall was chosen, and it was chosen at a rise of 26 metres.** The
+behaviour above is this spec's own, in his words, and at `RISE` 26 the cut
+end at the first span stood about four metres out of the field: stepping off
+it was a hop into grass. Spec 0296 then took the rise to 2600 so that
+Valhalla would be among the stars. Nobody came back to this line. At half the
+run the cut end is 976 metres up, and `walk::FALL` is 22 a second both as
+the gathering and as the fastest you fall, so the drop off it is about
+three quarters of a minute of holding nothing followed by the walk back out
+to the foot. That is the exact chore spec 0296 refused when it made the deck
+ridden rather than walked.
+
+**And it was not a step he took.** The ride has clamped at the cut end since
+0296, so that nobody is handed out over the air; it clamped to `far` and no
+further. Every position on the deck makes a round trip through the globe
+between frames, per spec 0136: `ride` answers in the flat frame, `main` puts
+it back on the ball, and the next frame flattens it again. That trip costs
+about three quarters of a millimetre, which read as a share of the run is six
+hundredths of a millionth, and `on_the_deck` answers nothing past `far`. So
+the ride let go of you on the frame you arrived at the end, at `along`
+0.500000060 of 0.5, and you fell without pressing anything. His quit pose is
+that place: he quit at `-826.64,893`, and the cut end at half the run,
+placed on the globe, is `-826.6476, 893.3645`.
+
+So the ride stops `bridge::STANDS_BACK` short of a cut end, which is a body's
+radius: the distance at which you are standing on the deck rather than with
+your middle over its last edge. At the steepest part of the run that is half
+a metre of rise out of 2600, so there is nothing to see. It is the cut end
+only; a whole bridge is still handed to the landing at the top.
+
+**The drop is still there and there is still no rail.** You can jump off the
+end if you want to, which is a thing you chose. What is gone is arriving at
+the end of the bridge and being dropped by it.
+
+### Acceptance criteria
+
+- Riding a cut deck at full push for twenty seconds arrives at the end and
+  stays there, driven through the same `placed` and `flattened` round trip
+  the game drives it through, at every reach the deck can stop at. —
+  `bridge::tests::the_ride_holds_you_at_a_cut_end`
+- And a whole bridge is still handed over at the top rather than held short
+  of it. — `bridge::tests::nothing_rides_you_past_the_end`

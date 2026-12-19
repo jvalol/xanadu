@@ -2138,6 +2138,40 @@ pub fn steps_along(along: f32, dt: f32) -> f32 {
     ride_pace() * dt / (RUN * leaning)
 }
 
+/// How far back from a cut end the ride sets you down, in metres of run.
+///
+/// **Because a clamp exactly at the cut end does not hold.** Spec 0117 has
+/// the ride stop at `far` so that nobody is handed out over the air, and it
+/// stopped there to the last bit of an `f32` and no further. Every position
+/// on the deck makes a round trip through the globe between frames, per spec
+/// 0136: `ride` answers flat, `main` places it, and the next frame flattens
+/// it again. That trip costs about three quarters of a millimetre at this
+/// radius, which `world::tests::placing_a_shape_and_reading_it_back_leaves_it_where_it_was`
+/// holds under two. Read back as a share of the run it is six hundredths of
+/// a millionth, and `on_the_deck` answers nothing past `far`: measured at a
+/// deck cut at half its run, the ride let go on the frame it arrived, at
+/// `along` 0.500000060, nine hundred and seventy six metres up. Nothing
+/// chose that fall. — `tests::the_ride_holds_you_at_a_cut_end`
+///
+/// **A body's radius, which is the number that means something.** It has to
+/// beat that sixth of a millionth and anything would; what it should be is
+/// the distance at which you are standing on the deck rather than with your
+/// middle over its last edge. At the steepest part of the run that is half a
+/// metre of rise out of two thousand six hundred, so there is nothing to
+/// see.
+///
+/// It is the cut end only. A whole bridge is handed to the landing at the
+/// top and must not be held short of it.
+pub const STANDS_BACK: f32 = crate::RADIUS;
+
+/// How far along the run the ride will carry you, for a deck reaching `far`.
+pub fn rides_to(far: f32) -> f32 {
+    match far >= 1.0 {
+        true => far,
+        false => (far - STANDS_BACK / RUN).max(0.0),
+    }
+}
+
 pub fn ride(reaches: f32, at: Vec3, going: Vec3, dt: f32, far: f32) -> Option<Vec3> {
     let along = on_the_deck(reaches, at, far)?;
     let foot = foot(reaches);
@@ -2162,8 +2196,8 @@ pub fn ride(reaches: f32, at: Vec3, going: Vec3, dt: f32, far: f32) -> Option<Ve
     // from, and a clamp at the top stands you on the last tread with the
     // landing one step west and no way to take it. What takes you at the
     // foot is the ground, and at the top the landing, which is only there
-    // once the deck is whole: a cut end clamps, so nobody is handed out
-    // over the air at a thousand metres.
+    // once the deck is whole: a cut end holds you [`STANDS_BACK`] short of
+    // itself, so nobody is handed out over the air at a thousand metres.
     if next <= 0.0 {
         return None;
     }
@@ -2186,7 +2220,7 @@ pub fn ride(reaches: f32, at: Vec3, going: Vec3, dt: f32, far: f32) -> Option<Ve
         return Some(vec3(foot.x - RUN, high(1.0), foot.z));
     }
 
-    let along = next.min(far);
+    let along = next.min(rides_to(far));
 
     // **And down the middle of it.** You used to steer across the deck,
     // clamped a body's radius short of the kerbs, and what that is at a
@@ -5775,6 +5809,68 @@ pub mod tests {
                 beyond,
                 far
             );
+        }
+    }
+
+    /// And it holds you there rather than letting go of you there.
+    ///
+    /// **Driven through the round trip the game drives it through.** Spec
+    /// 0136: `main` hands `ride` a flattened position and places the answer
+    /// back on the globe, so the frames are joined by `placed` and
+    /// `flattened` and the deck is only ever read through both. A test that
+    /// rides in the flat frame alone is exact, holds for ever, and says
+    /// nothing about the one thing that went wrong, which is that the trip
+    /// reads back a sixth of a millionth of the run past the clamp.
+    ///
+    /// Twenty seconds at full push, which is three times the ride's own
+    /// `RIDE_TAKES`, so it arrives at the cut end and then stays there.
+    ///
+    /// **Every reach and not two of them.** The round trip's error is a
+    /// property of the numbers, so whether it lands over the clamp or under
+    /// it is a different question at each of the six places the deck can
+    /// stop. With the stand-off taken out this goes green at a reach of a
+    /// sixth and red at a half, which is the one Jake was standing on.
+    #[test]
+    fn the_ride_holds_you_at_a_cut_end() {
+        let mut trail = Trail::new();
+        let mut stops = vec![reach(&trail)];
+
+        for one in Asked::every() {
+            trail.gave(*one);
+            stops.push(reach(&trail));
+        }
+
+        // a whole bridge hands you to the landing at the top, which is
+        // `nothing_rides_you_past_the_end`'s business and not this one's.
+        for far in stops.into_iter().filter(|far| *far < 1.0) {
+            let foot = foot(REACHES);
+            let dt = 1.0 / 60.0;
+            let mut at = crate::world::placed(deck_at(REACHES, far * 0.5));
+
+            for frame in 0..(20.0 / dt) as u32 {
+                let flat = crate::world::flattened(at);
+                let up = crate::world::stands_at(at) * vec3(-1.0, 0.0, 0.0);
+                let went = ride(
+                    REACHES,
+                    flat,
+                    crate::world::stands_at(at).inverse() * up,
+                    dt,
+                    far,
+                );
+
+                let went = went.unwrap_or_else(|| {
+                    panic!(
+                        "the deck let go at frame {} of a run it reaches {} of, \
+                         at {} along and {:.1} metres up",
+                        frame,
+                        far,
+                        (foot.x - flat.x) / RUN,
+                        flat.y
+                    )
+                });
+
+                at = crate::world::placed(went);
+            }
         }
     }
 
