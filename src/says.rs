@@ -80,7 +80,7 @@ pub const OPTIONS: Options = Options {
             name: "--spans",
             also: "",
             takes: "<one to six>",
-            says: "[COPY - Jake] the bridge standing at this many of its six spans, with the rooms that paid for them answered. Nothing from this run is kept",
+            says: "the bridge standing at this many of its six spans, with the rooms that paid for them answered. Nothing from this run is kept",
         },
         Asked {
             name: "--forget",
