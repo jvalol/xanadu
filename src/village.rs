@@ -5906,6 +5906,7 @@ mod tests {
     /// a rule nothing consults reads the same as no rule.
     #[test]
     fn nothing_grows_across_the_way_to_the_village() {
+        let pad = crate::field::Pad::of(&crate::room::Room::of(crate::games()));
         let (from, to) = path_runs(REACHES);
 
         // it leaves the gap and meets the ruts where they run out, which
@@ -5958,7 +5959,7 @@ mod tests {
                     );
                 }
 
-                for one in crate::field::cover(REACHES, at) {
+                for one in crate::field::cover(REACHES, &pad, at) {
                     stood += 1;
 
                     assert!(
@@ -6289,6 +6290,7 @@ mod tests {
     /// Spec 0127: and the field grows up to the edge of it.
     #[test]
     fn the_grass_comes_over_the_edge_of_the_way_there() {
+        let pad = crate::field::Pad::of(&crate::room::Room::of(crate::games()));
         // the middle of the path is the path, and a step off it is not
         let middle = path_at(REACHES, 0.5);
         let (_, across) = path_heads(REACHES, 0.5);
@@ -6317,7 +6319,7 @@ mod tests {
             let (i, j) = ((on.x / cell).round() as i32, (on.z / cell).round() as i32);
 
             for about in [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)] {
-                for one in crate::field::cover(REACHES, (i + about.0, j + about.1)) {
+                for one in crate::field::cover(REACHES, &pad, (i + about.0, j + about.1)) {
                     let Some(off) = beside_the_way(REACHES, one.at) else {
                         continue;
                     };

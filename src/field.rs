@@ -332,11 +332,92 @@ fn over(box_: Aabb, at: Vec3) -> bool {
 /// pad does not follow the curve and neither does anything standing on
 /// it. Only the baths, whose roof is the lawn. The cellar's pad is the
 /// hall's own ground and the rooms are what stands on that.
-pub fn padded(reaches: f32, at: Vec3) -> Option<f32> {
-    if open(reaches, at) && !in_the_wall(reaches, at) && over(crate::spa::room(reaches), at) {
-        Some(crate::base::top(reaches))
-    } else {
-        None
+pub fn padded(reaches: f32, pad: &Pad, at: Vec3) -> Option<f32> {
+    if pad.stone.iter().any(|box_| treads_on(*box_, at)) {
+        return None;
+    }
+
+    if let Some(piece) = pad.ground.iter().find(|piece| treads_on(**piece, at)) {
+        return Some(piece.max.y);
+    }
+
+    match open(reaches, at) && !in_the_wall(reaches, at) && over(crate::spa::room(reaches), at) {
+        true => Some(crate::base::top(reaches)),
+        false => None,
+    }
+}
+
+/// Whether a spot is inside a box's own footprint, with nothing added.
+///
+/// **Not [`over`], which spreads a room's width by a wall's thickness.**
+/// That is right for a roof, whose lawn runs out to the eaves. The pad's
+/// pieces abut each other and abut the holes cut in them, so a spread
+/// would put a plant the other side of every edge there is.
+fn treads_on(box_: Aabb, at: Vec3) -> bool {
+    at.x >= box_.min.x && at.x <= box_.max.x && at.z >= box_.min.z && at.z <= box_.max.z
+}
+
+/// The flat ground the rock lays beyond the building, and the stone
+/// standing on it.
+///
+/// **Because thirteen hundred square metres of it were bare.** Spec 0306.
+/// [`open`] makes the field a half plane at the garden's west face, and
+/// everything the rock lays east of that line is turf nothing grows on:
+/// nine hundred and seventy one square metres of terrace north of the
+/// garden, which is spec 0303's ruined hall and its yard, and a strip
+/// round the rest of the building. Jake had already named the same fault
+/// over the bath house's roof on 2026-12-18, standing at the rock's
+/// north-west corner: *the grass abruptly changes pattern.* What changes
+/// is not the pattern. One side has things growing on it.
+///
+/// **Worked out once and handed down, rather than asked a plant at a
+/// time.** [`crate::base::shelf`] cuts the pad's rectangle against every
+/// room, lid and hole in it, which is ten box subtractions; `cover` is
+/// asked thirty-nine times a cell and a cell is eight metres.
+///
+/// **The stone is a list and not another named thing to avoid.** Spec
+/// 0270 put blades of grass through the garden's west wall and the answer
+/// was a rule for that wall. The garden's north wall stands on this pad
+/// the same way, and so does the ruin, and so would the next thing built
+/// out here. Asking the building what it has standing there ends that.
+pub struct Pad {
+    /// Where the rock's own top is the ground.
+    pub ground: Vec<Aabb>,
+    /// And what stands on it. Kept to the pieces above, since the whole
+    /// building is some thousands of boxes and all but a handful of them
+    /// are nowhere near this.
+    pub stone: Vec<Aabb>,
+}
+
+impl Pad {
+    /// **The rock's own courses are not in the stone.** They are what the
+    /// pad is cut out of rather than something standing on it, and every
+    /// one of them tops out at the pad's own level or below.
+    pub fn of(room: &crate::room::Room) -> Self {
+        let ground = crate::base::shelf(room);
+        // **Standing on it, which is a height as well as a footprint.**
+        // The baths reach under the pad's own rim seven and a half metres
+        // down, and a room down there is not something a tuft grows
+        // through: read as stone it would have shut the ground above it.
+        let top = crate::base::top(room.reaches);
+        let laps = |box_: &Aabb| {
+            box_.max.y > top
+                && ground.iter().any(|piece| {
+                    box_.min.x < piece.max.x
+                        && box_.max.x > piece.min.x
+                        && box_.min.z < piece.max.z
+                        && box_.max.z > piece.min.z
+                })
+        };
+        let stone = room
+            .without_the_far_room()
+            .into_iter()
+            .chain(crate::roof::solid(room))
+            .chain(crate::ruin::solid(room))
+            .filter(laps)
+            .collect();
+
+        Pad { ground, stone }
     }
 }
 
@@ -974,7 +1055,7 @@ pub fn trees(reaches: f32, cell: (i32, i32)) -> Vec<Stood> {
 }
 
 /// The flowers and the tufts of grass of a cell, which are the near ground.
-pub fn cover(reaches: f32, cell: (i32, i32)) -> Vec<Stood> {
+pub fn cover(reaches: f32, pad: &Pad, cell: (i32, i32)) -> Vec<Stood> {
     let mut rolls = Rolls::of(cell, 0xC0F5);
     let mut out = Vec::new();
 
@@ -987,9 +1068,9 @@ pub fn cover(reaches: f32, cell: (i32, i32)) -> Vec<Stood> {
         // carries its own answer for how high.** `bears` asks whether
         // the globe here is field, and over the bath house it is not:
         // it is a metre under a lawn. See [`padded`].
-        let pad = padded(reaches, at);
+        let on = padded(reaches, pad, at);
 
-        if pad.is_none() && (!bears(reaches, at) || !grows(at)) {
+        if on.is_none() && (!bears(reaches, at) || !grows(at)) {
             continue;
         }
 
@@ -1033,7 +1114,7 @@ pub fn cover(reaches: f32, cell: (i32, i32)) -> Vec<Stood> {
 
         out.push(Stood {
             at,
-            pad,
+            pad: on,
             turn,
             size,
             what: if n < FLOWERS_A_CELL {
@@ -1727,6 +1808,12 @@ mod tests {
         crate::room::Room::of(crate::games()).reaches
     }
 
+    /// The rock's pad, which half a dozen of these have to hand down now
+    /// that the field sows it.
+    fn pad() -> Pad {
+        Pad::of(&crate::room::Room::of(crate::games()))
+    }
+
     /// Spec 0160: nothing is sown where nothing grows.
     ///
     /// **Found by flying, on the day the lap became twenty kilometres.**
@@ -1769,7 +1856,7 @@ mod tests {
             wrong.extend(
                 trees(reaches, cell)
                     .into_iter()
-                    .chain(cover(reaches, cell))
+                    .chain(cover(reaches, &pad(), cell))
                     .map(|stood| stood.at)
                     .filter(|at| !grows(*at)),
             );
@@ -1926,6 +2013,7 @@ mod tests {
     /// hold the same things.
     #[test]
     fn a_cell_is_itself_and_nothing_else() {
+        let pad = pad();
         let reaches = reaches();
         let away = (-40i32, 17i32);
 
@@ -1934,7 +2022,7 @@ mod tests {
             trees(reaches, away),
             "a cell asked twice gave two answers"
         );
-        assert_eq!(cover(reaches, away), cover(reaches, away));
+        assert_eq!(cover(reaches, &pad, away), cover(reaches, &pad, away));
 
         let mut seen = std::collections::HashSet::new();
         let mut held = 0;
@@ -1942,7 +2030,7 @@ mod tests {
         for down in -6..6 {
             for along in -6..6 {
                 let cell = (away.0 + along, away.1 + down);
-                let sown = cover(reaches, cell);
+                let sown = cover(reaches, &pad, cell);
 
                 // **Cells that hold nothing are not the same cell.** Since
                 // `grows`, a cell out over water holds nothing at all, and
@@ -1991,6 +2079,7 @@ mod tests {
     /// things in the wall over this stretch.
     #[test]
     fn nothing_is_sown_inside_the_wall() {
+        let pad = pad();
         let reaches = reaches();
         let face = starts(reaches);
         let mut inside = Vec::new();
@@ -2002,7 +2091,10 @@ mod tests {
             for x in wall_x - 1..=wall_x + 1 {
                 let cell = (x, z);
 
-                for stood in cover(reaches, cell).into_iter().chain(trees(reaches, cell)) {
+                for stood in cover(reaches, &pad, cell)
+                    .into_iter()
+                    .chain(trees(reaches, cell))
+                {
                     if in_the_wall(reaches, stood.at) {
                         inside.push(stood.at);
                     } else if (stood.at.x - face).abs() < 8.0 {
@@ -2074,22 +2166,131 @@ mod tests {
         );
     }
 
+    /// Spec 0306: the ground the rock lays has things growing on it.
+    ///
+    /// **Asked of the terrace behind the garden**, which is the nine
+    /// hundred and seventy one square metres Jake was looking at and the
+    /// largest piece of the pad by a factor of three. Asked of the piece
+    /// itself rather than of numbers written here, so moving the garden
+    /// or the rock moves the test with them.
+    #[test]
+    fn the_rocks_own_ground_is_sown() {
+        let pad = pad();
+        let reaches = reaches();
+        let terrace = pad
+            .ground
+            .iter()
+            .copied()
+            .max_by(|one, two| {
+                let area = |box_: &Aabb| (box_.max.x - box_.min.x) * (box_.max.z - box_.min.z);
+
+                area(one).total_cmp(&area(two))
+            })
+            .expect("the rock lays no ground at all");
+        let mut on_it = 0;
+
+        for cell in cells_round(terrace.center(), COVER_REACH) {
+            for stood in cover(reaches, &pad, cell) {
+                if !treads_on(terrace, stood.at) {
+                    continue;
+                }
+
+                on_it += 1;
+
+                assert_eq!(
+                    stood.pad,
+                    Some(terrace.max.y),
+                    "a {:?} on the terrace stands at the globe's height rather \
+                     than the pad's",
+                    stood.what
+                );
+            }
+        }
+
+        assert!(
+            on_it > 100,
+            "the terrace at {:?} .. {:?} grew {} things",
+            terrace.min,
+            terrace.max,
+            on_it
+        );
+    }
+
+    /// And spec 0270's rule, asked of the pad instead of one wall.
+    ///
+    /// **The garden's north wall stands on the terrace** the way its west
+    /// wall stands in the field, and the ruined hall stands on it too. A
+    /// tuft inside either comes out of both sides, which is what Jake
+    /// reported in the west wall on 2026-12-11.
+    #[test]
+    fn nothing_on_the_pad_grows_through_stone() {
+        let pad = pad();
+        let reaches = reaches();
+
+        assert!(
+            pad.stone.len() > 4,
+            "the pad has {} things standing on it, which is too few to be \
+             the garden's walls and a ruined hall",
+            pad.stone.len()
+        );
+
+        for piece in &pad.ground {
+            for cell in cells_round(piece.center(), COVER_REACH) {
+                for stood in cover(reaches, &pad, cell) {
+                    // **What is standing on the pad and not what is near
+                    // it.** Out in the field a plant stands on the globe
+                    // and this list has nothing to say about it: the pad's
+                    // own rim laps the meadow for a cell's width either
+                    // way, and the first write of this flagged a flower
+                    // twenty metres out in it.
+                    if stood.pad.is_none() {
+                        continue;
+                    }
+
+                    let Some(stone) = pad.stone.iter().find(|box_| treads_on(**box_, stood.at))
+                    else {
+                        continue;
+                    };
+
+                    panic!(
+                        "a {:?} grows at {:.2} {:.2}, inside stone from {:?} to {:?}",
+                        stood.what, stood.at.x, stood.at.z, stone.min, stone.max
+                    );
+                }
+            }
+        }
+    }
+
     /// Spec 0040: nothing of the field stands indoors.
     ///
     /// The cells near the gate lap over the garden and the building, and a
     /// tree in the hall is what a rule that does not check looks like.
+    ///
+    /// **Out in the field, or on the pad the rock lays round the
+    /// building.** This asked [`open`] alone, which is the half plane, and
+    /// spec 0306 sows the other side of that line as well. Neither of
+    /// those is indoors: the pad is what is left of the rock's rectangle
+    /// once every room, lid and hole has been cut out of it, so a plant
+    /// standing on a piece of it is standing on a piece of ground with no
+    /// room under it, which is the whole of what this test is for. A tree
+    /// in the hall still fails it, because the hall is a hole.
     #[test]
     fn nothing_of_the_field_is_indoors() {
+        let pad = pad();
         let reaches = reaches();
         let gate = vec3(starts(reaches), 0.0, crate::garden::at(reaches).z);
 
         for cell in cells_round(gate, GROUND_REACH) {
-            for stood in trees(reaches, cell).into_iter().chain(cover(reaches, cell)) {
+            for stood in trees(reaches, cell)
+                .into_iter()
+                .chain(cover(reaches, &pad, cell))
+            {
                 assert!(
-                    open(reaches, stood.at),
-                    "a {:?} stands at x {:.2}, and the field starts at {:.2}",
+                    open(reaches, stood.at) || stood.pad.is_some(),
+                    "a {:?} stands at x {:.2} z {:.2}, and the field starts at {:.2}",
                     stood.what,
                     stood.at.x,
+                    stood.at.z,
                     starts(reaches)
                 );
             }
@@ -2627,6 +2828,7 @@ mod tests {
     /// once does not grow with how far you have walked.
     #[test]
     fn walking_does_not_fill_the_machine() {
+        let pad = pad();
         let reaches = reaches();
         let gate = vec3(starts(reaches) - 1.0, 0.0, crate::garden::at(reaches).z);
         let at_the_gate = cells_round(gate, GROUND_REACH).len();
@@ -2636,7 +2838,7 @@ mod tests {
             let cells = cells_round(at, GROUND_REACH).len();
             let things: usize = cells_round(at, COVER_REACH)
                 .into_iter()
-                .map(|cell| cover(reaches, cell).len())
+                .map(|cell| cover(reaches, &pad, cell).len())
                 .sum();
 
             // within a cell's worth either way: `cells_round` measures from

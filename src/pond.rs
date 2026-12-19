@@ -1687,11 +1687,12 @@ mod tests {
     /// its middle.
     #[test]
     fn nothing_of_the_field_grows_in_the_pond() {
+        let pad = crate::field::Pad::of(&crate::room::Room::of(crate::games()));
         let middle = at(REACHES);
         let mut sown = 0;
 
         for cell in crate::field::cells_round(vec3(middle.x, 0.0, middle.z), 40.0) {
-            for stood in crate::field::cover(REACHES, cell) {
+            for stood in crate::field::cover(REACHES, &pad, cell) {
                 assert!(
                     !holds(REACHES, stood.at),
                     "the field sowed something at {} {}, which is on the pond",

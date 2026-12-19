@@ -1698,6 +1698,14 @@ struct Inside {
 
 struct Arcade {
     room: Room,
+    /// The flat ground the rock lays beyond the building, and the stone
+    /// standing on it, so the field can sow it. Spec 0306.
+    ///
+    /// **Cut once with the building and not once a frame.** `field::Pad`
+    /// says why: it subtracts every room and lid out of the pad's
+    /// rectangle and then asks the whole building what stands on what is
+    /// left, which is the same hoist `sown_cells` below is.
+    pad: field::Pad,
     /// Each room's name on that plan: the word drawn into a texture, where
     /// it sits, and how wide and tall it is.
     ///
@@ -2696,6 +2704,7 @@ fn plate(geometry: &mut Geometry, plate: Option<aim::Plate>) {
 impl Arcade {
     fn new() -> Self {
         let room = Room::of(games());
+        let pad = field::Pad::of(&room);
         let plan = plan::relief(&room, room.reaches)
             .into_iter()
             .map(|(bar, _)| bar)
@@ -2845,6 +2854,7 @@ impl Arcade {
             trailing: Vec3::ZERO,
             trailing_half: Vec3::ZERO,
             room,
+            pad,
             plan,
             pictures,
             picture_scans: Vec::new(),
@@ -6057,7 +6067,7 @@ impl Arcade {
         // them, which are what streams past you and so are what says you are
         // moving at all
         for cell in field::cells_round(self.at, field::COVER_REACH) {
-            for stood in field::cover(reaches, cell) {
+            for stood in field::cover(reaches, &self.pad, cell) {
                 let (rooted, turned) = field::rooted(&stood);
 
                 match stood.what {
