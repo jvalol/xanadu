@@ -259,6 +259,32 @@ is here.
 
 **A third mirror.** The cap is two and this room is built for two.
 
+**Dropping the second bounce to save the frame.** Jake, 2026-12-19:
+*keep two bounces.* `in_what_order` draws each mirror twice, your own
+reflection into `target` and into `inside` the room seen from the other
+mirror's reflected camera, and the second of those is the recession.
+It costs 1.8 ms, a fifth of the frame standing in the corridor and the
+same again in the nook, which is the only other room it is visible
+from. Measured two rounds interleaved, 8.544 and 8.515 against 6.741
+and 6.987 in the corridor, 9.038 and 9.418 against 7.056 and 7.845 in
+the nook.
+
+He looked at both and kept it, and the pictures are why. Neither cheap
+way to one bounce degrades gracefully: skipping the inside pass turns
+the panes solid black, floor and ceiling and all, because the
+first-bounce render then holds the opposite wall's glass sampling a
+texture nobody wrote; and pointing `inside` at `target` so the second
+bounce shows the first flattens them into doorways onto a continuation
+of the room, with no depth, no repeated frames and no reflection of the
+body standing there. A one-bounce that still looked like a mirror would
+need the target pass to draw glass as a plain dark surface rather than
+sampling anything, which is an engine change and a decision about how
+this room looks.
+
+And it buys nothing anybody needs. Both rooms are already inside the
+frame at 8.5 and 9.4, where out of doors is about 16 and no mirror is
+hung.
+
 **The second bounce, which is still black.** Spec 0095 moved the black one
 level deeper and did not get rid of it: the pane in front of you now holds
 the corridor, and the panes inside that reflection are solid black. Measured
