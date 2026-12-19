@@ -308,9 +308,7 @@ pub fn given(what: crate::trail::Asked) -> &'static str {
             "The picture on the gallery's back wall has no bottom, \
              and you went looking for it."
         }
-        Asked::CrossedTheGlass => {
-            "You have walked through the glass and come out the other side."
-        }
+        Asked::CrossedTheGlass => "You have walked through the glass and come out the other side.",
         Asked::SteppedIntoTheTesseract => {
             "The sixth shape in the gallery is a door, and you stepped through it."
         }

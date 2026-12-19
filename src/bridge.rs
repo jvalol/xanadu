@@ -5437,8 +5437,17 @@ pub mod tests {
             tall.iter().copied().max().expect("rows"),
         );
 
+        // **A descender's worth and not a pixel.** Ink height is the
+        // proxy for the size here, and a line with no lowercase
+        // descender inks shorter at the same size: Jake's signed copy of
+        // 2026-12-18 has one, *You have walked the mirrors to the far
+        // end*, which cut 14 where the other four cut 16. What this
+        // guards against is `cut_in` sizing each line to fit, which put
+        // a short entry half as large again as a long one, and that is
+        // nowhere near two pixels. The even pitch below is the half of
+        // the claim that descenders cannot touch.
         assert!(
-            most - least <= 1,
+            most - least <= 2,
             "the rows are cut from {} pixels tall to {}, which is five \
              sizes on one stone",
             least,
