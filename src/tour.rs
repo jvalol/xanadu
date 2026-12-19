@@ -1258,6 +1258,28 @@ pub fn trail(room: &crate::room::Room) -> Vec<Step> {
     // **And the deck carries you**, per `bridge::ride_pace`: holding
     // forward on it is six seconds rather than four minutes of walking,
     // and holding forward is what a `Toward` does.
+    //
+    // **Up to the head of the work and lay a span, five times over.** Spec
+    // 0314 put the crane between answering a room and the span standing,
+    // so a walk that answered every room and went straight up arrived a
+    // sixth of the way along and stopped. Which heads these are is already
+    // settled: spans are laid in the order the rooms gave them, so the
+    // k-th laying happens at a deck of `(k + 1)` spans.
+    let spans = crate::trail::Asked::every().len() + 1;
+
+    for laid in 1..spans {
+        let far = laid as f32 / spans as f32;
+        let Some((crane, stand)) = crate::bridge::at_the_crane(reaches, far) else {
+            continue;
+        };
+
+        route.push(Step::Toward(stand));
+        route.push(Step::Look(crane));
+        route.push(Step::Work);
+        // and the span winds out under you, which takes `bridge::WINDS`
+        route.push(Step::Stand(crate::bridge::WINDS + 1.0));
+    }
+
     route.push(Step::Toward(crate::world::placed(top)));
     route.push(Step::Toward(crate::world::placed(
         watchman + vec3(2.0, 0.0, 0.0),

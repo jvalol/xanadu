@@ -2731,9 +2731,13 @@ struct Arcade {
     /// would make the gate pass or fail by whatever was last played.
     /// `main` is what sets this and no test reaches `main`.
     remembers: Option<std::path::PathBuf>,
-    /// How many stations the file held when it was last written. Spec
-    /// 0120.
-    saved: usize,
+    /// How many stations the file held when it was last written, and how
+    /// many of them were laid. Spec 0120, and spec 0314 for the second.
+    ///
+    /// **Two numbers because there are two things that change.** A run
+    /// that laid a span and gave nothing had something to write and this
+    /// said it did not.
+    saved: (usize, usize),
     /// Whether the list of every key is up, per spec 0116. Off until asked:
     /// the corner already says how to walk, and the rest is for somebody who
     /// has wondered whether there is more.
@@ -2840,6 +2844,13 @@ impl Arcade {
             if done_already() {
                 for one in trail::Asked::every() {
                     trail.gave(*one);
+                    // **And laid, since spec 0314.** Done means the
+                    // building is done, and since the crane that is two
+                    // things: every room answered and every span standing.
+                    // Giving without laying would open `--done` on a stub
+                    // with five stones waiting in the sling, which is not
+                    // a state anybody asked this flag for.
+                    trail.lay_one();
                 }
             }
 
@@ -3341,7 +3352,7 @@ impl Arcade {
             deck_built: deck_reaches,
             spans_sounded,
             remembers: None,
-            saved: spans_sounded,
+            saved: (spans_sounded, spans_sounded),
             rig_step: 2,
             rig_many: false,
             rig_meshes: Vec::new(),
@@ -3468,6 +3479,14 @@ impl Arcade {
             // out: he keeps the threshold and opens the gate as you come up
             // to it, so looking at him names him and that is all.
             Some(room::Seen::Watchman) => (),
+            // **And the crane lays a span, where one is owed.** Spec 0314.
+            // Jake: *a crane and stone suggest action is possible.* This is
+            // the action. The rooms earn spans and this is where they are
+            // spent, which makes the number you have earned into a thing
+            // you do at the one place you can see what it buys.
+            Some(room::Seen::Gantry) => {
+                self.trail.lay_one();
+            }
             // a toy: enter does the one thing that toy's enter does
             Some(room::Seen::Bench(n)) => match self.room.benches[n].name {
                 metronome::NAME => self.metronome.press(),
@@ -3782,6 +3801,18 @@ impl Arcade {
             self.facing(),
         ) {
             return Some(room::Seen::Watchman);
+        }
+
+        // **And the gantry, for the watchman's own reason.** Spec 0314.
+        // It stands on a landing that is wherever the deck has got to,
+        // which `Room` has no reason to know.
+        if bridge::worked(
+            self.room.reaches,
+            self.deck_reaches,
+            self.looking_from(),
+            self.facing(),
+        ) {
+            return Some(room::Seen::Gantry);
         }
 
         // and the moving parts, which stand in front of the benches they
@@ -4639,7 +4670,49 @@ impl Arcade {
     /// on it finished every station and then walked eleven hundred metres
     /// underneath a bridge that had never been built.
     fn the_deck_grew(&mut self, dt: f32) {
+        let was = bridge::head(self.room.reaches, self.deck_reaches);
+
         self.deck_reaches = bridge::winding(self.deck_reaches, bridge::reach(&self.trail), dt);
+
+        let now = bridge::head(self.room.reaches, self.deck_reaches);
+
+        if was == now {
+            return;
+        }
+
+        // **And a body standing on the landing goes with it.** Spec 0315.
+        // Jake, 2026-12-19, the first time anybody had ever worked the
+        // crane: *i tried to interact and instead fell through.* He did:
+        // the landing rides the head of the work, a span moves the head
+        // two hundred metres in the six seconds it takes to wind out, and
+        // the floor he was standing on left at thirty-three metres a
+        // second while he stayed where he was.
+        //
+        // Nobody had been standing there before, because before spec 0314
+        // a span wound in wherever you happened to be and the one place
+        // you could not be was the head of the work. Making the crane real
+        // put the player on the one piece of this building that moves.
+        //
+        // **Carried by the head's own step and not re-placed on the
+        // landing.** The landing is a slab ten metres across and where on
+        // it you were standing is yours; a body set to the middle of it
+        // each frame would be a body shoved about by its own bridge.
+        if bridge::rides_with_the_head(
+            self.room.reaches,
+            self.deck_reaches,
+            world::flattened(self.at),
+        )
+        .is_none()
+        {
+            return;
+        }
+
+        let (from, was_turned) = world::riding(was);
+        let (to, turn) = world::riding(now);
+        let stood = was_turned.inverse() * (self.at - from);
+
+        self.at = to + turn * stood;
+        self.plant_the_eye(self.at.dot(self.over()));
     }
 
     fn what_the_rooms_give(&mut self) {
@@ -4749,7 +4822,7 @@ impl Arcade {
         self.deck_reaches = bridge::reach(&self.trail);
         self.deck_built = self.deck_reaches;
         self.spans_sounded = self.trail.given().len();
-        self.saved = self.spans_sounded;
+        self.saved = (self.spans_sounded, self.trail.laid().len());
     }
 
     /// Which spans have gone up since this was last asked, as the steps
@@ -6405,6 +6478,53 @@ impl Arcade {
                         )),
                 ),
                 aim::PIER_CAP,
+            );
+        }
+
+        // **And the work itself, where the work has not finished.** Spec
+        // 0313. Jake, 2026-12-19, off the head of his own partial bridge:
+        // *a clue to why the bridge stops, and in general something more
+        // detailed than just gray surfaces.* A gantry standing over the
+        // last laid stone, a stone still slung off its jib out over the
+        // place the next one goes, and the blocks for the spans after it
+        // stacked against the parapet in the colours they will be.
+        for box_ in bridge::gantry(self.room.reaches, self.deck_reaches) {
+            scene.push_plain(
+                cube,
+                &bridge::rides_on_head(
+                    reaches,
+                    self.deck_reaches,
+                    Transform::at(box_.center()).with_scale(box_.size()),
+                ),
+                aim::WORK_TIMBER,
+            );
+        }
+
+        if let Some((fall, stone)) =
+            bridge::slung(self.room.reaches, self.deck_reaches, self.trail.owes())
+        {
+            for (box_, paint) in [(fall, aim::WORK_FALL), (stone, aim::PIER)] {
+                scene.push_plain(
+                    cube,
+                    &bridge::rides_on_head(
+                        reaches,
+                        self.deck_reaches,
+                        Transform::at(box_.center()).with_scale(box_.size()),
+                    ),
+                    paint,
+                );
+            }
+        }
+
+        for (box_, paint) in bridge::unlaid(self.room.reaches, self.deck_reaches) {
+            scene.push_plain(
+                cube,
+                &bridge::rides_on_head(
+                    reaches,
+                    self.deck_reaches,
+                    Transform::at(box_.center()).with_scale(box_.size()),
+                ),
+                glam::vec4(paint.x, paint.y, paint.z, 1.0),
             );
         }
 
@@ -16493,8 +16613,11 @@ impl Game for Arcade {
         // **Its own mark rather than `notes_due`'s.** That one is emptied
         // by the frame that sounds, and a write that read it would be a
         // write that never happened on a run where the sound failed.
-        if self.trail.given().len() != self.saved {
-            self.saved = self.trail.given().len();
+        // **And the laid ones as well as the given.** Spec 0314 made the
+        // file remember which spans are standing, so a run that laid one
+        // and gave nothing had a change to write and did not write it.
+        if (self.trail.given().len(), self.trail.laid().len()) != self.saved {
+            self.saved = (self.trail.given().len(), self.trail.laid().len());
 
             if let Some(at) = &self.remembers {
                 kept::write(at, &self.trail);
@@ -16759,6 +16882,13 @@ impl Game for Arcade {
             // bridge is already the gate, since it only comes up once every
             // station has been given, and what he asked could be had by
             // turning round rather than by having walked anything.
+            (None, Some(room::Seen::Gantry)) => (
+                Some(String::from(tells::GANTRY)),
+                Some(String::from(match self.trail.owes() {
+                    0 => says::GANTRY_WANTS_AN_ANSWER,
+                    _ => says::GANTRY_LAYS_A_SPAN,
+                })),
+            ),
             (None, Some(room::Seen::Watchman)) => (
                 Some(String::from(tells::WATCHMAN)),
                 Some(String::from(says::WATCHMAN_LETS_YOU_BY)),
@@ -22040,11 +22170,7 @@ mod tests {
         let mut arcade = Arcade::new();
 
         if done {
-            let mut walked = trail::Trail::new();
-
-            for one in trail::Asked::every() {
-                walked.gave(*one);
-            }
+            let walked = trail::Trail::done();
 
             // **Through `has_walked` and not by filling the trail.** Spec
             // 0119: how far the deck has come is its own field and `new`
@@ -25030,6 +25156,10 @@ mod tests {
 
         for asked in trail::Asked::every() {
             walked.gave(*asked);
+            // **And laid, since spec 0314.** The deck is what the crane
+            // has laid, so a trail that answered every room and laid none
+            // of them brings no deck with it.
+            walked.lay_one();
         }
 
         one.has_walked(walked);
@@ -25465,12 +25595,120 @@ mod tests {
         );
     }
 
+    /// Spec 0314: the crane at the head of the work lays a span.
+    ///
+    /// **Looked at and pressed, which is the whole of the claim.** The
+    /// rooms earn spans and this is where they are spent, so what matters
+    /// is that standing in front of it and pressing is enough and that
+    /// nothing else up there is.
+    #[test]
+    fn the_crane_lays_a_span_you_have_earned() {
+        let mut one = Arcade::new();
+        let mut walked = trail::Trail::new();
+
+        walked.gave(trail::Asked::every()[0]);
+        walked.gave(trail::Asked::every()[1]);
+        one.has_walked(walked);
+
+        assert_eq!(one.trail.owes(), 2, "two answered and none laid");
+
+        let far = one.deck_reaches;
+        let head = bridge::head(one.room.reaches, far);
+        let at = world::placed(vec3(
+            head.x - bridge::LANDING_OUT + 3.4,
+            head.y + 1.0,
+            head.z,
+        ));
+
+        one.at = at;
+        one.plant_the_eye(at.dot(one.over()));
+        one.yaw = -std::f32::consts::FRAC_PI_2;
+        one.pitch = 0.0;
+        one.seen = one.what_i_see();
+
+        assert_eq!(
+            one.seen,
+            Some(room::Seen::Gantry),
+            "standing in front of the crane and looking at it, what I see is {:?}",
+            one.seen
+        );
+
+        one.use_what_i_see();
+
+        assert_eq!(one.trail.owes(), 1, "pressing the crane laid nothing");
+        assert!(
+            bridge::reach(&one.trail) > far,
+            "the span was laid and the deck still reaches {}",
+            far
+        );
+    }
+
+    /// Spec 0315: and a span winding out does not leave you behind.
+    ///
+    /// **The whole six seconds and not the first frame.** Jake fell
+    /// through the landing the first time anybody worked the crane: the
+    /// landing rides the head, a span moves the head two hundred metres,
+    /// and a test that checked one frame of it would have found a
+    /// centimetre of slip and called it nothing.
+    #[test]
+    fn a_span_winding_out_takes_you_with_it() {
+        let mut one = Arcade::new();
+        let mut walked = trail::Trail::new();
+
+        walked.gave(trail::Asked::every()[0]);
+        walked.gave(trail::Asked::every()[1]);
+        one.has_walked(walked);
+
+        let far = one.deck_reaches;
+        let head = bridge::head(one.room.reaches, far);
+        let at = world::placed(vec3(
+            head.x - bridge::LANDING_OUT + 3.4,
+            head.y + 1.0,
+            head.z,
+        ));
+
+        one.at = at;
+        one.plant_the_eye(at.dot(one.over()));
+        one.yaw = -std::f32::consts::FRAC_PI_2;
+        one.seen = one.what_i_see();
+        one.use_what_i_see();
+
+        let dt = 1.0 / 60.0;
+        let mut worst = 0.0f32;
+
+        for _ in 0..((bridge::WINDS + 1.0) / dt) as u32 {
+            one.the_deck_grew(dt);
+
+            let head = bridge::head(one.room.reaches, one.deck_reaches);
+            let flat = world::flattened(one.at);
+
+            worst = worst.max((flat.y - (head.y + 1.0)).abs());
+        }
+
+        assert!(
+            worst < 1.0,
+            "while the span wound out the landing got {:.1} metres away from \
+             the body standing on it",
+            worst
+        );
+        assert!(
+            (one.deck_reaches - bridge::reach(&one.trail)).abs() < 1e-4,
+            "the span did not finish winding: the deck is at {} and owes {}",
+            one.deck_reaches,
+            bridge::reach(&one.trail)
+        );
+    }
+
     fn on_a_finished_bridge() -> Arcade {
         let mut one = Arcade::new();
         let mut walked = trail::Trail::new();
 
         for asked in trail::Asked::every() {
             walked.gave(*asked);
+            // **And laid, since spec 0314.** The deck is what the crane
+            // has laid, so a trail that answered every room and laid none
+            // of them is a bridge nobody has built.
+            walked.lay_one();
         }
 
         one.has_walked(walked);

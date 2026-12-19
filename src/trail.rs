@@ -241,14 +241,28 @@ pub fn stands_at(what: Asked, room: &crate::room::Room) -> Option<glam::Vec3> {
 /// away. It is also what stops this becoming the checklist spec 0036 says
 /// it must not be, since a list of what happened is not a list of what has
 /// not.
+/// The word that marks a laid span in the trail's file. Spec 0314.
+pub const LAID: &str = "laid";
+
 #[derive(Clone, Debug, Default)]
 pub struct Trail {
     given: Vec<Asked>,
+    /// And which of them the crane has laid. Spec 0314.
+    ///
+    /// **A subset of `given` and never anything else.** Answering a room
+    /// earns a span; laying it is a thing you do at the head of the work,
+    /// and until you have gone up and done it the span is owed. Nothing
+    /// can be laid that was not first given, which `lay_one` is the only
+    /// way in.
+    laid: Vec<Asked>,
 }
 
 impl Trail {
     pub fn new() -> Self {
-        Self { given: Vec::new() }
+        Self {
+            given: Vec::new(),
+            laid: Vec::new(),
+        }
     }
 
     /// A room gave up its answer.
@@ -269,6 +283,30 @@ impl Trail {
         &self.given
     }
 
+    /// And those of them whose span is standing. Spec 0314.
+    pub fn laid(&self) -> &[Asked] {
+        &self.laid
+    }
+
+    /// How many spans have been earned and not yet laid.
+    pub fn owes(&self) -> usize {
+        self.given.len() - self.laid.len()
+    }
+
+    /// Lay the next one, which is the earliest given that is not laid.
+    ///
+    /// **In the order they were given and not the order you ask.** The
+    /// crane lays road, and road is laid from the end of the road: which
+    /// room you answered has nothing to say about which metre of deck
+    /// comes next.
+    pub fn lay_one(&mut self) -> Option<Asked> {
+        let next = *self.given.iter().find(|one| !self.laid.contains(one))?;
+
+        self.laid.push(next);
+
+        Some(next)
+    }
+
     /// What this trail looks like written down. Spec 0120.
     ///
     /// One station per line, by name, in the order they were given, which
@@ -277,7 +315,15 @@ impl Trail {
     pub fn written(&self) -> String {
         self.given
             .iter()
-            .map(|one| format!("{}\n", one.named()))
+            .map(|one| match self.laid.contains(one) {
+                // **A mark and not a count.** Spec 0314 needed the file to
+                // remember which spans are standing, and a number of them
+                // at the top would be the one thing spec 0036 says this
+                // file must never grow into. A word after the name says
+                // the same without counting anything.
+                true => format!("{} laid\n", one.named()),
+                false => format!("{}\n", one.named()),
+            })
             .collect()
     }
 
@@ -292,9 +338,38 @@ impl Trail {
         let mut out = Self::new();
 
         for line in text.lines() {
-            if let Some(one) = Asked::of_name(line.trim()) {
-                out.gave(one);
+            let mut words = line.split_whitespace();
+            let Some(one) = words.next().and_then(Asked::of_name) else {
+                continue;
+            };
+
+            out.gave(one);
+
+            // and anything else on the line that is not the mark is
+            // ignored, the way an unknown name is
+            if words.any(|word| word == LAID) {
+                out.laid.push(one);
             }
+        }
+
+        out
+    }
+
+    /// A trail with every question answered and every span laid, which is
+    /// what a finished bridge is. Spec 0314.
+    ///
+    /// **One of these and not one per module.** Since the crane, a
+    /// finished bridge is two things rather than one, and the loop that
+    /// says so was written out in six places: five of them answered every
+    /// room and laid nothing, which is a bridge nobody has built, and the
+    /// tests that read them went looking for Valhalla over a stub.
+    #[cfg(test)]
+    pub fn done() -> Self {
+        let mut out = Self::new();
+
+        for one in Asked::every() {
+            out.gave(*one);
+            out.lay_one();
         }
 
         out
@@ -314,6 +389,59 @@ impl Trail {
 
 #[cfg(test)]
 mod tests {
+    /// Spec 0314: a span is laid once, in the order the rooms gave them.
+    #[test]
+    fn spans_are_laid_in_the_order_they_were_given() {
+        let every = Asked::every();
+        let mut trail = Trail::new();
+
+        for one in every.iter().take(3).rev() {
+            trail.gave(*one);
+        }
+
+        assert_eq!(trail.owes(), 3, "three given and none laid");
+        assert_eq!(
+            trail.lay_one(),
+            Some(every[2]),
+            "the first given is laid first"
+        );
+        assert_eq!(trail.lay_one(), Some(every[1]));
+        assert_eq!(trail.lay_one(), Some(every[0]));
+        assert_eq!(
+            trail.lay_one(),
+            None,
+            "a fourth span out of three questions"
+        );
+        assert_eq!(trail.owes(), 0, "all three laid and still owing");
+    }
+
+    /// Spec 0314: and the file remembers which of them are standing.
+    ///
+    /// **Because the deck is read off them.** A run that laid two spans
+    /// and was reopened with the mark lost would hand the player a bridge
+    /// shorter than the one they walked, with the crane holding stones
+    /// they had already laid.
+    #[test]
+    fn a_laid_span_comes_back_laid() {
+        let every = Asked::every();
+        let mut trail = Trail::new();
+
+        trail.gave(every[0]);
+        trail.gave(every[1]);
+        trail.lay_one();
+
+        let back = Trail::read_back(&trail.written());
+
+        assert_eq!(back.given(), trail.given(), "the given came back wrong");
+        assert_eq!(back.laid(), trail.laid(), "the laid came back wrong");
+        assert_eq!(
+            back.owes(),
+            1,
+            "one of two laid and it owes {}",
+            back.owes()
+        );
+    }
+
     use super::*;
 
     /// Where each one sits in `Asked::every`, by a match the compiler

@@ -357,12 +357,17 @@ pub fn whole(trail: &Trail) -> bool {
 /// here touched.
 pub fn reach(trail: &Trail) -> f32 {
     let every = Asked::every();
-    let given = every
+    // **What the crane has laid and not what the rooms have given.** Spec
+    // 0314. Answering a room earns a span; the span stands when you have
+    // gone up to the head of the work and laid it. Everything that reads
+    // this reads the deck that is there, which is what it always meant,
+    // so the change is in what fills it and nowhere else.
+    let laid = every
         .iter()
-        .filter(|one| trail.given().contains(one))
+        .filter(|one| trail.laid().contains(one))
         .count();
 
-    (given + 1) as f32 / (every.len() + 1) as f32
+    (laid + 1) as f32 / (every.len() + 1) as f32
 }
 
 /// How long one span takes to arrive. Spec 0119.
@@ -4262,6 +4267,274 @@ pub fn landing(reaches: f32, far: f32) -> Vec<Aabb> {
     out
 }
 
+/// How tall the gantry over the head of the work stands, off the landing.
+///
+/// **Five and a half, against a parapet of 0.62.** It has to read as the
+/// tallest thing up here from the foot of the climb, where the whole
+/// landing is a few pixels: a crane is the one silhouette that says work
+/// rather than ruin, and a short one is a gatepost.
+pub const GANTRY_TALL: f32 = 5.5;
+
+/// How far apart its posts stand across the landing.
+///
+/// **Wider than the deck's own six is wrong**, because the thing it lifts
+/// has to pass between them and land on the deck. The deck is `WIDE`, so
+/// this clears that and no more.
+pub const GANTRY_STRADDLE: f32 = 7.2;
+
+/// How thick a gantry timber is.
+pub const GANTRY_THICK: f32 = 0.5;
+
+/// How far in from the west parapet its posts stand.
+pub const GANTRY_IN: f32 = 1.5;
+
+/// How far west of the posts the jib reaches, past the parapet and out
+/// over the drop.
+///
+/// **Out over nothing, which is the whole of the point.** A jib that stops
+/// at the parapet is a gate; one that reaches past it is holding a stone
+/// over the place the next stone goes.
+pub const GANTRY_JIB: f32 = 3.4;
+
+/// How thick the fall hanging off the jib is.
+pub const FALL_THICK: f32 = 0.1;
+
+/// How far below the jib the slung stone hangs.
+pub const SLUNG_DROP: f32 = 2.3;
+
+/// The slung stone itself: a deck block, laid flat and across the way,
+/// which is how a block of road is set.
+pub const SLUNG: Vec3 = vec3(1.4, 0.5, 2.6);
+
+/// How much of the rainbow's own colour an unlaid block carries.
+///
+/// **A third, because the road's colours are not paint.** `spectrum`
+/// answers above one so the deck glows with no light on it, which is
+/// right for a rainbow and makes a stone block into a slab of light. At
+/// a third these read as stone somebody has coloured, and the band each
+/// one is for is still plain.
+pub const UNLAID_PAINT: f32 = 0.22;
+
+/// How many blocks are stacked on the landing waiting to be laid.
+pub const UNLAID: usize = 5;
+
+/// The gantry at the head of the work: two posts, the beam across them,
+/// and the jib that reaches out over the drop.
+///
+/// **The finished bridge has none of it**, the way it has no scaffolding
+/// and no spoil. The working end is where the work has got to, and a crane
+/// left standing on a finished span is a crane nobody came back for.
+///
+/// Boxes and no leaning members. Shear legs would be the real thing and
+/// want a rotation each; a gantry says crane just as plainly and is read
+/// from a thousand metres away as a shape, which is the only distance most
+/// players will ever see it from.
+pub fn gantry(reaches: f32, far: f32) -> Vec<Aabb> {
+    if far >= 1.0 {
+        return Vec::new();
+    }
+
+    let head = head(reaches, far);
+    let half = GANTRY_THICK * 0.5;
+    let posts = head.x - LANDING_OUT + GANTRY_IN;
+    let top = head.y + GANTRY_TALL;
+    let mut out = Vec::new();
+
+    for side in [-1.0f32, 1.0] {
+        let z = head.z + side * GANTRY_STRADDLE * 0.5;
+
+        out.push(Aabb::new(
+            vec3(posts - half, head.y, z - half),
+            vec3(posts + half, top, z + half),
+        ));
+    }
+
+    // the beam across their heads, running the full straddle and a little
+    // past, so the posts carry it rather than butting into it
+    out.push(Aabb::new(
+        vec3(
+            posts - half,
+            top - GANTRY_THICK,
+            head.z - GANTRY_STRADDLE * 0.5 - GANTRY_THICK,
+        ),
+        vec3(
+            posts + half,
+            top,
+            head.z + GANTRY_STRADDLE * 0.5 + GANTRY_THICK,
+        ),
+    ));
+
+    // and the jib, west along the deck's own line, out past the parapet
+    out.push(Aabb::new(
+        vec3(posts - GANTRY_JIB, top - GANTRY_THICK, head.z - half),
+        vec3(posts + half, top, head.z + half),
+    ));
+
+    out
+}
+
+/// Whether a body at this flat spot is standing on the landing, and so
+/// goes where the landing goes. Spec 0315.
+///
+/// **The landing's own footprint and a step either side of it.** The
+/// parapets stand on the slab, the gantry's posts stand on the slab, and
+/// a body up here is on the slab or it is on the deck, which is carried
+/// by `ride` instead.
+pub fn rides_with_the_head(reaches: f32, far: f32, flat: Vec3) -> Option<Vec3> {
+    let head = head(reaches, far);
+    let slab = landing(reaches, far)[0];
+    let out = crate::walk::STEP;
+
+    match flat.x >= slab.min.x - out
+        && flat.x <= slab.max.x + out
+        && flat.z >= slab.min.z - out
+        && flat.z <= slab.max.z + out
+        && (flat.y - head.y).abs() < RAIL_UP + crate::walk::CLIMBS
+    {
+        true => Some(flat - head),
+        false => None,
+    }
+}
+
+/// How far from the gantry you can work it.
+///
+/// **The room's own reach and not further.** A crane you can work from
+/// the middle of the landing is a button on the scenery; one you have to
+/// walk up to is a machine. `crate::room::REACH` is what every other
+/// thing in this building answers from and there is no reason this is
+/// different.
+pub const WORKED_FROM: f32 = crate::room::REACH;
+
+/// Where the gantry is and where you stand to work it, both placed. Spec
+/// 0314.
+///
+/// **One answer for the tour and the test.** Both want the same two
+/// points and neither has any business working them out of the frame's
+/// constants, which is how two accounts of one place start.
+pub fn at_the_crane(reaches: f32, far: f32) -> Option<(Vec3, Vec3)> {
+    let standing = gantry(reaches, far);
+
+    if standing.is_empty() {
+        return None;
+    }
+
+    let head = head(reaches, far);
+    let (anchor, turn) = crate::world::riding(head);
+    let posts = head.x - LANDING_OUT + GANTRY_IN;
+    let put = |at: Vec3| anchor + turn * (at - head);
+
+    Some((
+        put(vec3(posts, head.y + GANTRY_TALL * 0.5, head.z)),
+        put(vec3(posts + WORKED_FROM * 0.5, head.y + 1.0, head.z)),
+    ))
+}
+
+/// Whether you are looking at the gantry, near enough to put a hand on it.
+///
+/// **One box round the whole frame rather than a post at a time.** You
+/// point at a crane, not at a member of it, and three boxes to sight
+/// against would be three answers to one question.
+pub fn worked(reaches: f32, far: f32, from: Vec3, way: Vec3) -> bool {
+    let way = way.normalize_or_zero();
+    let standing = gantry(reaches, far);
+
+    if way == Vec3::ZERO || standing.is_empty() {
+        return false;
+    }
+
+    let head = head(reaches, far);
+    let (anchor, _) = crate::world::riding(head);
+    let mut low = standing[0].min;
+    let mut high = standing[0].max;
+
+    for box_ in standing.iter().skip(1) {
+        low = low.min(box_.min);
+        high = high.max(box_.max);
+    }
+
+    // **Carried to where the landing actually is, and read square.** The
+    // frame is written in the bridge's own terms and the landing rides the
+    // ground; over ten metres of gantry the ground's own turn is a
+    // thousandth of a radian, so the box is put where the work is and left
+    // square to the world, which is what `slab` can answer about.
+    let box_ = Aabb::new(anchor + (low - head), anchor + (high - head));
+
+    crate::room::slab(from, way, &box_).is_some_and(|off| off <= WORKED_FROM)
+}
+
+/// What hangs off the jib: the fall, and the stone on the end of it.
+///
+/// **Stopped mid-lift and not set down.** A stone on the landing is
+/// material; a stone in the air is a job somebody walked away from, and it
+/// is the only thing up here that says the work stopped rather than ended.
+pub fn slung(reaches: f32, far: f32, owes: usize) -> Option<(Aabb, Aabb)> {
+    // **A stone in the crane means a span to lay, and nothing else does.**
+    // Spec 0314. Jake: *a crane and stone suggest action is possible.* They
+    // do, and now it is: the jib holds a stone exactly when you have earned
+    // a span and not laid it, so the thing that invites a hand is only
+    // there when a hand would do something.
+    if far >= 1.0 || owes == 0 {
+        return None;
+    }
+
+    let head = head(reaches, far);
+    let at = head.x - LANDING_OUT + GANTRY_IN - GANTRY_JIB + GANTRY_THICK;
+    let top = head.y + GANTRY_TALL - GANTRY_THICK;
+    let hangs = top - SLUNG_DROP;
+    let half = FALL_THICK * 0.5;
+
+    Some((
+        Aabb::new(
+            vec3(at - half, hangs, head.z - half),
+            vec3(at + half, top, head.z + half),
+        ),
+        Aabb::new(
+            vec3(at - SLUNG.x * 0.5, hangs - SLUNG.y, head.z - SLUNG.z * 0.5),
+            vec3(at + SLUNG.x * 0.5, hangs, head.z + SLUNG.z * 0.5),
+        ),
+    ))
+}
+
+/// The blocks stacked on the landing, waiting their turn.
+///
+/// **The road, before it is road.** Each one carries the colour of the
+/// band it will be, so what is stacked here is plainly the same rainbow
+/// you walked up: the bridge stops because these have not been laid, and
+/// nothing has to say so in words.
+pub fn unlaid(reaches: f32, far: f32) -> Vec<(Aabb, Vec3)> {
+    if far >= 1.0 {
+        return Vec::new();
+    }
+
+    let head = head(reaches, far);
+    // back against the north parapet, out of the lane you walk up, and
+    // clear of the gantry's own post
+    let z = head.z + LANDING_WIDE * 0.5 - RAIL_THICK - SLUNG.z * 0.5 - 0.25;
+    let west = head.x - LANDING_OUT + GANTRY_IN + GANTRY_THICK + 0.6;
+    let step = SLUNG.x + 0.22;
+
+    (0..UNLAID)
+        .map(|n| {
+            // three in the lower course and two on top of them, set back
+            // half a block, the way a stack of anything heavy is left
+            let (row, up) = (n % 3, n / 3);
+            let at = vec3(
+                west + row as f32 * step + up as f32 * step * 0.5,
+                head.y + up as f32 * SLUNG.y,
+                z,
+            );
+
+            (
+                Aabb::new(
+                    vec3(at.x, at.y, at.z - SLUNG.z * 0.5),
+                    vec3(at.x + SLUNG.x, at.y + SLUNG.y, at.z + SLUNG.z * 0.5),
+                ),
+                spectrum(n as f32 / (UNLAID - 1) as f32) * UNLAID_PAINT,
+            )
+        })
+        .collect()
+}
+
 /// Where the watchman stands, and which way he faces.
 ///
 /// **Off the line you walk in on, and not off the end of it.** Dead centre
@@ -4416,6 +4689,15 @@ fn solid_parts(reaches: f32, far: f32) -> (Vec<Aabb>, Vec<Aabb>) {
     out.push(Aabb::from_center_size(stone, size));
 
     let mut aloft = landing(reaches, far);
+
+    // and the work standing on it, where the work has not finished. Spec
+    // 0313. The gantry's posts and the blocks waiting to be laid are
+    // things you walk round, not through; the beam and the jib are over
+    // your head and the slung stone hangs higher still, and they are
+    // listed with them because a crane you can walk through at the top
+    // and not at the bottom is worse than either.
+    aloft.extend(gantry(reaches, far));
+    aloft.extend(unlaid(reaches, far).into_iter().map(|(box_, _)| box_));
     // and the piers, which oversail the kerb they stand on by enough to
     // put your head in one if they were only drawn
     aloft.extend(piers(reaches, far).into_iter().map(|at| {
@@ -4476,6 +4758,7 @@ pub mod tests {
 
         for one in Asked::every() {
             trail.gave(*one);
+            trail.lay_one();
         }
 
         trail
@@ -4833,6 +5116,7 @@ pub mod tests {
 
         for one in Asked::every().iter().skip(1) {
             trail.gave(*one);
+            trail.lay_one();
         }
 
         trail
@@ -4934,6 +5218,142 @@ pub mod tests {
             balusters(REACHES, far).is_empty(),
             "iron on the head of the work"
         );
+    }
+
+    /// Spec 0313: and a finished bridge has none of it.
+    ///
+    /// **Every reach and not only the whole one.** A crane that stayed up
+    /// at one reach in nine would be found by Jake and not by this.
+    #[test]
+    fn the_finished_bridge_has_no_work_standing_on_it() {
+        assert!(
+            gantry(REACHES, 1.0).is_empty(),
+            "a gantry on a finished bridge"
+        );
+        assert!(
+            slung(REACHES, 1.0, 1).is_none(),
+            "a stone slung over a finished bridge"
+        );
+        assert!(
+            slung(REACHES, 0.3333, 0).is_none(),
+            "a stone in the crane with no span owed"
+        );
+        assert!(
+            unlaid(REACHES, 1.0).is_empty(),
+            "blocks left on a finished bridge"
+        );
+
+        let mut trail = Trail::new();
+
+        for asked in crate::trail::Asked::every() {
+            trail.gave(*asked);
+
+            let far = reach(&trail);
+
+            assert_eq!(
+                gantry(REACHES, far).is_empty(),
+                far >= 1.0,
+                "at a reach of {} the gantry is the wrong way about",
+                far
+            );
+        }
+    }
+
+    /// Spec 0313: and what stands on the landing stands on the landing.
+    ///
+    /// **Inside its footprint and on its top.** The first cut had the
+    /// stack laid along the way you arrive, which is seven and a half
+    /// metres of landing against three blocks of 2.6 and the gaps: two of
+    /// the five hung in the air off the east end, over a thousand metres
+    /// of nothing, and from the climb they read as two coloured slabs
+    /// floating beside the bridge.
+    #[test]
+    fn the_work_stands_on_the_landing() {
+        let far = 0.3333;
+        let slab = landing(REACHES, far)[0];
+        let head = head(REACHES, far);
+        // **What stands on the floor, which is the posts and the stack.**
+        // The beam is over their heads and the jib reaches out past the
+        // parapet on purpose, which is what the next test is about.
+        let standing = gantry(REACHES, far)
+            .into_iter()
+            .filter(|box_| box_.min.y < head.y + 1e-3)
+            .chain(unlaid(REACHES, far).into_iter().map(|(box_, _)| box_));
+
+        for box_ in standing {
+            assert!(
+                box_.min.x >= slab.min.x - 1e-3
+                    && box_.max.x <= slab.max.x + 1e-3
+                    && box_.min.z >= slab.min.z - 1e-3
+                    && box_.max.z <= slab.max.z + 1e-3,
+                "{:?} of the work is outside a landing that runs {:?} to {:?}",
+                box_,
+                slab.min,
+                slab.max
+            );
+            assert!(
+                box_.min.y >= head.y - 1e-3,
+                "{:?} of the work is sunk into a landing whose top is {}",
+                box_,
+                head.y
+            );
+        }
+    }
+
+    /// Spec 0313: and the stone is slung out over the place it is going.
+    ///
+    /// **Past the parapet, which is the whole of what it says.** A stone
+    /// set down on the landing is material. A stone hanging over the drop
+    /// is a job somebody stopped doing.
+    #[test]
+    fn the_slung_stone_hangs_out_over_the_drop() {
+        let far = 0.3333;
+        let head = head(REACHES, far);
+        let west = head.x - LANDING_OUT;
+        let (_, stone) = slung(REACHES, far, 1).expect("nothing is slung");
+
+        assert!(
+            stone.max.x < west,
+            "the slung stone runs to {} where the parapet is at {}, so it is \
+             over the landing and not over the drop",
+            stone.max.x,
+            west
+        );
+        assert!(
+            stone.max.y < head.y + GANTRY_TALL - GANTRY_THICK,
+            "the slung stone is at {} and the jib it hangs off is at {}",
+            stone.max.y,
+            head.y + GANTRY_TALL - GANTRY_THICK
+        );
+    }
+
+    /// Spec 0313: and you can still walk up to the parapet past it.
+    ///
+    /// **The lane and not the landing.** The gantry straddles wider than
+    /// the deck on purpose, so the way you arrive is between its posts;
+    /// this is the test that says so, and it is the one that fails the day
+    /// somebody narrows the straddle to make the crane look better.
+    #[test]
+    fn the_way_up_the_landing_is_clear_of_the_work() {
+        let far = 0.3333;
+        let head = head(REACHES, far);
+        let lane = WAY_WIDE * 0.5;
+        let standing = gantry(REACHES, far)
+            .into_iter()
+            .filter(|box_| box_.min.y < head.y + crate::walk::CLIMBS)
+            .chain(unlaid(REACHES, far).into_iter().map(|(box_, _)| box_));
+
+        for box_ in standing {
+            assert!(
+                box_.min.z > head.z + lane || box_.max.z < head.z - lane,
+                "{:?} of the work is in the {} of lane you walk up, which \
+                 runs {} to {} across",
+                box_,
+                WAY_WIDE,
+                head.z - lane,
+                head.z + lane
+            );
+        }
     }
 
     /// Spec 0117: the bank runs exactly the stretch you cannot pass.
@@ -5480,11 +5900,24 @@ pub mod tests {
         for one in every {
             trail.gave(*one);
 
+            // **A question earns a span and does not lay it.** Spec 0314.
+            // The deck is what the crane has laid, so answering a room
+            // moves nothing until you have gone up to the head of the work
+            // and laid it, and this is the test that says which of the two
+            // the deck follows.
+            assert!(
+                (reach(&trail) - was).abs() < 1e-6,
+                "a question on its own moved the end by {}",
+                reach(&trail) - was
+            );
+
+            trail.lay_one();
+
             let now = reach(&trail);
 
             assert!(
                 (now - was - span).abs() < 1e-6,
-                "a question moved the end by {} and a span is {}",
+                "laying a span moved the end by {} and a span is {}",
                 now - was,
                 span
             );
@@ -5843,7 +6276,11 @@ pub mod tests {
         let mut trail = Trail::new();
         let was = reach(&trail);
 
+        // **Given and then laid.** Spec 0314 put the crane between the
+        // two: a question earns a span and the span stands when you have
+        // gone up and laid it, so `reach` does not move on `gave` alone.
         trail.gave(every[0]);
+        trail.lay_one();
 
         let owed = reach(&trail);
         let dt = 1.0 / 60.0;
@@ -8075,6 +8512,7 @@ mod railing_tests {
 
         for one in Asked::every() {
             trail.gave(*one);
+            trail.lay_one();
         }
 
         trail

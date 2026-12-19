@@ -1,0 +1,85 @@
+# 0313 The head of the work looks like work
+
+**Status:** implemented
+**Date:** 2026-12-19
+
+## Goal
+
+Say why Bifröst stops, at the place it stops, without words.
+
+## What Jake asked for
+
+2026-12-19, off his own clip: *the top of the incomplete bridge is looking
+better, could be improved a lot. a clue to why the bridge stops, and in
+general something more detailed than just gray surfaces.*
+
+Standing at the head and looking out, what was there was sky and a flat
+grey slab. The landing, its kerb and its three parapets are the same stone
+as the finished one, so the working end looked like a finished bridge that
+somebody had cut short.
+
+## Behavior
+
+A gantry stands over the last laid stone: two posts, a beam across their
+heads, and a jib reaching out past the west parapet.
+
+A stone hangs off that jib on its fall, out over the drop, at the place the
+next stone goes. **Stopped mid-lift and not set down.** A stone on the
+landing is material; a stone in the air is a job somebody walked away from,
+and it is the only thing up here that says the work stopped rather than
+ended.
+
+Five blocks are stacked against the north parapet, each carrying the colour
+of the band it will be, at `UNLAID_PAINT` of it. **The road, before it is
+road.** What is stacked here is plainly the same rainbow you walked up, so
+the bridge stops because these have not been laid and nothing has to say so
+in words.
+
+The finished bridge has none of it. A crane left standing on a finished
+span is a crane nobody came back for.
+
+The posts and the stack are in `solid_parts` with the landing, so you walk
+round them. The beam, the jib and the slung stone are over your head and go
+in with them: a crane you can walk through at the bottom and not at the top
+is worse than either.
+
+## What was got wrong first
+
+**The stack was laid along the way you arrive.** The landing is seven and a
+half metres from the head to the west parapet, against three blocks of 2.6
+and the gaps between them, so two of the five hung in the air off the east
+end over a thousand metres of nothing. From the climb they read as two
+coloured slabs floating beside the bridge, which is how it was found.
+
+**The blocks glowed.** `spectrum` answers above one, which is right for a
+rainbow and turns a stone block into a slab of light. `UNLAID_PAINT` takes
+them to a fifth of it, where they read as stone somebody has coloured and
+the band each one is for is still plain.
+
+## Acceptance criteria
+
+- A finished bridge carries no gantry, no slung stone and no blocks, at
+  every reach. — `bridge::tests::the_finished_bridge_has_no_work_standing_on_it`
+- The posts and the stack stand inside the landing's footprint and on its
+  top. — `bridge::tests::the_work_stands_on_the_landing`
+- The slung stone hangs past the west parapet and under its own jib. —
+  `bridge::tests::the_slung_stone_hangs_out_over_the_drop`
+- Nothing of the work stands in the lane you walk up. —
+  `bridge::tests::the_way_up_the_landing_is_clear_of_the_work`
+
+### Verified by hand
+
+- Fly to the head of a part-built bridge and look at it from above and from
+  the climb.
+
+## Out of scope
+
+**The rainbow running out before the deck does**, so the colour is the
+finished work and bare stone is laid but not yet painted. It would say the
+same thing along the whole deck rather than only at the end, and it wants
+the ribbon cut into two meshes with two textures, which is a bigger change
+than this one.
+
+**Scaffolding, spoil, a mason's lodge, a barrow.** Less is more: a crane
+and a stack say the whole of it, and each further prop is one more thing
+standing on a landing ten metres across.

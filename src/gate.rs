@@ -489,19 +489,12 @@ mod tests {
     }
 
     use super::*;
-    use crate::trail::Asked;
     use glam::vec3;
 
     const REACHES: f32 = 20.0;
 
     fn done() -> Trail {
-        let mut trail = Trail::new();
-
-        for one in Asked::every() {
-            trail.gave(*one);
-        }
-
-        trail
+        Trail::done()
     }
 
     /// What you can walk into up here, with the gate `swung` of the way

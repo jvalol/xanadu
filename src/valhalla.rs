@@ -2711,7 +2711,6 @@ pub fn night_sky() -> blitzkit::texture::TextureData {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::trail::Asked;
 
     const REACHES: f32 = 20.0;
 
@@ -3003,13 +3002,7 @@ mod tests {
     }
 
     fn done() -> Trail {
-        let mut trail = Trail::new();
-
-        for one in Asked::every() {
-            trail.gave(*one);
-        }
-
-        trail
+        Trail::done()
     }
 
     /// Spec 0067: nobody on a round walks through a wall.

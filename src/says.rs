@@ -52,8 +52,7 @@ pub const BIFROST: &str = "BIFROST";
 /// which is the split spec 0093 made for every other thing here that can
 /// be worked: a plate that says the same words whether or not the thing
 /// will do anything is a plate nobody reads twice.
-pub const GANTRY_LAYS_A_SPAN: &str =
-    "A stone waits in the sling. Press Enter to lay it.";
+pub const GANTRY_LAYS_A_SPAN: &str = "A stone waits in the sling. Press Enter to lay it.";
 pub const GANTRY_WANTS_AN_ANSWER: &str =
     "The sling is empty. The bridge grows by what the rooms give up.";
 

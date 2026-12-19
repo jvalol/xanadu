@@ -1234,6 +1234,13 @@ pub enum Seen {
     /// that a room offers what you are looking at and a man nobody has
     /// looked at has not spoken to you.
     Watchman,
+    /// The gantry at the head of the work. Spec 0314.
+    ///
+    /// **Out in the field with the watchman, and for his reason.** It
+    /// stands on a landing that is wherever the deck has got to, which is
+    /// a question about the trail, and `Room` holds the places this
+    /// building keeps.
+    Gantry,
 }
 
 /// The lids with nothing of the building over them.
