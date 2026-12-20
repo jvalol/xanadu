@@ -211,6 +211,9 @@ stone does not move when the next one lands.
   `bridge::tests::it_names_what_is_left_and_not_what_was_last_done`
 - A kerb piece takes the colour of the room that gave that span, in the order
   given. — `bridge::tests::a_span_wears_the_room_that_paid_for_it`
+- The spans divide the deck that is standing, so the drawn rail runs the
+  whole of it at every stage and not `reach` of it. —
+  `bridge::tests::the_rail_runs_the_deck_at_every_stage`
 - The first span wears nobody's colour. — `bridge::tests::the_first_span_is_nobodys`
 - The spans are counted: no triangle of the kerb runs from one slot to
   another, and a joint of the bar's own colour stands at every boundary. —
