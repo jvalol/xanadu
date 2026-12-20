@@ -5302,6 +5302,28 @@ pub mod tests {
         }
     }
 
+    /// Spec 0324: the climb goes past every one of the sky's cloud decks.
+    ///
+    /// Which is the whole reason [`drawn_over_the_sky`] exists. A deck is
+    /// over everything the world has in it, per the engine's spec 0099,
+    /// and this road leaves the world: raise the sky over the bridge and
+    /// the rung is a lie rather than a trade.
+    #[test]
+    fn the_climb_goes_past_every_cloud_deck() {
+        for deck in &crate::sky::DECKS {
+            let up = crate::sky::deck_up(deck);
+
+            assert!(
+                up < RISE,
+                "the {} deck hangs at {:.0} m and the bridge tops out at \
+                 {:.0}, so the road is drawn over a cloud that is above it",
+                deck.name,
+                up,
+                RISE
+            );
+        }
+    }
+
     fn built(spans: usize) -> Trail {
         let mut trail = Trail::new();
 
