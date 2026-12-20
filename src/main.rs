@@ -6664,6 +6664,8 @@ impl Arcade {
                     aim::NO_SHINE,
                 );
             }
+
+            self.draw_what_a_block_waits_for(scene, cube, &one);
         }
 
         for at in bridge::balusters(self.room.reaches, self.deck_reaches) {
@@ -6700,6 +6702,109 @@ impl Arcade {
                 ),
                 aim::BALUSTER,
             );
+        }
+    }
+
+    /// What a waiting block says it is waiting for: the room's own thing,
+    /// standing on the end turned towards the way you arrive.
+    ///
+    /// **A shape and not a shade.** Spec 0329. Jake, at the stack: *i
+    /// still feel like those blocks could have more obvious clues other
+    /// than color.* The colour was there and was 0.22 m of a 2.6 m block,
+    /// two kerb strips either side of a full rainbow, so five blocks were
+    /// five of the same thing. Each of these is the thing the room is,
+    /// borrowed off the room: the same picture, the same mesh, the same
+    /// ball.
+    ///
+    /// **Borrowed and not copied.** The fractal is `self.mandel`, which
+    /// is the picture hanging in the gallery; the tesseract is
+    /// `self.shown`, which is the one turning on its plinth and turns
+    /// here too. A second account of either is two lists of one thing.
+    fn draw_what_a_block_waits_for(
+        &self,
+        scene: &mut Scene,
+        cube: blitzkit::renderer::scene::MeshId,
+        one: &bridge::Waiting,
+    ) {
+        use crate::trail::Asked;
+
+        let reaches = self.room.reaches;
+        let middle = one.token.center();
+        // the flat ones are mounted on the face; the round ones stand
+        // their own width out of it
+        let flat = bridge::rides_on_head(
+            reaches,
+            self.deck_reaches,
+            Transform::at(vec3(
+                middle.x,
+                middle.y,
+                one.token.max.z - bridge::TOKEN_PROUD * 0.5,
+            ))
+            .with_scale(vec3(
+                bridge::TOKEN_WIDE,
+                bridge::TOKEN_WIDE,
+                bridge::TOKEN_PROUD,
+            )),
+        );
+        let round = bridge::rides_on_head(
+            reaches,
+            self.deck_reaches,
+            Transform::at(middle).with_scale(Vec3::splat(bridge::TOKEN_WIDE)),
+        );
+        let worn = glam::vec4(one.paint.x, one.paint.y, one.paint.z, 1.0);
+
+        match one.what {
+            // the gallery's own picture, which is the one thing in this
+            // building nobody could mistake for anything else
+            Asked::DivedIntoTheSet => {
+                if let Some(picture) = self.mandel {
+                    scene.push_textured(cube, picture, &flat, aim::AS_PAINTED, aim::NO_SHINE);
+                }
+            }
+            // the shape off its plinth, at the size the display fits it
+            // to, scaled down by what this is against that
+            Asked::SteppedIntoTheTesseract => {
+                let nth = display::tesseract();
+
+                if let (Some(mesh), Some(stands)) =
+                    (self.shown.get(nth).copied(), self.room.displays.get(nth))
+                {
+                    scene.push_plain(
+                        mesh,
+                        &bridge::rides_on_head(
+                            reaches,
+                            self.deck_reaches,
+                            Transform::at(middle).with_scale(Vec3::splat(
+                                stands.scale * bridge::TOKEN_WIDE / display::ACROSS,
+                            )),
+                        ),
+                        worn,
+                    );
+                }
+            }
+            // a shard of the corridor's glass: cool, and the one pinpoint
+            // highlight in the yard
+            Asked::WalkedTheMirrors => {
+                scene.push_material(cube, &flat, glam::vec4(0.76, 0.80, 0.84, 1.0), aim::DULL)
+            }
+            // the ball off the plinth, seen through as that one is
+            Asked::CrossedTheGlass => {
+                if let Some(ball) = self.ball_mesh {
+                    scene.push_material(
+                        ball,
+                        &round,
+                        glam::vec4(0.62, 0.70, 0.82, 0.55),
+                        aim::DULL,
+                    );
+                }
+            }
+            // and a sun, which is a colour over one and needs no light on
+            // it, per the engine's spec 0015
+            Asked::ReachedTheSun => {
+                if let Some(ball) = self.ball_mesh {
+                    scene.push_plain(ball, &round, glam::vec4(2.4, 1.6, 0.6, 1.0));
+                }
+            }
         }
     }
 

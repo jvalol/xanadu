@@ -4967,12 +4967,23 @@ pub struct Waiting {
     pub kerbs: [Aabb; 2],
     /// What those kerbs wear: the room that will pay for this span.
     pub paint: Vec3,
+    /// Which room that is, which is what stands on the block's end.
+    pub what: crate::trail::Asked,
+    /// Where that room's own thing stands: a box of [`TOKEN_WIDE`] on
+    /// the block's east face, turned towards the way you arrive.
+    pub token: Aabb,
 }
 
 impl Waiting {
     /// The whole block as one box, which is what you walk round.
     pub fn whole(&self) -> Aabb {
-        Aabb::new(self.stone.min, self.kerbs[1].max.max(self.kerbs[0].max))
+        // **The token too**, since spec 0329 stands it out over the east
+        // face and anything standing in the yard has to be in the box the
+        // yard is measured against.
+        Aabb::new(
+            self.stone.min,
+            self.kerbs[1].max.max(self.kerbs[0].max).max(self.token.max),
+        )
     }
 }
 
@@ -5017,7 +5028,11 @@ pub fn unlaid(reaches: f32, far: f32, trail: &Trail) -> Vec<Waiting> {
     let head = head(reaches, far);
     // back against the north parapet, out of the lane you walk up, and
     // clear of the gantry's own post
-    let z = head.z + LANDING_WIDE * 0.5 - RAIL_THICK - SLUNG.z * 0.5 - 0.25;
+    // **And right back against it**, within two centimetres, since spec
+    // 0329. It stood a quarter of a metre off the parapet for no reason
+    // anybody wrote down, and the token on the block's south face wants
+    // every centimetre there is between the stack and the lane.
+    let z = head.z + LANDING_WIDE * 0.5 - RAIL_THICK - SLUNG.z * 0.5 - 0.02;
     let west = head.x - LANDING_OUT + GANTRY_IN + GANTRY_THICK + 0.6;
     let step = SLUNG.x + UNLAID_APART;
 
@@ -5072,15 +5087,54 @@ pub fn unlaid(reaches: f32, far: f32, trail: &Trail) -> Vec<Waiting> {
             // [`room_colour`] names the hue and this names the brightness
             let paint = room_colour(what).truncate();
 
+            // and the room's own thing standing on the end of it, turned
+            // the way you arrive. Spec 0329.
+            let (along, up) = (
+                (stone.min.x + stone.max.x) * 0.5,
+                (stone.min.y + stone.max.y) * 0.5,
+            );
+            let token = Aabb::new(
+                vec3(
+                    along - TOKEN_WIDE * 0.5,
+                    up - TOKEN_WIDE * 0.5,
+                    stone.min.z - TOKEN_WIDE,
+                ),
+                vec3(along + TOKEN_WIDE * 0.5, up + TOKEN_WIDE * 0.5, stone.min.z),
+            );
+
             Waiting {
                 stone,
                 road,
                 kerbs,
                 paint: paint / paint.max_element() * UNLAID_PAINT,
+                what,
+                token,
             }
         })
         .collect()
 }
+
+/// How big the room's own thing stands on the end of a waiting block,
+/// and how far out from the stone.
+///
+/// **On the south face and not on the top or the end.** Spec 0329. Jake,
+/// looking at the stack: *i still feel like those blocks could have more
+/// obvious clues other than color.* The top of a block is where the
+/// rainbow is and is also what the next course sits on, so most of the
+/// stack has no top you can see; the east end is 0.34 from the next
+/// block's west end, so only the last one in a course shows it. The
+/// south face is the long one, it faces the lane you walk up, and every
+/// block in the pile has its own.
+///
+/// **A third taller than the block's height**, which is 0.36 against a
+/// stone half a metre tall, so there is a hand's width of plain stone
+/// above and below it and it reads as mounted rather than as the face
+/// itself.
+pub const TOKEN_WIDE: f32 = 0.36;
+
+/// How thick the flat ones are: the fractal's picture and the mirror's
+/// shard. The round ones stand their own width proud.
+pub const TOKEN_PROUD: f32 = 0.08;
 
 /// Where the watchman stands, and which way he faces.
 ///
@@ -5591,6 +5645,65 @@ pub mod tests {
                     whole.max.x,
                     slab.min.x,
                     slab.max.x
+                );
+            }
+        }
+    }
+
+    /// Spec 0329: every block in the yard carries the room's own thing,
+    /// standing on its south face.
+    ///
+    /// **Mounted and not buried.** A token flush with the face is a
+    /// painted square, and one the size of the face is the face. This
+    /// holds it to standing proud of the stone, being inside the block's
+    /// own length and height, and leaving a margin of plain stone above
+    /// and below.
+    #[test]
+    fn every_waiting_block_carries_a_token() {
+        for spans in 0..SPANS {
+            let trail = built(spans);
+            let far = reach(&trail);
+
+            for (n, block) in unlaid(REACHES, far, &trail).iter().enumerate() {
+                let (token, stone) = (block.token, block.stone);
+
+                assert!(
+                    (token.max.z - stone.min.z).abs() < 1e-3,
+                    "at {} spans block {}'s token backs onto {} and the \
+                     stone's south face is {}",
+                    spans,
+                    n,
+                    token.max.z,
+                    stone.min.z
+                );
+                assert!(
+                    token.min.z < stone.min.z - 1e-3,
+                    "at {} spans block {}'s token stands nothing proud of \
+                     the face",
+                    spans,
+                    n
+                );
+                assert!(
+                    token.min.x > stone.min.x && token.max.x < stone.max.x,
+                    "at {} spans block {}'s token runs {:.2} to {:.2} on a \
+                     stone running {:.2} to {:.2}",
+                    spans,
+                    n,
+                    token.min.x,
+                    token.max.x,
+                    stone.min.x,
+                    stone.max.x
+                );
+                assert!(
+                    token.min.y > stone.min.y + 1e-3 && token.max.y < stone.max.y - 1e-3,
+                    "at {} spans block {}'s token runs {:.2} to {:.2} tall \
+                     on a stone running {:.2} to {:.2}",
+                    spans,
+                    n,
+                    token.min.y,
+                    token.max.y,
+                    stone.min.y,
+                    stone.max.y
                 );
             }
         }
