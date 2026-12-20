@@ -225,7 +225,8 @@ it covers what casts rather than what you can see.
 been asked for a height field.
 
 **What grass sounds like.** `noise::underfoot` has no grass in it, so the
-field is walked on gravel.
+field is walked on gravel. **Closed by spec 0318**, which gave it four
+recordings of its own.
 
 **Anything at all behind you.** You can walk back into the garden, and from
 far enough out the building is below the horizon, and that is the whole of

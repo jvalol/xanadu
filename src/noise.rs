@@ -49,6 +49,13 @@ pub enum Underfoot {
     Tile,
     /// And the garden, which is raked gravel.
     Gravel,
+    /// The field, which is grass.
+    ///
+    /// **The last floor to get its own recording.** Spec 0040 shipped the
+    /// field borrowing gravel and said in writing that it was a hole: it
+    /// is the one surface out here, it is the first thing anybody walks
+    /// on leaving the building, and Jake heard it as a building site.
+    Grass,
 }
 
 /// Which room of the building a point is in.
@@ -251,10 +258,12 @@ pub fn underfoot(reaches: f32, at: Vec3) -> Underfoot {
         // go down to
         Room::Nook | Room::Stair | Room::Cellar => Underfoot::Boards,
         Room::Garden => Underfoot::Gravel,
-        // grass sounds nothing like gravel and this building has no grass
-        // to sound with yet, so the field borrows the nearest thing it has
-        // and spec 0040 carries it as a hole rather than a decision.
-        Room::Field => Underfoot::Gravel,
+        // and the field has its own since spec 0318. It borrowed the
+        // garden's gravel until then, which spec 0040 carried as a hole
+        // rather than a decision, and Jake named it the first time the
+        // grass was the thing he was standing on: *it's a rainbow bridge,
+        // not a construction site.*
+        Room::Field => Underfoot::Grass,
         // and the space behind the wall is carpeted like the hall on purpose,
         // per spec 0011: its floor is at the hall's height and the one thing
         // that should not change when you step through is you
@@ -435,16 +444,23 @@ pub fn steps(on: Underfoot) -> &'static [&'static [u8]] {
             include_bytes!("../res/steps/gravel5.wav"),
             include_bytes!("../res/steps/gravel6.wav"),
         ],
+        Underfoot::Grass => &[
+            include_bytes!("../res/steps/grass1.wav"),
+            include_bytes!("../res/steps/grass2.wav"),
+            include_bytes!("../res/steps/grass3.wav"),
+            include_bytes!("../res/steps/grass4.wav"),
+        ],
     }
 }
 
 /// Every floor there is, so the one list of them is this one.
-pub const FLOORS: [Underfoot; 5] = [
+pub const FLOORS: [Underfoot; 6] = [
     Underfoot::Carpet,
     Underfoot::Water,
     Underfoot::Boards,
     Underfoot::Tile,
     Underfoot::Gravel,
+    Underfoot::Grass,
 ];
 
 /// How loud each floor is against the others.
@@ -460,6 +476,9 @@ pub fn loudness(on: Underfoot) -> f32 {
         Underfoot::Boards => 0.48,
         Underfoot::Tile => 0.58,
         Underfoot::Gravel => 0.5,
+        // quieter than anything but the carpet, because grass gives under
+        // a foot where every other floor here holds it
+        Underfoot::Grass => 0.38,
     }
 }
 
@@ -2014,6 +2033,24 @@ mod tests {
                 "the garden",
                 vec3(garden.x, 0.0, garden.z),
                 Underfoot::Gravel,
+            ),
+            // and out past its west face, where the grass starts. Named
+            // here beside the garden on purpose: these two were one
+            // sound until spec 0318 and the pair is what says they are
+            // not. Taken at the ground the globe actually gives, which
+            // is the other half of what was wrong out here.
+            (
+                "the grass by the bridge's foot",
+                {
+                    let foot = crate::bridge::foot(reaches);
+
+                    vec3(
+                        foot.x + 8.0,
+                        -crate::world::drops_over(glam::vec2(foot.x + 8.0, foot.z).length()),
+                        foot.z,
+                    )
+                },
+                Underfoot::Grass,
             ),
             // the walk round the pond, which is the other end of the garden
             (

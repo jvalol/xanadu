@@ -5,7 +5,7 @@ code that plays it until these, and the footsteps were the one thing that could
 not be: they were the best measured and worst sounding thing in here, and they
 were taken out in `e187000` until they sounded like footsteps.
 
-All four sources are **CC0**, which asks for nothing. The credit below is
+All five sources are **CC0**, which asks for nothing. The credit below is
 courtesy and not a condition.
 
 | Surface | Variants | From |
@@ -15,6 +15,7 @@ courtesy and not a condition.
 | `tile` | 4 | Owlish Media again, the four reverberant ones |
 | `gravel` | 6 | Fantozzi's Footsteps, the sand half |
 | `water` | 6 | [Slow Water Footsteps](https://freesound.org/people/Adielees9/sounds/369580/) by Adielees9 on Freesound |
+| `grass` | 4 | [Footsteps](https://freesound.org/people/OwlStorm/packs/9344/) by OwlStorm on Freesound, `Grassy Footstep 1`–`4` |
 
 ## What was done to them
 
@@ -44,6 +45,28 @@ No filtering, no pitching, no layering. A recording shaped into something it
 is not is halfway back to arithmetic, and arithmetic is what this replaced. The
 pitch and level that vary from step to step are applied at run time by
 `Samples::pitched` and `Samples::gain`, per the engine's spec 0045.
+
+## Where the grass came from
+
+The field borrowed the garden's gravel from spec 0040 until spec 0318, and
+0040 said in writing that this was a hole rather than a decision. Jake heard
+it from the bridge's foot: *the footsteps sounds like gravel. it's a rainbow
+bridge, not a construction site.*
+
+OwlStorm's pack holds exactly four grassy footsteps and nothing else was
+needed: one recordist, one surface, one afternoon, already cut to single
+steps. Freesound's preview mp3 again, for the same reason the water is, and
+CC0 covers it as fully as the original.
+
+Measured against every other floor here on one script, on the loudest 1024
+samples of each: grass runs 2702 to 3929 Hz at the centroid with 54 to 72 per
+cent of its energy under 1.5 kHz. The indoor floors are 824 to 1907 Hz and 62
+to 89 per cent; gravel is 4043 to 4761 Hz and 12 to 19. So it is a footfall
+with a lot of grass on top of it, which is what grass is, and it is nowhere
+near the gravel it replaced. **That is the measurement and not the judgement.**
+The thing that was wrong with the two sets before these was that they were
+textures with a pitch rather than footfalls, and the measurement is only good
+for catching that again.
 
 ## Where the water came from
 
