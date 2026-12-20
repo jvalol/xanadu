@@ -5025,11 +5025,19 @@ pub fn unlaid(reaches: f32, far: f32, trail: &Trail) -> Vec<Waiting> {
         .into_iter()
         .enumerate()
         .map(|(n, what)| {
-            // three in the lower course and two on top of them, set back
-            // half a block, the way a stack of anything heavy is left
-            let (row, up) = (n % 3, n / 3);
+            // two to a course, each one set back a hand's width on the
+            // one below, the way a stack of anything heavy is left.
+            //
+            // **Two and not three.** Spec 0328. Three was 4.88 m of the
+            // 5.5 the yard has and the third one hung over the head of
+            // the deck by half a metre, into the deck's own kerb and
+            // into spec 0327's return across the corner: Jake, standing
+            // at the stack, *there's some oddness here.* And the setback
+            // is `UNLAID_APART` rather than half a step, or a third
+            // course puts the pile back in the rail it was moved out of.
+            let (row, up) = (n % 2, n / 2);
             let at = vec3(
-                west + row as f32 * step + up as f32 * step * 0.5,
+                west + row as f32 * step + up as f32 * UNLAID_APART,
                 head.y + up as f32 * SLUNG.y,
                 z,
             );
@@ -5516,6 +5524,73 @@ pub mod tests {
                      it is threshold stone",
                     spans,
                     box_
+                );
+            }
+        }
+    }
+
+    /// Spec 0328: nothing waiting to be laid stands in a rail.
+    ///
+    /// **The deck's kerb and the landing's both.** The yard the blocks
+    /// are stacked in is 5.5 m between the gantry's post and the head,
+    /// and a row of three is 4.88 of it with the setback still to come.
+    /// What it ran into was the return spec 0327 put across the corner
+    /// and the deck's own kerb beyond it, which from the ground is a
+    /// wedge of parapet crossing a block at an angle. Jake: *there's
+    /// some oddness here.*
+    #[test]
+    fn nothing_waiting_to_be_laid_stands_in_a_rail() {
+        for spans in 0..SPANS {
+            let trail = built(spans);
+            let far = reach(&trail);
+            let bars: Vec<_> = landing_rail(REACHES, far)
+                .into_iter()
+                .chain(kerbs(REACHES, far))
+                .collect();
+
+            for (n, block) in unlaid(REACHES, far, &trail).iter().enumerate() {
+                let whole = block.whole();
+
+                for bar in &bars {
+                    assert!(
+                        !whole.intersects(bar),
+                        "at {} spans block {} of the stack stands at {:?} \
+                         and a bar of the rail is at {:?}",
+                        spans,
+                        n,
+                        whole,
+                        bar
+                    );
+                }
+            }
+        }
+    }
+
+    /// Spec 0328: and all of it stands on the landing.
+    ///
+    /// A block of stone floating off the east edge is what a row too long
+    /// for its yard does next, and the slab is the only thing up here
+    /// holding anything.
+    #[test]
+    fn nothing_waiting_to_be_laid_hangs_off_the_landing() {
+        for spans in 0..SPANS {
+            let trail = built(spans);
+            let far = reach(&trail);
+            let slab = slab(REACHES, far);
+
+            for (n, block) in unlaid(REACHES, far, &trail).iter().enumerate() {
+                let whole = block.whole();
+
+                assert!(
+                    whole.min.x > slab.min.x - 1e-3 && whole.max.x < slab.max.x + 1e-3,
+                    "at {} spans block {} runs {:.2} to {:.2} and the slab \
+                     runs {:.2} to {:.2}",
+                    spans,
+                    n,
+                    whole.min.x,
+                    whole.max.x,
+                    slab.min.x,
+                    slab.max.x
                 );
             }
         }
