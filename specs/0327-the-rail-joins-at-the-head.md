@@ -78,6 +78,9 @@ further.
 - the return meets the side run's inner face, reaches the kerb's inner
   face, and ends on the plane the kerb stops on, at every length —
   `bridge::tests::the_rail_turns_the_corner_without_a_gap`
+- the two lists are a partition of the landing's own, and nothing on the
+  west edge is ever painted as rail —
+  `bridge::tests::the_landing_is_stone_or_rail_and_never_both`
 - the way up the landing is still clear of the work —
   `bridge::tests::the_way_up_the_landing_is_clear_of_the_work`
 - and there is still no way off the side at the head —
