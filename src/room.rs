@@ -5577,7 +5577,11 @@ mod tests {
         // out at the village a box's coordinates are ninety five metres
         // round the world and nothing like the numbers the lattice's
         // grounds are written in.
-        solid.extend(crate::bridge::solid_flat(reaches, 1.0));
+        solid.extend(crate::bridge::solid_flat(
+            reaches,
+            1.0,
+            &crate::trail::Trail::done(),
+        ));
         solid.extend(crate::valhalla::solid_flat(reaches, &trail));
         solid.extend(crate::village::solid_flat(reaches));
         solid.extend(crate::field::solid(reaches, crate::village::at(reaches)));

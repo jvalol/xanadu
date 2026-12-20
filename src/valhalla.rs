@@ -2903,7 +2903,7 @@ mod tests {
     /// The bridge and the hall, as boxes that can be turned, which is what
     /// a walk wants: spec 0136 stands both of them on the ground.
     fn everything_turned(at: Vec3) -> Vec<blitzkit::collision::Obb> {
-        let mut out = crate::bridge::solid_turned(REACHES, crate::bridge::reach(&done()));
+        let mut out = crate::bridge::solid_turned(REACHES, crate::bridge::reach(&done()), &done());
         out.extend(stops_you(REACHES, &done(), at));
         out
     }
@@ -2919,7 +2919,7 @@ mod tests {
     /// about where the hall ended up; read flat it answers about what the
     /// hall is, which is what a plan asks.
     fn everything() -> Vec<Aabb> {
-        let mut out = crate::bridge::solid_flat(REACHES, crate::bridge::reach(&done()));
+        let mut out = crate::bridge::solid_flat(REACHES, crate::bridge::reach(&done()), &done());
 
         out.extend(solid_flat(REACHES, &done()));
         out

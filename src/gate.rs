@@ -501,7 +501,7 @@ mod tests {
     /// open: the bridge, the gate and the place through it.
     fn up_here(swung: f32) -> Vec<blitzkit::collision::Obb> {
         let trail = done();
-        let mut out = bridge::solid_turned(REACHES, bridge::reach(&trail));
+        let mut out = bridge::solid_turned(REACHES, bridge::reach(&trail), &trail);
 
         out.extend(solid_turned(REACHES, &trail, swung));
         out.extend(crate::valhalla::solid_turned(REACHES, &trail));

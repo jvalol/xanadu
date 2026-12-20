@@ -5528,7 +5528,7 @@ mod tests {
             trail
         };
 
-        for one in crate::bridge::solid(REACHES, crate::bridge::reach(&trail)) {
+        for one in crate::bridge::solid(REACHES, crate::bridge::reach(&trail), &trail) {
             assert!(
                 !box_.intersects(&one),
                 "the bridge runs through the village at {:?}",

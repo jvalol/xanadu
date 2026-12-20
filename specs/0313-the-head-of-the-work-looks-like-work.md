@@ -66,6 +66,35 @@ and none of them lights itself.
 That is two misses on one number in one afternoon, which is why the test
 holds both ends of it and has a control at each.
 
+**And the stack was five blocks always.** Jake, standing on the landing
+with three spans up, 2026-12-20: *the blocks are intended as what's left?
+what's accomplished on the trail? because i count five and i asked for 3
+spans.* They were what is left, and they were `UNLAID: usize = 5`, so the
+thing whose whole job is to say how much road is still to come said the
+same number the whole way up and only went out at the end. Six stones on a
+bridge with one span standing, five on the landing and one in the crane,
+and five again with four spans up.
+
+The stack holds what you have not earned, the crane what you have earned
+and not laid, and the deck what is laid. Those three and the span nobody
+paid for are `SPANS` at every stage, and nothing is in two places or
+nowhere. Each block wears its own room's colour from `room_colour` rather
+than a stop picked by its place in the stack, because which rooms are left
+is a set and not a run: answer two of the five and the three that remain
+can be any three of the colours.
+
+**Which wants the trail and not just the reach**, so `unlaid` and the
+`solid_*` chain under it carry both. They are two readings and not one
+number said twice: `far` is where the deck has got to and animates over
+the six seconds a span winds in, and the trail is the record. Spec 0119 is
+why they differ, and it is exactly the case where one cannot stand in for
+the other.
+
+**The slung stone was never in the colliders.** The comment in
+`solid_parts` said it was. It hangs 2.2 m over the landing and you walk
+under it, so nothing was wrong except the reason written beside it, which
+reads the same as a checked one once it is committed.
+
 ## Acceptance criteria
 
 - A finished bridge carries no gantry, no slung stone and no blocks, at
@@ -79,11 +108,16 @@ holds both ends of it and has a control at each.
   `bridge::tests::an_unlaid_block_is_stone_with_a_painted_top`
 - Nothing of the work stands in the lane you walk up. —
   `bridge::tests::the_way_up_the_landing_is_clear_of_the_work`
+- Every span of the bridge is in exactly one of the three places, at every
+  stage and with a span earned and not laid. —
+  `bridge::tests::every_span_is_somewhere`
 
 ### Verified by hand
 
 - Fly to the head of a part-built bridge and look at it from above and from
   the climb.
+- Stand on the landing at three spans and count the blocks, which is what
+  found this. — `./stand --spans 3`
 
 ## Out of scope
 

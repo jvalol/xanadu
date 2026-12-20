@@ -4601,9 +4601,6 @@ pub const UNLAID_CAP: f32 = 0.09;
 /// shoulder is a wall with stripes on it.
 pub const UNLAID_APART: f32 = 0.34;
 
-/// How many blocks are stacked on the landing waiting to be laid.
-pub const UNLAID: usize = 5;
-
 /// The gantry at the head of the work: two posts, the beam across them,
 /// and the jib that reaches out over the drop.
 ///
@@ -4781,14 +4778,41 @@ pub fn slung(reaches: f32, far: f32, owes: usize) -> Option<(Aabb, Aabb)> {
     ))
 }
 
-/// The blocks stacked on the landing, waiting their turn.
+/// The blocks stacked on the landing, waiting their turn: one a room you
+/// have not answered, wearing that room's own colour.
 ///
 /// **The road, before it is road.** Each one carries the colour of the
 /// band it will be, so what is stacked here is plainly the same rainbow
 /// you walked up: the bridge stops because these have not been laid, and
 /// nothing has to say so in words.
-pub fn unlaid(reaches: f32, far: f32) -> Vec<(Aabb, Aabb, Vec3)> {
-    if far >= 1.0 {
+///
+/// **The stack is what is left, and used to be five of them always.**
+/// Jake, standing on the landing at three spans: *the blocks are intended
+/// as what's left? what's accomplished on the trail? because i count five
+/// and i asked for 3 spans.* They were what is left, and they were a
+/// constant, so the thing whose whole job is to say how much road there
+/// is to come said the same number the whole way up and only went out at
+/// the end. Six stones on a bridge with one span standing, five of them
+/// stacked and one in the crane, and five of them again with four spans
+/// up.
+///
+/// **So the stack holds what you have not earned**, the crane what you
+/// have earned and not laid, and the deck what is laid. Those three and
+/// the span nobody paid for are [`SPANS`] at every stage, which is
+/// `tests::every_span_is_somewhere` and is the whole account.
+///
+/// **And the trail and `far` are two readings.** `far` is where the deck
+/// has got to and animates over the six seconds a span winds in; the
+/// trail is the record. They agree everywhere except those six seconds,
+/// which is spec 0119, so one of them cannot stand in for the other.
+pub fn unlaid(reaches: f32, far: f32, trail: &Trail) -> Vec<(Aabb, Aabb, Vec3)> {
+    let waiting: Vec<crate::trail::Asked> = crate::trail::Asked::every()
+        .iter()
+        .filter(|one| !trail.given().contains(one))
+        .copied()
+        .collect();
+
+    if far >= 1.0 || waiting.is_empty() {
         return Vec::new();
     }
 
@@ -4799,8 +4823,10 @@ pub fn unlaid(reaches: f32, far: f32) -> Vec<(Aabb, Aabb, Vec3)> {
     let west = head.x - LANDING_OUT + GANTRY_IN + GANTRY_THICK + 0.6;
     let step = SLUNG.x + UNLAID_APART;
 
-    (0..UNLAID)
-        .map(|n| {
+    waiting
+        .into_iter()
+        .enumerate()
+        .map(|(n, what)| {
             // three in the lower course and two on top of them, set back
             // half a block, the way a stack of anything heavy is left
             let (row, up) = (n % 3, n / 3);
@@ -4821,7 +4847,10 @@ pub fn unlaid(reaches: f32, far: f32) -> Vec<(Aabb, Aabb, Vec3)> {
                 vec3(at.x, stone.max.y, at.z - SLUNG.z * 0.5),
                 vec3(at.x + SLUNG.x, at.y + SLUNG.y, at.z + SLUNG.z * 0.5),
             );
-            let paint = spectrum(n as f32 / (UNLAID - 1) as f32);
+            // the room's own colour, relit: a block on a landing in
+            // daylight is not a ribbon you look along for a kilometre, so
+            // [`room_colour`] names the hue and this names the brightness
+            let paint = room_colour(what).truncate();
 
             (stone, cap, paint / paint.max_element() * UNLAID_PAINT)
         })
@@ -4895,8 +4924,8 @@ pub fn rides_on_head(
 /// standing level on a curve, which is what took the floor off the
 /// radius. So a tread eleven hundred metres out is turned by the ground
 /// under *it*, and the deck's own climb and the ground's curve compose.
-pub fn solid_turned(reaches: f32, far: f32) -> Vec<blitzkit::collision::Obb> {
-    let (ramp, aloft) = solid_parts(reaches, far);
+pub fn solid_turned(reaches: f32, far: f32, trail: &Trail) -> Vec<blitzkit::collision::Obb> {
+    let (ramp, aloft) = solid_parts(reaches, far, trail);
     let stood = head(reaches, far);
     let (anchor, turn) = crate::world::riding(stood);
     let mut out: Vec<blitzkit::collision::Obb> = ramp.iter().map(crate::world::laid).collect();
@@ -4916,8 +4945,8 @@ pub fn solid_turned(reaches: f32, far: f32) -> Vec<blitzkit::collision::Obb> {
 /// `solid_turned` above. What is left asks where the bridge roughly is,
 /// which is a floor plan question and a wrong thing to walk on.
 #[cfg(test)]
-pub fn solid(reaches: f32, far: f32) -> Vec<Aabb> {
-    solid_turned(reaches, far)
+pub fn solid(reaches: f32, far: f32, trail: &Trail) -> Vec<Aabb> {
+    solid_turned(reaches, far, trail)
         .iter()
         .map(|box_| box_.bounds())
         .collect()
@@ -4927,8 +4956,8 @@ pub fn solid(reaches: f32, far: f32) -> Vec<Aabb> {
 /// [`solid_turned`], which carries the two halves onto the world by their
 /// own two maps; this is the floor plan, which is both of them as written.
 #[cfg(test)]
-pub(crate) fn solid_flat(reaches: f32, far: f32) -> Vec<Aabb> {
-    let (mut out, aloft) = solid_parts(reaches, far);
+pub(crate) fn solid_flat(reaches: f32, far: f32, trail: &Trail) -> Vec<Aabb> {
+    let (mut out, aloft) = solid_parts(reaches, far, trail);
 
     out.extend(aloft);
     out
@@ -4952,7 +4981,7 @@ pub(crate) fn solid_flat(reaches: f32, far: f32) -> Vec<Aabb> {
 /// landing you can see, and the first of them stood across Valhalla's
 /// doorway with nothing drawn there at all.
 /// `valhalla::tests::the_hall_is_a_way_in_and_a_way_out` is what said so.
-fn solid_parts(reaches: f32, far: f32) -> (Vec<Aabb>, Vec<Aabb>) {
+fn solid_parts(reaches: f32, far: f32, trail: &Trail) -> (Vec<Aabb>, Vec<Aabb>) {
     // **As far as it has got, and no further.** Spec 0117: the deck is
     // drawn to `reach` and this is what you stand on, so the two read the
     // same number or there is invisible deck past the cut end.
@@ -4985,13 +5014,19 @@ fn solid_parts(reaches: f32, far: f32) -> (Vec<Aabb>, Vec<Aabb>) {
 
     // and the work standing on it, where the work has not finished. Spec
     // 0313. The gantry's posts and the blocks waiting to be laid are
-    // things you walk round, not through; the beam and the jib are over
-    // your head and the slung stone hangs higher still, and they are
-    // listed with them because a crane you can walk through at the top
-    // and not at the bottom is worse than either.
+    // things you walk round, not through, and the beam and the jib go in
+    // with them because a crane you can walk through at the top and not
+    // at the bottom is worse than either.
+    //
+    // **The slung stone is not here**, which this said it was until
+    // 2026-12-20. It hangs 2.2 m over the landing, which is `GANTRY_TALL`
+    // less `GANTRY_THICK`, less `SLUNG_DROP`, less its own half-height,
+    // so you walk under it; and `gantry` is the only thing listed and
+    // cannot know whether a stone is slung, since that takes what the
+    // trail owes.
     aloft.extend(gantry(reaches, far));
     aloft.extend(
-        unlaid(reaches, far)
+        unlaid(reaches, far, trail)
             .into_iter()
             .map(|(stone, cap, _)| Aabb::new(stone.min, cap.max)),
     );
@@ -5048,6 +5083,25 @@ pub mod tests {
             crate::world::flattened(at),
             crate::world::stands_at(at).inverse() * Vec3::from(one.normal),
         )
+    }
+
+    /// A trail with `spans` of the bridge standing: the one nobody paid
+    /// for, and `spans - 1` answered and laid.
+    ///
+    /// **So the reach and the record are one number in a test.** They are
+    /// two in the game, for the six seconds a span winds in, and a test
+    /// that writes `0.3333` beside a trail it built separately is a test
+    /// where the stack and the deck can drift apart without anything
+    /// saying so.
+    fn built(spans: usize) -> Trail {
+        let mut trail = Trail::new();
+
+        for one in Asked::every().iter().take(spans - 1) {
+            trail.gave(*one);
+            trail.lay_one();
+        }
+
+        trail
     }
 
     fn done() -> Trail {
@@ -5580,7 +5634,7 @@ pub mod tests {
         // a bridge that is nothing until the first question is answered is
         // the same surprise moved one step earlier rather than a promise.
         assert!(
-            !solid(REACHES, reach(&empty)).is_empty(),
+            !solid(REACHES, reach(&empty), &empty).is_empty(),
             "the foot is not there to stand on"
         );
 
@@ -5619,7 +5673,7 @@ pub mod tests {
 
         assert!(!whole(&nearly), "one answer short and it is still there");
         assert!(
-            !solid(REACHES, reach(&nearly)).is_empty(),
+            !solid(REACHES, reach(&nearly), &nearly).is_empty(),
             "five sixths of a bridge is still a bridge"
         );
 
@@ -5687,7 +5741,7 @@ pub mod tests {
             "a stone in the crane with no span owed"
         );
         assert!(
-            unlaid(REACHES, 1.0).is_empty(),
+            unlaid(REACHES, 1.0, &done()).is_empty(),
             "blocks left on a finished bridge"
         );
 
@@ -5717,7 +5771,8 @@ pub mod tests {
     /// floating beside the bridge.
     #[test]
     fn the_work_stands_on_the_landing() {
-        let far = 0.3333;
+        let trail = built(2);
+        let far = reach(&trail);
         let slab = landing(REACHES, far)[0];
         let head = head(REACHES, far);
         // **What stands on the floor, which is the posts and the stack.**
@@ -5727,7 +5782,7 @@ pub mod tests {
             .into_iter()
             .filter(|box_| box_.min.y < head.y + 1e-3)
             .chain(
-                unlaid(REACHES, far)
+                unlaid(REACHES, far, &trail)
                     .into_iter()
                     .map(|(stone, cap, _)| Aabb::new(stone.min, cap.max)),
             );
@@ -5965,10 +6020,15 @@ pub mod tests {
 
     #[test]
     fn an_unlaid_block_is_stone_with_a_painted_top() {
-        let far = 0.3333;
-        let stacked = unlaid(REACHES, far);
+        let trail = built(2);
+        let far = reach(&trail);
+        let stacked = unlaid(REACHES, far, &trail);
 
-        assert_eq!(stacked.len(), UNLAID, "the stack is the wrong size");
+        assert_eq!(
+            stacked.len(),
+            STATIONS - trail.given().len(),
+            "the stack is the wrong size"
+        );
 
         for (stone, cap, paint) in stacked {
             assert!(
@@ -6001,7 +6061,7 @@ pub mod tests {
 
         // and no two of them are the same colour, or the stack says
         // nothing about which band each one is for
-        let painted = unlaid(REACHES, far);
+        let painted = unlaid(REACHES, far, &trail);
 
         for (n, (_, _, one)) in painted.iter().enumerate() {
             for (_, _, two) in painted.iter().skip(n + 1) {
@@ -6010,6 +6070,55 @@ pub mod tests {
                     "two blocks are painted {:?} and {:?}",
                     one,
                     two
+                );
+            }
+        }
+    }
+
+    /// Spec 0313 as amended 2026-12-20: every span of the bridge is
+    /// somewhere, and the stack is the ones you have not earned.
+    ///
+    /// **Because the stack used to be five of them always.** Jake, on the
+    /// landing with three spans standing: *the blocks are intended as
+    /// what's left? what's accomplished on the trail? because i count
+    /// five and i asked for 3 spans.* The thing whose whole job is to say
+    /// how much road is still to come was a constant.
+    ///
+    /// So the account is: laid, plus the span nobody paid for, is what
+    /// you are standing on; earned and not laid is in the crane; and
+    /// unearned is on the landing. Nothing is in two places and nothing
+    /// is nowhere.
+    #[test]
+    fn every_span_is_somewhere() {
+        for spans in 1..=SPANS {
+            let standing = built(spans);
+            let mut owing = built(spans);
+
+            // and the same stage with a room answered and the crane not
+            // yet worked, which is the one state the two readings differ
+            if let Some(next) = Asked::every().get(spans - 1) {
+                owing.gave(*next);
+            }
+
+            for trail in [standing, owing] {
+                // the deck does not move until the crane is worked, so
+                // both of these stand on the same `spans`
+                let far = reach(&trail);
+                let stack = unlaid(REACHES, far, &trail).len();
+                let crane = usize::from(slung(REACHES, far, trail.owes()).is_some());
+
+                assert_eq!(
+                    stack + crane + spans,
+                    SPANS,
+                    "at {} spans with {} earned there are {} on the \
+                     landing and {} in the crane, which is {} stones for \
+                     a bridge of {}",
+                    spans,
+                    trail.given().len(),
+                    stack,
+                    crane,
+                    stack + crane + spans,
+                    SPANS
                 );
             }
         }
@@ -6050,14 +6159,15 @@ pub mod tests {
     /// somebody narrows the straddle to make the crane look better.
     #[test]
     fn the_way_up_the_landing_is_clear_of_the_work() {
-        let far = 0.3333;
+        let trail = built(2);
+        let far = reach(&trail);
         let head = head(REACHES, far);
         let lane = WAY_WIDE * 0.5;
         let standing = gantry(REACHES, far)
             .into_iter()
             .filter(|box_| box_.min.y < head.y + crate::walk::CLIMBS)
             .chain(
-                unlaid(REACHES, far)
+                unlaid(REACHES, far, &trail)
                     .into_iter()
                     .map(|(stone, cap, _)| Aabb::new(stone.min, cap.max)),
             );
@@ -7246,7 +7356,7 @@ pub mod tests {
     fn it_is_there_once_every_room_has_answered() {
         assert!(whole(&done()));
         assert_eq!(
-            solid(REACHES, reach(&done())).len(),
+            solid(REACHES, reach(&done()), &done()).len(),
             (RUN / TREAD).ceil() as usize
                 + kerbs(REACHES, 1.0).len()
                 + abutment(REACHES, 1.0).len()
@@ -8512,7 +8622,7 @@ pub mod tests {
     /// Spec 0055: you can walk off the end of the deck onto it.
     #[test]
     fn walked_from_the_top_of_the_deck_onto_the_landing() {
-        let solid = solid_turned(REACHES, reach(&done()));
+        let solid = solid_turned(REACHES, reach(&done()), &done());
         let top = top(REACHES);
         // standing on the last of the level stretch, walking on west
         let start = vec3(top.x + 6.0, top.y + 0.6, top.z);
@@ -8543,7 +8653,7 @@ pub mod tests {
     /// Twenty-six metres up, which is the whole reason for a kerb.
     #[test]
     fn the_parapet_stops_you_at_the_far_edge() {
-        let solid = solid_turned(REACHES, reach(&done()));
+        let solid = solid_turned(REACHES, reach(&done()), &done());
         let top = top(REACHES);
         let slab = landing(REACHES, reach(&done()))[0];
         // off the middle line, because the middle of the far side is the
@@ -8585,7 +8695,7 @@ pub mod tests {
         }
 
         for far in stops.into_iter().filter(|far| *far < 1.0) {
-            let solid = solid_turned(REACHES, far);
+            let solid = solid_turned(REACHES, far, &trail);
             let head = head(REACHES, far);
             let slab = landing(REACHES, far)[0];
             // a metre out onto the slab, walking on west at the parapet
@@ -9009,7 +9119,7 @@ pub mod tests {
 
     #[test]
     fn walked_from_the_foot_to_the_top() {
-        let solid = solid_turned(REACHES, reach(&done()));
+        let solid = solid_turned(REACHES, reach(&done()), &done());
         let foot = foot(REACHES);
         let top = vec3(foot.x - RUN + 2.0, RISE, foot.z);
 
@@ -9053,7 +9163,7 @@ pub mod tests {
     /// one flat slab at the height of the foot.
     #[test]
     fn a_walk_off_the_side_does_not_climb() {
-        let solid = solid_turned(REACHES, reach(&done()));
+        let solid = solid_turned(REACHES, reach(&done()), &done());
         let foot = foot(REACHES);
         let beside = vec3(foot.x - 1.0, 1.4, foot.z + WIDE);
         let ended = walked(beside, vec3(foot.x - RUN, 0.0, foot.z + WIDE), 60.0, &solid);

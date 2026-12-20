@@ -1383,7 +1383,7 @@ mod tests {
         let middle = at(REACHES);
         let out = out_to() + VERGE + BERM;
         let trail = crate::trail::Trail::default();
-        let deck = crate::bridge::solid(REACHES, crate::bridge::reach(&trail));
+        let deck = crate::bridge::solid(REACHES, crate::bridge::reach(&trail), &trail);
 
         for x in -30..=30 {
             for z in -30..=30 {

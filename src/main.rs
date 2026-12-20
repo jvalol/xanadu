@@ -6574,7 +6574,8 @@ impl Arcade {
             }
         }
 
-        for (stone, cap, paint) in bridge::unlaid(self.room.reaches, self.deck_reaches) {
+        for (stone, cap, paint) in bridge::unlaid(self.room.reaches, self.deck_reaches, &self.trail)
+        {
             for (box_, colour) in [
                 (stone, aim::PIER),
                 (cap, glam::vec4(paint.x, paint.y, paint.z, 1.0)),
@@ -9444,7 +9445,11 @@ impl Arcade {
         // and the bridge, which is out in the field and is not there at
         // all until every room has given up what it asks. Spec 0054, and
         // spec 0056's Valhalla at the top of it on the same condition.
-        turned.extend(bridge::solid_turned(self.room.reaches, self.deck_reaches));
+        turned.extend(bridge::solid_turned(
+            self.room.reaches,
+            self.deck_reaches,
+            &self.trail,
+        ));
         turned.extend(gate::solid_turned(
             self.room.reaches,
             &self.trail,
