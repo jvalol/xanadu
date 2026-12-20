@@ -4552,8 +4552,18 @@ fn ribbon(reaches: f32, soffit: bool, to: f32) -> blitzkit::mesh::MeshData {
 /// **Ten across against the deck's six.** Arriving wants to be stepping out
 /// onto something rather than reaching the last plank, and two metres either
 /// side is the difference you feel underfoot without it reading as a
-/// courtyard. Seven deep is three strides, which is room to turn round and
-/// look back and nothing more.
+/// courtyard.
+///
+/// Seven deep is three strides, which is room to turn round and look back
+/// and nothing more.
+///
+/// **And it cannot grow**, which was tried on 2026-12-20 when the yard
+/// turned out to be too full to hold the crane, the blocks and spec
+/// 0323's flare at once. Eleven put the watchman out of
+/// `crate::room::REACH` of the deck's last tread, which is spec 0058:
+/// looking at him is how he asks, and he stands at the gate. What has to
+/// give on a landing this size is the shape of what stands on it, which
+/// is spec 0325.
 pub const LANDING_OUT: f32 = 7.0;
 pub const LANDING_WIDE: f32 = 10.0;
 pub const LANDING_DEEP: f32 = 0.5;
@@ -4826,11 +4836,22 @@ pub const UNLAID_SCALE: f32 = SLUNG.z / WIDE;
 /// nothing does.
 pub const UNLAID_PROUD: f32 = 0.02;
 
-/// How far apart two blocks in the stack sit.
+/// How far the stone of one block in the stack stands over the stone of
+/// the one under it.
 ///
-/// **Enough to see daylight between them.** Five of them shoulder to
-/// shoulder is a wall with stripes on it.
-pub const UNLAID_APART: f32 = 0.34;
+/// **A course and not a gap.** They sat shoulder to shoulder along the
+/// landing until 2026-12-20, 0.34 m apart so you could see daylight
+/// between them, and a row of three is 4.88 m in a yard 5.5 m deep.
+/// Spec 0323's flare wanted the east 3.4 m of the same edge and the rail
+/// was drawn through the stack. Jake: *the right one goes through the
+/// boxes.* The yard has one block of length to spare and five of height,
+/// so the stack goes up. Spec 0325.
+///
+/// **The block's whole height less what the road floats by**, so the one
+/// above comes down onto the kerbs of the one below rather than onto
+/// their tops: two faces in one plane fight, which this building has hit
+/// eight times.
+pub const UNLAID_COURSE: f32 = SLUNG.y + UNLAID_PROUD + KERB_UP * UNLAID_SCALE;
 
 /// The gantry at the head of the work: two posts, the beam across them,
 /// and the jib that reaches out over the drop.
@@ -5083,20 +5104,14 @@ pub fn unlaid(reaches: f32, far: f32, trail: &Trail) -> Vec<Waiting> {
     // clear of the gantry's own post
     let z = head.z + LANDING_WIDE * 0.5 - RAIL_THICK - SLUNG.z * 0.5 - 0.25;
     let west = head.x - LANDING_OUT + GANTRY_IN + GANTRY_THICK + 0.6;
-    let step = SLUNG.x + UNLAID_APART;
 
     waiting
         .into_iter()
         .enumerate()
         .map(|(n, what)| {
-            // three in the lower course and two on top of them, set back
-            // half a block, the way a stack of anything heavy is left
-            let (row, up) = (n % 3, n / 3);
-            let at = vec3(
-                west + row as f32 * step + up as f32 * step * 0.5,
-                head.y + up as f32 * SLUNG.y,
-                z,
-            );
+            // one block to a course, which is all the length there is
+            // between the gantry's post and the flare. Spec 0325.
+            let at = vec3(west, head.y + n as f32 * UNLAID_COURSE, z);
             let stone = Aabb::new(
                 vec3(at.x, at.y, at.z - SLUNG.z * 0.5),
                 vec3(at.x + SLUNG.x, at.y + SLUNG.y, at.z + SLUNG.z * 0.5),
@@ -5693,6 +5708,44 @@ pub mod tests {
                 up,
                 RISE
             );
+        }
+    }
+
+    /// Spec 0325: nothing waiting to be laid stands in the rail.
+    ///
+    /// **Because the yard cannot hold both against the parapet.** Spec
+    /// 0323 carried the kerb out onto the parapet's line over the east
+    /// three metres of the landing, which is the edge the blocks had been
+    /// stacked against since spec 0313, and the rail was drawn straight
+    /// through them. Jake, 2026-12-20: *the right one goes through the
+    /// boxes.*
+    ///
+    /// Every stage, because the stack is three in a course and five of
+    /// them at one span and one at five, and the flare is on both sides
+    /// of every one of those.
+    #[test]
+    fn nothing_waiting_to_be_laid_stands_in_the_rail() {
+        for spans in 0..SPANS {
+            let trail = built(spans);
+            let far = reach(&trail);
+            let rail = kerbs(REACHES, far);
+
+            for (n, block) in unlaid(REACHES, far, &trail).iter().enumerate() {
+                let whole = block.whole();
+
+                for box_ in &rail {
+                    assert!(
+                        !whole.intersects(box_),
+                        "at {} spans the block waiting at {:?} stands in a \
+                         bar of the rail at {:?}, which is block {} of the \
+                         stack",
+                        spans,
+                        whole,
+                        box_,
+                        n
+                    );
+                }
+            }
         }
     }
 
