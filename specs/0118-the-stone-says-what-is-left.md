@@ -214,6 +214,9 @@ stone does not move when the next one lands.
 - The spans divide the deck that is standing, so the drawn rail runs the
   whole of it at every stage and not `reach` of it. —
   `bridge::tests::the_rail_runs_the_deck_at_every_stage`
+- The bar is capped where the bar stops, which is the head of the deck and
+  not `reach` of the way there. —
+  `bridge::tests::the_bar_is_capped_where_it_ends`
 - The first span wears nobody's colour. — `bridge::tests::the_first_span_is_nobodys`
 - The spans are counted: no triangle of the kerb runs from one slot to
   another, and a joint of the bar's own colour stands at every boundary. —

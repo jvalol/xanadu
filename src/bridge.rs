@@ -2765,6 +2765,29 @@ fn kerb_runs(reach: f32) -> Vec<(f32, f32, usize)> {
     runs.into_iter().filter(|(from, to, _)| to > from).collect()
 }
 
+/// Where the bar begins and ends, as a share of the climb.
+///
+/// **Because the far cap said `reach` and meant the end of the bar.**
+/// Those were the same number while spec 0117 cut the kerb out of a
+/// longer curve. Spec 0316 made `reach` how big the arc is rather than
+/// where to stop it, and [`kerb_runs`] moved with it; the cap did not. At
+/// three spans that put the head's cap halfway down the bar, so the bar
+/// itself ended in an open mouth you looked straight into: Jake,
+/// 2026-12-20, from off the west side, *they look hollow*. They were, at
+/// one end, and the two inner walls showing through that mouth are the
+/// pair of downward spikes in the same frame.
+///
+/// Taken off [`kerb_runs`] so the ends and the sweep cannot come apart
+/// again.
+pub fn kerb_ends(reach: f32) -> (f32, f32) {
+    let runs = kerb_runs(reach);
+
+    match (runs.first(), runs.last()) {
+        (Some(first), Some(last)) => (first.0, last.1),
+        _ => (0.0, 0.0),
+    }
+}
+
 /// The kerb as one swept ribbon per side, for looking at.
 ///
 /// **Drawn as a sweep and collided as boxes.** `kerbs` is a row of
@@ -2895,10 +2918,12 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
     //
     // A cap wears its run's slot, written straight in: a cap's `u` runs
     // across the bar rather than along it, so nothing can be read off it.
+    let (begins, ends) = kerb_ends(reach);
+
     for (at, from_z, to_z, slot) in [
-        (0.0, section[3].0, section[0].0, 0),
+        (begins, section[3].0, section[0].0, 0),
         (
-            reach,
+            ends,
             section[0].0,
             section[3].0,
             runs.last().map(|one| one.2).unwrap_or(0),
@@ -5147,6 +5172,52 @@ pub mod tests {
     /// that writes `0.3333` beside a trail it built separately is a test
     /// where the stack and the deck can drift apart without anything
     /// saying so.
+    /// The bar is capped where the bar stops, and not where `reach` says.
+    ///
+    /// Spec 0118. The two were one number until spec 0316, and the cap
+    /// kept the old one: at three spans it stood halfway down a bar that
+    /// ran to the head, leaving the head end open.
+    #[test]
+    fn the_bar_is_capped_where_it_ends() {
+        for spans in 1..=SPANS {
+            let far = reach(&built(spans));
+            let (begins, ends) = kerb_ends(far);
+            let runs = kerb_runs(far);
+            let (first, last) = (runs.first().unwrap(), runs.last().unwrap());
+
+            assert!(
+                (begins - first.0).abs() < 1e-6,
+                "at {} spans the near cap stands at {} and the bar begins at {}",
+                spans,
+                begins,
+                first.0
+            );
+            assert!(
+                (ends - last.1).abs() < 1e-6,
+                "at {} spans the far cap stands at {} and the bar ends at {}",
+                spans,
+                ends,
+                last.1
+            );
+            // and the bar runs the whole of the arc, which is what makes
+            // `reach` the wrong number to cap it at
+            assert!(
+                (ends - 1.0).abs() < 1e-6,
+                "at {} spans the bar ends at {} rather than the head",
+                spans,
+                ends
+            );
+
+            if far < 1.0 {
+                assert!(
+                    (ends - far).abs() > 1e-3,
+                    "at {} spans the far cap is at reach, which is the fault",
+                    spans
+                );
+            }
+        }
+    }
+
     fn built(spans: usize) -> Trail {
         let mut trail = Trail::new();
 
