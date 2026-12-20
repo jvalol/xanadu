@@ -2306,7 +2306,24 @@ pub fn ride(reaches: f32, at: Vec3, going: Vec3, dt: f32, far: f32) -> Option<Ve
     // angle read as the lane taking you rather than as the lane moving
     // you: at `HOLDS_THE_LANE` the kerb's own two and a half metres are
     // gone inside a stride. — `tests::the_deck_walks_you_down_its_middle`
-    let across = (at.z - foot.z) * (1.0 - (dt * HOLDS_THE_LANE).min(1.0));
+    //
+    // **And wound on with the pace, not held from the foot.** Jake,
+    // 2026-12-19, off his own clip: *the motion towards the end seems to
+    // think i'm already on the bridge when it's still meters away.* It
+    // did, and the measurement is in the clip: the deck took him 0.15 of
+    // a metre west of the foot, 2.99 metres off its middle, where the
+    // deck stands 0.00 metres above the grass. Forward he was already
+    // fine, because `pace_at` starts him at the pace he arrived with, so
+    // the whole of what he felt was sideways: a body at the lane's very
+    // edge dragged two and three quarter metres to the middle in a
+    // stride, over ground it could not tell from the field.
+    //
+    // The deck is flush with the grass for its first twenty to thirty
+    // metres at every stage, which is not a thing to fix in the lane:
+    // it is where the shape of the arc puts it. What the lane can do is
+    // take hold at the rate the ride itself comes on, so the apron is
+    // walked and the bridge gathers you as it rises.
+    let across = (at.z - foot.z) * (1.0 - (dt * HOLDS_THE_LANE * eases(along)).min(1.0));
 
     Some(vec3(
         foot.x - along * grown(far).0,
@@ -5614,20 +5631,60 @@ pub mod tests {
     ///
     /// This is the number that makes the guard necessary, held at every
     /// stage rather than only at the finished bridge, where it is worst.
-    /// The deck carries you faster than feet could ever keep up with.
+    /// The lane takes hold at the rate the ride does, not from the foot.
     ///
-    /// **Which is why `Game::aimed_and_moved` has to know about it.**
-    /// Jake, 2026-12-19, on the finished bridge: *the bridge sounds like
-    /// something i can't describe and the sounds seem to overlap since
-    /// they play for quite a while after i stopped moving.* The footfall
-    /// in `main` adds up the ground you covered and sounds a step every
-    /// stride, which is right for a body and nonsense for a body being
-    /// carried: one frame of this ride is several strides, so it fired on
-    /// every frame there was, sixty a second, against files a third of a
-    /// second long.
+    /// **Jake, 2026-12-19, off his own clip:** *the motion towards the end
+    /// seems to think i'm already on the bridge when it's still meters
+    /// away.* The clip has the frame: the deck took him 0.15 of a metre
+    /// west of the foot, 2.99 off its middle, where it stands 0.00 above
+    /// the grass. Forward he was already right, `pace_at` having started
+    /// him at the pace he arrived with, so the whole of what he felt was
+    /// the lane dragging him two and three quarter metres sideways in a
+    /// stride over ground he could not tell from the field.
     ///
-    /// This is the number that makes the guard necessary, held at every
-    /// stage rather than only at the finished bridge, where it is worst.
+    /// Held at both ends: it has to let go at the foot and it has to
+    /// still work in the middle, which is what spec 0300 asked it for.
+    #[test]
+    fn the_lane_lets_go_at_the_foot_and_holds_in_the_middle() {
+        let reaches = 9.5;
+        let foot = foot(reaches);
+        let dt = 1.0 / 60.0;
+        let going = glam::Vec3::new(-crate::SPEED, 0.0, 0.0);
+
+        for far in [1.0 / 6.0, 2.0 / 6.0, 4.0 / 6.0, 1.0] {
+            let run = grown(far).0;
+            let edge = WIDE * 0.5 - 0.01;
+
+            // a stride onto it, at the lane's very edge, where the deck
+            // is still flush with the grass
+            let at = glam::vec3(foot.x - 0.15, high(0.15 / run, far), foot.z + edge);
+            let went = ride(reaches, at, going, dt, far).expect("on the deck at the foot");
+
+            assert!(
+                (went.z - at.z).abs() < 0.02,
+                "a bridge reaching {:.3} pulls you {:.2} m sideways in one \
+                 frame at its foot, where it is {:.2} m above the grass",
+                far,
+                (went.z - at.z).abs(),
+                high(0.15 / run, far)
+            );
+
+            // and at the middle, where it is a bridge, it still gathers
+            let along = 0.5;
+            let at = glam::vec3(foot.x - along * run, high(along, far), foot.z + edge);
+            let went = ride(reaches, at, going, dt, far).expect("on the deck at the middle");
+
+            assert!(
+                (went.z - foot.z).abs() < edge * 0.95,
+                "a bridge reaching {:.3} leaves you on the kerb at its \
+                 middle: {:.2} m off, from {:.2}",
+                far,
+                (went.z - foot.z).abs(),
+                edge
+            );
+        }
+    }
+
     /// The day the ride is slow enough that a frame of it is less than a
     /// stride, the guard can go and this will say so.
     #[test]

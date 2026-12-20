@@ -754,6 +754,25 @@ you step on reads as the lane moving you rather than as the lane taking
 you, and the test asks for both: off the middle on the first frame, on it
 half a second later.
 
+**Wound on with the ride rather than held from the foot, amended
+2026-12-19.** Jake, off his own clip: *the motion towards the end seems to
+think i'm already on the bridge when it's still meters away.* The clip has
+the frame. The deck took him 0.15 of a metre west of the foot, 2.99 off
+its middle, where the deck stands 0.00 above the grass, and dragged him
+two and three quarter metres sideways in a stride over ground he could not
+tell from the field. Forward he was already right: spec 0310's blend
+starts him at the pace he arrived with, so the whole of what he felt was
+this.
+
+The flush stretch is not a fault in the lane. The arc is under a tenth of
+a metre for its first twenty-one to thirty-three metres at every stage,
+and under a step for its first thirty-three to fifty-one, which is where
+the shape puts it; waiting for the bridge to be visible before carrying
+anybody costs five to twelve seconds of walking on a twelve second climb
+and is a trade nobody has asked for. So `HOLDS_THE_LANE` is multiplied by
+`eases`, and the apron is walked while the bridge gathers you as it
+rises. — `bridge::tests::the_lane_lets_go_at_the_foot_and_holds_in_the_middle`
+
 What it costs is stepping aside to look over the edge while the deck is
 carrying you. The rail is at the top of a drop of up to fifteen hundred
 metres and the view over it is the view you already have, so the trade is
@@ -784,6 +803,9 @@ walked rather than ridden.
 - The rainbow is in the picture, where it was, and still blends. — `bridge::tests::every_colour_of_the_rainbow_is_still_in_the_picture`, `bridge::tests::the_rainbow_blends_rather_than_steps`
 - The deck carries you along itself, both ways, and only on itself. — `bridge::tests::the_deck_carries_you_along_and_nothing_else_does`
 - And down its own middle, however hard you push sideways. — `bridge::tests::the_deck_walks_you_down_its_middle`
+- Letting go of your line at the foot, where it is flush with the grass,
+  and still gathering you at its middle. —
+  `bridge::tests::the_lane_lets_go_at_the_foot_and_holds_in_the_middle`
 - And takes the time it says it takes. — `bridge::tests::the_ride_takes_the_time_it_says`
 - And lets go past the end of what is built. — `bridge::tests::nothing_rides_you_past_the_end`
 
