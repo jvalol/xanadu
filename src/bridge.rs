@@ -2897,6 +2897,35 @@ pub fn bar_faces(side: f32, along: f32, reach: f32) -> (f32, f32) {
     )
 }
 
+/// Puts one of the bridge's see-through surfaces over the sky's own cloud
+/// decks, and hands the mesh back.
+///
+/// **Because over the world is the wrong answer for a thing that leaves
+/// it.** Jake, 2026-12-20, at the head of the climb with the rail a metre
+/// from his eye: *clouds appear over it*. It was. A cloud deck is drawn
+/// at `OVER_THE_WORLD` by the engine's spec 0099, which is right for
+/// everything this world has in it, and `sky::DECKS` hangs them at three
+/// hundred, five hundred and fifty and a thousand metres. Bifröst reaches
+/// 2,600 and you walk it, so from most of its length the sky's cloud is
+/// below you and was painting over the road.
+///
+/// **A rung and not a sort**, which is what the engine's spec 0146 says
+/// this lever is for: a mesh's place among the see-through things is
+/// written once, and the deck runs from the grass to the top of the sky,
+/// so no one answer is right along the whole of it. What this costs is
+/// the other way round and is written into spec 0324: standing in the
+/// field, a cloud between you and the far end of the arc no longer covers
+/// it. That is a kilometre off and through a surface that is see-through
+/// anyway, against a rail at arm's length.
+pub fn drawn_over_the_sky(
+    renderer: &mut blitzkit::renderer::Renderer,
+    mesh: blitzkit::renderer::scene::MeshId,
+) -> blitzkit::renderer::scene::MeshId {
+    renderer.draw_over(mesh, blitzkit::renderer::OVER_ALL);
+
+    mesh
+}
+
 /// The kerb as one swept ribbon per side, for looking at.
 ///
 /// **Drawn as a sweep and collided as boxes.** `kerbs` is a row of
@@ -5642,6 +5671,28 @@ pub mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// Spec 0324: the climb goes past every one of the sky's cloud decks.
+    ///
+    /// Which is the whole reason [`drawn_over_the_sky`] exists. A deck is
+    /// over everything the world has in it, per the engine's spec 0099,
+    /// and this road leaves the world: raise the sky over the bridge and
+    /// the rung is a lie rather than a trade.
+    #[test]
+    fn the_climb_goes_past_every_cloud_deck() {
+        for deck in &crate::sky::DECKS {
+            let up = crate::sky::deck_up(deck);
+
+            assert!(
+                up < RISE,
+                "the {} deck hangs at {:.0} m and the bridge tops out at \
+                 {:.0}, so the road is drawn over a cloud that is above it",
+                deck.name,
+                up,
+                RISE
+            );
         }
     }
 

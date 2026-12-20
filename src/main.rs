@@ -15522,11 +15522,13 @@ impl Game for Arcade {
             bridge::reach(&self.trail),
         )));
         self.kerbs = [-1.0f32, 1.0].map(|side| {
-            Some(renderer.add_mesh(&bridge::kerb_mesh(
+            let id = renderer.add_mesh(&bridge::kerb_mesh(
                 self.room.reaches,
                 side,
                 bridge::reach(&self.trail),
-            )))
+            ));
+
+            Some(bridge::drawn_over_the_sky(renderer, id))
         });
         self.dome = Some(renderer.add_mesh(&sky::backdrop_mesh()));
         // **Airless, or the haze eats it**, per spec 0196. The moon stands
@@ -15852,10 +15854,11 @@ impl Game for Arcade {
         // **Read and not set.** `new` works this out from the trail, and
         // setting it again here was the second account of it: a span given
         // between the two would have been undone. Spec 0119.
-        self.deck =
-            Some(renderer.add_mesh(&bridge::deck_mesh(self.room.reaches, self.deck_reaches)));
-        self.soffit =
-            Some(renderer.add_mesh(&bridge::soffit_mesh(self.room.reaches, self.deck_reaches)));
+        let deck = renderer.add_mesh(&bridge::deck_mesh(self.room.reaches, self.deck_reaches));
+        let soffit = renderer.add_mesh(&bridge::soffit_mesh(self.room.reaches, self.deck_reaches));
+
+        self.deck = Some(bridge::drawn_over_the_sky(renderer, deck));
+        self.soffit = Some(bridge::drawn_over_the_sky(renderer, soffit));
         self.rainbow = Some(renderer.add_texture(&bridge::rainbow()));
         // **Stencilled and not drawn.** `drawn` keeps the ground opaque,
         // which is right for the nook's sign because a dark plate behind
