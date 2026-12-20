@@ -281,17 +281,32 @@ the colliders: nought metres of the road could be stepped onto from the
 grass. The only way on was the open end.
 
 So `bridge::kerb_up` is a function of how far the deck has left the ground,
-nothing until the drop is a metre and all of it by three, which on this arc
-is twenty-five metres along to forty-three. A rail is for a drop, and at
-the foot there is no drop. Sixteen metres of road can be stepped onto now,
-the rainbow has the full width where the kerbs have run out, and the ramps
-end by thinning into the field rather than by stopping.
+all of it by three metres of drop, which on this arc is forty-three metres
+along. A rail is for a drop, and at the foot there is no drop. Sixteen
+metres of road can be stepped onto now, and the ramps end by thinning into
+the field rather than by stopping.
+
+**It ran out to nothing until 2026-12-19.** Jake, standing a hundred and
+forty-five metres up the deck and looking back down it: *the rails still
+seem to end, the bridge goes on. if the bridge continues, why aren't there
+rails guiding it to the end?* A rail is for a fall and it is also the line
+of the road, and the second of those does not stop where the first does.
+`bridge::KERB_LEAST` is the floor the taper runs down to instead of
+nothing.
+
+Held between two numbers, and the window is narrow. Over `walk::STEP`,
+0.42, and the paragraph above is undone: the apron becomes the wall this
+section was written to take away. A street kerb's own 0.125 is under it
+with room to spare and cannot be seen from where he was standing, which
+rendered from his pose came back as two short marks stopping before the
+apron did, the same fault with a bar in it. 0.35 reads the whole way and
+is still a step.
 
 One function, because the drawn bar, the collider that stops you and the
 test all read the height of the rail where they are standing, and written
 out at any one of them the other two would be edging a different bridge.
 
-### And the rail is drawn where it stands, 2026-12-15
+### And the rail is drawn where it stands, 2026-12-15, undone 2026-12-19
 
 The run-out above left the first twenty-five metres with a rail of no
 height, and a rail of no height is still three swept faces and an end cap.
@@ -303,14 +318,17 @@ it was the visible half.
 
 Drawn with the kerb mesh switched off, the same frame reads as a rainbow
 coming out of a bed of gravel, which is what the gravel has been there to
-say since spec 0117. So `bridge::kerb_starts` is where `kerb_up` first
-lifts, the sweep begins there and the near end cap stands there, and the
-boxes skip the pieces below it, a box of the rail's zero height being the
-deck's own surface said twice.
+say since spec 0117. So `bridge::kerb_starts` was where `kerb_up` first
+lifts, the sweep began there and the near end cap stood there, and the
+boxes skipped the pieces below it, a box of the rail's zero height being
+the deck's own surface said twice.
 
-**Said once**, because the taper, the sweep, the cap and the boxes all ask
-where the rail starts, and a sweep that began a metre before the taper did
-would draw a bar rising out of the deck in mid-air.
+**All of which went with the zero.** `KERB_LEAST` is a floor, so there is
+no stretch of rail with nothing in it and nothing to skip: the sweep runs
+the deck, the boxes run the deck, and `kerb_starts` is gone rather than
+kept as a function that answers the foot. What this section was really
+about was a bar of no height being drawn as though it had some, and that
+case no longer exists.
 
 **The gravel was not the fault.** `BANK_AHEAD` was taken from three metres
 to nine on the way to this, on the theory that the apron stopped too soon;
@@ -422,16 +440,17 @@ itself and hands over from there.
 - `bridge::tests::you_can_step_onto_the_road_at_the_foot` holds ten metres
   of road whose kerb a walk can step over, asked of the colliders rather
   than of `kerb_up`, since what stops you is the box and not the formula.
+  It is what keeps `KERB_LEAST` under `walk::STEP`.
 - `bridge::tests::a_rail_stands_wherever_the_deck_is_up` is the other end
   of the same taper: a run-out with nothing holding it could take the rail
   off the whole climb.
 - `tests::no_draw_turns_itself_after_the_ground_has_turned_it` reads the
   source for the pattern, there being no other seam: a draw call is a push
   into a scene and a scene is not a thing a test can ask questions of.
-- `bridge::tests::no_rail_is_drawn_where_there_is_no_rail` holds both ends
-  of the sweep: nothing below `kerb_starts`, and more than an end cap's
-  worth of bar in the last tenth of the climb, since a filter that ate the
-  whole rail would pass the first half of it.
+- `bridge::tests::the_rail_runs_the_whole_deck` holds both ends of the
+  sweep: bar from the foot, and more than an end cap's worth of it in the
+  last tenth of the climb, since a filter that ate the whole rail would
+  pass the first half of it.
 - `tests::the_bridge_is_climbed_at_the_pace_it_was_given` holds the same
   through the game's own loop at four refresh rates, which is the ride
   reached through the frame, the flattening and the placing. The frame
