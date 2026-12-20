@@ -6505,33 +6505,47 @@ impl Arcade {
         // The west run keeps the stone. It is the way through to spec
         // 0056's Valhalla rather than an edge you are kept off, and it is
         // the one side the deck's rail never meets.
+        //
+        // **Two lists and not an index**, because the far parapet is one
+        // piece while the bridge is growing and two once there is a way
+        // through it, so which slot the side runs are in moves. Written
+        // as `n == 1` for an hour on 2026-12-20, which at six spans
+        // painted the second half of the threshold in the rail's colour.
         let rail = bridge::rail_at_the_head(&self.trail);
+        let stone = bridge::landing_stone(self.room.reaches, self.deck_reaches);
 
-        for (n, box_) in bridge::landing(self.room.reaches, self.deck_reaches)
-            .into_iter()
-            .enumerate()
-        {
-            let where_ = bridge::rides_on_head(
-                reaches,
-                self.deck_reaches,
-                Transform::at(box_.center()).with_scale(box_.size()),
-            );
-
-            match n {
-                0 => scene.push_plain(cube, &where_, aim::THRESHOLD),
-                1 => scene.push_plain(cube, &where_, aim::THRESHOLD_RAIL),
-                // with the rail's own light on it as well, per spec 0105,
-                // or after dark the deck's rail glows and the platform's
-                // goes out at the corner
-                _ => scene.push_glowing_textured(
-                    cube,
-                    blitzkit::renderer::scene::TextureId::WHITE,
-                    &where_,
-                    rail,
-                    aim::DULL,
-                    bridge::kerb_glow(),
+        for (n, box_) in stone.into_iter().enumerate() {
+            scene.push_plain(
+                cube,
+                &bridge::rides_on_head(
+                    reaches,
+                    self.deck_reaches,
+                    Transform::at(box_.center()).with_scale(box_.size()),
                 ),
-            }
+                if n == 0 {
+                    aim::THRESHOLD
+                } else {
+                    aim::THRESHOLD_RAIL
+                },
+            );
+        }
+
+        for box_ in bridge::landing_rail(self.room.reaches, self.deck_reaches) {
+            // with the rail's own light on it as well, per spec 0105, or
+            // after dark the deck's rail glows and the platform's goes
+            // out at the corner
+            scene.push_glowing_textured(
+                cube,
+                blitzkit::renderer::scene::TextureId::WHITE,
+                &bridge::rides_on_head(
+                    reaches,
+                    self.deck_reaches,
+                    Transform::at(box_.center()).with_scale(box_.size()),
+                ),
+                rail,
+                aim::DULL,
+                bridge::kerb_glow(),
+            );
         }
 
         // and what stands on that parapet: warm stone piers at the ends
@@ -15543,15 +15557,6 @@ impl Game for Arcade {
             self.room.reaches,
             bridge::reach(&self.trail),
         )));
-        self.kerbs = [-1.0f32, 1.0].map(|side| {
-            let id = renderer.add_mesh(&bridge::kerb_mesh(
-                self.room.reaches,
-                side,
-                bridge::reach(&self.trail),
-            ));
-
-            Some(bridge::drawn_over_the_sky(renderer, id))
-        });
         self.dome = Some(renderer.add_mesh(&sky::backdrop_mesh()));
         // **Airless, or the haze eats it**, per spec 0196. The moon stands
         // 5,880 metres from a garden on the round world, where spec 0140's
@@ -15881,6 +15886,25 @@ impl Game for Arcade {
 
         self.deck = Some(bridge::drawn_over_the_sky(renderer, deck));
         self.soffit = Some(bridge::drawn_over_the_sky(renderer, soffit));
+
+        // **And the rail after the road, which is why it is made here.**
+        // Spec 0327. Jake, standing outside the kerb at the head: *the
+        // rainbow shows over the rail.* It did. Both of these are
+        // see-through, so neither writes depth, and inside one layer the
+        // engine draws them in the order their meshes were made. The
+        // kerbs were made three hundred lines above this with the rest of
+        // the furniture, so the road was painted over the bar in front of
+        // it. Made here they come after it. Nothing between the two
+        // places reads `self.kerbs`.
+        self.kerbs = [-1.0f32, 1.0].map(|side| {
+            let id = renderer.add_mesh(&bridge::kerb_mesh(
+                self.room.reaches,
+                side,
+                bridge::reach(&self.trail),
+            ));
+
+            Some(bridge::drawn_over_the_sky(renderer, id))
+        });
         self.rainbow = Some(renderer.add_texture(&bridge::rainbow()));
         // **Stencilled and not drawn.** `drawn` keeps the ground opaque,
         // which is right for the nook's sign because a dark plate behind

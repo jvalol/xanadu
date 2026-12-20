@@ -4569,8 +4569,6 @@ pub fn on_the_bridge(reaches: f32, at: Vec3, far: f32) -> bool {
 pub fn landing(reaches: f32, far: f32) -> Vec<Aabb> {
     let head = head(reaches, far);
     let whole = far >= 1.0;
-    // east is where you arrive from, so the slab starts back under the deck
-    let east = head.x + TREAD;
     let west = head.x - LANDING_OUT;
     let (south, north) = (head.z - LANDING_WIDE * 0.5, head.z + LANDING_WIDE * 0.5);
 
@@ -4601,16 +4599,100 @@ pub fn landing(reaches: f32, far: f32) -> Vec<Aabb> {
         )),
     }
 
-    out.push(Aabb::new(
-        vec3(west, head.y, south),
-        vec3(east, head.y + RAIL_UP, south + RAIL_THICK),
-    ));
-    out.push(Aabb::new(
-        vec3(west, head.y, north - RAIL_THICK),
-        vec3(east, head.y + RAIL_UP, north),
-    ));
+    out.extend(landing_rail(reaches, far));
 
     out
+}
+
+/// The part of the landing's parapet that wears the rail's colour: the
+/// two runs down the sides, and the two returns across the head that
+/// join them to the deck's own kerb.
+///
+/// **A return and not a reach.** Spec 0327. Jake, standing at the head:
+/// *the ramp to the platform is disconnected from it.* It was. The deck's
+/// kerb stops at `head.x` on the line `KERB_BY` out, the landing's
+/// parapet runs on past it on the line `LANDING_WIDE * 0.5` out, and
+/// between the two was 1.66 m of open slab with nothing crossing it.
+/// Spec 0326 painted them alike, which was needed and was not enough: two
+/// bars of one colour that never touch are still two bars.
+///
+/// So the parapet turns the corner. A piece 0.34 deep across the head,
+/// from the side run's inner face out to the kerb's own outer face, which
+/// is what a bridge abutment does and is the one shape here nobody has to
+/// be told to read. Spec 0323's flare was the same join attempted as a
+/// three metre sweep.
+///
+/// **It stops at the side run rather than lapping it**, or the two tops
+/// would be one plane twice over, which is the fault this building has
+/// hit eight times. They meet face to face instead: one of any two faces
+/// in a plane facing opposite ways is wound away and never drawn.
+pub fn landing_rail(reaches: f32, far: f32) -> Vec<Aabb> {
+    let mut out = landing_sides(reaches, far).to_vec();
+
+    out.extend(landing_returns(reaches, far));
+
+    out
+}
+
+/// The two long runs of it, down the sides of the landing.
+pub fn landing_sides(reaches: f32, far: f32) -> [Aabb; 2] {
+    let head = head(reaches, far);
+    // east is where you arrive from, so the run starts back under the deck
+    let east = head.x + TREAD;
+    let west = head.x - LANDING_OUT;
+    let (south, north) = (head.z - LANDING_WIDE * 0.5, head.z + LANDING_WIDE * 0.5);
+
+    [
+        Aabb::new(
+            vec3(west, head.y, south),
+            vec3(east, head.y + RAIL_UP, south + RAIL_THICK),
+        ),
+        Aabb::new(
+            vec3(west, head.y, north - RAIL_THICK),
+            vec3(east, head.y + RAIL_UP, north),
+        ),
+    ]
+}
+
+/// The two short pieces across the head of the landing, each joining a
+/// side run to the deck's own kerb. Spec 0327.
+///
+/// **They carry no ironwork.** [`parapet_runs`] is the sides and the far
+/// wall, and the balustrade on a side run ends at the pier on its east
+/// end, which is the corner these start from. A solid return taking the
+/// rail round from a pier is what the iron is stopping at.
+pub fn landing_returns(reaches: f32, far: f32) -> [Aabb; 2] {
+    let head = head(reaches, far);
+    let (south, north) = (head.z - LANDING_WIDE * 0.5, head.z + LANDING_WIDE * 0.5);
+    // the kerb's inner face, which is where the return has to reach to.
+    // `KERB_BY` is the outer one and the bar is `KERB_THICK` across;
+    // stopping anywhere short of the inner face leaves a notch in the
+    // plan at the inside corner, and running past it puts a stub out
+    // over the road.
+    let by = KERB_BY - KERB_THICK;
+
+    [
+        Aabb::new(
+            vec3(head.x - RAIL_THICK, head.y, south + RAIL_THICK),
+            vec3(head.x, head.y + RAIL_UP, head.z - by),
+        ),
+        Aabb::new(
+            vec3(head.x - RAIL_THICK, head.y, head.z + by),
+            vec3(head.x, head.y + RAIL_UP, north - RAIL_THICK),
+        ),
+    ]
+}
+
+/// The landing's stone: the slab, and the parapet on the far side that is
+/// the way through rather than an edge. Everything in [`landing`] that
+/// [`landing_rail`] is not.
+pub fn landing_stone(reaches: f32, far: f32) -> Vec<Aabb> {
+    let rail = landing_rail(reaches, far);
+
+    landing(reaches, far)
+        .into_iter()
+        .filter(|box_| !rail.contains(box_))
+        .collect()
 }
 
 /// How tall the gantry over the head of the work stands, off the landing.
@@ -5321,6 +5403,121 @@ pub mod tests {
                 up,
                 RISE
             );
+        }
+    }
+
+    /// Spec 0327: the rail turns the corner onto the landing with no gap
+    /// in it, at every length of the bridge.
+    ///
+    /// **Three joins and all of them butt.** The return meets the side
+    /// run's inner face at one end and the kerb's inner face at the
+    /// other, and its own east face is the plane the kerb stops on. Two
+    /// numbers short of each other by a hand's width is the fault Jake
+    /// read as *the ramp to the platform is disconnected from it*, and it
+    /// is not a thing a picture shows until you are standing in it.
+    #[test]
+    fn the_rail_turns_the_corner_without_a_gap() {
+        for spans in 0..SPANS {
+            let trail = built(spans);
+            let far = reach(&trail);
+            let head = head(REACHES, far);
+            let rail = landing_rail(REACHES, far);
+            let bars = kerbs(REACHES, far);
+
+            for (side, run, turn) in [(-1.0f32, &rail[0], &rail[2]), (1.0, &rail[1], &rail[3])] {
+                // the kerb's inner face on this side, off the bars
+                // themselves rather than off KERB_BY, so the two cannot
+                // drift apart
+                let inner = bars
+                    .iter()
+                    .filter(|bar| (bar.min.z - head.z) * side > 0.0)
+                    .fold(f32::MAX, |near, bar| {
+                        near.min((bar.min.z - head.z).abs().min((bar.max.z - head.z).abs()))
+                    });
+                let (out, home) = match side < 0.0 {
+                    true => (run.max.z, turn.min.z),
+                    false => (run.min.z, turn.max.z),
+                };
+
+                assert!(
+                    (turn.max.z - turn.min.z) > 0.0,
+                    "at {} spans the return on side {} has no length",
+                    spans,
+                    side
+                );
+                assert!(
+                    (home - out).abs() < 1e-3,
+                    "at {} spans the return on side {} starts at {} and the \
+                     side run's inner face is at {}, so there is a gap at \
+                     the outside corner",
+                    spans,
+                    side,
+                    home,
+                    out
+                );
+                assert!(
+                    ((turn.max.z - head.z).abs().min((turn.min.z - head.z).abs()) - inner).abs()
+                        < 1e-3,
+                    "at {} spans the return on side {} reaches {} from the \
+                     middle of the road and the kerb's inner face is {}, so \
+                     the rail notches at the inside corner",
+                    spans,
+                    side,
+                    (turn.max.z - head.z).abs().min((turn.min.z - head.z).abs()),
+                    inner
+                );
+                assert!(
+                    (turn.max.x - head.x).abs() < 1e-3,
+                    "at {} spans the return on side {} ends at {} and the \
+                     kerb stops at {}",
+                    spans,
+                    side,
+                    turn.max.x,
+                    head.x
+                );
+            }
+        }
+    }
+
+    /// Spec 0327: the way through is never painted as rail.
+    ///
+    /// **Which an index got wrong for an hour.** The far parapet is one
+    /// piece while the bridge is growing and two once there is a way
+    /// through it, so the side runs are in slot two and three for five of
+    /// the six lengths and three and four for the last one. Spec 0326
+    /// read them by number and painted half the threshold in the rail's
+    /// colour at six spans. This holds the two lists to being a partition
+    /// of the one they came from, and holds the rail off the west edge.
+    #[test]
+    fn the_landing_is_stone_or_rail_and_never_both() {
+        for spans in 0..SPANS {
+            let trail = built(spans);
+            let far = reach(&trail);
+            let head = head(REACHES, far);
+            let whole = landing(REACHES, far);
+            let stone = landing_stone(REACHES, far);
+            let rail = landing_rail(REACHES, far);
+
+            assert_eq!(
+                stone.len() + rail.len(),
+                whole.len(),
+                "at {} spans the landing has {} boxes and the two lists \
+                 account for {} of them",
+                spans,
+                whole.len(),
+                stone.len() + rail.len()
+            );
+
+            for box_ in &rail {
+                assert!(
+                    box_.max.x > head.x - LANDING_OUT + RAIL_THICK * 1.5,
+                    "at {} spans a box of the rail stands at {:?}, which is \
+                     the far wall: that is the way through to Valhalla and \
+                     it is threshold stone",
+                    spans,
+                    box_
+                );
+            }
         }
     }
 
@@ -8779,14 +8976,20 @@ pub mod tests {
         let top = top(REACHES);
         let rails = &built[1..];
 
-        // four pieces over three sides, because the far one is split
-        // round the way through to spec 0056
-        assert_eq!(rails.len(), 4, "a parapet of {} pieces", rails.len());
+        // six pieces: three sides, the far one split round the way
+        // through to spec 0056, and spec 0327's two returns across the
+        // head that join the parapet to the deck's own kerb
+        assert_eq!(rails.len(), 6, "a parapet of {} pieces", rails.len());
 
-        // nothing of it stands across the lane you walk in on, which is the
-        // deck's own width at the landing's east edge
+        // nothing of it stands across the lane you walk in on, which is
+        // the road between the kerbs. **The road and not the deck**,
+        // since spec 0327: the returns reach the kerb's inner face, so
+        // they stand in the deck's own last half metre either side and
+        // nowhere you could have walked.
+        let road = KERB_BY - KERB_THICK;
+
         for rail in rails {
-            let across = rail.min.z < top.z + WIDE * 0.5 && rail.max.z > top.z - WIDE * 0.5;
+            let across = rail.min.z < top.z + road && rail.max.z > top.z - road;
             let at_the_east = rail.max.x > built[0].max.x - 1e-3;
 
             assert!(
@@ -8805,7 +9008,10 @@ pub mod tests {
     /// the edge, against a rail built to stop somebody falling.
     #[test]
     fn the_far_parapet_has_a_way_through_it() {
-        let built = landing(REACHES, reach(&done()));
+        // **Off the stone and not off the whole landing**, since spec
+        // 0327: the two returns across the head are thin in x as well,
+        // and they are rail rather than threshold.
+        let built = landing_stone(REACHES, reach(&done()));
         let top = top(REACHES);
         // the far ones are the thin-in-x pieces. Taken by where they
         // start instead, the north and south rails come too: they run the
@@ -9563,9 +9769,13 @@ pub fn parapet_runs(reaches: f32, far: f32) -> Vec<(Vec3, Vec3)> {
         return Vec::new();
     }
 
-    landing(reaches, far)
+    // **The far wall and the sides, and not spec 0327's returns.** A
+    // return is a half metre of stone taking the rail round a corner the
+    // balustrade already ends at with a pier of its own.
+    landing_stone(reaches, far)
         .into_iter()
         .skip(1)
+        .chain(landing_sides(reaches, far))
         .map(|box_| {
             let (low, high) = (box_.min, box_.max);
             let along_x = high.x - low.x > high.z - low.z;
