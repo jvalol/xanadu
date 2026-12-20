@@ -14402,7 +14402,8 @@ impl Arcade {
         // sky. The chord is already pointing at the landing while the
         // tread under you is still climbing, so the swing is spent over
         // the whole of the top.
-        let lead = bridge::steps_along(along, DECK_READS, self.deck_reaches) * facing.signum();
+        let lead = bridge::steps_along(along, DECK_READS, self.deck_reaches, crate::SPEED)
+            * facing.signum();
         let next = (along + lead).clamp(0.0, 1.0);
         let here = world::placed(bridge::deck_at(reaches, along, self.deck_reaches));
         let ahead = world::placed(bridge::deck_at(reaches, next, self.deck_reaches));

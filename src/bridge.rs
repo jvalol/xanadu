@@ -2121,22 +2121,26 @@ pub fn ride_pace(far: f32) -> f32 {
     deck_long(far) / RIDE_TAKES
 }
 
-/// How fast it carries you here: the pace, wound on and off, and never
-/// slower than your own feet.
+/// How fast it carries you here: the pace you came on at, wound up to
+/// the deck's own and back down again.
 ///
-/// **Because a road that carries you has to be worth stepping onto.**
-/// Jake, 2026-12-19, walking at a one-span bridge: *the velocity drops
-/// dramatically from normal when approaching going up.* It did. The pace
-/// comes off the length of the arc that stands, so a one-span deck is
-/// carried at 20 metres a second against the finished one's 312, and
-/// [`eases`] spends the first `EASES_OVER` of the run at `SLOWEST` of
-/// that, which is 2.5. A body runs at `walk::FASTEST`, which is 9. The
-/// bridge was taking the legs off him.
+/// **It takes you at the pace you arrive with.** Jake, 2026-12-19,
+/// walking at the finished bridge: *walking to the bridge speeds up
+/// quite a bit before it is even really reached.* At the foot the deck
+/// is at the height of the grass and looks like nothing, and this handed
+/// you 37 metres a second on the frame your foot crossed it: the ends
+/// were a share of the deck's pace rather than a share of the journey
+/// from yours to it, and a twelfth of 312 is still four times a run.
 ///
-/// On the finished deck the eased ends are 37 metres a second, so this
-/// floor has never been reached there and nothing about that ride moves.
-pub fn pace_at(along: f32, far: f32) -> f32 {
-    (ride_pace(far) * eases(along)).max(crate::walk::FASTEST)
+/// Said as a blend, the ends are whatever you were doing and nothing
+/// happens at either of them. It replaces two guards at once. The floor
+/// at `walk::FASTEST` was there so a short deck could not take the legs
+/// off you, and `SLOWEST` was there so the winding down at the head
+/// still reached the handover; a blend that starts and ends at your own
+/// pace does both without a number, because your own pace is never
+/// nought while you are pushing.
+pub fn pace_at(along: f32, far: f32, own: f32) -> f32 {
+    own + (ride_pace(far) - own).max(0.0) * eases(along)
 }
 
 /// Being carried along the deck, in place of walking it.
@@ -2168,10 +2172,10 @@ pub const HOLDS_THE_LANE: f32 = 6.0;
 /// Public because the view asks it as well: `main`'s `deck_runs` reads
 /// the deck a fixed time ahead of you rather than a fixed length, the
 /// top of the deck being covered four times as fast as the middle.
-pub fn steps_along(along: f32, dt: f32, far: f32) -> f32 {
+pub fn steps_along(along: f32, dt: f32, far: f32, own: f32) -> f32 {
     let leaning = (1.0 + pitch(along, far).powi(2)).sqrt();
 
-    pace_at(along, far) * dt / (grown(far).0.max(1e-3) * leaning)
+    pace_at(along, far, own) * dt / (grown(far).0.max(1e-3) * leaning)
 }
 
 /// How far into the run the ride winds up to its pace, and how far out
@@ -2179,15 +2183,8 @@ pub fn steps_along(along: f32, dt: f32, far: f32) -> f32 {
 /// hundred and forty four metres at either end.
 pub const EASES_OVER: f32 = 0.12;
 
-/// And the least of its pace it ever gives you, so that the winding down
-/// at the head is an arrival and not an asymptote.
-///
-/// **Not nought**, which is what a smoothstep wants to be at its own end.
-/// The handover happens when a step would carry you past the head, and a
-/// rate going to nought never takes one.
-pub const SLOWEST: f32 = 0.12;
-
-/// How much of the ride's pace you are given here, as a share of it.
+/// How much of the way from your own pace to the ride's you are given
+/// here, as a share of it: nought at both ends and one in the middle.
 ///
 /// **Wound on and off at both ends of what is laid.** Jake, 2026-12-19,
 /// having ridden it: *the velocity up the bridge starts a lot sooner than
@@ -2203,21 +2200,28 @@ pub const SLOWEST: f32 = 0.12;
 /// fifth of a long fast one. At the reaches where the two ramps overlap
 /// the lower of them wins and the ride never reaches full pace, which is
 /// the right answer for a deck with no middle to it.
+///
+/// **Straight, where it was a smoothstep.** The flat start was there to
+/// keep the jolt out when the ends were a share of the deck's own pace:
+/// something had to bend, because the pace itself stepped. Now that
+/// `pace_at` blends from the pace you arrived with, the ends are
+/// continuous whatever shape this is, and the flat start only bought a
+/// long slow crawl. It spent the first few metres of the ramp near
+/// walking pace and added six and a half seconds to a twelve second
+/// climb, all of it at the two places you can already see the ground.
+/// Straight, the pickup is a steady push from the foot and the climb is
+/// back inside the time `RIDE_TAKES` names.
 pub fn eases(along: f32) -> f32 {
-    let ramp = |x: f32| {
-        let t = (x / EASES_OVER).clamp(0.0, 1.0);
-
-        t * t * (3.0 - 2.0 * t)
-    };
+    let ramp = |x: f32| (x / EASES_OVER).clamp(0.0, 1.0);
 
     // **Wound off approaching one, and not approaching the reach.** The
     // same units fault as the handover below: spec 0316 makes `along` a
     // share of the arc that stands, so the head is at one however far the
     // bridge has got. Written against `far`, everything past the reach
     // gave a negative to the ramp and the ride spent five sixths of a
-    // one-span deck pinned at `SLOWEST`. Jake, 2026-12-19: *the velocity
-    // drops dramatically from normal when approaching going up.*
-    ramp(along).min(ramp(1.0 - along)).max(SLOWEST)
+    // one-span deck pinned at its slowest. Jake, 2026-12-19: *the
+    // velocity drops dramatically from normal when approaching going up.*
+    ramp(along).min(ramp(1.0 - along))
 }
 
 pub fn ride(reaches: f32, at: Vec3, going: Vec3, dt: f32, far: f32) -> Option<Vec3> {
@@ -2237,7 +2241,10 @@ pub fn ride(reaches: f32, at: Vec3, going: Vec3, dt: f32, far: f32) -> Option<Ve
         false => 0.0,
     };
 
-    let next = along + push * steps_along(along, dt, far);
+    // **At the pace you came on at**, which is what makes the ends of
+    // the ride quiet: `going` carries a walking pace as well as a
+    // direction, and the blend in `pace_at` starts there.
+    let next = along + push * steps_along(along, dt, far, going.length());
 
     // **It hands you over at both ends rather than holding you at them.**
     // A clamp at the foot keeps you on a bridge you are walking away
@@ -2275,7 +2282,7 @@ pub fn ride(reaches: f32, at: Vec3, going: Vec3, dt: f32, far: f32) -> Option<Ve
         // **Whether you are standing on the head, and not whether you are
         // nearly there.** This asked `along >= far - 1e-4`, which was four
         // hundredths of a step while a step was 0.0043 of the run, and is
-        // half a step now that spec 0310 winds the pace down to `SLOWEST`
+        // half a step now that spec 0310 winds the pace down to your own
         // coming in. So the last creep landed inside the epsilon and the
         // ride let go nine centimetres under the head instead of putting
         // you on it. The distance is the question the epsilon was standing
@@ -5457,41 +5464,57 @@ pub mod tests {
     /// blocks don't convey meaning.* What holds both ends is that each
     /// block keeps its own hue at full strength and no part of it is
     /// over one.
-    /// Spec 0316: the ride never carries you slower than your own feet.
+    /// The ride takes you at the pace you arrive with, and never slower.
     ///
-    /// **And it has not taken the finished bridge's ride off it.** The
-    /// floor is a `max`, which is the kind of guard that can quietly
-    /// become the whole answer: on the deck this was written for it
-    /// catches two and a half metres a second, and on the one it was not
-    /// written for it must catch nothing at all.
+    /// **Both ends, and both of the paces you can arrive at.** Jake,
+    /// 2026-12-19: *walking to the bridge speeds up quite a bit before it
+    /// is even really reached.* What he crossed was a step from his own
+    /// pace to 37 metres a second, taken on one frame at a place where
+    /// the deck is still at the height of the grass.
+    ///
+    /// The middle is checked too, because a blend that starts right and
+    /// never leaves is not a ride.
     #[test]
-    fn the_ride_is_never_slower_than_your_own_feet() {
+    fn the_ride_starts_at_the_pace_you_came_on_at() {
         for far in [1.0 / 6.0, 2.0 / 6.0, 4.0 / 6.0, 1.0] {
-            for n in 0..=200 {
-                let along = n as f32 / 200.0;
+            for own in [crate::SPEED, crate::walk::FASTEST] {
+                for end in [0.0, 1.0] {
+                    assert!(
+                        (pace_at(end, far, own) - own).abs() < 1e-3,
+                        "arriving at {:.2} metres a second on a bridge \
+                         reaching {:.3}, the deck takes you at {:.2} at \
+                         {:.1} along",
+                        own,
+                        far,
+                        pace_at(end, far, own),
+                        end
+                    );
+                }
+
+                for n in 0..=200 {
+                    let along = n as f32 / 200.0;
+
+                    assert!(
+                        pace_at(along, far, own) >= own - 1e-3,
+                        "a bridge reaching {:.3} carries you at {:.2} \
+                         metres a second at {:.3} along, and you came on \
+                         at {:.2}",
+                        far,
+                        pace_at(along, far, own),
+                        along,
+                        own
+                    );
+                }
 
                 assert!(
-                    pace_at(along, far) >= crate::walk::FASTEST - 1e-3,
-                    "a bridge reaching {:.3} carries you at {:.2} metres a second at {:.3} along, and you run at {:.2}",
+                    pace_at(0.5, far, own) > own * 1.5,
+                    "a bridge reaching {:.3} never gets going: {:.2} at \
+                     its middle against the {:.2} you walked on at",
                     far,
-                    pace_at(along, far),
-                    along,
-                    crate::walk::FASTEST
+                    pace_at(0.5, far, own),
+                    own
                 );
             }
-        }
-
-        for n in 0..=200 {
-            let along = n as f32 / 200.0;
-            let its_own = ride_pace(1.0) * eases(along);
-
-            assert!(
-                (pace_at(along, 1.0) - its_own).abs() < 1e-2,
-                "the floor has taken over the finished bridge at {:.3} along: {:.2} against its own {:.2}",
-                along,
-                pace_at(along, 1.0),
-                its_own
-            );
         }
     }
 
@@ -5560,7 +5583,7 @@ pub mod tests {
         let frame = 1.0 / 60.0;
         let stride = crate::noise::stride(true);
 
-        let whole = pace_at(0.5, 1.0) * frame;
+        let whole = pace_at(0.5, 1.0, crate::SPEED) * frame;
 
         assert!(
             whole > stride * 2.0,
@@ -5577,7 +5600,7 @@ pub mod tests {
         // a guard that only caught a fast ride would leave the short
         // bridges sounding footfalls for a body that is standing still on
         // a moving floor. What settles it is being carried, not how fast.
-        let short = pace_at(0.5, 1.0 / 6.0) * frame;
+        let short = pace_at(0.5, 1.0 / 6.0, crate::SPEED) * frame;
 
         assert!(
             short < stride,
@@ -8599,7 +8622,7 @@ pub mod tests {
             let got = eases(along);
 
             assert!(
-                (SLOWEST..=1.0).contains(&got),
+                (0.0..=1.0).contains(&got),
                 "at {:.3} of a deck laid to {:.3} the ride is given {} of \
                  its pace",
                 along,

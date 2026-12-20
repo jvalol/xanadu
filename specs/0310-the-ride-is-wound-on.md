@@ -30,11 +30,14 @@ so the pace was **520 metres a second**.
 
 ## Behavior
 
-`eases(along, far)` is a smoothstep wound on over the first `EASES_OVER`
-of the run and off again into the head, floored at `SLOWEST`. `ride`
-multiplies `steps_along` by it. `EASES_OVER` is 0.12 of the run, a
-hundred and forty-four metres at either end, and `SLOWEST` is 0.12 of the
-pace.
+`eases(along)` is a straight ramp wound on over the first `EASES_OVER`
+of the run and off again into the head. `EASES_OVER` is 0.12 of the run,
+a hundred and forty-four metres at either end.
+
+`pace_at(along, far, own)` is what it winds: not a share of the deck's
+pace but a share of the way from the pace you arrived with to the deck's,
+so the ends of the ride are whatever your own feet were doing and nothing
+happens at either of them.
 
 **Measured from the head of the work and not from the top.** A deck two
 spans long is a short gentle ride rather than the first fifth of a long
@@ -42,9 +45,29 @@ fast one. Where the two ramps overlap, which they do at the lowest
 reaches, the lower wins and the ride never reaches full pace, which is
 the right answer for a deck with no middle to it.
 
-**The floor is not nought.** The handover happens on the frame a step
-would carry you past the head, and a rate falling to nought never takes
-one.
+**A blend rather than a multiply, amended 2026-12-19.** It was a share
+of the deck's own pace, floored at a `SLOWEST` of 0.12 so that the
+winding down at the head still reached the handover and a short deck
+could not crawl. Both of those were patches on the same hole: an end
+that is a share of 312 metres a second is still 37, which is four times
+a run. Jake, walking at the finished bridge: *walking to the bridge
+speeds up quite a bit before it is even really reached.* At the foot the
+deck is at the height of the grass and looks like nothing, and he was
+crossing a step from his own pace to 37 on one frame.
+
+Blended from your own pace, both patches go. The ride never gives less
+than you brought, because it starts at exactly that; the handover is
+always reached, because your own pace is never nought while you are
+pushing; and `walk::FASTEST`, added as a floor earlier the same day, is
+gone with them.
+
+**And the ramp is straight, where it was a smoothstep.** The flat start
+was there to keep the jolt out when the pace itself stepped at the ends.
+With the blend the ends are continuous whatever shape the ramp is, and
+the flat start only bought a long slow crawl: it spent the first metres
+near walking pace and put six and a half seconds on a twelve second
+climb, all of it at the two places you can see the ground. Straight, the
+pickup is a steady push from the foot.
 
 `RIDE_TAKES` is 10 rather than 6, so the pace is 312 metres a second.
 With the ramps the whole climb from the foot to the top measures 12.05
@@ -64,8 +87,15 @@ at 7.0. It was 1.17 seconds flat out before.
 - A second off the mark, and a second into the head, each cover less than
   half the deck a second at the middle covers, in metres of deck rather
   than of run. — `bridge::tests::the_ride_is_wound_on_and_off_rather_than_switched`
-- The winding never gives more than the pace nor less than `SLOWEST`. —
+- The winding never gives more than the pace nor less than nought. —
   `bridge::tests::the_ride_is_wound_on_and_off_rather_than_switched`
+- The ride takes you at the pace you arrived with at both ends, never
+  slower than that anywhere, and half again as fast at its middle. —
+  `bridge::tests::the_ride_starts_at_the_pace_you_came_on_at`
+- The finished deck carries you faster in one frame than a running
+  stride, and a one-span deck does not, which is why being carried and
+  not how fast is what takes the footfalls off you. —
+  `bridge::tests::the_deck_carries_you_faster_than_feet_can_keep_up`
 
 ### Verified by hand
 

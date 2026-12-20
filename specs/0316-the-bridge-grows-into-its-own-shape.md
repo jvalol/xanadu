@@ -143,9 +143,10 @@ because starting again is what that one is for.
 - The ride carries you back down a bridge that is still growing, and all
   the way to its foot. —
   `bridge::tests::the_ride_carries_you_down_a_bridge_that_is_still_growing`
-- It never carries you slower than your own feet, and it has not taken the
-  finished bridge's ride off it. —
-  `bridge::tests::the_ride_is_never_slower_than_your_own_feet`
+- It never carries you slower than your own feet. The floor that did
+  this was replaced the same day by the blend in spec 0310, which holds
+  the same promise without a number, so the criterion lives there now. —
+  `bridge::tests::the_ride_starts_at_the_pace_you_came_on_at`
 
 ### Verified by hand
 
