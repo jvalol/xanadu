@@ -115,10 +115,36 @@ What the rail reads as now is masonry at dusk: one flat colour a span, at
 less than half the road's brightness, which is what keeps it from being a
 band of anything.
 
+### And nothing is a colour too, 2026-12-19
+
+Running the strip out to black solved the bleed and put a black band down
+each edge of the road. Jake, a hundred and forty-five metres up the deck
+and looking back: *the rails are colored until they shrink and become
+black still guardrailing the bridge.* Where the rail is tall it covers
+the strip; where it has tapered down, the strip is what you see, and a
+black line along the edge of a road reads as a rail whatever it is.
+
+Found by taking draws out of his own frame one at a time. Without the
+kerbs those pixels were unchanged at (15, 13, 21); without the ballast
+apron, unchanged; with the run-out painted magenta, both bars came back
+magenta.
+
+The claim this spec made when it ran the strip out was that it cost
+nothing anywhere else, every part of the picture that is on show lying
+between the first stop and the last and the deck's own side faces being
+hidden under the skirt. Both halves hold only while the rail is at full
+height.
+
+So the run-out is `aim::KERB` lifted by `KERB_GLOWS`, which is the stone
+the rail itself wears on a span no room has paid for. What comes through
+a rail is still the rail, and what shows beside a low one is the kerb's
+own footing. On his frame: (15, 13, 21) to (88, 91, 134) near and
+(16, 11, 20) to (117, 114, 152) far.
+
 ## Acceptance criteria
 
 - A kerb is seen through, and by less than the belly is. — `bridge::tests::the_rails_are_seen_through_and_still_read_as_rails`
-- The rainbow is not painted on the strip the kerbs stand on. — `bridge::tests::the_rainbow_is_not_painted_where_the_kerbs_stand`
+- The rainbow is not painted on the strip the kerbs stand on, and the strip walks to the kerb's own stone rather than to nothing. — `bridge::tests::the_rainbow_is_not_painted_where_the_kerbs_stand`
 - The belly is still dimmer than the top and still a rainbow. — `bridge::tests::the_belly_is_dimmer_than_the_top_and_still_a_rainbow`
 - The lift on a rail is grey and over one, so every hue stays where it was and a rail reads against the road. — `bridge::tests::the_rails_are_seen_through_and_still_read_as_rails`
 - And a rail carries light of its own, so it is not black after dark, without out-glowing the road it edges. — `bridge::tests::the_rails_carry_their_own_light`

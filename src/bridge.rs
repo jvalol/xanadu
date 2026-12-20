@@ -250,21 +250,31 @@ pub fn spectrum(share: f32) -> Vec3 {
 /// seven places are exactly what they always were and everything between
 /// them is new.
 ///
-/// **And outside them it runs out, where it used to hold the end colour.**
-/// The old reason was that a rainbow's edges are where it stops being a
-/// rainbow and not where it stops being bright, which was safe while the
-/// strip outside the stops was the strip the kerbs stand on and nobody
-/// could see it. Spec 0292 made the kerbs see-through, and what shows
-/// through a rail is whatever is under it: the flattest, most saturated
-/// half metre on the whole bridge, at the full `GLOW`. Jake, 2026-12-15,
-/// from the foot: *the guardrails leading to it seem off. the rainbow
-/// bleeds over them.* It was the rainbow, and this is where it was coming
-/// from.
+/// **And outside them it is the rail's own stone.** It used to hold the
+/// end colour, on the reasoning that a rainbow's edges are where it
+/// stops being a rainbow and not where it stops being bright, which was
+/// safe while the strip outside the stops was the strip the kerbs stand
+/// on and nobody could see it. Spec 0292 made the kerbs see-through, and
+/// what shows through a rail is whatever is under it: the flattest, most
+/// saturated half metre on the whole bridge, at the full `GLOW`. Jake,
+/// 2026-12-15, from the foot: *the guardrails leading to it seem off.
+/// the rainbow bleeds over them.*
 ///
-/// Run out instead, and what comes through a rail is the rail. It costs
-/// nothing anywhere else: every part of this that is on show lies between
-/// the first stop and the last, and the deck's own side faces, which are
-/// read at nought and one, are hidden under the skirt per [`kerb_skirt`].
+/// **So it ran out to nothing, and nothing is a colour.** That change
+/// said it cost nothing anywhere else, every part of this that is on
+/// show lying between the first stop and the last and the deck's own
+/// side faces being hidden under the skirt. Both halves are wrong where
+/// the rail is low. Jake, 2026-12-19, a hundred and forty-five metres up
+/// the deck: *the rails are colored until they shrink and become black
+/// still guardrailing the bridge.* Rendered with this run-out painted
+/// magenta, the two black bars down the edges of his frame came back
+/// magenta, which is the whole of the fault.
+///
+/// `aim::KERB` lifted by [`KERB_GLOWS`] is what the rail itself wears
+/// where no room has paid for it, so the strip the kerb stands on is now
+/// the same stone as the kerb. What comes through a rail is still the
+/// rail, and what shows beside a low one is the kerb's own footing
+/// rather than a hole in the deck.
 pub fn rainbow() -> blitzkit::texture::TextureData {
     let mut pixels = vec![0u8; (RAINBOW_WIDE * RAINBOW_TALL * 4) as usize];
     let (first, last) = (stop_at(0), stop_at(BANDS - 1));
@@ -284,7 +294,14 @@ pub fn rainbow() -> blitzkit::texture::TextureData {
             let on_show = ((u + edge) / first)
                 .min((1.0 - u + edge) / (1.0 - last))
                 .clamp(0.0, 1.0);
-            let colour = spectrum(share) * lift * on_show / CRESTS;
+            // **And the run-out is the rail's own stone, not nothing.**
+            // See the note on this function: it used to hold the end
+            // colour, spec 0292 ran it out to black, and black is what
+            // Jake found on 2026-12-19. The strip outside the stops is
+            // the strip the kerb stands on, so what belongs on it is
+            // what the kerb is made of.
+            let colour = spectrum(share) * lift / CRESTS * on_show
+                + crate::aim::KERB.truncate() * KERB_GLOWS * (1.0 - on_show);
             let at = ((down * RAINBOW_WIDE + across) * 4) as usize;
 
             for (n, one) in [colour.x, colour.y, colour.z].iter().enumerate() {
@@ -7918,22 +7935,44 @@ pub mod tests {
     /// going on past the road. Jake, 2026-12-15: *the rainbow bleeds over
     /// them.*
     ///
+    /// **And nothing is a colour too.** It ran out to black from
+    /// 2026-12-15, which this held as "next to nothing left at the
+    /// picture's edge", and black down each edge of the road is what
+    /// Jake found on 2026-12-19 from up the climb. So the strip is the
+    /// kerb's own stone and what this asks is that it walks to the
+    /// stone rather than away from the rainbow: a measure that fails
+    /// for the bleed and for the hole both.
+    ///
     /// Both edges, because the fault was one each side and a test on one
     /// of them is half a test.
     #[test]
     fn the_rainbow_is_not_painted_where_the_kerbs_stand() {
         let made = rainbow();
         let pixels = &made.levels[0].pixels;
-
-        let most = |at: usize| (0..3).map(|c| pixels[at * 4 + c]).max().unwrap_or(0);
         let wide = RAINBOW_WIDE as usize;
+
+        // the stone the strip is meant to come to, put through the same
+        // arithmetic the picture is
+        let stone = crate::aim::KERB.truncate() * KERB_GLOWS;
+        let want: Vec<u8> = [stone.x, stone.y, stone.z]
+            .iter()
+            .map(|one| ((one / GLOW).clamp(0.0, 1.0) * 255.0).round() as u8)
+            .collect();
+
+        let off = |at: usize| {
+            (0..3)
+                .map(|c| (pixels[at * 4 + c] as i32 - want[c] as i32).abs())
+                .max()
+                .unwrap_or(0)
+        };
+
         let inner = (stop_at(0) * RAINBOW_WIDE as f32) as usize;
         let outer = wide - 1 - inner;
 
-        // **It only ever falls, going outward.** Both strips, walked from
-        // the stop to the picture's own edge.
+        // **It only ever comes nearer the stone, going outward.** Both
+        // strips, walked from the stop to the picture's own edge.
         for (from, step) in [(inner, -1isize), (outer, 1isize)] {
-            let mut last = 255u8;
+            let mut last = i32::MAX;
 
             for n in 0.. {
                 let at = from as isize + step * n;
@@ -7942,12 +7981,12 @@ pub mod tests {
                     break;
                 }
 
-                let one = most(at as usize);
+                let one = off(at as usize);
 
                 assert!(
                     one <= last,
-                    "the strip under a kerb rises to {} at texel {}, \
-                     having been {} a texel inward",
+                    "the strip under a kerb is {} off the kerb's own stone \
+                     at texel {}, having been {} a texel inward",
                     one,
                     at,
                     last
@@ -7957,15 +7996,16 @@ pub mod tests {
             }
         }
 
-        // and by the picture's own edge there is next to nothing left,
-        // which is also what the deck's side faces read: nought and one
+        // and by the picture's own edge it is the stone, which is also
+        // what the deck's side faces read: nought and one
         for at in [0usize, wide - 1] {
             assert!(
-                most(at) < 26,
-                "the picture's edge texel {} is {} of 255, which is still \
-                 a rainbow on a face nobody can see",
+                off(at) < 14,
+                "the picture's edge texel {} is {} off the kerb's own \
+                 stone, and a face nobody can see is the one face the \
+                 whole climb looks along",
                 at,
-                most(at)
+                off(at)
             );
         }
     }
