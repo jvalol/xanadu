@@ -51,11 +51,22 @@ pub enum Underfoot {
     Gravel,
     /// The field, which is grass.
     ///
-    /// **The last floor to get its own recording.** Spec 0040 shipped the
-    /// field borrowing gravel and said in writing that it was a hole: it
-    /// is the one surface out here, it is the first thing anybody walks
-    /// on leaving the building, and Jake heard it as a building site.
+    /// **The first floor out of doors to get its own recording.** Spec
+    /// 0040 shipped the field borrowing gravel and said in writing that
+    /// it was a hole: it is the one surface out here, it is the first
+    /// thing anybody walks on leaving the building, and Jake heard it as
+    /// a building site.
     Grass,
+    /// The bridge's deck and its landing, which are a slab in the open.
+    ///
+    /// **Not the `stone` set that was taken out.** That one was the
+    /// cellar's floor and the stair's treads, indoors, where it came out
+    /// as walking on pebbles in a room with a wooden floor, and `Boards`
+    /// is what those are now. This is the surface it was never asked
+    /// about: a flat slab with nothing over it. Spec 0319 shipped the
+    /// bridge borrowing `Tile`, which is a bathhouse ringing, and said
+    /// in writing that it was standing in.
+    Stone,
 }
 
 /// Which room of the building a point is in.
@@ -256,14 +267,12 @@ pub fn underfoot(reaches: f32, at: Vec3, far: f32) -> Underfoot {
     // here, where the question is only what is under a foot, and the
     // deck's reach comes down with it because the head moves.
     //
-    // **Tile, which is the hard floor this building has.** Spec 0313: a
-    // block is stone with its top painted, and the landing is the same
-    // stone. There was a `stone` set once and `res/steps/README.md` says
-    // why it is gone: it sounded like walking on pebbles in a room with
-    // a wooden floor. Tile is reverberant where open stone is not, and
-    // it is the nearest thing in here to standing on a slab. Before this
-    // the whole bridge answered field, which since spec 0318 means it
-    // was grass.
+    // **Stone, which is what a block with its top painted is.** Spec
+    // 0313 for the block, spec 0319 for the landing being the same
+    // stone, and spec 0320 for the recordings. It borrowed `Tile` in
+    // between, which is a bathhouse ringing on a bridge in the open and
+    // was written down as standing in, and before that the whole bridge
+    // answered field, which since spec 0318 means it was grass.
     // **Flattened, because the deck is laid flat and placed after.**
     // Everything else here is asked of the point as it comes, which is
     // the placed one, and near the building the two are the same answer.
@@ -271,7 +280,7 @@ pub fn underfoot(reaches: f32, at: Vec3, far: f32) -> Underfoot {
     // nothing like each other, and the bridge is the only thing this
     // function is asked about out there.
     if crate::bridge::on_the_bridge(reaches, crate::world::flattened(at), far) {
-        return Underfoot::Tile;
+        return Underfoot::Stone;
     }
 
     match room_at(reaches, at) {
@@ -476,17 +485,24 @@ pub fn steps(on: Underfoot) -> &'static [&'static [u8]] {
             include_bytes!("../res/steps/grass3.wav"),
             include_bytes!("../res/steps/grass4.wav"),
         ],
+        Underfoot::Stone => &[
+            include_bytes!("../res/steps/stone1.wav"),
+            include_bytes!("../res/steps/stone2.wav"),
+            include_bytes!("../res/steps/stone3.wav"),
+            include_bytes!("../res/steps/stone4.wav"),
+        ],
     }
 }
 
 /// Every floor there is, so the one list of them is this one.
-pub const FLOORS: [Underfoot; 6] = [
+pub const FLOORS: [Underfoot; 7] = [
     Underfoot::Carpet,
     Underfoot::Water,
     Underfoot::Boards,
     Underfoot::Tile,
     Underfoot::Gravel,
     Underfoot::Grass,
+    Underfoot::Stone,
 ];
 
 /// How loud each floor is against the others.
@@ -505,6 +521,10 @@ pub fn loudness(on: Underfoot) -> f32 {
         // quieter than anything but the carpet, because grass gives under
         // a foot where every other floor here holds it
         Underfoot::Grass => 0.38,
+        // hard, and under the tile all the same: the tile is in a vaulted
+        // room that gives a step back to you and the bridge has nothing
+        // over it at all
+        Underfoot::Stone => 0.55,
     }
 }
 
@@ -2038,7 +2058,7 @@ mod tests {
             ] {
                 assert_eq!(
                     underfoot(reaches, crate::world::placed(flat), far),
-                    Underfoot::Tile,
+                    Underfoot::Stone,
                     "at {} spans, {} is not stone",
                     span,
                     what
@@ -2049,7 +2069,7 @@ mod tests {
 
             assert_ne!(
                 underfoot(reaches, crate::world::placed(off), far),
-                Underfoot::Tile,
+                Underfoot::Stone,
                 "at {} spans the slab's own floor reaches a stride past its \
                  west edge, out into the steading",
                 span
@@ -2407,6 +2427,11 @@ mod tests {
 
         assert!(on(Underfoot::Carpet) < on(Underfoot::Boards));
         assert!(on(Underfoot::Boards) < on(Underfoot::Tile));
+
+        // and the bridge's own stone between them, since spec 0320: as
+        // hard as the tile and with no room around it to ring
+        assert!(on(Underfoot::Boards) < on(Underfoot::Stone));
+        assert!(on(Underfoot::Stone) < on(Underfoot::Tile));
         for floor in FLOORS.iter().copied() {
             assert!(
                 on(floor) > 0.0 && on(floor) <= 1.0,

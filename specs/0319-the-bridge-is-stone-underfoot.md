@@ -64,10 +64,10 @@ which twelve hundred metres out they do not.
 
 ## Out of scope
 
-**A stone set of its own.** Four recordings of a foot on a flat slab in
-the open would be better than tile and would also give the removed
-`stone` set a second chance at a surface it suits. That is a download
-and Jake's ear, the way spec 0318 was.
+**A stone set of its own**, which spec 0320 did the same day. Four
+recordings of a foot on a flat slab in the open, and `Underfoot::Stone`
+in place of the tile this spec borrowed. What is written below about
+tile is what the bridge sounded like between the two.
 
 **Asgard's own ground**, which is grass and reads as grass, and the hall
 inside it, which does not have a floor of its own either.

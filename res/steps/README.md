@@ -16,6 +16,7 @@ courtesy and not a condition.
 | `gravel` | 6 | Fantozzi's Footsteps, the sand half |
 | `water` | 6 | [Slow Water Footsteps](https://freesound.org/people/Adielees9/sounds/369580/) by Adielees9 on Freesound |
 | `grass` | 4 | [Footsteps](https://freesound.org/people/OwlStorm/packs/9344/) by OwlStorm on Freesound, `Grassy Footstep 1`–`4` |
+| `stone` | 4 | [footsteps shoes walk hard floor stone patio nice.flac](https://freesound.org/s/637555/) by kyles on Freesound |
 
 ## What was done to them
 
@@ -81,10 +82,31 @@ Eight usable steps were in the recording and six are here: one had another
 step 0.34 of a second behind it and one was too near the end to keep its
 tail.
 
+## Where the stone came from
+
+The bridge's deck and the landing at its head, which until spec 0320 borrowed
+the baths' tile and before that the field's grass. A bathhouse rings and a
+slab two and a half thousand metres up in the open air does not, which spec
+0319 wrote down as a thing standing in rather than a finding.
+
+Eight steps are in kyles' recording and four are here: the last is a stride
+and a half behind the one before it and reads as an arrival, and one of the
+other three was dropped for measuring inside the tile's own band.
+
+Measured on the same script as the grass, stone runs 1711 to 2393 Hz at the
+centroid with 74 to 78 per cent of its energy under 1.5 kHz. The indoor floors
+are 741 to 2220 Hz and 54 to 91 per cent, so it shares their column for the
+share down low, which is what a hard floor is, and sits above all of them at
+the centroid. The lowest stone file is above the highest tile file. Two other
+CC0 sets were cut and measured first and both came out inside the indoor
+band, which is the same fault the removed `stone` set had.
+
 **Boards carries three rooms**, which is why it has six where the others have
-four: the nook, the cellar and the stair. There was a `stone` set, and it is
-gone, because no floor in this building is stone and it sounded like walking on
-pebbles in a room with a wooden floor.
+four: the nook, the cellar and the stair. **There was an older `stone` set and
+it is gone**: it was those three rooms, indoors, and it sounded like walking on
+pebbles in a room with a wooden floor. The set above is not it, and it is not
+for those rooms. It is the surface the old one was never asked about, which is
+a flat slab with nothing over it.
 
 **Carpet is the weakest match.** It is a hard-floor recording picked for being
 the dullest of what was available, and the hall is the most walked floor in the
