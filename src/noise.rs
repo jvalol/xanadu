@@ -140,6 +140,14 @@ impl Room {
 /// Neptune written on it.
 ///
 /// `Arcade::my_room` is where the game asks it, and it flattens first.
+/// How far into the ground a body's own point can sit.
+///
+/// **Not nought**, because the walk settles a body onto a surface rather
+/// than balancing it on one: off Jake's play log his feet read 0.21 down
+/// where the field there drops 0.21, which is level, but a tenth either
+/// way is ordinary.
+const STANDS_IN: f32 = 0.1;
+
 pub fn room_at(reaches: f32, at: Vec3) -> Room {
     // below the hall's floor is the cellar, the baths, or the stair between
     // them, and which one is a question about where you are and not how high.
@@ -149,6 +157,29 @@ pub fn room_at(reaches: f32, at: Vec3) -> Room {
     // floor or the other, and false of a point. The sauna's own voice sounds
     // from the middle of its room at 1.55 down, and the building put it on
     // the stair.
+    // **But the ground outside is not a flat plane at nought.** Jake,
+    // 2026-12-19: *grass near the onramp sounds like wood.* The world is
+    // a globe, so the field's own surface falls away from the building:
+    // at the bridge's foot it is 0.21 down, which is under the tenth
+    // below, and a body standing on that grass came into the branch
+    // under this one. What it came to was a `z` test with no footprint
+    // on it, and the baths are eighty-four metres across and reach to
+    // x -95, so the grass around the runestone was in their plan and he
+    // walked tile in the open air.
+    //
+    // Asked of the drop the world actually takes at this distance, which
+    // is the one account of where the ground is, and only of the shell
+    // at that depth. Anything further down out here is the building's own
+    // base, which `plan::cut` reads through this and drops what answers
+    // field: giving up the whole half plane took the rock's courses out
+    // of the building's footprint and a body walking in off the grass
+    // stopped 0.83 under the rock's own floor.
+    if at.x < crate::field::starts(reaches)
+        && at.y > -crate::world::drops_over(glam::vec2(at.x, at.z).length()) - STANDS_IN
+    {
+        return Room::Field;
+    }
+
     if at.y < -0.1 {
         // the stair runs from the hall's floor down to its foot, and nothing
         // else in the building is over that strip of the cellar
@@ -1862,6 +1893,63 @@ mod tests {
                         one != other,
                         "two of {}'s five pieces are the same sound",
                         what
+                    );
+                }
+            }
+        }
+    }
+
+    /// Spec 0317: the ground outside is the field, however far it dips.
+    ///
+    /// **Jake, 2026-12-19:** *grass near the onramp sounds like wood.* It
+    /// did. `room_at` opened with `at.y < -0.1`, meaning below the hall's
+    /// floor is below the building, which is only true if the ground out
+    /// here is a flat plane at nought. It is a globe, and at the bridge's
+    /// foot the field lies 0.21 down. The branch that caught him picked a
+    /// room from `z` with no footprint on it, so the grass around the
+    /// runestone came out as the baths, whose plan reaches to x -95, and
+    /// he walked their tile in the open air.
+    ///
+    /// Swept over the whole of the baths' plan, from the bridge's foot to
+    /// the field's own edge, at every depth from nought down to where the
+    /// world puts the ground.
+    #[test]
+    fn the_ground_outside_is_not_the_room_under_it() {
+        use glam::vec3;
+
+        let room = crate::room::Room::of(
+            (0..12)
+                .map(|n| {
+                    crate::cabinet::Cabinet::found(
+                        &format!("game{}", n),
+                        std::path::Path::new("/nowhere"),
+                    )
+                })
+                .collect(),
+        );
+        let reaches = room.reaches;
+        let foot = crate::bridge::foot(reaches);
+        let baths = crate::spa::room(reaches);
+        let east = crate::field::starts(reaches) - 0.5;
+
+        for step in 0..=40 {
+            let x = foot.x + (east - foot.x) * step as f32 / 40.0;
+
+            for turn in 0..=40 {
+                let z = baths.min.z + (baths.max.z - baths.min.z) * turn as f32 / 40.0;
+                let drop = crate::world::drops_over(glam::vec2(x, z).length());
+
+                for down in 0..=4 {
+                    let at = vec3(x, -drop * down as f32 / 4.0, z);
+
+                    assert_eq!(
+                        room_at(reaches, at),
+                        Room::Field,
+                        "the field at {:?}, {:.2} under nought where the \
+                         ground drops {:.2}, is in a room",
+                        at,
+                        -at.y,
+                        drop
                     );
                 }
             }
