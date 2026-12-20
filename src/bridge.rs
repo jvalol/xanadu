@@ -4587,13 +4587,21 @@ pub const SLUNG: Vec3 = vec3(1.4, 0.5, 2.6);
 /// lights itself.
 pub const UNLAID_PAINT: f32 = 0.92;
 
-/// How thick the painted course on top of a block is.
+/// How big a block is against the span it becomes.
 ///
-/// **The colour is on the top and the block is stone.** A solid coloured
-/// cuboid is a coloured cuboid; a grey stone with its face painted is a
-/// piece of this road before it is road, which is the whole of what the
-/// stack is for saying.
-pub const UNLAID_CAP: f32 = 0.09;
+/// **One number, because a block is a span at a smaller size.** Its kerb
+/// is [`KERB_THICK`] and [`KERB_UP`] taken down by this, so the two
+/// cannot come apart: widen the road and the blocks waiting for it stay
+/// the same shape.
+pub const UNLAID_SCALE: f32 = SLUNG.z / WIDE;
+
+/// How far the strip of road floats over the stone it lies on.
+///
+/// **Because two faces in one plane fight**, which this building has hit
+/// seven times. Laid flat on the stone's top the two speckle against each
+/// other as you move; a hundredth of the block's height clear of it and
+/// nothing does.
+pub const UNLAID_PROUD: f32 = 0.02;
 
 /// How far apart two blocks in the stack sit.
 ///
@@ -4778,6 +4786,37 @@ pub fn slung(reaches: f32, far: f32, owes: usize) -> Option<(Aabb, Aabb)> {
     ))
 }
 
+/// One block on the landing: a piece of this road before it is road.
+///
+/// **Three parts and not a painted slab.** Spec 0313 twice tried to make
+/// a colour say what these are, and twice Jake read them and said it did
+/// not: *these colored blocks don't convey meaning*, and then *the blocks
+/// conceptually need work, there's no clear way to know what they mean.*
+/// A hue is a label and a label has to be learnt.
+///
+/// So a block is the span it becomes, at [`UNLAID_SCALE`]: a stone with a
+/// strip of the same rainbow lying on it and a kerb down either side of
+/// that strip, wearing the colour that kerb will wear up on the deck.
+/// Nothing is being said about it. It is the thing.
+pub struct Waiting {
+    /// The stone it is cut from.
+    pub stone: Aabb,
+    /// The strip of road lying on it. Its rainbow runs across the width,
+    /// the way [`ribbon`] lays the deck's.
+    pub road: Aabb,
+    /// The kerb down either side of that strip, south then north.
+    pub kerbs: [Aabb; 2],
+    /// What those kerbs wear: the room that will pay for this span.
+    pub paint: Vec3,
+}
+
+impl Waiting {
+    /// The whole block as one box, which is what you walk round.
+    pub fn whole(&self) -> Aabb {
+        Aabb::new(self.stone.min, self.kerbs[1].max.max(self.kerbs[0].max))
+    }
+}
+
 /// The blocks stacked on the landing, waiting their turn: one a room you
 /// have not answered, wearing that room's own colour.
 ///
@@ -4805,7 +4844,7 @@ pub fn slung(reaches: f32, far: f32, owes: usize) -> Option<(Aabb, Aabb)> {
 /// has got to and animates over the six seconds a span winds in; the
 /// trail is the record. They agree everywhere except those six seconds,
 /// which is spec 0119, so one of them cannot stand in for the other.
-pub fn unlaid(reaches: f32, far: f32, trail: &Trail) -> Vec<(Aabb, Aabb, Vec3)> {
+pub fn unlaid(reaches: f32, far: f32, trail: &Trail) -> Vec<Waiting> {
     let waiting: Vec<crate::trail::Asked> = crate::trail::Asked::every()
         .iter()
         .filter(|one| !trail.given().contains(one))
@@ -4837,22 +4876,41 @@ pub fn unlaid(reaches: f32, far: f32, trail: &Trail) -> Vec<(Aabb, Aabb, Vec3)> 
             );
             let stone = Aabb::new(
                 vec3(at.x, at.y, at.z - SLUNG.z * 0.5),
-                vec3(
-                    at.x + SLUNG.x,
-                    at.y + SLUNG.y - UNLAID_CAP,
-                    at.z + SLUNG.z * 0.5,
-                ),
-            );
-            let cap = Aabb::new(
-                vec3(at.x, stone.max.y, at.z - SLUNG.z * 0.5),
                 vec3(at.x + SLUNG.x, at.y + SLUNG.y, at.z + SLUNG.z * 0.5),
             );
+            // the strip of road, floating clear of the stone's own top
+            let top = stone.max.y + UNLAID_PROUD;
+            let road = Aabb::new(
+                vec3(at.x, top, at.z - SLUNG.z * 0.5),
+                vec3(at.x + SLUNG.x, top + UNLAID_PROUD, at.z + SLUNG.z * 0.5),
+            );
+            // and the kerb either side of it, the bridge's own kerb taken
+            // down to the block's size
+            let thick = KERB_THICK * UNLAID_SCALE;
+            let up = KERB_UP * UNLAID_SCALE;
+            let kerbs = [-1.0f32, 1.0].map(|side| {
+                let edge = at.z + side * SLUNG.z * 0.5;
+
+                Aabb::new(
+                    vec3(at.x, road.max.y, edge.min(edge - side * thick)),
+                    vec3(
+                        at.x + SLUNG.x,
+                        road.max.y + up,
+                        edge.max(edge - side * thick),
+                    ),
+                )
+            });
             // the room's own colour, relit: a block on a landing in
             // daylight is not a ribbon you look along for a kilometre, so
             // [`room_colour`] names the hue and this names the brightness
             let paint = room_colour(what).truncate();
 
-            (stone, cap, paint / paint.max_element() * UNLAID_PAINT)
+            Waiting {
+                stone,
+                road,
+                kerbs,
+                paint: paint / paint.max_element() * UNLAID_PAINT,
+            }
         })
         .collect()
 }
@@ -5025,11 +5083,7 @@ fn solid_parts(reaches: f32, far: f32, trail: &Trail) -> (Vec<Aabb>, Vec<Aabb>) 
     // cannot know whether a stone is slung, since that takes what the
     // trail owes.
     aloft.extend(gantry(reaches, far));
-    aloft.extend(
-        unlaid(reaches, far, trail)
-            .into_iter()
-            .map(|(stone, cap, _)| Aabb::new(stone.min, cap.max)),
-    );
+    aloft.extend(unlaid(reaches, far, trail).iter().map(Waiting::whole));
     // and the piers, which oversail the kerb they stand on by enough to
     // put your head in one if they were only drawn
     aloft.extend(piers(reaches, far).into_iter().map(|at| {
@@ -5778,14 +5832,11 @@ pub mod tests {
         // **What stands on the floor, which is the posts and the stack.**
         // The beam is over their heads and the jib reaches out past the
         // parapet on purpose, which is what the next test is about.
+        let stacked = unlaid(REACHES, far, &trail);
         let standing = gantry(REACHES, far)
             .into_iter()
             .filter(|box_| box_.min.y < head.y + 1e-3)
-            .chain(
-                unlaid(REACHES, far, &trail)
-                    .into_iter()
-                    .map(|(stone, cap, _)| Aabb::new(stone.min, cap.max)),
-            );
+            .chain(stacked.iter().map(Waiting::whole));
 
         for box_ in standing {
             assert!(
@@ -6018,8 +6069,21 @@ pub mod tests {
         );
     }
 
+    /// Spec 0313 as amended 2026-12-20: a block is the span it becomes,
+    /// at a smaller size.
+    ///
+    /// **Because twice a colour was asked to say it and twice it did
+    /// not.** Jake, the first time: *these colored blocks don't convey
+    /// meaning.* The second, standing on the landing: *the blocks
+    /// conceptually need work, there's no clear way to know what they
+    /// mean.* A hue is a label, and a label has to be learnt before it
+    /// says anything.
+    ///
+    /// So the test is shape rather than brightness: a stone, a strip of
+    /// road floating clear of its top, and a kerb either side of that
+    /// strip standing in the bridge's own proportion.
     #[test]
-    fn an_unlaid_block_is_stone_with_a_painted_top() {
+    fn an_unlaid_block_is_a_piece_of_the_road() {
         let trail = built(2);
         let far = reach(&trail);
         let stacked = unlaid(REACHES, far, &trail);
@@ -6030,46 +6094,89 @@ pub mod tests {
             "the stack is the wrong size"
         );
 
-        for (stone, cap, paint) in stacked {
+        for one in stacked.iter() {
+            // the road floats over the stone rather than lying in its top
             assert!(
-                (cap.min.y - stone.max.y).abs() < 1e-4,
-                "the cap starts at {} and the stone ends at {}",
-                cap.min.y,
-                stone.max.y
+                one.road.min.y - one.stone.max.y > 1e-3,
+                "the road sits at {} on a stone whose top is {}, which is \
+                 two faces in one plane",
+                one.road.min.y,
+                one.stone.max.y
             );
+            // and it is a surface, not a slab
             assert!(
-                (cap.max.y - cap.min.y - UNLAID_CAP).abs() < 1e-4,
-                "the painted course is {} thick and wants {}",
-                cap.max.y - cap.min.y,
-                UNLAID_CAP
+                one.road.max.y - one.road.min.y < SLUNG.y * 0.1,
+                "the strip of road is {} thick on a block {} tall",
+                one.road.max.y - one.road.min.y,
+                SLUNG.y
             );
+
+            for kerb in one.kerbs.iter() {
+                // standing on the road, not floating over it or sunk in
+                assert!(
+                    (kerb.min.y - one.road.max.y).abs() < 1e-4,
+                    "a kerb starts at {} on a road whose top is {}",
+                    kerb.min.y,
+                    one.road.max.y
+                );
+                // in the bridge's own proportion, so widening the road
+                // cannot leave these behind
+                assert!(
+                    (kerb.size().z - KERB_THICK * UNLAID_SCALE).abs() < 1e-4,
+                    "a kerb is {:.3} thick and the bridge's own, taken \
+                     down to this block, is {:.3}",
+                    kerb.size().z,
+                    KERB_THICK * UNLAID_SCALE
+                );
+                assert!(
+                    (kerb.size().y - KERB_UP * UNLAID_SCALE).abs() < 1e-4,
+                    "a kerb stands {:.3} and the bridge's own, taken down \
+                     to this block, is {:.3}",
+                    kerb.size().y,
+                    KERB_UP * UNLAID_SCALE
+                );
+                // and inside the block, or the stack is wider than it looks
+                assert!(
+                    kerb.min.z >= one.stone.min.z - 1e-4 && kerb.max.z <= one.stone.max.z + 1e-4,
+                    "a kerb runs {} to {} across a stone that runs {} to {}",
+                    kerb.min.z,
+                    kerb.max.z,
+                    one.stone.min.z,
+                    one.stone.max.z
+                );
+            }
+
+            // one kerb each side, and road between them
             assert!(
-                stone.max.y - stone.min.y > UNLAID_CAP,
-                "there is more paint on this block than stone in it"
+                one.kerbs[0].max.z < one.kerbs[1].min.z,
+                "both kerbs are on the same side: {} to {} and {} to {}",
+                one.kerbs[0].min.z,
+                one.kerbs[0].max.z,
+                one.kerbs[1].min.z,
+                one.kerbs[1].max.z
             );
+
             assert!(
-                paint.max_element() <= 1.0,
+                one.paint.max_element() <= 1.0,
                 "the paint is {:?}, which lights itself",
-                paint
+                one.paint
             );
             assert!(
-                paint.max_element() > 0.5,
+                one.paint.max_element() > 0.5,
                 "the paint is {:?}, which is grey with an opinion",
-                paint
+                one.paint
             );
         }
 
         // and no two of them are the same colour, or the stack says
         // nothing about which band each one is for
-        let painted = unlaid(REACHES, far, &trail);
-
-        for (n, (_, _, one)) in painted.iter().enumerate() {
-            for (_, _, two) in painted.iter().skip(n + 1) {
+        for (n, one) in stacked.iter().enumerate() {
+            for two in stacked.iter().skip(n + 1) {
                 assert!(
-                    one.distance(*two) > 0.2,
+                    one.paint.distance(two.paint) > 0.2,
                     "two blocks are painted {:?} and {:?}",
-                    one,
-                    two
+                    one.paint,
+                    two.paint
                 );
             }
         }
@@ -6163,14 +6270,11 @@ pub mod tests {
         let far = reach(&trail);
         let head = head(REACHES, far);
         let lane = WAY_WIDE * 0.5;
+        let stacked = unlaid(REACHES, far, &trail);
         let standing = gantry(REACHES, far)
             .into_iter()
             .filter(|box_| box_.min.y < head.y + crate::walk::CLIMBS)
-            .chain(
-                unlaid(REACHES, far, &trail)
-                    .into_iter()
-                    .map(|(stone, cap, _)| Aabb::new(stone.min, cap.max)),
-            );
+            .chain(stacked.iter().map(Waiting::whole));
 
         for box_ in standing {
             assert!(

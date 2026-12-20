@@ -103,9 +103,10 @@ reads the same as a checked one once it is committed.
   top. — `bridge::tests::the_work_stands_on_the_landing`
 - The slung stone hangs past the west parapet and under its own jib. —
   `bridge::tests::the_slung_stone_hangs_out_over_the_drop`
-- A block is stone with a painted top, no two the same colour, and no part
-  of the paint over one. —
-  `bridge::tests::an_unlaid_block_is_stone_with_a_painted_top`
+- A block is the span it becomes: a stone, a strip of road floating clear of
+  its top, and a kerb either side of that strip in the bridge's own
+  proportion, no two blocks the same colour and no part of the paint over
+  one. — `bridge::tests::an_unlaid_block_is_a_piece_of_the_road`
 - Nothing of the work stands in the lane you walk up. —
   `bridge::tests::the_way_up_the_landing_is_clear_of_the_work`
 - Every span of the bridge is in exactly one of the three places, at every

@@ -1960,6 +1960,15 @@ struct Arcade {
     /// track's ruts. Named for the shape and not for the first thing that
     /// wanted it, which is what `worn_mesh` was. Spec 0096.
     flat_quad: Option<MeshId>,
+    /// One quad for the strip of road on a waiting block, which is
+    /// [`flat_quad`] with no run down its length.
+    ///
+    /// **Because `bridge::rainbow` is 192 across and 1024 down**, and
+    /// those thousand rows are the flow the deck scrolls through, not
+    /// more rainbow. A unit quad shows every one of them in a metre and
+    /// a half of block, which came out as a bar code. The block is not
+    /// laid and is not flowing, so it holds one row.
+    block_road: Option<MeshId>,
     /// Which strike's thunder has been played. Spec 0016.
     thundered: Option<u32>,
     /// The rug in the nook, which is not the arcade's carpet.
@@ -3059,6 +3068,7 @@ impl Arcade {
             grit_bump: None,
             worn: None,
             flat_quad: None,
+            block_road: None,
             thundered: None,
             rug: None,
             rug_mesh: None,
@@ -6574,12 +6584,21 @@ impl Arcade {
             }
         }
 
-        for (stone, cap, paint) in bridge::unlaid(self.room.reaches, self.deck_reaches, &self.trail)
-        {
-            for (box_, colour) in [
-                (stone, aim::PIER),
-                (cap, glam::vec4(paint.x, paint.y, paint.z, 1.0)),
-            ] {
+        // and the blocks waiting to be laid, each one the span it becomes
+        // at `bridge::UNLAID_SCALE`: a stone, a strip of the same rainbow
+        // lying on it, and a kerb either side of that strip wearing the
+        // colour it will wear on the deck. Spec 0313 as amended
+        // 2026-12-20, because twice a painted top was asked to say what
+        // these are and twice Jake read them and said it did not.
+        for one in bridge::unlaid(self.room.reaches, self.deck_reaches, &self.trail) {
+            let worn = glam::vec4(one.paint.x, one.paint.y, one.paint.z, 1.0);
+            let boxes = [
+                (one.stone, aim::PIER),
+                (one.kerbs[0], worn),
+                (one.kerbs[1], worn),
+            ];
+
+            for (box_, colour) in boxes {
                 scene.push_plain(
                     cube,
                     &bridge::rides_on_head(
@@ -6588,6 +6607,25 @@ impl Arcade {
                         Transform::at(box_.center()).with_scale(box_.size()),
                     ),
                     colour,
+                );
+            }
+
+            // **The road itself is a quad and not a box**, because the
+            // rainbow runs across the width and a cube's picture runs
+            // nought to one on every face of it. `room::tiled_plane`
+            // lays `u` along its own x, so the quad is turned a quarter
+            // to put that across the block.
+            if let (Some(quad), Some(rainbow)) = (self.block_road, self.rainbow) {
+                let turned = Transform::at(one.road.center())
+                    .with_rotation(glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2))
+                    .with_scale(glam::vec3(one.road.size().z, 1.0, one.road.size().x));
+
+                scene.push_textured(
+                    quad,
+                    rainbow,
+                    &bridge::rides_on_head(reaches, self.deck_reaches, turned),
+                    bridge::glow(),
+                    aim::NO_SHINE,
                 );
             }
         }
@@ -15193,6 +15231,7 @@ impl Game for Arcade {
                 track.shape,
             )));
             self.flat_quad = Some(renderer.add_mesh(&room::tiled_plane(glam::Vec2::ONE)));
+            self.block_road = Some(renderer.add_mesh(&room::tiled_plane(glam::vec2(1.0, 0.0))));
         }
         let (_, rug) = room::open_floor(self.room.reaches);
         self.rug = Some(renderer.add_texture(&carpet::rug(rug.z / rug.x)));
