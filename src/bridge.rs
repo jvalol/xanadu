@@ -4339,6 +4339,47 @@ pub fn top(reaches: f32) -> Vec3 {
 /// a box that tops out at the deck's height at its *far* end: the last one
 /// is flat at `high(far)` for its whole half metre however steeply the
 /// deck is climbing through it.
+/// The landing's own slab, which is the floor of it.
+///
+/// **Said apart from the rest of [`landing`] since spec 0319**, because
+/// something outside wanted the floor and not the parapet: `noise` asks
+/// it to tell the stone at the top of the bridge from the grass of the
+/// steading it stands in.
+pub fn slab(reaches: f32, far: f32) -> Aabb {
+    let head = head(reaches, far);
+
+    Aabb::new(
+        vec3(
+            head.x - LANDING_OUT,
+            head.y - LANDING_DEEP,
+            head.z - LANDING_WIDE * 0.5,
+        ),
+        vec3(head.x + TREAD, head.y, head.z + LANDING_WIDE * 0.5),
+    )
+}
+
+/// Whether you are standing on Bifröst: its deck, or the landing at its
+/// head.
+///
+/// **One question because it is one surface.** Spec 0313: a block is
+/// stone with its top painted, and the landing is the same stone. What
+/// asks is `noise::room_at`, which had the whole of it answering field
+/// and so put grass two and a half thousand metres up.
+pub fn on_the_bridge(reaches: f32, at: Vec3, far: f32) -> bool {
+    if on_the_deck(reaches, at, far).is_some() {
+        return true;
+    }
+
+    let slab = slab(reaches, far);
+    let step = crate::walk::STEP;
+
+    at.x >= slab.min.x
+        && at.x <= slab.max.x
+        && at.z >= slab.min.z
+        && at.z <= slab.max.z
+        && (slab.max.y - step..=slab.max.y + step).contains(&at.y)
+}
+
 pub fn landing(reaches: f32, far: f32) -> Vec<Aabb> {
     let head = head(reaches, far);
     let whole = far >= 1.0;
@@ -4348,10 +4389,7 @@ pub fn landing(reaches: f32, far: f32) -> Vec<Aabb> {
     let (south, north) = (head.z - LANDING_WIDE * 0.5, head.z + LANDING_WIDE * 0.5);
 
     // the slab, its top flush with the deck's
-    let mut out = vec![Aabb::new(
-        vec3(west, head.y - LANDING_DEEP, south),
-        vec3(east, head.y, north),
-    )];
+    let mut out = vec![slab(reaches, far)];
 
     // and the parapet on the three sides you do not arrive over. Each
     // one runs the full corner so that two of them meet rather than
@@ -5562,6 +5600,20 @@ pub mod tests {
         }
     }
 
+    /// The deck carries you faster than feet could ever keep up with.
+    ///
+    /// **Which is why `Game::aimed_and_moved` has to know about it.**
+    /// Jake, 2026-12-19, on the finished bridge: *the bridge sounds like
+    /// something i can't describe and the sounds seem to overlap since
+    /// they play for quite a while after i stopped moving.* The footfall
+    /// in `main` adds up the ground you covered and sounds a step every
+    /// stride, which is right for a body and nonsense for a body being
+    /// carried: one frame of this ride is several strides, so it fired on
+    /// every frame there was, sixty a second, against files a third of a
+    /// second long.
+    ///
+    /// This is the number that makes the guard necessary, held at every
+    /// stage rather than only at the finished bridge, where it is worst.
     /// The deck carries you faster than feet could ever keep up with.
     ///
     /// **Which is why `Game::aimed_and_moved` has to know about it.**

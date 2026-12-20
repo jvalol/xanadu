@@ -247,7 +247,33 @@ pub fn room_at(reaches: f32, at: Vec3) -> Room {
 /// be the other way about, with the rooms worked out inside here and only the
 /// floor coming back out, which left every other question about where you are
 /// to be answered again somewhere else.
-pub fn underfoot(reaches: f32, at: Vec3) -> Underfoot {
+pub fn underfoot(reaches: f32, at: Vec3, far: f32) -> Underfoot {
+    // **Bifröst first, and not as a room.** It is not a room of this
+    // building: `plan::cut` reads `room_at` and would take a landing two
+    // and a half thousand metres up and twelve hundred west into the
+    // plan, which is spec 0040's own warning about a plan that holds a
+    // corridor and an astronomical unit at one scale. So it is asked
+    // here, where the question is only what is under a foot, and the
+    // deck's reach comes down with it because the head moves.
+    //
+    // **Tile, which is the hard floor this building has.** Spec 0313: a
+    // block is stone with its top painted, and the landing is the same
+    // stone. There was a `stone` set once and `res/steps/README.md` says
+    // why it is gone: it sounded like walking on pebbles in a room with
+    // a wooden floor. Tile is reverberant where open stone is not, and
+    // it is the nearest thing in here to standing on a slab. Before this
+    // the whole bridge answered field, which since spec 0318 means it
+    // was grass.
+    // **Flattened, because the deck is laid flat and placed after.**
+    // Everything else here is asked of the point as it comes, which is
+    // the placed one, and near the building the two are the same answer.
+    // Twelve hundred metres out and two and a half thousand up they are
+    // nothing like each other, and the bridge is the only thing this
+    // function is asked about out there.
+    if crate::bridge::on_the_bridge(reaches, crate::world::flattened(at), far) {
+        return Underfoot::Tile;
+    }
+
     match room_at(reaches, at) {
         // in the pool it is the water you hear and not the tile it is
         // standing on. Asked of the same function that slows you down in it,
@@ -1727,8 +1753,8 @@ mod tests {
 
         // and the floor is read from the place rather than the place from the
         // floor, which is what keeps the two in step
-        assert_eq!(underfoot(reaches, middle), Underfoot::Gravel);
-        assert_eq!(underfoot(reaches, hall), Underfoot::Carpet);
+        assert_eq!(underfoot(reaches, middle, 0.0), Underfoot::Gravel);
+        assert_eq!(underfoot(reaches, hall, 0.0), Underfoot::Carpet);
     }
 
     /// Spec 0016: every band has thunder, and every one of it reads.
@@ -1975,6 +2001,62 @@ mod tests {
         }
     }
 
+    /// Spec 0319: Bifröst is stone underfoot, deck and landing both.
+    ///
+    /// **Jake, 2026-12-19:** *fix the landing at the top too.* Nothing in
+    /// `room_at` knew the bridge existed, so the whole of it answered
+    /// field: gravel until spec 0318 and grass after it, two and a half
+    /// thousand metres up on a slab.
+    ///
+    /// Asked at every stage, because the landing rides the head of the
+    /// work and the one at six spans is not the one at one. And asked a
+    /// stride off the slab's west edge as the control that fires: the
+    /// steading out there is ground and should not have come with it.
+    #[test]
+    fn the_top_of_the_bridge_is_stone_and_the_ground_beside_it_is_not() {
+        let room = crate::room::Room::of(
+            (0..12)
+                .map(|n| {
+                    crate::cabinet::Cabinet::found(
+                        &format!("game{}", n),
+                        std::path::Path::new("/nowhere"),
+                    )
+                })
+                .collect(),
+        );
+        let reaches = room.reaches;
+
+        for span in 1..=crate::bridge::SPANS {
+            let far = span as f32 / crate::bridge::SPANS as f32;
+            let head = crate::bridge::head(reaches, far);
+            let slab = crate::bridge::slab(reaches, far);
+
+            for (what, flat) in [
+                ("the middle of the landing", head - glam::Vec3::X * 3.0),
+                ("its east lip", glam::vec3(slab.max.x - 0.2, head.y, head.z)),
+                ("the last of the deck", head + glam::Vec3::X * 20.0),
+            ] {
+                assert_eq!(
+                    underfoot(reaches, crate::world::placed(flat), far),
+                    Underfoot::Tile,
+                    "at {} spans, {} is not stone",
+                    span,
+                    what
+                );
+            }
+
+            let off = glam::vec3(slab.min.x - 1.5, head.y, head.z);
+
+            assert_ne!(
+                underfoot(reaches, crate::world::placed(off), far),
+                Underfoot::Tile,
+                "at {} spans the slab's own floor reaches a stride past its \
+                 west edge, out into the steading",
+                span
+            );
+        }
+    }
+
     /// Spec 0009: each room sounds like what it is floored with.
     ///
     /// Stood in the middle of each one, which is the only place every room has.
@@ -2089,12 +2171,12 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                underfoot(reaches, at),
+                underfoot(reaches, at, 0.0),
                 want,
                 "{} at {:?} sounded like {:?}",
                 what,
                 at,
-                underfoot(reaches, at)
+                underfoot(reaches, at, 0.0)
             );
         }
     }

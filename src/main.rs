@@ -5054,7 +5054,7 @@ impl Arcade {
 
     /// What you are standing on, which decides which footstep you hear.
     fn underfoot(&self) -> noise::Underfoot {
-        noise::underfoot(self.room.reaches, self.at)
+        noise::underfoot(self.room.reaches, self.at, self.deck_reaches)
     }
     /// Whether the building's own sky is over you.
     ///
