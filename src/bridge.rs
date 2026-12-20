@@ -2718,41 +2718,52 @@ fn slot_at(n: usize) -> f32 {
 }
 
 /// The runs the kerb is swept in: a span, the joint after it, the next
-/// span, down to `reach`.
+/// span, to the head of the deck.
 ///
 /// **The joints wear slot nought**, which is the colour the kerb is
 /// anyway, so a joint and the span at the foot are the same thing and the
 /// bar reads as one bar with colours laid along it.
 ///
-/// Nothing is swept past `reach`, and a run cut to nothing by it is
-/// dropped rather than left as a seam of no length.
+/// **Over the deck there is, and not the deck there will be.** `along`
+/// is a fraction of the grown deck everywhere else in this file:
+/// [`high`] passes it to [`unit`], which clamps it at one, and the
+/// sweep multiplies it by `grown(reach).0`. This cut the runs off at
+/// `reach` as though it were a fraction of the full run, so the two
+/// counted `reach` twice and the drawn rail covered `reach` of it. At
+/// one span that is thirty-three metres of a two hundred metre deck, at
+/// three it is three hundred of six hundred, and only at six does it
+/// reach the head. The colliders never had the fault: [`kerbs`] walks
+/// nought to one, so the rail you could not see was still the rail that
+/// stopped you.
+///
+/// So the spans divide the deck that is standing. A span is the deck's
+/// length over however many are built, which is what [`unit`] already
+/// says the bridge is: one drawing at the size it has reached, rather
+/// than the first sixth of the drawing it will be.
 fn kerb_runs(reach: f32) -> Vec<(f32, f32, usize)> {
-    let step = 1.0 / SPANS as f32;
-    let half = JOINT * 0.5 / RUN;
-    let mut runs = Vec::with_capacity(SPANS * 2 - 1);
+    let built = ((reach * SPANS as f32).round() as usize).clamp(1, SPANS);
+    let step = 1.0 / built as f32;
+    // a metre of joint in metres of deck, so a joint is a joint whatever
+    // the bridge has reached rather than a metre scaled by it
+    let half = JOINT * 0.5 / grown(reach).0.max(JOINT);
+    let mut runs = Vec::with_capacity(built * 2 - 1);
 
-    for span in 0..SPANS {
+    for span in 0..built {
         let from = span as f32 * step;
         let to = from + step;
 
         runs.push((
             if span == 0 { 0.0 } else { from + half },
-            if span + 1 == SPANS { 1.0 } else { to - half },
+            if span + 1 == built { 1.0 } else { to - half },
             span,
         ));
 
-        if span + 1 < SPANS {
+        if span + 1 < built {
             runs.push((to - half, to + half, 0));
         }
     }
 
-    runs.into_iter()
-        .filter_map(|(from, to, slot)| {
-            let to = to.min(reach);
-
-            (to > from).then_some((from, to, slot))
-        })
-        .collect()
+    runs.into_iter().filter(|(from, to, _)| to > from).collect()
 }
 
 /// The kerb as one swept ribbon per side, for looking at.
@@ -5100,6 +5111,61 @@ pub mod tests {
                 fills,
                 apart - fills,
                 crate::world::flattened(one.at).y
+            );
+        }
+    }
+
+    /// Spec 0118: the rail's spans divide the deck that is standing.
+    ///
+    /// **Because `along` is a fraction of the grown deck.** [`high`]
+    /// passes it to [`unit`], which clamps it at one, and the sweep
+    /// multiplies it by `grown(reach).0`. `kerb_runs` cut the runs off
+    /// at `reach` as though it were a fraction of the full run instead,
+    /// so the two counted `reach` twice and the drawn rail covered
+    /// `reach` of the deck: thirty-three metres of two hundred at one
+    /// span, three hundred of six hundred at three, and only at six did
+    /// it reach the head. [`kerbs`] walks nought to one, so the rail
+    /// you could not see was still the rail that stopped you, which is
+    /// why nothing caught it.
+    #[test]
+    fn the_rail_runs_the_deck_at_every_stage() {
+        let foot = foot(REACHES);
+
+        for spans in 1..=SPANS {
+            let far = spans as f32 / SPANS as f32;
+            let deck = grown(far).0;
+
+            for side in [-1.0f32, 1.0] {
+                let mesh = kerb_mesh(REACHES, side, far);
+                let furthest = mesh
+                    .vertices
+                    .iter()
+                    .map(|one| foot.x - as_cut(one).0.x)
+                    .fold(f32::MIN, f32::max);
+
+                assert!(
+                    (furthest - deck).abs() < 0.5,
+                    "at {} spans side {} the deck runs {:.1} m and the rail \
+                     {:.1}, so {:.1} m of road is edged by something nobody \
+                     can see",
+                    spans,
+                    side,
+                    deck,
+                    furthest,
+                    deck - furthest
+                );
+            }
+
+            // and the spans are the spans, not a share of six
+            assert_eq!(
+                kerb_runs(far).len(),
+                spans * 2 - 1,
+                "at {} spans the rail is swept in {} runs rather than {} \
+                 spans and the {} joints between them",
+                spans,
+                kerb_runs(far).len(),
+                spans,
+                spans - 1
             );
         }
     }
