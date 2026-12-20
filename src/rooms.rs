@@ -276,20 +276,17 @@ pub fn shots(reaches: f32) -> Vec<Shot> {
     // **And at the end**, since the deck is laid a span at a time as the
     // trail is answered: anything less photographs a bridge that stops in
     // the air.
-    let foot = bridge::foot(reaches);
-    let back = 16.0;
-    let looking = 0.30;
+    //
+    // **Both numbers live in `bridge::seen_from`**, which `--go bridge`
+    // reads too. They were here, written against the finished curve, and
+    // the landmark took the pose off this shot: so at every stage but the
+    // last the word stood you facing empty sky with the work on the
+    // bottom edge. This picture is taken at the end and asks for the
+    // finished arc, which is the answer it always gave.
     out.push(Shot {
         slug: "bridge",
         file: "media/rooms/bridge.png",
-        pose: Some((
-            foot + vec3(back, 0.0, 0.0),
-            vec3(
-                foot.x - looking * bridge::RUN,
-                bridge::high(looking, 1.0),
-                foot.z,
-            ),
-        )),
+        pose: Some(bridge::seen_from(reaches, 1.0)),
         when: Some((OUTSIDE_AT, OUTSIDE_SKY)),
         at_the_end: true,
     });

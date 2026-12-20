@@ -693,7 +693,13 @@ fn done_already() -> bool {
         // landmark that only exists at the end is a landmark somebody will
         // name on a fresh game.
         || blitzkit::one_argument("--go")
-            .and_then(|slug| landmark::of(room::Room::of(games()).reaches, slug.trim()))
+            // the finished bridge, because the only thing read off the
+            // answer here is `at_the_end`, which no landmark's reach
+            // moves, and the trail this runs before is the thing that
+            // would say otherwise
+            .and_then(|slug| {
+                landmark::of(room::Room::of(games()).reaches, 1.0, slug.trim())
+            })
             .is_some_and(|place| place.at_the_end)
 }
 
@@ -1239,12 +1245,12 @@ fn posed_at() -> Option<Pose> {
 ///
 /// A word that names nothing prints what it would have taken and stops,
 /// rather than opening at the door and leaving somebody to wonder.
-fn going_to(reaches: f32) -> Option<Pose> {
+fn going_to(reaches: f32, far: f32) -> Option<Pose> {
     let said = blitzkit::one_argument("--go")?;
-    let Some(place) = landmark::of(reaches, said.trim()) else {
+    let Some(place) = landmark::of(reaches, far, said.trim()) else {
         eprintln!("xanadu: --go has no {:?}. It has:", said.trim());
 
-        for slug in landmark::slugs(reaches) {
+        for slug in landmark::slugs(reaches, far) {
             eprintln!("        {}", slug);
         }
 
@@ -2923,7 +2929,7 @@ impl Arcade {
         //
         // `landmark` holds where it is, so `--go stone` and the opening are
         // one place. — `tests::the_game_opens_in_front_of_the_stone`
-        let opens = landmark::of(reaches, OPENS_AT)
+        let opens = landmark::of(reaches, deck_reaches, OPENS_AT)
             .as_ref()
             .map(|place| stands_in(reaches, place))
             .expect("the landmark the game opens at");
@@ -16339,7 +16345,7 @@ impl Game for Arcade {
             if let Some(pose) = posed_at().or_else(|| {
                 // `main` has already refused a word that names nothing, so
                 // this one either answers or there was no `--go`.
-                going_to(self.room.reaches).map(|pose| Pose {
+                going_to(self.room.reaches, self.deck_reaches).map(|pose| Pose {
                     since: self.since,
                     ..pose
                 })
@@ -21841,7 +21847,7 @@ fn main() {
     // Said here and not in `going_to`, which the first frame calls again:
     // said there, every run with a landmark announced itself twice.
     if let Some(slug) = blitzkit::one_argument("--go") {
-        going_to(room::Room::of(games()).reaches);
+        going_to(room::Room::of(games()).reaches, 1.0);
 
         eprintln!("xanadu: standing at the {}", slug.trim());
     }
@@ -25541,7 +25547,7 @@ mod tests {
         let dt = 1.0 / 60.0;
         let mut through = Vec::new();
 
-        for place in landmark::all(reaches) {
+        for place in landmark::all(reaches, 1.0) {
             let from = landmark::posed(reaches, place.at + Vec3::Y * 0.5);
             let up = world::up_at(from);
             let solid = {
@@ -25607,7 +25613,7 @@ mod tests {
         let dt = 1.0 / 60.0;
         let mut slid = Vec::new();
 
-        for place in landmark::all(reaches) {
+        for place in landmark::all(reaches, 1.0) {
             let from = landmark::posed(reaches, place.at + Vec3::Y * 0.5);
 
             one.at = from;
@@ -25647,9 +25653,9 @@ mod tests {
         // the control: an empty list passes the assertion above and asks
         // nothing at all.
         assert!(
-            landmark::all(reaches).len() > 8,
+            landmark::all(reaches, 1.0).len() > 8,
             "only {} landmarks, so this is asking nothing",
-            landmark::all(reaches).len()
+            landmark::all(reaches, 1.0).len()
         );
     }
 
@@ -28521,7 +28527,7 @@ mod tests {
         let reaches = reaches();
         let mut up_there = 0usize;
 
-        for place in landmark::all(reaches) {
+        for place in landmark::all(reaches, 1.0) {
             let want = landmark::posed(reaches, place.at);
             let got = stands_in(reaches, &place).at;
 
@@ -28561,7 +28567,7 @@ mod tests {
 
         for (slug, want) in [("valhalla-hall", 1.0f32), ("nook", 0.0)] {
             let mut one = on_a_finished_bridge();
-            let place = landmark::of(reaches, slug).expect("a landmark");
+            let place = landmark::of(reaches, 1.0, slug).expect("a landmark");
 
             one.stand(stands_in(reaches, &place));
 
@@ -28603,7 +28609,7 @@ mod tests {
     #[test]
     fn the_game_opens_in_front_of_the_stone() {
         let reaches = room::Room::of(games()).reaches;
-        let place = landmark::of(reaches, OPENS_AT).expect("the opening landmark");
+        let place = landmark::of(reaches, 1.0, OPENS_AT).expect("the opening landmark");
         let pose = stands_in(reaches, &place);
         let (stone, size) = bridge::runestone_at(reaches);
         let stood = world::flattened(pose.at);

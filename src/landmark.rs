@@ -46,7 +46,13 @@ const STANDS_OFF: f32 = 5.5;
 const STANDS_ASIDE: f32 = 2.5;
 
 /// Every one of them, rooms first and then the things inside a room.
-pub fn all(reaches: f32) -> Vec<Landmark> {
+///
+/// **`far` is how much of the bridge stands**, which only the bridge's
+/// own entry reads. A landmark is somewhere to go and the rest of them
+/// are in a building that does not grow; Bifröst does, and a word that
+/// stands you in front of it has to know how much of it there is to
+/// look at.
+pub fn all(reaches: f32, far: f32) -> Vec<Landmark> {
     let mut out = Vec::new();
 
     // **The rooms, taken off the pictures.** Not copied: `rooms::shots` is
@@ -64,6 +70,18 @@ pub fn all(reaches: f32) -> Vec<Landmark> {
         if shot.slug == tesseract::SLUG {
             continue;
         }
+
+        // **Except the bridge, which is not the same size twice.** The
+        // shot is taken at the end and aims at the finished curve, 360
+        // metres out and 433 up; asked at one span that is empty sky
+        // with the work on the bottom edge of the frame. Jake, having
+        // been stood there: *fix the bridge landmark aim.* Both poses
+        // come off `bridge::seen_from`, so the picture and the word
+        // cannot drift apart over where you stand.
+        let (at, looking) = match shot.slug == "bridge" {
+            true => crate::bridge::seen_from(reaches, far),
+            false => (at, looking),
+        };
 
         out.push(Landmark {
             slug: shot.slug,
@@ -212,14 +230,14 @@ pub fn all(reaches: f32) -> Vec<Landmark> {
 }
 
 /// The one a word names, if it names one.
-pub fn of(reaches: f32, slug: &str) -> Option<Landmark> {
-    all(reaches).into_iter().find(|one| one.slug == slug)
+pub fn of(reaches: f32, far: f32, slug: &str) -> Option<Landmark> {
+    all(reaches, far).into_iter().find(|one| one.slug == slug)
 }
 
 /// Every word, in the order they are listed, for a message that has to say
 /// what it would have taken.
-pub fn slugs(reaches: f32) -> Vec<&'static str> {
-    all(reaches).into_iter().map(|one| one.slug).collect()
+pub fn slugs(reaches: f32, far: f32) -> Vec<&'static str> {
+    all(reaches, far).into_iter().map(|one| one.slug).collect()
 }
 
 /// Where a landmark's own coordinates put a body on the round world.
@@ -250,7 +268,7 @@ mod tests {
     /// Spec 0202: a word names at most one place.
     #[test]
     fn no_two_landmarks_share_a_word() {
-        let mut said = slugs(reaches());
+        let mut said = slugs(reaches(), 1.0);
 
         said.sort_unstable();
 
@@ -275,7 +293,7 @@ mod tests {
     #[test]
     fn every_photographed_room_can_be_started_in() {
         let reaches = reaches();
-        let said = slugs(reaches);
+        let said = slugs(reaches, 1.0);
         let mut missing = Vec::new();
 
         for shot in rooms::shots(reaches) {
@@ -305,9 +323,44 @@ mod tests {
 
     /// Spec 0202: a word that names nothing comes back as nothing rather
     /// than as the first in the list.
+    /// `--go bridge` looks at the bridge that stands, not the one that
+    /// will stand.
+    ///
+    /// **Jake, 2026-12-19:** *fix the bridge landmark aim.* The pose came
+    /// off `rooms::shots`, which is a picture taken at the end and aims
+    /// a third of the way along the finished curve: 360 metres west and
+    /// 433 up. At one span the deck is 200 metres long and 38 high, so
+    /// the word stood you facing empty sky with the whole of the work on
+    /// the bottom edge of the frame.
+    ///
+    /// Asked of the deck itself rather than of an angle, because the
+    /// deck is the thing that has to be in the picture.
+    #[test]
+    fn the_bridge_is_looked_at_wherever_it_has_reached() {
+        let reaches = reaches();
+
+        for span in 1..=crate::bridge::SPANS {
+            let far = span as f32 / crate::bridge::SPANS as f32;
+            let place = of(reaches, far, "bridge").expect("the bridge landmark");
+
+            assert!(
+                crate::bridge::on_the_deck(reaches, place.looking, far).is_some(),
+                "at {} of {} spans, --go bridge looks at {:.0} {:.0} {:.0}, \
+                 which is not on a deck {:.0} m long and {:.0} m high",
+                span,
+                crate::bridge::SPANS,
+                place.looking.x,
+                place.looking.y,
+                place.looking.z,
+                crate::bridge::grown(far).0,
+                crate::bridge::grown(far).1
+            );
+        }
+    }
+
     #[test]
     fn an_unknown_word_names_nothing() {
-        assert!(of(reaches(), "the-moon").is_none());
-        assert!(of(reaches(), "pool").is_some());
+        assert!(of(reaches(), 1.0, "the-moon").is_none());
+        assert!(of(reaches(), 1.0, "pool").is_some());
     }
 }

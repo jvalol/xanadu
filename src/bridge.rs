@@ -4375,6 +4375,37 @@ pub fn slab(reaches: f32, far: f32) -> Aabb {
     )
 }
 
+/// How far back from the foot you stand to look at the whole of it, and
+/// how far along the deck you aim.
+///
+/// Sixteen metres because the way out of the garden is only eighteen
+/// long: past that is the garden's wall framing the bridge through a
+/// gap. A third of the way along because from the ground the whole
+/// bridge subtends about twelve degrees, so where the camera points
+/// decides whether it sits in the frame or under it, and aimed at the
+/// landing it sat on the bottom edge under an empty sky.
+pub const SEEN_FROM: f32 = 16.0;
+pub const SEEN_AT: f32 = 0.30;
+
+/// Where to stand to see the bridge, and where to look: the pose behind
+/// both `media/rooms/bridge.png` and `--go bridge`.
+///
+/// **Taken off the arc that stands and not the finished one.** Jake,
+/// 2026-12-19, having been stood there at one span: the aim was written
+/// against `RUN` and `high(.., 1.0)`, 360 metres out and 433 up, so at
+/// every stage but the last you faced empty sky with the work on the
+/// bottom edge of the frame. The picture is taken at the end and asks
+/// for `1.0`, which is the same answer it always gave; the landmark asks
+/// with whatever stands.
+pub fn seen_from(reaches: f32, far: f32) -> (Vec3, Vec3) {
+    let foot = foot(reaches);
+
+    (
+        foot + vec3(SEEN_FROM, 0.0, 0.0),
+        vec3(foot.x - SEEN_AT * grown(far).0, high(SEEN_AT, far), foot.z),
+    )
+}
+
 /// Whether you are standing on Bifröst: its deck, or the landing at its
 /// head.
 ///

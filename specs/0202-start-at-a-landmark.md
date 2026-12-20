@@ -69,12 +69,34 @@ sentence `--screenshot` already uses: `done_already` reads `at_the_end` off
 the landmark the way it reads it off the shot. Valhalla's hall on a fresh
 game is a hall the bridge has not risen to.
 
+**The bridge is looked at wherever it has reached, added 2026-12-19.**
+Jake: *fix the bridge landmark aim.* The landmark took its pose off
+`rooms::shots`, and that shot is a picture taken at the end: it stands
+sixteen metres back along the way out of the garden and aims a third of
+the way along the finished curve, 360 metres west and 433 up. At one span
+the deck is 200 metres long and 33 high, so `--go bridge --spans 1` faced
+empty sky with the whole of the work on the bottom edge of the frame.
+
+So `all` takes how far the deck has come, and the bridge's entry is the
+one that reads it. Everything else here is in a building that does not
+grow; Bifröst does, and a word that stands you in front of it has to know
+how much of it there is to look at.
+
+Both poses come off `bridge::seen_from`, which holds `SEEN_FROM` and
+`SEEN_AT` and takes the reach. The picture asks for the finished arc,
+which is the answer it always gave, and the word asks with whatever
+stands. Said once because they are one view of one thing: two accounts of
+where to stand to see the bridge would have come apart the first time
+either moved.
+
 ## Acceptance criteria
 
 - A word names at most one place — `landmark::tests::no_two_landmarks_share_a_word`
 - Every room with a picture can be started in by name — `landmark::tests::every_photographed_room_can_be_started_in`
 - A word that names nothing comes back as nothing — `landmark::tests::an_unknown_word_names_nothing`
 - You can stand in every one of them — `tests::you_can_stand_in_every_landmark`
+- And `--go bridge` looks at the deck that stands, at every stage of it —
+  `landmark::tests::the_bridge_is_looked_at_wherever_it_has_reached`
 
 ## Out of scope
 
