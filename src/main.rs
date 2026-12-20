@@ -28306,10 +28306,23 @@ mod tests {
     /// pose off the bridge.
     ///
     /// Nowhere else in the building is twenty six metres up, so what moved
-    /// is the standing place rather than the structure. From the landing
-    /// looking out over the field there is nothing of the bridge in frame
-    /// at all, and what is under the camera is the landing's own stone,
-    /// which no answer anywhere changes.
+    /// is the standing place rather than the structure. What is under the
+    /// camera is the landing's own stone, which no answer anywhere
+    /// changes.
+    ///
+    /// **The frame is not clear of the bridge and never was.** That was
+    /// said here until 2026-12-20, and both references either side of
+    /// that date carry the same two violet bands down the bottom left
+    /// corner. What the move off the deck bought was the near kerb at
+    /// three metres filling a third of the picture, not the bridge
+    /// leaving it. Spec 0323's flare lands in that same corner and is the
+    /// same size there.
+    ///
+    /// **Moving the camera west of the flare was tried and refused.** Two
+    /// metres clear of the lap it is a picture of a pier, a railing and a
+    /// stone tower with the horizon behind them, which is not what this
+    /// is for. Ninety-four per cent of it moved, against twelve for
+    /// standing still.
     #[test]
     fn the_horizon_is_drawn() {
         let top = bridge::top(reaches());

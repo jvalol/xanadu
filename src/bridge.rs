@@ -2762,6 +2762,17 @@ fn kerb_runs(reach: f32) -> Vec<(f32, f32, usize)> {
         }
     }
 
+    // **And the flare, which is one more run of the same bar.** Spec
+    // 0323: the rail does not stop at the head, it comes out onto the
+    // landing's parapet line. Here rather than in [`kerb_mesh`] so that
+    // [`kerb_ends`] caps the bar where the bar actually stops, and so the
+    // flare wears the colour of the span it grew out of.
+    runs.push((
+        1.0,
+        1.0 + (FLARED + FLARE_LAPS) / grown(reach).0.max(1e-3),
+        built - 1,
+    ));
+
     runs.into_iter().filter(|(from, to, _)| to > from).collect()
 }
 
@@ -2788,6 +2799,104 @@ pub fn kerb_ends(reach: f32) -> (f32, f32) {
     }
 }
 
+/// How far onto the landing the bar takes to come out onto the parapet's
+/// own line, and how far past that join it runs on inside the stone.
+///
+/// **On the landing, because that is where the floor is.** Spec 0323.
+/// Jake, 2026-12-20, standing at the head: *the rails don't seem to line
+/// up with the platform.* They did not: the deck's kerb stands 2.75 from
+/// the middle of the road and the landing's parapet 4.83, so two lines ran
+/// at each other 2.08 apart and neither ended anywhere. He picked the
+/// flare over bringing the parapet in.
+///
+/// The splay has to happen where there is something under it, and outside
+/// the kerb's line there is nothing until the slab: the deck is [`WIDE`]
+/// across and the parapet's line is past the edge of it, so a flare over
+/// the last stretch of deck is two arms reaching out over air. The slab
+/// laps [`TREAD`] east of the head, so the bar is already standing on it
+/// where the deck stops, and everything west of that is platform.
+///
+/// Three metres of the landing's seven and a half, which leaves four for
+/// the parapet to be a parapet in.
+pub const FLARED: f32 = 3.0;
+pub const FLARE_LAPS: f32 = 0.4;
+
+/// How far inside the parapet's own faces the bar's last stretch is held.
+///
+/// **So the two do not meet in a plane.** A cap flush against the
+/// parapet's east face is two faces in one plane with nothing between
+/// them, which is the fault this building has found eight times, and a bar
+/// that ends on exactly the parapet's section and then laps into it is
+/// four more. Inset by this it is inside the stone and hidden, the way
+/// [`PIER_SINKS`] puts a pier's underside inside the kerb it stands on.
+pub const FLARE_SINKS: f32 = 0.03;
+
+/// How many steps the flare is swept and collided in.
+///
+/// **Its own count, because [`PIECES`] is over the whole run.** Forty-eight
+/// pieces of a six hundred metre deck is one step in three and a half
+/// metres, and one step is a straight line: the curve would have been
+/// drawn as a chamfer. Twelve over the flare is a quarter of a metre each,
+/// which is also what the collider's stepping errs by.
+pub const FLARE_STEPS: usize = 12;
+
+/// How much of the way out to the parapet's line the bar has come, at a
+/// share of the climb: nought over the deck, one at the join and past it.
+///
+/// **Smoothstepped, so there is no corner at either end.** It leaves the
+/// kerb's line tangent to it and arrives on the parapet's tangent to that.
+/// A straight taper is two kinks, and the one at the parapet is the one
+/// you are standing next to.
+pub fn flared(along: f32, reach: f32) -> f32 {
+    let past = (along - 1.0) * grown(reach).0;
+    let share = (past / FLARED).clamp(0.0, 1.0);
+
+    share * share * (3.0 - 2.0 * share)
+}
+
+/// The bar's section at a share of the climb: how far its middle stands
+/// from the middle of the road, how thick it is, and how high it stands
+/// over what is under it.
+///
+/// **One account, because the sweep, the colliders and the tests all ask
+/// it.** The same reason [`kerb_up`] is one account, and with the flare in
+/// it there are three numbers to keep together rather than one.
+///
+/// Over the deck this is the kerb it always was. Past the head it comes out
+/// onto the parapet's line, inset by [`FLARE_SINKS`] so that where it laps
+/// into the stone it is inside it.
+pub fn bar(along: f32, reach: f32) -> (f32, f32, f32) {
+    let share = flared(along, reach);
+    let out = |from: f32, to: f32| from + (to - from) * share;
+
+    (
+        out(
+            WIDE * 0.5 - KERB_THICK * 0.5,
+            LANDING_WIDE * 0.5 - RAIL_THICK * 0.5,
+        ),
+        out(KERB_THICK, RAIL_THICK - FLARE_SINKS * 2.0),
+        out(kerb_up(along, reach), RAIL_UP - FLARE_SINKS),
+    )
+}
+
+/// Where the bar's two faces stand across the road at a share of the
+/// climb, as offsets from the middle of it, signed by which side this is.
+///
+/// [`KERB_PROUD`] fades out with the flare: what it is for is that no face
+/// of the bar lies in a plane the deck already has, and past the head the
+/// deck is not there. Left in, it would stand the outer face a centimetre
+/// outside the parapet's own, which is the one place the bar has to be
+/// inside it.
+pub fn bar_faces(side: f32, along: f32, reach: f32) -> (f32, f32) {
+    let (out, thick, _) = bar(along, reach);
+    let proud = KERB_PROUD * (1.0 - flared(along, reach));
+
+    (
+        side * (out - thick * 0.5),
+        side * (out + thick * 0.5 + proud),
+    )
+}
+
 /// The kerb as one swept ribbon per side, for looking at.
 ///
 /// **Drawn as a sweep and collided as boxes.** `kerbs` is a row of
@@ -2799,20 +2908,27 @@ pub fn kerb_ends(reach: f32) -> (f32, f32) {
 /// a line.
 pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshData {
     let foot = foot(reaches);
-    let middle = foot.z + side * (WIDE * 0.5 - KERB_THICK * 0.5);
     // **Proud on the side it stands on.** The half thickness and
-    // `KERB_PROUD` were both added to `middle` whichever kerb this was, so
-    // only the right one was pushed outward: the left one's faces came out
-    // the wrong way round, its outer face landing exactly in the plane of
-    // the deck's own edge, which is the coplanar fault this building has
+    // `KERB_PROUD` were both added to the middle whichever kerb this was,
+    // so only the right one was pushed outward: the left one's faces came
+    // out the wrong way round, its outer face landing exactly in the plane
+    // of the deck's own edge, which is the coplanar fault this building has
     // found eight times before. Signed, each kerb leans away from the road.
-    let outer = middle + side * (KERB_THICK * 0.5 + KERB_PROUD);
-    let inner = middle - side * KERB_THICK * 0.5;
+    //
+    // **And read at the station rather than once**, since spec 0323: the
+    // bar's own line comes out across the landing through the flare, so
+    // where its faces stand is a question about where along it you are.
+    //
     // **The verge stops where the deck does.** Spec 0117. It did not, and
     // the two kerbs ran the whole hundred metres out over a deck a sixth of
     // that: two thin arcs climbing out of the field and over, with nothing
     // under them, which is what a picture of an empty trail showed.
     let reach = reach.clamp(0.0, 1.0);
+    let across = |outer: bool, along: f32| {
+        let (inner, out) = bar_faces(side, along, reach);
+
+        foot.z + if outer { out } else { inner }
+    };
 
     // The bar's section, outer foot round the top to inner foot, as a
     // height above the deck and a distance across it.
@@ -2839,8 +2955,8 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
     // along the run it is standing: the skirt's foot is [`kerb_skirt`]
     // below the deck and the top is [`kerb_up`] above it, and both of
     // those move with the climb.
-    let mut section: [(f32, bool); 4] =
-        [(outer, false), (outer, true), (inner, true), (inner, false)];
+    let mut section: [(bool, bool); 4] =
+        [(true, false), (true, true), (false, true), (false, false)];
 
     if side > 0.0 {
         section.reverse();
@@ -2850,11 +2966,11 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
     // channel sitting on the deck, which was out of sight while the skirt
     // stopped short of the deck's underside. Hung past it, the open side
     // is the side you see from under the bridge.
-    let round: [(f32, bool); 5] = [section[0], section[1], section[2], section[3], section[0]];
+    let round: [(bool, bool); 5] = [section[0], section[1], section[2], section[3], section[0]];
     // what a corner stands over the deck where it is: the top of the bar,
     // or the hanging skirt
     let over = |top: bool, along: f32| match top {
-        true => kerb_up(along, reach),
+        true => bar(along, reach).2,
         false => -kerb_skirt(along, reach),
     };
 
@@ -2878,11 +2994,17 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
 
     for (from, to, slot) in &runs {
         let (from, to, slot) = (*from, *to, *slot);
-        let steps = (((to - from) * PIECES as f32).ceil() as u32).max(1);
+        // **The flare is counted in its own steps.** [`PIECES`] is
+        // forty-eight over the whole run, so three and a half metres of
+        // it is one step, and one step of a curve is a chamfer.
+        let steps = match from >= 1.0 {
+            true => FLARE_STEPS as u32,
+            false => (((to - from) * PIECES as f32).ceil() as u32).max(1),
+        };
         let mut run = blitzkit::mesh::MeshData::new(Vec::new(), Vec::new());
 
         for pair in round.windows(2) {
-            let ((from_z, from_up), (to_z, to_up)) = (pair[0], pair[1]);
+            let ((from_out, from_up), (to_out, to_up)) = (pair[0], pair[1]);
 
             run.extend(&blitzkit::mesh::MeshData::surface(steps, 1, |u, v| {
                 let along = from + (to - from) * u;
@@ -2892,6 +3014,7 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
                 // point, so a kerb mapped here shades as the kerb it is
                 // rather than needing its normals turned after the fact.
                 let (from_up, to_up) = (over(from_up, along), over(to_up, along));
+                let (from_z, to_z) = (across(from_out, along), across(to_out, along));
 
                 crate::world::placed(vec3(
                     foot.x - along * grown(reach).0,
@@ -2920,7 +3043,7 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
     // across the bar rather than along it, so nothing can be read off it.
     let (begins, ends) = kerb_ends(reach);
 
-    for (at, from_z, to_z, slot) in [
+    for (at, from_out, to_out, slot) in [
         (begins, section[3].0, section[0].0, 0),
         (
             ends,
@@ -2932,7 +3055,8 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
         let on = high(at, reach);
         let x = foot.x - at * grown(reach).0;
         let under = -kerb_skirt(at, reach);
-        let top = kerb_up(at, reach);
+        let top = bar(at, reach).2;
+        let (from_z, to_z) = (across(from_out, at), across(to_out, at));
         let mut cap = blitzkit::mesh::MeshData::surface(1, 1, |u, v| {
             crate::world::placed(vec3(
                 x,
@@ -3072,7 +3196,7 @@ pub fn kerbs(reaches: f32, reach: f32) -> Vec<Aabb> {
     let reach = reach.clamp(0.0, 1.0);
     let run = grown(reach).0.max(1e-3);
     let pieces = (run / KERB_LONG).ceil() as usize;
-    let mut out = Vec::with_capacity(pieces * 2);
+    let mut out = Vec::with_capacity((pieces + FLARE_STEPS) * 2);
 
     for piece in 0..pieces {
         let from = piece as f32 * KERB_LONG / run;
@@ -3100,6 +3224,43 @@ pub fn kerbs(reaches: f32, reach: f32) -> Vec<Aabb> {
                     middle - KERB_THICK * 0.5,
                 ),
                 vec3(foot.x - from * run, top, middle + KERB_THICK * 0.5),
+            ));
+        }
+    }
+
+    // **And the flare, stepped.** Spec 0323: past the head the bar comes
+    // out across the landing onto the parapet's line, and a collider
+    // cannot tilt. Each box is cut to the bar at both ends of its own
+    // step, so it covers the sweep over that stretch rather than tracing
+    // it: what that costs is a quarter of a metre of rail you are stopped
+    // short of, which is the safe side of the fault. A box inside the
+    // drawn bar is a rail you walk through.
+    let past = (FLARED + FLARE_LAPS) / run;
+    let on = high(1.0, reach);
+
+    for step in 0..FLARE_STEPS {
+        let (from, to) = (
+            1.0 + past * step as f32 / FLARE_STEPS as f32,
+            1.0 + past * (step + 1) as f32 / FLARE_STEPS as f32,
+        );
+        let top = on + bar(from, reach).2.max(bar(to, reach).2);
+
+        for side in [-1.0f32, 1.0] {
+            let (near_in, near_out) = bar_faces(side, from, reach);
+            let (far_in, far_out) = bar_faces(side, to, reach);
+            let edges = [near_in, near_out, far_in, far_out];
+
+            out.push(Aabb::new(
+                vec3(
+                    foot.x - to * run,
+                    on - DEEP,
+                    foot.z + edges.iter().copied().fold(f32::MAX, f32::min),
+                ),
+                vec3(
+                    foot.x - from * run,
+                    top,
+                    foot.z + edges.iter().copied().fold(f32::MIN, f32::max),
+                ),
             ));
         }
     }
@@ -4517,8 +4678,6 @@ pub fn on_the_bridge(reaches: f32, at: Vec3, far: f32) -> bool {
 pub fn landing(reaches: f32, far: f32) -> Vec<Aabb> {
     let head = head(reaches, far);
     let whole = far >= 1.0;
-    // east is where you arrive from, so the slab starts back under the deck
-    let east = head.x + TREAD;
     let west = head.x - LANDING_OUT;
     let (south, north) = (head.z - LANDING_WIDE * 0.5, head.z + LANDING_WIDE * 0.5);
 
@@ -4549,13 +4708,23 @@ pub fn landing(reaches: f32, far: f32) -> Vec<Aabb> {
         )),
     }
 
+    // **And the two sides begin where the flare lands**, per spec 0323,
+    // rather than at the slab's east edge. They used to run the whole
+    // depth and lap `TREAD` east over the deck, which put a straight
+    // stone line alongside a rainbow one 2.08 from it, each stopping at
+    // its own end: Jake, 2026-12-20, *the rails don't seem to line up
+    // with the platform*. The kerb comes out onto this line now and the
+    // stone takes it up here, so there is one line to look along. The
+    // piers follow, [`parapet_runs`] being taken off this list.
+    let joins = head.x - FLARED;
+
     out.push(Aabb::new(
         vec3(west, head.y, south),
-        vec3(east, head.y + RAIL_UP, south + RAIL_THICK),
+        vec3(joins, head.y + RAIL_UP, south + RAIL_THICK),
     ));
     out.push(Aabb::new(
         vec3(west, head.y, north - RAIL_THICK),
-        vec3(east, head.y + RAIL_UP, north),
+        vec3(joins, head.y + RAIL_UP, north),
     ));
 
     out
@@ -5199,13 +5368,18 @@ pub mod tests {
                 ends,
                 last.1
             );
-            // and the bar runs the whole of the arc, which is what makes
-            // `reach` the wrong number to cap it at
+            // and the bar runs the whole of the arc and out onto the
+            // landing, which is what makes `reach` the wrong number to
+            // cap it at
+            let past = (FLARED + FLARE_LAPS) / grown(far).0;
+
             assert!(
-                (ends - 1.0).abs() < 1e-6,
-                "at {} spans the bar ends at {} rather than the head",
+                (ends - 1.0 - past).abs() < 1e-6,
+                "at {} spans the bar ends at {} rather than at the flare's \
+                 own end, {}",
                 spans,
-                ends
+                ends,
+                1.0 + past
             );
 
             if far < 1.0 {
@@ -5214,6 +5388,259 @@ pub mod tests {
                     "at {} spans the far cap is at reach, which is the fault",
                     spans
                 );
+            }
+        }
+    }
+
+    /// Spec 0323: the bar comes out onto the parapet's own line.
+    ///
+    /// The deck is [`WIDE`] across and the landing [`LANDING_WIDE`], so
+    /// the two rails stood 2.08 apart with neither of them ending
+    /// anywhere. Jake, 2026-12-20: *the rails don't seem to line up with
+    /// the platform.*
+    #[test]
+    fn the_bar_comes_out_onto_the_parapets_line() {
+        for spans in 1..=SPANS {
+            let far = reach(&built(spans));
+            let join = 1.0 + FLARED / grown(far).0;
+
+            // at the head it is still the deck's own kerb, so the flare
+            // starts where the deck stops and not before it
+            let (out, thick, up) = bar(1.0, far);
+
+            assert!(
+                (out - (WIDE * 0.5 - KERB_THICK * 0.5)).abs() < 1e-4
+                    && (thick - KERB_THICK).abs() < 1e-4
+                    && (up - KERB_UP).abs() < 1e-3,
+                "at {} spans the bar at the head is {:?} rather than the \
+                 kerb's {:?}",
+                spans,
+                (out, thick, up),
+                (WIDE * 0.5 - KERB_THICK * 0.5, KERB_THICK, KERB_UP)
+            );
+
+            // and where it lands it is the parapet, held inside it by
+            // `FLARE_SINKS` so the two never share a plane
+            let (out, thick, up) = bar(join, far);
+            let want = (
+                LANDING_WIDE * 0.5 - RAIL_THICK * 0.5,
+                RAIL_THICK - FLARE_SINKS * 2.0,
+                RAIL_UP - FLARE_SINKS,
+            );
+
+            assert!(
+                (out - want.0).abs() < 1e-4
+                    && (thick - want.1).abs() < 1e-4
+                    && (up - want.2).abs() < 1e-4,
+                "at {} spans the bar where it lands is {:?} rather than the \
+                 parapet's {:?}",
+                spans,
+                (out, thick, up),
+                want
+            );
+
+            // and it only ever goes outward on the way
+            let mut was = f32::MIN;
+
+            for n in 0..=100 {
+                let now = bar(1.0 + (join - 1.0) * n as f32 / 100.0, far).0;
+
+                assert!(
+                    now >= was - 1e-6,
+                    "at {} spans the flare comes back in, from {} to {}",
+                    spans,
+                    was,
+                    now
+                );
+
+                was = now;
+            }
+        }
+    }
+
+    /// Spec 0323: and it ends inside the parapet's stone.
+    ///
+    /// A cap flush against the parapet's east face is two faces in one
+    /// plane with nothing between them, which is the fault this building
+    /// has found eight times. Lapped in and inset, the end of the bar is
+    /// hidden the way [`PIER_SINKS`] hides a pier's underside.
+    #[test]
+    fn the_flare_ends_inside_the_parapet() {
+        for spans in [1usize, 3, SPANS] {
+            let far = reach(&built(spans));
+            let head = head(REACHES, far);
+            let run = grown(far).0;
+            let join = 1.0 + FLARED / run;
+            let foot = foot(REACHES);
+
+            for side in [-1.0f32, 1.0] {
+                let middle = head.z + side * (LANDING_WIDE * 0.5 - RAIL_THICK * 0.5);
+                let stone = landing(REACHES, far)
+                    .into_iter()
+                    .find(|box_| (box_.center().z - middle).abs() < 1e-3)
+                    .expect("a parapet on this side of the landing");
+                let mesh = kerb_mesh(REACHES, side, far);
+                let mut lapped = 0;
+
+                for one in &mesh.vertices {
+                    let (cut, _) = as_cut(one);
+
+                    if (foot.x - cut.x) / run < join + 1e-4 {
+                        continue;
+                    }
+
+                    lapped += 1;
+
+                    // the sides and the top. Not the bottom: the bar's
+                    // skirt hangs under the parapet into the slab, which
+                    // is solid stone and hides it just as well.
+                    assert!(
+                        cut.x <= stone.max.x + 1e-3
+                            && cut.x >= stone.min.x
+                            && cut.z >= stone.min.z + FLARE_SINKS * 0.9
+                            && cut.z <= stone.max.z - FLARE_SINKS * 0.9
+                            && cut.y <= stone.max.y - FLARE_SINKS * 0.9,
+                        "at {} spans side {} the bar laps to {:?}, which is \
+                         not inside the parapet from {:?} to {:?}",
+                        spans,
+                        side,
+                        cut,
+                        stone.min,
+                        stone.max
+                    );
+                }
+
+                assert!(
+                    lapped > 0,
+                    "at {} spans side {} nothing of the bar laps into the \
+                     parapet, so the two meet in the open",
+                    spans,
+                    side
+                );
+            }
+        }
+    }
+
+    /// Spec 0323: and the parapet begins there and not at the slab's edge.
+    #[test]
+    fn the_parapet_begins_where_the_flare_lands() {
+        for spans in 1..=SPANS {
+            let far = reach(&built(spans));
+            let head = head(REACHES, far);
+            // the two long sides, the thin-in-x pieces being the far
+            // parapet and its way through
+            let sides: Vec<Aabb> = landing(REACHES, far)
+                .into_iter()
+                .skip(1)
+                .filter(|box_| box_.max.x - box_.min.x > RAIL_THICK * 1.5)
+                .collect();
+
+            assert_eq!(
+                sides.len(),
+                2,
+                "at {} spans the landing has {} long runs of parapet",
+                spans,
+                sides.len()
+            );
+
+            for box_ in sides {
+                assert!(
+                    (box_.max.x - (head.x - FLARED)).abs() < 1e-3,
+                    "at {} spans a side of the parapet begins at {} and the \
+                     flare lands at {}",
+                    spans,
+                    box_.max.x,
+                    head.x - FLARED
+                );
+            }
+        }
+    }
+
+    /// Spec 0323: and nothing opens between the kerb and the parapet.
+    ///
+    /// The parapet gave up its east end to make room for the flare, so
+    /// what closes that corner now is the flare's own boxes. A body aimed
+    /// at it is the only thing that can tell.
+    #[test]
+    fn there_is_no_way_off_the_side_at_the_head() {
+        for spans in [1usize, 3, SPANS] {
+            let trail = built(spans);
+            let far = reach(&trail);
+            let head = head(REACHES, far);
+            let solid = solid_turned(REACHES, far, &trail);
+
+            for side in [-1.0f32, 1.0] {
+                // stepping off the deck onto the landing, and aimed
+                // straight off the side of it
+                let start = vec3(head.x - 0.6, head.y + 0.4, head.z);
+                let off = vec3(head.x - FLARED * 0.5, head.y, head.z + side * LANDING_WIDE);
+                let ended = walked_on(start, off, 8.0, far, &solid);
+                let out = (ended.z - head.z) * side;
+
+                assert!(
+                    out < LANDING_WIDE * 0.5 - crate::RADIUS,
+                    "at {} spans a body aimed off the {} side of the head got \
+                     {:.2} out and the slab's edge is {:.2}",
+                    spans,
+                    if side < 0.0 { "south" } else { "north" },
+                    out,
+                    LANDING_WIDE * 0.5
+                );
+                assert!(
+                    out > 1.0,
+                    "at {} spans a body aimed off the {} side got {:.2} out, \
+                     so it was stopped before it was walking and this test \
+                     is not about the rail",
+                    spans,
+                    if side < 0.0 { "south" } else { "north" },
+                    out
+                );
+            }
+        }
+    }
+
+    /// Spec 0323: and the boxes cover the bar that is drawn.
+    ///
+    /// A collider cannot tilt, so the flare is stepped. Each box is cut to
+    /// the bar at both ends of its own step rather than tracing it, which
+    /// errs inboard: you are stopped a little short of the stone instead
+    /// of walking through a rail.
+    #[test]
+    fn the_flares_boxes_cover_the_bar() {
+        for spans in [1usize, 3, SPANS] {
+            let far = reach(&built(spans));
+            let foot = foot(REACHES);
+            let run = grown(far).0;
+            let on = high(1.0, far);
+            let boxes = kerbs(REACHES, far);
+            let past = (FLARED + FLARE_LAPS) / run;
+
+            for n in 0..=200 {
+                let along = 1.0 + past * n as f32 / 200.0;
+
+                for side in [-1.0f32, 1.0] {
+                    let (inner, outer) = bar_faces(side, along, far);
+
+                    for z in [inner, outer] {
+                        // just under the bar's own top, which is the
+                        // highest a box has to reach
+                        let at = vec3(
+                            foot.x - along * run,
+                            on + bar(along, far).2 - 1e-3,
+                            foot.z + z,
+                        );
+
+                        assert!(
+                            boxes.iter().any(|box_| box_.contains_point(at)),
+                            "at {} spans side {} the bar reaches {:?} at {} \
+                             along and no collider holds it",
+                            spans,
+                            side,
+                            at,
+                            along
+                        );
+                    }
+                }
             }
         }
     }
@@ -5329,25 +5756,34 @@ pub mod tests {
                     .map(|one| foot.x - as_cut(one).0.x)
                     .fold(f32::MIN, f32::max);
 
+                // **And past it by the flare.** Spec 0323: the bar does
+                // not stop at the head any more, it comes out across the
+                // landing onto the parapet's line and laps into the
+                // stone, so the road it edges is all of the deck and
+                // that much of the platform.
+                let past = furthest - deck;
+
                 assert!(
-                    (furthest - deck).abs() < 0.5,
+                    (past - (FLARED + FLARE_LAPS)).abs() < 0.5,
                     "at {} spans side {} the deck runs {:.1} m and the rail \
-                     {:.1}, so {:.1} m of road is edged by something nobody \
-                     can see",
+                     {:.1}, which is {:.1} past the head rather than the \
+                     flare's {:.1}",
                     spans,
                     side,
                     deck,
                     furthest,
-                    deck - furthest
+                    past,
+                    FLARED + FLARE_LAPS
                 );
             }
 
-            // and the spans are the spans, not a share of six
+            // and the spans are the spans, not a share of six, with
+            // spec 0323's flare as one run more
             assert_eq!(
                 kerb_runs(far).len(),
-                spans * 2 - 1,
+                spans * 2,
                 "at {} spans the rail is swept in {} runs rather than {} \
-                 spans and the {} joints between them",
+                 spans, the {} joints between them and the flare",
                 spans,
                 kerb_runs(far).len(),
                 spans,
@@ -6650,6 +7086,16 @@ pub mod tests {
 
             for one in &mesh.vertices {
                 let (cut, normal) = as_cut(one);
+
+                // **The deck's own stretch of it.** Past the head the
+                // bar comes out across the landing, per spec 0323, so
+                // its two long faces are not square to the road and
+                // none of the three directions below names them. That
+                // stretch is `the_flare_is_a_solid_bar_too`.
+                if foot.x - cut.x > RUN + CUT_SLACK {
+                    continue;
+                }
+
                 // **Asked in the deck's frame and not the world's**, per
                 // spec 0296. A kerb is cut square to the deck it stands
                 // on, so its ends look along the climb and its top looks
@@ -6740,7 +7186,8 @@ pub mod tests {
             // than `kerb_skirt` still has to clear the deck.
             for one in &mesh.vertices {
                 let (cut, _) = as_cut(one);
-                let along = ((foot.x - cut.x) / RUN).clamp(0.0, 1.0);
+                let past = (foot.x - cut.x) / RUN;
+                let along = past.clamp(0.0, 1.0);
 
                 // the bar is swept with one step across each face, so
                 // every vertex of it is either the top or the skirt's
@@ -6751,7 +7198,11 @@ pub mod tests {
                 // runs out to nothing, and down there a top corner sits
                 // on the deck's own surface and lands a rounding either
                 // side of it.
-                if near(cut.y, high(along, 1.0) + kerb_up(along, 1.0)) {
+                // read through [`bar`] rather than [`kerb_up`], so the
+                // flare's own top is known for a top: it rises to the
+                // parapet's height over the last three metres and a
+                // `kerb_up` here would call it a skirt.
+                if near(cut.y, high(along, 1.0) + bar(past, 1.0).2) {
                     continue;
                 }
 
@@ -6766,10 +7217,13 @@ pub mod tests {
                 );
             }
 
-            // **Both ends, and only the ends.** Two quads of four corners.
+            // **The near end, and only it.** One quad of four corners:
+            // the far cap moved onto the flare with spec 0323 and is
+            // buried in the parapet, where `the_flare_ends_inside_the_parapet`
+            // has it.
             assert_eq!(
-                ends, 8,
-                "the kerb at side {} has {} vertices facing along the road, not the eight of two caps",
+                ends, 4,
+                "the kerb at side {} has {} vertices facing along the road, not the four of its near cap",
                 side, ends
             );
         }
