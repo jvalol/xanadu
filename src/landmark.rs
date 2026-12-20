@@ -78,7 +78,22 @@ pub fn all(reaches: f32, far: f32) -> Vec<Landmark> {
         // been stood there: *fix the bridge landmark aim.* Both poses
         // come off `bridge::seen_from`, so the picture and the word
         // cannot drift apart over where you stand.
-        let (at, looking) = match shot.slug == "bridge" {
+        //
+        // **And it is not a place you only reach at the end**, which is
+        // the other half of the same thing. Jake, 2026-12-19: *take the
+        // at_the_end flag off the bridge landmark.* The flag answers the
+        // trail before the window opens, so a bare `--go bridge` built
+        // the finished arc whatever the run had reached, and the word
+        // could not show you the one you were actually building. The
+        // foot has stood from the first minute since spec 0054 and a
+        // span arrives per answer, so there is a bridge to go to on the
+        // first frame of a fresh game.
+        //
+        // The shot keeps the flag. A photograph of a bridge that stops
+        // in the air is the thing spec 0135 put it there for.
+        let bridge = shot.slug == crate::bridge::SLUG;
+
+        let (at, looking) = match bridge {
             true => crate::bridge::seen_from(reaches, far),
             false => (at, looking),
         };
@@ -87,7 +102,7 @@ pub fn all(reaches: f32, far: f32) -> Vec<Landmark> {
             slug: shot.slug,
             at,
             looking,
-            at_the_end: shot.at_the_end,
+            at_the_end: shot.at_the_end && !bridge,
         });
     }
 
@@ -341,7 +356,7 @@ mod tests {
 
         for span in 1..=crate::bridge::SPANS {
             let far = span as f32 / crate::bridge::SPANS as f32;
-            let place = of(reaches, far, "bridge").expect("the bridge landmark");
+            let place = of(reaches, far, crate::bridge::SLUG).expect("the bridge landmark");
 
             assert!(
                 crate::bridge::on_the_deck(reaches, place.looking, far).is_some(),
@@ -356,6 +371,37 @@ mod tests {
                 crate::bridge::grown(far).1
             );
         }
+    }
+
+    /// And going to it does not answer the trail on the way.
+    ///
+    /// **Jake, 2026-12-19:** *take the at_the_end flag off the bridge
+    /// landmark.* `done_already` reads the flag before a window opens,
+    /// so a bare `--go bridge` filled the trail and built the finished
+    /// arc whatever the run had reached: the word could not show you the
+    /// bridge you were actually building. The foot has stood from the
+    /// first minute since spec 0054.
+    ///
+    /// Paired with Valhalla's hall, which is a place you really do only
+    /// reach at the end, so this cannot pass by the flag being off
+    /// everywhere.
+    #[test]
+    fn the_bridge_is_somewhere_to_go_before_the_trail_is_answered() {
+        let reaches = reaches();
+
+        assert!(
+            !of(reaches, 1.0, crate::bridge::SLUG)
+                .expect("the bridge landmark")
+                .at_the_end,
+            "going to the bridge answers the trail, so it is always finished"
+        );
+
+        assert!(
+            of(reaches, 1.0, "valhalla-hall")
+                .expect("the hall landmark")
+                .at_the_end,
+            "the hall is reachable without the bridge having risen to it"
+        );
     }
 
     #[test]

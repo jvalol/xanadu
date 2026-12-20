@@ -4375,6 +4375,9 @@ pub fn slab(reaches: f32, far: f32) -> Aabb {
     )
 }
 
+/// What the picture of it and `--go` both call it.
+pub const SLUG: &str = "bridge";
+
 /// How far back from the foot you stand to look at the whole of it, and
 /// how far along the deck you aim.
 ///

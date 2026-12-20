@@ -284,7 +284,7 @@ pub fn shots(reaches: f32) -> Vec<Shot> {
     // bottom edge. This picture is taken at the end and asks for the
     // finished arc, which is the answer it always gave.
     out.push(Shot {
-        slug: "bridge",
+        slug: bridge::SLUG,
         file: "media/rooms/bridge.png",
         pose: Some(bridge::seen_from(reaches, 1.0)),
         when: Some((OUTSIDE_AT, OUTSIDE_SKY)),

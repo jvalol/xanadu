@@ -69,6 +69,21 @@ sentence `--screenshot` already uses: `done_already` reads `at_the_end` off
 the landmark the way it reads it off the shot. Valhalla's hall on a fresh
 game is a hall the bridge has not risen to.
 
+**Except the bridge, amended 2026-12-19.** Jake: *take the at_the_end
+flag off the bridge landmark.* It came off the shot with the rest of the
+pose, so a bare `--go bridge` answered the trail before the window opened
+and built the finished arc whatever the run had reached. The word could
+not show you the bridge you were actually building, which is the one
+thing somebody standing in front of it wants to see.
+
+The foot has stood from the first minute since spec 0054 and a span
+arrives per answer, so there is always a bridge to go to: a fresh game
+puts you in front of the first span. The shot keeps the flag, because a
+photograph of a bridge that stops in the air is what spec 0135 put it
+there for. Both halves of this split, the aim and the flag, are the same
+observation, which is that the picture is taken at the end and the word
+is not.
+
 **The bridge is looked at wherever it has reached, added 2026-12-19.**
 Jake: *fix the bridge landmark aim.* The landmark took its pose off
 `rooms::shots`, and that shot is a picture taken at the end: it stands
@@ -97,6 +112,9 @@ either moved.
 - You can stand in every one of them — `tests::you_can_stand_in_every_landmark`
 - And `--go bridge` looks at the deck that stands, at every stage of it —
   `landmark::tests::the_bridge_is_looked_at_wherever_it_has_reached`
+- And going to it does not answer the trail on the way, where going to
+  the hall does —
+  `landmark::tests::the_bridge_is_somewhere_to_go_before_the_trail_is_answered`
 
 ## Out of scope
 
