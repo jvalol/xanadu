@@ -10,7 +10,7 @@ courtesy and not a condition.
 
 | Surface | Variants | From |
 | --- | --- | --- |
-| `carpet` | 4 | [Owlish Media Sound Effects](https://opengameart.org/content/sound-effects-pack), `hard-footstep1`–`4` |
+| `carpet` | 4 | [light footsteps on carpet walk.flac](https://freesound.org/s/545540/) by rsellick on Freesound |
 | `boards` | 6 | [Different steps on wood, stone, leaves, gravel and mud](https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud) by TinyWorlds, `wood01`–`03`, and Owlish Media's `step1`, `step3`, `step4` |
 | `tile` | 4 | Owlish Media again, the four reverberant ones |
 | `gravel` | 6 | Fantozzi's Footsteps, the sand half |
@@ -108,6 +108,32 @@ pebbles in a room with a wooden floor. The set above is not it, and it is not
 for those rooms. It is the surface the old one was never asked about, which is
 a flat slab with nothing over it.
 
-**Carpet is the weakest match.** It is a hard-floor recording picked for being
-the dullest of what was available, and the hall is the most walked floor in the
-building. Worth replacing from Freesound, filtered to CC0.
+## Where the carpet came from
+
+The hall, which is the most walked floor in the building. Until spec 0321 it
+was four of Owlish Media's hard-floor steps, picked for being the dullest of
+what that pack had, and this file said so in writing.
+
+What was wrong with them is not that they were bright. It is that they did
+not agree with each other: 880 to 2220 Hz at the centroid with 54 to 91 per
+cent of the energy under 1.5 kHz, which is four surfaces rather than four
+steps on one. The new four run 668 to 1239 Hz and 86 to 91 per cent.
+
+Carpet does not separate from the other indoor floors on those numbers and
+should not be expected to. Boards are 741 to 1504 Hz and 70 to 90 per cent,
+tile 948 to 1554 and 71 to 89. Carpet sits at the dull end of the same band:
+every file of it is above 86 per cent where the hard floors fall to 70, and
+its brightest is duller than the brightest of either. A shift, not a gap,
+which is what carpet over boards in the same room is.
+
+**The set that measured furthest from the hard floors is not the one here.**
+[Muffled Steps On Carpet](https://freesound.org/s/353264/) came out at 239 to
+464 Hz with 91 to 97 per cent under 1.5 kHz, far below anything else in the
+building, and it is wrong. Its crest factor, the peak over the whole file's
+RMS, is 2.3: there is no strike in it, which is what you get listening to
+somebody walk through a ceiling rather than walking yourself. Every other
+footstep in here is 5 to 15 and the four below are 9.8 to 15.1. A number that
+goes the right way can still be the wrong number.
+
+Four of the six usable steps in rsellick's recording, picked for spread.
+Eight more in it are too close behind the step before to cut at 0.32.
