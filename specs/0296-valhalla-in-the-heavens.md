@@ -291,16 +291,26 @@ forty-five metres up the deck and looking back down it: *the rails still
 seem to end, the bridge goes on. if the bridge continues, why aren't there
 rails guiding it to the end?* A rail is for a fall and it is also the line
 of the road, and the second of those does not stop where the first does.
-`bridge::KERB_LEAST` is the floor the taper runs down to instead of
-nothing.
+The taper is measured from nothing to three metres of drop rather than
+from one metre to three, so the rail is as high as the deck has earned
+at every point and there is no stretch of standing road with no line to
+it.
 
-Held between two numbers, and the window is narrow. Over `walk::STEP`,
-0.42, and the paragraph above is undone: the apron becomes the wall this
-section was written to take away. A street kerb's own 0.125 is under it
-with room to spare and cannot be seen from where he was standing, which
-rendered from his pose came back as two short marks stopping before the
-apron did, the same fault with a bar in it. 0.35 reads the whole way and
-is still a step.
+**A floor under it was the first answer and it was wrong**, the same
+evening. `KERB_LEAST` held the rail at 0.35 wherever there was no fall,
+which is a rail standing on ground you cannot tell from the field: the
+deck is flush with the grass for its first twenty to thirty metres at
+every stage, the turf draws over the road there, and what came out was
+two stone lines lying on a lawn, chopped into pieces by the turf. Jake,
+from the field: *they should just melt into the ground like the bridge,
+not cut off randomly and start again.* So the floor is gone and the
+taper runs to nothing, which it reaches exactly where the deck does.
+
+The two faults this has had are opposite and the fix is neither end of
+the dial. A rail that stops at a metre of drop leaves standing road
+unlined; a rail that never stops leaves lawn lined. Tied to the deck's
+own height above the ground, the rail is there wherever the road is and
+gone wherever the road is.
 
 One function, because the drawn bar, the collider that stops you and the
 test all read the height of the rail where they are standing, and written
@@ -323,12 +333,14 @@ lifts, the sweep began there and the near end cap stood there, and the
 boxes skipped the pieces below it, a box of the rail's zero height being
 the deck's own surface said twice.
 
-**All of which went with the zero.** `KERB_LEAST` is a floor, so there is
-no stretch of rail with nothing in it and nothing to skip: the sweep runs
-the deck, the boxes run the deck, and `kerb_starts` is gone rather than
-kept as a function that answers the foot. What this section was really
-about was a bar of no height being drawn as though it had some, and that
-case no longer exists.
+**And the premise was wrong.** A bar of no height is three faces and an
+end cap, and all of them are under the deck: the bar hangs from
+`kerb_skirt` below the road to `kerb_up` above it, so where the top is
+nothing the whole thing is below the surface and there is nothing lying
+on the road to see. What `kerb_starts` actually did was stop the rail a
+metre of drop early, which is the fault above. It is gone rather than
+kept as a function that answers the foot, and the sweep and the boxes
+both run the deck.
 
 **The gravel was not the fault.** `BANK_AHEAD` was taken from three metres
 to nine on the way to this, on the theory that the apron stopped too soon;
@@ -440,7 +452,7 @@ itself and hands over from there.
 - `bridge::tests::you_can_step_onto_the_road_at_the_foot` holds ten metres
   of road whose kerb a walk can step over, asked of the colliders rather
   than of `kerb_up`, since what stops you is the box and not the formula.
-  It is what keeps `KERB_LEAST` under `walk::STEP`.
+  It is what keeps the rail's taper under `walk::STEP` at the foot.
 - `bridge::tests::a_rail_stands_wherever_the_deck_is_up` is the other end
   of the same taper: a run-out with nothing holding it could take the rail
   off the whole climb.
@@ -448,6 +460,9 @@ itself and hands over from there.
   source for the pattern, there being no other seam: a draw call is a push
   into a scene and a scene is not a thing a test can ask questions of.
 - `bridge::tests::the_rail_runs_the_whole_deck` holds both ends of the
+- And it melts into the ground where the deck does, never falling
+  and never jumping, so it cannot cut off and start again. —
+  `bridge::tests::the_rail_melts_into_the_ground`
   sweep: bar from the foot, and more than an end cap's worth of it in the
   last tenth of the climb, since a filter that ate the whole rail would
   pass the first half of it.

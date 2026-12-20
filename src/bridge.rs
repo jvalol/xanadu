@@ -2602,31 +2602,29 @@ pub const KERB_THICK: f32 = 0.5;
 /// metres of drop, which is the first height worth a rail, and on this
 /// arc that is forty-three metres along.
 ///
-/// **And never nothing, amended 2026-12-19.** It used to begin at a
-/// metre of drop and be nothing below that, which read as a road
-/// widening out into the field. Jake, standing at the foot and looking
-/// back down it: *the rails still seem to end, the bridge goes on. if
-/// the bridge continues, why aren't there rails guiding it to the end?*
-/// A rail is for a fall and it is also the line of the road, and the
-/// second of those does not stop where the first does.
+/// **And measured from nothing, amended 2026-12-19.** It used to begin
+/// at a metre of drop and be nothing below that, which read as a road
+/// widening out into the field. Jake, at the foot looking back: *the
+/// rails still seem to end, the bridge goes on. if the bridge
+/// continues, why aren't there rails guiding it to the end?* A rail is
+/// for a fall and it is also the line of the road, and the second of
+/// those does not stop where the first does.
+///
+/// **A floor under it was the wrong answer**, tried the same evening.
+/// A rail that never goes below a third of a metre is a rail where the
+/// deck itself is flush with the grass, which it is for the first
+/// twenty to thirty metres at every stage, so two stone lines ran out
+/// across what looks like lawn with no road between them and the turf
+/// chopped them into pieces. Jake, from the field: *they should just
+/// melt into the ground like the bridge, not cut off randomly and
+/// start again.*
+///
+/// So the taper is measured from nothing to this and the rail is as
+/// high as the deck has earned. Where the road is a road there is a
+/// rail; where the road is in the ground so is the rail, which is the
+/// one place it is not guarding anything.
 pub const KERB_BY: f32 = 3.0;
 
-/// How far the rail stands over the deck where there is no fall to
-/// guard.
-///
-/// **Under `walk::STEP`**, which is 0.42, so the whole of the apron can
-/// still be walked onto from the grass. That is the thing spec 0296
-/// measured when the rail was a flat 0.52 end to end: nought metres of
-/// the road could be stepped onto and the only way on was the open end.
-///
-/// **And not much under it**, because the other end of this is whether
-/// the line reads from up the climb, which is where Jake was standing
-/// when he asked for it. A street kerb's own 0.125 is in the picture
-/// and invisible: rendered from his pose a hundred and forty-five
-/// metres up the deck, the rails came back as two short marks that
-/// stopped before the apron did, which is the fault he reported with
-/// the bar simply missing. At 0.35 they run the whole way.
-pub const KERB_LEAST: f32 = 0.35;
 /// Ten of them.
 pub const KERB_LONG: f32 = TREAD * 10.0;
 /// How far the drawn kerb stands outside the deck's edge, which is
@@ -2679,7 +2677,7 @@ pub const KERB_PROUD: f32 = 0.04;
 pub fn kerb_up(along: f32, far: f32) -> f32 {
     let drop = (high(along, far) / KERB_BY).clamp(0.0, 1.0);
 
-    KERB_LEAST + (KERB_UP - KERB_LEAST) * drop * drop * (3.0 - 2.0 * drop)
+    KERB_UP * drop * drop * (3.0 - 2.0 * drop)
 }
 
 pub fn kerb_skirt(along: f32, far: f32) -> f32 {
@@ -2724,17 +2722,18 @@ fn slot_at(n: usize) -> f32 {
 /// anyway, so a joint and the span at the foot are the same thing and the
 /// bar reads as one bar with colours laid along it.
 ///
-/// **Over the deck there is, and not the deck there will be.** `along`
-/// is a fraction of the grown deck everywhere else in this file:
-/// [`high`] passes it to [`unit`], which clamps it at one, and the
-/// sweep multiplies it by `grown(reach).0`. This cut the runs off at
-/// `reach` as though it were a fraction of the full run, so the two
-/// counted `reach` twice and the drawn rail covered `reach` of it. At
-/// one span that is thirty-three metres of a two hundred metre deck, at
-/// three it is three hundred of six hundred, and only at six does it
-/// reach the head. The colliders never had the fault: [`kerbs`] walks
-/// nought to one, so the rail you could not see was still the rail that
-/// stopped you.
+/// **Over the deck there is, and not the deck there will be.** Jake,
+/// 2026-12-19, off a clip at the foot: *what are the disconnected
+/// guardrails about.* `along` is a fraction of the grown deck everywhere
+/// else in this file: [`high`] passes it to [`unit`], which clamps it at
+/// one, and the sweep multiplies it by `grown(reach).0`. This cut the
+/// runs off at `reach` as though it were a fraction of the full run, so
+/// the two counted `reach` twice and the drawn rail covered `reach` of
+/// it. At one span that is thirty-three metres of a two hundred metre
+/// deck, at three it is three hundred of six hundred, and only at six
+/// does it reach the head. The colliders never had the fault:
+/// [`kerbs`] walks nought to one, so the rail you could not see was
+/// still the rail that stopped you.
 ///
 /// So the spans divide the deck that is standing. A span is the deck's
 /// length over however many are built, which is what [`unit`] already
@@ -2844,10 +2843,13 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
     // whatever colours lay between. Swept a run at a time nothing is
     // shared across a boundary, so the change is where the change is.
     // **From the foot.** This used to begin where the rail first lifted
-    // off the deck, because a bar of zero height is still three swept
-    // faces and an end cap and what that drew was two flat pale ribbons
-    // lying along the deck's edges. There is no zero height any more:
-    // [`KERB_LEAST`] is the floor and the rail runs the whole deck.
+    // off the deck, on the grounds that a bar of zero height is still
+    // three swept faces and an end cap. It is, and they are all below
+    // the deck: the bar runs from [`kerb_skirt`] under it to
+    // [`kerb_up`] over it, so where the top is nothing the whole thing
+    // hangs underneath and there is nothing lying on the road to see.
+    // What that filter actually did was stop the rail a metre of drop
+    // early.
     let runs: Vec<_> = kerb_runs(reach).into_iter().collect();
     let mut mesh = blitzkit::mesh::MeshData::new(Vec::new(), Vec::new());
 
@@ -5127,6 +5129,11 @@ pub mod tests {
     /// it reach the head. [`kerbs`] walks nought to one, so the rail
     /// you could not see was still the rail that stopped you, which is
     /// why nothing caught it.
+    ///
+    /// Jake found it off a clip at the foot: *what are the disconnected
+    /// guardrails about.* That turned out to be the taper rather than
+    /// this, per [`tests::the_rail_melts_into_the_ground`], and this was
+    /// underneath it.
     #[test]
     fn the_rail_runs_the_deck_at_every_stage() {
         let foot = foot(REACHES);
@@ -5170,19 +5177,94 @@ pub mod tests {
         }
     }
 
+    /// Spec 0296: the rail melts into the ground where the deck does.
+    ///
+    /// **Because a floor under the taper was the wrong answer.** Asked
+    /// for a rail that ran to the foot, this got one that never went
+    /// below a third of a metre, and the deck is flush with the grass
+    /// for its first twenty to thirty metres at every stage. So the
+    /// rail stood on ground you cannot tell from the field, the turf
+    /// chopped it into pieces, and what Jake saw was two stone lines
+    /// lying on a lawn: *they should just melt into the ground like the
+    /// bridge, not cut off randomly and start again.*
+    ///
+    /// Three things, and the middle one is the whole of what he asked
+    /// for: it is nothing where the deck is nothing, it never falls
+    /// going up, and it never jumps. A rail that cuts off and starts
+    /// again fails the second or the third whichever way round it does
+    /// it.
+    #[test]
+    fn the_rail_melts_into_the_ground() {
+        for spans in 1..=SPANS {
+            let far = spans as f32 / SPANS as f32;
+            let step = 1.0 / 2000.0;
+
+            assert!(
+                kerb_up(0.0, far) < 1e-4,
+                "at {} spans the rail stands {:.3} at the foot, where the \
+                 deck is in the grass and there is nothing to guard",
+                spans,
+                kerb_up(0.0, far)
+            );
+
+            let (mut was, mut most) = (kerb_up(0.0, far), 0.0f32);
+
+            for n in 1..=2000 {
+                let up = kerb_up(n as f32 * step, far);
+
+                assert!(
+                    up >= was - 1e-6,
+                    "at {} spans the rail is {:.5} at {:.4} along and was \
+                     {:.5} a step back, so it is on its way out and then \
+                     back in",
+                    spans,
+                    up,
+                    n as f32 * step,
+                    was
+                );
+
+                most = most.max(up - was);
+                was = up;
+            }
+
+            // a step in the taper is a rail that ends. Two thousand
+            // samples over the run, and the bound is a twentieth of the
+            // bar in one of them: the taper's own steepest sample is
+            // 0.0027, and anything that cuts off and starts again moves
+            // the whole height in one.
+            assert!(
+                most < KERB_UP * 0.05,
+                "at {} spans the rail gains {:.4} in one step of the taper, \
+                 which is an edge and not a melt",
+                spans,
+                most
+            );
+
+            // and it is a rail by the time there is a fall worth one
+            assert!(
+                kerb_up(along_at(KERB_BY, far), far) > KERB_UP * 0.98,
+                "at {} spans the rail is only {:.3} where the deck stands \
+                 {} over the ground",
+                spans,
+                kerb_up(along_at(KERB_BY, far), far),
+                KERB_BY
+            );
+        }
+    }
+
     /// Spec 0296: the rail runs the whole deck and no further.
     ///
     /// **It used to hold the other claim.** A bar of nothing is still
     /// three faces and an end cap, so while the taper ran the rail out
     /// to nothing over the first twenty-five metres this asked that
-    /// nothing be drawn there, two flat pale ribbons along the deck's
-    /// edges being what it drew. [`KERB_LEAST`] takes the zero away, so
-    /// what there is to hold is the opposite: Jake, 2026-12-19, at the
-    /// foot looking back, *the rails still seem to end, the bridge goes
-    /// on.*
+    /// nothing be drawn there. What it drew was never on the road: the
+    /// bar hangs from the skirt to the top, so at no height it is all
+    /// under the deck. Jake, 2026-12-19, at the foot looking back:
+    /// *the rails still seem to end, the bridge goes on.*
     ///
     /// **Both ends, since a filter that ate the whole rail would pass
-    /// the first half of this.**
+    /// the first half of this.** How tall it is where it runs is
+    /// [`tests::the_rail_melts_into_the_ground`].
     #[test]
     fn the_rail_runs_the_whole_deck() {
         let foot = foot(REACHES);
@@ -5193,35 +5275,16 @@ pub mod tests {
             let mut first = f32::MAX;
             let mut atop = 0;
 
-            let mut tallest = f32::MIN;
-
             for one in &mesh.vertices {
                 let (cut, _) = as_cut(one);
                 let along = (foot.x - cut.x) / RUN;
 
                 first = first.min(along);
 
-                if along < 0.005 {
-                    tallest = tallest.max(cut.y - high(along, 1.0));
-                }
-
                 if along > 0.9 {
                     atop += 1;
                 }
             }
-
-            // **And a bar there and not a ribbon.** Vertices at the foot
-            // are not a rail at the foot: the sweep ran the whole deck
-            // while the taper still went to nothing, and what that drew
-            // was two flat pale lines lying on it. Asked of the mesh and
-            // not of `kerb_up`, since what Jake sees is the bar.
-            assert!(
-                tallest > KERB_LEAST * 0.5,
-                "side {}: the rail at the foot stands {:.3} over the deck, \
-                 which is a line painted on it rather than a kerb",
-                side,
-                tallest
-            );
 
             assert!(
                 first <= starts + 1e-3,
