@@ -1,6 +1,6 @@
 # 0325 The stack goes up
 
-**Status:** implemented
+**Status:** superseded on 2026-12-20, within the hour, by [0326](0326-the-rail-turns-the-corner.md). The blocks were stacked to get them out of spec 0323's flare and the flare is gone, so the row along the landing is back and the test cited below went with the column. The reading of the yard holds: three blocks lying down are 4.88 m of the 5.5 there is, and anything else that wants that strip will find it taken.
 **Date:** 2026-12-20
 
 ## Goal

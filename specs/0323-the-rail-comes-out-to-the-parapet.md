@@ -1,6 +1,6 @@
 # 0323 The rail comes out to the parapet
 
-**Status:** implemented
+**Status:** superseded on 2026-12-20, the same day, by [0326](0326-the-rail-turns-the-corner.md), which took the flare out again and painted the landing's parapet in the rail's own colour instead. Jake, looking at what is written below once it was standing: *they swing out to the sides, I'm not familiar with that style of architecture.* The five tests cited here went out with the geometry. What the flare was reaching for was real and 0326 answers it; kept in the numbering because the reach was the wrong way to answer it and that is worth having written down.
 **Date:** 2026-12-20
 
 ## Goal

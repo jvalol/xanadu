@@ -6493,23 +6493,45 @@ impl Arcade {
         let reaches = self.room.reaches;
         // the landing first, which is stone and not light: it is what the
         // bridge arrives at. Spec 0055.
+        //
+        // **And the two sides in the rail's own colour**, per spec 0326.
+        // Jake, 2026-12-20: *they swing out to the sides, I'm not familiar
+        // with that style of architecture.* They were swinging out to meet
+        // this parapet, and the reason they had to reach for it is that it
+        // was threshold stone two shades off black against a rail lit at
+        // 0.74: the eye had nothing joining them. Painted alike they are
+        // one rail turning a corner and the reaching is not needed.
+        //
+        // The west run keeps the stone. It is the way through to spec
+        // 0056's Valhalla rather than an edge you are kept off, and it is
+        // the one side the deck's rail never meets.
+        let rail = bridge::rail_at_the_head(&self.trail);
+
         for (n, box_) in bridge::landing(self.room.reaches, self.deck_reaches)
             .into_iter()
             .enumerate()
         {
-            scene.push_plain(
-                cube,
-                &bridge::rides_on_head(
-                    reaches,
-                    self.deck_reaches,
-                    Transform::at(box_.center()).with_scale(box_.size()),
-                ),
-                if n == 0 {
-                    aim::THRESHOLD
-                } else {
-                    aim::THRESHOLD_RAIL
-                },
+            let where_ = bridge::rides_on_head(
+                reaches,
+                self.deck_reaches,
+                Transform::at(box_.center()).with_scale(box_.size()),
             );
+
+            match n {
+                0 => scene.push_plain(cube, &where_, aim::THRESHOLD),
+                1 => scene.push_plain(cube, &where_, aim::THRESHOLD_RAIL),
+                // with the rail's own light on it as well, per spec 0105,
+                // or after dark the deck's rail glows and the platform's
+                // goes out at the corner
+                _ => scene.push_glowing_textured(
+                    cube,
+                    blitzkit::renderer::scene::TextureId::WHITE,
+                    &where_,
+                    rail,
+                    aim::DULL,
+                    bridge::kerb_glow(),
+                ),
+            }
         }
 
         // and what stands on that parapet: warm stone piers at the ends
@@ -28309,23 +28331,14 @@ mod tests {
     /// pose off the bridge.
     ///
     /// Nowhere else in the building is twenty six metres up, so what moved
-    /// is the standing place rather than the structure. What is under the
-    /// camera is the landing's own stone, which no answer anywhere
-    /// changes.
+    /// is the standing place rather than the structure.
     ///
-    /// **The frame is not clear of the bridge and never was.** That was
-    /// said here until 2026-12-20, and both references either side of
-    /// that date carry the same two violet bands down the bottom left
-    /// corner. What the move off the deck bought was the near kerb at
-    /// three metres filling a third of the picture, not the bridge
-    /// leaving it. Spec 0323's flare lands in that same corner and is the
-    /// same size there.
-    ///
-    /// **Moving the camera west of the flare was tried and refused.** Two
-    /// metres clear of the lap it is a picture of a pier, a railing and a
-    /// stone tower with the horizon behind them, which is not what this
-    /// is for. Ninety-four per cent of it moved, against twelve for
-    /// standing still.
+    /// **The frame is not clear of the bridge and never was.** This said
+    /// there was nothing of it in frame until 2026-12-20, and both
+    /// references either side of that date carry the same two violet
+    /// bands down the bottom left corner. What the move off the deck
+    /// bought was the near kerb at three metres filling a third of the
+    /// picture, not the bridge leaving it.
     #[test]
     fn the_horizon_is_drawn() {
         let top = bridge::top(reaches());
