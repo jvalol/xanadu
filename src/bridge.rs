@@ -4161,14 +4161,48 @@ pub fn kerb_paint(look: &Look) -> Vec4 {
 /// spec 0118's record of which room paid for which span was gone. The hue
 /// is the picture's and the brightness is this.
 ///
-/// **And over one, because under one is black at dusk.** Colour past one
-/// in this engine glows with no light on it, which is what the deck does
-/// at 2.66 and what the cellar's neon does at 3.2. A rail lit by the hour
-/// instead sits at whatever the hour gives it, and beside a road that
-/// makes its own light that is a silhouette: Jake, 2026-12-15, *they're
-/// black*. At this the rail is a little over one, so it holds its own at
-/// dusk and is still less than half the road beside it.
+/// **And over one, so a rail reads against the road rather than beside
+/// it.** It was over one for a different and wrong reason, written here
+/// on 2026-12-15 after Jake said *they're black*: that colour past one
+/// in this engine glows with no light on it, so the rail at a little
+/// over one would hold its own at dusk. It does not. A multiplier is a
+/// multiplier, self-illumination in this engine is the explicit `glow`
+/// of spec 0105, and this is drawn through a path that had none. Jake,
+/// 2026-12-19, standing on the deck at night: *why purple barriers and
+/// then black?* Measured on his own frame, the rail went 48 at night
+/// against 116 by day; at 2.66 it went 61 against 142, still tracking
+/// the hour. See [`KERB_GIVES_OFF`], which is the part that was
+/// missing.
+///
+/// One other thing this must not be: a span's colour is a byte in
+/// [`span_colours`], so anything written there over one is clamped.
+/// Raised in the strip, every span came out white and spec 0118's
+/// record of which room paid for which was gone. The hue is the
+/// picture's and the brightness is this.
 pub const KERB_GLOWS: f32 = 1.7;
+
+/// How much of its own colour the rail gives off before anything shines
+/// on it, per spec 0105.
+///
+/// **Because the road makes its own light and the rail did not.** That
+/// is the whole of what Jake saw: two stretches of the same violet, one
+/// at (24, 0, 77) where the sky still reached it and one at (11, 1, 34)
+/// where it did not, which on his screen is a purple rail and then a
+/// black one.
+///
+/// Picked by eye off his frame, which is the only way a brightness gets
+/// picked. At 0.35 the night rail came to 139 against a road at 36 to
+/// 44 and was the brightest thing on the bridge, which is the opposite
+/// fault and the one spec 0292 is careful about. At this it comes to 93
+/// and keeps its hue after dark without taking the road's place.
+pub const KERB_GIVES_OFF: f32 = 0.12;
+
+/// Said as a call so the test that holds it is a test. `clippy` folds an
+/// assertion on a constant and refuses it, which is right: what it is
+/// pointing at is that the number cannot be wrong, only the choice can.
+pub fn kerb_glow() -> f32 {
+    KERB_GIVES_OFF
+}
 
 /// The underside of that ribbon, which is drawn by itself so it can be
 /// dimmer than the top. See [`Look::lit`].
@@ -5202,6 +5236,24 @@ pub mod tests {
     /// moves no hue, and what this is guarding is that the three stay
     /// alike.
     #[test]
+    fn the_rails_carry_their_own_light() {
+        assert!(
+            kerb_glow() > 0.0,
+            "a rail with no light of its own is lit by the hour, and after \
+             dark that is black: Jake, 2026-12-15 and again 2026-12-19"
+        );
+
+        // Measured on Jake's frame: at 0.35 the night rail came to 139
+        // against a road at 36 to 44. A ceiling and not the value, which
+        // is his eye.
+        assert!(
+            kerb_glow() < 0.35,
+            "a rail giving off {:.2} out-glows the road it edges",
+            kerb_glow()
+        );
+    }
+
+    #[test]
     fn the_rails_are_seen_through_and_still_read_as_rails() {
         let painted = crate::aim::AS_PAINTED * KERB_GLOWS;
 
@@ -5223,7 +5275,7 @@ pub mod tests {
             );
             assert!(
                 kerb.x > 1.0,
-                "rung {}: a kerb at {:.2} is lit by the hour, and at dusk that is black",
+                "rung {}: a kerb at {:.2} does not read against the road",
                 rung + 1,
                 kerb.x
             );

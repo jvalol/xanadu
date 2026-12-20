@@ -6726,7 +6726,7 @@ impl Arcade {
             // over it would be the building having a second opinion about
             // what the cellar looks like.
             match self.span_paint {
-                Some(paint) => scene.push_textured(
+                Some(paint) => scene.push_glowing_textured(
                     *kerb,
                     paint,
                     &Transform::at(Vec3::ZERO),
@@ -6735,6 +6735,11 @@ impl Arcade {
                     // rainbow is a rainbow in a trough.
                     bridge::kerb_paint(&bridge::LOOKS[self.bridge_rung]),
                     aim::DULL,
+                    // **And with light of its own.** Spec 0105. Without
+                    // it the rail takes what the hour gives it beside a
+                    // road that does not, which after dark is a black
+                    // line either side of a glowing one.
+                    bridge::kerb_glow(),
                 ),
                 None => {
                     scene.push_material(*kerb, &Transform::at(Vec3::ZERO), aim::KERB, aim::DULL)

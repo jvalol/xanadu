@@ -87,9 +87,29 @@ picture.** A span's colour is a byte in `bridge::span_colours`, so anything
 written there over one is clamped: raised in the strip, the first attempt
 at this came back with every span white and spec 0118's record of which
 room paid for which span gone. `bridge::KERB_GLOWS` multiplies the whole
-picture at the draw, all three channels alike, so the rail is a little over
-one and glows while every hue stays where it was. `aim::KERB`, which is the
-foot's own unpaid span, went pale within the byte.
+picture at the draw, all three channels alike, so every hue stays where it
+was. `aim::KERB`, which is the foot's own unpaid span, went pale within the
+byte.
+
+**And the rail carries light of its own, corrected 2026-12-19.** The
+paragraph above used to end by saying the lift put the rail a little over
+one and that colour past one in this engine glows with no light on it, so
+the silhouette was solved. It was not. A multiplier is a multiplier;
+self-illumination here is the explicit `glow` of spec 0105, and the kerb
+was drawn through a path that had none, so everything above about hue held
+and nothing about darkness did.
+
+Jake, standing on the deck at night: *why purple barriers and then black?*
+Two stretches of one violet rail, (24, 0, 77) where the sky still reached
+it and (11, 1, 34) where it did not. Measured on that frame the rail read
+48 at night against 116 by day, and raising `KERB_GLOWS` from 1.7 to 2.66
+moved it to 61 against 142: still the hour's, which is the proof the old
+reason was wrong rather than merely short.
+
+`bridge::KERB_GIVES_OFF` is the missing half. At 0.35 the night rail came
+to 139 against a road at 36 to 44 and became the brightest thing on the
+bridge, which is this spec's own fault in the other direction. At 0.12 it
+comes to 93.
 
 What the rail reads as now is masonry at dusk: one flat colour a span, at
 less than half the road's brightness, which is what keeps it from being a
@@ -100,11 +120,13 @@ band of anything.
 - A kerb is seen through, and by less than the belly is. — `bridge::tests::the_rails_are_seen_through_and_still_read_as_rails`
 - The rainbow is not painted on the strip the kerbs stand on. — `bridge::tests::the_rainbow_is_not_painted_where_the_kerbs_stand`
 - The belly is still dimmer than the top and still a rainbow. — `bridge::tests::the_belly_is_dimmer_than_the_top_and_still_a_rainbow`
-- The lift on a rail is grey and over one, so it keeps its hue and stops being black at dusk. — `bridge::tests::the_rails_are_seen_through_and_still_read_as_rails`
+- The lift on a rail is grey and over one, so every hue stays where it was and a rail reads against the road. — `bridge::tests::the_rails_are_seen_through_and_still_read_as_rails`
+- And a rail carries light of its own, so it is not black after dark, without out-glowing the road it edges. — `bridge::tests::the_rails_carry_their_own_light`
 
 ### Verified by hand
 
 - The bridge reads as one thing made of light rather than a rainbow in a trough. — `tests/rooms/bridge.png`, reblessed, and a closer render from the same pose put in front of Jake 2026-12-14. `media/rooms/bridge.png` is older than this until the media refresh is next run.
+- How bright a rail is after dark. — Jake's own frame of 2026-12-19, rendered at nought, 0.12 and 0.35 and put in front of him. A brightness is picked by eye; the test holds the sign and the ceiling only.
 
 ## Out of scope
 
