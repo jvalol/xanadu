@@ -12,7 +12,7 @@ courtesy and not a condition.
 | --- | --- | --- |
 | `carpet` | 4 | [light footsteps on carpet walk.flac](https://freesound.org/s/545540/) by rsellick on Freesound |
 | `boards` | 6 | [Different steps on wood, stone, leaves, gravel and mud](https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud) by TinyWorlds, `wood01`–`03`, and Owlish Media's `step1`, `step3`, `step4` |
-| `tile` | 4 | Owlish Media again, the four reverberant ones |
+| `tile` | 4 | [Footsteps on tiled bathroom](https://freesound.org/s/260782/) by brandonb1111 on Freesound |
 | `gravel` | 6 | Fantozzi's Footsteps, the sand half |
 | `water` | 6 | [Slow Water Footsteps](https://freesound.org/people/Adielees9/sounds/369580/) by Adielees9 on Freesound |
 | `grass` | 4 | [Footsteps](https://freesound.org/people/OwlStorm/packs/9344/) by OwlStorm on Freesound, `Grassy Footstep 1`–`4` |
@@ -107,6 +107,28 @@ it is gone**: it was those three rooms, indoors, and it sounded like walking on
 pebbles in a room with a wooden floor. The set above is not it, and it is not
 for those rooms. It is the surface the old one was never asked about, which is
 a flat slab with nothing over it.
+
+## Where the tile came from
+
+The baths, and the same complaint as the carpet: it was four of Owlish
+Media's steps picked for sounding reverberant, on a pack recorded indoors on
+something else. It measured 948 to 1554 Hz with 71 to 89 per cent under 1.5
+kHz, which is the boards' own band, so the two hard floors in the building
+were telling you nothing apart.
+
+The four here are 1473 to 1961 Hz and 53 to 69 per cent. Brighter than the
+boards and with a good deal less of the step down low, which is what a hard
+glazed floor is, and the room is in them: a recording made in a tiled
+bathroom, so the tail of each step is the room ringing rather than anything
+added here. They fall to a tenth in 10 to 70 ms.
+
+**Four sets were cut and measured.** Sneakers on tile at a slow pace came
+out dry, 1639 to 2929 Hz and falling in 4 to 8 ms, which is a tiled floor in
+a room with soft furnishings. Soft soled shoes ran 1766 to 4308, one of the
+six up in the gravel. A marble hall came out at 698 to 879 Hz with 88 to 94
+per cent under 1.5 kHz, duller than the carpet below, which is the same trap
+the muffled carpet was: the title says the surface and the measurement says
+the recording.
 
 ## Where the carpet came from
 
