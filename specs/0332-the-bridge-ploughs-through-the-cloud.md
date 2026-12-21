@@ -67,6 +67,31 @@ of one thing. The quad is an ordinary mesh where the deck's lumps are
 shells, because these stand among the bridge's own stone and have to be
 hidden by its parapet.
 
+## What came back
+
+Half an hour later, off his own clip: *it reads more like floating
+cotton balls. they should at least blend well with the existing clouds
+and atmosphere.*
+
+He is right, and the reason is that the first build borrowed the wrong
+half of spec 0165. A lump on a cloud deck is drawn at `PUFF_ALPHA`,
+0.96, and shaded from `PUFF_SHADE` to `PUFF_SUNLIT`, 0.34 to 1.62.
+That is the round modelling that makes a cumulus tower a kilometre off
+read as a solid thing with a lit side, and it is right there. At the
+rail it is a cut-out: an opaque white ball with a shadow on it, beside
+a sky whose clouds here are a painted sheet, soft and low in contrast.
+
+Four changes, and none of them is the geometry:
+
+- `BILLOW_ALPHA` is 0.30, so three or four overlapping make the thick
+  of a bank and nothing is solid at its edge.
+- `sky::BILLOW_LEANS` is 0.05, so the sun is on one flank and nothing
+  more. The colour is the deck's own and stays it.
+- `BILLOW_WIDE` goes from 7 to 17, which is wide enough to dwarf a
+  road six across. A lump you can count is a ball.
+- and `BILLOW_TALL` lies them down at about half their width, which is
+  what a bank does.
+
 ## Acceptance criteria
 
 - billows stand where the bridge is inside a deck, and nowhere else —

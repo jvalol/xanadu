@@ -6955,13 +6955,17 @@ impl Arcade {
                     continue;
                 };
 
-                // **Lit the way a lump on the deck is**, off the way out
-                // of the pile rather than off the billboard, which has
-                // no side to it. Out of the pile is away from the road.
+                // **Shaded as the sheet overhead is, and not as a lump
+                // on a deck.** Spec 0165 takes a lump from `PUFF_SHADE`
+                // to `PUFF_SUNLIT`, 0.34 to 1.62, which is the round
+                // modelling that makes a cumulus tower read as a solid.
+                // At the rail, against a painted sheet, that is a
+                // cotton ball with a shadow on it. A twentieth either
+                // way of the colour the sky already has, so the sun is
+                // on the right flank and nothing more.
                 let outward =
                     (at - world::placed(vec3(one.at.x, one.at.y, 0.0))).normalize_or(Vec3::Y);
-                let lit = 0.5 + 0.5 * outward.dot(sunward);
-                let shade = (sky::PUFF_SHADE + (1.0 - sky::PUFF_SHADE) * lit) * sky::PUFF_SUNLIT;
+                let shade = 1.0 + sky::BILLOW_LEANS * outward.dot(sunward);
 
                 scene.push_cut(
                     quad,
@@ -6970,8 +6974,8 @@ impl Arcade {
                         .with_rotation(glam::Quat::from_mat3(&glam::Mat3::from_cols(
                             right, facing, ahead,
                         )))
-                        .with_scale(vec3(one.wide, 1.0, one.wide)),
-                    (colour * shade).extend(sky::PUFF_ALPHA),
+                        .with_scale(vec3(one.wide, 1.0, one.wide * bridge::BILLOW_TALL)),
+                    (colour * shade).extend(bridge::BILLOW_ALPHA),
                     aim::NO_SHINE,
                     sky::puff_blur(),
                 );

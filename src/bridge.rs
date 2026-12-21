@@ -4574,14 +4574,32 @@ pub const BILLOW_OUT: f32 = 1.8;
 
 /// How wide one is: the first number, give or take the second.
 ///
-/// **Not the deck's own scale.** A lump on a cloud deck is about 190
-/// metres across, which is right at a kilometre off and is a white wall
-/// at the rail. This is a thing you stand beside.
-pub const BILLOW_WIDE: (f32, f32) = (7.0, 3.0);
+/// **Not the deck's own scale, and not a ball either.** A lump on a
+/// cloud deck is about 190 metres across, which is right at a
+/// kilometre off and is a white wall at the rail. Seven was the first
+/// build and Jake, off his own clip: *it reads more like floating
+/// cotton balls.* A bank you cannot count the lumps of is what reads
+/// as cloud, so they are wide enough to dwarf a road six across and
+/// they overlap by two thirds.
+pub const BILLOW_WIDE: (f32, f32) = (17.0, 7.0);
+
+/// How tall one is against its width. Cloud banks lie down.
+pub const BILLOW_TALL: f32 = 0.52;
 
 /// How far apart along the run they stand, which is well under
 /// [`BILLOW_WIDE`] so one runs into the next.
-pub const BILLOW_APART: f32 = 3.4;
+pub const BILLOW_APART: f32 = 5.0;
+
+/// How much of what is behind it one billow stops.
+///
+/// **Thin, where the deck's own lumps are all but opaque.** Spec 0165
+/// hands a lump `PUFF_ALPHA`, which is 0.96, and at a kilometre through
+/// a hundred of them that is a cloud. At the rail it is a cut-out.
+/// What the sky over this bridge actually shows is a painted sheet,
+/// soft and low in contrast, and a solid white lump beside it is the
+/// cotton ball Jake saw. Three or four of these overlap in the thick of
+/// a bank and nothing is solid at its edge.
+pub const BILLOW_ALPHA: f32 = 0.30;
 
 /// How far a billow is sunk below the road it stands beside, as a share
 /// of its own width.
@@ -4589,7 +4607,7 @@ pub const BILLOW_APART: f32 = 3.4;
 /// **Mostly under, so the pile spills up past the parapet rather than
 /// floating at eye level.** Nothing has to keep it off the road: spec
 /// 0324 draws the road at `OVER_ALL`, over anything the sky hangs.
-pub const BILLOW_UNDER: f32 = 0.34;
+pub const BILLOW_UNDER: f32 = 0.20;
 
 /// One lump of cloud piled against the bridge. Spec 0332.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -4653,6 +4671,7 @@ pub fn billows(reaches: f32, far: f32, at: f32, through: f32) -> Vec<Billow> {
         for side in [-1.0_f32, 1.0] {
             out.push(one_billow(
                 on + vec3(0.0, 0.0, side * (WIDE * 0.5 + BILLOW_OUT)),
+                Vec3::X,
                 &mut n,
             ));
         }
@@ -4671,7 +4690,7 @@ pub fn billows(reaches: f32, far: f32, at: f32, through: f32) -> Vec<Billow> {
             let x = west + step as f32 * BILLOW_APART;
 
             for z in [south, north] {
-                out.push(one_billow(vec3(x, head.y, z), &mut n));
+                out.push(one_billow(vec3(x, head.y, z), Vec3::X, &mut n));
             }
         }
 
@@ -4687,7 +4706,7 @@ pub fn billows(reaches: f32, far: f32, at: f32, through: f32) -> Vec<Billow> {
                     continue;
                 }
 
-                out.push(one_billow(vec3(x, head.y, z), &mut n));
+                out.push(one_billow(vec3(x, head.y, z), Vec3::Z, &mut n));
             }
         }
     }
@@ -4697,18 +4716,24 @@ pub fn billows(reaches: f32, far: f32, at: f32, through: f32) -> Vec<Billow> {
 
 /// One of them, jittered off its place so a run of them is not a fence.
 ///
+/// **`along` is the way the run goes**, and the jitter is a whole pace
+/// along it against half of [`BILLOW_OUT`] across. One number for both
+/// put a billow 0.3 inside the landing the moment `BILLOW_APART` went
+/// from 3.4 to 5.0, which is a pile standing on the floor you walk on.
+/// Across is the direction the clearance is in, so it is the smaller
+/// of the two.
+///
 /// The hash is `carpet::from`, which is the one in this repo and wanted
 /// no second.
-fn one_billow(at: Vec3, n: &mut u32) -> Billow {
+fn one_billow(at: Vec3, along: Vec3, n: &mut u32) -> Billow {
     let roll = |salt: u32| (crate::carpet::from(*n * 7 + salt) % 4096) as f32 / 4096.0;
     let wide = BILLOW_WIDE.0 + (roll(1) - 0.5) * 2.0 * BILLOW_WIDE.1;
+    let across = Vec3::Y.cross(along).normalize_or(Vec3::Z);
     let billow = Billow {
         at: at
-            + vec3(
-                (roll(2) - 0.5) * BILLOW_APART,
-                (roll(3) - 0.5) * BILLOW_APART - wide * BILLOW_UNDER,
-                (roll(4) - 0.5) * BILLOW_OUT,
-            ),
+            + along * (roll(2) - 0.5) * BILLOW_APART
+            + across * (roll(4) - 0.5) * BILLOW_OUT
+            + Vec3::Y * ((roll(3) - 0.5) * BILLOW_APART - wide * BILLOW_UNDER),
         wide,
         face: (crate::carpet::from(*n * 7 + 5) % crate::sky::PUFF_FACES as u32) as usize,
     };

@@ -4116,6 +4116,15 @@ pub const PUFF_FACES: usize = 8;
 pub const PUFF_FACE: u32 = 128;
 
 /// How much of what is behind it one puff hides at full size.
+/// How far a billow against the bridge leans to the sun, as a share of
+/// the colour the sky already has. Spec 0332.
+///
+/// **A twentieth, where a lump on a deck runs 0.34 to 1.62.** That
+/// range is what makes a cumulus tower read as a solid thing with a
+/// lit side; a billow stands at the rail against a painted sheet, and
+/// the same modelling on it is a cotton ball.
+pub const BILLOW_LEANS: f32 = 0.05;
+
 pub const PUFF_ALPHA: f32 = 0.96;
 
 /// Where its outline is cut, against the picture's own alpha.
