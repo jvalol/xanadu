@@ -191,3 +191,23 @@ Fourteen now, and twelve was already thirteen: the bridge joined the
 grid and the alt text on the site was never told, so one frame of the
 published picture has gone undescribed since. Counting them in prose
 is the kind of number that goes stale quietly.
+
+## An hour per shot, 2026-12-21
+
+Jake: *give the bridge its own hour, in fact each probably has a best
+version depending on the time.*
+
+`OUTSIDE_AT` was one number for every room open to the sky, and it is
+the default now rather than the rule. `bridge::SHOT_AT` is the first to
+differ, at 0.48: at 0.28 the deck is a pale line against a pale sky and
+the thing the picture is of is the faintest part of it, and at 0.48 the
+sun is on the horizon behind the village, the sky goes orange under
+purple and the rainbow is the brightest thing in the frame. The head
+takes the same hour, which it hardly feels inside Glasir's gold, but a
+pair of pictures of one bridge should agree about the time of day.
+
+Garden, pond, bridge and head were each rendered at 0.12, 0.28, 0.44
+and 0.48 and looked at. **The pond is the control**: it is at its best
+at 0.28 and goes purple and murky by 0.44, which is what makes this a
+number per shot rather than a new number for all of them. The garden
+is poor at all four and the hour is not what is wrong with it.

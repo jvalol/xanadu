@@ -4557,6 +4557,22 @@ pub fn seen_from(reaches: f32, far: f32) -> (Vec3, Vec3) {
 /// Taken from the deck rather than from the air beside it, because the
 /// deck is where anybody arrives and the road running away under you
 /// is half of what the place is.
+/// The hour Bifröst is photographed at, where the garden and the pond
+/// take `rooms::OUTSIDE_AT`.
+///
+/// **Its own, because the subject is light.** Jake, 2026-12-21: *give
+/// the bridge its own hour, in fact each probably has a best version
+/// depending on the time.* At 0.28, which is early afternoon, the
+/// deck is a pale line against a pale sky and the thing you are meant
+/// to be looking at is the faintest part of the picture. At 0.48 the
+/// sun is on the horizon behind the village, the sky goes orange under
+/// purple, and the rainbow is the brightest thing in the frame.
+///
+/// Rendered at 0.12, 0.28, 0.44 and 0.48 and looked at. The pond is the
+/// control: it is best at 0.28 and goes purple and murky by 0.44, so
+/// this is a number per shot and not a new number for all of them.
+pub const SHOT_AT: f32 = 0.48;
+
 pub const HEAD_SEEN_BACK: f32 = 0.955;
 pub const HEAD_SEEN_UP: f32 = 1.6;
 pub const HEAD_SEEN_AT: f32 = 3.0;

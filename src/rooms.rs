@@ -76,6 +76,14 @@ fn eye() -> f32 {
 /// are the same question asked again: the published pictures of this
 /// building's outdoors should agree about what time of day it is, so
 /// this is that number rather than a second one that happens to match.
+/// The hour a room open to the sky is photographed at, where it has no
+/// better one of its own.
+///
+/// **A default and not the rule.** Jake, 2026-12-21: *each probably has
+/// a best version depending on the time.* `bridge::SHOT_AT` is the
+/// first to differ: the pond is at its best here and goes purple by
+/// dusk, and the bridge is a pale line here and the brightest thing in
+/// its own frame at dusk.
 pub const OUTSIDE_AT: f32 = crate::village::SHOT_AT;
 pub const OUTSIDE_SKY: &str = crate::village::SHOT_SKY;
 
@@ -287,7 +295,7 @@ pub fn shots(reaches: f32) -> Vec<Shot> {
         slug: bridge::SLUG,
         file: "media/rooms/bridge.png",
         pose: Some(bridge::seen_from(reaches, 1.0)),
-        when: Some((OUTSIDE_AT, OUTSIDE_SKY)),
+        when: Some((bridge::SHOT_AT, OUTSIDE_SKY)),
         at_the_end: true,
     });
 
@@ -301,7 +309,7 @@ pub fn shots(reaches: f32) -> Vec<Shot> {
         slug: "bridge-head",
         file: "media/rooms/bridge-head.png",
         pose: Some(bridge::head_seen_from(reaches, 1.0)),
-        when: Some((OUTSIDE_AT, OUTSIDE_SKY)),
+        when: Some((bridge::SHOT_AT, OUTSIDE_SKY)),
         at_the_end: true,
     });
 
