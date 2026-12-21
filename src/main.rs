@@ -6730,26 +6730,45 @@ impl Arcade {
 
         let reaches = self.room.reaches;
         let middle = one.token.center();
-        // the flat ones are mounted on the face; the round ones stand
-        // their own width out of it
-        let flat = bridge::rides_on_head(
-            reaches,
-            self.deck_reaches,
-            Transform::at(vec3(
-                middle.x,
-                middle.y,
-                one.token.max.z - bridge::TOKEN_PROUD * 0.5,
-            ))
-            .with_scale(vec3(
-                bridge::TOKEN_WIDE,
-                bridge::TOKEN_WIDE,
-                bridge::TOKEN_PROUD,
-            )),
+        // the panel of the block's own stone, which is what the emblem
+        // is set in. Its back face is the block's face and is wound away
+        // from it, so the two in one plane never fight.
+        let on = |at: Vec3, size: Vec3| {
+            bridge::rides_on_head(
+                reaches,
+                self.deck_reaches,
+                Transform::at(at).with_scale(size),
+            )
+        };
+
+        scene.push_plain(
+            cube,
+            &on(
+                middle,
+                vec3(
+                    bridge::TOKEN_FRAME,
+                    bridge::TOKEN_FRAME,
+                    bridge::TOKEN_PROUD,
+                ),
+            ),
+            aim::PIER,
         );
-        let round = bridge::rides_on_head(
-            reaches,
-            self.deck_reaches,
-            Transform::at(middle).with_scale(Vec3::splat(bridge::TOKEN_WIDE)),
+
+        // the face of that panel, where a flat emblem lies and a round
+        // one bulges out
+        let out = one.token.min.z;
+        let leaf = 0.012;
+        let flat = on(
+            vec3(middle.x, middle.y, out - leaf * 0.5),
+            vec3(bridge::TOKEN_WIDE, bridge::TOKEN_WIDE, leaf),
+        );
+        let round = on(
+            vec3(middle.x, middle.y, out),
+            vec3(
+                bridge::TOKEN_WIDE,
+                bridge::TOKEN_WIDE,
+                bridge::TOKEN_WIDE * 0.45,
+            ),
         );
         let worn = glam::vec4(one.paint.x, one.paint.y, one.paint.z, 1.0);
 
@@ -6771,12 +6790,9 @@ impl Arcade {
                 {
                     scene.push_plain(
                         mesh,
-                        &bridge::rides_on_head(
-                            reaches,
-                            self.deck_reaches,
-                            Transform::at(middle).with_scale(Vec3::splat(
-                                stands.scale * bridge::TOKEN_WIDE / display::ACROSS,
-                            )),
+                        &on(
+                            vec3(middle.x, middle.y, out),
+                            Vec3::splat(stands.scale * bridge::TOKEN_WIDE * 0.8 / display::ACROSS),
                         ),
                         worn,
                     );

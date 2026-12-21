@@ -68,6 +68,29 @@ lane is `WAY_WIDE` wide.
 **`Waiting::whole` counts the token**, so the yard's own tests measure
 the block with it on.
 
+## What came back
+
+2026-12-20, an hour later, standing at the stack with the first build of
+the above: *the idea sounds good but this looks worse.*
+
+Two things, and he was right about both.
+
+**The token was a cannonball.** `TOKEN_WIDE` was 0.36 and the round ones
+stood their whole width proud of a face half a metre tall, so each block
+had a ball bolted to its side. It is 0.24 now, set on a panel of the
+block's own stone `TOKEN_FRAME` across standing `TOKEN_PROUD` off the
+face, and the round ones bulge out of that panel like a cabochon rather
+than standing off it like a ball. A mason setting a mark in a face sinks
+it in a panel.
+
+**And the block's kerb was a panel too.** It was the deck's own kerb
+taken down by `UNLAID_SCALE`, which is 0.22 by 0.22. Standing along the
+stack, where the block's length is foreshortened to nothing, each one
+read as a coloured square stuck flat to the block beside the token.
+`UNLAID_LIP_THICK` and `UNLAID_LIP_UP` are half and a quarter of that,
+which is paint on an edge: all it has to do now the token says which
+room it is.
+
 ## Acceptance criteria
 
 - nothing waiting stands in the landing's rail or the deck's kerb, with
@@ -77,10 +100,12 @@ the block with it on.
   `bridge::tests::the_way_up_the_landing_is_clear_of_the_work`
 - the token stands on the block and reaches past its south face —
   `bridge::tests::every_waiting_block_carries_a_token`
+- and the block's own lip is a lip, wider than it is tall, off the same
+  proportion as the deck's kerb —
+  `bridge::tests::an_unlaid_block_is_a_piece_of_the_road`
 
-Verified by hand: rendered at three spans from where Jake was standing.
-The glass ball and the sun stand on the two blocks in the yard, at the
-height of a hand above the stone.
+Verified by hand: rendered at three spans from both places Jake stood.
+The emblems read as set in the stone and the lip reads as an edge.
 
 ## Out of scope
 

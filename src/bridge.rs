@@ -5068,8 +5068,7 @@ pub fn unlaid(reaches: f32, far: f32, trail: &Trail) -> Vec<Waiting> {
             );
             // and the kerb either side of it, the bridge's own kerb taken
             // down to the block's size
-            let thick = KERB_THICK * UNLAID_SCALE;
-            let up = KERB_UP * UNLAID_SCALE;
+            let (thick, up) = (UNLAID_LIP_THICK, UNLAID_LIP_UP);
             let kerbs = [-1.0f32, 1.0].map(|side| {
                 let edge = at.z + side * SLUNG.z * 0.5;
 
@@ -5095,11 +5094,15 @@ pub fn unlaid(reaches: f32, far: f32, trail: &Trail) -> Vec<Waiting> {
             );
             let token = Aabb::new(
                 vec3(
-                    along - TOKEN_WIDE * 0.5,
-                    up - TOKEN_WIDE * 0.5,
-                    stone.min.z - TOKEN_WIDE,
+                    along - TOKEN_FRAME * 0.5,
+                    up - TOKEN_FRAME * 0.5,
+                    stone.min.z - TOKEN_PROUD,
                 ),
-                vec3(along + TOKEN_WIDE * 0.5, up + TOKEN_WIDE * 0.5, stone.min.z),
+                vec3(
+                    along + TOKEN_FRAME * 0.5,
+                    up + TOKEN_FRAME * 0.5,
+                    stone.min.z,
+                ),
             );
 
             Waiting {
@@ -5126,15 +5129,40 @@ pub fn unlaid(reaches: f32, far: f32, trail: &Trail) -> Vec<Waiting> {
 /// south face is the long one, it faces the lane you walk up, and every
 /// block in the pile has its own.
 ///
-/// **A third taller than the block's height**, which is 0.36 against a
-/// stone half a metre tall, so there is a hand's width of plain stone
-/// above and below it and it reads as mounted rather than as the face
-/// itself.
-pub const TOKEN_WIDE: f32 = 0.36;
+/// **Set in a panel of the block's own stone, and not bolted onto it.**
+/// It was 0.36 across and stood its whole width proud on the first
+/// build, which put a cannonball on the side of each block. Jake: *the
+/// idea sounds good but this looks worse.* A mason setting a mark in a
+/// face sinks it in a panel, so the stone carries a plaque of itself
+/// [`TOKEN_FRAME`] across standing [`TOKEN_PROUD`] off the face, and
+/// the emblem lies on that. The round ones bulge out of it like a
+/// cabochon rather than standing off it like a ball.
+/// How thick the coloured lip down either edge of a waiting block's road
+/// strip is.
+///
+/// **A lip, and not the deck's kerb taken down to size.** That is what
+/// it was: `KERB_THICK * UNLAID_SCALE` by `KERB_UP * UNLAID_SCALE`, 0.22
+/// by 0.22 on a block half a metre high. Standing along the stack, where
+/// the block's own length is foreshortened to nothing, each one read as
+/// a green panel the size of spec 0329's token stuck flat to the face.
+/// Jake, 2026-12-20: *this looks worse.*
+///
+/// Half as thick and a quarter as tall is paint on an edge, which is all
+/// it has to do now the token says which room it is.
+pub const UNLAID_LIP_THICK: f32 = KERB_THICK * UNLAID_SCALE * 0.55;
 
-/// How thick the flat ones are: the fractal's picture and the mirror's
-/// shard. The round ones stand their own width proud.
-pub const TOKEN_PROUD: f32 = 0.08;
+/// And how far it stands over that strip. See [`UNLAID_LIP_THICK`].
+pub const UNLAID_LIP_UP: f32 = KERB_UP * UNLAID_SCALE * 0.28;
+
+pub const TOKEN_WIDE: f32 = 0.24;
+
+/// The panel of the block's own stone it is set in, which is what stops
+/// it reading as something stuck on.
+pub const TOKEN_FRAME: f32 = 0.34;
+
+/// How far that panel stands off the block's face. A finger's width:
+/// enough for the shadow line that says it is a panel, and no more.
+pub const TOKEN_PROUD: f32 = 0.03;
 
 /// Where the watchman stands, and which way he faces.
 ///
@@ -6681,21 +6709,30 @@ pub mod tests {
                     kerb.min.y,
                     one.road.max.y
                 );
-                // in the bridge's own proportion, so widening the road
-                // cannot leave these behind
+                // off the bridge's own proportion, so widening the road
+                // cannot leave these behind. **A share of it and not all
+                // of it**, since spec 0329: the kerb at full scale is a
+                // panel stuck to the block rather than an edge on it.
                 assert!(
-                    (kerb.size().z - KERB_THICK * UNLAID_SCALE).abs() < 1e-4,
-                    "a kerb is {:.3} thick and the bridge's own, taken \
-                     down to this block, is {:.3}",
+                    (kerb.size().z - UNLAID_LIP_THICK).abs() < 1e-4,
+                    "a lip is {:.3} thick and the one this block's width \
+                     asks for is {:.3}",
                     kerb.size().z,
-                    KERB_THICK * UNLAID_SCALE
+                    UNLAID_LIP_THICK
                 );
                 assert!(
-                    (kerb.size().y - KERB_UP * UNLAID_SCALE).abs() < 1e-4,
-                    "a kerb stands {:.3} and the bridge's own, taken down \
-                     to this block, is {:.3}",
+                    (kerb.size().y - UNLAID_LIP_UP).abs() < 1e-4,
+                    "a lip stands {:.3} and the one this block's width \
+                     asks for is {:.3}",
                     kerb.size().y,
-                    KERB_UP * UNLAID_SCALE
+                    UNLAID_LIP_UP
+                );
+                // and it is a lip, which is wider than it is tall
+                assert!(
+                    kerb.size().z > kerb.size().y,
+                    "a lip is {:.3} thick and {:.3} tall, which is a kerb",
+                    kerb.size().z,
+                    kerb.size().y
                 );
                 // and inside the block, or the stack is wider than it looks
                 assert!(
