@@ -361,6 +361,9 @@ still marked unbuilt have no test yet and are what is left.
 - And walking into it really does land you there, which is the wiring
   and not the
   arithmetic. — `tests::the_door_at_the_end_of_the_lane_puts_you_back_at_the_ball`
+- The roof's two slopes arrive at one ridge over both eaves, and each
+  end of the house is shut. —
+  `elysium::tests::the_roof_meets_on_a_ridge_and_both_ends_are_shut`
 - The leaf stands inside the opening it swings into, and the door is
   read by three values rather than one. —
   `elysium::tests::the_leaf_stands_in_the_opening_and_is_dark_against_the_light`

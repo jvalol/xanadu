@@ -408,3 +408,38 @@ Gravel was the other candidate and is what the field borrowed until spec
 - Elysium is walked on its own ground, and the building under it still
   answers for itself:
   `noise::tests::elysium_is_walked_on_its_own_ground`.
+
+## Six: is this what a roof looks like, 2026-12-21
+
+Jake, standing off the house's west side: *is this what a roof looks
+like in elysium?*
+
+No. Two faults in that one picture, and the reason neither had been
+caught is that every previous picture of this house was taken from the
+front, straight down the lane.
+
+The lean carried the wrong sign, so the slopes rose outward from a ridge
+sitting at the wall head. That is a valley, and from the side it is a
+wide V with the sky coming through it. From the front it is a pale band
+above the wall either way.
+
+And each end was open. A box with a pitched lid over it has a triangle
+at each end that nothing fills, and nothing filled them.
+
+The triangle is `valhalla::gable_mesh`, turned a quarter. It is the one
+flat gable this building has, written for the hall's ends, and it lies
+in its own plane: what stands it across the end of a house running the
+other way is a turn, not a second mesh. A second one was written here
+first and thrown away, which is the fault the cellar's stair foot and
+the baths' doorway already exist to stop.
+
+The test reads the slabs' own corners rather than the constants they
+were built from, because the sign was in the constants' arithmetic and
+not in the constants.
+
+### Criteria
+
+- The two slopes arrive at one ridge, that ridge is over both eaves and
+  at the height the wall head and `RIDGE` put it, and each end of the
+  house is shut:
+  `elysium::tests::the_roof_meets_on_a_ridge_and_both_ends_are_shut`.

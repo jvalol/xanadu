@@ -1128,7 +1128,53 @@ pub fn roof(reaches: f32) -> [(Vec3, Vec3, f32); 2] {
                 middle.z + side * half * 0.5,
             ),
             vec3(HOUSE_LONG + EAVES * 2.0, TILES, long),
-            -side * lean,
+            side * lean,
+        )
+    })
+}
+
+/// Where the two gable ends stand: a middle, a size and a turn apiece.
+/// **Valhalla's own triangle, turned.** `valhalla::gable_mesh` is the
+/// one flat gable this building has and it was written for the hall's
+/// ends; a second one written here would be two accounts of a triangle.
+/// It lies in its own x-y plane, so what stands it across the end of a
+/// house running the other way is a quarter turn and not a new mesh.
+///
+/// **Because a pitched roof without them is a tent with the ends
+/// open.** Jake, standing off the house's west side, which is the first
+/// time anybody had looked at it from anywhere but straight down the
+/// lane: *is this what a roof looks like in elysium?*
+///
+/// Two faults in that one picture. The roof's lean carried the wrong
+/// sign, so the slopes rose outward from a ridge sitting at the wall
+/// head: a valley, not a roof, which from the side is a wide V with the
+/// sky coming through it. And above the wall head each end was open,
+/// because a box with a pitched lid over it has a triangle at each end
+/// that nothing fills.
+///
+/// Neither shows from the front, which is where every picture of this
+/// house had been taken.
+///
+/// Flush with the flank wall under it, and not oversailing: the roof
+/// does the oversailing and a gable that joined it would bury the
+/// shadow that is the point of the eaves.
+pub fn gables(reaches: f32) -> [(Vec3, Vec3, f32); 2] {
+    let whole = house(reaches);
+    let middle = whole.center();
+
+    [-1.0f32, 1.0].map(|side| {
+        let face = match side < 0.0 {
+            true => whole.min.x,
+            false => whole.max.x,
+        };
+
+        (
+            vec3(face, HOUSE_TALL, middle.z),
+            // the mesh runs -1 to 1 across and nought to one up, and
+            // lies in its own x-y plane, so the turn is what stands it
+            // across the house's end and the scale is a half-width
+            vec3(HOUSE_DEEP * 0.5, RIDGE, 1.0),
+            side * std::f32::consts::FRAC_PI_2,
         )
     })
 }
@@ -1475,6 +1521,9 @@ pub struct Ground {
     /// And the three meshes the trees up the lane are grown from: see
     /// [`cypress_mesh`].
     pub cypress: Option<[blitzkit::renderer::scene::MeshId; CYPRESS_KINDS]>,
+    /// And the triangle the house's two ends are, which is
+    /// [`crate::valhalla::gable_mesh`].
+    pub gable: Option<blitzkit::renderer::scene::MeshId>,
 }
 
 /// The wheat's mesh and its pictures, where the renderer has them.
@@ -1654,6 +1703,19 @@ pub fn draw(
             crate::aim::ELYSIUM_TILES,
             crate::aim::MATTE,
         );
+    }
+
+    if let Some(gable) = ground_.and_then(|g| g.gable) {
+        for (middle, size, turn) in gables(reaches) {
+            scene.push_material(
+                gable,
+                &Transform::at(middle)
+                    .with_rotation(glam::Quat::from_rotation_y(turn))
+                    .with_scale(size),
+                crate::aim::ELYSIUM_HOUSE,
+                crate::aim::MATTE,
+            );
+        }
     }
 
     if let Some(trees) = ground_.and_then(|g| g.cypress) {
@@ -3518,6 +3580,119 @@ mod tests {
 
         assert_ne!(shapes[0], shapes[1], "two of the cypresses are one tree");
         assert_ne!(shapes[1], shapes[2], "two of the cypresses are one tree");
+    }
+
+    /// The roof is a roof: the slopes meet on a ridge over the wall
+    /// head, and each end is filled.
+    ///
+    /// Jake, standing off the house's west side, which is the first
+    /// time anybody had looked at it from anywhere but down the lane:
+    /// *is this what a roof looks like in elysium?*
+    ///
+    /// Two faults in that one picture. The lean carried the wrong sign,
+    /// so the slopes rose outward from a ridge at the wall head, which
+    /// is a valley: from the side, a wide V with the sky coming through
+    /// it. And each end was open, because a box with a pitched lid over
+    /// it has a triangle at each end that nothing fills.
+    ///
+    /// **Both are invisible from the front**, which is where every
+    /// picture of this house had been taken. So this reads the slabs'
+    /// own corners rather than the constants they were built from: the
+    /// two inner edges have to arrive at one height, and that height
+    /// has to be over the two outer ones.
+    ///
+    /// Its controls are the lean's sign, and `gables` cut to one end.
+    #[test]
+    fn the_roof_meets_on_a_ridge_and_both_ends_are_shut() {
+        let reaches = reaches();
+        let whole = house(reaches);
+
+        // where a slab's two long edges come to rest, inner first
+        let edges = |(middle, size, lean): (Vec3, Vec3, f32)| {
+            [-1.0f32, 1.0].map(|end| {
+                let along = end * size.z * 0.5;
+
+                middle + vec3(0.0, -along * lean.sin(), along * lean.cos())
+            })
+        };
+
+        let [west, east] = roof(reaches);
+        let (one, other) = (edges(west), edges(east));
+
+        // the inner edge of each is the one nearer the house's middle
+        let ridge = |got: [Vec3; 2]| match (got[0].z - whole.center().z).abs()
+            < (got[1].z - whole.center().z).abs()
+        {
+            true => (got[0], got[1]),
+            false => (got[1], got[0]),
+        };
+        let (ridge_one, eave_one) = ridge(one);
+        let (ridge_other, eave_other) = ridge(other);
+
+        assert!(
+            (ridge_one.y - ridge_other.y).abs() < 0.01
+                && (ridge_one.z - ridge_other.z).abs() < 0.01,
+            "the two slopes do not meet: one arrives at {:.2},{:.2} and the \
+             other at {:.2},{:.2}",
+            ridge_one.z,
+            ridge_one.y,
+            ridge_other.z,
+            ridge_other.y
+        );
+        assert!(
+            ridge_one.y > eave_one.y + 0.5 && ridge_one.y > eave_other.y + 0.5,
+            "the slopes meet at {:.2} and their outer edges are at {:.2} and \
+             {:.2}, so this is a valley and not a roof",
+            ridge_one.y,
+            eave_one.y,
+            eave_other.y
+        );
+        assert!(
+            eave_one.y >= HOUSE_TALL - 0.01 && eave_other.y >= HOUSE_TALL - 0.01,
+            "an eave hangs below the wall head it sits on"
+        );
+        assert!(
+            (ridge_one.y - (HOUSE_TALL + RIDGE)).abs() < 0.01,
+            "the ridge stands at {:.2} where the wall head and RIDGE put it \
+             at {:.2}",
+            ridge_one.y,
+            HOUSE_TALL + RIDGE
+        );
+
+        // and the triangle each end of that is filled, at the two ends
+        let ends: Vec<f32> = gables(reaches)
+            .iter()
+            .map(|(middle, size, turn)| {
+                assert!(
+                    (middle.y - HOUSE_TALL).abs() < 0.01,
+                    "a gable sits at {:.2} rather than on the wall head",
+                    middle.y
+                );
+                assert!(
+                    (size.y - RIDGE).abs() < 0.01 && (size.x * 2.0 - HOUSE_DEEP).abs() < 0.01,
+                    "a gable is {:.2} by {:.2} where the roof over it is \
+                     {:.2} by {:.2}",
+                    size.x * 2.0,
+                    size.y,
+                    HOUSE_DEEP,
+                    RIDGE
+                );
+                assert!(
+                    (turn.abs() - std::f32::consts::FRAC_PI_2).abs() < 0.01,
+                    "a gable has not been stood across the end of the house"
+                );
+
+                middle.x
+            })
+            .collect();
+
+        for face in [whole.min.x, whole.max.x] {
+            assert!(
+                ends.iter().any(|at| (at - face).abs() < 0.01),
+                "the end of the house at {:.2} is open to the roof",
+                face
+            );
+        }
     }
 
     /// The leaf stands inside the opening it swings in, and the door is

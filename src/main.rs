@@ -18060,6 +18060,7 @@ impl Game for Arcade {
                         hill: self.hill,
                         beyond: self.elysium_beyond,
                         cypress: self.cypress,
+                        gable: self.gable,
                         crop: match (self.tuft, self.ears.first_chunk::<{ elysium::EARS }>()) {
                             (Some(stalk), Some(ears)) => Some(elysium::Crop { stalk, ears: *ears }),
                             _ => None,
