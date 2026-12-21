@@ -59,24 +59,29 @@ standing clear of the weather is also the right story for it.*
 
 ## Behavior
 
-`Xanadu::under_a_roof` is the one list of roofs, and both halves of the
-weather ask it:
+`Xanadu::out_in_the_weather` is the one question both halves of the
+weather ask: `in_the_open`, which is `room::solid`, and Valhalla's hall
+on top of it, which `room::solid` cannot see.
 
-| roof | what says so |
-| --- | --- |
-| the arcade building | `room::out_of_doors`, off `room::solid` |
-| Valhalla's hall | `valhalla::inside`, in its own frame |
+It was two questions before. The haze asked those; the cloud wash asked
+`sees_outdoors`, which is true in any room with a window, so a frame
+could carry a cloud's fog and none of that cloud's haze. A window is not
+weather: taking `sees_outdoors` put the outside air inside the building
+by a mean of 8.9 levels a pixel in the baths, 4.8 in the hall and 5.7 in
+valhalla's.
 
-It was two lists before. The haze asked both of those; the cloud wash
-asked `sees_outdoors`, which is true in any room with a window, so a
-frame could carry a cloud's fog and none of that cloud's haze. A window
-is not weather: taking `sees_outdoors` put the outside air inside the
-building by a mean of 8.9 levels a pixel in the baths, 4.8 in the hall
-and 5.7 in valhalla's.
-
-`Xanadu::a_cloud_can_close_over_you` is that, and Bifröst as well. Jake:
+`Xanadu::a_cloud_can_close_over_you` is that, and not on Bifröst. Jake:
 *maybe the entire bridge and all platforms simply have that magic power
 of cutting through the fog, clouds, all of it.*
+
+**And it is not a roof.** The first build of this named the shared
+question `under_a_roof` and hung the bridge off that list. Jake: *not
+sure i agree with conceptual roofs being involved. there are none on the
+bridge, or the platforms, nor should there be.* He is right, and the
+word is already taken: a roof is a thing the arcade has and `roof.rs`
+draws. Being out in the weather is the question, walls and rafters are
+one way to be out of it, and Bifröst is not that way. It is in the open
+the whole climb and stands clear of the weather anyway.
 
 **And the haze does not ask about the bridge.** Bifröst is above the
 weather, not outside the air. The first build had one question for both

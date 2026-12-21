@@ -4584,6 +4584,14 @@ pub fn on_the_bridge(reaches: f32, at: Vec3, far: f32) -> bool {
 /// 976.3, 1945.4, 2584.5 and 2600.0, and the one at two spans is at
 /// 297.0 against a stratus deck centred on 300.0.
 ///
+/// **Nothing is over you up there and nothing should be.** Jake, when
+/// the first build of this hung the bridge off a list called roofs:
+/// *not sure i agree with conceptual roofs being involved. there are
+/// none on the bridge, or the platforms, nor should there be.* A roof
+/// is a thing the arcade has, drawn in `roof.rs`. Bifröst is in the
+/// open the whole way up and simply stands clear of the weather, which
+/// is what this says and all it says.
+///
 /// **Clear of it everywhere on the bridge, and not only at the head.**
 /// Three decks come to 590 metres of a climb 2,600 long, so about a
 /// quarter of it is inside one: moving a height moves the fault to

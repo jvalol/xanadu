@@ -12191,10 +12191,10 @@ impl Arcade {
         // the hall, the hall's far wall takes the air between you and it.
         // At a few metres that is one per cent and under a level.
         //
-        // Where it reaches is `under_a_roof`.
+        // Where it reaches is `out_in_the_weather`.
         let eye = self.looking_from();
 
-        if !self.under_a_roof() {
+        if self.out_in_the_weather() {
             scene.air_about_you(
                 sky::what_the_air_lends(self.sky_clock(), eye, self.forward()),
                 sky::haze_a_metre(eye),
@@ -14359,60 +14359,66 @@ impl Arcade {
         self.at + over * (self.eye - self.at.dot(over) + EYE) - self.trailing
     }
 
-    /// Whether there is a roof between you and the sky where you are
-    /// standing. Both of the weather's halves ask this one: spec 0140's
-    /// haze between the eye and everything, and spec 0182's wash of
-    /// cloud over the frame.
+    /// Whether the sky's own weather is on you where you are standing.
+    /// Both of its halves ask this one: spec 0140's haze between the eye
+    /// and everything, and spec 0182's wash of cloud over the frame.
     ///
-    /// **One list, because it was two.** The haze asked the building and
-    /// Valhalla's hall; the cloud asked `sees_outdoors`, which is true
-    /// in any room with a window. A frame could carry a cloud's fog and
-    /// none of that cloud's haze, which is one weather disagreeing with
-    /// itself. A window is not weather: taking `sees_outdoors` put the
-    /// outside air inside the building by a mean of 8.9 levels a pixel
-    /// in the baths, 4.8 in the hall and 5.7 in valhalla's.
+    /// **One question, because it was two.** The haze asked
+    /// [`Self::in_the_open`] and Valhalla's hall; the cloud asked
+    /// `sees_outdoors`, which is true in any room with a window. A frame
+    /// could carry a cloud's fog and none of that cloud's haze, which is
+    /// one weather disagreeing with itself. A window is not weather:
+    /// taking `sees_outdoors` put the outside air inside the building by
+    /// a mean of 8.9 levels a pixel in the baths, 4.8 in the hall and
+    /// 5.7 in valhalla's.
     ///
-    /// **The building**, out of `room::solid`, which is what
-    /// `out_of_doors` asks: what is over the spot you are standing on.
-    ///
-    /// **And Valhalla's hall**, which `out_of_doors` cannot see, because
-    /// `room::solid` is the arcade building and nothing else and every
-    /// other roofed place in this world reads as open sky to it.
-    /// `valhalla::inside` is the clear air in there, already named for
-    /// the rafters. Set down in Valhalla's own frame and not flattened
-    /// onto the big world: the place is carried rigidly, and at
-    /// twenty-six hundred metres the two answers part by tens of metres
-    /// about a hall twenty-four long.
+    /// **Valhalla's hall on top of `in_the_open`**, which cannot see it:
+    /// that one is `room::solid`, which is the arcade building and
+    /// nothing else, so every other place in this world with rafters
+    /// over it reads as open sky. `valhalla::inside` is the clear air in
+    /// there, already named for them. Set down in Valhalla's own frame
+    /// and not flattened onto the big world: the place is carried
+    /// rigidly, and at twenty-six hundred metres the two answers part by
+    /// tens of metres about a hall twenty-four long.
     ///
     /// What it still cannot do is a doorway: stood outside looking into
     /// the hall, the hall's far wall takes the air between you and it.
     /// At a few metres that is one per cent and under a level.
-    fn under_a_roof(&self) -> bool {
-        let eye = self.looking_from();
-
-        !self.room.out_of_doors(eye)
-            || valhalla::inside(self.room.reaches)
-                .contains_point(valhalla::off_the_top(self.room.reaches, eye))
+    fn out_in_the_weather(&self) -> bool {
+        self.in_the_open()
+            && !valhalla::inside(self.room.reaches).contains_point(valhalla::off_the_top(
+                self.room.reaches,
+                self.looking_from(),
+            ))
     }
 
     /// Whether a cloud can close over the frame where you are standing.
     ///
-    /// **A roof, or Bifröst.** Spec 0331, and Jake's own words for it:
-    /// *maybe the entire bridge and all platforms simply have that magic
-    /// power of cutting through the fog, clouds, all of it.* Three cloud
-    /// decks stand inside the climb and the landing parks in one of
-    /// them, which is what turned the head of the bridge grey;
-    /// `bridge::stands_clear_of_the_weather` carries the measurements.
+    /// **Out in the weather, and not on Bifröst.** Spec 0331, and Jake's
+    /// own words for it: *maybe the entire bridge and all platforms
+    /// simply have that magic power of cutting through the fog, clouds,
+    /// all of it.* Three cloud decks stand inside the climb and two of
+    /// the six landings park in one, which is what turned the head of
+    /// the bridge grey. `bridge::stands_clear_of_the_weather` carries
+    /// the measurements.
     ///
-    /// **And the haze does not ask this.** Bifröst is above the weather,
-    /// not outside the air: at the head it is 0.000167 a metre, which is
-    /// two parts in a thousand over ten metres and is what makes a view
-    /// from up there read as high. Asking it here instead took the haze
-    /// off the field at the bridge's foot, where you are standing on the
-    /// grass the arc comes out of, and moved 5.9 per cent of that
+    /// **Nothing is over you up there and nothing should be.** Jake,
+    /// when the first build of this hung the bridge off a list called
+    /// roofs: *not sure i agree with conceptual roofs being involved.
+    /// there are none on the bridge, or the platforms, nor should there
+    /// be.* A roof is a thing this building has, drawn in `roof.rs`,
+    /// and it is not what Bifröst does. The bridge is in the open the
+    /// whole way and simply stands clear of the weather.
+    ///
+    /// **And the haze does not ask this.** Above the weather is not
+    /// outside the air: at the head it is 0.000167 a metre, which is two
+    /// parts in a thousand over ten metres and is what makes a view from
+    /// up there read as high. Asking it for the haze as well took the
+    /// haze off the field at the bridge's foot, where you are standing
+    /// on the grass the arc comes out of, and moved 5.9 per cent of that
     /// reference's pixels.
     fn a_cloud_can_close_over_you(&self) -> bool {
-        !self.under_a_roof()
+        self.out_in_the_weather()
             && !bridge::stands_clear_of_the_weather(self.room.reaches, self.at, self.deck_reaches)
     }
 
@@ -29538,20 +29544,19 @@ mod tests {
                 thick.window
             );
 
-            // and the ways to be in no cloud at all. **A roof first, and
-            // asked of the question and not of the wash**: since spec
-            // 0331 what shuts the cloud out is `the_weather_reaches_you`
-            // off `room::out_of_doors`, where this used to poke the
+            // and the ways to be in no cloud at all. **Walls first,
+            // and asked of the question and not of the wash**: since
+            // spec 0331 what shuts the cloud out is
+            // `out_in_the_weather`, where this used to poke the
             // `sees_outdoors` flag, a window not being weather. It has
-            // to be asked down in the building, because the only roofs
-            // at a deck's own height are Valhalla's hall and Bifröst and
-            // both of those stand over this deck.
+            // to be asked down in the building, because nothing at a
+            // deck's own height is enclosed.
             let mut indoors = Arcade::new();
             let (down_there, _) = rooms::pose(reaches(), "cellar");
             stood(&mut indoors, down_there);
 
             assert!(
-                indoors.under_a_roof(),
+                !indoors.out_in_the_weather(),
                 "the cellar has the sky's weather in it"
             );
 
