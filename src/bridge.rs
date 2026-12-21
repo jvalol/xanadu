@@ -4581,14 +4581,31 @@ pub const BILLOW_OUT: f32 = 1.8;
 /// cotton balls.* A bank you cannot count the lumps of is what reads
 /// as cloud, so they are wide enough to dwarf a road six across and
 /// they overlap by two thirds.
-pub const BILLOW_WIDE: (f32, f32) = (17.0, 7.0);
+pub const BILLOW_WIDE: (f32, f32) = (42.0, 15.0);
 
 /// How tall one is against its width. Cloud banks lie down.
 pub const BILLOW_TALL: f32 = 0.52;
 
 /// How far apart along the run they stand, which is well under
 /// [`BILLOW_WIDE`] so one runs into the next.
-pub const BILLOW_APART: f32 = 5.0;
+pub const BILLOW_APART: f32 = 9.0;
+
+/// How far out from its own line a billow may wander, outward only.
+///
+/// **So a flank is a bank and not a fence.** Every one of them stood
+/// at `WIDE * 0.5 + BILLOW_OUT` give or take a metre, which is a line
+/// one lump deep: Jake, off two frames, *it looks better when you're
+/// in it than outside it.* From inside you are in a mass; from along
+/// the road you are looking down the line, and a line you can count is
+/// what you see. Outward only, because inward is the road and the
+/// clearance is what keeps it.
+pub const BILLOW_SPREAD: f32 = 14.0;
+
+/// The faintest one, as a share of [`BILLOW_ALPHA`].
+///
+/// A bank whose every lump stops the same light has every lump's edge
+/// on show, which is the other half of the fence.
+pub const BILLOW_THINNEST: f32 = 0.40;
 
 /// How much of what is behind it one billow stops.
 ///
@@ -4599,7 +4616,7 @@ pub const BILLOW_APART: f32 = 5.0;
 /// soft and low in contrast, and a solid white lump beside it is the
 /// cotton ball Jake saw. Three or four of these overlap in the thick of
 /// a bank and nothing is solid at its edge.
-pub const BILLOW_ALPHA: f32 = 0.30;
+pub const BILLOW_ALPHA: f32 = 0.16;
 
 /// How far a billow is sunk below the road it stands beside, as a share
 /// of its own width.
@@ -4607,7 +4624,7 @@ pub const BILLOW_ALPHA: f32 = 0.30;
 /// **Mostly under, so the pile spills up past the parapet rather than
 /// floating at eye level.** Nothing has to keep it off the road: spec
 /// 0324 draws the road at `OVER_ALL`, over anything the sky hangs.
-pub const BILLOW_UNDER: f32 = 0.20;
+pub const BILLOW_UNDER: f32 = 0.30;
 
 /// One lump of cloud piled against the bridge. Spec 0332.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -4616,6 +4633,8 @@ pub struct Billow {
     pub at: Vec3,
     /// How wide the billboard is.
     pub wide: f32,
+    /// What it carries of [`BILLOW_ALPHA`].
+    pub thin: f32,
     /// Which of `sky::PUFF_FACES` it wears.
     pub face: usize,
 }
@@ -4703,6 +4722,7 @@ pub fn billows(reaches: f32, far: f32, at: f32, through: f32) -> Vec<Billow> {
             out.push(one_billow(
                 on + vec3(0.0, 0.0, side * (WIDE * 0.5 + BILLOW_OUT)),
                 Vec3::X,
+                vec3(0.0, 0.0, side),
                 &mut n,
             ));
         }
@@ -4720,24 +4740,37 @@ pub fn billows(reaches: f32, far: f32, at: f32, through: f32) -> Vec<Billow> {
         for step in 0..paces(west, east) {
             let x = west + step as f32 * BILLOW_APART;
 
-            for z in [south, north] {
-                out.push(one_billow(vec3(x, head.y, z), Vec3::X, &mut n));
+            for (z, out_z) in [(south, -1.0), (north, 1.0)] {
+                out.push(one_billow(
+                    vec3(x, head.y, z),
+                    Vec3::X,
+                    vec3(0.0, 0.0, out_z),
+                    &mut n,
+                ));
             }
         }
 
         for step in 0..paces(south, north) {
             let z = south + step as f32 * BILLOW_APART;
 
-            for x in [west, east] {
+            for (x, out_x) in [(west, -1.0), (east, 1.0)] {
+                let one = one_billow(vec3(x, head.y, z), Vec3::Z, vec3(out_x, 0.0, 0.0), &mut n);
+
                 // **And the road's mouth stays open.** The east run
                 // crosses the way you arrive, which is where the deck
                 // comes in, so a billow there stands in the doorway.
                 // The same open side spec 0327 leaves in the parapet.
-                if x > head.x && (z - head.z).abs() < WIDE * 0.5 + BILLOW_OUT {
+                //
+                // Asked of where it ends up and not of where its pace
+                // fell, because the jitter along this run is sideways
+                // to the mouth and can carry a billow into it: at a
+                // pace of 5 that put one 2.31 off the middle of a road
+                // 6 across, and at 9 it would have been 0.3.
+                if one.at.x > head.x && (one.at.z - head.z).abs() < WIDE * 0.5 + BILLOW_OUT {
                     continue;
                 }
 
-                out.push(one_billow(vec3(x, head.y, z), Vec3::Z, &mut n));
+                out.push(one);
             }
         }
     }
@@ -4747,25 +4780,26 @@ pub fn billows(reaches: f32, far: f32, at: f32, through: f32) -> Vec<Billow> {
 
 /// One of them, jittered off its place so a run of them is not a fence.
 ///
-/// **`along` is the way the run goes**, and the jitter is a whole pace
-/// along it against half of [`BILLOW_OUT`] across. One number for both
-/// put a billow 0.3 inside the landing the moment `BILLOW_APART` went
-/// from 3.4 to 5.0, which is a pile standing on the floor you walk on.
-/// Across is the direction the clearance is in, so it is the smaller
-/// of the two.
+/// **`along` is the way the run goes and `out` is away from the
+/// bridge.** The jitter is a whole pace along the run and up to
+/// [`BILLOW_SPREAD`] outward, and nothing at all inward: the clearance
+/// is the one thing here that has to hold, and a jitter that can spend
+/// it is a jitter that will. One number for both directions put a
+/// billow 0.3 inside the landing the moment `BILLOW_APART` went from
+/// 3.4 to 5.0, which is a pile standing on the floor you walk on.
 ///
 /// The hash is `carpet::from`, which is the one in this repo and wanted
 /// no second.
-fn one_billow(at: Vec3, along: Vec3, n: &mut u32) -> Billow {
+fn one_billow(at: Vec3, along: Vec3, out: Vec3, n: &mut u32) -> Billow {
     let roll = |salt: u32| (crate::carpet::from(*n * 7 + salt) % 4096) as f32 / 4096.0;
     let wide = BILLOW_WIDE.0 + (roll(1) - 0.5) * 2.0 * BILLOW_WIDE.1;
-    let across = Vec3::Y.cross(along).normalize_or(Vec3::Z);
     let billow = Billow {
         at: at
             + along * (roll(2) - 0.5) * BILLOW_APART
-            + across * (roll(4) - 0.5) * BILLOW_OUT
+            + out * roll(4) * BILLOW_SPREAD
             + Vec3::Y * ((roll(3) - 0.5) * BILLOW_APART - wide * BILLOW_UNDER),
         wide,
+        thin: BILLOW_THINNEST + roll(6) * (1.0 - BILLOW_THINNEST),
         face: (crate::carpet::from(*n * 7 + 5) % crate::sky::PUFF_FACES as u32) as usize,
     };
 

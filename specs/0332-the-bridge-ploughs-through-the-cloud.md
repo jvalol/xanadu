@@ -132,6 +132,34 @@ the billows off: it is the earlier complaint answered, since what was
 wrong there was the deck fogged flat and grey by `in_the_cloud`, and
 weather you can see ploughing past is the opposite of that.
 
+## A bank, not a fence
+
+Two frames from him, one standing in the cloud below the deck and one
+at the head looking down the road: *it looks better when you're in it
+than outside it.*
+
+From inside, what you are in is the deck's own body, a smooth mass. The
+billows were a line one lump deep at a fixed distance from the kerb,
+and looking along the road is looking down that line: seven lumps you
+can count, each with its own edge, in clear air. Seventeen across at a
+hundred metres is small on screen, and small and separate is the
+cotton ball again at a different size.
+
+Three things, all of them making a single lump harder to pick out:
+
+- `BILLOW_WIDE` goes from 17 to 42, with the pace out to 9, so there
+  are fewer and each is big enough that several overlap wherever you
+  look.
+- `BILLOW_ALPHA` drops to 0.16 to pay for the overlap, and
+  `BILLOW_THINNEST` gives each one between 0.40 and 1.00 of that, so
+  no two edges are the same weight.
+- `BILLOW_SPREAD` lets one wander up to 14 metres out from its line,
+  outward only, which gives the bank a depth it did not have.
+
+Outward only is the part worth writing down. Inward is the road, the
+clearance is the one thing here that has to hold, and a jitter that
+can spend it is a jitter that will.
+
 ## Acceptance criteria
 
 - billows stand where the bridge is inside a deck, and nowhere else —

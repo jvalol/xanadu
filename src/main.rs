@@ -6972,7 +6972,7 @@ impl Arcade {
                         1.0,
                         one.wide * bridge::BILLOW_TALL,
                     )),
-                    (colour * shade).extend(bridge::BILLOW_ALPHA),
+                    (colour * shade).extend(bridge::BILLOW_ALPHA * one.thin),
                     aim::NO_SHINE,
                     sky::puff_blur(),
                 );
