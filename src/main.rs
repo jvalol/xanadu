@@ -3529,6 +3529,10 @@ impl Arcade {
             // out: he keeps the threshold and opens the gate as you come up
             // to it, so looking at him names him and that is all.
             Some(room::Seen::Watchman) => (),
+            // a waiting block, which is material and not a machine: it
+            // is read, not worked. Spec 0333. The thing you press up
+            // here is the crane.
+            Some(room::Seen::Waiting(_)) => (),
             // **And the crane lays a span, where one is owed.** Spec 0314.
             // Jake: *a crane and stone suggest action is possible.* This is
             // the action. The rooms earn spans and this is where they are
@@ -3863,6 +3867,18 @@ impl Arcade {
             self.facing(),
         ) {
             return Some(room::Seen::Gantry);
+        }
+
+        // and a block in the stack, for the gantry's reason: which ones
+        // are up here is the trail's business. Spec 0333.
+        if let Some(what) = bridge::read(
+            self.room.reaches,
+            self.deck_reaches,
+            &self.trail,
+            self.looking_from(),
+            self.facing(),
+        ) {
+            return Some(room::Seen::Waiting(what));
         }
 
         // and the moving parts, which stand in front of the benches they
@@ -17388,6 +17404,14 @@ impl Game for Arcade {
                     _ => says::GANTRY_LAYS_A_SPAN,
                 })),
             ),
+            // a waiting block, which says the room's own outstanding
+            // line off the ledger at the foot of the bridge. Spec 0333:
+            // the emblem says which of five, the words say what it is
+            // waiting on, and no mark can carry a verb.
+            (None, Some(room::Seen::Waiting(what))) => (
+                Some(String::from(tells::WAITING)),
+                Some(String::from(says::still_held(what))),
+            ),
             (None, Some(room::Seen::Watchman)) => (
                 Some(String::from(tells::WATCHMAN)),
                 Some(String::from(says::WATCHMAN_LETS_YOU_BY)),
@@ -26091,6 +26115,63 @@ mod tests {
             landmark::all(reaches, 1.0).len() > 8,
             "only {} landmarks, so this is asking nothing",
             landmark::all(reaches, 1.0).len()
+        );
+    }
+
+    /// Spec 0333: a block in the stack says what it is waiting for.
+    ///
+    /// **Through the Arcade and not through `bridge::read`.** That one
+    /// has its own test and answers about boxes. What this asks is
+    /// whether standing in front of a block and looking at it gets you
+    /// the block, past the gantry standing a stride away and past the
+    /// room's own list.
+    #[test]
+    fn a_block_in_the_stack_says_what_it_waits_for() {
+        let mut named = 0;
+
+        for nth in 0..trail::Asked::every().len() {
+            let mut one = Arcade::new();
+            let reaches = one.room.reaches;
+            let far = one.deck_reaches;
+            let stack = bridge::unlaid(reaches, far, &one.trail);
+            let (what, middle) = (stack[nth].what, stack[nth].whole().center());
+
+            // two metres out in the lane, looking back at it.
+            //
+            // **Placed and aimed by hand, not through `stood`.** That
+            // one puts a body where it can stand, which here is the
+            // landing's floor, and from the floor the block you see is
+            // the course above the one you asked about. And carried the
+            // way the landing itself is carried, since the two have to
+            // be in one frame to point at each other.
+            let head = bridge::head(reaches, far);
+            let (anchor, turn) = world::riding(head);
+            let eye = anchor + turn * (middle - Vec3::Z * 2.0 - head);
+
+            // and the feet below the eye, since `looking_from` stands
+            // the camera `EYE` over them and this wants it level with
+            // the block rather than over the pile.
+            one.at = eye;
+            one.at = eye - one.over() * EYE;
+            one.plant_the_eye(one.at.dot(one.over()));
+            one.yaw = std::f32::consts::PI;
+            one.pitch = 0.0;
+            one.seen = one.what_i_see();
+
+            named += 1;
+            assert_eq!(
+                one.seen,
+                Some(room::Seen::Waiting(what)),
+                "standing at the {}th block, what I see is {:?}",
+                nth,
+                one.seen
+            );
+        }
+
+        assert_eq!(
+            named,
+            trail::Asked::every().len(),
+            "not every block was stood in front of"
         );
     }
 

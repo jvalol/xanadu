@@ -1234,6 +1234,13 @@ pub enum Seen {
     /// that a room offers what you are looking at and a man nobody has
     /// looked at has not spoken to you.
     Watchman,
+    /// A block in the stack on the landing, by the room it waits for.
+    /// Spec 0333.
+    ///
+    /// **Out in the field with the gantry.** It is on a landing that is
+    /// wherever the deck has got to, and which blocks are there at all
+    /// is what the trail has not been given.
+    Waiting(crate::trail::Asked),
     /// The gantry at the head of the work. Spec 0314.
     ///
     /// **Out in the field with the watchman, and for his reason.** It

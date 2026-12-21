@@ -5453,6 +5453,58 @@ pub fn unlaid(reaches: f32, far: f32, trail: &Trail) -> Vec<Waiting> {
         .collect()
 }
 
+/// Which waiting block you are looking at, near enough to read.
+///
+/// **Out here with the gantry and the watchman, and for their reason.**
+/// Spec 0333. The stack stands on a landing that is wherever the deck
+/// has got to and holds what the trail has not been given, which is
+/// twice over a question `crate::room::Room` has no business answering.
+///
+/// **The nearest and not the first.** They are stacked two to a course
+/// and you stand close enough to touch one, so from most of the landing
+/// the sight line runs through more than one of them: a line taken from
+/// the lane by the bottom block, up at the one beside it, crosses three.
+/// The one that answers is the one in front.
+///
+/// **The eye is carried to the blocks, and not the blocks to the eye.**
+/// `worked` does the other thing, putting the gantry's box where the
+/// landing is and reading it square to the world, and says why: over
+/// ten metres of crane the ground's own turn is nothing. The turn it
+/// means is the fall across the yard. The landing's whole frame is a
+/// different matter, because the bridge rises 2600 m over a globe, and
+/// squaring these boxes against the world moves a corner by 0.34 m with
+/// one span laid and 1.43 m with five. They are half a metre high. So
+/// the ray goes the other way, back through the landing's own turn, and
+/// is read against the blocks where they are written.
+pub fn read(
+    reaches: f32,
+    far: f32,
+    trail: &Trail,
+    from: Vec3,
+    way: Vec3,
+) -> Option<crate::trail::Asked> {
+    let way = way.normalize_or_zero();
+
+    if way == Vec3::ZERO {
+        return None;
+    }
+
+    let head = head(reaches, far);
+    let (anchor, turn) = crate::world::riding(head);
+    let back = turn.inverse();
+    let (eye, aimed) = (back * (from - anchor) + head, back * way);
+
+    unlaid(reaches, far, trail)
+        .iter()
+        .filter_map(|one| {
+            crate::room::slab(eye, aimed, &one.whole())
+                .filter(|off| *off <= crate::room::REACH)
+                .map(|off| (one.what, off))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(what, _)| what)
+}
+
 /// How big the room's own thing stands on the end of a waiting block,
 /// and how far out from the stone.
 ///
@@ -6198,6 +6250,91 @@ pub mod tests {
                 }
             }
         }
+    }
+
+    /// Spec 0333. Jake, at the stack: *even I'm not sure what these
+    /// clues on the sides of blocks mean.*
+    #[test]
+    fn a_block_you_look_at_says_which_room_it_waits_for() {
+        let mut looked = 0;
+
+        for spans in 0..SPANS {
+            let trail = built(spans);
+            let far = reach(&trail);
+            let head = head(REACHES, far);
+            let stack = unlaid(REACHES, far, &trail);
+
+            for one in stack.iter() {
+                // two metres south of it, out in the lane you walk up,
+                // at the height of its own middle
+                let (anchor, turn) = crate::world::riding(head);
+                let out = |p: Vec3| anchor + turn * (p - head);
+                let middle = one.whole().center();
+                let eye = out(middle - Vec3::Z * 2.0);
+                let (there, back) = (turn * Vec3::Z, turn * -Vec3::Z);
+
+                looked += 1;
+                assert_eq!(
+                    read(REACHES, far, &trail, eye, there),
+                    Some(one.what),
+                    "a block at {:.1},{:.1} does not say what it waits for",
+                    middle.x,
+                    middle.y
+                );
+                // and the same eye turned round answers nothing, which
+                // is the half that says the sight line is doing the work
+                assert_eq!(
+                    read(REACHES, far, &trail, eye, back),
+                    None,
+                    "the stack answered from behind"
+                );
+                // nor from across the landing, which is what keeps a
+                // block a thing you walk up to
+                assert_eq!(
+                    read(
+                        REACHES,
+                        far,
+                        &trail,
+                        out(middle - Vec3::Z * (crate::room::REACH + 2.0)),
+                        there
+                    ),
+                    None,
+                    "the stack answered from out of reach"
+                );
+            }
+        }
+
+        assert!(looked > 10, "only {} blocks were looked at", looked);
+
+        // **And the one in front answers, where two are in line.** With
+        // one span laid there are five in the yard and a line taken
+        // from the lane by the bottom block up at the one beside it
+        // crosses three of them.
+        let trail = built(1);
+        let far = reach(&trail);
+        let head = head(REACHES, far);
+        let stack = unlaid(REACHES, far, &trail);
+        let (near, far_one) = (stack[2].whole(), stack[0].whole());
+        let eye = near.center() - Vec3::Z * 2.5;
+        let way = (far_one.center() - eye).normalize();
+
+        assert!(
+            crate::room::slab(eye, way, &near).is_some()
+                && crate::room::slab(eye, way, &far_one).is_some(),
+            "the line does not cross both, so this asks nothing"
+        );
+        assert!(
+            (near.center() - eye).length() < (far_one.center() - eye).length(),
+            "the block called near is the far one"
+        );
+        let (anchor, turn) = crate::world::riding(head);
+        let out = |p: Vec3| anchor + turn * (p - head);
+
+        assert_eq!(
+            read(REACHES, far, &trail, out(eye), turn * way),
+            Some(stack[2].what),
+            "the block behind answered over the one in front"
+        );
     }
 
     /// Spec 0332: and a landing standing in a deck has them all round
