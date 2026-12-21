@@ -1886,7 +1886,6 @@ struct Arcade {
     /// Whether the crossing in progress is spec 0334's door rather than
     /// spec 0133's glass, which is the difference between the far side
     /// being this room's copy and being one spot in the arcade.
-    coming_home: bool,
     /// How far into that crossing you are, nought to two, per
     /// `elysium::fold`: one is the top, where the glass has closed and the
     /// room swaps, and the rest is it opening again. Once it starts it runs
@@ -3040,7 +3039,6 @@ impl Arcade {
             showing_map: true,
             layer: layers::ARCADE,
             went_through: false,
-            coming_home: false,
             going_through: 0.0,
             held_by: None,
             plan_says: Vec::new(),
@@ -4316,22 +4314,20 @@ impl Arcade {
         // `Placed::of` is its own inverse, so this one line is the way out
         // and the way home both.
         if std::mem::take(&mut self.went_through) {
-            // **Or spec 0334's door, which does not read the other
-            // layer's copy of where you are standing.** `of` is its own
-            // inverse and that is the whole of the glass; the door is
-            // somewhere else entirely and its far side is one named
-            // spot in one room. See `elysium::home_again`.
-            let at = if std::mem::take(&mut self.coming_home) {
-                let (spot, looking) = elysium::home_again(self.room.reaches);
+            // **One arrival, whichever way you came.** The glass used
+            // to put you down wherever `of` carried the point you were
+            // standing on, which is right about the direction and a
+            // coin toss about the view: the rooms stand end for end, so
+            // the far stair is at whichever end the reflection sends
+            // you away from, and Jake's clip threw the wall. The door
+            // is somewhere else entirely and never read `of` at all.
+            // `elysium::put_down` answers for all three, off the room
+            // rather than off a number written here.
+            self.layer = self.layer.across();
 
-                self.layer = layers::ARCADE;
-                self.yaw = looking;
-                spot
-            } else {
-                self.layer = self.layer.across();
-                elysium::placing(self.room.reaches).of(self.at)
-            };
+            let (at, looking) = elysium::put_down(self.room.reaches, self.layer);
 
+            self.yaw = looking;
             self.at = at;
             self.plant_the_eye(at.y);
             self.falling = 0.0;
@@ -13731,7 +13727,6 @@ impl Arcade {
         // at. Standing and looking is not walking, which is what leaves
         // spec 0064's exhibit alone.
         let mut pushing = None;
-        let mut by_the_door = false;
 
         if going.length_squared() > 1e-6 {
             // **And spec 0334's door, which is the same gesture.** One
@@ -13749,8 +13744,6 @@ impl Arcade {
                 self.facing(),
             )
             .or_else(|| {
-                by_the_door = true;
-
                 elysium::home(
                     self.room.reaches,
                     self.layer,
@@ -13797,15 +13790,6 @@ impl Arcade {
         // without stopping the transition should happen without delay. His
         // log had the first one climbing to 0.89 and falling away, which is
         // what leaning on something that does not give gets you.
-        // **Which of the two it is, taken when the crossing is, and not
-        // after.** `held_by` is the thing that cannot be let go of, so
-        // where it lets you out is settled by the same frame that takes
-        // hold: read later it would be read against wherever the fold
-        // has carried you.
-        if self.held_by.is_none() && pushing.is_some() {
-            self.coming_home = by_the_door;
-        }
-
         self.held_by = self.held_by.or(pushing);
 
         if self.held_by.is_some() {
@@ -28398,14 +28382,11 @@ mod tests {
     /// and it puts you in the room you came in by.
     ///
     /// **Driven and not asked.** `elysium::home` says whether walking
-    /// there is going home and `home_again` says where it lands you;
-    /// neither of them is the thing that could break. What could is the
-    /// wiring: the same latch carries both crossings and one flag says
-    /// which, so the fault this is here for is a door that folds the
-    /// frame and then puts you down at the glass's far side.
-    ///
-    /// Its control is that flag left unset, which walks you out of a
-    /// house in Elysium and into the air over the arcade's own shore.
+    /// there is going home and `elysium::put_down` says where it lands
+    /// you; neither of them is the thing that could break. What could
+    /// is the wiring: one latch carries all three crossings, so the
+    /// fault this is here for is a door that folds the frame and then
+    /// leaves you in Elysium, or drops you somewhere nobody named.
     #[test]
     fn the_door_at_the_end_of_the_lane_puts_you_back_at_the_ball() {
         let mut game = Arcade::new();
@@ -28433,7 +28414,7 @@ mod tests {
             }
         }
 
-        let (spot, looking) = elysium::home_again(reaches);
+        let (spot, looking) = elysium::put_down(reaches, layers::ARCADE);
 
         assert_eq!(
             game.layer,
@@ -28450,6 +28431,11 @@ mod tests {
             spot
         );
         assert_eq!(game.yaw, looking, "the door leaves you facing the wall");
+        assert_eq!(
+            game.layer,
+            layers::ARCADE,
+            "the door's own layer is not the one put_down was asked for"
+        );
     }
 
     /// Spec 0133: and it starts the moment you walk at it, not when the

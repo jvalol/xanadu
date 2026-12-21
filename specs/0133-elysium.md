@@ -355,12 +355,12 @@ still marked unbuilt have no test yet and are what is left.
   doing. — `elysium::tests::the_lane_is_walked_from_the_water_to_the_door`
 - The doorway at the end of it is the way out and the wall beside it is
   a wall. — `elysium::tests::only_the_doorway_takes_you_home`
-- It puts you down beside the glass rather than in front of it, so the
-  way home is not a
-  turnstile. — `elysium::tests::the_door_does_not_put_you_back_through_the_glass`
 - And walking into it really does land you there, which is the wiring
   and not the
   arithmetic. — `tests::the_door_at_the_end_of_the_lane_puts_you_back_at_the_ball`
+- A crossing puts you clear of the glass you came out of and looking
+  at the stair, in both rooms. —
+  `elysium::tests::a_crossing_leaves_you_clear_of_the_glass_and_facing_the_stair`
 - The roof's two slopes arrive at one ridge over both eaves, and each
   end of the house is shut. —
   `elysium::tests::the_roof_meets_on_a_ridge_and_both_ends_are_shut`

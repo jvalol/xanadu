@@ -1362,7 +1362,7 @@ pub fn home(reaches: f32, layer: crate::layers::Layer, from: Vec3, facing: Vec3)
     }
 }
 
-/// Where the door puts you down, and which way you are then looking.
+/// Where a crossing puts you down, and which way you are then looking.
 ///
 /// **In the room you came in by, beside the ball.** Elysium is the one
 /// afterlife in the ancient world that is not final: a thousand years,
@@ -1376,18 +1376,43 @@ pub fn home(reaches: f32, layer: crate::layers::Layer, from: Vec3, facing: Vec3)
 /// you face the room's dead end. Off to one side, looking the way the
 /// stair is, holding forward walks you up the room and out.
 ///
-/// So this is the one arrival in the building that turns you, against
-/// the rule the glass keeps: Jake, of the glass, *why is a turn
-/// rotation necessary*. There the two rooms stand end for end and no
-/// turn is needed. Here you walked north out of a door in a field and
-/// the room has no north.
-pub fn home_again(reaches: f32) -> (Vec3, f32) {
-    let (ball, radius) = crate::glass::ball(reaches);
-    let room = crate::glass::inside(reaches);
+/// **Every arrival, and not only the door's**, which is what Jake's own
+/// clip settled: he came at the ball from the room's far end, crossed,
+/// and walked into a blank wall with the stair seven metres behind him.
+/// *Either the glass starting point needs to be on the other side or
+/// something needs to change so that going through the ball doesn't
+/// land you staring at a blank wall and not stairs.*
+///
+/// The glass used not to turn you, and the reason written down for that
+/// was that the two rooms stand end for end so no turn is needed. True
+/// of the direction and not of the arrival. End for end is exactly what
+/// puts the far room's stair at the end the reflection sends you away
+/// from, and which end that is depends on which way you happened to
+/// walk at the ball. An arrival that faces the way on half the time is
+/// a coin toss, and the half he threw was the wall.
+///
+/// So all three arrivals are one answer now, and it is read off the
+/// room rather than written down: come out of the ball on the side the
+/// stair is, looking at it. The ball is then behind you and the way on
+/// is in front, whichever room you are in and however you came.
+pub fn put_down(reaches: f32, layer: crate::layers::Layer) -> (Vec3, f32) {
+    let (here, radius) = crate::glass::ball(reaches);
+    let place = match layer == crate::layers::ARCADE {
+        true => crate::glass::Placed::home(),
+        false => placing(reaches),
+    };
+    let ball = place.of(here);
+    let head = place.of(crate::glass::stair_head(reaches));
+
+    // flat, because the stair's head is a floor below the ball's middle
+    // and the way to it is not downhill
+    let toward = vec3(head.x - ball.x, 0.0, head.z - ball.z).normalize();
+    let at = ball + toward * (radius + CLEAR);
 
     (
-        vec3(ball.x - radius - CLEAR, room.min.y, ball.z),
-        std::f32::consts::PI,
+        vec3(at.x, crate::glass::inside(reaches).min.y, at.z),
+        // the yaw a `forward` of (sin, 0, -cos) would have to carry
+        toward.x.atan2(-toward.z),
     )
 }
 
@@ -3450,39 +3475,105 @@ mod tests {
         );
     }
 
-    /// And the way home is not a turnstile.
+    /// A crossing is not a turnstile, and it leaves you looking at the
+    /// way on.
     ///
     /// Put down inside the glass's own reach, still holding forward,
-    /// you walk straight back into it: the door would be a way out of
-    /// Elysium into Elysium. This is the one thing `CLEAR` is for, so
-    /// it is the thing asked, with the eye where the body's is.
+    /// you walk straight back into it: a way out of Elysium into
+    /// Elysium. That is the one thing `CLEAR` is for.
+    ///
+    /// And the other half, which is Jake's clip: he came at the ball
+    /// from the room's far end, crossed, and walked into a blank wall
+    /// with the stair seven metres behind him. *Either the glass
+    /// starting point needs to be on the other side or something needs
+    /// to change so that going through the ball doesn't land you
+    /// staring at a blank wall and not stairs.*
+    ///
+    /// **Both rooms, because the fault was in one of them only.** The
+    /// arrival used to be `of` applied to where you stood, which is
+    /// right about the direction and a toss-up about the view: the
+    /// rooms stand end for end, so the far stair is at whichever end
+    /// the reflection sends you away from.
+    ///
+    /// Its controls are `CLEAR` at nought, and the walk to the stair
+    /// measured from behind you rather than in front.
     #[test]
-    fn the_door_does_not_put_you_back_through_the_glass() {
+    fn a_crossing_leaves_you_clear_of_the_glass_and_facing_the_stair() {
         let reaches = reaches();
-        let (spot, looking) = home_again(reaches);
-        let room = crate::glass::inside(reaches);
-        let eye = spot + Vec3::Y * crate::EYE;
-        let facing = vec3(looking.sin(), 0.0, -looking.cos());
 
-        assert!(
-            through(reaches, crate::layers::ARCADE, eye, facing).is_none(),
-            "the door puts you down looking into the glass you came out of"
-        );
-        assert!(
-            spot.x > room.min.x
-                && spot.x < room.max.x
-                && spot.z > room.min.z
-                && spot.z < room.max.z,
-            "the door puts you down at {:.1},{:.1}, which is outside the \
-             glass room",
-            spot.x,
-            spot.z
-        );
-        assert!(
-            facing.z > 0.5,
-            "the door leaves you facing {:?}, and the stair is the other way",
-            facing
-        );
+        for layer in [crate::layers::ARCADE, crate::layers::ELYSIUM] {
+            let (spot, looking) = put_down(reaches, layer);
+            let eye = spot + Vec3::Y * crate::EYE;
+            let facing = vec3(looking.sin(), 0.0, -looking.cos());
+
+            // **Measured and not looked through.** Asking `through`
+            // here proves nothing: it wants you walking at the glass,
+            // and this arrival faces directly away from it, so the
+            // answer is no at any distance. The first version of this
+            // asked exactly that and passed with `CLEAR` at nought.
+            //
+            // What `CLEAR` is for is the turn: stand close enough and
+            // looking back over your shoulder is a way out of a room
+            // into itself. So the distance is the thing.
+            let (here, radius) = crate::glass::ball(reaches);
+            let place = match layer == crate::layers::ARCADE {
+                true => crate::glass::Placed::home(),
+                false => placing(reaches),
+            };
+            let ball = place.of(here);
+            let off = vec3(ball.x - eye.x, 0.0, ball.z - eye.z).length();
+
+            assert!(
+                off > radius + AT_IT,
+                "layer {:?} is put down {:.2} from a glass that answers inside {:.2}",
+                layer,
+                off,
+                radius + AT_IT
+            );
+
+            // the stair's head, in the room you have arrived in
+            let head = place.of(crate::glass::stair_head(reaches));
+            let to = vec3(head.x - spot.x, 0.0, head.z - spot.z);
+
+            assert!(
+                to.normalize().dot(facing) > 0.9,
+                "layer {:?} puts you down facing {:.2},{:.2} with the stair                  at {:.2},{:.2}, which is behind you",
+                layer,
+                facing.x,
+                facing.z,
+                to.x,
+                to.z
+            );
+            assert!(
+                to.length() > 1.0 && to.length() < 8.0,
+                "layer {:?} puts you down {:.1} metres from the stair",
+                layer,
+                to.length()
+            );
+        }
+
+        // and both of them are inside a room, which `of` used to give
+        // for nothing and a named spot has to be asked for
+        for layer in [crate::layers::ARCADE, crate::layers::ELYSIUM] {
+            let (spot, _) = put_down(reaches, layer);
+            let place = match layer == crate::layers::ARCADE {
+                true => crate::glass::Placed::home(),
+                false => placing(reaches),
+            };
+            let room = place.box_of(crate::glass::inside(reaches));
+
+            assert!(
+                spot.x > room.min.x
+                    && spot.x < room.max.x
+                    && spot.z > room.min.z
+                    && spot.z < room.max.z,
+                "layer {:?} puts you down at {:.1},{:.1}, which is outside \
+                 the glass room",
+                layer,
+                spot.x,
+                spot.z
+            );
+        }
     }
 
     /// Nothing stands in the lane, trees included.

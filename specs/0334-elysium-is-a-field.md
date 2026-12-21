@@ -276,7 +276,7 @@ the rest:
 
 - `elysium::tests::the_lane_is_walked_from_the_water_to_the_door`
 - `elysium::tests::only_the_doorway_takes_you_home`
-- `elysium::tests::the_door_does_not_put_you_back_through_the_glass`
+- `elysium::tests::a_crossing_leaves_you_clear_of_the_glass_and_facing_the_stair`
 - `elysium::tests::the_cypresses_stand_off_the_lane`
 - and `tests::the_door_at_the_end_of_the_lane_puts_you_back_at_the_ball`,
   which drives the game rather than asking it.
@@ -443,3 +443,58 @@ not in the constants.
   at the height the wall head and `RIDGE` put it, and each end of the
   house is shut:
   `elysium::tests::the_roof_meets_on_a_ridge_and_both_ends_are_shut`.
+
+## Seven: a crossing leaves you looking at the way on, 2026-12-21
+
+Jake's clip, `--go glass` and then straight at the ball: *either the
+glass starting point needs to be on the other side or something needs to
+change so that going through the ball doesn't land you staring at a
+blank wall and not stairs.*
+
+The numbers from the clip. He starts at z −24.3, the room's south end,
+and runs north. The glass answers at −20.5. He lands at −14.5, keeps
+holding forward, and stops at −10.9 against the north wall. Elysium's
+copy of the stair comes up at −21.3, seven metres behind him.
+
+The arrival was `placing(reaches).of(self.at)`: whatever the half turn
+does to the point you were standing on. That is right about the
+direction, which is why the yaw was left alone and why a note here says
+it should be. It is a coin toss about the view. The rooms stand end for
+end, so the far room's stair is at whichever end the reflection sends
+you away from, and which end that is depends on which way you walked at
+the ball. He threw the wall.
+
+So all three crossings are one answer now, read off the room: come out
+of the ball on the side the stair is, looking at it. The ball is behind
+you, the way on is in front, whichever room and however you came.
+
+That folds the door's own arrival in with it. The door had its own
+answer, `home_again`, which was a spot beside the ball facing north, and
+the reason written down for turning you there was that the door's far
+side is one named spot in one room while the glass's is a reflection.
+Both are now the same question. The flag that said which crossing was
+running went with it, and so did the field it was kept in.
+
+### The glass start stays where it is
+
+His other option, moving `--go glass` to the other end, is the room
+picture: `media/rooms/glass.png` is shot from the south end looking down
+the columns at the ball on its plinth with the two plasma globes beside
+it, and the shot and the landmark are one list. With the arrival read
+off the stair, the approach no longer matters, so the picture keeps its
+place.
+
+### What the turnstile test was really asking
+
+The first version of the new test asked `through` whether the arrival
+looks back into the glass, which is what the door's test asked before
+it. That proves nothing now. `through` wants you walking at the ball,
+and this arrival faces directly away, so the answer is no at any
+distance: it passed with `CLEAR` at nought. What `CLEAR` is for is the
+turn, so the distance is the thing, and the control fires on it.
+
+### Criteria
+
+- A crossing puts you clear of the glass you came out of and looking at
+  the stair, in both rooms:
+  `elysium::tests::a_crossing_leaves_you_clear_of_the_glass_and_facing_the_stair`.
