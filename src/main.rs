@@ -2379,6 +2379,10 @@ struct Arcade {
     carving: Option<TextureId>,
     /// The painted night through the hole in Valhalla's ridge. Spec 0060.
     night: Option<TextureId>,
+    /// The eleven faces the dominoes on cascada's bench wear, and the
+    /// cube with the room for them: see `cascada::tile_mesh`.
+    pips: Vec<TextureId>,
+    domino: Option<MeshId>,
     /// The triangle over each of the hall's gables. Spec 0060.
     gable: Option<MeshId>,
     /// One flame of the hall's fire. Spec 0060.
@@ -3279,6 +3283,8 @@ impl Arcade {
             gable: None,
             hearth_flame: None,
             cook_pot: None,
+            pips: Vec::new(),
+            domino: None,
             granite: None,
             ballast: None,
             ballast_bump: None,
@@ -16343,6 +16349,11 @@ impl Game for Arcade {
         self.gable = Some(renderer.add_mesh(&valhalla::gable_mesh()));
         self.hearth_flame = Some(renderer.add_mesh(&valhalla::flame_mesh()));
         self.cook_pot = Some(renderer.add_mesh(&village::pot_mesh()));
+        self.domino = Some(renderer.add_mesh(&cascada::tile_mesh()));
+        self.pips = cascada::tiles()
+            .iter()
+            .map(|face| renderer.add_texture(face))
+            .collect();
         self.granite = Some(renderer.add_texture(&garden::granite(bridge::STONE_SEED)));
         self.ballast = Some(renderer.add_texture(&bridge::ballast()));
         self.ballast_bump = Some(renderer.add_texture(&bridge::ballast_bumps()));
@@ -20885,16 +20896,22 @@ impl Game for Arcade {
         {
             let top = bench.at + Vec3::Y * bench.size.y;
 
-            for (at, turn, lean) in cascada::laid() {
+            for (n, (at, turn, lean)) in cascada::laid().into_iter().enumerate() {
                 let (_, drop) = cascada::tops_at(at, turn, lean);
+                let stood = Transform::at(top + at - Vec3::Y * drop)
+                    .with_rotation(cascada::stood(turn, lean))
+                    .with_scale(cascada::DOMINO);
 
-                scene.push_plain(
-                    cube,
-                    &Transform::at(top + at - Vec3::Y * drop)
-                        .with_rotation(cascada::stood(turn, lean))
-                        .with_scale(cascada::DOMINO),
-                    aim::DOMINO,
-                );
+                // **Spotted, since Jake asked for it:** *the cascada
+                // table should add those dots to the dominoes.* They
+                // were eleven plain pale boxes, which is a picture of
+                // eleven boxes.
+                match self.pips.get(n).copied().zip(self.domino) {
+                    Some((face, mesh)) => {
+                        scene.push_textured(mesh, face, &stood, aim::DOMINO, aim::MATTE)
+                    }
+                    None => scene.push_plain(cube, &stood, aim::DOMINO),
+                }
             }
         }
 

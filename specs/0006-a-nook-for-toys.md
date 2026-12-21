@@ -652,6 +652,12 @@ nothing, because a pull is a press and not forty a second.
 - And each one falls onto the next rather than past it. — `cascada::tests::each_one_falls_onto_the_next`
 - The first one is over, towards the next and not away from it. — `cascada::tests::the_leaning_one_leans_the_right_way`
 - And only the first. — `cascada::tests::the_first_one_is_leaning`
+- Only a domino's two wide sides wear the drawn face, so no narrow one
+  wears spots stretched down it. —
+  `cascada::tests::only_a_dominos_wide_sides_wear_the_face`
+- A count carries that many spots, none over an edge and no two on each
+  other, and the eleven on the bench are spread through the set. —
+  `cascada::tests::a_count_is_as_many_spots_as_it_says`
 - The sign hangs over your head and under the ceiling. — `sign::tests::it_hangs_over_your_head`
 - And in the aisle, not through a cabinet. — `sign::tests::it_hangs_clear_of_the_cabinets`
 - Its pointed end is a solid with every face wound to be seen. — `sign::tests::the_point_is_wound_to_be_seen`
@@ -783,6 +789,36 @@ more than three times what the engine carries, so the cap drops ten more and the
 cull keeps a different sixty four in the rooms next door. The hall's picture
 moved by 1.1% of its pixels and the imaginarium's by 0.6%, neither of them
 visible side by side. The nook's moved by 98.8%, which is the point.
+
+## 2026-12-21: spots on them
+
+Jake, standing at the bench: *the cascada table should add those dots to
+the dominoes.* They were eleven plain pale boxes, which is a picture of
+eleven boxes.
+
+**Drawn here and not borrowed.** `pips.rs` in the game draws the same
+thing and draws it better: all twenty-eight of a double six set, at
+twice the size, with a `worn_by` that keeps a domino in the same face
+every time the figure is laid. None of it can come over. The arcade does
+not link a game in, which is the first decision in its own notes, so
+what crosses from `games/cascada` to here is a binary and a name. What
+is here is the bench's eleven at the size a four centimetre tile on a
+bench is ever seen at, and the arrangement, which is the part that has
+to be right.
+
+**The blank strip is not a nicety.** A cube hands every side the whole
+texture, so a tile on a plain cube wears its spots stretched down all
+four edges, which is this building's oldest fault wearing a new hat. A
+band of plain ivory under the picture is where the narrow sides point
+instead, and the test reads which `uv` went on which face rather than
+the numbers they were built from.
+
+**Spread through the set, not taken off the top of it.** The set is
+counted out from the double blank up, so the first eleven are the eleven
+lowest tiles and the leading domino, the one lying over and the one
+anybody looks at, would have been blank on both halves. Stepping through
+the whole set gives the run doubles and sixes, for one line and no list
+to keep.
 
 ## Out of scope
 

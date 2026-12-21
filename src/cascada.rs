@@ -116,9 +116,375 @@ pub fn laid() -> Vec<(Vec3, f32, f32)> {
         .collect()
 }
 
+/// How big a drawn face is, and the blank strip under it for the four
+/// narrow sides to wear.
+///
+/// **A picture of a tile, drawn here and not borrowed.** `pips.rs` in
+/// the game draws the same thing and draws it better: all twenty-eight
+/// of a double six set, at twice this, with a `worn_by` that keeps a
+/// domino in the same face every time the figure is laid. None of that
+/// can come over. The arcade does not link a game in, by the decision
+/// its own notes open with, so what crosses from `games/cascada` to
+/// here is a binary and a name. What is here is the bench's eleven, at
+/// the size a four centimetre tile on a bench is ever seen at.
+///
+/// The blank strip is not a nicety. A cube hands every face the whole
+/// texture, so without somewhere plain to point the narrow sides at,
+/// the edges of a tile come out wearing stretched spots, which is this
+/// building's oldest fault wearing a new hat.
+pub const PIP_WIDE: u32 = 96;
+pub const PIP_TALL: u32 = 192;
+pub const PIP_BLANK: u32 = 12;
+
+/// The ivory of a tile, the near black of a spot, and the bar between
+/// its halves.
+const IVORY: [u8; 3] = [235, 231, 219];
+const SPOT: [u8; 3] = [38, 34, 30];
+const BAR: [u8; 3] = [168, 162, 148];
+
+/// How wide a spot is and how far the arrangement is held off the edge,
+/// as fractions of a half.
+const SPOT_ACROSS: f32 = 0.15;
+const PIP_EDGE: f32 = 0.22;
+
+/// The highest count on a half, so a set is every pair up to it.
+pub const MOST: u8 = 6;
+
+/// Which faces the eleven on the bench wear.
+///
+/// **Spread through the set rather than taken off the top of it.** The
+/// set is counted out from the double blank up, so the first eleven of
+/// it are the first eleven low tiles and the leading domino, which is
+/// the one lying over and the one anybody looks at, would be blank on
+/// both halves. Stepping through the whole set instead gives the run
+/// doubles, sixes and a lead with something on it, for one line and no
+/// list to keep.
+pub fn wearing() -> Vec<(u8, u8)> {
+    let set: Vec<(u8, u8)> = (0..=MOST)
+        .flat_map(|high| (0..=high).map(move |low| (high, low)))
+        .collect();
+
+    (0..STANDING)
+        .map(|n| set[(n * set.len() + set.len() / 2) / STANDING])
+        .collect()
+}
+
+/// Where the spots of a count sit inside a half, as fractions of it.
+///
+/// A real tile's arrangement: the odd counts carry a middle spot and
+/// the even ones do not, and the rest is corners and sides.
+pub fn spots(count: u8) -> Vec<(f32, f32)> {
+    let (near, far, mid) = (PIP_EDGE, 1.0 - PIP_EDGE, 0.5);
+    let corners = [(near, near), (far, far), (far, near), (near, far)];
+
+    let mut out = Vec::new();
+
+    match count {
+        0 => {}
+        1 => out.push((mid, mid)),
+        2 => out.extend([corners[0], corners[1]]),
+        3 => out.extend([corners[0], (mid, mid), corners[1]]),
+        4 => out.extend(corners),
+        5 => {
+            out.extend(corners);
+            out.push((mid, mid));
+        }
+        _ => {
+            out.extend(corners);
+            out.extend([(near, mid), (far, mid)]);
+        }
+    }
+
+    out
+}
+
+/// A tile drawn as pixels: the high half above, the low below, the bar
+/// across, and the blank strip under both.
+pub fn face(high: u8, low: u8) -> Vec<u8> {
+    let mut pixels = vec![0u8; (PIP_WIDE * (PIP_TALL + PIP_BLANK) * 4) as usize];
+    let radius = SPOT_ACROSS * PIP_WIDE as f32;
+    let half = PIP_TALL / 2;
+
+    for down in 0..PIP_TALL + PIP_BLANK {
+        for across in 0..PIP_WIDE {
+            let colour = if down >= PIP_TALL {
+                IVORY
+            } else if down.abs_diff(half) < 2 {
+                BAR
+            } else {
+                let count = match down < half {
+                    true => high,
+                    false => low,
+                };
+                let into = match down < half {
+                    true => down,
+                    false => down - half,
+                };
+                let at = (across as f32 + 0.5, into as f32 + 0.5);
+                let inked = spots(count).into_iter().any(|(u, v)| {
+                    let middle = (u * PIP_WIDE as f32, v * half as f32);
+
+                    (at.0 - middle.0).hypot(at.1 - middle.1) < radius
+                });
+
+                match inked {
+                    true => SPOT,
+                    false => IVORY,
+                }
+            };
+
+            let at = ((down * PIP_WIDE + across) * 4) as usize;
+
+            pixels[at..at + 3].copy_from_slice(&colour);
+            pixels[at + 3] = 255;
+        }
+    }
+
+    pixels
+}
+
+/// The eleven, ready for the renderer.
+pub fn tiles() -> Vec<blitzkit::texture::TextureData> {
+    wearing()
+        .into_iter()
+        .map(|(high, low)| {
+            blitzkit::texture::TextureData::from_pixels(
+                PIP_WIDE,
+                PIP_TALL + PIP_BLANK,
+                face(high, low),
+            )
+        })
+        .collect()
+}
+
+/// A cube wearing the drawn face on its two wide sides and the blank
+/// strip on the four narrow ones.
+///
+/// **Thin along z here, where the game's is thin along x.** [`DOMINO`]
+/// is wide across the run and thin along it, and the run goes down z,
+/// so the faces that carry a picture are the ones at z of a half.
+pub fn tile_mesh() -> blitzkit::mesh::MeshData {
+    use blitzkit::mesh::{MeshData, Vertex};
+
+    let drawn = PIP_TALL as f32 / (PIP_TALL + PIP_BLANK) as f32;
+    let blank = [
+        [0.0, 1.0],
+        [1.0, 1.0],
+        [1.0, drawn + 0.001],
+        [0.0, drawn + 0.001],
+    ];
+    let shown = [[0.0, drawn], [1.0, drawn], [1.0, 0.0], [0.0, 0.0]];
+
+    let faces: [([f32; 3], [[f32; 3]; 4], bool); 6] = [
+        // the two that carry a face
+        (
+            [0.0, 0.0, 1.0],
+            [
+                [-0.5, -0.5, 0.5],
+                [0.5, -0.5, 0.5],
+                [0.5, 0.5, 0.5],
+                [-0.5, 0.5, 0.5],
+            ],
+            true,
+        ),
+        (
+            [0.0, 0.0, -1.0],
+            [
+                [0.5, -0.5, -0.5],
+                [-0.5, -0.5, -0.5],
+                [-0.5, 0.5, -0.5],
+                [0.5, 0.5, -0.5],
+            ],
+            true,
+        ),
+        // and the four narrow ones
+        (
+            [1.0, 0.0, 0.0],
+            [
+                [0.5, -0.5, 0.5],
+                [0.5, -0.5, -0.5],
+                [0.5, 0.5, -0.5],
+                [0.5, 0.5, 0.5],
+            ],
+            false,
+        ),
+        (
+            [-1.0, 0.0, 0.0],
+            [
+                [-0.5, -0.5, -0.5],
+                [-0.5, -0.5, 0.5],
+                [-0.5, 0.5, 0.5],
+                [-0.5, 0.5, -0.5],
+            ],
+            false,
+        ),
+        (
+            [0.0, 1.0, 0.0],
+            [
+                [-0.5, 0.5, 0.5],
+                [0.5, 0.5, 0.5],
+                [0.5, 0.5, -0.5],
+                [-0.5, 0.5, -0.5],
+            ],
+            false,
+        ),
+        (
+            [0.0, -1.0, 0.0],
+            [
+                [-0.5, -0.5, -0.5],
+                [0.5, -0.5, -0.5],
+                [0.5, -0.5, 0.5],
+                [-0.5, -0.5, 0.5],
+            ],
+            false,
+        ),
+    ];
+
+    let mut vertices = Vec::new();
+    let mut indices = Vec::new();
+
+    for (normal, corners, shows) in faces {
+        let first = vertices.len() as u32;
+        let uv = match shows {
+            true => shown,
+            false => blank,
+        };
+
+        for (corner, at) in corners.iter().zip(uv.iter()) {
+            vertices.push(Vertex::new(*corner, normal, *at));
+        }
+
+        indices.extend([first, first + 1, first + 2, first, first + 2, first + 3]);
+    }
+
+    MeshData::new(vertices, indices)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The four narrow sides wear the blank strip and the two wide ones
+    /// wear the face.
+    ///
+    /// Jake, at the table: *the cascada table should add those dots to
+    /// the dominoes.* They were eleven plain pale boxes.
+    ///
+    /// **The fault a drawn face brings with it** is the one this
+    /// building keeps finding: `MeshData::cube` hands every side the
+    /// whole texture, so a tile on a plain cube wears its spots
+    /// stretched down all four edges. The strip of plain ivory under
+    /// the picture is where the narrow sides are pointed instead, and
+    /// what could go wrong is pointing them at the picture.
+    ///
+    /// Read off the mesh rather than off the numbers it was built
+    /// from, because the fault is in which `uv` went on which face.
+    ///
+    /// Its control is the two swapped.
+    #[test]
+    fn only_a_dominos_wide_sides_wear_the_face() {
+        let mesh = tile_mesh();
+        let drawn = PIP_TALL as f32 / (PIP_TALL + PIP_BLANK) as f32;
+        let mut wide = 0;
+
+        for corners in mesh.indices.chunks(6) {
+            let one = &mesh.vertices[corners[0] as usize];
+            let shows = one.normal[2].abs() > 0.5;
+            let vs: Vec<f32> = corners
+                .iter()
+                .map(|at| mesh.vertices[*at as usize].uv[1])
+                .collect();
+            let (low, high) = vs
+                .iter()
+                .fold((1.0f32, 0.0f32), |(a, b), v| (a.min(*v), b.max(*v)));
+
+            match shows {
+                true => {
+                    wide += 1;
+
+                    assert!(
+                        low < 0.001 && (high - drawn).abs() < 0.001,
+                        "a wide side wears {:.3} to {:.3} where the picture \
+                         is nought to {:.3}",
+                        low,
+                        high,
+                        drawn
+                    );
+                }
+                false => assert!(
+                    low > drawn,
+                    "a narrow side with normal {:?} wears the picture from \
+                     {:.3}, which is spots stretched down an edge",
+                    one.normal,
+                    low
+                ),
+            }
+        }
+
+        assert_eq!(wide, 2, "a domino has {} wide sides", wide / 2);
+    }
+
+    /// A count has that many spots, laid out the way a tile lays them.
+    ///
+    /// **Not a picture of the arrangement**, which is a thing only an
+    /// eye can judge. What a test can hold is that nought is blank, six
+    /// is six, no two sit on each other, and none of them is drawn over
+    /// an edge.
+    ///
+    /// And that the eleven are eleven: spread through the set rather
+    /// than taken off the top of it, so the one lying over is not the
+    /// double blank.
+    ///
+    /// Its controls are the arrangement's own `match` given a count it
+    /// does not cover, and `wearing` taking the first eleven.
+    #[test]
+    fn a_count_is_as_many_spots_as_it_says() {
+        for count in 0..=MOST {
+            let laid = spots(count);
+
+            assert_eq!(
+                laid.len(),
+                count as usize,
+                "a {} carries {} spots",
+                count,
+                laid.len()
+            );
+
+            for (n, (u, v)) in laid.iter().enumerate() {
+                assert!(
+                    *u > PIP_EDGE - 0.001
+                        && *u < 1.0 - PIP_EDGE + 0.001
+                        && *v > PIP_EDGE - 0.001
+                        && *v < 1.0 - PIP_EDGE + 0.001,
+                    "a spot of the {} sits at {:.2},{:.2}, off the face",
+                    count,
+                    u,
+                    v
+                );
+
+                for (other, (x, z)) in laid.iter().enumerate() {
+                    assert!(
+                        n == other || (u - x).hypot(v - z) > SPOT_ACROSS,
+                        "two spots of the {} sit on each other",
+                        count
+                    );
+                }
+            }
+        }
+
+        let worn = wearing();
+
+        assert_eq!(worn.len(), STANDING, "the bench is not eleven faces");
+        assert!(
+            worn.iter().any(|(high, _)| *high == MOST),
+            "no tile on the bench carries a six, so the eleven came off \
+             the low end of the set"
+        );
+        assert!(
+            worn[0].0 > 0 || worn[0].1 > 0,
+            "the one lying over is the double blank"
+        );
+    }
 
     /// Spec 0006: they stand on the bench and none of them hangs off it.
     #[test]
