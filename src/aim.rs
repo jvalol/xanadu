@@ -925,13 +925,31 @@ pub const ELYSIUM_FIELD: Vec4 = vec4(0.60, 0.50, 0.30, 1.0);
 /// out here that is not falling down. Its front faces away from the sun
 /// at this hour and is lit by the sky, so the reflectance carries the
 /// warmth the light will not.
-pub const ELYSIUM_HOUSE: Vec4 = vec4(1.90, 1.34, 0.78, 1.0);
+pub const ELYSIUM_HOUSE: Vec4 = vec4(1.62, 1.16, 0.70, 1.0);
 
 /// Its roof, which is the half of it you see from across the water.
 ///
 /// Red, because a tile is, and dark enough to read against a gold field
 /// from two hundred metres. The one saturated thing in the place.
 pub const ELYSIUM_TILES: Vec4 = vec4(1.80, 0.80, 0.46, 1.0);
+
+/// The reveal's returns and soffit, the band round the opening, and the
+/// leaf standing open against the return.
+///
+/// **Three values apart, because a door is read by contrast.** Jake, in
+/// front of the first one: *it doesn't quite read like a door, just a
+/// flat panel in a wall.* It was a lit rectangle on a wall that was
+/// itself nearly as bright, so nothing in it was darker than anything
+/// else and there was no hole.
+///
+/// The reveal is under the wall, since it faces into the house and only
+/// the lamp reaches it. The surround is over it and cooler, which is
+/// the stone a door is framed in. The leaf is far under both, because
+/// what makes it read from up the lane is that it is dark against the
+/// light behind it.
+pub const ELYSIUM_REVEAL: Vec4 = vec4(0.92, 0.70, 0.46, 1.0);
+pub const ELYSIUM_SURROUND: Vec4 = vec4(1.25, 1.06, 0.84, 1.0);
+pub const ELYSIUM_LEAF: Vec4 = vec4(0.30, 0.20, 0.13, 1.0);
 
 /// The light standing in the open door at the end of the lane.
 ///
@@ -942,7 +960,7 @@ pub const ELYSIUM_TILES: Vec4 = vec4(1.80, 0.80, 0.46, 1.0);
 ///
 /// Warm and not white: it is the one light in Elysium that is not the
 /// sun, and at this hour the sun is orange on the horizon.
-pub const ELYSIUM_DOORLIGHT: Vec4 = vec4(2.80, 2.05, 1.25, 1.0);
+pub const ELYSIUM_DOORLIGHT: Vec4 = vec4(3.60, 2.50, 1.30, 1.0);
 
 /// And the cypresses.
 ///

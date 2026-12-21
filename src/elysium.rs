@@ -934,6 +934,112 @@ pub fn porch_ground(reaches: f32) -> Aabb {
     )
 }
 
+/// How deep the opening is, how far the surround stands proud of the
+/// wall and how wide its band is, and how thick the leaf is.
+///
+/// **Because a hole in a wall is not a door.** Jake, standing in front
+/// of it: *it doesn't quite read like a door, just a flat panel in a
+/// wall.* It was an opening the wall's own thickness deep, with the lit
+/// panel filling it edge to edge, so what you saw was a rectangle of
+/// one colour inside a rectangle of another: a picture, at the scale a
+/// picture is hung.
+///
+/// Three things make a door, and it had none of them. Depth, so the
+/// jamb's returns catch the light at an angle and the opening is a hole
+/// rather than a patch. A surround standing clear of the wall, which is
+/// what the eye reads as a frame. And a leaf, standing open against the
+/// inside wall, which is the only one of the three that cannot be
+/// anything else.
+pub const REVEAL: f32 = 1.55;
+pub const SURROUND_OUT: f32 = 0.12;
+pub const SURROUND_BAND: f32 = 0.28;
+pub const LEAF_THICK: f32 = 0.09;
+
+/// The opening's reveal: the two returns and the soffit over them.
+///
+/// Drawn and not collided, because `walls` already stops you either
+/// side of the way through and this is inside that.
+pub fn reveal(reaches: f32) -> Vec<Aabb> {
+    let door = doorway(reaches);
+    let back = door.min.z - REVEAL;
+
+    vec![
+        Aabb::new(
+            vec3(door.min.x - HOUSE_THICK, 0.0, back),
+            vec3(door.min.x, door.max.y, door.min.z),
+        ),
+        Aabb::new(
+            vec3(door.max.x, 0.0, back),
+            vec3(door.max.x + HOUSE_THICK, door.max.y, door.min.z),
+        ),
+        Aabb::new(
+            vec3(door.min.x - HOUSE_THICK, door.max.y, back),
+            vec3(
+                door.max.x + HOUSE_THICK,
+                door.max.y + HOUSE_THICK,
+                door.min.z,
+            ),
+        ),
+    ]
+}
+
+/// The band round the opening, standing clear of the wall, and the
+/// threshold under it.
+pub fn surround(reaches: f32) -> Vec<Aabb> {
+    let door = doorway(reaches);
+    let (near, out) = (door.max.z, door.max.z + SURROUND_OUT);
+    let (west, east) = (door.min.x - SURROUND_BAND, door.max.x + SURROUND_BAND);
+
+    vec![
+        Aabb::new(vec3(west, 0.0, near), vec3(door.min.x, door.max.y, out)),
+        Aabb::new(vec3(door.max.x, 0.0, near), vec3(east, door.max.y, out)),
+        Aabb::new(
+            vec3(west, door.max.y, near),
+            vec3(east, door.max.y + SURROUND_BAND, out),
+        ),
+        // and the threshold, which is the line you cross
+        Aabb::new(
+            vec3(door.min.x, 0.0, door.min.z - 0.04),
+            vec3(door.max.x, STEP_UP * 0.4, out),
+        ),
+    ]
+}
+
+/// The leaf, swung in and standing against the reveal's west return.
+///
+/// **Open, and open is the whole of it.** Spec 0334 asked for an open
+/// door and got an opening; a leaf is what tells you the thing was shut
+/// once and is not now. Swung the way a door swings rather than laid
+/// flat on the wall: its hinge edge is at the jamb and its free edge is
+/// further in, so from up the lane you see it at an angle, dark against
+/// the light behind it.
+///
+/// **Which is what sets [`REVEAL`].** A leaf this wide at that angle
+/// reaches 1.47 metres back, so an opening shallower than that has a
+/// door standing through the wall behind it. The first one was 0.85
+/// and did. The two are written down once each and a test holds them
+/// apart, because the depth of a hole and the swing of a door are two
+/// questions that only happen to have near answers.
+///
+/// Returned as a middle, a size and the turn, because it is the one
+/// thing here that is not square to the world.
+pub fn leaf(reaches: f32) -> (Vec3, Vec3, f32) {
+    let door = doorway(reaches);
+    let wide = DOOR_WIDE - 0.08;
+    // a third of a right angle short of flat against the return, which
+    // is where a door that somebody pushed and let go comes to rest
+    let swung = std::f32::consts::FRAC_PI_2 * 0.72;
+    let hinge = vec3(door.min.x + LEAF_THICK, 0.0, door.min.z);
+    let middle = hinge
+        + vec3(
+            swung.cos() * wide * 0.5,
+            door.max.y * 0.5,
+            -swung.sin() * wide * 0.5,
+        );
+
+    (middle, vec3(wide, door.max.y - 0.06, LEAF_THICK), swung)
+}
+
 /// The light inside the door, as a panel set back in the opening.
 ///
 /// **Not a lamp, or not only one.** A lamp lights what is near it, and
@@ -949,8 +1055,8 @@ pub fn doorlight(reaches: f32) -> Aabb {
     let door = doorway(reaches);
 
     Aabb::new(
-        vec3(door.min.x, 0.02, door.min.z - 0.06),
-        vec3(door.max.x, door.max.y, door.min.z - 0.02),
+        vec3(door.min.x, 0.02, door.min.z - REVEAL - 0.06),
+        vec3(door.max.x, door.max.y, door.min.z - REVEAL - 0.02),
     )
 }
 
@@ -958,7 +1064,7 @@ pub fn doorlight(reaches: f32) -> Aabb {
 pub fn door_lamp(reaches: f32) -> Vec3 {
     let door = doorway(reaches);
 
-    vec3(door.center().x, DOOR_TALL * 0.8, door.min.z + 0.2)
+    vec3(door.center().x, DOOR_TALL * 0.8, door.min.z - REVEAL * 0.5)
 }
 
 pub const LAMP_COLOUR: Vec3 = vec3(1.0, 0.86, 0.66);
@@ -1588,6 +1694,40 @@ pub fn draw(
             crate::aim::ELYSIUM_HOUSE,
             // no highlight on a turned shaft, per the colonnade's own
             crate::aim::VOID,
+        );
+    }
+
+    // the opening's own depth, which is what makes it a hole rather
+    // than a patch, and the band round it standing clear of the wall
+    for block in reveal(reaches) {
+        scene.push_material(
+            cube,
+            &Transform::at(block.center()).with_scale(block.size()),
+            crate::aim::ELYSIUM_REVEAL,
+            crate::aim::MATTE,
+        );
+    }
+
+    for block in surround(reaches) {
+        scene.push_material(
+            cube,
+            &Transform::at(block.center()).with_scale(block.size()),
+            crate::aim::ELYSIUM_SURROUND,
+            crate::aim::MATTE,
+        );
+    }
+
+    // and the leaf, standing open against the return
+    {
+        let (middle, size, swung) = leaf(reaches);
+
+        scene.push_material(
+            cube,
+            &Transform::at(middle)
+                .with_rotation(glam::Quat::from_rotation_y(swung))
+                .with_scale(size),
+            crate::aim::ELYSIUM_LEAF,
+            crate::aim::MATTE,
         );
     }
 
@@ -3378,6 +3518,80 @@ mod tests {
 
         assert_ne!(shapes[0], shapes[1], "two of the cypresses are one tree");
         assert_ne!(shapes[1], shapes[2], "two of the cypresses are one tree");
+    }
+
+    /// The leaf stands inside the opening it swings in, and the door is
+    /// read by three values rather than one.
+    ///
+    /// Jake, standing in front of the first one: *it doesn't quite read
+    /// like a door, just a flat panel in a wall.* What it was missing
+    /// was depth, a frame, and a leaf, and the leaf is the one that
+    /// brings a fault of its own: a door 1.6 wide swung two thirds of a
+    /// right angle reaches a metre and a half back, and the opening it
+    /// swings into was 0.85 deep. It stood through the wall behind it.
+    ///
+    /// **So this reads the swing and the depth off each other** rather
+    /// than checking either against a number written here. The two are
+    /// separate constants on purpose, since a hole's depth and a door's
+    /// swing are two questions with near answers and not one.
+    ///
+    /// Its controls are `REVEAL` back to 0.85, and the three colours
+    /// flattened to one.
+    #[test]
+    fn the_leaf_stands_in_the_opening_and_is_dark_against_the_light() {
+        let reaches = reaches();
+        let door = doorway(reaches);
+        let (middle, size, swung) = leaf(reaches);
+        let back = door.min.z - REVEAL;
+
+        // the free edge, which is the corner that reaches furthest in
+        let free = middle + vec3(swung.cos() * size.x * 0.5, 0.0, -swung.sin() * size.x * 0.5);
+
+        assert!(
+            free.z >= back,
+            "the leaf reaches {:.2} and the opening ends at {:.2}, so the \
+             door stands {:.2} through the wall behind it",
+            free.z,
+            back,
+            back - free.z
+        );
+        assert!(
+            free.z <= door.min.z,
+            "the leaf's free edge is out in front of the opening"
+        );
+        assert!(
+            swung > 0.9,
+            "a door open {:.0} degrees reads as a door that is shut",
+            swung.to_degrees()
+        );
+        assert!(
+            middle.y * 2.0 <= door.max.y + 0.01 && size.y > door.max.y * 0.9,
+            "the leaf is not the height of the way it fills"
+        );
+
+        // and the three values the eye reads it by: the light brightest,
+        // the wall under it, the leaf far under that. A door with one
+        // value is the flat panel Jake saw.
+        let (light, wall, leaf_) = (
+            crate::aim::ELYSIUM_DOORLIGHT.x,
+            crate::aim::ELYSIUM_HOUSE.x,
+            crate::aim::ELYSIUM_LEAF.x,
+        );
+
+        assert!(
+            light > wall * 1.6,
+            "the light in the door is {:.2} against a wall at {:.2}, which \
+             is a panel and not an opening",
+            light,
+            wall
+        );
+        assert!(
+            leaf_ < wall * 0.4,
+            "the leaf is {:.2} against a wall at {:.2}, so it will not read \
+             as dark against the light",
+            leaf_,
+            wall
+        );
     }
 
     /// The porch stands clear of the door and the light sits inside it.

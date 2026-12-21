@@ -361,6 +361,12 @@ still marked unbuilt have no test yet and are what is left.
 - And walking into it really does land you there, which is the wiring
   and not the
   arithmetic. — `tests::the_door_at_the_end_of_the_lane_puts_you_back_at_the_ball`
+- The leaf stands inside the opening it swings into, and the door is
+  read by three values rather than one. —
+  `elysium::tests::the_leaf_stands_in_the_opening_and_is_dark_against_the_light`
+- Elysium is walked on its own ground rather than on whatever the
+  building has at that point. —
+  `noise::tests::elysium_is_walked_on_its_own_ground`
 - A cypress is rough round its own girth and not only up its height,
   and the three kinds are three. —
   `elysium::tests::a_cypress_is_rough_round_as_well_as_up`

@@ -258,7 +258,29 @@ pub fn room_at(reaches: f32, at: Vec3) -> Room {
 /// be the other way about, with the rooms worked out inside here and only the
 /// floor coming back out, which left every other question about where you are
 /// to be answered again somewhere else.
-pub fn underfoot(reaches: f32, at: Vec3, far: f32) -> Underfoot {
+pub fn underfoot(reaches: f32, layer: crate::layers::Layer, at: Vec3, far: f32) -> Underfoot {
+    // **Spec 0133's place first, because `room_at` cannot see a layer.**
+    // It answers from x, y and z alone, and spec 0133 put Elysium over
+    // the building's own coordinates, so every question asked of a
+    // position out there comes back with the arcade's answer. That is
+    // what `voice_heard` found when the sand over the hall's footprint
+    // heard the hall, and it is what Jake heard here: *walking through
+    // the water doesn't sound like water, it sounds like hard wood.* The
+    // shallows run over the stair's footprint, and the stair is boards.
+    //
+    // Grass for the rest of it, and that is standing in rather than a
+    // decision. The crop is almost all of the walkable ground out there
+    // and grass is honest about it; the bare lane and the strip at the
+    // waterline are sand, and there is no sand recorded. Gravel was the
+    // other candidate and is what the field borrowed until spec 0318,
+    // which Jake heard as a construction site.
+    if layer == crate::layers::ELYSIUM {
+        return match crate::elysium::wading(reaches, at) {
+            true => Underfoot::Water,
+            false => Underfoot::Grass,
+        };
+    }
+
     // **Bifröst first, and not as a room.** It is not a room of this
     // building: `plan::cut` reads `room_at` and would take a landing two
     // and a half thousand metres up and twelve hundred west into the
@@ -1773,8 +1795,14 @@ mod tests {
 
         // and the floor is read from the place rather than the place from the
         // floor, which is what keeps the two in step
-        assert_eq!(underfoot(reaches, middle, 0.0), Underfoot::Gravel);
-        assert_eq!(underfoot(reaches, hall, 0.0), Underfoot::Carpet);
+        assert_eq!(
+            underfoot(reaches, crate::layers::ARCADE, middle, 0.0),
+            Underfoot::Gravel
+        );
+        assert_eq!(
+            underfoot(reaches, crate::layers::ARCADE, hall, 0.0),
+            Underfoot::Carpet
+        );
     }
 
     /// Spec 0016: every band has thunder, and every one of it reads.
@@ -2057,7 +2085,12 @@ mod tests {
                 ("the last of the deck", head + glam::Vec3::X * 20.0),
             ] {
                 assert_eq!(
-                    underfoot(reaches, crate::world::placed(flat), far),
+                    underfoot(
+                        reaches,
+                        crate::layers::ARCADE,
+                        crate::world::placed(flat),
+                        far
+                    ),
                     Underfoot::Stone,
                     "at {} spans, {} is not stone",
                     span,
@@ -2068,7 +2101,12 @@ mod tests {
             let off = glam::vec3(slab.min.x - 1.5, head.y, head.z);
 
             assert_ne!(
-                underfoot(reaches, crate::world::placed(off), far),
+                underfoot(
+                    reaches,
+                    crate::layers::ARCADE,
+                    crate::world::placed(off),
+                    far
+                ),
                 Underfoot::Stone,
                 "at {} spans the slab's own floor reaches a stride past its \
                  west edge, out into the steading",
@@ -2191,12 +2229,59 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                underfoot(reaches, at, 0.0),
+                underfoot(reaches, crate::layers::ARCADE, at, 0.0),
                 want,
                 "{} at {:?} sounded like {:?}",
                 what,
                 at,
-                underfoot(reaches, at, 0.0)
+                underfoot(reaches, crate::layers::ARCADE, at, 0.0)
+            );
+        }
+    }
+
+    /// What Elysium is walked on is its own, and not the building's.
+    ///
+    /// Jake, walking out of the shallows: *walking through the water
+    /// doesn't sound like water, it sounds like hard wood.*
+    ///
+    /// **`room_at` cannot see a layer.** It answers from x, y and z,
+    /// and spec 0133 laid Elysium over the building's own coordinates,
+    /// so every point out there came back with whatever the arcade has
+    /// at that point. The water runs over the stair's footprint, and
+    /// the stair is boards.
+    ///
+    /// Its control is the layer: the same three positions asked of the
+    /// arcade still answer the arcade.
+    #[test]
+    fn elysium_is_walked_on_its_own_ground() {
+        use glam::vec3;
+
+        let reaches = a_room().reaches;
+        let (middle, _) = crate::elysium::water(reaches);
+        let wet = vec3(middle.x, -0.4, middle.z);
+        let crop = vec3(middle.x + 30.0, 0.0, middle.z - 60.0);
+        let lane = vec3(crate::elysium::way_up(reaches), 0.0, middle.z - 50.0);
+
+        for (at, want, what) in [
+            (wet, Underfoot::Water, "the shallows"),
+            (crop, Underfoot::Grass, "the crop"),
+            (lane, Underfoot::Grass, "the lane"),
+        ] {
+            assert_eq!(
+                underfoot(reaches, crate::layers::ELYSIUM, at, 0.0),
+                want,
+                "{} out on Elysium sounds like {:?}",
+                what,
+                underfoot(reaches, crate::layers::ELYSIUM, at, 0.0)
+            );
+
+            // and the building underneath still answers for itself, so
+            // this reads the layer rather than the place
+            assert_ne!(
+                underfoot(reaches, crate::layers::ARCADE, at, 0.0),
+                Underfoot::Water,
+                "the arcade under {} has been given Elysium's water",
+                what
             );
         }
     }

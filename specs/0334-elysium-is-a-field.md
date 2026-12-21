@@ -347,3 +347,64 @@ destination is visible from the arrival.
   `elysium::tests::the_porch_frames_the_door_rather_than_filling_it`.
 - The lane is still walked from the water to the door with the porch in
   the way: `elysium::tests::the_lane_is_walked_from_the_water_to_the_door`.
+
+## Five: a hole in a wall is not a door, 2026-12-21
+
+Jake, standing in front of the house piece four had built: *it doesn't
+quite read like a door, just a flat panel in a wall. walking through the
+water doesn't sound like water, it sounds like hard wood.*
+
+### The door
+
+It was an opening the wall's own thickness deep, with the lit panel
+filling it edge to edge: a rectangle of one colour inside a rectangle of
+another, which is a picture, at about the scale a picture is hung.
+
+Three things make a door read, and it had none of them.
+
+Depth, so the jamb's returns catch the light at an angle and the opening
+is a hole rather than a patch. A surround standing clear of the wall,
+which is the band the eye reads as a frame, with a threshold under it. A
+leaf, standing open against the return, which is the only one of the
+three that cannot be anything else. Spec 0334 asked for an open door and
+got an opening.
+
+And contrast, which is what the first three are for. The house's own
+colour came down, the light in the door went up, and the leaf sits far
+under both. A door drawn in one value is the flat panel he saw whatever
+shape it is.
+
+The leaf brought a fault of its own, and it is one this building has had
+before. A leaf 1.6 wide swung two thirds of a right angle reaches 1.47
+metres back, and the opening it swings into was 0.85 deep, so the door
+stood through the wall behind it. The depth of a hole and the swing of a
+door are two questions with near answers and not one question, so each
+is written down where it belongs and the test reads one off the other.
+Same shape as the imaginarium's way up.
+
+### The water
+
+`noise::underfoot` could not see a layer. It asks `room_at`, which
+answers from x, y and z alone, and spec 0133 laid Elysium over the
+building's own coordinates. So the shallows, which run over the stair's
+footprint, were the stair: boards.
+
+This is the fourth of the lists spec 0134 names, and the third to leak
+the same way. The voices leaked, then the lamps, and now the floor.
+
+Water where you are wading, by `elysium::wading`, which is the same
+question the baths ask of their own pool. Grass everywhere else, and
+that one is standing in rather than a decision: the crop is nearly all
+the walkable ground out there and grass is honest about it, but the lane
+and the strip at the waterline are sand and there is no sand recorded.
+Gravel was the other candidate and is what the field borrowed until spec
+0318, which Jake heard as a construction site.
+
+### Criteria
+
+- The leaf stands inside the opening it swings into, and the door is
+  read by three values rather than one:
+  `elysium::tests::the_leaf_stands_in_the_opening_and_is_dark_against_the_light`.
+- Elysium is walked on its own ground, and the building under it still
+  answers for itself:
+  `noise::tests::elysium_is_walked_on_its_own_ground`.
