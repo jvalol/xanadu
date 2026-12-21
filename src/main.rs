@@ -6730,9 +6730,14 @@ impl Arcade {
 
         let reaches = self.room.reaches;
         let middle = one.token.center();
-        // the panel of the block's own stone, which is what the emblem
-        // is set in. Its back face is the block's face and is wound away
-        // from it, so the two in one plane never fight.
+        // the panel the emblem is set in. Its back face is the block's
+        // face and is wound away from it, so the two in one plane never
+        // fight.
+        //
+        // **Darker than the stone it is in, and not the same.** It was
+        // `aim::PIER`, which is the block's own colour, so the panel was
+        // invisible and every emblem floated on a flat face. A mark on a
+        // stone reads as a mark because the ground under it is sunk.
         let on = |at: Vec3, size: Vec3| {
             bridge::rides_on_head(
                 reaches,
@@ -6751,7 +6756,7 @@ impl Arcade {
                     bridge::TOKEN_PROUD,
                 ),
             ),
-            aim::PIER,
+            aim::THRESHOLD_RAIL,
         );
 
         // the face of that panel, where a flat emblem lies and a round
@@ -6761,14 +6766,6 @@ impl Arcade {
         let flat = on(
             vec3(middle.x, middle.y, out - leaf * 0.5),
             vec3(bridge::TOKEN_WIDE, bridge::TOKEN_WIDE, leaf),
-        );
-        let round = on(
-            vec3(middle.x, middle.y, out),
-            vec3(
-                bridge::TOKEN_WIDE,
-                bridge::TOKEN_WIDE,
-                bridge::TOKEN_WIDE * 0.45,
-            ),
         );
         let worn = glam::vec4(one.paint.x, one.paint.y, one.paint.z, 1.0);
 
@@ -6798,27 +6795,93 @@ impl Arcade {
                     );
                 }
             }
-            // a shard of the corridor's glass: cool, and the one pinpoint
-            // highlight in the yard
+            // the corridor itself, which is panes standing in a row.
+            // A single pale square was a square, and a square beside a
+            // ball beside a ball is three shapes nobody can name
             Asked::WalkedTheMirrors => {
-                scene.push_material(cube, &flat, glam::vec4(0.76, 0.80, 0.84, 1.0), aim::DULL)
-            }
-            // the ball off the plinth, seen through as that one is
-            Asked::CrossedTheGlass => {
-                if let Some(ball) = self.ball_mesh {
+                let pane = bridge::TOKEN_WIDE * 0.2;
+
+                for nth in -1..=1 {
                     scene.push_material(
-                        ball,
-                        &round,
-                        glam::vec4(0.62, 0.70, 0.82, 0.55),
+                        cube,
+                        &on(
+                            vec3(
+                                middle.x + nth as f32 * bridge::TOKEN_WIDE * 0.33,
+                                middle.y,
+                                out - pane * 0.5,
+                            ),
+                            vec3(pane * 0.45, bridge::TOKEN_WIDE * 0.86, pane),
+                        ),
+                        glam::vec4(0.78, 0.82, 0.86, 1.0),
                         aim::DULL,
                     );
                 }
             }
+            // the ball on the plinth it stands on in the room, which is
+            // what tells it from the sun
+            Asked::CrossedTheGlass => {
+                let Some(ball) = self.ball_mesh else {
+                    return;
+                };
+                let foot = bridge::TOKEN_WIDE * 0.13;
+                let wide = bridge::TOKEN_WIDE * 0.62;
+
+                scene.push_plain(
+                    cube,
+                    &on(
+                        vec3(
+                            middle.x,
+                            middle.y - bridge::TOKEN_WIDE * 0.5 + foot * 0.5,
+                            out - foot,
+                        ),
+                        vec3(bridge::TOKEN_WIDE * 0.5, foot, foot * 2.0),
+                    ),
+                    aim::PIER,
+                );
+                scene.push_material(
+                    ball,
+                    &on(
+                        vec3(
+                            middle.x,
+                            middle.y - bridge::TOKEN_WIDE * 0.5 + foot + wide * 0.5,
+                            out,
+                        ),
+                        vec3(wide, wide, wide * 0.7),
+                    ),
+                    glam::vec4(0.62, 0.70, 0.82, 0.55),
+                    aim::DULL,
+                );
+            }
             // and a sun, which is a colour over one and needs no light on
-            // it, per the engine's spec 0015
+            // it, per the engine's spec 0015. A skirt of the same colour
+            // under one stands in for the corona
             Asked::ReachedTheSun => {
                 if let Some(ball) = self.ball_mesh {
-                    scene.push_plain(ball, &round, glam::vec4(2.4, 1.6, 0.6, 1.0));
+                    scene.push_material(
+                        ball,
+                        &on(
+                            vec3(middle.x, middle.y, out),
+                            vec3(
+                                bridge::TOKEN_WIDE,
+                                bridge::TOKEN_WIDE,
+                                bridge::TOKEN_WIDE * 0.2,
+                            ),
+                        ),
+                        glam::vec4(1.5, 0.8, 0.25, 0.4),
+                        aim::NO_SHINE,
+                    );
+                    scene.push_plain(
+                        ball,
+                        &on(
+                            vec3(middle.x, middle.y, out),
+                            vec3(
+                                bridge::TOKEN_WIDE * 0.66,
+                                bridge::TOKEN_WIDE * 0.66,
+                                bridge::TOKEN_WIDE * 0.4,
+                            ),
+                        ),
+                        glam::vec4(2.6, 1.7, 0.6, 1.0),
+                    );
                 }
             }
         }

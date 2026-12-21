@@ -5040,8 +5040,19 @@ pub fn unlaid(reaches: f32, far: f32, trail: &Trail) -> Vec<Waiting> {
         .into_iter()
         .enumerate()
         .map(|(n, what)| {
-            // two to a course, each one set back a hand's width on the
-            // one below, the way a stack of anything heavy is left.
+            // two to a course, squared up, each course standing on the
+            // whole of the one below it rather than on its stone alone.
+            //
+            // **Squared and not set back.** A hand's width of setback on
+            // a block 1.4 long does not read as a stack left by a mason,
+            // it reads as a pile that has slipped. Jake, 2026-12-20:
+            // *the blocks are stacked poorly.*
+            //
+            // **And `UNLAID_COURSE` and not `SLUNG.y`.** Stepping by the
+            // stone's own height buried every lower block's road strip
+            // and its lips inside the stone above, so a pile of five
+            // pieces of rainbow road showed one rainbow. The course is
+            // the whole block.
             //
             // **Two and not three.** Spec 0328. Three was 4.88 m of the
             // 5.5 the yard has and the third one hung over the head of
@@ -5052,8 +5063,8 @@ pub fn unlaid(reaches: f32, far: f32, trail: &Trail) -> Vec<Waiting> {
             // course puts the pile back in the rail it was moved out of.
             let (row, up) = (n % 2, n / 2);
             let at = vec3(
-                west + row as f32 * step + up as f32 * UNLAID_APART,
-                head.y + up as f32 * SLUNG.y,
+                west + row as f32 * step,
+                head.y + up as f32 * UNLAID_COURSE,
                 z,
             );
             let stone = Aabb::new(
@@ -5149,6 +5160,18 @@ pub fn unlaid(reaches: f32, far: f32, trail: &Trail) -> Vec<Waiting> {
 ///
 /// Half as thick and a quarter as tall is paint on an edge, which is all
 /// it has to do now the token says which room it is.
+/// How far the stone of one block in the stack stands over the stone of
+/// the one under it.
+///
+/// **The whole block and not its stone.** A block is its stone, the
+/// strip of road floating over it and the lip either side of that, and
+/// stepping a course by `SLUNG.y` put all three of those inside the
+/// stone above: a pile of five pieces of rainbow road showed one
+/// rainbow, on the top one. Jake, 2026-12-20: *the blocks are stacked
+/// poorly.* Every course shows its own band now, which is what says
+/// what the pile is.
+pub const UNLAID_COURSE: f32 = SLUNG.y + UNLAID_PROUD * 2.0 + UNLAID_LIP_UP;
+
 pub const UNLAID_LIP_THICK: f32 = KERB_THICK * UNLAID_SCALE * 0.55;
 
 /// And how far it stands over that strip. See [`UNLAID_LIP_THICK`].
@@ -5674,6 +5697,78 @@ pub mod tests {
                     slab.min.x,
                     slab.max.x
                 );
+            }
+        }
+    }
+
+    /// Spec 0330: a course stands on the whole of the block below it.
+    ///
+    /// **The road and its lips are the block too.** Stepping a column by
+    /// `SLUNG.y`, which is the stone alone, put every lower block's
+    /// rainbow and both its lips inside the stone above, so a pile of
+    /// five pieces of road showed two. This holds each block's road to
+    /// being clear of the stone over it.
+    #[test]
+    fn every_block_in_a_column_shows_its_road() {
+        for spans in 0..SPANS {
+            let trail = built(spans);
+            let far = reach(&trail);
+            let stacked = unlaid(REACHES, far, &trail);
+
+            for (n, under) in stacked.iter().enumerate() {
+                let top = under
+                    .kerbs
+                    .iter()
+                    .fold(under.road.max.y, |so_far, kerb| so_far.max(kerb.max.y));
+
+                for over in stacked.iter().skip(n + 1) {
+                    // only what is in this block's own column can bury it
+                    if over.stone.max.x < under.stone.min.x + 1e-3
+                        || over.stone.min.x > under.stone.max.x - 1e-3
+                    {
+                        continue;
+                    }
+
+                    assert!(
+                        over.stone.min.y > top - 1e-4,
+                        "at {} spans a block's stone starts at {:.3} over a \
+                         block whose road and lip reach {:.3}",
+                        spans,
+                        over.stone.min.y,
+                        top
+                    );
+                }
+            }
+        }
+    }
+
+    /// Spec 0330: the columns are square.
+    ///
+    /// **Jake: *the blocks are stacked poorly.*** Each course was set
+    /// back `UNLAID_APART` on the one under it, which on a block
+    /// `SLUNG.x` long is a quarter of its length of lean. A mason
+    /// squares dressed stone up.
+    #[test]
+    fn the_stack_is_squared_up() {
+        for spans in 0..SPANS {
+            let trail = built(spans);
+            let far = reach(&trail);
+            let stacked = unlaid(REACHES, far, &trail);
+
+            for (n, one) in stacked.iter().enumerate() {
+                for other in stacked.iter().skip(n + 1) {
+                    let apart = (other.stone.min.x - one.stone.min.x).abs();
+
+                    // either the next column along, or the same one
+                    assert!(
+                        apart < 1e-4 || apart > SLUNG.x - 1e-4,
+                        "at {} spans two blocks start {:.3} apart in a \
+                         column {:.3} long, which is a lean",
+                        spans,
+                        apart,
+                        SLUNG.x
+                    );
+                }
             }
         }
     }
