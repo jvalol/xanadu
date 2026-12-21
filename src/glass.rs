@@ -147,6 +147,53 @@ pub fn wing_walls(reaches: f32) -> Vec<Aabb> {
     ]
 }
 
+/// The two faces this wing has only because of what stands next to it,
+/// built for the copy that has nothing standing next to it.
+///
+/// **Three walls, because at home three is right.** The north face is
+/// the nook's wall and the east face north of the gallery's south wall
+/// is the gallery's own, so [`wing_walls`] leaves both out: a second box
+/// in either place is two surfaces in one plane, which is the fault this
+/// building has found seven times.
+///
+/// Spec 0133 then stands this wing on a shore by itself, where there is
+/// no nook and no gallery, and what was a shared wall is a hole. The
+/// storey above sat on air along its whole north edge. Jake, on the sand
+/// looking at it: *the building from the elysium side is floating.*
+///
+/// **With the stair's bay left open.** The flight comes down heading
+/// north and `elysium::tests::the_stair_comes_down_on_the_near_shore`
+/// is the whole arrival, so the one thing this must not do is wall the
+/// way out. A jamb either side of the flight and the bay open to the
+/// soffit, which is a building you walk out of rather than a doorway cut
+/// in a slab.
+pub fn borrowed_walls(reaches: f32) -> Vec<Aabb> {
+    let room = inside(reaches);
+    let (west, east) = (room.min.x - THICK, room.max.x + THICK);
+    let (face, out) = (room.max.z, room.max.z + THICK);
+    let tall = room::TALL;
+    let flight = treads(reaches)[0];
+    let (bay_west, bay_east) = (flight.min.x - JAMB, flight.max.x + JAMB);
+
+    vec![
+        // the gallery's, which has nothing through it
+        Aabb::new(
+            vec3(room.max.x, 0.0, room::gallery_wall(reaches) - THICK),
+            vec3(east, tall, face),
+        ),
+        // and the nook's, either side of the way out
+        Aabb::new(vec3(west, 0.0, face), vec3(bay_west, tall, out)),
+        Aabb::new(vec3(bay_east, 0.0, face), vec3(east, tall, out)),
+    ]
+}
+
+/// How much daylight the bay keeps either side of the flight.
+///
+/// **A hand's width and not a body's.** The flight is already what you
+/// are walking down; the jambs are there to say the wall stopped rather
+/// than to be squeezed past.
+pub const JAMB: f32 = 0.15;
+
 /// The shades over the wing's ground storey.
 ///
 /// **A room with a floor, a ceiling and no light in it is a dark shell**,
@@ -2973,6 +3020,68 @@ mod tests {
     /// Measured against the fitting's own width, so it is the drawing that
     /// is checked and not a number somebody picked: a bowl is `SCONCE_WIDE`
     /// across wherever it is drawn.
+    /// Jake, on the sand: *the building from the elysium side is
+    /// floating.*
+    ///
+    /// **Walked round the footprint rather than counted.** The fault was
+    /// a missing wall, and a test that counts walls passes with the
+    /// wrong three. This walks the line the storey above comes down on
+    /// and asks what is under it at every step, which is the question
+    /// the picture asked.
+    #[test]
+    fn the_storey_above_comes_down_on_something_all_the_way_round() {
+        let reaches = reaches();
+        let foot = over(reaches);
+        let flight = treads(reaches)[0];
+        let up = room::TALL * 0.5;
+        let holds: Vec<Aabb> = wing_walls(reaches)
+            .into_iter()
+            .chain(borrowed_walls(reaches))
+            .collect();
+        let (mut stepped, mut open) = (0, 0);
+        let mut step = 0.0;
+
+        while step <= 1.0 {
+            let along = |a: f32, b: f32| a + (b - a) * step;
+
+            for at in [
+                vec3(along(foot.min.x, foot.max.x), up, foot.min.z + 0.15),
+                vec3(along(foot.min.x, foot.max.x), up, foot.max.z - 0.15),
+                vec3(foot.min.x + 0.15, up, along(foot.min.z, foot.max.z)),
+                vec3(foot.max.x - 0.15, up, along(foot.min.z, foot.max.z)),
+            ] {
+                stepped += 1;
+
+                if holds.iter().any(|one| {
+                    at.x >= one.min.x && at.x <= one.max.x && at.z >= one.min.z && at.z <= one.max.z
+                }) {
+                    continue;
+                }
+
+                // the one hole is the way out, which the flight comes
+                // down through
+                open += 1;
+                assert!(
+                    at.z > foot.max.z - THICK - 1e-3
+                        && at.x > flight.min.x - JAMB * 2.0
+                        && at.x < flight.max.x + JAMB * 2.0,
+                    "nothing holds the storey above up at {:.2},{:.2}",
+                    at.x,
+                    at.z
+                );
+            }
+
+            step += 0.004;
+        }
+
+        assert!(stepped > 900, "only {} steps round the foot", stepped);
+        assert!(
+            open > 20,
+            "the way out is {} steps wide, so it is shut",
+            open
+        );
+    }
+
     /// Jake, on the Elysium shore looking up at the stair: *the rails
     /// here go the wrong way.*
     ///

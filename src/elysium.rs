@@ -179,6 +179,15 @@ pub fn solid(reaches: f32, at_: Vec3) -> Vec<Aabb> {
     // the walls, because this room is that room stood end for end.
     out.push(place.box_of(crate::glass::lid(reaches)));
 
+    // and the walls this wing has no neighbours to borrow, which are
+    // drawn here and so stand here: what you see and what stops you come
+    // off one list or they come apart
+    out.extend(
+        crate::glass::borrowed_walls(reaches)
+            .into_iter()
+            .map(|box_| place.box_of(box_)),
+    );
+
     // **And the colonnade, which you could walk through.** It was drawn and
     // not stood: fifteen columns you passed straight into, which is the one
     // fault that cannot be argued as a first build. The steps are here too,
@@ -723,6 +732,22 @@ pub fn draw(
     }
 
     crate::glass::draw(scene, reaches, since, eye, fold, placing(reaches), meshes);
+
+    // **And the two walls the wing borrows from its neighbours.** It has
+    // no neighbours here, so the storey above stood on air along its
+    // whole north edge: Jake, on the sand, *the building from the elysium
+    // side is floating.* See `glass::borrowed_walls`, which leaves the
+    // stair's bay open because that is the way out.
+    for wall in crate::glass::borrowed_walls(reaches) {
+        let wall = placing(reaches).box_of(wall);
+
+        scene.push_material(
+            cube,
+            &Transform::at(wall.center()).with_scale(wall.size()),
+            crate::aim::GLASS_WALL,
+            crate::aim::MATTE,
+        );
+    }
 
     // and the water over the bed, which is the only thing here that is not
     // a thing you stand on. Drawn from `sea`'s own surface where the

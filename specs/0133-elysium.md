@@ -451,3 +451,29 @@ is an answer arrived at another way.
 Its criterion: a board on the rake lies along the stair it is on, in
 the room and in its turned copy, by
 `glass::tests::a_board_on_the_rake_climbs_the_stair_it_is_on`.
+
+## The wing's borrowed walls, 2026-12-21
+
+Jake, on the sand a few minutes later: *the building from the elysium
+side is floating.*
+
+The wing has three walls and is right to have three. Its north face is
+the nook's wall and its east face north of the gallery is the
+gallery's, so `glass::wing_walls` leaves both out; a second box in
+either place is two surfaces in one plane, which is the fault this
+building has found seven times.
+
+Here there is no nook and no gallery. What was a shared wall was a
+hole, and the storey above stood on air along its whole north edge and
+most of its east one.
+
+So `glass::borrowed_walls` builds the two faces that only exist because
+of what stands next to them, and only this side draws them. The one
+thing it must not do is wall the way out: the flight comes down heading
+north and that is the arrival. A jamb either side of it and the bay
+open to the soffit, which is a building you walk out of rather than a
+doorway cut in a slab.
+
+Its criterion: the storey above comes down on something at every step
+round its own footprint, bar the bay, by
+`glass::tests::the_storey_above_comes_down_on_something_all_the_way_round`.
