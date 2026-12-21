@@ -917,6 +917,31 @@ pub const ELYSIUM_HILL: Vec4 = vec4(0.60, 0.63, 0.67, 1.0);
 /// between stalks is in their shade all day.
 pub const ELYSIUM_FIELD: Vec4 = vec4(0.60, 0.50, 0.30, 1.0);
 
+/// The house at the end of Elysium's lane, its roof, and the trees that
+/// line the way up to it. Spec 0334.
+///
+/// **Warm, and lighter than the ruin it stands behind.** The colonnade
+/// is weathered stone and this is a house somebody keeps: the one thing
+/// out here that is not falling down. Its front faces away from the sun
+/// at this hour and is lit by the sky, so the reflectance carries the
+/// warmth the light will not.
+pub const ELYSIUM_HOUSE: Vec4 = vec4(1.90, 1.34, 0.78, 1.0);
+
+/// Its roof, which is the half of it you see from across the water.
+///
+/// Red, because a tile is, and dark enough to read against a gold field
+/// from two hundred metres. The one saturated thing in the place.
+pub const ELYSIUM_TILES: Vec4 = vec4(1.80, 0.80, 0.46, 1.0);
+
+/// And the cypresses.
+///
+/// **Nearly black, which is what they are for.** Everything else in
+/// Elysium lies down and is pale: the water, the shore, the crop, the
+/// ruin. These are the only verticals, and what they have to do is cut
+/// a gold field with a dark line. Green enough to be a tree when you
+/// stand under one.
+pub const CYPRESS: Vec4 = vec4(0.19, 0.27, 0.14, 1.0);
+
 /// Sand the water has been over, along both of spec 0133's shores.
 ///
 /// Darker and a shade cooler than `SHORE`, which is what wet sand is.

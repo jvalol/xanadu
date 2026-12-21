@@ -350,6 +350,19 @@ still marked unbuilt have no test yet and are what is left.
 - Thinning with distance, so the frame fits, and never in steps, so no
   ground grows a crop while you watch
   it. — `elysium::tests::the_crop_thins_with_distance_and_never_in_steps`
+- A body walks spec 0334's lane from the water to the door, which the
+  ruin's own fallen columns stopped it
+  doing. — `elysium::tests::the_lane_is_walked_from_the_water_to_the_door`
+- The doorway at the end of it is the way out and the wall beside it is
+  a wall. — `elysium::tests::only_the_doorway_takes_you_home`
+- It puts you down beside the glass rather than in front of it, so the
+  way home is not a
+  turnstile. — `elysium::tests::the_door_does_not_put_you_back_through_the_glass`
+- And walking into it really does land you there, which is the wiring
+  and not the
+  arithmetic. — `tests::the_door_at_the_end_of_the_lane_puts_you_back_at_the_ball`
+- The cypresses stand off the lane they
+  line. — `elysium::tests::the_cypresses_stand_off_the_lane`
 - And that hour is the layer's, so the building's clock does not move
   it, and so is the weather at it, which the hour alone never pinned.
   — `tests::the_hour_is_the_layers_and_not_the_buildings`

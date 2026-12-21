@@ -1883,6 +1883,10 @@ struct Arcade {
     /// rooms were a slide apart. `elysium::placing` says where the copy
     /// stands now, and it says it in one place.
     went_through: bool,
+    /// Whether the crossing in progress is spec 0334's door rather than
+    /// spec 0133's glass, which is the difference between the far side
+    /// being this room's copy and being one spot in the arcade.
+    coming_home: bool,
     /// How far into that crossing you are, nought to two, per
     /// `elysium::fold`: one is the top, where the glass has closed and the
     /// room swaps, and the rest is it opening again. Once it starts it runs
@@ -2358,6 +2362,8 @@ struct Arcade {
     tuft: Option<MeshId>,
     /// Spec 0334's wheat, which stands on `tuft` at its own size.
     ears: Vec<TextureId>,
+    /// And spec 0334's cypresses, which are one turned mesh.
+    cypress: Option<MeshId>,
     blades: Vec<TextureId>,
     heads: Vec<TextureId>,
     /// Patches of fallen leaves, a handful of pictures to lay about.
@@ -3034,6 +3040,7 @@ impl Arcade {
             showing_map: true,
             layer: layers::ARCADE,
             went_through: false,
+            coming_home: false,
             going_through: 0.0,
             held_by: None,
             plan_says: Vec::new(),
@@ -3261,6 +3268,7 @@ impl Arcade {
             storey_wall_skin: Vec::new(),
             tuft: None,
             ears: Vec::new(),
+            cypress: None,
             blades: Vec::new(),
             litter: Vec::new(),
             heads: Vec::new(),
@@ -4308,12 +4316,25 @@ impl Arcade {
         // `Placed::of` is its own inverse, so this one line is the way out
         // and the way home both.
         if std::mem::take(&mut self.went_through) {
-            let at = elysium::placing(self.room.reaches).of(self.at);
+            // **Or spec 0334's door, which does not read the other
+            // layer's copy of where you are standing.** `of` is its own
+            // inverse and that is the whole of the glass; the door is
+            // somewhere else entirely and its far side is one named
+            // spot in one room. See `elysium::home_again`.
+            let at = if std::mem::take(&mut self.coming_home) {
+                let (spot, looking) = elysium::home_again(self.room.reaches);
+
+                self.layer = layers::ARCADE;
+                self.yaw = looking;
+                spot
+            } else {
+                self.layer = self.layer.across();
+                elysium::placing(self.room.reaches).of(self.at)
+            };
 
             self.at = at;
             self.plant_the_eye(at.y);
             self.falling = 0.0;
-            self.layer = self.layer.across();
 
             // **And it does not take your hands off the keys.** This let go
             // of all four lists, which `focus_changed` does because a key
@@ -13696,14 +13717,35 @@ impl Arcade {
         // at. Standing and looking is not walking, which is what leaves
         // spec 0064's exhibit alone.
         let mut pushing = None;
+        let mut by_the_door = false;
 
         if going.length_squared() > 1e-6 {
-            if let Some(middle) = elysium::through(
+            // **And spec 0334's door, which is the same gesture.** One
+            // `Option<Vec3>` apiece, read by the one test below, so the
+            // two ways out of Elysium cannot come apart: the glass is
+            // how you got in and the door at the end of the lane is how
+            // you leave, and leaning is not a mechanism either way.
+            //
+            // The glass first. They are thirty metres apart and cannot
+            // both answer, so the order is only an order.
+            let found = elysium::through(
                 self.room.reaches,
                 self.layer,
                 self.looking_from(),
                 self.facing(),
-            ) {
+            )
+            .or_else(|| {
+                by_the_door = true;
+
+                elysium::home(
+                    self.room.reaches,
+                    self.layer,
+                    self.looking_from(),
+                    self.facing(),
+                )
+            });
+
+            if let Some(middle) = found {
                 // **Are you walking at that glass**, which is asked of what
                 // you want and not of what you got. It asked the second:
                 // whether the plinth had already taken your movement away,
@@ -13741,6 +13783,15 @@ impl Arcade {
         // without stopping the transition should happen without delay. His
         // log had the first one climbing to 0.89 and falling away, which is
         // what leaning on something that does not give gets you.
+        // **Which of the two it is, taken when the crossing is, and not
+        // after.** `held_by` is the thing that cannot be let go of, so
+        // where it lets you out is settled by the same frame that takes
+        // hold: read later it would be read against wherever the fold
+        // has carried you.
+        if self.held_by.is_none() && pushing.is_some() {
+            self.coming_home = by_the_door;
+        }
+
         self.held_by = self.held_by.or(pushing);
 
         if self.held_by.is_some() {
@@ -16106,6 +16157,7 @@ impl Game for Arcade {
         self.tuft = Some(renderer.add_mesh(&field::tuft_mesh()));
         // and spec 0334's wheat, which stands on that same mesh. Four
         // pictures of it, for the blades' reason below.
+        self.cypress = Some(renderer.add_mesh(&elysium::cypress_mesh()));
         self.ears = (0..elysium::EARS as u32)
             .map(|n| renderer.add_texture(&elysium::ears(0x7C41u32.wrapping_add(n * 4703))))
             .collect();
@@ -17991,6 +18043,7 @@ impl Game for Arcade {
                         sea: self.elysium_sea_mesh,
                         hill: self.hill,
                         beyond: self.elysium_beyond,
+                        cypress: self.cypress,
                         crop: match (self.tuft, self.ears.first_chunk::<{ elysium::EARS }>()) {
                             (Some(stalk), Some(ears)) => Some(elysium::Crop { stalk, ears: *ears }),
                             _ => None,
@@ -28324,8 +28377,66 @@ mod tests {
         );
     }
 
+    /// Spec 0334: the door at the end of the lane is the other way out,
+    /// and it puts you in the room you came in by.
+    ///
+    /// **Driven and not asked.** `elysium::home` says whether walking
+    /// there is going home and `home_again` says where it lands you;
+    /// neither of them is the thing that could break. What could is the
+    /// wiring: the same latch carries both crossings and one flag says
+    /// which, so the fault this is here for is a door that folds the
+    /// frame and then puts you down at the glass's far side.
+    ///
+    /// Its control is that flag left unset, which walks you out of a
+    /// house in Elysium and into the air over the arcade's own shore.
+    #[test]
+    fn the_door_at_the_end_of_the_lane_puts_you_back_at_the_ball() {
+        let mut game = Arcade::new();
+        let reaches = game.room.reaches;
+        let door = elysium::doorway(reaches).center();
+        let at = vec3(door.x, 0.0, door.z + 1.2);
+
+        game.layer = layers::ELYSIUM;
+        game.at = at;
+        game.eye = at.y;
+        game.yaw = 0.0;
+        game.pitch = 0.0;
+
+        // **Through `aimed_and_moved` and not through `gone`.** The
+        // fold winds in `gone` and the move itself is in the caller, so
+        // a test that drives the walk alone watches the crossing run to
+        // the end and leaves you standing in the house.
+        game.walking = [true, false, false, false];
+
+        for _ in 0..480 {
+            game.aimed_and_moved(1.0 / 60.0);
+
+            if game.layer == layers::ARCADE {
+                break;
+            }
+        }
+
+        let (spot, looking) = elysium::home_again(reaches);
+
+        assert_eq!(
+            game.layer,
+            layers::ARCADE,
+            "eight seconds of walking into the door and you are still in \
+             Elysium, at {:?}",
+            game.at
+        );
+        assert!(
+            game.at.distance(spot) < 1.0,
+            "the door puts you down at {:?} rather than beside the glass \
+             at {:?}",
+            game.at,
+            spot
+        );
+        assert_eq!(game.yaw, looking, "the door leaves you facing the wall");
+    }
+
     /// Spec 0133: and it starts the moment you walk at it, not when the
-    /// plinth stops you.""
+    /// plinth stops you."""
     ///
     /// **The delay Jake timed off his own run**: the transition is delayed
     /// from when i walk up to the ball to when i go through. The latch

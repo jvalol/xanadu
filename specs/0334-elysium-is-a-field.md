@@ -1,6 +1,6 @@
 # 0334 Elysium is a field
 
-**Status:** draft
+**Status:** implemented
 **Date:** 2026-12-21
 
 ## Goal
@@ -136,8 +136,7 @@ than flattened from behind.
 **The criteria stay in spec 0133**, which is where this place's are
 and where they have to agree with each other. That spec's line about
 the sun now says low and going down as well as up, and names the test
-that holds it. This one is the brief and holds none of its own, so it
-stays a draft until all three pieces are in.
+that holds it.
 
 ## Two: the wheat, 2026-12-21
 
@@ -186,13 +185,19 @@ place is always looked at from. At a hundred and full thickness the
 frame took 15.97 ms of its 16.7, all of it on the processor building
 and pushing twenty thousand stands; the card drew them in three.
 
-So the crop thins with distance: full to 24 metres, down to a fifth of
+So the crop thins with distance: full to 18 metres, down to a tenth of
 that by a hundred. Thinner and not smaller, because fewer stands grown
 bigger is a crop that swells as you walk towards it, and invisible
 because the ground is already the crop's colour. Continuously, because
 in steps a cell gains forty stands at once thirty metres out, which is
-a patch of ground growing a crop while you watch. 7.38 ms now, with
-the worst frame at 8.87.
+a patch of ground growing a crop while you watch.
+
+Measured at the two views that matter. Across the water from where the
+stair lands, half the reach is sea: 4.9 ms. Standing in the middle of
+the far shore with land the whole way round, which is the worst this
+place has: 11.31 ms, 95th 12.22, worst 13.66. The first pass at those
+numbers was 13.43 and a 25.81 worst, which is what moved the thinning
+from a fifth to a tenth.
 
 ### What this does not do
 
@@ -200,3 +205,78 @@ The light is sidelight and the crop is gold facing the sun. Facing
 away from it the frame is violet and the wheat is the only warm thing
 in it, which is what an evening is and is not something an hour can
 fix.
+
+## Three: the end of the path, 2026-12-21
+
+Done, and the place is a passage now rather than a pocket.
+
+**The lane.** A door at the end of nothing is a door in a field, so
+there is a way to it: bare ground from the waterline, through the
+colonnade, to the house. Half a column off the crossing's own middle,
+because the colonnade has fifteen columns centred on that middle and a
+lane down it walks into the eighth. The walk from the water stopped
+dead at the ruin on its first run, 36 metres short of the door.
+
+**The cypresses.** Seven pairs, from the ruin up to the house, none of
+them the same height or evenly spaced. What they are for is the
+vertical: everything else here lies down. The water, the shore, the
+crop, the colonnade's own fallen half. They are the only thing
+standing up between the ruin and the door, and the door is at the end
+of what they make.
+
+Matte, which took a second look. Drawn with the building's pinpoint
+highlight they each wore a lit stripe down their whole length: a
+pinpoint on a shape this close to a cylinder is not a point.
+
+One turned mesh, not a tree. A cypress has no outline a foliage system
+is needed for: it is a spindle fattest a fifth of the way up, tapering
+to a point, and nearly black. No bole either, since a Mediterranean
+cypress carries foliage to a foot off the ground and the foot of this
+one stands in metre-high wheat.
+
+**The house.** Low, long, plain, with a tiled roof that oversails, and
+a door standing open in the middle of its front. The one thing out
+here that is not a ruin. The near wall is two jambs and a lintel
+rather than a box with a hole in it, which is how every other opening
+in this building is built and is what makes it read as a door.
+
+**And the door is the way out.** Walking into it is the same gesture
+as walking into the glass: one `Option<Vec3>` apiece, read by the same
+two lines in the game loop, so the two ways out of this place cannot
+drift apart. It puts you down beside the ball in the room you came in
+by, facing the stair.
+
+Beside it and facing the stair is the one placement that does not
+undo itself. In front of the glass, still holding forward, you walk
+straight back in; behind it you face the room's dead end. So this is
+the one arrival in the building that turns you, against the rule the
+glass keeps, and for a reason the glass does not have: there the two
+rooms stand end for end, and here you walked north out of a door in a
+field into a room that has no north.
+
+### The ruin gives up one fallen column
+
+A column falls along its row, east off its own foot, so it reaches
+three and a half metres on and the one that blocks a lane is not the
+one beside it. The back row's seventh stood four metres short of the
+way up and lay straight across it.
+
+It stands now, by the lane's own footprint rather than by a number
+somebody wrote down, which is the rule this building already uses for
+the village's carts, the bridge's abutment and the pond's stone. The
+ruin's lists say which columns are down and this says which of those
+cannot be, so the lane costs the colonnade one fallen column and
+nothing else.
+
+### Criteria
+
+Spec 0133 holds this place's criteria, because that is where they have
+to agree with each other, and the four this piece adds are there with
+the rest:
+
+- `elysium::tests::the_lane_is_walked_from_the_water_to_the_door`
+- `elysium::tests::only_the_doorway_takes_you_home`
+- `elysium::tests::the_door_does_not_put_you_back_through_the_glass`
+- `elysium::tests::the_cypresses_stand_off_the_lane`
+- and `tests::the_door_at_the_end_of_the_lane_puts_you_back_at_the_ball`,
+  which drives the game rather than asking it.

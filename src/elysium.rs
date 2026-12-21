@@ -160,6 +160,10 @@ pub fn solid(reaches: f32, at_: Vec3) -> Vec<Aabb> {
     // the building is not on, and wants no such test.
     out.push(ground(at_));
 
+    // and spec 0334's house, which is the only thing out here you can
+    // walk into rather than past
+    out.extend(walls(reaches));
+
     out.extend(
         crate::glass::solid(reaches)
             .into_iter()
@@ -709,8 +713,8 @@ pub fn thinned(off: f32) -> u32 {
 }
 
 /// How far out the crop is full, and what share of it is left at the end.
-pub const THICK_TO: f32 = 24.0;
-pub const THINNEST: f32 = 0.22;
+pub const THICK_TO: f32 = 18.0;
+pub const THINNEST: f32 = 0.10;
 
 /// Where it does not grow: the water, the building, and the ruin's steps.
 ///
@@ -739,7 +743,313 @@ pub fn bare(reaches: f32, at_: Vec3) -> bool {
         .map(|box_| place.box_of(*box_))
         .any(|box_| over(&box_))
         || stylobate(reaches).iter().any(over)
+        // nor on spec 0334's lane, nor in the house at the end of it:
+        // a crop growing up the middle of the way to a door is a way
+        // nobody has walked
+        || over(&lane(reaches))
+        || over(&house(reaches))
 }
+
+/// The lane up to the house: where it runs, and how wide it is.
+///
+/// **Because a door at the end of nothing is a door in a field.** Spec
+/// 0334's third piece is a way out, and a way out has to be seen to be
+/// one from the other side of the water. A line of bare ground from the
+/// waterline, through the colonnade, to a door, is the whole of what
+/// says there is somewhere to walk to.
+///
+/// On the crossing's own middle, which is where the stair puts you down
+/// and so is where you come out of the water.
+pub const LANE_WIDE: f32 = 2.6;
+
+/// Which line the lane, the trees and the house all stand on.
+///
+/// **Half a column off the crossing's middle, so the way runs through a
+/// bay.** The colonnade has an odd number of columns and is centred on
+/// the same middle everything else here is, so the lane drawn down that
+/// middle ran into the eighth column of fifteen: the walk up it stopped
+/// dead at the ruin, 36 metres short of the door, which is what
+/// `the_lane_is_walked_from_the_water_to_the_door` was written to catch
+/// and did on its first run.
+///
+/// One function because three things read it. Written out three times
+/// it is three things that agree until one of them is moved.
+pub fn way_up(reaches: f32) -> f32 {
+    at(reaches).x + crate::elysium::COLUMN_APART * 0.5
+}
+
+pub fn lane(reaches: f32) -> Aabb {
+    let (_, far) = shores(reaches);
+    let half = LANE_WIDE * 0.5;
+    let middle = way_up(reaches);
+
+    Aabb::new(
+        vec3(middle - half, 0.0, house(reaches).min.z),
+        vec3(middle + half, 0.0, far.max.z),
+    )
+}
+
+/// The house at the end of it: the whole box it stands in.
+///
+/// **Low and long and plain.** It is the one thing in Elysium that is
+/// not a ruin, and what it has to read as from two hundred metres is a
+/// roof with a door under it. A tall one would argue with the colonnade
+/// it stands behind.
+pub fn house(reaches: f32) -> Aabb {
+    let middle = way_up(reaches);
+    let (_, far) = shores(reaches);
+    let face = far.min.z + BEHIND;
+
+    Aabb::new(
+        vec3(middle - HOUSE_LONG * 0.5, 0.0, face - HOUSE_DEEP),
+        vec3(middle + HOUSE_LONG * 0.5, HOUSE_TALL, face),
+    )
+}
+
+/// How far up the far shore it stands, and how big it is.
+///
+/// **Past the colonnade and not beside it.** The ruin is at the shore's
+/// own middle and this is up behind it, so the walk is water, then
+/// ruin, then house: three things in a row rather than two things to
+/// choose between.
+pub const BEHIND: f32 = 24.0;
+pub const HOUSE_LONG: f32 = 9.4;
+pub const HOUSE_DEEP: f32 = 6.2;
+pub const HOUSE_TALL: f32 = 2.9;
+pub const HOUSE_THICK: f32 = 0.35;
+
+/// How wide and how tall the door standing open in it is.
+pub const DOOR_WIDE: f32 = 1.5;
+pub const DOOR_TALL: f32 = 2.15;
+
+/// The opening itself, as the space you walk into.
+pub fn doorway(reaches: f32) -> Aabb {
+    let whole = house(reaches);
+    let middle = way_up(reaches);
+    let half = DOOR_WIDE * 0.5;
+
+    Aabb::new(
+        vec3(middle - half, 0.0, whole.max.z - HOUSE_THICK),
+        vec3(middle + half, DOOR_TALL, whole.max.z),
+    )
+}
+
+/// What the house is made of: four walls with the door cut out of one,
+/// and a floor under them.
+///
+/// **The near wall in three pieces and not one with a hole in it.** A
+/// hole is a shape this building has no way to say; a jamb either side
+/// and a lintel over is how every other opening here is built, and it
+/// is the thing that makes the opening read as a door rather than as a
+/// dark patch.
+pub fn walls(reaches: f32) -> Vec<Aabb> {
+    let whole = house(reaches);
+    let door = doorway(reaches);
+    let (in_x, in_z) = (HOUSE_THICK, HOUSE_THICK);
+    let tall = HOUSE_TALL;
+
+    vec![
+        // the back and the two flanks
+        Aabb::new(whole.min, vec3(whole.max.x, tall, whole.min.z + in_z)),
+        Aabb::new(whole.min, vec3(whole.min.x + in_x, tall, whole.max.z)),
+        Aabb::new(
+            vec3(whole.max.x - in_x, 0.0, whole.min.z),
+            vec3(whole.max.x, tall, whole.max.z),
+        ),
+        // and the front, as two jambs under a lintel
+        Aabb::new(
+            vec3(whole.min.x, 0.0, whole.max.z - in_z),
+            vec3(door.min.x, tall, whole.max.z),
+        ),
+        Aabb::new(
+            vec3(door.max.x, 0.0, whole.max.z - in_z),
+            vec3(whole.max.x, tall, whole.max.z),
+        ),
+        Aabb::new(
+            vec3(door.min.x, DOOR_TALL, whole.max.z - in_z),
+            vec3(door.max.x, tall, whole.max.z),
+        ),
+    ]
+}
+
+/// The roof over it: two slopes meeting on a ridge down its length.
+///
+/// Returned as a middle, a size and a lean apiece, because a sloped slab
+/// is a box that has been turned and an `Aabb` cannot say turned.
+pub fn roof(reaches: f32) -> [(Vec3, Vec3, f32); 2] {
+    let whole = house(reaches);
+    let half = HOUSE_DEEP * 0.5 + EAVES;
+    let long = (half * half + RIDGE * RIDGE).sqrt();
+    let lean = RIDGE.atan2(half);
+    let middle = whole.center();
+
+    [-1.0f32, 1.0].map(|side| {
+        (
+            vec3(
+                middle.x,
+                HOUSE_TALL + RIDGE * 0.5,
+                middle.z + side * half * 0.5,
+            ),
+            vec3(HOUSE_LONG + EAVES * 2.0, TILES, long),
+            -side * lean,
+        )
+    })
+}
+
+/// How far the roof oversails, how high the ridge stands over the wall
+/// head, and how thick the covering is.
+///
+/// **It oversails, because a roof flush with its walls is a lid.** The
+/// shadow the eaves throw down the front is most of what says this is a
+/// building and not a box, and it is the only shadow on a wall that
+/// faces away from the sun at this hour.
+pub const EAVES: f32 = 0.55;
+pub const RIDGE: f32 = 1.15;
+pub const TILES: f32 = 0.16;
+
+/// Where the cypresses stand: a place and a height apiece.
+///
+/// **Two rows and an odd number is not the point.** What a cypress is
+/// for here is the vertical: everything else in Elysium is lying down,
+/// the water, the shore, the crop, the colonnade's own fallen half. A
+/// line of them either side of the lane is the only thing standing up
+/// between the ruin and the house, and the door is at the end of what
+/// they make.
+///
+/// **Not evenly, and not all one height.** A row at one spacing and one
+/// size is a fence. Each is given its own by the lane's own numbers, so
+/// the row is a row that was planted rather than drawn.
+pub fn cypresses(reaches: f32) -> Vec<(Vec3, f32)> {
+    let lane = lane(reaches);
+    let middle = way_up(reaches);
+    let house = house(reaches);
+    let from = house.max.z + CYPRESS_OFF;
+    let mut seed = 0xB17E_u64;
+    let mut roll = move || {
+        seed ^= seed >> 30;
+        seed = seed.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        seed ^= seed >> 27;
+        seed = seed.wrapping_mul(0x94D0_49BB_1331_11EB);
+        seed ^= seed >> 31;
+
+        (seed >> 40) as f32 / (1u64 << 24) as f32
+    };
+    let mut out = Vec::new();
+
+    for n in 0..CYPRESSES {
+        // from the house back towards the water, so the row ends at the
+        // colonnade and the walk between them is between the two
+        let along = from + n as f32 * CYPRESS_APART;
+
+        for side in [-1.0f32, 1.0] {
+            let off = lane.max.x - middle + CYPRESS_OFF + roll() * 0.7;
+
+            out.push((
+                vec3(middle + side * off, 0.0, along + (roll() - 0.5) * 1.6),
+                CYPRESS_TALL * (0.78 + roll() * 0.44),
+            ));
+        }
+    }
+
+    out
+}
+
+/// How many pairs of them, how far apart, how far off the lane, and how
+/// tall the middling one is.
+pub const CYPRESSES: usize = 7;
+pub const CYPRESS_APART: f32 = 5.4;
+pub const CYPRESS_OFF: f32 = 1.9;
+pub const CYPRESS_TALL: f32 = 8.2;
+
+/// How wide a cypress is at its widest, as a share of how tall it is.
+pub const CYPRESS_WIDE: f32 = 0.17;
+
+/// One, turned: a spindle fattest a fifth of the way up and tapering to
+/// a point.
+///
+/// **No trunk.** A Mediterranean cypress carries foliage to within a
+/// foot of the ground, and the foot of this one stands in wheat that is
+/// a metre tall. A bole modelled here is a bole nobody can see.
+pub fn cypress_mesh() -> blitzkit::mesh::MeshData {
+    crate::cellar::turned(10, 22, |up| {
+        let wide = CYPRESS_WIDE * (up.powf(0.42) * std::f32::consts::PI).sin();
+
+        (up, wide.max(0.012))
+    })
+}
+
+/// Whether walking there takes you home, and where the doorway's middle
+/// is if it does.
+///
+/// **The same shape as [`through`] and for the same reason.** Walking
+/// into the glass is a crossing and not a slide, and so is walking into
+/// the door: you hold forward, the frame folds, and you are somewhere
+/// else. One answer, read by the same two lines in the game loop, so
+/// the two ways out of this place cannot drift apart.
+///
+/// It asks the doorway and not the house, so walking at the wall beside
+/// the door is walking at a wall.
+pub fn home(reaches: f32, layer: crate::layers::Layer, from: Vec3, facing: Vec3) -> Option<Vec3> {
+    if layer != crate::layers::ELYSIUM {
+        return None;
+    }
+
+    let door = doorway(reaches);
+    let middle = door.center();
+
+    if from.distance(middle) > AT_IT + DOOR_WIDE {
+        return None;
+    }
+
+    let to = middle - from;
+    let along = to.dot(facing);
+
+    if along <= 0.0 {
+        return None;
+    }
+
+    let off = to - facing * along;
+
+    match off.x.abs() <= DOOR_WIDE * 0.5 && off.y.abs() <= DOOR_TALL * 0.5 {
+        true => Some(middle),
+        false => None,
+    }
+}
+
+/// Where the door puts you down, and which way you are then looking.
+///
+/// **In the room you came in by, beside the ball.** Elysium is the one
+/// afterlife in the ancient world that is not final: a thousand years,
+/// a summons, Lethe, and up again. The ball is how you got in and has
+/// been the only way back, so the door at the far end makes this a
+/// passage instead of a pocket. Spec 0334.
+///
+/// **Beside it and facing the stair**, which is the one placement that
+/// does not undo itself. Put down in front of the glass still holding
+/// forward, you walk straight back into it and never leave. Behind it
+/// you face the room's dead end. Off to one side, looking the way the
+/// stair is, holding forward walks you up the room and out.
+///
+/// So this is the one arrival in the building that turns you, against
+/// the rule the glass keeps: Jake, of the glass, *why is a turn
+/// rotation necessary*. There the two rooms stand end for end and no
+/// turn is needed. Here you walked north out of a door in a field and
+/// the room has no north.
+pub fn home_again(reaches: f32) -> (Vec3, f32) {
+    let (ball, radius) = crate::glass::ball(reaches);
+    let room = crate::glass::inside(reaches);
+
+    (
+        vec3(ball.x - radius - CLEAR, room.min.y, ball.z),
+        std::f32::consts::PI,
+    )
+}
+
+/// How far clear of the glass you are put down, past its own face.
+///
+/// Enough that the first frame is not inside `through`'s reach, or the
+/// way home is a turnstile.
+pub const CLEAR: f32 = 1.6;
 
 /// How many texels across a stand of wheat is drawn.
 pub const EAR: u32 = 128;
@@ -862,6 +1172,9 @@ pub struct Ground {
     pub beyond: Option<blitzkit::renderer::scene::MeshId>,
     /// What grows on all of it: see [`wheat`].
     pub crop: Option<Crop>,
+    /// And the one turned mesh the trees up the lane are: see
+    /// [`cypress_mesh`].
+    pub cypress: Option<blitzkit::renderer::scene::MeshId>,
 }
 
 /// The wheat's mesh and its pictures, where the renderer has them.
@@ -1015,6 +1328,43 @@ pub fn draw(
                         WHEAT_WIDE * size,
                     )),
                 crate::aim::ELYSIUM_WHEAT,
+                crate::aim::NO_SHINE,
+            );
+        }
+    }
+
+    // **And the end of the lane: the house, its roof, and the trees
+    // that line the way up to it.** Spec 0334. After the crop, because
+    // the crop stands in front of all three of them.
+    for wall in walls(reaches) {
+        scene.push_material(
+            cube,
+            &Transform::at(wall.center()).with_scale(wall.size()),
+            crate::aim::ELYSIUM_HOUSE,
+            crate::aim::MATTE,
+        );
+    }
+
+    for (middle, size, lean) in roof(reaches) {
+        scene.push_material(
+            cube,
+            &Transform::at(middle)
+                .with_rotation(glam::Quat::from_rotation_x(lean))
+                .with_scale(size),
+            crate::aim::ELYSIUM_TILES,
+            crate::aim::MATTE,
+        );
+    }
+
+    if let Some(tree) = ground_.and_then(|g| g.cypress) {
+        for (foot, tall) in cypresses(reaches) {
+            scene.push_material(
+                tree,
+                &Transform::at(foot).with_scale(Vec3::splat(tall)),
+                crate::aim::CYPRESS,
+                // no highlight: a cypress is foliage, and a pinpoint on
+                // a shape this close to a cylinder smears into a lit
+                // stripe down the whole length of it
                 crate::aim::NO_SHINE,
             );
         }
@@ -1451,9 +1801,11 @@ pub fn behind(reaches: f32) -> Vec<(Vec3, bool)> {
         .into_iter()
         .enumerate()
         .map(|(n, (stood, _))| {
+            let foot = vec3(stood.x, stood.y, stood.z - ROWS_BACK);
+
             (
-                vec3(stood.x, stood.y, stood.z - ROWS_BACK),
-                behind_standing(n),
+                foot,
+                behind_standing(n) || across_the_lane(reaches, foot, n),
             )
         })
         .collect()
@@ -1581,13 +1933,40 @@ pub fn colonnade(reaches: f32) -> Vec<(Vec3, bool)> {
     (0..COLUMNS)
         .map(|n| {
             let along = n as f32 * COLUMN_APART - run * 0.5;
+            let foot = vec3(middle.x + along, stands_on(), far.max.z - COLONNADE_BACK);
 
-            (
-                vec3(middle.x + along, stands_on(), far.max.z - COLONNADE_BACK),
-                standing(n),
-            )
+            (foot, standing(n) || across_the_lane(reaches, foot, n))
         })
         .collect()
+}
+
+/// Whether a column that fell from there would lie across the lane.
+///
+/// **The lane's own footprint keeping the ruin off it.** This building
+/// already does it this way for the village's carts, the bridge's
+/// abutment and the pond's stone: a thing in the way of a way is kept
+/// out by the way's own box, not by a number somebody wrote down.
+/// Spec 0334.
+///
+/// **And the one that blocks it is not the one beside it.** A column
+/// falls along the row off its own foot, so it reaches three and a half
+/// metres on. The back row's seventh stood four metres short of the way
+/// up and lay straight across it: the walk from the water stopped at
+/// the ruin, 27 metres from the door, which is what
+/// `the_lane_is_walked_from_the_water_to_the_door` found.
+///
+/// It stands instead of being shifted. The ruin's own lists say which
+/// are down and this says which of those cannot be, so a lane costs the
+/// colonnade one fallen column and nothing else.
+pub fn across_the_lane(reaches: f32, foot: Vec3, n: usize) -> bool {
+    let lane = lane(reaches);
+
+    drums(foot, n).iter().any(|drum| {
+        drum.max.x > lane.min.x
+            && drum.min.x < lane.max.x
+            && drum.max.z > lane.min.z
+            && drum.min.z < lane.max.z
+    })
 }
 
 #[cfg(test)]
@@ -2541,6 +2920,163 @@ mod tests {
             );
 
             last = now;
+        }
+    }
+
+    /// A body can walk out of the water, up the lane and into the door.
+    ///
+    /// **Walked and not measured.** Spec 0334 put a lane through a
+    /// colonnade that already had half its columns lying down, and
+    /// whether a fallen drum is across the way is not a thing a
+    /// clearance arithmetic answers: the drums are cylinders written as
+    /// boxes and the lane is a strip somebody drew through them. The
+    /// building's own `walk` is the only honest reading.
+    ///
+    /// Its control is the lane's own footprint taken out of `bare`, so
+    /// the crop grows over the way: the walk still arrives, because
+    /// wheat is a picture and not a wall. Which is why the control for
+    /// this one is a column laid across it instead, and why the
+    /// assertion is that you arrive rather than that the ground is
+    /// clear.
+    #[test]
+    fn the_lane_is_walked_from_the_water_to_the_door() {
+        let reaches = reaches();
+        let (_, far) = shores(reaches);
+        let door = doorway(reaches);
+        let solid = crate::walk::upright(&solid(reaches, Vec3::ZERO));
+        let make_for = door.center();
+        let step = 1.0 / 60.0;
+        let mut at = vec3(make_for.x, 0.4, far.max.z - 0.5);
+        let mut falling = 0.0;
+
+        for _ in 0..(40.0 / step) as u32 {
+            let way = vec3(make_for.x - at.x, 0.0, make_for.z - at.z);
+            let wish = match way.length_squared() > 1e-4 {
+                true => way.normalize() * crate::SPEED,
+                false => Vec3::ZERO,
+            };
+
+            let (now, fell) =
+                crate::walk::walk_turned(at, wish, falling, crate::RADIUS, step, &solid, true);
+
+            at = now;
+            falling = fell;
+        }
+
+        let off = (at.x - make_for.x).hypot(at.z - make_for.z);
+
+        assert!(
+            off < 1.5,
+            "forty seconds up the lane from the water leaves you \
+             {:.1} metres short of the door, at {:.1},{:.1}",
+            off,
+            at.x,
+            at.z
+        );
+    }
+
+    /// Walking into the door is going home, and walking at the wall
+    /// beside it is walking at a wall.
+    ///
+    /// **The four ways to be at a door and miss it**, which is what
+    /// `standing_beside_it_is_not_going_through_it` does for the glass:
+    /// on the other layer, too far off, past it, and looking at the
+    /// jamb.
+    #[test]
+    fn only_the_doorway_takes_you_home() {
+        let reaches = reaches();
+        let door = doorway(reaches);
+        let middle = door.center();
+        let at = vec3(middle.x, middle.y, middle.z + 1.0);
+        let into = Vec3::NEG_Z;
+        let asking = |at: Vec3, way: Vec3| home(reaches, crate::layers::ELYSIUM, at, way);
+
+        assert!(
+            asking(at, into).is_some(),
+            "standing a metre out from the door and walking at it is not \
+             walking into it"
+        );
+        assert!(
+            home(reaches, crate::layers::ARCADE, at, into).is_none(),
+            "the door answers from the arcade, where there is no house"
+        );
+        assert!(
+            asking(at, Vec3::Z).is_none(),
+            "walking away from the door is walking into it"
+        );
+        assert!(
+            asking(at + Vec3::Z * (AT_IT + DOOR_WIDE), into).is_none(),
+            "the door answers from the other side of the lane"
+        );
+        assert!(
+            asking(vec3(middle.x + DOOR_WIDE, middle.y, middle.z + 1.0), into).is_none(),
+            "walking at the wall beside the door takes you home"
+        );
+    }
+
+    /// And the way home is not a turnstile.
+    ///
+    /// Put down inside the glass's own reach, still holding forward,
+    /// you walk straight back into it: the door would be a way out of
+    /// Elysium into Elysium. This is the one thing `CLEAR` is for, so
+    /// it is the thing asked, with the eye where the body's is.
+    #[test]
+    fn the_door_does_not_put_you_back_through_the_glass() {
+        let reaches = reaches();
+        let (spot, looking) = home_again(reaches);
+        let room = crate::glass::inside(reaches);
+        let eye = spot + Vec3::Y * crate::EYE;
+        let facing = vec3(looking.sin(), 0.0, -looking.cos());
+
+        assert!(
+            through(reaches, crate::layers::ARCADE, eye, facing).is_none(),
+            "the door puts you down looking into the glass you came out of"
+        );
+        assert!(
+            spot.x > room.min.x
+                && spot.x < room.max.x
+                && spot.z > room.min.z
+                && spot.z < room.max.z,
+            "the door puts you down at {:.1},{:.1}, which is outside the \
+             glass room",
+            spot.x,
+            spot.z
+        );
+        assert!(
+            facing.z > 0.5,
+            "the door leaves you facing {:?}, and the stair is the other way",
+            facing
+        );
+    }
+
+    /// Nothing stands in the lane, trees included.
+    ///
+    /// A cypress is a solid nobody wrote a collider for, so this is not
+    /// about walking into one. It is about the row reading as a row: a
+    /// tree on the way up is a tree in a hedge.
+    #[test]
+    fn the_cypresses_stand_off_the_lane() {
+        let reaches = reaches();
+        let lane = lane(reaches);
+        let stood = cypresses(reaches);
+
+        assert_eq!(stood.len(), CYPRESSES * 2, "the row is not two rows");
+
+        for (foot, tall) in &stood {
+            let half = CYPRESS_WIDE * tall * 0.5;
+
+            assert!(
+                foot.x + half < lane.min.x || foot.x - half > lane.max.x,
+                "a cypress at {:.1} stands in a lane from {:.1} to {:.1}",
+                foot.x,
+                lane.min.x,
+                lane.max.x
+            );
+            assert!(
+                foot.z > lane.min.z && foot.z < lane.max.z,
+                "a cypress at {:.1} stands off the end of the lane it lines",
+                foot.z
+            );
         }
     }
 
