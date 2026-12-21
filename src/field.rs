@@ -1266,10 +1266,10 @@ pub fn solid_turned(reaches: f32, at: Vec3) -> Vec<blitzkit::collision::Obb> {
 /// been walked away from and come back to is the same cell, with no record
 /// kept of it anywhere. That is the whole of what makes a field endless
 /// rather than large.
-struct Rolls(u64);
+pub(crate) struct Rolls(u64);
 
 impl Rolls {
-    fn of(cell: (i32, i32), salt: u64) -> Self {
+    pub(crate) fn of(cell: (i32, i32), salt: u64) -> Self {
         let mixed = (cell.0 as i64 as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
             ^ (cell.1 as i64 as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F)
             ^ salt.wrapping_mul(0x1656_67B1_9E37_79F9);
@@ -1286,7 +1286,7 @@ impl Rolls {
     }
 
     /// The next number, nought to one.
-    fn next(&mut self) -> f32 {
+    pub(crate) fn next(&mut self) -> f32 {
         self.0 = Self::stirred(self.0.wrapping_add(0x9E37_79B9_7F4A_7C15));
 
         (self.0 >> 40) as f32 / (1u64 << 24) as f32

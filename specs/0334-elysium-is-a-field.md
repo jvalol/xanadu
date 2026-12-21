@@ -138,3 +138,65 @@ and where they have to agree with each other. That spec's line about
 the sun now says low and going down as well as up, and names the test
 that holds it. This one is the brief and holds none of its own, so it
 stays a draft until all three pieces are in.
+
+## Two: the wheat, 2026-12-21
+
+Done. It stands 1.05 up, which is a hand's height: the shot this comes
+from is a hand going through the heads of it, and chest high is a crop
+you cannot see out of.
+
+**The field's own answer to what a plant is.** `field::blades` draws a
+tuft of grass as a silhouette on three crossed planes and lets the
+engine's cutout throw the rest away, because grass is not a solid of
+any shape. Neither is wheat. So `elysium::ears` is that picture with a
+different outline, on `field::tuft_mesh` at a different scale: a blade
+bends and narrows to a point, a stalk goes straight up and carries an
+ear, and the outline is the whole of what reads from standing height.
+The first ear was a spindle fattest in its own middle, which at this
+size is a lump on a stick; it fattens off the stalk and tapers to a
+point now.
+
+Grown round the eye out of each cell's own numbers, like the field's
+cover, so nothing is kept and walking away and back grows the same
+crop.
+
+### Three things it took to stop being mud
+
+**The tint, which is 2.4 and not 0.6.** The sun here stands at 0.187 of
+full and the rest of the light is the sky, which at this hour is
+violet. A reflectance under one against that is a grey-mauve crop,
+which is what the first build was: the colour was right and there was
+no light on it. The crop reads gold because the number is past one,
+and it only ever has to work at one hour, which is this place's whole
+point.
+
+**The ground under it, which is the crop's colour now and not sand.**
+`wheat` is grown to `WHEAT_REACH` and the far shore is further off
+than that, so from the near shore the stalks ended at a line with
+sand running on to the colonnade. The field never has this because
+grass goes on in every direction and you cannot see the line; here
+there is forty metres of open water in the way and the line is on the
+other side of it. `aim::ELYSIUM_FIELD` makes the ground what the crop
+is, so past the reach it reads as the field going on. The wet strip at
+the waterline stays sand.
+
+**And a reach of a hundred metres, which costs.** At forty the far
+shore was a fringe at the waterline, and that is the one view this
+place is always looked at from. At a hundred and full thickness the
+frame took 15.97 ms of its 16.7, all of it on the processor building
+and pushing twenty thousand stands; the card drew them in three.
+
+So the crop thins with distance: full to 24 metres, down to a fifth of
+that by a hundred. Thinner and not smaller, because fewer stands grown
+bigger is a crop that swells as you walk towards it, and invisible
+because the ground is already the crop's colour. Continuously, because
+in steps a cell gains forty stands at once thirty metres out, which is
+a patch of ground growing a crop while you watch. 7.38 ms now, with
+the worst frame at 8.87.
+
+### What this does not do
+
+The light is sidelight and the crop is gold facing the sun. Facing
+away from it the frame is violet and the wheat is the only warm thing
+in it, which is what an evening is and is not something an hour can
+fix.

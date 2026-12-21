@@ -341,6 +341,15 @@ still marked unbuilt have no test yet and are what is left.
 - The sun is up over it, whatever hour the building is at, and since
   spec 0334 it is low and going
   down. — `elysium::tests::the_sun_over_elysium_is_low_and_is_up`
+- Spec 0334's wheat grows on everything here but the water, the
+  building's own floor and the ruin's
+  steps. — `elysium::tests::nothing_grows_in_the_water_or_through_the_floor`
+- And it is a crop on the far shore seen from the near one, which is
+  the view this place is always arrived
+  at. — `elysium::tests::the_far_shore_is_a_crop_from_the_near_one`
+- Thinning with distance, so the frame fits, and never in steps, so no
+  ground grows a crop while you watch
+  it. — `elysium::tests::the_crop_thins_with_distance_and_never_in_steps`
 - And that hour is the layer's, so the building's clock does not move
   it, and so is the weather at it, which the hour alone never pinned.
   — `tests::the_hour_is_the_layers_and_not_the_buildings`

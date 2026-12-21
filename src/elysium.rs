@@ -613,6 +613,237 @@ pub fn moment() -> f32 {
     crate::sky::under(EVENING, SKY).unwrap_or_else(|| crate::sky::when(EVENING))
 }
 
+/// How tall the wheat stands, and how wide one stand of it is.
+///
+/// **To the hands and not to the chest.** Spec 0334. The shot this comes
+/// from is a hand going through the heads of it, so the heads are at the
+/// height of a hand: the eye here is 1.6 up and this is 1.05, which
+/// leaves you looking over it at the water and the colonnade and walking
+/// through it at the same time. Chest high is a crop you cannot see out
+/// of, and this place is about seeing out.
+pub const WHEAT_TALL: f32 = 1.05;
+pub const WHEAT_WIDE: f32 = 0.45;
+
+/// How many stands of it to a cell of ground, and how far out they grow.
+///
+/// **A hundred and ten, which is a crop rather than a lawn.** A cell is
+/// `field::CELL` square, 8 metres, so this is 1.7 to the square metre
+/// against the field's own 0.47 for tufts of grass. Grass at that spacing
+/// reads as a meadow with ground showing through, which is what a meadow
+/// is; wheat with ground showing through is a failed crop.
+///
+/// **And thirty metres, which is further than the field grows cover.**
+/// `field::COVER_REACH` is 22, where the thing beyond it is more grass
+/// of the same colour and the join is nothing. Here the thing beyond it
+/// is sand, so the join is a line between gold and grey, and the further
+/// out it is the lower in the frame it sits.
+pub const WHEAT_A_CELL: u32 = 170;
+pub const WHEAT_REACH: f32 = 100.0;
+
+/// How many pictures of it there are to stand about.
+pub const EARS: usize = 4;
+
+/// Where the wheat is, as a place, a turn and a size apiece.
+///
+/// **Out of the cell's own numbers, like the field's cover.** Nothing is
+/// kept: walk away and back and the same cell grows the same crop, which
+/// is what lets this be grown round the eye rather than built once.
+///
+/// **A circle and not the ring of squares.** `field::cells_round` keeps a
+/// cell whose middle is within a cell's width of the reach, so its corners
+/// run out past it; without this the crop ends on a scalloped edge.
+pub fn wheat(reaches: f32, eye: Vec3) -> Vec<(Vec3, f32, f32)> {
+    let mut out = Vec::new();
+
+    for cell in crate::field::cells_round(eye, WHEAT_REACH) {
+        let mut rolls = crate::field::Rolls::of(cell, 0x3A1D_5E7B);
+        let middle = crate::field::middle_of(cell);
+        let off = (middle.x - eye.x).hypot(middle.z - eye.z);
+
+        for _ in 0..thinned(off) {
+            let (along, down) = (rolls.next(), rolls.next());
+            let at_ = vec3(
+                (cell.0 as f32 + along) * crate::field::CELL,
+                0.0,
+                (cell.1 as f32 + down) * crate::field::CELL,
+            );
+            let turn = rolls.next() * std::f32::consts::TAU;
+            let size = 0.74 + rolls.next() * 0.52;
+
+            if (at_.x - eye.x).hypot(at_.z - eye.z) > WHEAT_REACH || bare(reaches, at_) {
+                continue;
+            }
+
+            out.push((at_, turn, size));
+        }
+    }
+
+    out
+}
+
+/// How many stands a cell that far off gets.
+///
+/// **Because the whole crop at full thickness costs sixteen milliseconds
+/// of a sixteen millisecond frame.** At [`WHEAT_REACH`] the far shore is
+/// twenty thousand stands and all of them are built, turned and pushed
+/// every frame; the card drew them in three. The work is the list and
+/// not the drawing.
+///
+/// **Thinner and not smaller.** The other way to cut it is fewer stands
+/// grown bigger, and the sum of that is a crop that swells as you walk
+/// towards it. This keeps every stand the size it is and drops the ones
+/// at the back, which is invisible for the reason [`ELYSIUM_FIELD`] was
+/// written: the ground they stand on is the crop's own colour, so thinner
+/// cover over it reads as the same field further off.
+///
+/// [`ELYSIUM_FIELD`]: crate::aim::ELYSIUM_FIELD
+///
+/// **And continuously, so nothing pops.** In steps, a cell crossing a
+/// boundary gains forty stands at once, thirty metres out, which is a
+/// patch of ground growing a crop while you watch. Falling a stand at a
+/// time, the one that appears is one stand at the far end of the field.
+pub fn thinned(off: f32) -> u32 {
+    let share = (1.0 - (off - THICK_TO) / (WHEAT_REACH - THICK_TO)).clamp(THINNEST, 1.0);
+
+    (WHEAT_A_CELL as f32 * share) as u32
+}
+
+/// How far out the crop is full, and what share of it is left at the end.
+pub const THICK_TO: f32 = 24.0;
+pub const THINNEST: f32 = 0.22;
+
+/// Where it does not grow: the water, the building, and the ruin's steps.
+///
+/// **The water's own footprint and not a band across the world.** Written
+/// as a strip in z it would be the crossing's width running out to the
+/// horizon both ways, and past the shores' ends that is a bald lane
+/// through dry ground with nothing in it to explain itself.
+///
+/// The wet sand each side is in: `WETTED` is the strip the waterline is
+/// drawn on, and a stalk standing in it is wheat growing out of the surf.
+pub fn bare(reaches: f32, at_: Vec3) -> bool {
+    let (middle, size) = water(reaches);
+
+    if (at_.x - middle.x).abs() < size.x * 0.5 && (at_.z - middle.z).abs() < size.y * 0.5 + WETTED {
+        return true;
+    }
+
+    let over = |box_: &Aabb| {
+        at_.x > box_.min.x && at_.x < box_.max.x && at_.z > box_.min.z && at_.z < box_.max.z
+    };
+
+    let place = placing(reaches);
+
+    crate::glass::under(reaches)
+        .iter()
+        .map(|box_| place.box_of(*box_))
+        .any(|box_| over(&box_))
+        || stylobate(reaches).iter().any(over)
+}
+
+/// How many texels across a stand of wheat is drawn.
+pub const EAR: u32 = 128;
+
+/// Wheat, as a picture of stalks with an ear on each.
+///
+/// **The field's own answer to what a plant is.** `field::blades` draws a
+/// tuft of grass as a silhouette and lets the engine's cutout throw the
+/// rest away, because grass is not a solid of any shape, and neither is
+/// this. What differs is the outline: a blade bends and narrows to a
+/// point, a stalk goes straight up and carries a fat ear on the end, and
+/// the outline is the whole of what reads from standing height.
+///
+/// **Grey, because the colour is `aim::ELYSIUM_WHEAT`'s job.** Written in
+/// gold and then drawn multiplied by a gold tint, the reflectance is one
+/// wheat times another and the chroma comes out squared, which is
+/// `field::TURF`'s lesson: a crop that cannot take the colour of the sky
+/// over it, under the one hour in this building chosen for its sky.
+pub fn ears(seed: u32) -> blitzkit::texture::TextureData {
+    fn paint(pixels: &mut [u8], x: f32, up: f32, wide: f32, lit: f32) {
+        let across = (wide * EAR as f32).ceil() as i32 + 1;
+        let at_y = ((1.0 - up) * EAR as f32) as i32;
+
+        for off in -across..=across {
+            let at_x = (x * EAR as f32) as i32 + off;
+
+            if (off as f32 / EAR as f32).abs() > wide
+                || at_x < 0
+                || at_x >= EAR as i32
+                || at_y < 0
+                || at_y >= EAR as i32
+            {
+                continue;
+            }
+
+            let at = ((at_y as u32 * EAR + at_x as u32) * 4) as usize;
+            let shade = (235.0 * lit).min(255.0) as u8;
+
+            for n in 0..3 {
+                pixels[at + n] = shade;
+            }
+
+            pixels[at + 3] = 255;
+        }
+    }
+
+    let mut rng = seed | 1;
+    let mut next = move || {
+        rng ^= rng << 13;
+        rng ^= rng >> 17;
+        rng ^= rng << 5;
+        rng
+    };
+    let roll = |n: u32| (n % 10_000) as f32 / 10_000.0;
+    let mut pixels = vec![0u8; (EAR * EAR * 4) as usize];
+
+    for _ in 0..11 {
+        let foot = 0.06 + roll(next()) * 0.88;
+        let lean = (roll(next()) - 0.5) * 0.26;
+        let stem = 0.44 + roll(next()) * 0.20;
+        let head = 0.24 + roll(next()) * 0.12;
+        let thin = 0.007 + roll(next()) * 0.005;
+        let fat = 0.019 + roll(next()) * 0.011;
+        let lit = 0.68 + roll(next()) * 0.32;
+        let top = stem + head;
+
+        for step in 0..EAR * 3 {
+            let on = step as f32 / (EAR * 3) as f32;
+
+            if on > top {
+                break;
+            }
+
+            // the stalk leans a little the whole way up and the ear goes
+            // with it, so the two are one line and not a head balanced
+            // on a stick
+            let along = on / top;
+            let x = foot + lean * along * along;
+
+            if on < stem {
+                // darker at the foot, where the crop shades itself
+                paint(
+                    pixels.as_mut_slice(),
+                    x,
+                    on,
+                    thin,
+                    lit * (0.74 + 0.26 * along),
+                );
+            } else {
+                // and the ear, which fattens fast off the stalk and
+                // tapers the rest of the way to a point: a spindle
+                // fattest in its own middle is a seed pod, and at this
+                // size it reads as a lump on a stick
+                let through = (on - stem) / head;
+                let wide = fat * (through * 3.4).min(1.0) * (1.0 - through).powf(0.6);
+
+                paint(pixels.as_mut_slice(), x, on, wide.max(thin), lit);
+            }
+        }
+    }
+
+    blitzkit::texture::TextureData::from_pixels(EAR, EAR, pixels)
+}
+
 /// The sand and the planes it is laid on, where the renderer has them.
 ///
 /// Its own struct for `glass::Meshes`'s reason: one more parameter on a
@@ -629,6 +860,21 @@ pub struct Ground {
     /// And the ground beyond the shores, which follows you and so is the
     /// sand you are standing on most of the time you are out here.
     pub beyond: Option<blitzkit::renderer::scene::MeshId>,
+    /// What grows on all of it: see [`wheat`].
+    pub crop: Option<Crop>,
+}
+
+/// The wheat's mesh and its pictures, where the renderer has them.
+///
+/// **The field's tuft mesh and not one of its own.** Three planes through
+/// the upright, one unit each way, every normal pointing up: see
+/// `field::tuft_mesh`. A stand of wheat wants exactly that and at a
+/// different scale, and a second copy of it here is a second thing to fix
+/// the day the first is wrong.
+#[derive(Clone, Copy)]
+pub struct Crop {
+    pub stalk: blitzkit::renderer::scene::MeshId,
+    pub ears: [blitzkit::renderer::scene::TextureId; EARS],
 }
 
 /// Draws it: the shores, the water, and the copy of the glass room.
@@ -704,7 +950,7 @@ pub fn draw(
                 piece.center().z,
             ))
             .with_scale(vec3(size.x, 1.0, size.z)),
-            crate::aim::SHORE,
+            crate::aim::ELYSIUM_FIELD,
             crate::aim::VOID,
         );
     }
@@ -739,11 +985,37 @@ pub fn draw(
                 ground_.sand,
                 &Transform::at(vec3(piece.center().x, piece.max.y, piece.center().z))
                     .with_scale(vec3(size.x, 1.0, size.z)),
-                crate::aim::SHORE,
+                crate::aim::ELYSIUM_FIELD,
                 // no highlight, for the field ground's reason: a broad one
                 // on a hundred and fifty metres of sand with the sun low is
                 // a lit path down the middle that turns with you.
                 crate::aim::VOID,
+            );
+        }
+    }
+
+    // **And the wheat on all of it, which is spec 0334's.** After the
+    // ground and before the building, so what is drawn over a stalk is
+    // the thing that is actually in front of it.
+    if let Some(crop) = ground_.and_then(|g| g.crop) {
+        for (at_, turn, size) in wheat(reaches, eye) {
+            // the picture off the turn, the way the field picks a tuft's
+            // blades: a stand that is turned differently is a different
+            // stand, so one roll does both and neither has to be kept
+            let picture = crop.ears[(turn * 97.0) as usize % EARS];
+
+            scene.push_textured(
+                crop.stalk,
+                picture,
+                &Transform::at(at_)
+                    .with_rotation(glam::Quat::from_rotation_y(turn))
+                    .with_scale(vec3(
+                        WHEAT_WIDE * size,
+                        WHEAT_TALL * size,
+                        WHEAT_WIDE * size,
+                    )),
+                crate::aim::ELYSIUM_WHEAT,
+                crate::aim::NO_SHINE,
             );
         }
     }
@@ -2132,6 +2404,146 @@ mod tests {
     /// cannot tell a low morning from a low evening and the sun crosses
     /// in x: at 0.03 it would rise out of the water on the wrong side of
     /// the walk.
+    /// Nothing grows in the water, in the building, or on the ruin's
+    /// steps.
+    ///
+    /// **Walked and not read off the rule.** `bare` is the rule and a
+    /// test that asks it the same question it answers is a test of
+    /// nothing. This grows the crop, from eyes all round the crossing so
+    /// that every part of it is inside somebody's reach, and asks where
+    /// the stands came out.
+    ///
+    /// The water is the one that would be seen: a stalk standing in the
+    /// sea is the only thing in this place that could not be anything
+    /// else.
+    #[test]
+    fn nothing_grows_in_the_water_or_through_the_floor() {
+        let reaches = 9.0;
+        let (middle, size) = water(reaches);
+        let place = placing(reaches);
+        let room = place.box_of(crate::glass::under(reaches)[0]);
+        let mut grown = 0;
+
+        for along in -2..=2 {
+            for down in -1..=1 {
+                let eye = vec3(
+                    middle.x + along as f32 * 30.0,
+                    0.0,
+                    middle.z + down as f32 * 25.0,
+                );
+
+                for (at_, _, _) in wheat(reaches, eye) {
+                    grown += 1;
+
+                    assert!(
+                        (at_.x - middle.x).abs() >= size.x * 0.5
+                            || (at_.z - middle.z).abs() >= size.y * 0.5,
+                        "a stand of wheat is up to its neck in the water at \
+                         {:.1},{:.1}",
+                        at_.x,
+                        at_.z
+                    );
+                    assert!(
+                        at_.x <= room.min.x
+                            || at_.x >= room.max.x
+                            || at_.z <= room.min.z
+                            || at_.z >= room.max.z,
+                        "a stand of wheat is growing up through the floor of \
+                         the glass room at {:.1},{:.1}",
+                        at_.x,
+                        at_.z
+                    );
+                }
+            }
+        }
+
+        assert!(grown > 20_000, "the crossing grew {} stands in all", grown);
+    }
+
+    /// Standing where the stair comes down, the far shore is a crop and
+    /// not bare ground.
+    ///
+    /// **The reason `WHEAT_REACH` is a hundred metres.** At forty it was
+    /// a fringe of stalks at the waterline with the shore running bare
+    /// from there to the colonnade, which is the one view this place is
+    /// always looked at from: you come out of the building onto the near
+    /// shore and the far side is what is in front of you.
+    ///
+    /// Counted in bands across the water rather than in all, because the
+    /// whole number is carried by the near shore under your feet.
+    #[test]
+    fn the_far_shore_is_a_crop_from_the_near_one() {
+        let reaches = 9.0;
+        let foot = placing(reaches).of(crate::glass::stair_foot(reaches));
+        let (_, far) = shores(reaches);
+        let eye = vec3(foot.x, 0.0, foot.z - 1.0);
+        let grown = wheat(reaches, eye);
+
+        for band in 0..3 {
+            let (from, to) = (
+                far.max.z - band as f32 * 10.0,
+                far.max.z - (band + 1) as f32 * 10.0,
+            );
+            let many = grown
+                .iter()
+                .filter(|(at_, _, _)| at_.z <= from && at_.z > to)
+                .count();
+
+            assert!(
+                many > 150,
+                "the far shore from {:.0} to {:.0} out carries {} stands, \
+                 which from the stair is bare ground across the water",
+                foot.z - from,
+                foot.z - to,
+                many
+            );
+        }
+    }
+
+    /// The crop thins with distance, and never in steps.
+    ///
+    /// **Both halves.** Thinning is what keeps the frame inside its
+    /// sixteen milliseconds; thinning in steps is a patch of ground
+    /// growing a crop thirty metres away while you watch it. So: never
+    /// thicker further out, full where you are, something left at the
+    /// end, and never more than one stand lost to a metre.
+    #[test]
+    fn the_crop_thins_with_distance_and_never_in_steps() {
+        assert_eq!(thinned(0.0), WHEAT_A_CELL, "the crop underfoot is thin");
+
+        let end = thinned(WHEAT_REACH);
+
+        assert!(
+            end > 0,
+            "the crop runs out before `WHEAT_REACH`, so it ends at a line"
+        );
+
+        let mut last = WHEAT_A_CELL;
+
+        for step in 0..=(WHEAT_REACH as u32) {
+            let now = thinned(step as f32);
+
+            assert!(
+                now <= last,
+                "the crop is thicker at {} metres than at {}",
+                step,
+                step - 1
+            );
+            assert!(
+                last - now <= WHEAT_A_CELL / 20,
+                "the crop drops {} stands of its {} between {} metres and \
+                 {}, which is a patch of ground growing a crop while you \
+                 watch it",
+                last - now,
+                WHEAT_A_CELL,
+                step - 1,
+                step
+            );
+
+            last = now;
+        }
+    }
+
     #[test]
     fn the_sun_over_elysium_is_low_and_is_up() {
         let hour = crate::sky::when(EVENING);

@@ -2356,6 +2356,8 @@ struct Arcade {
     storey_faces: Vec<(blitzkit::collision::Aabb, Vec3)>,
     storey_wall_skin: Vec<TextureId>,
     tuft: Option<MeshId>,
+    /// Spec 0334's wheat, which stands on `tuft` at its own size.
+    ears: Vec<TextureId>,
     blades: Vec<TextureId>,
     heads: Vec<TextureId>,
     /// Patches of fallen leaves, a handful of pictures to lay about.
@@ -3258,6 +3260,7 @@ impl Arcade {
             storey_faces: Vec::new(),
             storey_wall_skin: Vec::new(),
             tuft: None,
+            ears: Vec::new(),
             blades: Vec::new(),
             litter: Vec::new(),
             heads: Vec::new(),
@@ -16101,6 +16104,11 @@ impl Game for Arcade {
         // had shown it before, because the compound wall and the hotel's
         // corridor are both under one tile tall.
         self.tuft = Some(renderer.add_mesh(&field::tuft_mesh()));
+        // and spec 0334's wheat, which stands on that same mesh. Four
+        // pictures of it, for the blades' reason below.
+        self.ears = (0..elysium::EARS as u32)
+            .map(|n| renderer.add_texture(&elysium::ears(0x7C41u32.wrapping_add(n * 4703))))
+            .collect();
         // a handful of tufts rather than one. Every clump of grass in a field
         // cut from the same picture is a field of one plant, which is the
         // fault the cellar's boards had.
@@ -17983,6 +17991,10 @@ impl Game for Arcade {
                         sea: self.elysium_sea_mesh,
                         hill: self.hill,
                         beyond: self.elysium_beyond,
+                        crop: match (self.tuft, self.ears.first_chunk::<{ elysium::EARS }>()) {
+                            (Some(stalk), Some(ears)) => Some(elysium::Crop { stalk, ears: *ears }),
+                            _ => None,
+                        },
                     }),
                     _ => None,
                 },

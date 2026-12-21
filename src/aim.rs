@@ -897,12 +897,45 @@ pub const SHALLOWS: Vec4 = vec4(0.26, 0.58, 0.62, 0.64);
 /// and warm with it rather than against it.
 pub const ELYSIUM_HILL: Vec4 = vec4(0.60, 0.63, 0.67, 1.0);
 
+/// The ground the wheat grows out of, which is most of the ground here.
+/// Spec 0334.
+///
+/// **Because the crop stops and the ground does not.** `elysium::wheat`
+/// is grown round the eye out to `WHEAT_REACH`, and standing on the near
+/// shore you look clean across the water at a far shore that is further
+/// off than that: the stalks end at a line and sand runs from there to
+/// the colonnade. The field solves this by never letting you see the
+/// line, which it can because grass goes on in every direction. Here
+/// there is forty metres of open water in the way and the line is at the
+/// other side of it.
+///
+/// So the ground is the crop's own colour and the stalks stand out of
+/// something that already is what they are. Past the reach it reads as
+/// the field going on, which is what it is.
+///
+/// Darker and browner than `SHORE` and than the wheat over it: soil
+/// between stalks is in their shade all day.
+pub const ELYSIUM_FIELD: Vec4 = vec4(0.60, 0.50, 0.30, 1.0);
+
 /// Sand the water has been over, along both of spec 0133's shores.
 ///
 /// Darker and a shade cooler than `SHORE`, which is what wet sand is.
 /// Not much darker: a hard dark band is a painted line, and the thing it
 /// has to stop being is a line.
 pub const WET_SAND: Vec4 = vec4(0.63, 0.61, 0.56, 1.0);
+
+/// The wheat that grows on spec 0133's shores. Spec 0334.
+///
+/// **Gold, and all of the gold is here.** `elysium::ears` draws the
+/// stalks in grey for `field::TURF`'s reason: a picture written in gold
+/// and then multiplied by a gold tint is a chroma squared, and what that
+/// costs is a crop that cannot take the colour of the sky over it. Under
+/// an hour picked for its sky, that is the whole of what the crop is for.
+///
+/// Warmer than `FIELD_TUFT` and much lighter, since that is a khaki
+/// summer grass with the sun on it and this is a crop at the end of the
+/// year with the sun behind it.
+pub const ELYSIUM_WHEAT: Vec4 = vec4(2.40, 1.60, 0.55, 1.0);
 
 /// How tight the highlight on spec 0133's water is.
 ///
