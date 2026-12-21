@@ -1423,16 +1423,13 @@ pub fn draw_the_stair(
     // rake overshoots at one end and falls short at the other. Jake's
     // picture of the stair head, 2026-11-12.
     for side in SIDES {
+        let Rake {
+            middle,
+            turn,
+            long,
+            upright,
+        } = raked(reaches, side, place);
         let posts = newels(reaches, side);
-        let low = rake_at(reaches, side, posts[0].center().z);
-        let high = rake_at(reaches, side, posts[1].center().z);
-        let run = high - low;
-        let long = (run.y * run.y + run.z * run.z).sqrt();
-        // the flight runs along z and climbs in y, so a board on it turns
-        // about x: the box's own length is its z and the turn takes that to
-        // the rake
-        let turn = glam::Quat::from_rotation_x((-run.y).atan2(run.z));
-        let middle = (low + high) * 0.5;
         // **A turned board's top edge is further from its middle than half
         // its depth, not nearer.** Two lines at the stair's pitch half a
         // depth apart square to the board are half a depth *divided by* the
@@ -1440,8 +1437,6 @@ pub fn draw_the_stair(
         // string by a plain half depth put its top edge over the line the
         // balusters stand on and ate their feet; multiplying by the cosine,
         // which was the first guess at the fix, buried them twice as deep.
-        let upright = run.z.abs() / long;
-
         for (up, deep, thick, colour) in [
             (
                 STRING_OVER - STRING_DEEP * 0.5 / upright,
@@ -2056,6 +2051,57 @@ pub struct Meshes {
     pub baluster: Option<MeshId>,
     pub sconce: Option<MeshId>,
     pub column: Option<MeshId>,
+}
+
+/// How a board lying on the stair's rake is set: where its middle is in
+/// the room, which way it is turned in the world, and how long it runs.
+///
+/// **Newel to newel, and not the rake plus a post's width.** A board runs
+/// from the middle of one post to the middle of the other, which is where
+/// joinery meets a post. The rake's own two ends are the bottom and top
+/// nosings and neither is under a newel, so a board set out from the rake
+/// overshoots at one end and falls short at the other. Jake's picture of
+/// the stair head, 2026-11-12.
+///
+/// **The room's own turn is in the answer.** The flight runs along z and
+/// climbs in y, so a board on it turns about x, the box's own length
+/// being its z. Spec 0133 then stands a copy of this room end for end and
+/// `draw` carries that as a rotation on the transform, which setting the
+/// rake alone threw away: on that copy the string and the handrail
+/// climbed against their own stair while the newels and the balusters,
+/// which only ever scale, stood right. Jake, on the Elysium shore looking
+/// up at it: *the rails here go the wrong way.*
+///
+/// **One account, since the test needs it too.** The rake and the turn
+/// were worked out inside `draw`, where nothing but a picture could see
+/// them.
+pub fn raked(reaches: f32, side: f32, place: Placed) -> Rake {
+    let posts = newels(reaches, side);
+    let low = rake_at(reaches, side, posts[0].center().z);
+    let high = rake_at(reaches, side, posts[1].center().z);
+    let run = high - low;
+    let long = (run.y * run.y + run.z * run.z).sqrt();
+
+    Rake {
+        middle: (low + high) * 0.5,
+        turn: place.turn() * glam::Quat::from_rotation_x((-run.y).atan2(run.z)),
+        long,
+        upright: run.z.abs() / long,
+    }
+}
+
+/// A board on the rake: see [`raked`].
+#[derive(Clone, Copy)]
+pub struct Rake {
+    /// Its middle, in the room's own numbers.
+    pub middle: Vec3,
+    /// Which way it is turned, in the world.
+    pub turn: glam::Quat,
+    /// How far it runs, newel to newel.
+    pub long: f32,
+    /// The cosine of the stair's pitch, which is what a depth measured
+    /// square to the board has to be divided by to be a height.
+    pub upright: f32,
 }
 
 /// Draws the room, with the ball at whatever index it is holding.
@@ -2927,6 +2973,47 @@ mod tests {
     /// Measured against the fitting's own width, so it is the drawing that
     /// is checked and not a number somebody picked: a bowl is `SCONCE_WIDE`
     /// across wherever it is drawn.
+    /// Jake, on the Elysium shore looking up at the stair: *the rails
+    /// here go the wrong way.*
+    ///
+    /// **Asked of the newels and not of the rake.** The thing that was
+    /// wrong was a turn, so a test that rebuilt the turn the way `raked`
+    /// builds it would agree with whatever it was told. The posts are
+    /// boxes and `Placed::of` carries them without any rotation, so the
+    /// line between their two middles is an answer that was arrived at
+    /// another way.
+    #[test]
+    fn a_board_on_the_rake_climbs_the_stair_it_is_on() {
+        let reaches = reaches();
+        let mut checked = 0;
+
+        for place in [Placed::home(), crate::elysium::placing(reaches)] {
+            for side in SIDES {
+                let posts = newels(reaches, side);
+                let foot = place.of(rake_at(reaches, side, posts[0].center().z));
+                let head = place.of(rake_at(reaches, side, posts[1].center().z));
+                let climbs = (head - foot).normalize();
+                let board = (raked(reaches, side, place).turn * Vec3::Z).normalize();
+
+                checked += 1;
+                assert!(
+                    board.dot(climbs) > 0.999,
+                    "on the {} side of the {} stair a board lies {:?} \
+                     where the stair climbs {:?}",
+                    side,
+                    match place.turned {
+                        true => "turned",
+                        false => "home",
+                    },
+                    board,
+                    climbs
+                );
+            }
+        }
+
+        assert_eq!(checked, 4, "only {} boards were asked about", checked);
+    }
+
     #[test]
     fn no_two_lamps_on_the_stair_are_in_each_other() {
         let reaches = reaches();

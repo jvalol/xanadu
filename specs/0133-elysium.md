@@ -421,3 +421,33 @@ changed.
 **Anything in the sky but the sky.** The aurora is spec 0056's parked
 question and parking it was right; this spec gives a second sky a place to
 exist and does not paint anything on it.
+
+## The rails on the turned stair, 2026-12-21
+
+Jake, standing on the shore looking back up the stair: *the rails here
+go the wrong way.*
+
+They did. This room is drawn twice off one list of pieces, and the
+second copy stands end for end: `glass::draw` carries that as a
+rotation on every transform it makes, through its `moved` closure.
+Everything in the room is a box or a turned shaft, which is its own
+half turn already, so `moved` was enough for all of it. The two
+exceptions are the string and the handrail, which lie on the stair's
+rake and so have a rotation of their own, and both set that rotation
+instead of adding it. On the turned copy they threw the room's half
+turn away and climbed against their own stair, past balusters and
+newels that only ever scale and so stood right.
+
+Here since 2026-11-23, which is as long as there has been a second
+copy, and seen now because the copy is a place you arrive at from the
+shore rather than one you walk down into.
+
+The rake and the turn have come out of `draw` into `glass::raked`,
+because what was wrong was a turn that nothing but a picture could
+see. Its test asks the newels, which are boxes that `Placed::of`
+carries with no rotation at all, so the line between their two middles
+is an answer arrived at another way.
+
+Its criterion: a board on the rake lies along the stair it is on, in
+the room and in its turned copy, by
+`glass::tests::a_board_on_the_rake_climbs_the_stair_it_is_on`.
