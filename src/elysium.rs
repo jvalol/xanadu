@@ -161,8 +161,15 @@ pub fn solid(reaches: f32, at_: Vec3) -> Vec<Aabb> {
     out.push(ground(at_));
 
     // and spec 0334's house, which is the only thing out here you can
-    // walk into rather than past
+    // walk into rather than past, with its porch
     out.extend(walls(reaches));
+    out.extend(porch_blocks(reaches));
+    out.extend(porch_posts(reaches).iter().map(|foot| {
+        Aabb::from_center_size(
+            *foot + Vec3::Y * (PORCH_TALL * 0.5),
+            vec3(PORCH_POST, PORCH_TALL, PORCH_POST),
+        )
+    }));
 
     out.extend(
         crate::glass::solid(reaches)
@@ -748,6 +755,7 @@ pub fn bare(reaches: f32, at_: Vec3) -> bool {
         // nobody has walked
         || over(&lane(reaches))
         || over(&house(reaches))
+        || over(&porch_ground(reaches))
 }
 
 /// The lane up to the house: where it runs, and how wide it is.
@@ -813,14 +821,14 @@ pub fn house(reaches: f32) -> Aabb {
 /// ruin, then house: three things in a row rather than two things to
 /// choose between.
 pub const BEHIND: f32 = 24.0;
-pub const HOUSE_LONG: f32 = 9.4;
-pub const HOUSE_DEEP: f32 = 6.2;
-pub const HOUSE_TALL: f32 = 2.9;
+pub const HOUSE_LONG: f32 = 11.0;
+pub const HOUSE_DEEP: f32 = 7.2;
+pub const HOUSE_TALL: f32 = 3.5;
 pub const HOUSE_THICK: f32 = 0.35;
 
 /// How wide and how tall the door standing open in it is.
-pub const DOOR_WIDE: f32 = 1.5;
-pub const DOOR_TALL: f32 = 2.15;
+pub const DOOR_WIDE: f32 = 1.7;
+pub const DOOR_TALL: f32 = 2.4;
 
 /// The opening itself, as the space you walk into.
 pub fn doorway(reaches: f32) -> Aabb {
@@ -833,6 +841,129 @@ pub fn doorway(reaches: f32) -> Aabb {
         vec3(middle + half, DOOR_TALL, whole.max.z),
     )
 }
+
+/// The porch in front of the door: how far it stands out, how wide it
+/// is, how high to the underside of its beam, and how thick the posts
+/// and the beam are.
+///
+/// **Because the house was a pale block you could barely find.** Jake,
+/// standing between two columns of the colonnade and looking up the
+/// lane: *the building with the door could be more ornate or obvious in
+/// some way, i can barely tell it's there.* It was a box with a dark
+/// slot in it, two hundred metres off, behind seven pairs of trees.
+///
+/// Two posts and a beam is the smallest thing that is unmistakably a
+/// front door, and it is the colonnade's own column at a tenth the
+/// scale: the ruin is what this house would be if nobody kept it, and
+/// saying so in the geometry costs one mesh that is already loaded.
+pub const PORCH_OUT: f32 = 1.9;
+pub const PORCH_WIDE: f32 = 4.2;
+pub const PORCH_TALL: f32 = 2.9;
+pub const PORCH_POST: f32 = 0.42;
+pub const PORCH_BEAM: f32 = 0.44;
+
+/// How many steps up to the threshold, and how high each is.
+pub const STEPS_UP: usize = 2;
+pub const STEP_UP: f32 = 0.15;
+
+/// Where the two posts stand.
+pub fn porch_posts(reaches: f32) -> [Vec3; 2] {
+    let whole = house(reaches);
+    let middle = way_up(reaches);
+    let off = (PORCH_WIDE - PORCH_POST) * 0.5;
+
+    [-1.0f32, 1.0].map(|side| vec3(middle + side * off, 0.0, whole.max.z + PORCH_OUT))
+}
+
+/// And what else it is made of: the beam over the posts, the slab over
+/// that, and the steps up to the threshold.
+pub fn porch_blocks(reaches: f32) -> Vec<Aabb> {
+    let whole = house(reaches);
+    let middle = way_up(reaches);
+    let half = PORCH_WIDE * 0.5;
+    let out = whole.max.z + PORCH_OUT + PORCH_POST * 0.5;
+    let mut out_ = vec![
+        // the beam across the posts, which runs back to the wall
+        Aabb::new(
+            vec3(middle - half, PORCH_TALL, whole.max.z - HOUSE_THICK),
+            vec3(middle + half, PORCH_TALL + PORCH_BEAM, out),
+        ),
+        // and the slab over it, oversailing the way the roof does
+        Aabb::new(
+            vec3(middle - half - EAVES, PORCH_TALL + PORCH_BEAM, whole.max.z),
+            vec3(
+                middle + half + EAVES,
+                PORCH_TALL + PORCH_BEAM + TILES,
+                out + EAVES,
+            ),
+        ),
+    ];
+
+    for n in 0..STEPS_UP {
+        // the bottom one is the widest and reaches furthest out, so the
+        // count runs the other way: the colonnade's own stylobate
+        let back = (STEPS_UP - n) as f32 * STEP_UP * 2.4;
+
+        out_.push(Aabb::new(
+            vec3(middle - half - back, 0.0, whole.max.z - HOUSE_THICK),
+            vec3(
+                middle + half + back,
+                (n + 1) as f32 * STEP_UP,
+                out + PORCH_POST * 0.5 + back,
+            ),
+        ));
+    }
+
+    out_
+}
+
+/// Everything the porch stands on, as one footprint, for the crop to
+/// keep off.
+pub fn porch_ground(reaches: f32) -> Aabb {
+    let whole = house(reaches);
+    let middle = way_up(reaches);
+    let half = PORCH_WIDE * 0.5 + EAVES + STEPS_UP as f32 * STEP_UP * 2.4;
+
+    Aabb::new(
+        vec3(middle - half, 0.0, whole.max.z),
+        vec3(
+            middle + half,
+            0.0,
+            whole.max.z + PORCH_OUT + PORCH_POST + half - PORCH_WIDE * 0.5,
+        ),
+    )
+}
+
+/// The light inside the door, as a panel set back in the opening.
+///
+/// **Not a lamp, or not only one.** A lamp lights what is near it, and
+/// what had to carry two hundred metres was the opening itself. A
+/// surface whose colour is past one glows with no light on it, which is
+/// how the neon in the cellar works, so the back of the doorway is a
+/// warm rectangle you can pick out of a field from the colonnade. The
+/// lamp is there too, for the posts and the jambs close up.
+///
+/// Set back by the wall's own thickness, so from off to one side the
+/// jamb cuts it the way a real doorway cuts the light inside.
+pub fn doorlight(reaches: f32) -> Aabb {
+    let door = doorway(reaches);
+
+    Aabb::new(
+        vec3(door.min.x, 0.02, door.min.z - 0.06),
+        vec3(door.max.x, door.max.y, door.min.z - 0.02),
+    )
+}
+
+/// And the lamp in the doorway: where, how warm, how bright, how far.
+pub fn door_lamp(reaches: f32) -> Vec3 {
+    let door = doorway(reaches);
+
+    vec3(door.center().x, DOOR_TALL * 0.8, door.min.z + 0.2)
+}
+
+pub const LAMP_COLOUR: Vec3 = vec3(1.0, 0.86, 0.66);
+pub const LAMP_LIT: f32 = 1.4;
+pub const LAMP_RANGE: f32 = 7.5;
 
 /// What the house is made of: four walls with the door cut out of one,
 /// and a floor under them.
@@ -904,7 +1035,7 @@ pub fn roof(reaches: f32) -> [(Vec3, Vec3, f32); 2] {
 /// building and not a box, and it is the only shadow on a wall that
 /// faces away from the sun at this hour.
 pub const EAVES: f32 = 0.55;
-pub const RIDGE: f32 = 1.15;
+pub const RIDGE: f32 = 1.7;
 pub const TILES: f32 = 0.16;
 
 /// Where the cypresses stand: a place and a height apiece.
@@ -919,7 +1050,7 @@ pub const TILES: f32 = 0.16;
 /// **Not evenly, and not all one height.** A row at one spacing and one
 /// size is a fence. Each is given its own by the lane's own numbers, so
 /// the row is a row that was planted rather than drawn.
-pub fn cypresses(reaches: f32) -> Vec<(Vec3, f32)> {
+pub fn cypresses(reaches: f32) -> Vec<(Vec3, f32, usize)> {
     let lane = lane(reaches);
     let middle = way_up(reaches);
     let house = house(reaches);
@@ -947,6 +1078,7 @@ pub fn cypresses(reaches: f32) -> Vec<(Vec3, f32)> {
             out.push((
                 vec3(middle + side * off, 0.0, along + (roll() - 0.5) * 1.6),
                 CYPRESS_TALL * (0.78 + roll() * 0.44),
+                (roll() * CYPRESS_KINDS as f32) as usize % CYPRESS_KINDS,
             ));
         }
     }
@@ -964,18 +1096,80 @@ pub const CYPRESS_TALL: f32 = 8.2;
 /// How wide a cypress is at its widest, as a share of how tall it is.
 pub const CYPRESS_WIDE: f32 = 0.17;
 
+/// How many of them there are to stand, how many faces round and how
+/// many rings up each is built from.
+///
+/// **Three, for `field::kinds`' reason.** Two reads as two and four is
+/// a mesh nobody looks at. Fourteen round and forty up is what the
+/// roughness below needs to have anywhere to put itself: at ten and
+/// twenty-two it smoothed every spray back into the cone.
+pub const CYPRESS_KINDS: usize = 3;
+pub const CYPRESS_ROUND: u32 = 26;
+pub const CYPRESS_RINGS: u32 = 64;
+
+/// How far the foliage strays off the spindle it is grown on.
+///
+/// Jake, up the lane: *the cypresses could be more detailed and not so
+/// smooth.* They were `cellar::turned` on a plain profile, which is a
+/// solid of revolution: perfectly round at every height, and lit as one
+/// smooth surface with a single lobe of shade down it.
+///
+/// A fifth either way, which breaks the outline without making a shrub
+/// of it. The shape under it is still the spindle; what this does is
+/// take the lathe off it.
+pub const CYPRESS_RAGGED: f32 = 0.44;
+
 /// One, turned: a spindle fattest a fifth of the way up and tapering to
-/// a point.
+/// a point, with the foliage strayed off it.
 ///
 /// **No trunk.** A Mediterranean cypress carries foliage to within a
 /// foot of the ground, and the foot of this one stands in wheat that is
 /// a metre tall. A bole modelled here is a bole nobody can see.
-pub fn cypress_mesh() -> blitzkit::mesh::MeshData {
-    crate::cellar::turned(10, 22, |up| {
-        let wide = CYPRESS_WIDE * (up.powf(0.42) * std::f32::consts::PI).sin();
+///
+/// **Its own surface rather than `cellar::turned`.** That one takes a
+/// profile of height alone, which is what a lathe is, so the only
+/// roughness it can carry is rings: a cypress with a waist. This reads
+/// `u` as well, so a spray stands out on one side and not the other,
+/// and `compute_normals` then has faces to shade rather than a barrel.
+pub fn cypress_mesh(kind: usize) -> blitzkit::mesh::MeshData {
+    let seed = 0x4F2B_u32.wrapping_add(kind as u32 * 7349);
+    let mut mesh = blitzkit::mesh::MeshData::surface(CYPRESS_ROUND, CYPRESS_RINGS, |u, v| {
+        let round = -u * std::f32::consts::TAU;
+        let spindle = CYPRESS_WIDE * (v.powf(0.42) * std::f32::consts::PI).sin();
+        let wide = (spindle * (1.0 + CYPRESS_RAGGED * sprays(seed, u, v))).max(0.010);
 
-        (up, wide.max(0.012))
-    })
+        vec3(round.cos() * wide * 0.5, v, round.sin() * wide * 0.5)
+    });
+    mesh.compute_normals();
+
+    mesh
+}
+
+/// The roughness itself: three turns of different lengths added up.
+///
+/// **Whole turns round `u`, or the seam shows.** `u` runs nought to one
+/// all the way round, so a wave that is not a whole number of turns
+/// comes back to a different radius than it left and the tree has a
+/// crease down one side. The counts are integers for that and for no
+/// other reason.
+///
+/// Up the tree there is no seam to keep, so `v`'s wave is as long as it
+/// likes.
+fn sprays(seed: u32, u: f32, v: f32) -> f32 {
+    let turn = std::f32::consts::TAU;
+    let off = |n: u32| {
+        let mixed = seed
+            .wrapping_mul(0x9E37_79B9)
+            .wrapping_add(n.wrapping_mul(0x85EB_CA6B));
+
+        (mixed >> 9) as f32 / (1u32 << 23) as f32 * turn
+    };
+
+    let round = (u * turn * 3.0 + off(1)).sin() * 0.46 + (u * turn * 7.0 + off(2)).sin() * 0.26;
+    let up = (v * 29.0 + off(3)).sin() * 0.30 + (v * 11.0 + off(5)).sin() * 0.24;
+    let both = (u * turn * 5.0 + v * 37.0 + off(4)).sin() * 0.40;
+
+    round + up + both
 }
 
 /// Whether walking there takes you home, and where the doorway's middle
@@ -1172,9 +1366,9 @@ pub struct Ground {
     pub beyond: Option<blitzkit::renderer::scene::MeshId>,
     /// What grows on all of it: see [`wheat`].
     pub crop: Option<Crop>,
-    /// And the one turned mesh the trees up the lane are: see
+    /// And the three meshes the trees up the lane are grown from: see
     /// [`cypress_mesh`].
-    pub cypress: Option<blitzkit::renderer::scene::MeshId>,
+    pub cypress: Option<[blitzkit::renderer::scene::MeshId; CYPRESS_KINDS]>,
 }
 
 /// The wheat's mesh and its pictures, where the renderer has them.
@@ -1356,10 +1550,10 @@ pub fn draw(
         );
     }
 
-    if let Some(tree) = ground_.and_then(|g| g.cypress) {
-        for (foot, tall) in cypresses(reaches) {
+    if let Some(trees) = ground_.and_then(|g| g.cypress) {
+        for (foot, tall, kind) in cypresses(reaches) {
             scene.push_material(
-                tree,
+                trees[kind % CYPRESS_KINDS],
                 &Transform::at(foot).with_scale(Vec3::splat(tall)),
                 crate::aim::CYPRESS,
                 // no highlight: a cypress is foliage, and a pinpoint on
@@ -1368,6 +1562,46 @@ pub fn draw(
                 crate::aim::NO_SHINE,
             );
         }
+    }
+
+    // **The porch, which is what makes the house a house at two hundred
+    // metres.** Its posts are the colonnade's own column at a tenth the
+    // size, since the ruin is what this would be if nobody kept it.
+    for block in porch_blocks(reaches) {
+        scene.push_material(
+            cube,
+            &Transform::at(block.center()).with_scale(block.size()),
+            crate::aim::ELYSIUM_HOUSE,
+            crate::aim::MATTE,
+        );
+    }
+
+    for foot in porch_posts(reaches).iter().copied() {
+        let Some(column) = column else {
+            break;
+        };
+
+        scene.push_material(
+            column,
+            &Transform::at(foot + Vec3::Y * (PORCH_TALL * 0.5))
+                .with_scale(vec3(PORCH_POST, PORCH_TALL, PORCH_POST)),
+            crate::aim::ELYSIUM_HOUSE,
+            // no highlight on a turned shaft, per the colonnade's own
+            crate::aim::VOID,
+        );
+    }
+
+    // and the light in the doorway, which is a colour past one and so
+    // needs nothing shining on it
+    {
+        let lit = doorlight(reaches);
+
+        scene.push_material(
+            cube,
+            &Transform::at(lit.center()).with_scale(lit.size()),
+            crate::aim::ELYSIUM_DOORLIGHT,
+            crate::aim::VOID,
+        );
     }
 
     crate::glass::draw(scene, reaches, since, eye, fold, placing(reaches), meshes);
@@ -3062,7 +3296,7 @@ mod tests {
 
         assert_eq!(stood.len(), CYPRESSES * 2, "the row is not two rows");
 
-        for (foot, tall) in &stood {
+        for (foot, tall, _) in &stood {
             let half = CYPRESS_WIDE * tall * 0.5;
 
             assert!(
@@ -3078,6 +3312,115 @@ mod tests {
                 foot.z
             );
         }
+    }
+
+    /// A cypress is not a solid of revolution.
+    ///
+    /// Jake, up the lane: *the cypresses could be more detailed and not
+    /// so smooth.* They were `cellar::turned` on a plain profile, which
+    /// is a lathe: the same radius all the way round at every height,
+    /// and no roughness it can carry but rings.
+    ///
+    /// **Measured round a ring and not looked at.** Every vertex of one
+    /// ring is the same height, so what this reads is how much the
+    /// radius moves round it. A lathe answers nought.
+    ///
+    /// Its control is `CYPRESS_RAGGED` set to nought, which is the
+    /// lathe back.
+    #[test]
+    fn a_cypress_is_rough_round_as_well_as_up() {
+        for kind in 0..CYPRESS_KINDS {
+            let mesh = cypress_mesh(kind);
+            let mut rings: std::collections::BTreeMap<i32, Vec<f32>> = Default::default();
+
+            for one in mesh.vertices.iter() {
+                let [x, y, z] = one.position;
+
+                rings
+                    .entry((y * 1000.0) as i32)
+                    .or_default()
+                    .push(x.hypot(z));
+            }
+
+            // the middle of the tree, where there is something to vary:
+            // the two ends come to a point whatever this does
+            let mut moved = 0;
+
+            for (_, round) in rings.iter().filter(|(up, _)| **up > 100 && **up < 800) {
+                let (low, high) = round
+                    .iter()
+                    .fold((f32::MAX, 0.0f32), |(a, b), r| (a.min(*r), b.max(*r)));
+
+                if high > low * 1.15 {
+                    moved += 1;
+                }
+            }
+
+            assert!(
+                moved > 30,
+                "cypress {} has {} rings out of round, so it is a turned \
+                 cone with a waist",
+                kind,
+                moved
+            );
+        }
+
+        // and the three are three, not one mesh built three times
+        let shapes: Vec<Vec<f32>> = (0..CYPRESS_KINDS)
+            .map(|kind| {
+                cypress_mesh(kind)
+                    .vertices
+                    .iter()
+                    .map(|one| one.position[0])
+                    .collect()
+            })
+            .collect();
+
+        assert_ne!(shapes[0], shapes[1], "two of the cypresses are one tree");
+        assert_ne!(shapes[1], shapes[2], "two of the cypresses are one tree");
+    }
+
+    /// The porch stands clear of the door and the light sits inside it.
+    ///
+    /// Jake, from the colonnade: *the building with the door could be
+    /// more ornate or obvious in some way, i can barely tell it's
+    /// there.* What answers that is two posts, a beam and a lit panel,
+    /// and the two ways that goes wrong are a post in the doorway and a
+    /// light standing proud of the wall it is meant to be behind.
+    #[test]
+    fn the_porch_frames_the_door_rather_than_filling_it() {
+        let reaches = reaches();
+        let door = doorway(reaches);
+        let lit = doorlight(reaches);
+
+        for foot in porch_posts(reaches) {
+            let half = PORCH_POST * 0.5;
+
+            assert!(
+                foot.x + half < door.min.x || foot.x - half > door.max.x,
+                "a porch post at {:.2} stands in a doorway from {:.2} to \
+                 {:.2}",
+                foot.x,
+                door.min.x,
+                door.max.x
+            );
+        }
+
+        assert!(
+            lit.max.z <= door.min.z,
+            "the light in the door stands {:.3} proud of the opening it \
+             is behind",
+            lit.max.z - door.min.z
+        );
+        assert!(
+            lit.min.x >= door.min.x && lit.max.x <= door.max.x,
+            "the light is wider than the door it shows through"
+        );
+        assert!(
+            crate::aim::ELYSIUM_DOORLIGHT.x > 1.0,
+            "the light in the door is a reflectance, so it needs \
+             something shining on it and there is nothing out there"
+        );
     }
 
     #[test]

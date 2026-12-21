@@ -933,6 +933,17 @@ pub const ELYSIUM_HOUSE: Vec4 = vec4(1.90, 1.34, 0.78, 1.0);
 /// from two hundred metres. The one saturated thing in the place.
 pub const ELYSIUM_TILES: Vec4 = vec4(1.80, 0.80, 0.46, 1.0);
 
+/// The light standing in the open door at the end of the lane.
+///
+/// **Past one, so it glows with nothing shining on it.** What had to
+/// carry two hundred metres is the opening and not what is near it, and
+/// a lamp lights what is near it. The cellar's neon works this way for
+/// the same reason.
+///
+/// Warm and not white: it is the one light in Elysium that is not the
+/// sun, and at this hour the sun is orange on the horizon.
+pub const ELYSIUM_DOORLIGHT: Vec4 = vec4(2.80, 2.05, 1.25, 1.0);
+
 /// And the cypresses.
 ///
 /// **Nearly black, which is what they are for.** Everything else in

@@ -280,3 +280,70 @@ the rest:
 - `elysium::tests::the_cypresses_stand_off_the_lane`
 - and `tests::the_door_at_the_end_of_the_lane_puts_you_back_at_the_ball`,
   which drives the game rather than asking it.
+
+## Four: what it is like to look at, 2026-12-21
+
+Jake, standing between two columns of the colonnade and looking up the
+lane at what piece three had built: *the cypresses could be more
+detailed and not so smooth, and the building with the door could be
+more ornate or obvious in some way, i can barely tell it's there.*
+
+Both are the same fault from the same cause, which is that each of them
+was the cheapest shape that would do.
+
+### The trees
+
+A cypress was `cellar::turned` on a spindle profile. `turned` is a
+lathe: it takes the width at a height, so the only roughness it can
+carry is rings, and what it makes is round at every height and lit as
+one smooth surface.
+
+So the cypress has its own `MeshData::surface` instead, which reads the
+way round as well as the way up. The profile under it is the same
+spindle; what the roughness does is take the lathe off it, a fifth
+either way, on three waves of different lengths. The waves round the
+tree are whole numbers of turns, or `u` comes back to a different
+radius than it left and there is a crease down one side.
+
+Twenty-six faces round and sixty-four rings up, because at fourteen and
+forty the faces were wider than the roughness and smoothed it back into
+a cone. Three of them, for `field::kinds`' reason: two reads as two.
+
+### The house
+
+It was a box with a dark slot in it, two hundred metres off, behind
+seven pairs of trees.
+
+A porch, which is two posts, a beam and a slab, and the posts are the
+colonnade's own column mesh at a tenth the scale. That is the point of
+them as much as the shape is: the ruin is what this house would be if
+nobody kept it, and the geometry can say so for one mesh that is
+already loaded. Two steps up to the threshold, widening downwards the
+way the colonnade's stylobate does.
+
+And a light in the open door. Not a lamp, or not only one: a lamp
+lights what is near it, and what had to carry two hundred metres is the
+opening itself. A panel set back in the doorway, in a colour past one,
+glows with nothing shining on it, which is how the cellar's neon works.
+The lamp is there too, for the posts and the jambs when you are at it.
+
+The house is half a metre taller and the roof steeper, so more tile
+shows above the trees.
+
+What this buys, which the brief asked for and piece three did not
+deliver: from the near shore, across the water, the red roof and two
+dark cypresses now read through the colonnade's middle bay. The
+destination is visible from the arrival.
+
+9.92 ms up the lane, 95th 10.71, worst 12.17.
+
+### Criteria
+
+- A cypress is out of round at its own height, and the three are three
+  rather than one mesh built three times:
+  `elysium::tests::a_cypress_is_rough_round_as_well_as_up`.
+- No porch post stands in the doorway, and the light sits behind the
+  opening rather than proud of it, in a colour past one:
+  `elysium::tests::the_porch_frames_the_door_rather_than_filling_it`.
+- The lane is still walked from the water to the door with the porch in
+  the way: `elysium::tests::the_lane_is_walked_from_the_water_to_the_door`.

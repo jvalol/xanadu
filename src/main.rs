@@ -2363,7 +2363,7 @@ struct Arcade {
     /// Spec 0334's wheat, which stands on `tuft` at its own size.
     ears: Vec<TextureId>,
     /// And spec 0334's cypresses, which are one turned mesh.
-    cypress: Option<MeshId>,
+    cypress: Option<[MeshId; elysium::CYPRESS_KINDS]>,
     blades: Vec<TextureId>,
     heads: Vec<TextureId>,
     /// Patches of fallen leaves, a handful of pictures to lay about.
@@ -11608,6 +11608,20 @@ impl Arcade {
                     glass::LAMP_RANGE,
                 )
             })
+            // and spec 0334's, standing in the open door: the glow on
+            // the panel inside carries across the water and this is
+            // what lights the posts and the jambs when you are at it
+            .chain(std::iter::once({
+                let at = elysium::door_lamp(self.room.reaches);
+
+                (
+                    eye.distance_squared(at),
+                    at,
+                    elysium::LAMP_COLOUR,
+                    elysium::LAMP_LIT,
+                    elysium::LAMP_RANGE,
+                )
+            }))
             .collect()
     }
 
@@ -16157,7 +16171,9 @@ impl Game for Arcade {
         self.tuft = Some(renderer.add_mesh(&field::tuft_mesh()));
         // and spec 0334's wheat, which stands on that same mesh. Four
         // pictures of it, for the blades' reason below.
-        self.cypress = Some(renderer.add_mesh(&elysium::cypress_mesh()));
+        self.cypress = Some(std::array::from_fn(|kind| {
+            renderer.add_mesh(&elysium::cypress_mesh(kind))
+        }));
         self.ears = (0..elysium::EARS as u32)
             .map(|n| renderer.add_texture(&elysium::ears(0x7C41u32.wrapping_add(n * 4703))))
             .collect();

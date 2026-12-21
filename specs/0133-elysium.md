@@ -361,6 +361,12 @@ still marked unbuilt have no test yet and are what is left.
 - And walking into it really does land you there, which is the wiring
   and not the
   arithmetic. — `tests::the_door_at_the_end_of_the_lane_puts_you_back_at_the_ball`
+- A cypress is rough round its own girth and not only up its height,
+  and the three kinds are three. —
+  `elysium::tests::a_cypress_is_rough_round_as_well_as_up`
+- The porch frames the door rather than filling it, and the light in it
+  glows rather than waiting for a sun. —
+  `elysium::tests::the_porch_frames_the_door_rather_than_filling_it`
 - The cypresses stand off the lane they
   line. — `elysium::tests::the_cypresses_stand_off_the_lane`
 - And that hour is the layer's, so the building's clock does not move
