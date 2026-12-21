@@ -332,7 +332,7 @@ pub fn given(what: crate::trail::Asked) -> &'static str {
             "The sixth shape in the gallery is a door, and you stepped through it."
         }
         Asked::WalkedTheMirrors => {
-            "[COPY - Jake] A corridor here is lined with mirrors, and you \
+            "[COPY - Jake] There's a hall of mirrors in this world, and you \
              have walked it to the far end."
         }
         Asked::ReachedTheSun => "You have walked all the way in to the sun.",
@@ -356,7 +356,7 @@ pub fn still_held(what: crate::trail::Asked) -> &'static str {
              stepped through it."
         }
         Asked::WalkedTheMirrors => {
-            "[COPY - Jake] A corridor here is lined with mirrors, and you \
+            "[COPY - Jake] There's a hall of mirrors in this world, and you \
              have not walked it to the far end."
         }
         Asked::ReachedTheSun => "You have not walked all the way in to the sun.",

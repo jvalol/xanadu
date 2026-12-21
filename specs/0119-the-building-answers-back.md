@@ -241,7 +241,11 @@ breaking a window, where the thing is a ball at the height of your
 eyes that you walk into.
 
 So both take the shape the three that work already had: a fact about
-the thing, then what has not happened to it. That first half is also
+the thing, then what has not happened to it. Jake wrote the mirrors'
+first clause: *There's a hall of mirrors in this world.* Naming the
+room is not the thing spec 0113 withholds, which is a sign at the door
+saying you have found it; the ledger says the room exists, which it
+has always said, and still never says where. That first half is also
 where each can say what the thing *is* without saying where it is,
 which is the whole of what was missing.
 
