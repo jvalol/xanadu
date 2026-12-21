@@ -4544,6 +4544,31 @@ pub fn seen_from(reaches: f32, far: f32) -> (Vec3, Vec3) {
     )
 }
 
+/// How far along the deck the head is photographed from, how far over
+/// it the eye stands, and how far over the head it looks.
+///
+/// **Because the site has no picture of the top.**
+/// [`seen_from`] stands in the village 1,300 metres off, where Bifröst
+/// is a spire a few pixels across and everything at its head is one
+/// pixel: the landing, its ironwork, the parapet, the way through and
+/// the cloud the deck cuts are none of them in it. That picture is the
+/// right picture of the whole and Jake keeps it; this is the other one.
+///
+/// Taken from the deck rather than from the air beside it, because the
+/// deck is where anybody arrives and the road running away under you
+/// is half of what the place is.
+pub const HEAD_SEEN_BACK: f32 = 0.955;
+pub const HEAD_SEEN_UP: f32 = 1.6;
+pub const HEAD_SEEN_AT: f32 = 3.0;
+
+/// Where to stand to see the head of the work, and where to look.
+pub fn head_seen_from(reaches: f32, far: f32) -> (Vec3, Vec3) {
+    (
+        deck_at(reaches, HEAD_SEEN_BACK, far) + vec3(0.0, HEAD_SEEN_UP, 0.0),
+        head(reaches, far) + vec3(0.0, HEAD_SEEN_AT, 0.0),
+    )
+}
+
 /// Whether you are standing on Bifröst: its deck, or the landing at its
 /// head.
 ///

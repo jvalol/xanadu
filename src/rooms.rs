@@ -291,6 +291,20 @@ pub fn shots(reaches: f32) -> Vec<Shot> {
         at_the_end: true,
     });
 
+    // **And the head of it, which that picture has none of.** Taken
+    // from the deck a little back from the top: the landing, its
+    // ironwork, the way through to Valhalla and the cloud the climb
+    // cuts are all one pixel in the shot above. Jake asked for it on
+    // 2026-12-20, having just said of the whole arc *i like this one*,
+    // so the two are a pair rather than a replacement.
+    out.push(Shot {
+        slug: "bridge-head",
+        file: "media/rooms/bridge-head.png",
+        pose: Some(bridge::head_seen_from(reaches, 1.0)),
+        when: Some((OUTSIDE_AT, OUTSIDE_SKY)),
+        at_the_end: true,
+    });
+
     // **Valhalla's hall, from inside its door.** Only standing at all once
     // the trail is answered, which is what `at_the_end` is for.
     let hall = valhalla::hall(reaches);

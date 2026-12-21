@@ -28949,6 +28949,21 @@ mod tests {
         looks_right_at_the_end("bridge", at, looking_at);
     }
 
+    /// And its head, which that one has a pixel of.
+    ///
+    /// **The subject is everything at the top**: the landing, the way
+    /// through to Valhalla, Glasir behind it and the gold cloud the
+    /// climb ends in. From the village all of that is one pixel of a
+    /// spire, so a change up here moved nothing in `the_bridge_is_drawn`
+    /// and nothing in any other picture either. Every evening of work on
+    /// the head since spec 0309 went unwatched by the suite.
+    #[test]
+    fn the_head_of_the_bridge_is_drawn() {
+        let (at, looking_at) = rooms::pose(reaches(), "bridge-head");
+
+        looks_right_at_the_end("bridge-head", at, looking_at);
+    }
+
     /// Spec 0136: a landmark stands you where its own map says.
     ///
     /// **Because the flag read the landmark and the rest of the game

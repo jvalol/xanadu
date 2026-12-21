@@ -170,3 +170,24 @@ them is a line of its own.
 **The village.** Out of doors, and the one grid this adds is of rooms.
 Valhalla's bridge was ruled out here with it and is now in; see the section
 above.
+
+## The head, 2026-12-20
+
+Jake asked for a shot of the top of the bridge, having just said of the
+whole arc *i like this one*: the two are a pair rather than a
+replacement. From the village Bifröst is a spire a few pixels across
+and everything at its head is one pixel, so the landing, the way
+through to Valhalla, Glasir behind it and the gold cloud the climb
+ends in were in no published picture and in no picture test either.
+Every evening of work on the head since spec 0309 went unwatched by
+the suite.
+
+`bridge::head_seen_from` stands on the deck a little back from the top
+rather than in the air beside it, because the deck is where anybody
+arrives and the road running away under you is half of what the place
+is. `the_head_of_the_bridge_is_drawn` holds it.
+
+Fourteen now, and twelve was already thirteen: the bridge joined the
+grid and the alt text on the site was never told, so one frame of the
+published picture has gone undescribed since. Counting them in prose
+is the kind of number that goes stale quietly.
