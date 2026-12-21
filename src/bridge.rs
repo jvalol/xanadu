@@ -4632,6 +4632,37 @@ pub struct Billow {
 /// both in this world's metres, and what comes back is the part of the
 /// climb inside that band. Empty where the bridge is not in the deck,
 /// which is most of it.
+/// Which way one of them is turned: facing the eye, and upright.
+///
+/// **Upright, where a lump on a cloud deck is rolled to the sun.**
+/// Spec 0165 points a lump's own right at the sun, because the sun's
+/// side of its mottling is baked into the picture and the roll is what
+/// keeps that side lit. A whole day here is `sky::DAY`, twenty
+/// seconds, so that roll turns three times a minute, and fastest of
+/// all as the sun passes near the line from the eye to the lump, where
+/// the projection it is taken from is shortest. Out on a deck it is a
+/// featureless thing a kilometre off and nobody sees it turn; at the
+/// rail it is the only thing moving, and Jake saw it in a clip of his
+/// own inside half an hour. `sky::BILLOW_LEANS` had already flattened
+/// the lighting the roll was buying to a twentieth of the colour.
+///
+/// The columns are right, facing, up, which is what the quad's plane
+/// wants: `x` and `z` lie in it and `y` is its normal.
+///
+/// **And `facing` crossed into up, not the other way round.** The two
+/// differ by the sign of the third column, so taking it the wrong way
+/// round hands `from_mat3` a left-handed basis and the quad its own
+/// top at the bottom. `a_billow_is_held_upright` caught that on its
+/// first run; on a cloud nothing about it would have shown.
+pub fn billow_turn(eye: Vec3, at: Vec3) -> glam::Quat {
+    let facing = (eye - at).normalize_or(Vec3::Y);
+    let right = facing
+        .cross(crate::world::up_at(at))
+        .normalize_or(facing.cross(Vec3::Y).normalize_or(Vec3::X));
+
+    glam::Quat::from_mat3(&glam::Mat3::from_cols(right, facing, right.cross(facing)))
+}
+
 pub fn billows(reaches: f32, far: f32, at: f32, through: f32) -> Vec<Billow> {
     let (under, over) = (at - through * 0.5, at + through * 0.5);
     let mut out = Vec::new();
@@ -5918,6 +5949,63 @@ pub mod tests {
                 );
             }
         }
+    }
+
+    /// Spec 0332: a billow stands up, wherever it is looked at from.
+    #[test]
+    fn a_billow_is_held_upright() {
+        let trail = built(3);
+        let far = reach(&trail);
+        let mut checked = 0;
+
+        for deck in crate::sky::DECKS.iter() {
+            for one in billows(
+                REACHES,
+                far,
+                crate::sky::deck_up(deck),
+                crate::sky::deck_through(deck),
+            ) {
+                let at = crate::world::placed(one.at);
+                let up = crate::world::up_at(at);
+
+                for step in 0..8 {
+                    let round = step as f32 / 8.0 * std::f32::consts::TAU;
+                    let eye = at
+                        + vec3(
+                            round.cos() * 30.0,
+                            (step as f32 - 4.0) * 4.0,
+                            round.sin() * 30.0,
+                        );
+                    let turned = billow_turn(eye, at);
+
+                    // its own across is level
+                    let tipped = (turned * Vec3::X).dot(up);
+
+                    assert!(
+                        tipped.abs() < 1e-3,
+                        "a billow at {:.1},{:.1} seen from {:.1},{:.1} has its across {:.4} out of level",
+                        one.at.x,
+                        one.at.y,
+                        eye.x,
+                        eye.y,
+                        tipped
+                    );
+
+                    // and its own up is the world's, not the world's
+                    // upside down
+                    assert!(
+                        (turned * Vec3::Z).dot(up) > 0.0,
+                        "a billow at {:.1},{:.1} is hanging from its own top",
+                        one.at.x,
+                        one.at.y
+                    );
+
+                    checked += 1;
+                }
+            }
+        }
+
+        assert!(checked > 100, "only {} turns looked at", checked);
     }
 
     /// Spec 0332: a billow stands where its deck does, and nowhere

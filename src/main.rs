@@ -6940,13 +6940,10 @@ impl Arcade {
 
             for one in piled.iter() {
                 let at = world::placed(one.at);
-                // turned to face the eye and rolled so its own right
-                // points at the sun, which is what the faces are
-                // written from
-                let facing = (eye - at).normalize_or(Vec3::Y);
-                let right = (sunward - facing * sunward.dot(facing))
-                    .normalize_or(facing.cross(Vec3::Y).normalize_or(Vec3::X));
-                let ahead = right.cross(facing);
+                // **Turned to face the eye and held upright.** Why
+                // that is not the sun-roll a lump on a deck gets is on
+                // `bridge::billow_turn`, which a test holds.
+                let turn = bridge::billow_turn(eye, at);
                 let Some(face) = self
                     .puff_faces
                     .get(one.face % self.puff_faces.len())
@@ -6970,11 +6967,11 @@ impl Arcade {
                 scene.push_cut(
                     quad,
                     face,
-                    &Transform::at(at)
-                        .with_rotation(glam::Quat::from_mat3(&glam::Mat3::from_cols(
-                            right, facing, ahead,
-                        )))
-                        .with_scale(vec3(one.wide, 1.0, one.wide * bridge::BILLOW_TALL)),
+                    &Transform::at(at).with_rotation(turn).with_scale(vec3(
+                        one.wide,
+                        1.0,
+                        one.wide * bridge::BILLOW_TALL,
+                    )),
                     (colour * shade).extend(bridge::BILLOW_ALPHA),
                     aim::NO_SHINE,
                     sky::puff_blur(),

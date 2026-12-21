@@ -92,6 +92,30 @@ Four changes, and none of them is the geometry:
 - and `BILLOW_TALL` lies them down at about half their width, which is
   what a bank does.
 
+## And then it span
+
+Off a longer clip, the same evening: *the new clouds rotate at an
+accelerated rate for a bit.*
+
+Spec 0165 rolls a lump on a deck so its own right points at the sun,
+because the sun's side of the mottling is baked into the picture and
+the roll is what keeps that side lit. A whole day here is `sky::DAY`,
+twenty seconds. So the roll turns three times a minute, and fastest of
+all as the sun passes near the line from the eye to the lump, where the
+projection it is taken from is shortest: that is the *for a bit*. Out
+on a deck it is a featureless thing a kilometre off and nobody sees it
+turn. At the rail it is the only thing moving.
+
+`bridge::billow_turn` faces the eye and holds the billow upright
+instead. Nothing is lost: the roll bought the sun's side of the
+mottling, and `sky::BILLOW_LEANS` had already flattened that to a
+twentieth of the colour.
+
+Writing it as a function to hold with a test paid for itself on the
+first run. `up × facing` rather than `facing × up` is a left-handed
+basis and hangs the quad from its own top, which on a cloud shows as
+nothing at all.
+
 ## Acceptance criteria
 
 - billows stand where the bridge is inside a deck, and nowhere else —
@@ -100,6 +124,8 @@ Four changes, and none of them is the geometry:
   `bridge::tests::no_billow_stands_over_the_road`
 - and the landing has them all the way round when it is in one —
   `bridge::tests::a_landing_in_a_deck_is_ringed`
+- and one stands up whatever the hour and wherever it is seen from —
+  `bridge::tests::a_billow_is_held_upright`
 
 ### Verified by hand
 
