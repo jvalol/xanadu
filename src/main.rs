@@ -14545,7 +14545,7 @@ impl Arcade {
     /// What hour the sky and the sun are drawn at.
     ///
     /// **The building's own clock, unless you are in spec 0133's place.**
-    /// There it is `elysium::MORNING` and stays there, which is how that
+    /// There it is `elysium::EVENING` and stays there, which is how that
     /// place has its own daylight without a second sky existing anywhere:
     /// `Scene::backdrop` hangs the sky off the eye, so what differs is the
     /// hour it is drawn at and not the geometry.
@@ -16914,7 +16914,7 @@ impl Game for Arcade {
         //
         // Jake, looking at the near shore: *elysium looks really bare.* A
         // dark sky was the first of three faults reported off this place
-        // once before, and `elysium::MORNING` carries that one: written as
+        // once before, and `elysium::EVENING` carries that one: written as
         // a `since` rather than an hour it read the small hours. Same look,
         // different cause, and fixing that one left this one standing.
         self.sees_outdoors = self.layer == layers::ELYSIUM
@@ -28040,7 +28040,7 @@ mod tests {
     /// the thing that does not matter.
     ///
     /// **The hour and not the `since`, since the weather is pinned too.**
-    /// This held `sky_clock` against `sky::when(MORNING)`, which is one
+    /// This held `sky_clock` against `sky::when(EVENING)`, which is one
     /// particular morning. `elysium::moment` walks the fortnight for the
     /// first morning whose weather is `elysium::SKY`, so the number is a
     /// later day at the same hour: what the claim was always about is the
@@ -28064,12 +28064,16 @@ mod tests {
         let over_there = game.sky_clock();
 
         assert!(
-            (sky::hour(over_there) - elysium::MORNING).abs() < 1e-4,
-            "spec 0133's hour is {} rather than its morning at {}",
+            (sky::hour(over_there) - elysium::EVENING).abs() < 1e-4,
+            "spec 0133's hour is {} rather than its own at {}",
             sky::hour(over_there),
-            elysium::MORNING
+            elysium::EVENING
         );
-        assert!(sky::sun_up(over_there) > 0.8, "and the sun is not up at it");
+
+        // How high that sun stands is not this test's claim and was
+        // asserted here as well, at a number spec 0334's evening is
+        // under. It is one claim, so it is in one place:
+        // `elysium::tests::the_sun_over_elysium_is_low_and_is_up`.
 
         // and the weather with it, which the hour alone never pinned: this
         // read whichever day the building was on, so Jake found the place

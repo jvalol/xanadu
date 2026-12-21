@@ -338,8 +338,9 @@ still marked unbuilt have no test yet and are what is left.
   room. — `elysium::tests::the_glass_is_itself_until_you_walk_into_it`
 - The way back is the way in read backwards, so nobody can be stranded
   there. — `elysium::tests::the_glass_takes_you_through_and_back`
-- The sun is up over it, whatever hour the building is
-  at. — `elysium::tests::the_sun_stands_well_up_over_elysium`
+- The sun is up over it, whatever hour the building is at, and since
+  spec 0334 it is low and going
+  down. — `elysium::tests::the_sun_over_elysium_is_low_and_is_up`
 - And that hour is the layer's, so the building's clock does not move
   it, and so is the weather at it, which the hour alone never pinned.
   — `tests::the_hour_is_the_layers_and_not_the_buildings`

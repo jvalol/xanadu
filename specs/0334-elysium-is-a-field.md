@@ -104,3 +104,37 @@ announced. A second prize at the end of it would undo that.
 - Whether the house at the end is a house or only a door in a wall.
 - Where Lethe is, if the water is Ocean. They are not the same river
   and both cannot be the band you wade.
+
+## One: the light and the air, 2026-12-21
+
+Done. The hour went from 0.17 to 0.47 and nothing else moved.
+
+Six hours rendered from the near shore looking across the water at the
+colonnade, then two more facing the sun, because the first six were all
+looking the wrong way: `sky::sun_up` is a sine with the sun crossing in
+x, and the walk runs in z, so from the shore the sun is always off to
+one side and none of the first six had any gold in them at all.
+
+0.04 is a dawn and the light would come off the wrong side. 0.40 and
+0.44 are still afternoons. 0.49 has nothing left to walk by. 0.47 puts
+an orange band along the horizon under violet, warms the sand, and
+takes the colonnade back into it. The same hour the bridge was given,
+by the same method and separately.
+
+**And no haze of its own**, which was the other half of this piece on
+paper. `what_the_air_lends` takes the haze's colour from the sky at
+the hour, so moving the hour moved the air with it: the far shore
+recedes into the gold already and a second number here would be a
+number to keep in step with the first.
+
+**Sidelight, and it stays sidelight.** The sun crossing in x and the
+walk running in z is not something an hour can fix, and it is the
+better light anyway: shadows lie across the way you are going, and
+when there is wheat here the heads will be lit from the side rather
+than flattened from behind.
+
+**The criteria stay in spec 0133**, which is where this place's are
+and where they have to agree with each other. That spec's line about
+the sun now says low and going down as well as up, and names the test
+that holds it. This one is the brief and holds none of its own, so it
+stays a draft until all three pieces are in.

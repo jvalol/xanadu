@@ -559,11 +559,28 @@ pub fn swelling(through: f32) -> f32 {
 /// room, all of them this. Dividing by `DAY` was wrong a second way, since
 /// a run under `--film` or `--shot` sets its own day length.
 ///
-/// 0.17 is morning. `sky::sun_up` is a plain sine of the hour, so it
-/// rises from nothing at 0.0 and stands highest at 0.25: this is well up,
-/// with the shadows still long enough to have a direction, and short of the
-/// hour with no shape to it.
-pub const MORNING: f32 = 0.17;
+/// **0.47, which is the sun on the horizon.** Spec 0334. It was 0.17,
+/// a morning well up with shadows still long enough to have a
+/// direction, which is a good hour and the wrong one: Jake, on the
+/// sand, *it kind of just looks like a beach*, and sand under a bright
+/// sky with ruins in the distance is a coast with ruins on it.
+///
+/// The hour is the accurate fix as well as the cheap one. Virgil's
+/// Elysium is lit by a wider air clothed in purple light, and the souls
+/// in it know their own sun and their own stars: a sun of its own is a
+/// fact about the place, not a grade laid over it. At 0.47 the horizon
+/// goes orange under violet, the sand takes the warmth, and the
+/// colonnade across the water recedes into it.
+///
+/// **Low and not down.** `sky::sun_up` is a plain sine of the hour,
+/// nought at 0.0, highest at 0.25 and nought again at 0.5. 0.44 is
+/// still an afternoon and 0.49 has no light left in it to walk by.
+///
+/// The sun crosses in x and the walk runs in z, so this is sidelight
+/// down the whole length of it: the water on your left, the sun going
+/// down on your right, and shadows lying across the way you are going
+/// rather than pointing along it.
+pub const EVENING: f32 = 0.47;
 
 /// And the weather, which is the other half of pinning an hour.
 ///
@@ -593,7 +610,7 @@ pub const SKY: &str = "clear";
 /// round in fourteen days is a thing to fix in `SKIES` and not a reason for
 /// the place to stop existing.
 pub fn moment() -> f32 {
-    crate::sky::under(MORNING, SKY).unwrap_or_else(|| crate::sky::when(MORNING))
+    crate::sky::under(EVENING, SKY).unwrap_or_else(|| crate::sky::when(EVENING))
 }
 
 /// The sand and the planes it is laid on, where the renderer has them.
@@ -2055,12 +2072,6 @@ mod tests {
         );
     }
 
-    /// The sun is up over this place, and it is morning rather than evening.
-    ///
-    /// This asks `sky::sun_up`, which is the thing that was wrong, rather
-    /// than asking `MORNING` what it says. Written as a `since` the constant
-    /// read 0.95 of a day and the sun stood at -0.31: three faults reported
-    /// off that one line, all of them a dark world.
     /// Spec 0265: this place has a roof on it, like the room it copies.
     ///
     /// **Flown and not listed.** The lid was missing from `solid` for as
@@ -2106,15 +2117,35 @@ mod tests {
         );
     }
 
+    /// The sun over this place is low, and it is up.
+    ///
+    /// **Both halves, because each has been wrong on its own.** Written
+    /// as a `since` the constant read 0.95 of a day and the sun stood at
+    /// -0.31: three faults reported off that one line, all of them a
+    /// dark world. Then 0.17 put it well up and the place read as a
+    /// beach, which is spec 0334.
+    ///
+    /// This asks `sky::sun_up`, which is the thing that was wrong both
+    /// times, rather than asking `EVENING` what it says.
+    ///
+    /// **And that it is going down and not coming up**, since the sine
+    /// cannot tell a low morning from a low evening and the sun crosses
+    /// in x: at 0.03 it would rise out of the water on the wrong side of
+    /// the walk.
     #[test]
-    fn the_sun_stands_well_up_over_elysium() {
-        let hour = crate::sky::when(MORNING);
+    fn the_sun_over_elysium_is_low_and_is_up() {
+        let hour = crate::sky::when(EVENING);
         let up = crate::sky::sun_up(hour);
 
-        // Only that the sun is up, which is the thing that was wrong.
-        // Morning against afternoon wants the hour rather than the
-        // brightness, and the hour here is a constant, so that assertion
-        // was one clippy rejects and one a wrong value passed anyway.
-        assert!(up > 0.8, "the sun stands at {:+.3} over Elysium", up);
+        assert!(up > 0.05, "the sun stands at {:+.3} over Elysium", up);
+        assert!(
+            up < 0.35,
+            "the sun stands at {:+.3} over Elysium, which is an afternoon              and not the hour spec 0334 asks for",
+            up
+        );
+        assert!(
+            crate::sky::sun_up(crate::sky::when(EVENING - 0.02)) > up,
+            "the sun over Elysium is on its way up, so this is a dawn              and the light comes off the wrong side of the walk"
+        );
     }
 }
