@@ -116,6 +116,22 @@ first run. `up × facing` rather than `facing × up` is a left-handed
 basis and hangs the quad from its own top, which on a cloud shows as
 nothing at all.
 
+## Cloud across the bridge stays
+
+Flagged for him when the lumps went from seven across to seventeen: at
+the far end they are wide enough to drift across the road's line in
+view, soft, more haze than cloud, and cloud over the road is where this
+whole run of reports started. His answer, 2026-12-20: *clouds on the
+road work, the way they are if by road you mean bridge.*
+
+They do mean the same thing. The road is the deck's own surface, the
+rainbow you walk on, which is the word this file uses throughout and
+which `RIDE_TAKES` traces back to Bifröst being the road the gods ride
+to the well. So this is not a carve-out and nothing is added to keep
+the billows off: it is the earlier complaint answered, since what was
+wrong there was the deck fogged flat and grey by `in_the_cloud`, and
+weather you can see ploughing past is the opposite of that.
+
 ## Acceptance criteria
 
 - billows stand where the bridge is inside a deck, and nowhere else —
