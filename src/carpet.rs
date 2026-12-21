@@ -922,7 +922,11 @@ fn pile(pixels: &mut [u8], wide: u32, tall: u32, seed: u32, deep: i32, row: i32)
 }
 
 /// A number from a number, so the same tile is woven every time.
-fn from(seed: u32) -> u32 {
+///
+/// `pub(crate)` since spec 0332, which wants the same jitter for the
+/// billows down the bridge's flanks and had no reason to write a
+/// second hash.
+pub(crate) fn from(seed: u32) -> u32 {
     let mut n = seed.wrapping_mul(0x9E37_79B9);
     n ^= n >> 15;
     n = n.wrapping_mul(0x85EB_CA6B);

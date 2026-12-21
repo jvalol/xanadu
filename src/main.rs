@@ -2244,6 +2244,9 @@ struct Arcade {
     /// a sketch behind `PUFFS`, not committed
     sky_puffs: Vec<Vec<sky::Body>>,
     puff_ball: Option<MeshId>,
+
+    /// Spec 0332: the quad a billow against the bridge is drawn on.
+    billow_quad: Option<MeshId>,
     puff_faces: Vec<TextureId>,
     /// The quad and the eight outlines spec 0298's gold cloud is drawn
     /// with. Its own and not the sky's: the sky's are behind `PUFFS`,
@@ -3219,6 +3222,7 @@ impl Arcade {
             sky_reliefs: Vec::new(),
             sky_puffs: Vec::new(),
             puff_ball: None,
+            billow_quad: None,
             puff_faces: Vec::new(),
             glory_ball: None,
             glory_faces: Vec::new(),
@@ -6381,6 +6385,7 @@ impl Arcade {
         }
 
         self.draw_bridge(scene, camera);
+        self.draw_the_billows(scene);
         // **Beside the bridge and not inside it.** Spec 0068's village is
         // out in the field and nothing was answered to earn it, where
         // `draw_bridge` returns at once until the trail is done. Put in
@@ -6883,6 +6888,93 @@ impl Arcade {
                         glam::vec4(2.6, 1.7, 0.6, 1.0),
                     );
                 }
+            }
+        }
+    }
+
+    /// The cloud piled against Bifröst where it stands inside a deck.
+    /// Spec 0332.
+    ///
+    /// **The deck's own weather, at the bridge's own scale.** The same
+    /// billboard, the same eight faces and the same shading as the
+    /// lumps on the deck itself, per `bridge::BILLOW_WIDE` for why the
+    /// size is the one thing that differs. Jake: *as though they are
+    /// plowing through.*
+    ///
+    /// Nothing keeps these off the road and nothing needs to: spec 0324
+    /// draws the road at `OVER_ALL`, which is over anything the sky
+    /// hangs on a shell.
+    fn draw_the_billows(&self, scene: &mut Scene) {
+        let Some(quad) = self.billow_quad else {
+            return;
+        };
+
+        if self.puff_faces.is_empty() {
+            return;
+        }
+
+        let eye = self.looking_from();
+        let since = self.sky_clock();
+        let hour = sky::Hour::at(since, eye);
+        let look = self.forward();
+        let sunward = sky::sun_at(since);
+
+        for deck in sky::DECKS.iter() {
+            if !sky::deck_shown(deck) {
+                continue;
+            }
+
+            let piled = bridge::billows(
+                self.room.reaches,
+                self.deck_reaches,
+                sky::deck_up(deck),
+                sky::deck_through(deck),
+            );
+
+            if piled.is_empty() {
+                continue;
+            }
+
+            let its = sky::deck_overhead(deck, since);
+            let colour = sky::gives_off(hour.cloudlit(its.cloud, look) * deck.pale, since, eye);
+
+            for one in piled.iter() {
+                let at = world::placed(one.at);
+                // turned to face the eye and rolled so its own right
+                // points at the sun, which is what the faces are
+                // written from
+                let facing = (eye - at).normalize_or(Vec3::Y);
+                let right = (sunward - facing * sunward.dot(facing))
+                    .normalize_or(facing.cross(Vec3::Y).normalize_or(Vec3::X));
+                let ahead = right.cross(facing);
+                let Some(face) = self
+                    .puff_faces
+                    .get(one.face % self.puff_faces.len())
+                    .copied()
+                else {
+                    continue;
+                };
+
+                // **Lit the way a lump on the deck is**, off the way out
+                // of the pile rather than off the billboard, which has
+                // no side to it. Out of the pile is away from the road.
+                let outward =
+                    (at - world::placed(vec3(one.at.x, one.at.y, 0.0))).normalize_or(Vec3::Y);
+                let lit = 0.5 + 0.5 * outward.dot(sunward);
+                let shade = (sky::PUFF_SHADE + (1.0 - sky::PUFF_SHADE) * lit) * sky::PUFF_SUNLIT;
+
+                scene.push_cut(
+                    quad,
+                    face,
+                    &Transform::at(at)
+                        .with_rotation(glam::Quat::from_mat3(&glam::Mat3::from_cols(
+                            right, facing, ahead,
+                        )))
+                        .with_scale(vec3(one.wide, 1.0, one.wide)),
+                    (colour * shade).extend(sky::PUFF_ALPHA),
+                    aim::NO_SHINE,
+                    sky::puff_blur(),
+                );
             }
         }
     }
@@ -15704,6 +15796,22 @@ impl Game for Arcade {
             .map(|picture| renderer.add_texture(&picture))
             .collect();
 
+        // **The faces and the quad are not behind `PUFFS`.** That flag
+        // holds back spec 0165's four thousand bodies of sky, which is
+        // the cost; eight pictures 128 across and one plane are not.
+        // Spec 0332's billows stand on the bridge whatever the sky is
+        // doing, and a second set of cloud faces is two lists of one
+        // thing.
+        self.puff_faces = (0..sky::PUFF_FACES)
+            .map(|one| sky::puff_face(sky::BAKED_WITH ^ (one as u32).wrapping_mul(0x9E37_79B9)))
+            .map(|picture| renderer.add_texture(&picture))
+            .collect();
+        // **An ordinary mesh and not a shell**, where the deck's own
+        // lumps are shells: these stand among the bridge's own stone
+        // and have to be hidden by its parapet and hide what is behind
+        // them, which wants the depth a shell gives up.
+        self.billow_quad = Some(renderer.add_mesh(&blitzkit::mesh::MeshData::plane()));
+
         if std::env::var("PUFFS").is_ok() {
             self.sky_puffs = sky::shells()
                 .map(|(deck, half)| match sky::deck_shown(deck) {
@@ -15717,10 +15825,6 @@ impl Game for Arcade {
             // outline is what reads as cloud and a sphere's edge never
             // will.
             self.puff_ball = Some(renderer.add_shell_mesh(&blitzkit::mesh::MeshData::plane()));
-            self.puff_faces = (0..sky::PUFF_FACES)
-                .map(|one| sky::puff_face(sky::BAKED_WITH ^ (one as u32).wrapping_mul(0x9E37_79B9)))
-                .map(|picture| renderer.add_texture(&picture))
-                .collect();
             eprintln!(
                 "puffs: {} bodies stood, {} lumps",
                 self.sky_puffs.iter().map(|one| one.len()).sum::<usize>(),

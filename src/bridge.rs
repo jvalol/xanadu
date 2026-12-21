@@ -4566,6 +4566,158 @@ pub fn on_the_bridge(reaches: f32, at: Vec3, far: f32) -> bool {
         && (slab.max.y - step..=slab.max.y + step).contains(&at.y)
 }
 
+/// How far out from the structure's own flank a billow's middle stands.
+///
+/// Spec 0332. Clear of the kerb rather than against it, so the pile
+/// reads as cloud the bridge is in and not as a fringe nailed to it.
+pub const BILLOW_OUT: f32 = 1.8;
+
+/// How wide one is: the first number, give or take the second.
+///
+/// **Not the deck's own scale.** A lump on a cloud deck is about 190
+/// metres across, which is right at a kilometre off and is a white wall
+/// at the rail. This is a thing you stand beside.
+pub const BILLOW_WIDE: (f32, f32) = (7.0, 3.0);
+
+/// How far apart along the run they stand, which is well under
+/// [`BILLOW_WIDE`] so one runs into the next.
+pub const BILLOW_APART: f32 = 3.4;
+
+/// How far a billow is sunk below the road it stands beside, as a share
+/// of its own width.
+///
+/// **Mostly under, so the pile spills up past the parapet rather than
+/// floating at eye level.** Nothing has to keep it off the road: spec
+/// 0324 draws the road at `OVER_ALL`, over anything the sky hangs.
+pub const BILLOW_UNDER: f32 = 0.34;
+
+/// One lump of cloud piled against the bridge. Spec 0332.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Billow {
+    /// Where its middle stands, in the flat plan.
+    pub at: Vec3,
+    /// How wide the billboard is.
+    pub wide: f32,
+    /// Which of `sky::PUFF_FACES` it wears.
+    pub face: usize,
+}
+
+/// The cloud piled against Bifröst where it stands inside a deck.
+///
+/// **The other half of spec 0331.** That one is a hole in the weather
+/// and says nothing about how high you are. Jake: *the bridge and
+/// platforms should have billowing types of cloud and atmosphere
+/// surrounding them on the sides, possibly above and below, as though
+/// they are plowing through.*
+///
+/// `at` is the deck's height over the ground and `through` its depth,
+/// both in this world's metres, and what comes back is the part of the
+/// climb inside that band. Empty where the bridge is not in the deck,
+/// which is most of it.
+pub fn billows(reaches: f32, far: f32, at: f32, through: f32) -> Vec<Billow> {
+    let (under, over) = (at - through * 0.5, at + through * 0.5);
+    let mut out = Vec::new();
+
+    if over <= 0.0 || far <= 0.0 {
+        return out;
+    }
+
+    // where the road enters the band and where it leaves it, as the
+    // deck's own parameter. `along_at` is the one account of which
+    // height is where on the arc.
+    let (from, to) = (
+        along_at(under.max(0.0), far),
+        along_at(over.min(grown(far).1), far),
+    );
+
+    if to <= from {
+        return out;
+    }
+
+    let mut last: Option<Vec3> = None;
+    let mut n = 0_u32;
+    // finely, and emitted on distance, since a step in the parameter is
+    // not a step in metres anywhere on this arc
+    let steps = 2000;
+
+    for step in 0..=steps {
+        let along = from + (to - from) * step as f32 / steps as f32;
+        let on = deck_at(reaches, along, far);
+
+        if last.is_some_and(|was| (on - was).length() < BILLOW_APART) {
+            continue;
+        }
+
+        last = Some(on);
+
+        for side in [-1.0_f32, 1.0] {
+            out.push(one_billow(
+                on + vec3(0.0, 0.0, side * (WIDE * 0.5 + BILLOW_OUT)),
+                &mut n,
+            ));
+        }
+    }
+
+    // and round all four sides of the landing, when that is in the band
+    let head = head(reaches, far);
+
+    if (under..=over).contains(&head.y) {
+        let slab = slab(reaches, far);
+        let (west, east) = (slab.min.x - BILLOW_OUT, slab.max.x + BILLOW_OUT);
+        let (south, north) = (slab.min.z - BILLOW_OUT, slab.max.z + BILLOW_OUT);
+        let paces = |from: f32, to: f32| ((to - from) / BILLOW_APART).ceil().max(1.0) as u32;
+
+        for step in 0..paces(west, east) {
+            let x = west + step as f32 * BILLOW_APART;
+
+            for z in [south, north] {
+                out.push(one_billow(vec3(x, head.y, z), &mut n));
+            }
+        }
+
+        for step in 0..paces(south, north) {
+            let z = south + step as f32 * BILLOW_APART;
+
+            for x in [west, east] {
+                // **And the road's mouth stays open.** The east run
+                // crosses the way you arrive, which is where the deck
+                // comes in, so a billow there stands in the doorway.
+                // The same open side spec 0327 leaves in the parapet.
+                if x > head.x && (z - head.z).abs() < WIDE * 0.5 + BILLOW_OUT {
+                    continue;
+                }
+
+                out.push(one_billow(vec3(x, head.y, z), &mut n));
+            }
+        }
+    }
+
+    out
+}
+
+/// One of them, jittered off its place so a run of them is not a fence.
+///
+/// The hash is `carpet::from`, which is the one in this repo and wanted
+/// no second.
+fn one_billow(at: Vec3, n: &mut u32) -> Billow {
+    let roll = |salt: u32| (crate::carpet::from(*n * 7 + salt) % 4096) as f32 / 4096.0;
+    let wide = BILLOW_WIDE.0 + (roll(1) - 0.5) * 2.0 * BILLOW_WIDE.1;
+    let billow = Billow {
+        at: at
+            + vec3(
+                (roll(2) - 0.5) * BILLOW_APART,
+                (roll(3) - 0.5) * BILLOW_APART - wide * BILLOW_UNDER,
+                (roll(4) - 0.5) * BILLOW_OUT,
+            ),
+        wide,
+        face: (crate::carpet::from(*n * 7 + 5) % crate::sky::PUFF_FACES as u32) as usize,
+    };
+
+    *n += 1;
+
+    billow
+}
+
 /// Whether Bifröst keeps the weather off you where you are standing.
 ///
 /// **Because the landing parks inside a cloud.** Jake, 2026-12-20, at
@@ -5741,6 +5893,175 @@ pub mod tests {
                 );
             }
         }
+    }
+
+    /// Spec 0332: a billow stands where its deck does, and nowhere
+    /// else.
+    #[test]
+    fn billows_stand_where_the_deck_is() {
+        // **The slack is a share of the deck and not of the billow.**
+        // The sink and the jitter are a few metres about a band 190
+        // deep, and a slack worked out of those same constants widens
+        // with them: `BILLOW_UNDER` taken up a hundredfold passed.
+        let mut stood = 0;
+
+        for spans in 0..=SPANS {
+            let trail = built(spans);
+            let far = reach(&trail);
+
+            for deck in crate::sky::DECKS.iter() {
+                let at = crate::sky::deck_up(deck);
+                let through = crate::sky::deck_through(deck);
+                let slack = through * 0.1;
+                let piled = billows(REACHES, far, at, through);
+                let rise = grown(far).1;
+
+                // nothing where the climb does not reach the deck
+                if rise + slack < at - through * 0.5 {
+                    assert!(
+                        piled.is_empty(),
+                        "at {} spans the bridge tops out at {:.1} and the \
+                         {} deck starts at {:.1}, and {} billows stand in \
+                         it anyway",
+                        spans,
+                        rise,
+                        deck.name,
+                        at - through * 0.5,
+                        piled.len()
+                    );
+
+                    continue;
+                }
+
+                stood += piled.len();
+
+                for one in piled.iter() {
+                    assert!(
+                        one.at.y > at - through * 0.5 - slack
+                            && one.at.y < at + through * 0.5 + slack,
+                        "at {} spans a billow stands at {:.1} and the {} \
+                         deck runs {:.1} to {:.1}",
+                        spans,
+                        one.at.y,
+                        deck.name,
+                        at - through * 0.5,
+                        at + through * 0.5
+                    );
+                }
+            }
+        }
+
+        assert!(stood > 0, "no billow stands anywhere, at any length");
+    }
+
+    /// Spec 0332: and never over the road or the landing.
+    ///
+    /// **Which nothing in the drawing enforces**, spec 0324 putting the
+    /// road over anything the sky hangs, so a billow in the middle of
+    /// the deck would be hidden from above and show from below.
+    #[test]
+    fn no_billow_stands_over_the_road() {
+        for spans in 0..=SPANS {
+            let trail = built(spans);
+            let far = reach(&trail);
+            let head = head(REACHES, far);
+            let slab = slab(REACHES, far);
+
+            for deck in crate::sky::DECKS.iter() {
+                for one in billows(
+                    REACHES,
+                    far,
+                    crate::sky::deck_up(deck),
+                    crate::sky::deck_through(deck),
+                )
+                .iter()
+                {
+                    // east of the head is the deck, and the road is
+                    // `WIDE` about its own middle
+                    if one.at.x >= head.x {
+                        assert!(
+                            (one.at.z - head.z).abs() >= WIDE * 0.5,
+                            "at {} spans a billow stands {:.2} off the \
+                             middle of a road {} across",
+                            spans,
+                            (one.at.z - head.z).abs(),
+                            WIDE
+                        );
+
+                        continue;
+                    }
+
+                    // and west of it is the landing
+                    assert!(
+                        one.at.x < slab.min.x
+                            || one.at.x > slab.max.x
+                            || one.at.z < slab.min.z
+                            || one.at.z > slab.max.z,
+                        "at {} spans a billow stands at {:.2},{:.2} over a \
+                         slab running {:.2}..{:.2} by {:.2}..{:.2}",
+                        spans,
+                        one.at.x,
+                        one.at.z,
+                        slab.min.x,
+                        slab.max.x,
+                        slab.min.z,
+                        slab.max.z
+                    );
+                }
+            }
+        }
+    }
+
+    /// Spec 0332: and a landing standing in a deck has them all round
+    /// it, not only down the two sides the road has.
+    #[test]
+    fn a_landing_in_a_deck_is_ringed() {
+        let mut rung = 0;
+
+        for spans in 0..=SPANS {
+            let trail = built(spans);
+            let far = reach(&trail);
+            let head = head(REACHES, far);
+            let slab = slab(REACHES, far);
+
+            for deck in crate::sky::DECKS.iter() {
+                let at = crate::sky::deck_up(deck);
+                let through = crate::sky::deck_through(deck);
+
+                if !(at - through * 0.5..=at + through * 0.5).contains(&head.y) {
+                    continue;
+                }
+
+                rung += 1;
+
+                let piled = billows(REACHES, far, at, through);
+                let (mut west, mut east, mut south, mut north) = (0, 0, 0, 0);
+
+                for one in piled.iter() {
+                    west += usize::from(one.at.x < slab.min.x);
+                    east += usize::from(one.at.x > slab.max.x);
+                    south += usize::from(one.at.z < slab.min.z);
+                    north += usize::from(one.at.z > slab.max.z);
+                }
+
+                assert!(
+                    west > 0 && east > 0 && south > 0 && north > 0,
+                    "at {} spans the landing stands in the {} deck and has \
+                     {} billows west, {} east, {} south and {} north",
+                    spans,
+                    deck.name,
+                    west,
+                    east,
+                    south,
+                    north
+                );
+            }
+        }
+
+        assert!(
+            rung > 0,
+            "no landing stands in a deck, so this asks nothing"
+        );
     }
 
     /// Spec 0331: a landing really does park inside a cloud deck.
