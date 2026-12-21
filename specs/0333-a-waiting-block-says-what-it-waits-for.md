@@ -80,6 +80,13 @@ one that matters: put the square map back and
 `a_block_you_look_at_says_which_room_it_waits_for` fails on the second
 course.
 
+## And two of the rows did not survive being read one at a time
+
+The ledger shows a row at a time and you arrive at it; a block puts one
+line in front of you on its own. Jake read the mirrors' and the glass's
+lines off a block within the hour and asked what they meant. Both are
+rewritten in spec 0119, which is where that copy lives.
+
 ## The emblem stays
 
 It is doing the other half of the job and doing it well: five blocks in

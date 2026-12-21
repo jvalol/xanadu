@@ -219,3 +219,31 @@ question of the two.
 put back.
 
 **Anything under the sight.** The plate stays what spec 0109 made it.
+
+## Two rows rewritten, 2026-12-21
+
+Jake, reading the mirrors' row and the glass's row off a waiting block
+after spec 0333 put them there: *"the mirrors to the far end"? and
+"walked through the glass and come out the other side"?*
+
+Those two were the only rows that said nothing but the verb, and there
+is a reason they were. Three of the five open with a place: the
+gallery's back wall, the sixth shape in the gallery, the sun. The
+other two cannot, because spec 0113 leaves the hall of mirrors unsigned
+and spec 0133 says nothing in the building announces the glass. A row
+that named either would be the building giving away a room that has to
+be found.
+
+That explains the missing place and not the wording. You walk a
+corridor; you do not walk mirrors, and the sentence made the reader
+supply the noun it had left out. And walking *through* glass is
+breaking a window, where the thing is a ball at the height of your
+eyes that you walk into.
+
+So both take the shape the three that work already had: a fact about
+the thing, then what has not happened to it. That first half is also
+where each can say what the thing *is* without saying where it is,
+which is the whole of what was missing.
+
+All five rows still fit the slab with room to spare, checked with
+`--done` at the stone.

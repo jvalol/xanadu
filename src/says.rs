@@ -324,11 +324,17 @@ pub fn given(what: crate::trail::Asked) -> &'static str {
             "The picture on the gallery's back wall has no bottom, \
              and you went looking for it."
         }
-        Asked::CrossedTheGlass => "You have walked through the glass and come out the other side.",
+        Asked::CrossedTheGlass => {
+            "[COPY - Jake] A glass ball stands at eye height, and you have \
+             walked into it and out the other side."
+        }
         Asked::SteppedIntoTheTesseract => {
             "The sixth shape in the gallery is a door, and you stepped through it."
         }
-        Asked::WalkedTheMirrors => "You have walked the mirrors to the far end.",
+        Asked::WalkedTheMirrors => {
+            "[COPY - Jake] A corridor here is lined with mirrors, and you \
+             have walked it to the far end."
+        }
         Asked::ReachedTheSun => "You have walked all the way in to the sun.",
     }
 }
@@ -342,13 +348,17 @@ pub fn still_held(what: crate::trail::Asked) -> &'static str {
              and you have not gone looking for it."
         }
         Asked::CrossedTheGlass => {
-            "You have not walked through the glass and come out the other side."
+            "[COPY - Jake] A glass ball stands at eye height, and you have \
+             not walked into it and out the other side."
         }
         Asked::SteppedIntoTheTesseract => {
             "The sixth shape in the gallery is a door, and you have not \
              stepped through it."
         }
-        Asked::WalkedTheMirrors => "You have not walked the mirrors to the far end.",
+        Asked::WalkedTheMirrors => {
+            "[COPY - Jake] A corridor here is lined with mirrors, and you \
+             have not walked it to the far end."
+        }
         Asked::ReachedTheSun => "You have not walked all the way in to the sun.",
     }
 }
