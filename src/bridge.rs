@@ -4566,6 +4566,40 @@ pub fn on_the_bridge(reaches: f32, at: Vec3, far: f32) -> bool {
         && (slab.max.y - step..=slab.max.y + step).contains(&at.y)
 }
 
+/// Whether Bifröst keeps the weather off you where you are standing.
+///
+/// **Because the landing parks inside a cloud.** Jake, 2026-12-20, at
+/// the head at three spans: *this is incredibly grey and muddy.* It was,
+/// and none of the three things anybody would reach for was doing it.
+/// Measured: spec 0140's haze between the eye and a surface is 0.000167
+/// a metre up there, which is two parts in a thousand over ten metres;
+/// taking the air shell out changed no pixel; taking the cloud sheet and
+/// its lumps out changed no pixel. What did it was spec 0182's
+/// `sky::in_the_cloud`, a flat quad of cloud colour laid over the whole
+/// frame when the eye is inside a deck. The cirrus deck reaches 901.6 to
+/// 1098.4 and the landing at three spans stands at 976.3. He was in the
+/// cloud, and the wash is 40 per cent of the frame mixed to white.
+///
+/// **Two of the six landings, not one.** They stand at 33.5, 297.0,
+/// 976.3, 1945.4, 2584.5 and 2600.0, and the one at two spans is at
+/// 297.0 against a stratus deck centred on 300.0.
+///
+/// **Clear of it everywhere on the bridge, and not only at the head.**
+/// Three decks come to 590 metres of a climb 2,600 long, so about a
+/// quarter of it is inside one: moving a height moves the fault to
+/// another span count rather than ending it.
+/// And spec 0324 already draws the deck, its soffit and its kerbs over
+/// the cloud, so standing in a fog whose own sheet is painted behind you
+/// is the two halves of one thing disagreeing. *Bifröst standing clear
+/// of the weather is also the right story for it*, which is that spec's
+/// own line.
+///
+/// What it costs is walking up into a cloud, which this never had: the
+/// sheet was already drawn under the road.
+pub fn stands_clear_of_the_weather(reaches: f32, at: Vec3, far: f32) -> bool {
+    on_the_bridge(reaches, crate::world::flattened(at), far)
+}
+
 pub fn landing(reaches: f32, far: f32) -> Vec<Aabb> {
     let head = head(reaches, far);
     let whole = far >= 1.0;
@@ -5699,6 +5733,80 @@ pub mod tests {
                 );
             }
         }
+    }
+
+    /// Spec 0331: a landing really does park inside a cloud deck.
+    ///
+    /// **The guard is load-bearing, and this is what says so.** If the
+    /// decks or the climb ever move so that no landing stands in one,
+    /// `stands_clear_of_the_weather` is doing nothing and should go.
+    /// This fails the day that happens rather than leaving a rule
+    /// nobody can see the reason for.
+    #[test]
+    fn a_landing_stands_in_a_cloud_deck() {
+        let mut found = Vec::new();
+
+        for spans in 1..=SPANS {
+            let trail = built(spans);
+            let far = reach(&trail);
+            let up = crate::world::over_the_ground(crate::world::placed(stood_on(far)));
+
+            for deck in crate::sky::DECKS.iter() {
+                let at = crate::sky::deck_up(deck);
+                let half = crate::sky::deck_through(deck) * 0.5;
+
+                if (at - half..=at + half).contains(&up) {
+                    found.push((spans, deck.name, up));
+                }
+            }
+        }
+
+        assert!(
+            !found.is_empty(),
+            "no landing of the six stands in any of the three decks, so \
+             the weather never reaches one and the guard is dead"
+        );
+    }
+
+    /// Spec 0331: and the guard answers at the place you stand on it.
+    ///
+    /// **Feet and not the eye, flat plan and not the globe.** Both are
+    /// easy to get the wrong way round here and neither shows up as
+    /// anything but the fog staying on.
+    #[test]
+    fn the_bridge_stands_clear_of_the_weather() {
+        for spans in 0..SPANS {
+            let trail = built(spans);
+            let far = reach(&trail);
+            let on = crate::world::placed(stood_on(far));
+
+            assert!(
+                stands_clear_of_the_weather(REACHES, on, far),
+                "at {} spans the weather reaches the landing",
+                spans
+            );
+
+            // and off the end of it, where it must not
+            let off = stood_on(far) + vec3(0.0, 0.0, LANDING_WIDE);
+
+            assert!(
+                !stands_clear_of_the_weather(REACHES, crate::world::placed(off), far),
+                "at {} spans the bridge keeps the weather off thin air \
+                 beside it",
+                spans
+            );
+        }
+    }
+
+    /// Where a body stands on the landing, for the two tests above.
+    fn stood_on(far: f32) -> Vec3 {
+        let slab = slab(REACHES, far);
+
+        vec3(
+            (slab.min.x + slab.max.x) * 0.5,
+            slab.max.y,
+            (slab.min.z + slab.max.z) * 0.5,
+        )
     }
 
     /// Spec 0330: a course stands on the whole of the block below it.

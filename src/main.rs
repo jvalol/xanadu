@@ -12191,25 +12191,10 @@ impl Arcade {
         // the hall, the hall's far wall takes the air between you and it.
         // At a few metres that is one per cent and under a level.
         //
-        // **And not in Valhalla's hall**, which `out_of_doors` cannot see.
-        // It asks what is over you out of `room::solid`, and that is the
-        // arcade building and nothing else, so every roofed place in this
-        // world that is not the building reads as open sky: the hall at the
-        // top of the bridge moved by a mean of 5.7 levels a pixel with the
-        // weather outside in it. `valhalla::inside` is the clear air in
-        // there, already named for the rafters, so this is that fact read
-        // again rather than a second list of what is roofed. Flattened,
-        // because that Aabb is written on the plane and the eye is placed
-        // on the ball.
+        // Where it reaches is `under_a_roof`.
         let eye = self.looking_from();
-        // **Set down in Valhalla's own frame**, not flattened onto the
-        // big world: the place is carried rigidly and the two answers
-        // part by the ratio of the radii, which at twenty-six hundred
-        // metres is tens of metres and a hall twenty-four long.
-        let indoors_up_there = valhalla::inside(self.room.reaches)
-            .contains_point(valhalla::off_the_top(self.room.reaches, eye));
 
-        if self.room.out_of_doors(eye) && !indoors_up_there {
+        if !self.under_a_roof() {
             scene.air_about_you(
                 sky::what_the_air_lends(self.sky_clock(), eye, self.forward()),
                 sky::haze_a_metre(eye),
@@ -12726,7 +12711,7 @@ impl Arcade {
     fn draw_the_cloud(&self, geometry: &mut Geometry) {
         use blitzkit::geometry::quad::Quad;
 
-        if !self.sees_outdoors {
+        if !self.a_cloud_can_close_over_you() {
             return;
         }
 
@@ -14372,6 +14357,63 @@ impl Arcade {
         let over = self.over();
 
         self.at + over * (self.eye - self.at.dot(over) + EYE) - self.trailing
+    }
+
+    /// Whether there is a roof between you and the sky where you are
+    /// standing. Both of the weather's halves ask this one: spec 0140's
+    /// haze between the eye and everything, and spec 0182's wash of
+    /// cloud over the frame.
+    ///
+    /// **One list, because it was two.** The haze asked the building and
+    /// Valhalla's hall; the cloud asked `sees_outdoors`, which is true
+    /// in any room with a window. A frame could carry a cloud's fog and
+    /// none of that cloud's haze, which is one weather disagreeing with
+    /// itself. A window is not weather: taking `sees_outdoors` put the
+    /// outside air inside the building by a mean of 8.9 levels a pixel
+    /// in the baths, 4.8 in the hall and 5.7 in valhalla's.
+    ///
+    /// **The building**, out of `room::solid`, which is what
+    /// `out_of_doors` asks: what is over the spot you are standing on.
+    ///
+    /// **And Valhalla's hall**, which `out_of_doors` cannot see, because
+    /// `room::solid` is the arcade building and nothing else and every
+    /// other roofed place in this world reads as open sky to it.
+    /// `valhalla::inside` is the clear air in there, already named for
+    /// the rafters. Set down in Valhalla's own frame and not flattened
+    /// onto the big world: the place is carried rigidly, and at
+    /// twenty-six hundred metres the two answers part by tens of metres
+    /// about a hall twenty-four long.
+    ///
+    /// What it still cannot do is a doorway: stood outside looking into
+    /// the hall, the hall's far wall takes the air between you and it.
+    /// At a few metres that is one per cent and under a level.
+    fn under_a_roof(&self) -> bool {
+        let eye = self.looking_from();
+
+        !self.room.out_of_doors(eye)
+            || valhalla::inside(self.room.reaches)
+                .contains_point(valhalla::off_the_top(self.room.reaches, eye))
+    }
+
+    /// Whether a cloud can close over the frame where you are standing.
+    ///
+    /// **A roof, or Bifröst.** Spec 0331, and Jake's own words for it:
+    /// *maybe the entire bridge and all platforms simply have that magic
+    /// power of cutting through the fog, clouds, all of it.* Three cloud
+    /// decks stand inside the climb and the landing parks in one of
+    /// them, which is what turned the head of the bridge grey;
+    /// `bridge::stands_clear_of_the_weather` carries the measurements.
+    ///
+    /// **And the haze does not ask this.** Bifröst is above the weather,
+    /// not outside the air: at the head it is 0.000167 a metre, which is
+    /// two parts in a thousand over ten metres and is what makes a view
+    /// from up there read as high. Asking it here instead took the haze
+    /// off the field at the bridge's foot, where you are standing on the
+    /// grass the arc comes out of, and moved 5.9 per cent of that
+    /// reference's pixels.
+    fn a_cloud_can_close_over_you(&self) -> bool {
+        !self.under_a_roof()
+            && !bridge::stands_clear_of_the_weather(self.room.reaches, self.at, self.deck_reaches)
     }
 
     /// What time it is, for everything in the building that shows one.
@@ -29496,14 +29538,21 @@ mod tests {
                 thick.window
             );
 
-            // and the three ways to be in no cloud at all
+            // and the ways to be in no cloud at all. **A roof first, and
+            // asked of the question and not of the wash**: since spec
+            // 0331 what shuts the cloud out is `the_weather_reaches_you`
+            // off `room::out_of_doors`, where this used to poke the
+            // `sees_outdoors` flag, a window not being weather. It has
+            // to be asked down in the building, because the only roofs
+            // at a deck's own height are Valhalla's hall and Bifröst and
+            // both of those stand over this deck.
             let mut indoors = Arcade::new();
-            stood(&mut indoors, at(most.1));
-            indoors.sees_outdoors = false;
+            let (down_there, _) = rooms::pose(reaches(), "cellar");
+            stood(&mut indoors, down_there);
 
             assert!(
-                washed(&indoors).is_none(),
-                "the cellar fogged, however high the building stands"
+                indoors.under_a_roof(),
+                "the cellar has the sky's weather in it"
             );
 
             let mut clear = Arcade::new();
