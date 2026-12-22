@@ -2011,6 +2011,7 @@ struct Arcade {
     /// barrels and the bell. Spec 0033.
     body: Option<MeshId>,
     head: Option<MeshId>,
+    hair: Option<MeshId>,
     thigh: Option<MeshId>,
     shin: Option<MeshId>,
     hoop: Option<MeshId>,
@@ -3166,6 +3167,7 @@ impl Arcade {
             wash: None,
             sky_peak: Vec3::ONE,
             carved_head: None,
+            hair: None,
             cloak: None,
             helm: None,
             horn: None,
@@ -10202,6 +10204,7 @@ impl Arcade {
         // three floors at right angles to each other and people on all of
         // them, so the body is built in its own terms and then turned.
         let (carved_head, cloak, helm, horn) = (self.carved_head, self.cloak, self.helm, self.horn);
+        let hair = self.hair;
         // and what anybody on a round is carrying. Spec 0073.
         let (pail, log, sack) = (self.pail, self.log, self.sack);
         let neck = self.neck;
@@ -10608,6 +10611,28 @@ impl Arcade {
                         aim::NO_SHINE,
                     );
                 }
+
+                // **And hair, which is the first thing here that is not
+                // one of four.** Jake, 2026-12-21: *there's no hair or
+                // facial features, very little variety between each of
+                // them.* A cap off the skull's own curve, in one of six
+                // colours taken off a different slice of the seed, and
+                // one in seven has none. See `people::hair`.
+                if let (Some(hair), Some(colour)) = (hair, people::hair(shade, aim::HAIRS.len())) {
+                    scene.push_material(
+                        hair,
+                        &rides(
+                            Transform::at(up_to(
+                                people::HEAD_FROM
+                                    + people::HEAD_TALL * (people::HAIR_FROM + people::HAIR_LIFT),
+                            ))
+                            .with_rotation(held * glam::Quat::from_rotation_x(people::HAIR_TIPS))
+                            .with_scale(round),
+                        ),
+                        aim::HAIRS[colour],
+                        aim::NO_SHINE,
+                    );
+                }
             }
 
             for leg in 0..2 {
@@ -10761,14 +10786,18 @@ impl Arcade {
                     coat,
                     aim::NO_SHINE,
                 );
-                // a hand, which is the head's own egg at a fifth of the
-                // size and the same colour as the face
+                // a hand, which is the head's own egg squashed flat and
+                // long, and the same colour as the face
                 scene.push_material(
                     head,
                     &rides(
-                        Transform::at(wrist + hangs(arm_lower, people::HAND_WIDE))
+                        Transform::at(wrist + hangs(arm_lower, people::HAND_LONG * 0.5))
                             .with_rotation(arm_lower)
-                            .with_scale(Vec3::splat(people::HAND_WIDE / people::HEAD_WIDE)),
+                            .with_scale(vec3(
+                                people::HAND_WIDE / people::HEAD_WIDE,
+                                people::HAND_LONG / people::HEAD_TALL,
+                                people::HAND_THICK / people::HEAD_WIDE,
+                            )),
                     ),
                     skin,
                     aim::NO_SHINE,
@@ -15768,6 +15797,8 @@ impl Game for Arcade {
             Some(renderer.add_mesh(&cellar::turned(people::SIDES, 22, people::torso_profile)));
         self.head =
             Some(renderer.add_mesh(&cellar::turned(people::SIDES, 16, people::head_profile)));
+        self.hair =
+            Some(renderer.add_mesh(&cellar::turned(people::SIDES, 10, people::hair_profile)));
         // **Two bones apiece now, per spec 0046.** One lathe standing on
         // its foot could only ever be slid, and a leg slid out from under
         // its hip is the thing Jake called stiff and disconnected. Both of

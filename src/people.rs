@@ -215,6 +215,64 @@ pub const NOSE_LONG: f32 = 0.30;
 pub const NOSE_WIDE: f32 = 0.055;
 pub const NOSE_THICK: f32 = 0.035;
 
+/// Where the hairline sits, as a fraction of the head's height up from the
+/// chin.
+///
+/// **Above the brow, which is at `BROW_UP`.** A lathe is the same all the
+/// way round, so whatever this is at the back it is at the front too, and
+/// a hairline level with the eyes is a fringe somebody cannot see past.
+pub const HAIR_FROM: f32 = 0.62;
+
+/// How far proud of the skull the hair stands, and how far above its
+/// crown.
+///
+/// **It sits on the head rather than in it.** The profile below is the
+/// skull's own curve read at the same height, so without these two the
+/// hair and the scalp would be the same surface twice over: the fault Jake
+/// reported in the mirror corridor on this same day, one size down.
+pub const HAIR_PROUD: f32 = 1.065;
+pub const HAIR_LIFT: f32 = 0.022;
+
+/// How far the cap is tipped back, in radians.
+///
+/// **A lathe's rim is level and a hairline is not.** Flat on, the first
+/// one was a bathing cap: the same height at the brow, the ear and the
+/// nape, so from behind most of the back of the head was bare below it
+/// and from the front it was a line ruled across the forehead. Tipped
+/// back, the rim rises at the brow and falls at the nape, which is the
+/// shape of a hairline and costs one rotation.
+pub const HAIR_TIPS: f32 = 0.20;
+
+/// Which hair somebody has, and whether they have any.
+///
+/// **Not `seed % kinds`,** which is what picks the coat, the trousers, the
+/// skin and the brows, all four off the same remainder. Taking hair off
+/// the same one would mean coat 2 always came with hair 2 and the crowd
+/// would still repeat every four. A different slice of the seed, so the
+/// two run independently.
+pub fn hair(seed: usize, kinds: usize) -> Option<usize> {
+    // **Three and not nought.** One in seven has no hair, and the figure
+    // of you in the mirrors is seed 0 like everybody's first: on `== 0`
+    // the one head in this building you can walk up to and study is the
+    // one that is bald for ever.
+    if kinds == 0 || seed % 7 == 3 {
+        return None;
+    }
+
+    Some((seed / 3) % kinds)
+}
+
+/// The cap of it: the top of the skull, grown a little.
+pub fn hair_profile(v: f32) -> (f32, f32) {
+    let v = v.clamp(0.0, 1.0);
+    let tall = HEAD_TALL * (1.0 - HAIR_FROM);
+    // the height on the skull this ring of the cap is copied from, which
+    // is `HAIR_LIFT` below the height it is drawn at
+    let up = HAIR_FROM + v * (1.0 - HAIR_FROM);
+
+    (v * tall, head_profile(up).1 * HAIR_PROUD)
+}
+
 pub fn helm_profile(v: f32) -> (f32, f32) {
     let v = v.clamp(0.0, 1.0);
     let tall = HEAD_TALL * (1.0 - HELM_FROM);
@@ -361,11 +419,23 @@ pub const NECK_LONG: f32 = NECK_TALL + NECK_SUNK * 2.0;
 
 /// How far from the middle a leg and an arm hang.
 pub const LEGS_APART: f32 = 0.1;
-/// **Wide enough to clear the shoulders**, which the first build was not.
-/// The torso is 0.435 across at the shoulder and an arm is 0.051 of radius,
-/// so hung at 0.205 it stood four centimetres proud of the body and read as
-/// a seam rather than as an arm.
-pub const ARMS_APART: f32 = 0.245;
+/// **At the shoulder an arm is the body, and below it it is not.** The
+/// torso is 0.45 across where the arms hang and an arm is 0.055 of radius,
+/// so at 0.245 the arm's outer edge stood 0.075 past the widest part of the
+/// body: a ball sitting on each shoulder rather than a shoulder. Jake,
+/// 2026-12-21: *the shoulders are unnatural.*
+///
+/// At 0.195 the arm reaches 0.25 against the body's 0.225, which is the
+/// two and a half centimetres a deltoid actually stands out, and the hand
+/// at the bottom comes down just outside the hip rather than a hand's
+/// width away from it.
+///
+/// It was 0.205 before 2026-11-09 and the note then said that stood four
+/// centimetres proud and read as a seam. Both halves of that were true of
+/// the shoulder it had then, which went widest under the armpit; the
+/// torso has since been reshaped to go widest at the arms, and 0.245 is
+/// the old answer still being carried.
+pub const ARMS_APART: f32 = 0.195;
 /// **Where the body is widest and not where it stops.** Spec 0075. It was
 /// 1.42, which is `TORSO_FROM + TORSO_TALL`, the very top of the lathe,
 /// and the profile there has already come in to 0.21 to let a neck
@@ -376,7 +446,22 @@ pub const ARMS_APART: f32 = 0.245;
 /// The widest point of the torso is at 0.92 of its height, which is what
 /// this is now, and the shoulder sits against the body there.
 pub const ARM_FROM: f32 = TORSO_FROM + TORSO_TALL * 0.88;
-pub const ARM_TALL: f32 = 0.74;
+/// How far it is from the shoulder to the wrist.
+///
+/// **Measured against the canon again, because the last correction
+/// overshot by about as much as it was short.** The note above this says
+/// the target is a hand hanging at 0.39 of the height, and records that
+/// at 0.51 the arms were a quarter short and stopped at the hip. They
+/// were lengthened to 0.74 and the fingertips landed at 0.249: below the
+/// knee, which is the other end of the same fault and the one nobody
+/// measured afterwards. Jake, 2026-12-21: *there have to be sources you
+/// can reference for the shape of a person.*
+///
+/// The shoulder is at 1.346, a hand is `HAND_LONG`, and 0.39 of 1.73 is
+/// 0.675, so this is 0.496 and nothing about it is a matter of taste.
+/// Richer's average figure puts the fingertips at mid-thigh and this
+/// building's own comment picked the same number out of it in November.
+pub const ARM_TALL: f32 = 0.496;
 
 /// Where a limb bends, as a fraction of its length down from the joint it
 /// hangs off. Spec 0046.
@@ -393,6 +478,22 @@ pub const SHIN_TALL: f32 = LEG_TALL - THIGH_TALL;
 pub const ARM_THIN: f32 = 0.62;
 pub const ARM_SHORT: f32 = ARM_TALL / LEG_TALL;
 
+/// How far somebody can put a hand out from where they stand.
+///
+/// **The arm and the hand, which `ARM_TALL` is not.** The well's test
+/// asked whether a pail set down 0.52 away was within reach and measured
+/// that against `ARM_TALL`, which is the shoulder to the wrist. The two
+/// only ever agreed because the arm was 0.74 and long enough to cover
+/// the hand as well; cut to the canon's 0.496 it stopped agreeing and the
+/// pail went out of reach without moving. How long an arm is and how far
+/// somebody can reach are two questions, so each says its own.
+///
+/// Only the tests ask for it so far, which is why it is `cfg(test)`:
+/// nothing drawn needs to know, and a `pub const` nobody reads is dead
+/// code the gate will not have.
+#[cfg(test)]
+pub const ARM_REACH: f32 = ARM_TALL + HAND_LONG;
+
 /// A foot, which is most of what says which way somebody is facing when you
 /// are behind them, and in the imaginarium you usually are.
 pub const FOOT_LONG: f32 = 0.24;
@@ -402,8 +503,21 @@ pub const FOOT_TALL: f32 = 0.05;
 /// How much of it is in front of the ankle.
 pub const FOOT_AHEAD: f32 = 0.07;
 
-/// A hand, which is the head's own egg at a fifth of the size.
+/// A hand, which is the head's own egg squashed into a paddle.
+///
+/// **Three numbers and not one.** It was `Vec3::splat(HAND_WIDE)`, which
+/// is the head at a fifth of the size and in the shape of a head: a ball
+/// on the end of a sleeve, with a seam where the two meet. Jake, 2026-12-21,
+/// on the figure at arm's length in the mirrors: *they look like animatronic
+/// dolls with odd shapes to their parts.* A ball hand is the oldest of
+/// those shapes.
+///
+/// A hand is twice as long as it is wide and a third as thick as it is
+/// wide, and at this range that is all of it that reads. No fingers: the
+/// same argument as the face, one size down.
 pub const HAND_WIDE: f32 = 0.085;
+pub const HAND_LONG: f32 = 0.175;
+pub const HAND_THICK: f32 = 0.032;
 
 /// How far apart two people have to be before they are passing each other
 /// rather than walking through each other.
@@ -475,10 +589,25 @@ pub fn torso_profile(v: f32) -> (f32, f32) {
         // the torso's height spent tapering to nothing is a cone where a
         // body is widest. Closed at once, it is a flat bottom you cannot
         // see anyway.
-        (0.03, 0.30),
-        (0.10, 0.32),
-        (0.22, 0.345),
-        (0.42, 0.33),
+        // **A coat flares to its hem and this one tapered to it.** Jake,
+        // 2026-12-21: *odd shapes to their parts.* The hem sat at 0.30
+        // across and the legs stand 0.10 either side of the middle at
+        // 0.18 of their own, so they came out past the coat on both
+        // sides and what was left of it between them was a narrow wedge
+        // hanging to a point: from the front, not a coat.
+        //
+        // Wider at the hem than at the hips, which is what a coat is, and
+        // wide enough to cover the tops of the legs.
+        // **And 0.38 and not 0.42, once the arms came in.** At 0.42 the
+        // hem reaches 0.21 either side and an arm hangs at 0.195, so with
+        // the arms shortened to the canon the wrist sits above the hem
+        // and the hand came down inside the coat: a stump at the hip.
+        // 0.38 covers the tops of the legs, which stand out to 0.19, and
+        // leaves the arm's own line outside it.
+        (0.03, 0.38),
+        (0.10, 0.38),
+        (0.22, 0.37),
+        (0.42, 0.35),
         (0.70, 0.42),
         // **The widest part is where the arms are, which it was not.** It
         // went widest at 0.84 and narrowed from there to the neck, so the
@@ -1236,6 +1365,82 @@ fn turned(from: f32, to: f32, share: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+
+    /// A hand hangs where the canon puts it.
+    ///
+    /// **The one number here that has now been wrong in both directions.**
+    /// `TALL`'s own note records the target, a hand at 0.39 of the height,
+    /// and records the arms being a quarter short of it. The correction
+    /// then overshot to 0.249, fingertips below the knee, and stood for
+    /// six weeks because nobody measured the fix. Written down, it cannot
+    /// go wrong a third time quietly.
+    #[test]
+    fn a_hand_hangs_where_the_canon_puts_it() {
+        let tip = super::ARM_FROM - super::ARM_TALL - super::HAND_LONG;
+        let of = tip / super::TALL;
+
+        assert!(
+            (of - 0.39).abs() < 0.01,
+            "the fingertips land at {:.3} of the height where the canon puts them at 0.39",
+            of
+        );
+    }
+
+    /// Hair does not come off the same remainder as everything else.
+    ///
+    /// **The whole point of adding it.** The coat, the trousers, the skin
+    /// and the brows are all `seed % 4`, so if the hair were too there
+    /// would still be four people in this building. Crossed with four
+    /// coats, six hairs and a bald head give twenty-four.
+    #[test]
+    fn hair_crosses_with_the_coat_rather_than_following_it() {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut bald = 0;
+
+        for seed in 0..84usize {
+            let hair = super::hair(seed, 6);
+            seen.insert((seed % 4, hair));
+            if hair.is_none() {
+                bald += 1;
+            }
+        }
+
+        assert!(
+            seen.len() >= 24,
+            "eighty-four people wear {} of the 28 coat-and-hair pairs there are",
+            seen.len()
+        );
+        assert_eq!(bald, 12, "one in seven of eighty-four is twelve");
+    }
+
+    /// And the one head you can walk up to is not the bald one.
+    ///
+    /// **The figure in the mirrors is seed 0**, which is also everybody's
+    /// first, so a rule written `seed % 7 == 0` makes the single head in
+    /// this building anybody ever studies the one with no hair on it.
+    #[test]
+    fn the_figure_of_you_is_not_the_bald_one() {
+        assert!(super::hair(0, 6).is_some());
+    }
+
+    /// And a cap stands on the skull rather than in it.
+    #[test]
+    fn the_hair_sits_outside_the_head_all_the_way_round() {
+        for step in 0..=20 {
+            let v = step as f32 / 20.0;
+            let up = super::HAIR_FROM + v * (1.0 - super::HAIR_FROM);
+            let (_, skull) = super::head_profile(up);
+            let (_, hair) = super::hair_profile(v);
+
+            assert!(
+                hair >= skull - 1e-6,
+                "a fifth of the way up at {:.2} the hair is {:.4} inside a skull of {:.4}",
+                v,
+                hair,
+                skull
+            );
+        }
+    }
 
     // --- spec 0067: somebody with somewhere to be -------------------------
 

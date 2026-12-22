@@ -5734,11 +5734,10 @@ mod tests {
             crate::RADIUS * 2.0
         );
         assert!(
-            aside < crate::people::ARM_TALL,
-            "the pail stands {:.2} metres away, which is past the reach of \
-             an arm {:.2} long",
+            aside < crate::people::ARM_REACH,
+            "the pail stands {:.2} metres away, which is past a reach of {:.2}",
             aside,
-            crate::people::ARM_TALL
+            crate::people::ARM_REACH
         );
         assert!(
             lay.distance(water) < WELL_WIDE * 0.5 + CLEAR_OF + SETS_DOWN,

@@ -2193,6 +2193,27 @@ pub const BROWS: [Vec4; 4] = [
     vec4(0.145, 0.10, 0.07, 1.0),
 ];
 
+/// Hair, which is the first thing about one of these figures that is not
+/// shared out of a list of four.
+///
+/// **Six and not four.** The coat, the trousers, the skin and the brows all
+/// come off `shade % 4`, so there are four people in the building and the
+/// fifth is the first one again. Six hairs taken off a different slice of
+/// the seed cross with the four to give twenty-four, and one in seven has
+/// none at all. Jake, 2026-12-21: *very little variety between each of
+/// them.*
+///
+/// Dark. Hair at this light is nearly black whatever colour it is, and a
+/// head of 0.5 grey beside a face of 0.34 is a wig.
+pub const HAIRS: [Vec4; 6] = [
+    vec4(0.050, 0.042, 0.040, 1.0),
+    vec4(0.098, 0.066, 0.044, 1.0),
+    vec4(0.165, 0.115, 0.072, 1.0),
+    vec4(0.285, 0.225, 0.135, 1.0),
+    vec4(0.215, 0.105, 0.055, 1.0),
+    vec4(0.310, 0.300, 0.290, 1.0),
+];
+
 pub const HEADS: [Vec4; 4] = [
     vec4(0.34, 0.25, 0.185, 1.0),
     vec4(0.2, 0.145, 0.105, 1.0),
