@@ -10358,7 +10358,14 @@ impl Arcade {
             // chest is half again as wide as it is deep. The limbs keep
             // the round one, because an arm and a leg are round.
             let broad = vec3(built.wide, built.tall, built.wide * people::TORSO_DEEP);
-            let round = vec3(built.wide, built.wide, built.wide);
+            // **A head is not round either.** The same argument as `broad`
+            // above, one size down: the lathe gives a circular section and
+            // a head is 0.152 across and 0.196 through. See
+            // `people::HEAD_DEEP`. Everything that sits on the skull takes
+            // this, so the hair, the helm and the carving share its
+            // section rather than each having its own, and there is no
+            // round one left: the head was the only thing using it.
+            let skull = vec3(built.wide, built.wide, built.wide * people::HEAD_DEEP);
             let which = shade % aim::COATS.len();
             let coat = aim::COATS[which];
             let trousers = aim::TROUSERS[which];
@@ -10507,7 +10514,7 @@ impl Arcade {
                 &rides(
                     Transform::at(up_to(people::HEAD_FROM))
                         .with_rotation(held)
-                        .with_scale(round),
+                        .with_scale(skull),
                 ),
                 skin,
                 aim::NO_SHINE,
@@ -10570,7 +10577,7 @@ impl Arcade {
                                 people::HEAD_FROM + people::HEAD_TALL * people::HELM_FROM,
                             ))
                             .with_rotation(held)
-                            .with_scale(round),
+                            .with_scale(skull),
                         ),
                         aim::HELM,
                         aim::NO_SHINE,
@@ -10584,7 +10591,10 @@ impl Arcade {
                                         + people::HEAD_TALL
                                             * (people::HELM_FROM - people::NOSE_LONG * 0.5),
                                 ) + faces
-                                    * (people::head_profile(people::BROW_UP).1 * 0.5 * built.wide
+                                    * (people::head_profile(people::BROW_UP).1
+                                        * 0.5
+                                        * built.wide
+                                        * people::HEAD_DEEP
                                         + people::NOSE_THICK * 0.3),
                             )
                             .with_rotation(held)
@@ -10615,7 +10625,13 @@ impl Arcade {
                         &rides(
                             Transform::at(
                                 up_to(people::HEAD_FROM + people::HEAD_TALL * people::BROW_UP)
-                                    + faces * (sunk * face)
+                                    // **Through and not across.** `sunk` is
+                                    // how far back a point on a circle of
+                                    // that radius lies, and the skull is
+                                    // `HEAD_DEEP` deeper than it is wide,
+                                    // so without this the brows sit inside
+                                    // the face. See `people::HEAD_WIDE`.
+                                    + faces * (sunk * face * people::HEAD_DEEP)
                                     + side
                                         * (hand
                                             * (people::BROW_WIDE + people::BROW_APART)
@@ -10649,7 +10665,7 @@ impl Arcade {
                                     + people::HEAD_TALL * (people::HAIR_FROM + people::HAIR_LIFT),
                             ))
                             .with_rotation(held * glam::Quat::from_rotation_x(people::HAIR_TIPS))
-                            .with_scale(round),
+                            .with_scale(skull),
                         ),
                         aim::HAIRS[colour],
                         aim::NO_SHINE,

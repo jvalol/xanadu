@@ -323,7 +323,23 @@ pub const TORSO_FROM: f32 = 0.80;
 pub const TORSO_TALL: f32 = 0.62;
 pub const HEAD_FROM: f32 = 1.50;
 pub const HEAD_TALL: f32 = TALL - HEAD_FROM;
-pub const HEAD_WIDE: f32 = 0.2;
+/// **Across, and `HEAD_DEEP` through.** A head is not round and this one
+/// was: the lathe gives a circular section, so one number was answering
+/// both how wide a head is and how deep it is, and the two are not close.
+/// 0.2 was about right for the depth, which made the face 0.85 as wide as
+/// it is tall, and a head that wide is the egg Jake has been looking at.
+/// Jake, 2026-12-21: *their faces don't land.*
+///
+/// A head is about 0.152 across and 0.196 through, against 0.23 from the
+/// chin to the crown. The profile's widest point is 0.975 of this, so
+/// this is 0.156 and `HEAD_DEEP` carries the rest.
+///
+/// **And everything measured off it had to say which of the two it
+/// meant.** `EYE_APART` is across and `EYE_OUT` is through, and both were
+/// written as fractions of the one number. So were the brows' sink and
+/// the nose bar's stand-off, which are depths taken off a width.
+pub const HEAD_WIDE: f32 = 0.156;
+pub const HEAD_DEEP: f32 = 1.29;
 
 /// Where the eyes sit on the head, how far apart, and how big.
 ///
@@ -346,16 +362,27 @@ pub const EYE_UP: f32 = 0.50;
 /// across the whole face. An eye is about a tenth of a head's width and
 /// they sit about a third of it apart, which leaves an eye's worth of gap
 /// between them, which is what a face has.
-pub const EYE_APART: f32 = HEAD_WIDE * 0.16;
-pub const EYE_WIDE: f32 = HEAD_WIDE * 0.085;
-pub const EYE_TALL: f32 = HEAD_WIDE * 0.055;
-pub const EYE_DEEP: f32 = HEAD_WIDE * 0.05;
+/// **The fractions grew when the head narrowed and the eyes did not
+/// move.** These were 0.16, 0.085, 0.055 and 0.05 of a head 0.2 across,
+/// and they are the same distances in metres off a head 0.156 across.
+/// Which lands them where a face has them: 0.064 between the pupils
+/// against a face 0.152 wide is 0.42 of it, and 0.42 is what a face is.
+/// On the old round head the same eyes were 0.32 of it and reading close
+/// together.
+pub const EYE_APART: f32 = HEAD_WIDE * 0.205;
+pub const EYE_WIDE: f32 = HEAD_WIDE * 0.109;
+pub const EYE_TALL: f32 = HEAD_WIDE * 0.071;
+pub const EYE_DEEP: f32 = HEAD_WIDE * 0.064;
 /// How far forward of the head's axis they sit: on its face, not floating off
 /// it and not buried in it.
 /// Past half the head's width, so they sit proud of it. At 0.40 they were
 /// inside a skull of radius 0.5 and invisible, which looked exactly like a
 /// reflection showing somebody's back.
-pub const EYE_OUT: f32 = HEAD_WIDE * 0.52;
+///
+/// **Through and not across**, so it carries `HEAD_DEEP`. Without it this
+/// reads 0.52 of the width, which on the narrowed head is inside the
+/// skull, and the eyes disappear into the face.
+pub const EYE_OUT: f32 = HEAD_WIDE * HEAD_DEEP * 0.52;
 
 /// Where the neck starts, which is the top of the torso, and how wide it is.
 ///
@@ -369,7 +396,10 @@ pub const EYE_OUT: f32 = HEAD_WIDE * 0.52;
 /// head's width, which is what a neck is.
 pub const NECK_FROM: f32 = TORSO_FROM + TORSO_TALL;
 pub const NECK_TALL: f32 = HEAD_FROM - NECK_FROM;
-pub const NECK_WIDE: f32 = HEAD_WIDE * 0.58;
+/// **0.744 and not 0.58, which is the same neck.** It was 0.58 of a head
+/// 0.2 across and is 0.744 of one 0.156 across: 0.116 either way. A neck
+/// is 0.118 and does not get thinner because a skull stopped being round.
+pub const NECK_WIDE: f32 = HEAD_WIDE * 0.744;
 
 /// How far the neck runs into the shoulders below it and the head above,
 /// so there is no seam at either end. Spec 0076.
@@ -1401,6 +1431,65 @@ fn turned(from: f32, to: f32, share: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+
+    /// A head is not round.
+    ///
+    /// **Which the lathe cannot say by itself.** It gives a circular
+    /// section, so one number was answering both how wide a head is and
+    /// how deep it is. Against 0.23 from the chin to the crown, a head is
+    /// 0.66 of that across and 0.85 through, and it was 0.85 both ways.
+    #[test]
+    fn a_head_is_not_round() {
+        let across = super::head_profile(0.5).1;
+        let through = across * super::HEAD_DEEP;
+
+        assert!(
+            (across / super::HEAD_TALL - 0.66).abs() < 0.03,
+            "a head {:.4} tall is {:.4} across, which is {:.2} of it",
+            super::HEAD_TALL,
+            across,
+            across / super::HEAD_TALL
+        );
+        assert!(
+            (through / super::HEAD_TALL - 0.85).abs() < 0.03,
+            "and {:.4} through, which is {:.2} of it",
+            through,
+            through / super::HEAD_TALL
+        );
+    }
+
+    /// And the eyes stand proud of the skull they are set in.
+    ///
+    /// **The depth, not the width.** `EYE_OUT` is how far forward of the
+    /// head's axis an eye sits, and it was a fraction of the head's width
+    /// back when those were the same number. On a skull `HEAD_DEEP`
+    /// deeper than it is wide, a width puts them inside the face.
+    #[test]
+    fn the_eyes_sit_proud_of_the_skull_they_are_set_in() {
+        let face = super::head_profile(super::EYE_UP).1 * 0.5 * super::HEAD_DEEP;
+
+        assert!(
+            super::EYE_OUT > face,
+            "the eyes sit {:.4} forward of the axis and the skull reaches {:.4}",
+            super::EYE_OUT,
+            face
+        );
+    }
+
+    /// And they sit where a face has them.
+    #[test]
+    fn the_pupils_sit_where_a_face_has_them() {
+        let across = super::head_profile(super::EYE_UP).1;
+        let apart = super::EYE_APART * 2.0;
+
+        assert!(
+            (apart / across - 0.42).abs() < 0.03,
+            "{:.4} between the pupils of a face {:.4} across is {:.2} of it",
+            apart,
+            across,
+            apart / across
+        );
+    }
 
     /// The collar dresses the bottom of the neck and not all of it.
     #[test]

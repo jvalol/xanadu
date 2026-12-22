@@ -146,6 +146,36 @@ looks.
 **Not on the carved ones.** Valhalla's cloak already comes up round the
 throat and would have this inside it.
 
+## The head, 2026-12-22
+
+It was 0.85 as wide as it is tall. A head is 0.66, and 0.85 is the
+number for how deep it is.
+
+**One number was answering two questions**, which is the fault under
+most of the ones in this spec. The lathe gives a circular section, so
+`HEAD_WIDE` was both the width and the depth, and 0.2 was a reasonable
+depth and an egg of a width. `HEAD_DEEP` is 1.29 now and the head is
+0.152 across, 0.196 through and 0.23 from the chin to the crown, which
+is a skull.
+
+**And everything measured off it had to say which it meant.**
+`EYE_APART` is across; `EYE_OUT` is through, and so are the brows' sink
+and the nose bar's stand-off, both of which were depths taken off a
+width. Left alone, the eyes end up 0.0811 forward of the axis inside a
+skull that reaches 0.0981, which is a figure showing you the back of its
+head. The test says so in those words.
+
+**The eyes did not move.** `EYE_APART` and the rest grew from 0.16 to
+0.205 of the head and so on, which is the same distance in metres off a
+narrower head. That lands them where a face has them without anybody
+choosing it: 0.064 between the pupils against a face 0.152 wide is 0.42
+of it. On the round head the same eyes were 0.32 of it and read as set
+close together.
+
+**And so did the neck.** `NECK_WIDE` went 0.58 to 0.744 of the head,
+which is 0.116 either way. A neck does not get thinner because a skull
+stopped being round.
+
 ## What the canon is, and what it is not for
 
 The body has been on Richer's 7.5-head figure since November and most of
@@ -172,6 +202,12 @@ to answer before leaning on it.
 
 - The fingertips hang at 0.39 of the height. —
   `people::tests::a_hand_hangs_where_the_canon_puts_it`
+- A head is 0.66 of its height across and 0.85 through. —
+  `people::tests::a_head_is_not_round`
+- The eyes stand proud of the skull they are set in. —
+  `people::tests::the_eyes_sit_proud_of_the_skull_they_are_set_in`
+- And they sit 0.42 of the face apart. —
+  `people::tests::the_pupils_sit_where_a_face_has_them`
 - The collar covers the join and leaves some neck showing. —
   `people::tests::the_collar_dresses_the_bottom_of_the_neck_and_not_all_of_it`
 - Its rim clears the neck front and back as well as across. —
@@ -197,8 +233,6 @@ to answer before leaning on it.
 In the order it is worth doing, which is the order of how much each one
 buys.
 
-- **The head**, which is 0.87 as wide as it is tall where a skull is
-  about 0.70. That is most of what still reads as an egg.
 - **Facial features**: a nose on the uncarved heads, and beards and
   moustaches, which want to be colour on the lower face rather than
   geometry.
