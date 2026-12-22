@@ -15372,12 +15372,10 @@ impl Game for Arcade {
         // at: a window dragged bigger, or one that went full screen. Engine
         // spec 0154's `resize_target` does nothing to one already that
         // size, so this costs a comparison a frame.
-        let frame = (renderer.width(), renderer.height());
+        let (wide, tall) = mirrors::picture_size((renderer.width(), renderer.height()));
 
         for chain in &self.glass_targets {
-            for (level, target) in chain.iter().enumerate() {
-                let (wide, tall) = mirrors::picture_size(level, frame);
-
+            for target in chain {
                 renderer.resize_target(*target, wide, tall);
             }
         }
@@ -15860,21 +15858,16 @@ impl Game for Arcade {
         // each one after it is what the glass wears inside the picture
         // before it. The glass samples by screen position, so a picture
         // belongs to the pass that drew it and one texture cannot be two.
-        // `mirrors::PICTURES` says how many and how big, as a share of the
-        // frame: the near one is the frame itself, which is one reflected
-        // pixel to one of the screen's. `keep_the_mirrors_sharp` says them
-        // again when the window changes.
-        let frame = (renderer.width(), renderer.height());
+        // `mirrors::DEEP` says how many and `picture_size` how big, which
+        // is the frame itself: one reflected pixel to one of the screen's.
+        // `before_frame` says them again when the window changes.
+        let (wide, tall) = crate::mirrors::picture_size((renderer.width(), renderer.height()));
 
         self.glass_targets = crate::mirrors::SIDES
             .iter()
             .map(|_| {
-                (0..crate::mirrors::PICTURES.len())
-                    .map(|level| {
-                        let (wide, tall) = crate::mirrors::picture_size(level, frame);
-
-                        renderer.add_target(wide, tall)
-                    })
+                (0..crate::mirrors::DEEP)
+                    .map(|_| renderer.add_target(wide, tall))
                     .collect()
             })
             .collect();

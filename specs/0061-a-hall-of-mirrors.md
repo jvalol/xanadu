@@ -143,16 +143,22 @@ the side of the head you can see. The corridor's reflection is the right way
 round too, measured by painting the north end red and looking west, where it
 comes back on the left, which is north.
 
-**Each copy is a share of the frame, and the near one is the whole of it.**
-They were 640 square, which is a resolution and not a size: engine spec
-0092's glass samples by screen position, so what a target holds is the
-picture the screen would show, and 640 against a window 1200 across is that
-picture read off a third of the pixels it is drawn on. Jake, 2026-12-22:
-*the reflections are blurry, I would expect to see more detail from the
-rubik's cube.* The near copy is one reflected pixel to one of the screen's
-now, and the window's shape rather than a square. `before_frame` says the
-sizes again every frame, which costs a comparison, since a window that goes
-full screen is a frame the targets were not made at.
+**Every copy is the frame's own size.** They were 640 square, which is a
+resolution and not a size: engine spec 0092's glass samples by screen
+position, so what a target holds is the picture the screen would show, and
+640 against a window 1200 across is that picture read off a third of the
+pixels it is drawn on. Jake, 2026-12-22: *the reflections are blurry, I
+would expect to see more detail from the rubik's cube.* One reflected pixel
+to one of the screen's now, and the window's shape rather than a square.
+`before_frame` says the sizes again every frame, which costs a comparison,
+since a window that goes full screen is a frame the targets were not made
+at.
+
+Every copy and not just the near one. They were tapered first, on the
+reasoning that the fourth copy is small on the screen. That is true and it
+is not what costs: four tapered and four at full size both measure 13.8 ms
+a frame over three rounds, and the tapered ones are visibly softer where
+the tunnel is most worth looking at.
 
 **The lintel laps four centimetres over the bookcase's top.** The opening
 ends at the bookcase's own height and the lintel began there too, so the two
@@ -174,14 +180,22 @@ drawn. Now `lamps` is `sconces` lifted four centimetres, which puts the lamp
 a centimetre under the rim, and the two cannot drift. The lamps cast no
 shadow, so sinking them changes the wash on the ceiling by nothing.
 
-**Six copies down each wall, not two**, per engine spec 0154. The engine
+**Four copies down each wall, not two**, per engine spec 0154. The engine
 capped a mirror at two pictures and the deepest of them carries no glass, so
 the second copy of the corridor drew its far wall as whatever stands behind
 it: the nook's brick behind the east wall and this room's own panelling
 behind the west. Jake, 2026-12-22, read the pair as disagreeing, and they
 did, though not about the reflection. One reflection two copies long, ending
-on two different walls. `mirrors::PICTURES` holds how many and how wide each
-one is, smaller the further in, which is how far away it is.
+on two different walls. `mirrors::DEEP` holds how many.
+
+Four and not more, because each copy of each wall is a whole pass over the
+scene and they cost 1.15 ms apiece. Timed warm over three interleaved
+rounds at one pose, a frame in this corridor runs 9.2 ms at two copies,
+13.7 at four and 18.4 at six, against 4.6 for the room with no mirrors in
+it at all. A 60 Hz frame gets 16.7, so six was over it, and Jake felt it:
+*a little bit of stuttering moving around.* Four and six are the same
+picture from the middle of the corridor. Three drops a lamp off the end of
+the run, so four is the floor rather than the compromise.
 
 **The west wall's glass leans four tenths of a degree**, so the recession
 bends away instead of stacking. Images in a facing pair turn by twice the
@@ -268,8 +282,8 @@ carpet torn into bands. Here the seam is crossed level and one number does.
 - Each wall's panels are all in that wall's one plane, which is what makes one target right for five of them. — `mirrors::tests::every_panel_on_a_wall_is_in_the_same_plane`
 - The plane handed to the engine is the glass's own and not the wall it hangs on. — `mirrors::tests::the_mirror_plane_is_the_glass_and_not_the_wall`
 - The panels fit, do not overlap, and the run is centred. — `mirrors::tests::the_panels_fit_the_corridor_and_are_centred_in_it`
-- The near copy is drawn at the frame's own size. — `mirrors::tests::the_near_copy_is_drawn_at_the_frame_s_own_size`
-- And each one after it is smaller than the one before. — `mirrors::tests::each_copy_is_smaller_than_the_one_before_it`
+- Every copy is drawn at the frame's own size. — `mirrors::tests::every_copy_is_drawn_at_the_frame_s_own_size`
+- Four copies a wall, which is eight passes over the scene. — `mirrors::tests::a_wall_holds_four_copies_and_no_more`
 - The lintel laps over the bookcase's top rather than meeting it. — `mirrors::tests::the_lintel_laps_over_the_bookcase_rather_than_meeting_it`
 - Every lamp is over a panel rather than on the ceiling. — `mirrors::tests::every_lamp_sits_over_a_panel`
 - And sunk in a bowl of its own, rim just over it. — `mirrors::tests::every_lamp_is_sunk_in_its_own_bowl`
