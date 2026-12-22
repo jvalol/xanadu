@@ -53,15 +53,15 @@ pub const BIFROST: &str = "BIFROST";
 /// be worked: a plate that says the same words whether or not the thing
 /// will do anything is a plate nobody reads twice.
 pub const GANTRY_LAYS_A_SPAN: &str =
-    "[COPY - Jake] The next piece of the bridge is hanging in the sling. Press Enter to lay it.";
+    "The next piece of the bridge is hanging in the sling. Press Enter to lay it.";
 pub const GANTRY_WANTS_AN_ANSWER: &str =
-    "[COPY - Jake] The sling is empty. Explore the world to earn the next piece.";
+    "The sling is empty. Explore the world to earn the next piece.";
 
 /// **And a third, for the six seconds between them.** Spec 0314 amended
 /// 2026-12-21. The press spends the owing, so until the stone was given
 /// those seconds to come down in, the plate read that the sling was empty
 /// while a stone was hanging off the jib in front of you.
-pub const GANTRY_IS_LAYING_ONE: &str = "[COPY - Jake] Laying the next piece.";
+pub const GANTRY_IS_LAYING_ONE: &str = "Laying the next piece.";
 
 pub const WATCHMAN_LETS_YOU_BY: &str =
     "I have stood at this gate since the beginning of time. You may go on through.";
@@ -196,7 +196,7 @@ pub const OPTIONS: Options = Options {
             name: "--god",
             also: "",
             takes: "",
-            says: "[COPY - Jake] fly through whatever you meet rather than stopping at it",
+            says: "fly through whatever you meet rather than stopping at it",
         },
         Asked {
             name: "--orbit",
@@ -345,23 +345,23 @@ pub fn still_held(what: crate::trail::Asked) -> &'static str {
 
     match what {
         Asked::DivedIntoTheSet => {
-            "[COPY - Jake] The picture on the gallery's back wall has no \
+            "The picture on the gallery's back wall has no \
              bottom. Take hold of it and zoom in a thousand times."
         }
         Asked::CrossedTheGlass => {
-            "[COPY - Jake] One of the rooms has a glass ball at eye \
+            "One of the rooms has a glass ball at eye \
              height. Walk into it and out the other side."
         }
         Asked::SteppedIntoTheTesseract => {
-            "[COPY - Jake] The last shape on the gallery's wall is a \
+            "The last shape on the gallery's wall is a \
              door. Step through it."
         }
         Asked::WalkedTheMirrors => {
-            "[COPY - Jake] This world has a hall of mirrors. Walk it to \
+            "This world has a hall of mirrors. Walk it to \
              the far end."
         }
         Asked::ReachedTheSun => {
-            "[COPY - Jake] A vast room hides behind a hidden door you \
+            "A vast room hides behind a hidden door you \
              can't see and don't have to open. Find it, walk through, \
              and keep going to the sun."
         }
