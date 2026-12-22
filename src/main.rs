@@ -2065,6 +2065,8 @@ struct Arcade {
     /// The turned pieces in the baths. Spec 0008.
     urn: Option<MeshId>,
     sconce: Option<MeshId>,
+    /// The bowl over each panel in the mirror corridor. Spec 0061.
+    mirror_bowl: Option<MeshId>,
     /// The lens of a light set into the pool's wall. Spec 0082.
     pool_lens: Option<MeshId>,
     pool_ray: Option<MeshId>,
@@ -3134,6 +3136,7 @@ impl Arcade {
             column: None,
             urn: None,
             sconce: None,
+            mirror_bowl: None,
             pool_lens: None,
             pool_ray: None,
             ray_picture: None,
@@ -16013,6 +16016,7 @@ impl Game for Arcade {
         self.column = Some(renderer.add_mesh(&glass::column_mesh()));
         self.urn = Some(renderer.add_mesh(&spa::urn_mesh()));
         self.sconce = Some(renderer.add_mesh(&spa::sconce_mesh()));
+        self.mirror_bowl = Some(renderer.add_mesh(&mirrors::sconce_mesh()));
         self.pool_lens = Some(renderer.add_mesh(&spa::pool_lens_mesh()));
         self.pool_ray = Some(renderer.add_mesh(&spa::ray_mesh()));
         // the crust, which is rebuilt every frame the way the water under it
@@ -18443,7 +18447,14 @@ impl Game for Arcade {
                 && eye.distance(middle) <= mirrors::as_far_as_it_is_seen(self.room.reaches)
                 && camera.frustum().holds_sphere(middle, reach);
 
-            mirrors::draw(scene, cube, self.pane, &self.glass_targets, seen);
+            mirrors::draw(
+                scene,
+                cube,
+                self.pane,
+                &self.glass_targets,
+                self.mirror_bowl,
+                seen,
+            );
         }
 
         // and the room over the nook, per spec 0064. Its shell is drawn

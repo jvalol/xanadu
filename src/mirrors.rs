@@ -213,7 +213,24 @@ pub const BOOK: usize = 2;
 /// above the bookcase. The nook's own reference picture caught it at 0.4% of
 /// its pixels, which is a strip you would notice standing there. The cellar's
 /// way down has a lintel over it for the same reason.
-pub const HIGH: f32 = 1.90;
+///
+/// **Read off the bookcase rather than written beside it.** It was a literal
+/// 1.90 against a `study::CASE` whose height is also 1.90, which is one
+/// number in two places: a taller bookcase would have left the strip back.
+pub const HIGH: f32 = crate::study::CASE.z;
+
+/// How far the lintel comes down past the head of the opening.
+///
+/// **Because two boxes that meet exactly leave a crack.** The lintel's
+/// underside and the bookcase's top both stood at `HIGH`, touching along one
+/// line at the inner face of the wall, and from the corridor that line let
+/// the nook's lit ceiling through: a dashed white hairline the length of the
+/// shut leaves. Jake, 2026-12-22, there is a gap though above the doors.
+///
+/// Four centimetres, which is enough that the lintel is in front of solid
+/// bookcase rather than level with the top of it, and little enough that
+/// the lintel reads as a door head rather than a shelf.
+pub const LINTEL_LAPS: f32 = 0.04;
 
 /// How many panels to a wall.
 /// How wide each copy of the corridor is drawn, nearest first, and so also
@@ -248,6 +265,31 @@ pub const PITCH: f32 = 1.80;
 
 /// How hard one lamp over a panel burns, and how far it carries.
 pub const LAMP_LIT: f32 = 0.35;
+
+/// The bowl each lamp sits in: across, tall, how far out from the wall its
+/// middle stands, and how far over the panel's head.
+///
+/// **There was no bowl until 2026-12-22**, and the lamps were pools of
+/// light on a ceiling with nothing under them. Jake: *these lights don't
+/// seem to have a source*. This room was built the way the baths were built
+/// and told not to be: a light with no fitting is a bright patch on a wall
+/// and no reason for it.
+pub const SCONCE_WIDE: f32 = 0.24;
+pub const SCONCE_TALL: f32 = 0.10;
+pub const SCONCE_OUT: f32 = 0.28;
+pub const SCONCE_UP: f32 = 0.14;
+
+/// How thick the arm that holds one off the wall is.
+pub const SCONCE_ARM: f32 = 0.035;
+
+/// How far over its bowl's middle a lamp burns, which puts it a centimetre
+/// under the rim.
+///
+/// **Under the rim and not over it**, so the dish is the brightest thing in
+/// the room rather than a dark cup beneath a glow. These lamps cast no
+/// shadow, per spec 0061, so sinking the lamp into the bowl costs the
+/// ceiling nothing: the wash up there is the same light it always was.
+pub const LAMP_LIFT: f32 = 0.04;
 
 /// What colour its lamps burn. Spec 0097.
 ///
@@ -566,19 +608,62 @@ pub fn frames_of(side: f32) -> Vec<Aabb> {
 /// dropped instead. Through that list they are culled like everything else,
 /// and from outside the corridor there are none of them.
 pub fn lamps() -> Vec<Vec3> {
+    sconces()
+        .into_iter()
+        .map(|at| at + glam::Vec3::Y * LAMP_LIFT)
+        .collect()
+}
+
+/// Where the bowls hang: one over each panel's head, a little out into the
+/// room. The lamps are these lifted, for the reason in `lamps`.
+pub fn sconces() -> Vec<Vec3> {
     let mut out = Vec::new();
 
     for side in SIDES {
         for at in along_wall(side) {
             out.push(vec3(
-                middle() + side * (wide() - 0.28),
-                PANEL_HEAD + 0.18,
+                middle() + side * (wide() - SCONCE_OUT),
+                PANEL_HEAD + SCONCE_UP,
                 at,
             ));
         }
     }
 
     out
+}
+
+/// The arm that holds each bowl off the wall, running from inside the wall
+/// to the bowl's own middle.
+pub fn brackets() -> Vec<Aabb> {
+    sconces()
+        .iter()
+        .map(|at| {
+            let side = (at.x - middle()).signum();
+            let face = middle() + side * wide();
+            let (near, far) = (face.min(at.x), face.max(at.x));
+            let half = SCONCE_ARM * 0.5;
+
+            Aabb::new(
+                vec3(near, at.y - half, at.z - half),
+                vec3(far, at.y + half, at.z + half),
+            )
+        })
+        .collect()
+}
+
+/// The bowl itself: a shallow dish, open at the top so the lamp in it shows.
+///
+/// **Shallower than the baths'**, which is a deep cup against a tiled wall.
+/// This one stands in the open over a frame and is read from below as often
+/// as from the side, so what has to carry is the lit dish rather than the
+/// silhouette.
+pub fn sconce_mesh() -> blitzkit::mesh::MeshData {
+    crate::cellar::turned(18, 10, |v| {
+        let wide = 0.34 + (v * std::f32::consts::FRAC_PI_2).sin() * 0.66;
+
+        (v - 0.5, wide)
+    })
+    .two_sided()
 }
 
 /// Whether somebody is in the corridor, which is the only place the figure
@@ -677,6 +762,7 @@ pub fn draw(
     cube: MeshId,
     quad: Option<MeshId>,
     targets: &[Vec<TextureId>],
+    bowl: Option<MeshId>,
     seen: bool,
 ) {
     // **The shell is drawn whatever the glass is doing.** This used to sit
@@ -700,6 +786,28 @@ pub fn draw(
             },
             crate::aim::MATTE,
         );
+    }
+
+    // the fittings: a brass arm out of the wall and a dish on the end of it,
+    // one over each panel, with that panel's lamp sunk into the dish
+    for arm in brackets() {
+        scene.push_material(
+            cube,
+            &Transform::at(arm.center()).with_scale(arm.size()),
+            crate::aim::BRASS,
+            120.0,
+        );
+    }
+
+    if let Some(bowl) = bowl {
+        for at in sconces() {
+            scene.push_material(
+                bowl,
+                &Transform::at(at).with_scale(vec3(SCONCE_WIDE, SCONCE_TALL, SCONCE_WIDE)),
+                crate::aim::BRASS,
+                120.0,
+            );
+        }
     }
 
     let Some(quad) = quad else {
@@ -1038,6 +1146,109 @@ mod tests {
                     UNDERFOOT
                 );
             }
+        }
+    }
+
+    /// Spec 0061. The lintel comes down past the bookcase's top rather than
+    /// meeting it along one line.
+    ///
+    /// **Two boxes that meet exactly leave a crack.** Both stood at 1.90,
+    /// abutting at the wall's inner face, and from the corridor that line
+    /// let the nook's lit ceiling through as a dashed white hairline the
+    /// length of the shut leaves: Jake, 2026-12-22, there is a gap though
+    /// above the doors. The lintel itself was added for the same room's
+    /// coarser version of this, a bright strip over the whole bookcase.
+    #[test]
+    fn the_lintel_laps_over_the_bookcase_rather_than_meeting_it() {
+        let room = crate::room::Room::of(crate::games());
+        let (south, north) = way();
+        let top = crate::study::CASE.z;
+
+        let over = room
+            .building()
+            .into_iter()
+            .find(|box_| {
+                box_.max.y > TALL - 1e-3
+                    && box_.min.y > 0.5
+                    && box_.min.z < south + 1e-3
+                    && box_.max.z > north - 1e-3
+                    && box_.max.z - box_.min.z < (north - south) + 0.2
+            })
+            .expect("nothing stands over the way into the mirrors");
+
+        assert!(
+            over.min.y < top - 1e-4,
+            "the lintel's underside at {} meets the bookcase's top at {} \
+             along one line, which is where the nook came through",
+            over.min.y,
+            top
+        );
+    }
+
+    /// Spec 0061. Every lamp is sunk in its own bowl, rim just over it.
+    ///
+    /// **The rule this room broke for a month.** A lamp with no fitting is
+    /// a bright patch and no reason for it, which is what the baths were
+    /// built with and told not to be, and what Jake read here on
+    /// 2026-12-22: *these lights don't seem to have a source.* The lamps
+    /// were over the panels, which the test below holds, and over nothing
+    /// at all, which it did not.
+    #[test]
+    fn every_lamp_is_sunk_in_its_own_bowl() {
+        let bowls = sconces();
+
+        assert_eq!(lamps().len(), bowls.len(), "a lamp apiece and no more");
+
+        for (lamp, bowl) in lamps().iter().zip(&bowls) {
+            assert!(
+                (lamp.x - bowl.x).abs() < 1e-4 && (lamp.z - bowl.z).abs() < 1e-4,
+                "a lamp at {} is not over the bowl at {}",
+                lamp,
+                bowl
+            );
+
+            let rim = bowl.y + SCONCE_TALL * 0.5;
+            let foot = bowl.y - SCONCE_TALL * 0.5;
+
+            assert!(
+                lamp.y > foot && lamp.y < rim,
+                "a lamp at y {} is outside its bowl, which runs {} to {}",
+                lamp.y,
+                foot,
+                rim
+            );
+        }
+    }
+
+    /// Spec 0061. Each bowl is held off the wall by an arm that touches
+    /// both, so nothing hangs in the air.
+    #[test]
+    fn every_bowl_is_held_by_an_arm_that_reaches_the_wall() {
+        let bowls = sconces();
+        let arms = brackets();
+
+        assert_eq!(arms.len(), bowls.len());
+
+        for (arm, bowl) in arms.iter().zip(&bowls) {
+            let side = (bowl.x - middle()).signum();
+            let face = middle() + side * wide();
+
+            assert!(
+                arm.min.x <= face.min(bowl.x) + 1e-4 && arm.max.x >= face.max(bowl.x) - 1e-4,
+                "an arm running x {:.3}..{:.3} does not reach from the wall at \
+                 {:.3} to its bowl at {:.3}",
+                arm.min.x,
+                arm.max.x,
+                face,
+                bowl.x
+            );
+
+            assert!(
+                arm.min.y > bowl.y - SCONCE_TALL * 0.5 && arm.max.y < bowl.y + SCONCE_TALL * 0.5,
+                "an arm running y {:.3}..{:.3} stands outside the bowl it ends in",
+                arm.min.y,
+                arm.max.y
+            );
         }
     }
 
