@@ -358,6 +358,50 @@ making it dark and the dark was doing the complaining. What it looks like
 lit is a shore, water, a ruin on the far side and pale hills behind, and
 whether that is a paradise is Jake's and is still open below.
 
+## On the ball, 2026-12-22
+
+This place was a flat plan drawn in a round world's coordinates. Its ground
+was a slab three hundred metres across that followed the eye, and round that
+slab stood 56 hills at a fixed bearing, there to hide the slab's edge the
+way the field's own ring once hid its plane's. Jake flew over it: *what is
+this ring of solid grey and brown rectangle.* From four hundred metres up
+that is exactly what they are, and from nine hundred the whole place is a
+rectangle inside a fence.
+
+**Spec 0195 already decided this once.** It made the world a ball and took
+the field's plane away, and the ring with it, because a ball has no edge to
+hide and its horizon is the curve. `field::hill_mesh` says so in as many
+words and names this place as the one ring left. Keeping it was the
+two-lists-of-one-thing fault wearing a different hat: every change to how
+the field meets its horizon since has had to remember that Elysium does it
+the old way. Jake: *put elysium on the ball. it buys everything, we do
+tricks but we don't take cheap fixes. do the hard work.*
+
+**What moved.** The drawn ground is `world::ground_mesh`, the same mesh the
+field's sward is, at this place's own tile and depth. The ground that holds
+you up is `patch`, twelve metres of tangent off `field::PATCH`, where it was
+three hundred: on a ball 3183 metres in radius the old slab's corners stood
+seven metres clear of the sand that is actually drawn, so walking out far
+enough put you over the water on nothing.
+
+**And everything on it leans with it**, per spec 0136's division, which the
+field states: a building stands upright on the patch under it and everything
+outdoors leans with the ground. `solid` is two lists now. `lying` is the
+shores, the bed, the house, the porch and the colonnade, which go through
+`world::laid`; `room` is the copy of spec 0064's room, which stays square.
+`stops` is what the game collides and is the first laid and the second
+upright.
+
+**The drawn box is the collider's box and not a second account of it.**
+`lying_at` takes the same `world::laid` the walk does and reads its position,
+turn and size off it. The day those are written twice is the day the shore
+you see and the shore you stand on come apart, which is the fault this
+building has found under a dozen names.
+
+What this leaves is a seam where a shore's rigid box meets the curve. A slab
+150 metres wide laid as one box stands 0.88 of a metre clear of the ball at
+its corners. That is the next thing, not this one.
+
 ## Acceptance criteria
 
 Much of this is built now, so these name the tests that hold it. The ones
@@ -469,8 +513,6 @@ still marked unbuilt have no test yet and are what is left.
   gaps. — `elysium::tests::the_colonnade_is_a_ruin_and_not_a_pattern`
 - Its second row is down in different places from its first, so the gaps
   have something behind them. — `elysium::tests::you_cannot_see_through_both_rows_at_once`
-- Its horizon stands inside the sky, where it can be
-  drawn. — `elysium::tests::the_horizon_stands_no_further_out_than_the_fields`
 
 - The way in is the sphere, and nothing else in the building opens
   it. — `elysium::tests::only_the_sphere_lets_you_in`

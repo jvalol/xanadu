@@ -641,7 +641,7 @@ rim rather than repeating that reasoning.
 
 ## Acceptance criteria, 2026-11-11
 
-- The horizon stands inside the sky, measured off the dome's own vertices rather than off a share of the far plane. — held by nothing since spec 0195, which took the field's ring of hills away with the plane it was hiding the edge of. Elysium keeps a ring and `elysium::tests::the_horizon_stands_no_further_out_than_the_fields` holds that one.
+- The horizon stands inside the sky, measured off the dome's own vertices rather than off a share of the far plane. — held by nothing since spec 0195, which took the field's ring of hills away with the plane it was hiding the edge of. Elysium kept a ring until 2026-12-22 and now keeps none either: there is one answer to this in the building and it is the curve.
 - And it is drawn, from the one place in this building high enough over the field to see its far side. — `tests::the_horizon_is_drawn`
 
 ## 2026-11-29: the ground is read from the air

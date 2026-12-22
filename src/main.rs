@@ -2281,7 +2281,7 @@ struct Arcade {
     elysium_sea: blitzkit::water::Water,
     elysium_sea_mesh: Option<MeshId>,
     /// The sand on the ground that follows you past the two shores.
-    elysium_beyond: Option<MeshId>,
+    elysium_ball: Option<MeshId>,
     saplings: Vec<MeshId>,
 
     /// A tree kind's own limbs and sprigs, worked out once. Spec 0138.
@@ -3260,7 +3260,7 @@ impl Arcade {
             elysium_shores: [None; 2],
             elysium_sea: elysium::sea(reaches),
             elysium_sea_mesh: None,
-            elysium_beyond: None,
+            elysium_ball: None,
             saplings: Vec::new(),
             tree_limbs: Vec::new(),
             tree_sprigs: Vec::new(),
@@ -9834,7 +9834,7 @@ impl Arcade {
         // `tesseract::solid_in_a_cell` rather than this list, for the same
         // reason and by the same argument.
         if self.layer == layers::ELYSIUM {
-            return walk::upright(&elysium::solid(self.room.reaches, self.at));
+            return elysium::stops(self.room.reaches, self.at);
         }
 
         // **The building is square and everything outdoors is turned.**
@@ -16405,9 +16405,14 @@ impl Game for Arcade {
         }
 
         self.elysium_sea_mesh = Some(renderer.add_water_mesh(&self.elysium_sea.surface()));
-        self.elysium_beyond = Some(renderer.add_mesh(&room::tiled_plane(glam::Vec2::splat(
-            elysium::BROAD * 2.0 / elysium::SAND_TILE,
-        ))));
+        // **And spec 0133's ground, which is the world's own ball.** It
+        // was a tiled plane three hundred metres across that followed the
+        // eye, with a ring of 56 hills round it to hide its edge; spec
+        // 0195 took both of those off the field when the world became a
+        // ball and this place kept them. The same mesh the field's own
+        // sward is, at this one's own tile and depth.
+        self.elysium_ball =
+            Some(renderer.add_mesh(&world::ground_mesh(elysium::SAND_TILE, elysium::SAND_DOWN)));
         // and the building's own outward walls, which until spec 0041 flew
         // round them were the colour of the rooms' insides.
         //
@@ -18409,8 +18414,7 @@ impl Game for Arcade {
                         sand,
                         shores: [near, far],
                         sea: self.elysium_sea_mesh,
-                        hill: self.hill,
-                        beyond: self.elysium_beyond,
+                        ball: self.elysium_ball,
                         cypress: self.cypress,
                         gable: self.gable,
                         crop: match (self.tuft, self.ears.first_chunk::<{ elysium::EARS }>()) {
@@ -28492,14 +28496,14 @@ mod tests {
         let mut game = Arcade::new();
         let reaches = game.room.reaches;
         let (near, far) = elysium::shores(reaches);
-        // and spec 0133's place is a box on its own layer, which stands
-        // square whatever this world does
+        // **And spec 0133's place, read the turned way like the rest.** It
+        // stood square until 2026-12-22, when it went on the ball: a shore
+        // leans with the sand under it now, exactly as the village and the
+        // pond do, so naming one by its flat plan is the fault the comment
+        // below this one is about.
         let theirs = vec![
-            ("the near shore", blitzkit::collision::Obb::from_aabb(&near)),
-            (
-                "the garden's shore",
-                blitzkit::collision::Obb::from_aabb(&far),
-            ),
+            ("the near shore", crate::world::laid(&near)),
+            ("the garden's shore", crate::world::laid(&far)),
         ];
         // **Taken from the turned accounts, which is what the walk's own
         // list is made of.** Spec 0136: the village rides the ground and

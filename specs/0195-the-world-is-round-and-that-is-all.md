@@ -73,9 +73,11 @@ garden tests that only ever ran on one world.
 - The seas still read darker than the highlands in the albedo. —
   `moon::tests::the_seas_are_darker_than_the_highlands`, unchanged in what
   it claims and passing on the new picture.
-- Elysium's ring still stands inside the sky. —
-  `elysium::tests::the_horizon_stands_no_further_out_than_the_fields`,
-  measured off `sky::backdrop_mesh` now that the dome it used is gone.
+- Elysium's ring still stands inside the sky. — held by nothing since
+  2026-12-22, when that ring came out. This spec's own argument caught up
+  with the one place it had not reached: a ball has no edge to hide, so
+  Elysium's ground is `world::ground_mesh` now and its hills are gone. Spec
+  0133 has the whole of it.
 
 ### Verified by hand
 

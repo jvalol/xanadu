@@ -58,26 +58,53 @@ pub fn at(reaches: f32) -> Vec3 {
     vec3(foot.x, 0.0, foot.z - SHORE - ACROSS * 0.5)
 }
 
-/// The ground, which is this place's own and reaches past everything on it.
+/// How far under the walking plane the sand lies.
 ///
-/// **Because the field's does not come here.** That slab follows you and
-/// knows about the building and nothing else, so it laid grass under the
-/// shore and round the water until it was told to keep out. Something has
-/// to be under you instead, and it has to reach further than you can see
-/// across, or the edge of it is the edge of the world.
-pub fn ground(at_: Vec3) -> Aabb {
-    let half = BROAD;
-    // snapped to the sand's own tile, per `field::ground`: a slab that
-    // followed exactly would carry its texture with it, so walking would
-    // slide the ground under your feet. Snapped, it jumps a tile at a time
-    // and a jump of a tile is a jump of nothing.
-    let middle = vec3(
-        (at_.x / SAND_TILE).round() * SAND_TILE,
-        -DEEP - 0.7,
-        (at_.z / SAND_TILE).round() * SAND_TILE,
-    );
+/// Said once because the ball of sand and the patch that holds you up are
+/// two accounts of one surface, and a ball drawn a hair under the box you
+/// stand on is a floor you can see through.
+pub const SAND_DOWN: f32 = DEEP + 0.4;
 
-    Aabb::from_center_size(middle, vec3(half * 2.0, 0.6, half * 2.0))
+/// The piece of ground you are standing on, as what holds you up.
+///
+/// **A patch and not a slab, since the ground became the ball.** It was
+/// three hundred metres across and followed the eye, which was right under
+/// a plane and absurd under a ball 3183 metres in radius: its corners
+/// stood seven metres clear of the sand that is actually drawn, so you
+/// walked out over the water on nothing. `field::patch_at` is the same
+/// answer for the same reason and this is its shape, at this place's own
+/// depth and without the relief, the sand here being a plain ball.
+///
+/// [`crate::field::PATCH`] for how big, because twelve metres is a number
+/// about a body and a step probe rather than about which world you are in,
+/// and two of it would drift.
+pub fn patch(at_: Vec3) -> blitzkit::collision::Obb {
+    let up = crate::world::up_at(at_);
+    let top = crate::world::radius() - SAND_DOWN;
+    let middle = crate::world::middle() + up * (top - crate::room::THICK * 0.5);
+
+    blitzkit::collision::Obb::new(
+        middle,
+        crate::world::stands_at(middle),
+        vec3(crate::field::PATCH, crate::room::THICK, crate::field::PATCH) * 0.5,
+    )
+}
+
+/// A flat box drawn where it lies on the ball.
+///
+/// **Off [`crate::world::laid`], which is the same box as what stops you
+/// there.** Spec 0136's rule is that everything outdoors leans with the
+/// ground under it, and this place was drawn square on a plan while the
+/// world round it curved. Deriving the drawn transform from the collider
+/// rather than writing the arithmetic twice is the only way the two stay
+/// the same box: they are one question and the day they are two, the
+/// shore you see and the shore you stand on come apart.
+pub fn lying_at(piece: &Aabb) -> blitzkit::mesh::Transform {
+    let stood = crate::world::laid(piece);
+
+    blitzkit::mesh::Transform::at(stood.at)
+        .with_rotation(stood.turn)
+        .with_scale(stood.half * 2.0)
 }
 
 /// The near shore, where the stair comes down, and the far one the garden
@@ -146,19 +173,73 @@ pub fn wading(reaches: f32, at_: Vec3) -> bool {
 /// to that stair is a tread on this one. A second account of a room that is
 /// meant to be the same room is the fault this building has written down
 /// under a dozen names.
-pub fn solid(reaches: f32, at_: Vec3) -> Vec<Aabb> {
-    let (near, far) = shores(reaches);
+/// The copy of the glass room, as what stops you.
+///
+/// **Its own list because a building is not a thing lying on the ground.**
+/// Spec 0136's rule, which the field states: the building stands on the
+/// tangent patch under it so its boxes are upright and always will be,
+/// and everything outdoors leans with the ground. [`stops`] is where that
+/// division is spent; this is the square half of it.
+///
+/// **The room's own boxes, moved.** Every one of them is `glass::solid`'s,
+/// put through [`placing`], so the two rooms cannot come apart: a tread
+/// added to that stair is a tread on this one.
+pub fn room(reaches: f32) -> Vec<Aabb> {
     let place = placing(reaches);
-    let mut out = vec![near, bed(reaches), far];
+    let mut out: Vec<Aabb> = crate::glass::solid(reaches)
+        .into_iter()
+        .map(|box_| place.box_of(box_))
+        .collect();
 
-    // **The ground that follows you only follows you here.** It is a slab
-    // three hundred metres across centred on wherever you are standing,
-    // which is this place's own floor and is a floor through the building
-    // at a metre down everywhere else: `tests::the_clip_walks_the_whole_route`
-    // found it in the cellar, two of the route's places walled off by a
-    // sheet of Elysium. The rest of this list is fixed geometry on a layer
-    // the building is not on, and wants no such test.
-    out.push(ground(at_));
+    // **And the lid over it, per spec 0265.** Jake, 2026-12-11, on a clip:
+    // *in fly mode i can go through ceilings which should be impenetrable
+    // except in god mode.* `glass::solid` is the walls, and the lid is its
+    // own function because the arcade's side collides it through
+    // `room::lids` and this side never asked for it: flown straight up
+    // from the middle of this room, a body rose 168 metres and left the
+    // building, where the same flight on the arcade's layer rises 1.9 and
+    // stops.
+    out.push(place.box_of(crate::glass::lid(reaches)));
+
+    // and the walls this wing has no neighbours to borrow, which are
+    // drawn here and so stand here: what you see and what stops you come
+    // off one list or they come apart
+    out.extend(
+        crate::glass::borrowed_walls(reaches)
+            .into_iter()
+            .map(|box_| place.box_of(box_)),
+    );
+
+    out
+}
+
+/// What actually stops you out here, which is [`solid`] stood on the ball.
+///
+/// **Because this place is on the ball now and its boxes are not.** Spec
+/// 0195 made the world round and the field went with it; this place stayed
+/// a flat plan drawn in the same coordinates, and its ground was a slab
+/// three hundred metres across that followed you. From four hundred metres
+/// up that slab is a rectangle with a ring of hills round it: Jake,
+/// 2026-12-22, *what is this ring of solid grey and brown rectangle.*
+///
+/// Two kinds, per spec 0136. What lies on the ground leans with it, which
+/// is `world::laid`, and that is the shores, the bed, the house and the
+/// colonnade. The room is a building and stays square, for the reason the
+/// arcade's own does. The ground under your feet is [`patch`], which is
+/// the twelve metres of it you are actually standing on.
+pub fn stops(reaches: f32, at_: Vec3) -> Vec<blitzkit::collision::Obb> {
+    let mut out: Vec<blitzkit::collision::Obb> =
+        lying(reaches).iter().map(crate::world::laid).collect();
+
+    out.push(patch(at_));
+    out.extend(crate::walk::upright(&room(reaches)));
+
+    out
+}
+
+pub fn lying(reaches: f32) -> Vec<Aabb> {
+    let (near, far) = shores(reaches);
+    let mut out = vec![near, bed(reaches), far];
 
     // and spec 0334's house, which is the only thing out here you can
     // walk into rather than past, with its porch
@@ -170,34 +251,6 @@ pub fn solid(reaches: f32, at_: Vec3) -> Vec<Aabb> {
             vec3(PORCH_POST, PORCH_TALL, PORCH_POST),
         )
     }));
-
-    out.extend(
-        crate::glass::solid(reaches)
-            .into_iter()
-            .map(|box_| place.box_of(box_)),
-    );
-
-    // **And the lid over it, per spec 0265.** Jake, 2026-12-11, on a clip:
-    // *in fly mode i can go through ceilings which should be impenetrable
-    // except in god mode.* `glass::solid` is the walls, and the lid is its
-    // own function because the arcade's side collides it through
-    // `room::lids` and this side never asked for it: flown straight up
-    // from the middle of this room, a body rose 168 metres and left the
-    // building, where the same flight on the arcade's layer rises 1.9 and
-    // stops.
-    //
-    // It is the same box as the arcade's, put through the same `place` as
-    // the walls, because this room is that room stood end for end.
-    out.push(place.box_of(crate::glass::lid(reaches)));
-
-    // and the walls this wing has no neighbours to borrow, which are
-    // drawn here and so stand here: what you see and what stops you come
-    // off one list or they come apart
-    out.extend(
-        crate::glass::borrowed_walls(reaches)
-            .into_iter()
-            .map(|box_| place.box_of(box_)),
-    );
 
     // **And the colonnade, which you could walk through.** It was drawn and
     // not stood: fifteen columns you passed straight into, which is the one
@@ -1634,11 +1687,9 @@ pub struct Ground {
     pub shores: [blitzkit::renderer::scene::MeshId; 2],
     /// The water's own surface, which the renderer rebuilds every frame.
     pub sea: Option<blitzkit::renderer::scene::MeshId>,
-    /// `field::hill_mesh`, which this borrows and tints its own way.
-    pub hill: Option<blitzkit::renderer::scene::MeshId>,
-    /// And the ground beyond the shores, which follows you and so is the
-    /// sand you are standing on most of the time you are out here.
-    pub beyond: Option<blitzkit::renderer::scene::MeshId>,
+    /// And the ground beyond the shores, which is the world's own ball
+    /// in sand: see [`crate::world::ground_mesh`].
+    pub ball: Option<blitzkit::renderer::scene::MeshId>,
     /// What grows on all of it: see [`wheat`].
     pub crop: Option<Crop>,
     /// And the three meshes the trees up the lane are grown from: see
@@ -1688,19 +1739,6 @@ pub fn draw(
     let column = meshes.column;
     let (near, far) = shores(reaches);
 
-    // the horizon first, because it stands behind everything here and a
-    // thing at infinity is drawn before the things in front of it
-    if let Some(hill) = ground_.and_then(|g| g.hill) {
-        for (stood, wide, high) in horizon(eye) {
-            scene.push_material(
-                hill,
-                &Transform::at(stood).with_scale(vec3(wide, high, wide)),
-                crate::aim::ELYSIUM_HILL,
-                crate::aim::DULL,
-            );
-        }
-    }
-
     // **The slabs sink a hair and the sand is laid on their true top.**
     // A textured plane at the same height as the box's own face is two
     // exposed faces in one plane, which is the fault this building has
@@ -1711,51 +1749,47 @@ pub fn draw(
         None => 0.0,
     };
 
-    for piece in [ground(eye), bed(reaches)] {
+    {
+        let piece = bed(reaches);
+
         scene.push_material(
             cube,
-            &Transform::at(piece.center()).with_scale(piece.size()),
+            &lying_at(&piece),
             crate::aim::SHORE,
             crate::aim::MATTE,
         );
     }
 
-    // and the sand on the ground that follows you, which is what you walk
-    // on everywhere but the two shores
-    if let (Some(ground_), Some(plane)) = (ground_, ground_.and_then(|g| g.beyond)) {
-        let piece = ground(eye);
-        let size = piece.size();
-
+    // **And the sand, which is the whole ball.** Spec 0195 took the
+    // field's flat ground away and its ring of hills with it, because a
+    // ball has no edge to hide and its horizon is the curve. This place
+    // kept both until 2026-12-22: a slab three hundred metres across
+    // following the eye, with 56 hills standing round it at a fixed
+    // bearing to hide the slab's edge. Jake, flying over it, *what is
+    // this ring of solid grey and brown rectangle*, which is the two of
+    // them seen from four hundred metres up.
+    if let (Some(ground_), Some(ball)) = (ground_, ground_.and_then(|g| g.ball)) {
         scene.push_textured(
-            plane,
+            ball,
             ground_.sand,
-            &Transform::at(vec3(
-                piece.center().x,
-                piece.max.y + 0.004,
-                piece.center().z,
-            ))
-            .with_scale(vec3(size.x, 1.0, size.z)),
+            &Transform::at(crate::world::middle()),
             crate::aim::ELYSIUM_FIELD,
+            // no highlight, for the shores' reason below
             crate::aim::VOID,
         );
     }
 
     for piece in [near, far] {
-        let size = piece.size();
+        let sunk = Aabb::new(piece.min - Vec3::Y * sunk, piece.max - Vec3::Y * sunk);
 
-        scene.push_material(
-            cube,
-            &Transform::at(piece.center() - Vec3::Y * sunk).with_scale(size),
-            crate::aim::SHORE,
-            crate::aim::MATTE,
-        );
+        scene.push_material(cube, &lying_at(&sunk), crate::aim::SHORE, crate::aim::MATTE);
     }
 
     // the wet band each side of it, laid on the sand
     for strip in waterline(reaches) {
         scene.push_material(
             cube,
-            &Transform::at(strip.center()).with_scale(strip.size()),
+            &lying_at(&strip),
             crate::aim::WET_SAND,
             crate::aim::MATTE,
         );
@@ -1765,10 +1799,19 @@ pub fn draw(
         for (plane, piece) in ground_.shores.iter().copied().zip([near, far]) {
             let size = piece.size();
 
+            // its own top, as a box of no thickness, so the plane leans
+            // with the slab it is laid on rather than lying flat across it
+            let top = Aabb::new(
+                vec3(piece.min.x, piece.max.y, piece.min.z),
+                vec3(piece.max.x, piece.max.y, piece.max.z),
+            );
+            let stood = crate::world::laid(&top);
+
             scene.push_textured(
                 plane,
                 ground_.sand,
-                &Transform::at(vec3(piece.center().x, piece.max.y, piece.center().z))
+                &Transform::at(stood.at)
+                    .with_rotation(stood.turn)
                     .with_scale(vec3(size.x, 1.0, size.z)),
                 crate::aim::ELYSIUM_FIELD,
                 // no highlight, for the field ground's reason: a broad one
@@ -1792,13 +1835,19 @@ pub fn draw(
             scene.push_textured(
                 crop.stalk,
                 picture,
-                &Transform::at(at_)
-                    .with_rotation(glam::Quat::from_rotation_y(turn))
-                    .with_scale(vec3(
+                &{
+                    // **Stood on the ball, like the field's own tufts.**
+                    // A stand of wheat a hundred metres out on a plan is
+                    // one and a half metres over the sand once that sand
+                    // is a ball, which is a crop floating off the ground.
+                    let (stood, turned) = crate::world::stood(at_, turn);
+
+                    Transform::at(stood).with_rotation(turned).with_scale(vec3(
                         WHEAT_WIDE * size,
                         WHEAT_TALL * size,
                         WHEAT_WIDE * size,
-                    )),
+                    ))
+                },
                 crate::aim::ELYSIUM_WHEAT,
                 crate::aim::NO_SHINE,
             );
@@ -1811,7 +1860,7 @@ pub fn draw(
     for wall in walls(reaches) {
         scene.push_material(
             cube,
-            &Transform::at(wall.center()).with_scale(wall.size()),
+            &lying_at(&wall),
             crate::aim::ELYSIUM_HOUSE,
             crate::aim::MATTE,
         );
@@ -1820,9 +1869,13 @@ pub fn draw(
     for (middle, size, lean) in roof(reaches) {
         scene.push_material(
             cube,
-            &Transform::at(middle)
-                .with_rotation(glam::Quat::from_rotation_x(lean))
-                .with_scale(size),
+            &{
+                let at = crate::world::placed(middle);
+
+                Transform::at(at)
+                    .with_rotation(crate::world::stands_at(at) * glam::Quat::from_rotation_x(lean))
+                    .with_scale(size)
+            },
             crate::aim::ELYSIUM_TILES,
             crate::aim::MATTE,
         );
@@ -1832,9 +1885,11 @@ pub fn draw(
         for (middle, size, turn) in gables(reaches) {
             scene.push_material(
                 gable,
-                &Transform::at(middle)
-                    .with_rotation(glam::Quat::from_rotation_y(turn))
-                    .with_scale(size),
+                &{
+                    let (at, turned) = crate::world::stood(middle, turn);
+
+                    Transform::at(at).with_rotation(turned).with_scale(size)
+                },
                 crate::aim::ELYSIUM_HOUSE,
                 crate::aim::MATTE,
             );
@@ -1845,7 +1900,13 @@ pub fn draw(
         for (foot, tall, kind) in cypresses(reaches) {
             scene.push_material(
                 trees[kind % CYPRESS_KINDS],
-                &Transform::at(foot).with_scale(Vec3::splat(tall)),
+                &{
+                    let (at, turned) = crate::world::stood(foot, 0.0);
+
+                    Transform::at(at)
+                        .with_rotation(turned)
+                        .with_scale(Vec3::splat(tall))
+                },
                 crate::aim::CYPRESS,
                 // no highlight: a cypress is foliage, and a pinpoint on
                 // a shape this close to a cylinder smears into a lit
@@ -1861,7 +1922,7 @@ pub fn draw(
     for block in porch_blocks(reaches) {
         scene.push_material(
             cube,
-            &Transform::at(block.center()).with_scale(block.size()),
+            &lying_at(&block),
             crate::aim::ELYSIUM_HOUSE,
             crate::aim::MATTE,
         );
@@ -1874,8 +1935,13 @@ pub fn draw(
 
         scene.push_material(
             column,
-            &Transform::at(foot + Vec3::Y * (PORCH_TALL * 0.5))
-                .with_scale(vec3(PORCH_POST, PORCH_TALL, PORCH_POST)),
+            &{
+                let (at, turned) = crate::world::stood(foot + Vec3::Y * (PORCH_TALL * 0.5), 0.0);
+
+                Transform::at(at)
+                    .with_rotation(turned)
+                    .with_scale(vec3(PORCH_POST, PORCH_TALL, PORCH_POST))
+            },
             crate::aim::ELYSIUM_HOUSE,
             // no highlight on a turned shaft, per the colonnade's own
             crate::aim::VOID,
@@ -1887,7 +1953,7 @@ pub fn draw(
     for block in reveal(reaches) {
         scene.push_material(
             cube,
-            &Transform::at(block.center()).with_scale(block.size()),
+            &lying_at(&block),
             crate::aim::ELYSIUM_REVEAL,
             crate::aim::MATTE,
         );
@@ -1896,7 +1962,7 @@ pub fn draw(
     for block in surround(reaches) {
         scene.push_material(
             cube,
-            &Transform::at(block.center()).with_scale(block.size()),
+            &lying_at(&block),
             crate::aim::ELYSIUM_SURROUND,
             crate::aim::MATTE,
         );
@@ -1908,9 +1974,11 @@ pub fn draw(
 
         scene.push_material(
             cube,
-            &Transform::at(middle)
-                .with_rotation(glam::Quat::from_rotation_y(swung))
-                .with_scale(size),
+            &{
+                let (at, turned) = crate::world::stood(middle, swung);
+
+                Transform::at(at).with_rotation(turned).with_scale(size)
+            },
             crate::aim::ELYSIUM_LEAF,
             crate::aim::MATTE,
         );
@@ -1923,7 +1991,7 @@ pub fn draw(
 
         scene.push_material(
             cube,
-            &Transform::at(lit.center()).with_scale(lit.size()),
+            &lying_at(&lit),
             crate::aim::ELYSIUM_DOORLIGHT,
             crate::aim::VOID,
         );
@@ -1941,7 +2009,7 @@ pub fn draw(
 
         scene.push_material(
             cube,
-            &Transform::at(wall.center()).with_scale(wall.size()),
+            &lying_at(&wall),
             crate::aim::GLASS_WALL,
             crate::aim::MATTE,
         );
@@ -1962,7 +2030,13 @@ pub fn draw(
 
             scene.push_material(
                 cube,
-                &Transform::at(surface).with_scale(vec3(size.x, 0.02, size.y)),
+                &{
+                    let (at, turned) = crate::world::stood(surface, 0.0);
+
+                    Transform::at(at)
+                        .with_rotation(turned)
+                        .with_scale(vec3(size.x, 0.02, size.y))
+                },
                 crate::aim::SHALLOWS,
                 crate::aim::MATTE,
             );
@@ -1975,12 +2049,7 @@ pub fn draw(
     };
 
     let block = |scene: &mut blitzkit::renderer::scene::Scene, box_: Aabb, tint| {
-        scene.push_material(
-            cube,
-            &Transform::at(box_.center()).with_scale(box_.size()),
-            tint,
-            crate::aim::MATTE,
-        );
+        scene.push_material(cube, &lying_at(&box_), tint, crate::aim::MATTE);
     };
 
     // the steps it is set on, then what stands on them
@@ -2007,9 +2076,16 @@ pub fn draw(
             for drum in drums(stood, n) {
                 scene.push_material(
                     column,
-                    &Transform::at(drum.center())
-                        .with_rotation(glam::Quat::from_rotation_z(std::f32::consts::FRAC_PI_2))
-                        .with_scale(vec3(COLUMN_WIDE, drum.size().x, COLUMN_WIDE)),
+                    &{
+                        let at = crate::world::placed(drum.center());
+
+                        Transform::at(at)
+                            .with_rotation(
+                                crate::world::stands_at(at)
+                                    * glam::Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+                            )
+                            .with_scale(vec3(COLUMN_WIDE, drum.size().x, COLUMN_WIDE))
+                    },
                     crate::aim::RUIN_SHADE,
                     crate::aim::MATTE,
                 );
@@ -2022,11 +2098,16 @@ pub fn draw(
 
         scene.push_material(
             column,
-            &Transform::at(stood + Vec3::Y * (BASE_TALL + shaft * 0.5)).with_scale(vec3(
-                COLUMN_WIDE,
-                shaft,
-                COLUMN_WIDE,
-            )),
+            &{
+                let (at, turned) =
+                    crate::world::stood(stood + Vec3::Y * (BASE_TALL + shaft * 0.5), 0.0);
+
+                Transform::at(at).with_rotation(turned).with_scale(vec3(
+                    COLUMN_WIDE,
+                    shaft,
+                    COLUMN_WIDE,
+                ))
+            },
             crate::aim::RUIN,
             // no highlight on a turned shaft, for `glass::draw_the_room`'s
             // reason: a point lamp on a cylinder bands every one of them at
@@ -2140,69 +2221,6 @@ pub fn waterline(reaches: f32) -> [Aabb; 2] {
             vec3(far.max.x, far.max.y + up, far.max.z),
         ),
     ]
-}
-
-/// The land all the way round, standing where the sky meets the ground.
-///
-/// **Because the world ended in a ruled line.** The two shores and the
-/// ground under them are slabs, and past the last of them the sand simply
-/// stopped and the sky began: from the colonnade you could see the edge of
-/// the place. The field solved this long ago and this is its solution, not
-/// a second one.
-///
-/// **Round the eye and not on the ground**, per `field::horizon`: a hill
-/// you can walk to is a hill that wants a collider and stops being a
-/// horizon. These keep their bearing however far you go and never arrive.
-///
-/// **Its own ring and not the field's.** That one is `aim::FAR_HILL`, a
-/// night blue, and a ninth of it is towers, which is a city at the edge of
-/// a field at night. This place is a morning with nobody in it: hills
-/// only, lower, wider, and pale enough to read as distance rather than as
-/// shapes.
-///
-/// Off `field::sees` for how far out, because that is the number the sky's
-/// own dome is counted from and a range outside the sky is drawn nowhere
-/// at all. `field::horizon`'s note has what that cost to find out.
-pub const HORIZON_MANY: usize = 56;
-pub const HORIZON_OUT: f32 = 0.35;
-pub const HILL_HIGH: f32 = 0.058;
-pub const HILL_WIDE: f32 = 0.54;
-
-/// Where each stands, how wide it is and how high.
-pub fn horizon(at: Vec3) -> Vec<(Vec3, f32, f32)> {
-    let out = crate::field::sees(at) * HORIZON_OUT;
-    let mut rng: u32 = 0x9E37_79B1;
-    let mut next = move || {
-        rng ^= rng << 13;
-        rng ^= rng >> 17;
-        rng ^= rng << 5;
-        (rng % 10_000) as f32 / 10_000.0
-    };
-
-    (0..HORIZON_MANY)
-        .map(|n| {
-            let bearing = n as f32 / HORIZON_MANY as f32 * std::f32::consts::TAU;
-            // jittered off its own bearing, or the ring reads as a cog
-            let aside = (next() - 0.5) * std::f32::consts::TAU / HORIZON_MANY as f32 * 1.7;
-            let turn = bearing + aside;
-            let size = 0.5 + next() * 0.5;
-            // and standing nearer or further, so the range has depth.
-            //
-            // **Under the field's own ceiling and not level with it.** Its
-            // spread tops out at 1.12 and so did this, which is the same
-            // ceiling reached by different rolls: the first ring drawn this
-            // way put a hill 164.5 out against the field's furthest at
-            // 164.3, and `tests::the_horizon_stands_no_further_out_than_the
-            // _fields` caught it on its first run.
-            let far = out * (0.80 + next() * 0.26);
-
-            (
-                vec3(at.x + turn.cos() * far, 0.0, at.z + turn.sin() * far),
-                out * HILL_WIDE * size,
-                out * HILL_HIGH * size,
-            )
-        })
-        .collect()
 }
 
 /// The water, as the engine simulates it.
@@ -2539,7 +2557,7 @@ mod tests {
     /// Spec 0133: one stair, and two places for it to come down in.
     ///
     /// **What is actually held is that there is one stair.** Every box of
-    /// spec 0064's room is in [`solid`] moved, `glass::solid` being the
+    /// spec 0064's room is in [`room`] moved, `glass::solid` being the
     /// only account of it, so a tread added to that stair is a tread on
     /// this one. A second account would pass every other test in this file
     /// and come apart one tread at a time, which is the fault this
@@ -2548,7 +2566,7 @@ mod tests {
     fn the_same_stair_has_two_bottoms() {
         let reaches = reaches();
         let place = placing(reaches);
-        let over_there = solid(reaches, place.of(crate::glass::stair_foot(reaches)));
+        let over_there = room(reaches);
         let room = crate::glass::solid(reaches);
 
         assert!(
@@ -3186,47 +3204,6 @@ mod tests {
         );
     }
 
-    /// This place's horizon stands no further out than the field's.
-    ///
-    /// **Which is how it stays inside the sky.** A backdrop is hung at a
-    /// share of the far plane and a range put outside it is drawn nowhere
-    /// at all, which looks exactly like a range that was never pushed. The
-    /// field had a ring of its own and a test holding it inside the dome;
-    /// spec 0195 took that ring away with the plane it was hiding the edge
-    /// of, so this one is measured off the backdrop itself.
-    #[test]
-    fn the_horizon_stands_no_further_out_than_the_fields() {
-        let eye = at(reaches()) + Vec3::Y * 1.55;
-        // **Measured against the sky itself and not against a constant.**
-        // This place is a box on its own layer and keeps its own ring, so
-        // the question is asked of the thing the ring stands inside: the
-        // backdrop's nearest point at eye level.
-        let backdrop = crate::sky::backdrop_mesh();
-        let scale = blitzkit::renderer::backdrop_scale(&backdrop.bounds(), crate::field::sees(eye));
-        let nearest = backdrop
-            .vertices
-            .iter()
-            .filter(|one| one.position[1].abs() < 0.08)
-            .map(|one| {
-                let [x, _, z] = one.position;
-
-                x.hypot(z) * scale
-            })
-            .fold(f32::MAX, f32::min);
-
-        for (stood, _, _) in horizon(eye) {
-            let out = stood.distance(vec3(eye.x, 0.0, eye.z));
-
-            assert!(
-                out < nearest,
-                "this place's hill is {:.1} out and the sky is nearest at {:.1}, \
-                 so the hill may be behind it",
-                out,
-                nearest
-            );
-        }
-    }
-
     /// The two rows are not down in the same places.
     ///
     /// **Which is the whole of what the second row buys.** It is there so
@@ -3297,7 +3274,7 @@ mod tests {
         let reaches = 9.0;
         let place = placing(reaches);
         let roof = place.box_of(crate::glass::lid(reaches));
-        let solid = crate::walk::upright(&solid(reaches, Vec3::ZERO));
+        let solid = stops(reaches, Vec3::ZERO);
         let room = crate::glass::inside(reaches);
         let floor = vec3(
             (room.min.x + room.max.x) * 0.5,
@@ -3617,7 +3594,7 @@ mod tests {
         let reaches = reaches();
         let (_, far) = shores(reaches);
         let door = doorway(reaches);
-        let solid = crate::walk::upright(&solid(reaches, Vec3::ZERO));
+        let solid = stops(reaches, Vec3::ZERO);
         let make_for = door.center();
         let step = 1.0 / 60.0;
         let mut at = vec3(make_for.x, 0.4, far.max.z - 0.5);
@@ -4116,4 +4093,3 @@ mod tests {
         );
     }
 }
-

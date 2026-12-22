@@ -881,22 +881,6 @@ pub const SHORE: Vec4 = vec4(0.82, 0.78, 0.68, 1.0);
 /// argument for this water is that it is shallow and you walk in it, but
 /// carrying enough of its own colour to be a colour.
 pub const SHALLOWS: Vec4 = vec4(0.26, 0.58, 0.62, 0.64);
-/// The stone of spec 0133's colonnade, and the steps it stands on.
-///
-/// **Its own value against the sand.** The first build drew the columns in
-/// `SHORE`, the shore's own colour, so from across the water a row of them
-/// was the ground standing up: nothing separated a shaft from the beach
-/// behind it. Cooler and a shade lighter, which is quarried stone beside
-/// sand and is also the only thing here that is not warm.
-/// The land round spec 0133's horizon.
-///
-/// **Pale, because distance is pale.** `FAR_HILL` is a night blue for a
-/// field at night; this is the same shape at the same remove in a morning,
-/// and what says a hill is twelve miles off is that the air between you has
-/// taken nearly all of it. Barely darker than the sky it stands against,
-/// and warm with it rather than against it.
-pub const ELYSIUM_HILL: Vec4 = vec4(0.60, 0.63, 0.67, 1.0);
-
 /// The ground the wheat grows out of, which is most of the ground here.
 /// Spec 0334.
 ///
@@ -998,6 +982,18 @@ pub const ELYSIUM_WHEAT: Vec4 = vec4(2.40, 1.60, 0.55, 1.0);
 /// whole of it that turns when you do. The pond draws its surface at 420
 /// for the same reason and this is its number.
 pub const WET: f32 = 420.0;
+/// The stone of spec 0133's colonnade, and the steps it stands on.
+///
+/// **Its own value against the sand.** The first build drew the columns in
+/// `SHORE`, the shore's own colour, so from across the water a row of them
+/// was the ground standing up: nothing separated a shaft from the beach
+/// behind it. Cooler and a shade lighter, which is quarried stone beside
+/// sand and is also the only thing here that is not warm.
+///
+/// **Its doc had been a hundred lines away from it**, left stranded over
+/// `ELYSIUM_HILL` when that was written in under it, and found when that
+/// constant came out on 2026-12-22. The second one of these in a day: see
+/// `sky::PUFF_ALPHA`.
 pub const RUIN: Vec4 = vec4(0.87, 0.86, 0.83, 1.0);
 /// And what is in shadow under it: the steps, the bases, the fallen drums.
 ///
