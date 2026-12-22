@@ -2250,7 +2250,9 @@ struct Arcade {
     swards: Vec<(land::Kind, MeshId)>,
     /// The relief each cloud deck's half wears, off its own field. Spec 0153.
     sky_reliefs: Vec<TextureId>,
-    /// a sketch behind `PUFFS`, not committed
+    /// Spec 0165's cloud bodies, one list a deck's half. A sketch behind
+    /// a `PUFFS` flag until 2026-12-22, when the flag came out and they
+    /// became what the sky is.
     sky_puffs: Vec<Vec<sky::Body>>,
     puff_ball: Option<MeshId>,
 
@@ -2258,8 +2260,8 @@ struct Arcade {
     billow_quad: Option<MeshId>,
     puff_faces: Vec<TextureId>,
     /// The quad and the eight outlines spec 0298's gold cloud is drawn
-    /// with. Its own and not the sky's: the sky's are behind `PUFFS`,
-    /// which is an experiment, and this is a room.
+    /// with. Its own and not the sky's, which are a sky's size and a
+    /// sky's distance away, where this is a room's.
     glory_ball: Option<MeshId>,
     glory_faces: Vec<TextureId>,
     grains: Vec<(land::Grain, TextureId)>,
@@ -16225,22 +16227,20 @@ impl Game for Arcade {
             .map(|picture| renderer.add_texture(picture))
             .collect();
 
-        // **Spec 0297's own, and registered whatever `PUFFS` says.** The
-        // sky's lumps are an experiment behind an env var; the gold round
-        // Valhalla is part of the place. What they share is `sky::puff_face`,
-        // which is the one account of what a soft lump looks like.
+        // **Spec 0297's own, and not borrowed off the sky's.** The gold
+        // round Valhalla is a room's size and hangs over a hall; the
+        // sky's lumps are a sky's size and hang at a deck's height. What
+        // they share is `sky::puff_face`, which is the one account of
+        // what a soft lump looks like.
         self.glory_ball = Some(renderer.add_shell_mesh(&blitzkit::mesh::MeshData::plane()));
         self.glory_faces = (0..sky::PUFF_FACES)
             .map(|one| sky::puff_face(glory::FACES_FROM ^ (one as u32).wrapping_mul(0x9E37_79B9)))
             .map(|picture| renderer.add_texture(&picture))
             .collect();
 
-        // **The faces and the quad are not behind `PUFFS`.** That flag
-        // holds back spec 0165's four thousand bodies of sky, which is
-        // the cost; eight pictures 128 across and one plane are not.
-        // Spec 0332's billows stand on the bridge whatever the sky is
-        // doing, and a second set of cloud faces is two lists of one
-        // thing.
+        // **The bridge's own, off the same eight faces.** Spec 0332's
+        // billows stand on the bridge whatever the sky is doing, and a
+        // second set of cloud faces is two lists of one thing.
         self.puff_faces = (0..sky::PUFF_FACES)
             .map(|one| sky::puff_face(sky::BAKED_WITH ^ (one as u32).wrapping_mul(0x9E37_79B9)))
             .map(|picture| renderer.add_texture(&picture))
@@ -16251,29 +16251,28 @@ impl Game for Arcade {
         // them, which wants the depth a shell gives up.
         self.billow_quad = Some(renderer.add_mesh(&blitzkit::mesh::MeshData::plane()));
 
-        if std::env::var("PUFFS").is_ok() {
-            self.sky_puffs = sky::shells()
-                .map(|(deck, half)| match sky::deck_shown(deck) {
-                    true => sky::puffs(sky::BAKED_WITH, deck, half),
-                    // and a deck `--clouds` left out keeps its place in the
-                    // list and stands nothing
-                    false => Vec::new(),
-                })
-                .collect();
-            // **A quad and not a ball**, per the third draft: a cut-out
-            // outline is what reads as cloud and a sphere's edge never
-            // will.
-            self.puff_ball = Some(renderer.add_shell_mesh(&blitzkit::mesh::MeshData::plane()));
-            eprintln!(
-                "puffs: {} bodies stood, {} lumps",
-                self.sky_puffs.iter().map(|one| one.len()).sum::<usize>(),
-                self.sky_puffs
-                    .iter()
-                    .flatten()
-                    .map(|body| body.lumps.len())
-                    .sum::<usize>()
-            );
-        }
+        // **Spec 0165's bodies, which stand in every sky now.** They were
+        // behind a `PUFFS` environment variable from the day they were
+        // written, on the cost: 14,231 bodies and 380,986 lumps is three
+        // milliseconds of a sixteen millisecond frame, measured at
+        // Elysium's shore over four interleaved rounds, 12.5 ms of work
+        // against 15.6 and a 95th at 16.1. Jake, looking at the two
+        // pictures side by side on 2026-12-22, took the three
+        // milliseconds: a painted sheet turning overhead is the thing he
+        // called *just rotating shells*, and no amount of work on the
+        // sheet makes it a cloud you can see into.
+        self.sky_puffs = sky::shells()
+            .map(|(deck, half)| match sky::deck_shown(deck) {
+                true => sky::puffs(sky::BAKED_WITH, deck, half),
+                // and a deck `--clouds` left out keeps its place in the
+                // list and stands nothing
+                false => Vec::new(),
+            })
+            .collect();
+        // **A quad and not a ball**, per the third draft: a cut-out
+        // outline is what reads as cloud and a sphere's edge never
+        // will.
+        self.puff_ball = Some(renderer.add_shell_mesh(&blitzkit::mesh::MeshData::plane()));
 
         self.sky_decks = sky::shells()
             .map(|(deck, half)| {

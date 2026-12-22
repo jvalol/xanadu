@@ -3889,8 +3889,13 @@ pub fn shell_bumps(sky: u32, deck: &Deck, half: Half) -> blitzkit::texture::Text
     blitzkit::texture::TextureData::from_pixels(wide, tall, pixels)
 }
 
-/// A sketch, behind `PUFFS`, and not committed: cloud as objects standing on
-/// the deck rather than as a pattern painted on it.
+/// Cloud as objects standing on the deck rather than as a pattern painted
+/// on it.
+///
+/// **A sketch behind a `PUFFS` flag until 2026-12-22**, held back on the
+/// cost, which is three milliseconds of a sixteen millisecond frame. What
+/// decided it was the pair of pictures: a painted sheet has no inside, and
+/// turning one overhead is what Jake called just rotating shells.
 ///
 /// A deck is one shell with a relief, which gives shading and no edge. What
 /// a cumulus is from outside is its outline, so this stands a solid where
@@ -4129,7 +4134,17 @@ pub fn puffs(sky: u32, deck: &Deck, half: Half) -> Vec<Body> {
         found.push(Body {
             at,
             thick,
-            field,
+            // **Clamped, because the sheet's own copy of this is a byte.**
+            // `shell_clouds` writes the same number as
+            // `field.clamp(0.0, 1.0) * 255`, and `cuts_at` asks 1.04 of it
+            // for a clear sky, which is a value no texel can reach: that is
+            // how a clear sky comes out empty. A body kept the raw float,
+            // so the handful whose noise summed past one stood through
+            // every cut there is, and the day the `PUFFS` flag came out a
+            // clear morning over the garden had cumulus in it. Here and not
+            // in `shell_deep`, which the fog also reads and which has its
+            // own agreement with the number unclamped.
+            field: field.clamp(0.0, 1.0),
             lumps,
             seed: mine,
         });
