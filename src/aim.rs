@@ -1366,14 +1366,14 @@ pub const TESSERACT_HELP: &str =
 pub const TESSERACT_LEAVING: &str = "Press Enter to leave.";
 
 pub const TESSERACT_DONE: &str =
-    "You have stood in kata, which is as far from ana as this room goes. The way back is three rooms, and not the way you came.";
+    "[COPY - Jake] You have stood in kata, as far from ana as this room goes. Walk back three rooms, and not the way you came.";
 /// What the solar system owns up to, under its help line.
 ///
 /// Not an instruction, so not verb first. A model this size cannot be honest
 /// about sizes and distances at once, and a model that is dishonest without
 /// saying so is a lie rather than a scale.
 pub const SYSTEM_NOTE: &str =
-    "The sun is drawn at two fifteenths of its size. Any bigger and Mercury would be inside it.";
+    "[COPY - Jake] This sun is two fifteenths of its real size. Any bigger and Mercury would be inside it.";
 
 /// The way out of the solar system, and the housing it sits in.
 ///

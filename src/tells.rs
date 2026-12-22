@@ -73,7 +73,7 @@ pub fn gyro_moving(rate: f32, dial: &str) -> String {
 
 pub fn gyro_steady(dial: &str, walks: f32) -> String {
     format!(
-        "{}. Hold an arrow to lean on the spindle and the axis should walk {:.1} a second, sideways.",
+        "[COPY - Jake] {}. Hold an arrow to lean on the spindle and the axis walks {:.1} a second, sideways.",
         dial, walks
     )
 }
@@ -166,7 +166,7 @@ pub fn cube_scramble(keys: &str) -> String {
 pub const WATCHMAN: &str = "The watchman";
 
 /// A block in the stack on the landing, per spec 0333.
-pub const WAITING: &str = "A stone for the next span";
+pub const WAITING: &str = "[COPY - Jake] A piece of the bridge";
 
 /// The gantry at the head of the work, per spec 0314.
 pub const GANTRY: &str = "The gantry";

@@ -52,16 +52,16 @@ pub const BIFROST: &str = "BIFROST";
 /// which is the split spec 0093 made for every other thing here that can
 /// be worked: a plate that says the same words whether or not the thing
 /// will do anything is a plate nobody reads twice.
-pub const GANTRY_LAYS_A_SPAN: &str = "A stone waits in the sling. Press Enter to lay it.";
+pub const GANTRY_LAYS_A_SPAN: &str =
+    "[COPY - Jake] The next piece of the bridge is hanging in the sling. Press Enter to lay it.";
 pub const GANTRY_WANTS_AN_ANSWER: &str =
-    "The sling is empty. The bridge grows by what the rooms give up.";
+    "[COPY - Jake] The sling is empty. Explore the world to earn the next piece.";
 
 /// **And a third, for the six seconds between them.** Spec 0314 amended
 /// 2026-12-21. The press spends the owing, so until the stone was given
 /// those seconds to come down in, the plate read that the sling was empty
 /// while a stone was hanging off the jib in front of you.
-pub const GANTRY_IS_LAYING_ONE: &str =
-    "Laying more road.";
+pub const GANTRY_IS_LAYING_ONE: &str = "[COPY - Jake] Laying the next piece.";
 
 pub const WATCHMAN_LETS_YOU_BY: &str =
     "I have stood at this gate since the beginning of time. You may go on through.";
@@ -196,7 +196,7 @@ pub const OPTIONS: Options = Options {
             name: "--god",
             also: "",
             takes: "",
-            says: "fly through whatever you meet instead of being stopped by it",
+            says: "[COPY - Jake] fly through whatever you meet rather than stopping at it",
         },
         Asked {
             name: "--orbit",
@@ -351,21 +351,25 @@ pub fn still_held(what: crate::trail::Asked) -> &'static str {
 
     match what {
         Asked::DivedIntoTheSet => {
-            "The picture on the gallery's back wall has no bottom, \
-             and you have not gone looking for it."
+            "[COPY - Jake] The picture on the gallery's back wall has no \
+             bottom. Take hold of it and zoom in a thousand times."
         }
         Asked::CrossedTheGlass => {
-            "There is a glass ball at eye height in a room, and you have \
-             not walked into it and out the other side."
+            "[COPY - Jake] One of the rooms has a glass ball at eye \
+             height. Walk into it and out the other side."
         }
         Asked::SteppedIntoTheTesseract => {
-            "The sixth shape in the gallery is a door, and you have not \
-             stepped through it."
+            "[COPY - Jake] The last shape on the gallery's wall is a \
+             door. Step through it."
         }
         Asked::WalkedTheMirrors => {
-            "There's a hall of mirrors in this world, and you \
-             have not walked it to the far end."
+            "[COPY - Jake] This world has a hall of mirrors. Walk it to \
+             the far end."
         }
-        Asked::ReachedTheSun => "You have not walked all the way in to the sun.",
+        Asked::ReachedTheSun => {
+            "[COPY - Jake] A vast room hides behind a hidden door you \
+             can't see and don't have to open. Find it, walk through, \
+             and keep going to the sun."
+        }
     }
 }

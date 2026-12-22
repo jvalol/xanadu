@@ -333,10 +333,26 @@ pub const NAME: &str = "A Window";
 pub const KEYS: &str = "Enter to take hold of it";
 pub const HELD_KEYS: &str = "Arrows to move, shift with up or down to zoom. Enter to let go";
 
+/// **Counted against the thousand rather than on its own.** Spec 0039
+/// gave the panel a readout and nothing to read it against: it printed
+/// "140 times in" while `DIVED` sat at a thousand, so the one station
+/// whose end is a number was the one station you could not tell you were
+/// near. Jake, 2026-12-21: *without numbers how would anyone know if
+/// they're close.* The other four end somewhere you can see.
 pub fn says(view: View, held: bool) -> String {
     let keys = if held { HELD_KEYS } else { KEYS };
+    let deep = view.deep();
 
-    format!("{}. {:.0} times in", keys, view.deep())
+    match deep >= DIVED {
+        true => format!(
+            "[COPY - Jake] {}. {:.0} times in. The bridge has its piece.",
+            keys, deep
+        ),
+        false => format!(
+            "[COPY - Jake] {}. {:.0} of {:.0} times in.",
+            keys, deep, DIVED
+        ),
+    }
 }
 
 /// The picture itself: where its middle is and how big it is drawn.
@@ -679,6 +695,49 @@ fn shade(out: f32) -> (u8, u8, u8) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Spec 0039, amended 2026-12-21: the readout counts against the
+    /// thousand, and says when it is past it.
+    ///
+    /// **Both sides and the number itself.** A readout that only ever
+    /// counts up passes any test that reads one line of it, which is
+    /// how it went five hundred days printing a number with nothing to
+    /// measure against.
+    #[test]
+    fn the_panel_says_how_far_in_a_thousand_is() {
+        let shallow = View::default();
+        let deep = {
+            let mut one = View::default();
+            while one.deep() < DIVED {
+                one = one.moved((0.0, 0.0), 1.0, 1.0);
+            }
+            one
+        };
+
+        let early = says(shallow, true);
+        let done = says(deep, true);
+
+        assert!(
+            early.contains(&format!("{:.0}", DIVED)),
+            "the readout does not say what it is counting towards: {}",
+            early
+        );
+        assert!(
+            early.contains(&format!("of {:.0} times in", DIVED)),
+            "a view {:.0} times in reads {}",
+            shallow.deep(),
+            early
+        );
+        assert!(
+            !done.contains("of"),
+            "a view past the thousand is still counting towards it: {}",
+            done
+        );
+        assert_ne!(
+            early, done,
+            "the readout reads the same either side of the thousand"
+        );
+    }
 
     /// Spec 0039: splitting the work across threads gives the same
     /// picture as doing it in one go.

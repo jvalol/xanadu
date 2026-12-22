@@ -217,6 +217,21 @@ overshoots it by an amount that says where in its last round it crossed.
 Well clear is the condition that matters, so the escape radius is 256 and
 not 2. It costs a round or two a point and nothing else.
 
+## 2026-12-21: the readout had nothing to count against
+
+The panel printed "140 times in" and `DIVED` sat at a thousand, so the
+one station in this building whose end is a number was the one station
+you could not tell you were near. The other four end somewhere you can
+see: out the other side of the ball, through the door, the far end of
+the mirrors, all the way in to the sun. Jake, asked whether the hint
+should carry the number or the panel should mark the moment: *both.
+without numbers how would anyone know if they're close.*
+
+So the readout reads "140 of 1000 times in" on the way, and says the
+bridge has its piece once it is past. The hint on the waiting block says
+the number too, which leaks nothing, since the panel has been showing
+the count all along.
+
 ## Acceptance criteria
 
 - Moving feels the same however far in you
@@ -232,6 +247,8 @@ not 2. It costs a round or two a point and nothing else.
   black. — `mandel::tests::the_picture_you_move_is_not_black`
 - The picture uses its colours however deep you
   are. — `mandel::tests::the_colours_are_used_at_every_depth`
+- The readout counts against the thousand, and says when it is past
+  it. — `mandel::tests::the_panel_says_how_far_in_a_thousand_is`
 - The moulding surrounds the
   picture. — `mandel::tests::the_moulding_surrounds_the_picture`
 - Splitting the work across threads gives the same picture as doing it in
