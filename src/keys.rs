@@ -214,7 +214,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "E",
         keys: &[K::E],
-        does: "[COPY - Jake] trace every mesh being drawn, so you can see the \
+        does: "trace every mesh being drawn, so you can see the \
                triangles rather than the surface on them",
         group: Looking,
         needs: Needs::Nothing,

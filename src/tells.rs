@@ -120,7 +120,7 @@ pub const PLAYING: &str = "is playing. Quit to come back.";
 /// draws and the milliseconds after them are the answer.
 pub fn rig(count: u32, a_mesh_each: bool, draws: u32, work: Option<f32>) -> String {
     format!(
-        "[COPY - Jake] {} cubes, {}. Up and down change how many. Enter {}. {} draws, {} of work.",
+        "{} cubes, {}. Up and down change how many. Enter {}. {} draws, {} of work.",
         count,
         if a_mesh_each {
             "a mesh each"
