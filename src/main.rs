@@ -11264,7 +11264,16 @@ impl Arcade {
         // Only while there is a mirror to show it. Nothing else in the
         // building reflects, so everywhere else this is a figure drawn into
         // a pass nobody runs.
-        if !self.glass_targets.is_empty() && mirrors::holds(self.at) {
+        //
+        // **Flattened, like every other question asked of the plan**: the
+        // corridor is written in the building's own flat coordinates and
+        // `at` is on the globe. Read raw until 2026-12-22, and it drew in
+        // the right place anyway. Measured rather than argued: at the
+        // default radius of 3183 metres the feet inside the corridor are
+        // 0.09 mm off their own flattened x, and 6 mm at head height,
+        // against a body radius of 0.45 that keeps you that far off the
+        // wall either side. Flattened so nobody measures it again.
+        if !self.glass_targets.is_empty() && mirrors::holds(world::flattened(self.at)) {
             stand(
                 // `at` is already the feet: `where_am_i` calls it "the feet,
                 // the eye's height, the yaw and the pitch", and `EYE` is
