@@ -17866,11 +17866,10 @@ impl Game for Arcade {
                 })),
             ),
             (None, Some(room::Seen::MirrorCase)) => {
-                let (what, how) = if self.room.mirror_open {
-                    (tells::CASE_OPEN, tells::CASE_PUSH_BACK)
-                } else {
-                    (tells::CASE_SHUT, tells::MIRROR_CASE_HINT)
-                };
+                // and which side of it you are on, because shut from the
+                // corridor there is no book in the frame to be one of
+                let behind = mirrors::inside(world::flattened(self.at));
+                let (what, how) = tells::mirror_case_says(self.room.mirror_open, behind);
 
                 (Some(String::from(what)), Some(String::from(how)))
             }

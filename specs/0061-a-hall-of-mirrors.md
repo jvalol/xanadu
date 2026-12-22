@@ -294,6 +294,9 @@ carpet torn into bands. Here the seam is crossed level and one number does.
 - The corridor reaches into no other room. — `mirrors::tests::the_corridor_is_clear_of_every_other_room`
 - Nothing is built against the west wall, which would be two walls in one plane. — `mirrors::tests::nothing_is_built_against_the_west_wall`
 
+- Shut, the case looks for a book only from the side that has books on it. — `tells::tests::the_shut_case_looks_for_a_book_only_from_the_side_with_books_on`
+- Open, it reads the same from both sides. — `tells::tests::the_open_case_reads_the_same_from_both_sides`
+- A step either side of the way is the corridor and the nook. — `mirrors::tests::a_step_either_side_of_the_way_tells_the_corridor_from_the_nook`
 - The glass shows the corridor and not a black rectangle. — `tests::the_mirrors_are_drawn`
 
 **The one that was black was the wall behind you.** Its target is filled
@@ -376,6 +379,27 @@ Hung on the front face, which is where a hinge goes, the leaf is in front of
 the run for the whole swing and never touches it. Shut it is the same leaf in
 the same place, since at a swing of nought the turn is the identity and the
 hinge drops out. The cellar's pair is the same function and gets the same.
+
+### The shut case says something different from inside
+
+**The hint was written for somebody in the nook.** Shut, the only thing you
+can point at from out there is the one book that is not a book, so the case
+is called *a bookcase* and the prompt says *another of these is not a book*.
+From inside the corridor what faces you is the back of that case, with no
+book anywhere in the frame, and it said the same thing. Jake, 2026-12-21.
+
+Inside there is no catch left to hunt: nothing shuts the leaf on its own, so
+a body standing behind a shut one pulled it shut itself. It is a door at
+that point and says what the building's other doors say, so it is *the back
+of the bookcase* and *push it open*.
+
+Open it reads the same from either side, because open it is a leaf rather
+than a puzzle and pushing it back is the same act whichever side you are on.
+
+The three states are `tells::mirror_case_says`, in the file the words live
+in rather than in the match that draws them, so each is one line and a test
+can ask what it says. Which side you are on is `mirrors::inside` and nothing
+else, flattened, the way every other question asked of the plan is.
 
 ### Verified by hand
 

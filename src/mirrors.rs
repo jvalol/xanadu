@@ -1195,6 +1195,29 @@ mod tests {
         }
     }
 
+    /// Spec 0061. A step either side of the way is the corridor and the
+    /// nook, which is what picks the words on the shut case.
+    ///
+    /// **Because the words are chosen by where you stand**, and
+    /// `tells::mirror_case_says` is told `inside(at)` and nothing else. Its
+    /// own tests ask what each state says; this one asks that the two
+    /// states are the two sides of the leaf. Jake, 2026-12-21: the hint
+    /// read from inside, where no book is in frame.
+    #[test]
+    fn a_step_either_side_of_the_way_tells_the_corridor_from_the_nook() {
+        let (south, north) = way();
+        let down_the_way = (south + north) * 0.5;
+
+        assert!(
+            inside(glam::vec3(EAST - 1.0, 0.0, down_the_way)),
+            "a body a metre into the corridor is not in it"
+        );
+        assert!(
+            !inside(glam::vec3(EAST + 1.0, 0.0, down_the_way)),
+            "a body a metre into the nook is counted as in the corridor"
+        );
+    }
+
     /// Spec 0061. Four copies a wall, which is eight passes over the scene.
     ///
     /// **A frame budget, held here because nothing else holds it.** Each

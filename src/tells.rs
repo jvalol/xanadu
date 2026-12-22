@@ -243,6 +243,33 @@ pub const CASE_PUSH_BACK: &str = "Click or press enter to push it back.";
 pub const CASE_HINT: &str = "one of these is not a book, pull it";
 pub const MIRROR_CASE_HINT: &str = "another of these is not a book";
 
+/// And the same pair read from inside the hall of mirrors, where there are
+/// no books to be one of.
+///
+/// **Shut, from the corridor, it still said "another of these is not a
+/// book".** What you are looking at there is the back of a bookcase with no
+/// book anywhere in the frame, and that sentence is written for somebody
+/// standing in the nook hunting the catch. Jake, 2026-12-21. From inside
+/// there is no catch left to hunt: you came through it, so it is a door and
+/// says what the building's other doors say.
+pub const CASE_BACK: &str = "[COPY - Jake] the back of the bookcase";
+pub const CASE_PUSH_OPEN: &str = "[COPY - Jake] Click or press enter to push it open.";
+
+/// What the pair in the hall of mirrors is called and what to do with it,
+/// given whether it stands open and whether you are the side of it that has
+/// no books on.
+///
+/// **Here rather than in the match that draws it**, so the three states are
+/// one sentence apiece in the file the words live in, and so a test can ask
+/// what each one says. Spec 0216.
+pub fn mirror_case_says(open: bool, behind: bool) -> (&'static str, &'static str) {
+    match (open, behind) {
+        (true, _) => (CASE_OPEN, CASE_PUSH_BACK),
+        (false, true) => (CASE_BACK, CASE_PUSH_OPEN),
+        (false, false) => (CASE_SHUT, MIRROR_CASE_HINT),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     /// Spec 0216: what the arcade says is in a file that is signed.
@@ -256,6 +283,42 @@ mod tests {
     /// Two sided on purpose. `main.rs` is named as staying out, because
     /// it is the file that changes most and a signature over bytes that
     /// move daily is a key you press to get past.
+    /// Spec 0061. Shut, the case only looks for a book from the side that
+    /// has books on it.
+    ///
+    /// **The hint was written for somebody in the nook.** From inside the
+    /// corridor what faces you is the back of a bookcase with no book
+    /// anywhere in the frame, and it still said *another of these is not a
+    /// book*. Jake, 2026-12-21.
+    #[test]
+    fn the_shut_case_looks_for_a_book_only_from_the_side_with_books_on() {
+        let (_, from_the_nook) = super::mirror_case_says(false, false);
+        let (_, from_inside) = super::mirror_case_says(false, true);
+
+        assert!(
+            from_the_nook.contains("book"),
+            "the hint from the nook no longer names a book: {}",
+            from_the_nook
+        );
+        assert!(
+            !from_inside.contains("book"),
+            "the hint from inside the corridor still looks for a book: {}",
+            from_inside
+        );
+    }
+
+    /// Spec 0061. Open, the case reads the same whichever side you are on.
+    ///
+    /// **Because open it is a leaf and not a puzzle**, and what to do with
+    /// it is the same either way: push it back.
+    #[test]
+    fn the_open_case_reads_the_same_from_both_sides() {
+        assert_eq!(
+            super::mirror_case_says(true, false),
+            super::mirror_case_says(true, true)
+        );
+    }
+
     #[test]
     fn what_the_arcade_says_is_in_a_file_that_is_signed() {
         const LISTED: &str = include_str!("../.copy-files");
