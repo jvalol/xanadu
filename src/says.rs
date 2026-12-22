@@ -61,7 +61,7 @@ pub const GANTRY_WANTS_AN_ANSWER: &str =
 /// those seconds to come down in, the plate read that the sling was empty
 /// while a stone was hanging off the jib in front of you.
 pub const GANTRY_IS_LAYING_ONE: &str =
-    "[COPY - Jake] The stone is going down. The road runs out behind it.";
+    "Laying more road.";
 
 pub const WATCHMAN_LETS_YOU_BY: &str =
     "I have stood at this gate since the beginning of time. You may go on through.";
