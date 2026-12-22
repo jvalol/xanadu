@@ -639,7 +639,34 @@ pub const SKY: &str = "fair";
 /// round in fourteen days is a thing to fix in `SKIES` and not a reason for
 /// the place to stop existing.
 pub fn moment() -> f32 {
-    crate::sky::under(EVENING, SKY).unwrap_or_else(|| crate::sky::when(EVENING))
+    crate::sky::under_where(EVENING, SKY, moon_is_up)
+        .or_else(|| crate::sky::under(EVENING, SKY))
+        .unwrap_or_else(|| crate::sky::when(EVENING))
+}
+
+/// Whether the moon is over the land here the whole way across the band.
+///
+/// **Which day this is decides where the moon stands**, and nothing ties
+/// the moon's round to the roll that picks a day's weather. Asking for a
+/// clear evening landed on day 16, which had the moon just over the
+/// horizon; asking for a fair one on 2026-12-22 landed on day 0, which has
+/// it half the sky under the land, and the moon went out of a place it had
+/// always been in. Jake: *the moon used to be in the sky here.*
+///
+/// Both ends of the wander as well as the middle, since a moon that sets
+/// partway through the drift is the same fault arriving slower. The band
+/// is [`WANDERS`]'s own, not a second copy of it.
+///
+/// From the place's middle at reaches nought, and the reaches are not
+/// passed in. They move this shore by metres on a world 1340 kilometres
+/// round, which is nothing to a horizon.
+fn moon_is_up(middle: f32) -> bool {
+    let eye = at(0.0);
+    let half = WANDERS * crate::sky::day();
+
+    [middle - half, middle, middle + half]
+        .iter()
+        .all(|&since| crate::moon::showing(since, eye) > 0.0)
 }
 
 /// How far the hour wanders either side of [`EVENING`], and how long it
@@ -3300,6 +3327,34 @@ mod tests {
         );
     }
 
+    /// The moon is over the land here, the whole way across the band.
+    ///
+    /// **Because the weather picks the day and the day picks the moon.**
+    /// Nothing ties the two: `clear` landed on day 16 with the moon just
+    /// over the horizon, and `fair` landed on day 0 with it half the sky
+    /// under the land, so changing the weather on 2026-12-22 put the moon
+    /// out. Jake, at the same shore: *the moon used to be in the sky
+    /// here.* `moon_is_up` is what `moment` now asks of a day as well as
+    /// its weather.
+    ///
+    /// Across the band and not at its middle, for the sun test's reason.
+    #[test]
+    fn the_moon_over_elysium_is_up_the_whole_way_across() {
+        let eye = at(0.0);
+
+        for step in 0..=20 {
+            let seconds = CROSSES_IN * 2.0 * step as f32 / 20.0;
+            let showing = crate::moon::showing(drifting(seconds), eye);
+
+            assert!(
+                showing > 0.0,
+                "the moon is out over elysium {} seconds in, at {} of the way across",
+                seconds,
+                step
+            );
+        }
+    }
+
     /// The sky here has cloud in it to cross.
     ///
     /// **Because it did not, and that is the whole of why it looked
@@ -4061,3 +4116,4 @@ mod tests {
         );
     }
 }
+

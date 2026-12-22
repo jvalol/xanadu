@@ -318,6 +318,16 @@ by 3 parts in 255 under `clear`, 9 with the sheet fixed, and 84 under
 `elysium::SKY` is `"fair"`, which is weather crossing a sky rather than the
 lid that `overcast` is or the storm that made this place look bare.
 
+**And the weather picks the day, which picks the moon.** Moving from
+`clear` to `fair` took the hour from day 16 of the roll to day 0, and
+nothing ties the moon's own round to the roll that chooses a day's weather:
+day 16 had the moon just over the horizon and day 0 has it half the sky
+under the land, so a change about cloud put the moon out. Jake, at the same
+shore: *the moon used to be in the sky here.* `moment` asks a day for its
+weather and for a moon over the land, both ends of the wander included, and
+`sky::under_where` is the one search that answers both. It lands on day 17,
+with the moon from 0.21 to 0.05 over the horizon across the whole band.
+
 **What is static up there on purpose**, and stays so. The dome itself is
 `sky::sky_wash`, a smooth colour ramp with the sun's own gold quarter in it:
 it is rebuilt from the clock every frame, so it tracks the hour, and
@@ -437,6 +447,8 @@ still marked unbuilt have no test yet and are what is left.
   that bought the band. — `elysium::tests::the_sun_over_elysium_is_low_and_is_up_the_whole_way_across`
 - The weather here has cloud in it to cross, which `clear` did
   not. — `elysium::tests::the_sky_here_has_cloud_in_it_to_cross`
+- The moon is over the land the whole way across the
+  band. — `elysium::tests::the_moon_over_elysium_is_up_the_whole_way_across`
 - The sky is drawn where you arrive, and the sun and its fill reach you
   there, neither of which held while the building's own room map was
   answering for a place on another layer.

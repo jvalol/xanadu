@@ -1302,9 +1302,25 @@ fn held_sky() -> Option<usize> {
 /// first day this building ever has is a storm, so a shot that takes
 /// whatever the clock starts on takes that storm.
 pub fn under(hour: f32, sky: &str) -> Option<f32> {
+    under_where(hour, sky, |_| true)
+}
+
+/// The same search with a second thing asked of the day.
+///
+/// **Because a weather is not the only thing a staged hour wants.** Which
+/// day this lands on decides where the moon is, and the moon's own round
+/// has nothing to do with the roll that picks the weather: elysium asked
+/// for a clear evening and got day 16, which happened to have the moon on
+/// the horizon, and asking for a fair one on 2026-12-22 moved it to day 0,
+/// which has the moon well under the land. Jake, looking at the same
+/// shore: *the moon used to be in the sky here.*
+///
+/// One loop with [`under`] rather than two, since the two are the same
+/// search and would drift apart.
+pub fn under_where(hour: f32, sky: &str, also: impl Fn(f32) -> bool) -> Option<f32> {
     (0..200)
         .map(|n| when(hour) + day() * n as f32)
-        .find(|since| weather(*since).name == sky)
+        .find(|since| weather(*since).name == sky && also(*since))
 }
 
 /// How far over the ground the lumpy deck hangs. Spec 0137.
