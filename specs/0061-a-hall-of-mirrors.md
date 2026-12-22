@@ -152,7 +152,7 @@ did, though not about the reflection. One reflection two copies long, ending
 on two different walls. `mirrors::PICTURES` holds how many and how wide each
 one is, smaller the further in, which is how far away it is.
 
-**The west wall's glass leans a degree and a half**, so the recession
+**The west wall's glass leans four tenths of a degree**, so the recession
 bends away instead of stacking. Images in a facing pair turn by twice the
 angle between the glass each bounce, so the nth is `2n` times that off true;
 at nought they are collinear and every copy lands dead behind the one in
@@ -164,6 +164,12 @@ makes the chain in a lift arc off and leave.
 One wall and not both, because the angle between them is what bends the
 chain and one is enough to make it; the east wall is the nook's and leaning
 it would lean the bookcases.
+
+*Amended 2026-12-22.* It was a degree and a half while the recession was two
+copies long, which is too short to show a bend at all, so the number was
+only ever tipping the second copy. At six copies 1.5 puts the fifth fifteen
+degrees off true and out of the panel, and the tunnel stops instead of
+curving. Jake picked 0.4 off the three looks.
 
 **The frames lean with the glass and the wall does not.** A panel is propped
 against the wall the way a mirror is propped against a wall: `proud` and

@@ -324,10 +324,15 @@ pub const SIDES: [f32; 2] = [-1.0, 1.0];
 /// `tests::the_leaning_glass_clears_both_the_wall_and_the_frame` holds both
 /// ends and is what bounds this number.
 ///
-/// At 0.6 the eighth copy is near enough ten degrees up, which over four
-/// metres is two thirds of a metre of rise: it climbs out of a panel rather
-/// than stacking in it.
-pub const LEAN: f32 = 1.5;
+/// **It was 1.5 while there were two copies, and two copies cannot show an
+/// arc.** The number was chosen against a recession that ended before the
+/// bend was visible, so all the lean did there was tip the second copy. Six
+/// copies draw the bend, and at 1.5 the fifth is fifteen degrees off true
+/// and out of the panel: the tunnel stops rather than curves. At 0.4 the
+/// sixth is under five degrees off, which runs the chain the length of the
+/// glass and bends it as it goes. Jake picked it off the three on
+/// 2026-12-22, having asked for the arc in the first place.
+pub const LEAN: f32 = 0.4;
 
 /// The same in radians, and only for the wall that leans.
 ///
