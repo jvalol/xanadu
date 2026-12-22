@@ -12863,13 +12863,27 @@ impl Arcade {
                         .normalize_or(way.cross(Vec3::X).normalize_or(Vec3::X));
                     let north = east.cross(way);
                     let span = sky::puff_body(across, body.thick);
+                    // **And how big it is standing right now**, which is
+                    // not one number: a body grows up faster than it
+                    // spreads, and each of its three axes wanders on its
+                    // own line of noise. Jake, 2026-12-22: *the clouds
+                    // should grow and shrink naturally in all dimensions
+                    // ... and also through time*, and of a first draft
+                    // that used three sines, *they should be more
+                    // stochastic*.
+                    let breath = sky::breathing(body.seed, self.since);
                     // and how thin the field under it is, which is the
                     // half of `wisp` that belongs to the body
                     let thin = 1.0 - sky::PUFF_THIN * (1.0 - body.thick);
 
+                    // a lump grows with the body it is in rather than
+                    // with whichever axis it happens to lie along, or the
+                    // heap comes apart into its own pieces as it breathes
+                    let swelling = (breath.x + breath.y + breath.z) / 3.0;
+
                     for puff in &body.lumps {
-                        let wide = span * puff.wide;
-                        let beside = east * puff.off.x + north * puff.off.z;
+                        let wide = span * puff.wide * swelling;
+                        let beside = east * puff.off.x * breath.x + north * puff.off.z * breath.z;
                         // **Standing on its own shell and not sunk into
                         // it.** At the deck's own height the painted sheet
                         // cut every billboard in half along a straight line,
@@ -12878,7 +12892,7 @@ impl Arcade {
                         // by where its quad does, the sheet is the cloud
                         // base and every lump in the sky has its foot on it.
                         let at = world::middle()
-                            + way * (out + puff.off.y * span + sky::PUFF_FOOT * wide)
+                            + way * (out + puff.off.y * span * breath.y + sky::PUFF_FOOT * wide)
                             + beside * span;
                         let off = (at - eye).length();
                         // **And it shrinks into the sheet rather than

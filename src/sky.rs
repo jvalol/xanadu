@@ -3913,6 +3913,9 @@ pub struct Body {
     pub field: f32,
     /// what it is built of
     pub lumps: Vec<Lump>,
+    /// its own number, which is what its breathing is drawn from, so no
+    /// two bodies in the sky are doing the same thing at once
+    pub seed: u32,
 }
 
 /// One lump of a [`Body`], which is the thing a quad is drawn for.
@@ -4088,7 +4091,8 @@ pub fn puffs(sky: u32, deck: &Deck, half: Half) -> Vec<Body> {
 
         // two hashes off its own place in the spiral, so one body is not
         // its neighbour at a different angle
-        let mut roll = (one.wrapping_mul(0x9E37_79B9) ^ seed) | 1;
+        let mine = (one.wrapping_mul(0x9E37_79B9) ^ seed) | 1;
+        let mut roll = mine;
         let mut next = move || {
             roll ^= roll << 13;
             roll ^= roll >> 17;
@@ -4127,10 +4131,94 @@ pub fn puffs(sky: u32, deck: &Deck, half: Half) -> Vec<Body> {
             thick,
             field,
             lumps,
+            seed: mine,
         });
     }
 
     found
+}
+
+/// How far a body swells and shrinks either way along each of its own
+/// axes, as a share of its size, and how long the slowest of its three
+/// breaths takes along each.
+///
+/// **Three axes and not one, or it is a body scaling rather than a cloud
+/// growing.** Jake, 2026-12-22: *the clouds should grow and shrink
+/// naturally in all dimensions, horizontally, vertically, depth, i mean x,
+/// y, z spatial dimensions and also through time.* A heap that swells by
+/// the same share on every axis keeps its shape exactly and reads as a
+/// zoom; given its own rate on each it is tall and narrow at one minute
+/// and broad and flat at the next, which is what a cumulus does.
+///
+/// **And up more than out**, because that is where a cumulus grows. The
+/// air goes up through it and spreads only when it meets a lid.
+///
+/// Slow, for [`crate::glory::TURNS_IN`]'s reason: what makes a still thing
+/// read as alive is that it is not quite still. A minute a breath is a
+/// change you notice by looking away and back, and anything near a second
+/// is a sky that boils.
+pub const BREATHES: Vec3 = vec3(0.16, 0.28, 0.16);
+pub const BREATHES_IN: Vec3 = vec3(97.0, 61.0, 83.0);
+
+/// How many octaves a breath is summed from, each quicker and shallower
+/// than the one before it.
+///
+/// **Noise and not a wave.** Jake, of three sines: *they should be more
+/// stochastic.* One sine a body is a pulse however the phases are rolled,
+/// because every body is doing the same shape at a different moment and
+/// the eye reads the shape. What this sums is value noise along a line,
+/// so a body dwells at a size, then goes somewhere else, and never comes
+/// back to the same place at the same interval.
+pub const BREATH_OCTAVES: usize = 3;
+
+/// How much quicker and how much shallower each octave is than the last.
+///
+/// **Not two, so they never line up.** Octaves at exact doublings share
+/// every other cell edge and the sum has the slowest one's period written
+/// through it.
+pub const BREATH_QUICKENS: f32 = 2.17;
+pub const BREATH_QUIETENS: f32 = 0.5;
+
+/// One line of value noise, smooth between its own cells.
+fn along(seed: u32, at: f32) -> f32 {
+    let cell = at.floor();
+    let into = at - cell;
+    let one = |n: f32| {
+        let mut roll = (n as i32 as u32).wrapping_mul(0x9E37_79B9) ^ seed;
+        roll ^= roll << 13;
+        roll ^= roll >> 17;
+        roll ^= roll << 5;
+        ((roll >> 8) as f32 / 16_777_216.0) * 2.0 - 1.0
+    };
+    let (from, to) = (one(cell), one(cell + 1.0));
+
+    from + (to - from) * (into * into * (3.0 - 2.0 * into))
+}
+
+/// What share of its own size a body stands at along each of its axes,
+/// this far into the run.
+pub fn breathing(seed: u32, since: f32) -> Vec3 {
+    let axis = |amount: f32, over: f32, salt: u32| {
+        let mut sum = 0.0;
+        let mut weight = 0.0;
+        let mut deep = 1.0;
+        let mut quick = 1.0;
+
+        for octave in 0..BREATH_OCTAVES {
+            sum += deep * along(seed ^ salt ^ (octave as u32), since / over * quick);
+            weight += deep;
+            deep *= BREATH_QUIETENS;
+            quick *= BREATH_QUICKENS;
+        }
+
+        1.0 + amount * sum / weight
+    };
+
+    vec3(
+        axis(BREATHES.x, BREATHES_IN.x, 0x1F47),
+        axis(BREATHES.y, BREATHES_IN.y, 0x5BD1),
+        axis(BREATHES.z, BREATHES_IN.z, 0x3C6E),
+    )
 }
 
 /// How many faces a puff can wear, so a field of them is not one outline
@@ -7261,5 +7349,72 @@ mod tests {
                 ruler
             );
         }
+    }
+
+    /// Spec 0165's bodies breathe, and no two the same way.
+    ///
+    /// **Three things, because two of them pass on their own.** A
+    /// constant one passes a bound; a single sine passes "it moves". What
+    /// this asks is that it moves, that each axis moves differently from
+    /// the others, and that two bodies are not breathing in step, which is
+    /// the whole of what Jake asked for: *they should be more stochastic*.
+    #[test]
+    fn a_body_breathes_on_its_own_three_lines() {
+        let over = (0..400).map(|n| n as f32 * 3.0).collect::<Vec<_>>();
+        let mine = over
+            .iter()
+            .map(|&since| breathing(0x1234_5678, since))
+            .collect::<Vec<_>>();
+
+        let spread = |pick: fn(&glam::Vec3) -> f32| {
+            let (low, high) = mine.iter().fold((f32::MAX, f32::MIN), |(l, h), v| {
+                (l.min(pick(v)), h.max(pick(v)))
+            });
+
+            high - low
+        };
+
+        for (which, got, want) in [
+            ("across", spread(|v| v.x), BREATHES.x),
+            ("up", spread(|v| v.y), BREATHES.y),
+            ("through", spread(|v| v.z), BREATHES.z),
+        ] {
+            assert!(
+                got > want * 0.5 && got < want * 2.2,
+                "a body's size {} moves over {} of itself, where {} is asked for",
+                which,
+                got,
+                want
+            );
+        }
+
+        // and the three are not one line wearing three amounts
+        let shapes = mine
+            .iter()
+            .filter(|v| (v.x - 1.0) * (v.y - 1.0) < 0.0)
+            .count();
+        assert!(
+            shapes > over.len() / 8,
+            "across and up are on the same side of their rest size all but {} of {} readings, \
+             so they are one line and not three",
+            shapes,
+            over.len()
+        );
+
+        // and another body is not breathing with this one
+        let theirs = over
+            .iter()
+            .map(|&since| breathing(0x8765_4321, since))
+            .collect::<Vec<_>>();
+        let apart = mine
+            .iter()
+            .zip(&theirs)
+            .map(|(a, b)| (a.y - b.y).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            apart > BREATHES.y * 0.5,
+            "two bodies never stand more than {} apart in height, so the seed buys nothing",
+            apart
+        );
     }
 }
