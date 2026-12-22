@@ -2012,6 +2012,7 @@ struct Arcade {
     body: Option<MeshId>,
     head: Option<MeshId>,
     hair: Option<MeshId>,
+    collar: Option<MeshId>,
     thigh: Option<MeshId>,
     shin: Option<MeshId>,
     hoop: Option<MeshId>,
@@ -3168,6 +3169,7 @@ impl Arcade {
             sky_peak: Vec3::ONE,
             carved_head: None,
             hair: None,
+            collar: None,
             cloak: None,
             helm: None,
             horn: None,
@@ -10204,7 +10206,7 @@ impl Arcade {
         // three floors at right angles to each other and people on all of
         // them, so the body is built in its own terms and then turned.
         let (carved_head, cloak, helm, horn) = (self.carved_head, self.cloak, self.helm, self.horn);
-        let hair = self.hair;
+        let (hair, collar) = (self.hair, self.collar);
         // and what anybody on a round is carrying. Spec 0073.
         let (pail, log, sack) = (self.pail, self.log, self.sack);
         let neck = self.neck;
@@ -10476,6 +10478,26 @@ impl Arcade {
                 skin,
                 aim::NO_SHINE,
             );
+
+            // **And a collar on it.** Jake, 2026-12-21: *the shoulders are
+            // unnatural, the neck.* Bare from the jaw to the coat, all
+            // eight centimetres of it showed and the head sat on a peg.
+            // Not on the carved ones, whose cloak already comes up round
+            // the throat and would have this inside it.
+            if let (false, Some(collar)) = (carved, collar) {
+                scene.push_material(
+                    collar,
+                    &rides(
+                        Transform::at(up_to(
+                            people::TORSO_FROM + people::TORSO_TALL * people::COLLAR_AT,
+                        ))
+                        .with_rotation(held)
+                        .with_scale(broad),
+                    ),
+                    coat,
+                    aim::NO_SHINE,
+                );
+            }
 
             scene.push_material(
                 match (carved, carved_head) {
@@ -15799,6 +15821,8 @@ impl Game for Arcade {
             Some(renderer.add_mesh(&cellar::turned(people::SIDES, 16, people::head_profile)));
         self.hair =
             Some(renderer.add_mesh(&cellar::turned(people::SIDES, 10, people::hair_profile)));
+        self.collar =
+            Some(renderer.add_mesh(&cellar::turned(people::SIDES, 6, people::collar_profile)));
         // **Two bones apiece now, per spec 0046.** One lathe standing on
         // its foot could only ever be slid, and a leg slid out from under
         // its hip is the thing Jake called stiff and disconnected. Both of

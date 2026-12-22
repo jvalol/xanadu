@@ -123,6 +123,29 @@ agreed because the arm was long enough to cover the hand as well; cut to
 how far somebody can reach are two questions, so `people::ARM_REACH` is
 its own number now and the test asks that instead.
 
+## The neck, 2026-12-22
+
+All eight centimetres of it showed, in skin, from the jaw down to a flat
+shoulder line, so the head sat on a peg. Dressed to `COLLAR_TALL`, three
+of those are collar and the rest is a neck.
+
+**Its foot stands at 0.965 of the torso and not at the top.** The torso
+shuts from 0.26 to 0.10 over its last fiftieth, which is spec 0076's fix
+for letting the neck through without leaving a rim to see, so a collar
+standing on 1.00 would stand on nothing and overhang the shoulder on
+every side.
+
+**And its rim is sized front to back, not across.** The collar is drawn
+on the torso's own section, which is `TORSO_DEEP` as deep as it is wide,
+and the neck inside it is round. A rim set by eye to clear the neck at
+the sides is narrower than the neck front and back and the throat comes
+through it: at 1.10 the test reports the collar 0.1266 through a neck of
+0.1305. `COLLAR_CLEARS` is 1.62 for that reason and not for how it
+looks.
+
+**Not on the carved ones.** Valhalla's cloak already comes up round the
+throat and would have this inside it.
+
 ## What the canon is, and what it is not for
 
 The body has been on Richer's 7.5-head figure since November and most of
@@ -149,6 +172,10 @@ to answer before leaning on it.
 
 - The fingertips hang at 0.39 of the height. —
   `people::tests::a_hand_hangs_where_the_canon_puts_it`
+- The collar covers the join and leaves some neck showing. —
+  `people::tests::the_collar_dresses_the_bottom_of_the_neck_and_not_all_of_it`
+- Its rim clears the neck front and back as well as across. —
+  `people::tests::the_collar_clears_the_neck_front_and_back_as_well_as_across`
 - Hair crosses with the coat rather than following it, and one in seven
   has none. — `people::tests::hair_crosses_with_the_coat_rather_than_following_it`
 - The figure of you is not the bald one. —
@@ -170,8 +197,8 @@ to answer before leaning on it.
 In the order it is worth doing, which is the order of how much each one
 buys.
 
-- **The neck**, which is a bare skin-coloured cylinder between a round
-  head and a coat, nearly as wide as the jaw. It wants a collar.
+- **The head**, which is 0.87 as wide as it is tall where a skull is
+  about 0.70. That is most of what still reads as an egg.
 - **Facial features**: a nose on the uncarved heads, and beards and
   moustaches, which want to be colour on the lower face rather than
   geometry.

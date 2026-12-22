@@ -413,6 +413,42 @@ pub fn neck_profile(v: f32) -> (f32, f32) {
     (v * NECK_LONG, waist * NECK_WIDE)
 }
 
+/// Where the collar's foot stands on the torso, as a fraction of its
+/// height, and how far up the neck it rises.
+///
+/// **A neck is bare from the jaw down to the coat and should not be.**
+/// Jake, 2026-12-21, naming it second on the list: *the shoulders are
+/// unnatural, the neck.* All eight centimetres of it showed, in skin, so
+/// the head sat on a peg. Dressed to here, three of those are collar and
+/// the rest is a neck.
+///
+/// The foot is at 0.965 and not 1.00 because the torso shuts from 0.26 to
+/// 0.10 over its last fiftieth, to let the neck through without a rim, so
+/// a collar standing on 1.00 would stand on nothing and overhang the
+/// shoulder on every side.
+pub const COLLAR_AT: f32 = 0.965;
+pub const COLLAR_TALL: f32 = 0.072;
+
+/// How far clear of the neck the collar's rim stands, as a multiple of
+/// `NECK_WIDE`.
+///
+/// **Measured front to back and not across.** The collar is drawn on the
+/// torso's own section, which is `TORSO_DEEP` as deep as it is wide, and
+/// the neck inside it is round. A rim sized to clear the neck at the
+/// sides is narrower than the neck front and back, and a throat comes
+/// through it.
+pub const COLLAR_CLEARS: f32 = 1.62;
+
+/// The collar: the body's own width at its foot, drawn up to a rim that
+/// stands just clear of the neck.
+pub fn collar_profile(v: f32) -> (f32, f32) {
+    let v = v.clamp(0.0, 1.0);
+    let foot = torso_profile(COLLAR_AT).1;
+    let rim = NECK_WIDE * COLLAR_CLEARS;
+
+    (v * COLLAR_TALL, foot + (rim - foot) * v.powf(0.7))
+}
+
 /// How long the neck's own mesh is, which is the gap it spans plus the
 /// `NECK_SUNK` it runs into each end of it.
 pub const NECK_LONG: f32 = NECK_TALL + NECK_SUNK * 2.0;
@@ -1365,6 +1401,58 @@ fn turned(from: f32, to: f32, share: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+
+    /// The collar dresses the bottom of the neck and not all of it.
+    #[test]
+    fn the_collar_dresses_the_bottom_of_the_neck_and_not_all_of_it() {
+        let rim = super::TORSO_FROM + super::TORSO_TALL * super::COLLAR_AT + super::COLLAR_TALL;
+
+        assert!(
+            rim > super::NECK_FROM,
+            "the collar tops out at {:.3} and the neck starts at {:.3}, so the join shows",
+            rim,
+            super::NECK_FROM
+        );
+
+        let bare = super::HEAD_FROM - rim;
+
+        assert!(
+            (0.02..super::NECK_TALL * 0.8).contains(&bare),
+            "{:.3} of neck shows between the collar and the jaw",
+            bare
+        );
+    }
+
+    /// And its rim clears the neck front and back as well as across.
+    ///
+    /// **The collar is drawn on the torso's section and the neck is
+    /// round.** The torso is `TORSO_DEEP` as deep as it is wide, so a rim
+    /// sized by eye to clear the neck at the sides is narrower than the
+    /// neck front and back, and the throat comes through it.
+    #[test]
+    fn the_collar_clears_the_neck_front_and_back_as_well_as_across() {
+        let foot = super::TORSO_FROM + super::TORSO_TALL * super::COLLAR_AT;
+
+        for step in 0..=20 {
+            let v = step as f32 / 20.0;
+            let (up, wide) = super::collar_profile(v);
+            let on = (foot + up - (super::NECK_FROM - super::NECK_SUNK)) / super::NECK_LONG;
+
+            if !(0.0..=1.0).contains(&on) {
+                continue;
+            }
+
+            let neck = super::neck_profile(on).1;
+
+            assert!(
+                wide * super::TORSO_DEEP > neck,
+                "a fifth of the way up at {:.2} the collar is {:.4} through a neck of {:.4}",
+                v,
+                wide * super::TORSO_DEEP,
+                neck
+            );
+        }
+    }
 
     /// A hand hangs where the canon puts it.
     ///
