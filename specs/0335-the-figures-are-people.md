@@ -247,14 +247,13 @@ arms was not the absence of a canon but nobody checking the fix against
 the one already written down, which is why the arm now has a test rather
 than a comment.
 
-What a drawing canon cannot give is the two things left on the list. It
-describes one idealised figure, so it says nothing about how men and
-women differ and nothing about spread, and spread is what variety is.
-For those the source is **ANSUR II**: 93 measurements on 6,068 US Army
-personnel, 4,082 men and 1,986 women, released publicly in 2017 as two
-CSVs, with the 3D scans withheld. That gives real figures for shoulder
-breadth, hip breadth and stature by sex, and percentiles, so a build
-spread stops being a hand either way and becomes the actual 5th to 95th.
+What a drawing canon cannot give is spread, and spread is what variety
+is: it describes one idealised figure and says nothing about how far
+either way real people go. For that the source is **ANSUR II**: 93
+measurements on 6,068 US Army personnel, released publicly in 2017 as
+two CSVs, with the 3D scans withheld. It gives shoulder breadth, hip
+breadth and stature at every percentile, so a build spread stops being
+a hand either way and becomes the actual 5th to 95th.
 
 Its licence has not been read yet. The measurements would be numbers in
 a comment rather than a file in the repo, but that is still a question
@@ -322,12 +321,23 @@ to answer before leaning on it.
 In the order it is worth doing, which is the order of how much each one
 buys.
 
-- **Women.** There is one body with a height and build spread of about a
-  hand, which is most of why they all read the same. This is a second
-  build and its own wardrobe, not a recolour, and it is the biggest
-  piece left.
 - **Variety across the rest**: skin, coats, and a build spread wider
   than it has.
+
+## Parked
+
+**A second build for women**, which was the biggest item on the list
+above until Jake struck it on 2026-12-22: *let's hold off on genders.
+too problematic at a proof of concept level.* It stays written down
+because the reason it was on the list has not gone away. One body with
+a spread of about a hand is still most of why the crowd reads the same,
+and the answer to that is now the build spread on its own rather than a
+second build.
+
+Nothing in `people.rs` assumes one or the other. `built` returns a
+height and a width off a hash of the seed, and the wardrobe is four
+coats; widening either is the parked work's first half and is not
+parked.
 
 ## Out of scope
 
