@@ -243,8 +243,43 @@ One held the corridor, the other was black, which named the faulty one in a
 single build. The position came off his own `WHERE` log rather than being
 guessed at, so the first picture reproduced his screenshot exactly.
 
+### 2026-12-21: the back of the case, from behind it
+
+**A bookcase is drawn from the front, and this one is a door.** Its two
+sides, its top and all five of its shelves ran the case's full depth, so
+their back faces landed in the same plane as the back panel's own back face:
+nine exposed faces in one plane. From the front the panel covers every one of
+them, which is why the nook carried this from the day it was built. From
+inside the mirror room it is the whole wall in front of you, and Jake saw it
+as speckled bands, one to a shelf.
+
+The eight that are not the back now stop half a board inside it, where a face
+is buried in another solid rather than fighting with it. `study::INSIDE` and
+`study::INSET` are that depth and that offset, and `study::carcass` and
+`study::board` are the one place the pieces are listed, so the drawing and
+the test read the same numbers.
+
+**And the same on the other two axes.** The back, the top and every shelf ran
+the case's full width, so their end faces stood in the sides' own outer
+planes; the sides ran its full height, so they met the top board's face in
+one plane as well. Neither needed the mirror room to see: from the nook the
+first read as a light band at every shelf down the outside of a case, which
+is what Jake pointed at, and the second as pinholes along the top edge.
+`study::BETWEEN` and `study::UNDER` are those two, and the rule the three
+make together is that each outer face of a case belongs to one piece: the
+sides are its width, the back is its depth, the top board is its height, and
+everything else stops half a board inside whichever piece owns the face.
+
+**The repo's own finder did not see it.** `P` runs
+`check_fighting_faces` filtered by where a body can reach, and it reported
+nothing from that spot with the case shut or open, at either picture size.
+The fault was found by reading the two boxes' arithmetic instead.
+
 ### Verified by hand
 
+- `study::tests::only_the_back_of_the_case_reaches_its_back_plane` — one piece of the nine ends in the back panel's plane, and the other eight end inside the board.
+- `study::tests::every_outer_face_of_the_case_belongs_to_one_piece` — one piece in each side's plane and one in the top's.
+- `study::tests::shortening_them_took_nothing_off_the_front` — every piece still comes to the case's face.
 - The nook reads unchanged until you pull the leaves.
 - You are in it, the right way round. — raise one hand and watch which hand the figure raises.
 - The screen does not show the inside of your head. — walk at a panel and look down on the way.

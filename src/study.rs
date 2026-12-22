@@ -326,6 +326,73 @@ pub struct Book {
     pub title: usize,
 }
 
+/// How deep a piece of the case that is not the back runs.
+///
+/// **Only the back reaches the back.** The sides, the top and every shelf ran
+/// the case's full depth until 2026-12-21, which put nine exposed faces in
+/// the back panel's own back plane. From the front the panel hides all of
+/// them, so the building carried it for two months; from inside the mirror
+/// room, where the case is a door you walk through, it read as speckled bands
+/// across the whole back of it, one to a shelf. Jake found it there.
+///
+/// Half a board shallower, so each of those faces stops in the middle of the
+/// back panel's thickness. A face inside another solid is hidden rather than
+/// fighting, which is the fix the baths and the cellar both took.
+pub const INSIDE: f32 = CASE.y - BOARD * 0.5;
+
+/// Where the middle of such a piece sits, from the middle of the case.
+///
+/// Forward by exactly the depth it lost, so the front of the case is where it
+/// always was and only its back end moved.
+pub const INSET: f32 = BOARD * 0.25;
+
+/// How wide a piece that is not a side runs.
+///
+/// The same fault on the other axis, and the one Jake could see from the nook
+/// without opening anything: the back, the top and every shelf ran the case's
+/// full width, so their end faces landed in the sides' own outer planes. Down
+/// the outside of a case that reads as a light band at every shelf. They stop
+/// in the middle of each side instead.
+pub const BETWEEN: f32 = CASE.x - BOARD;
+
+/// How tall a side runs.
+///
+/// And the third axis. The sides reached the case's own top, which is the top
+/// board's face as well, so the two met there in one plane and the top edge
+/// came out in pinholes. The sides stop in the middle of the board.
+pub const UNDER: f32 = CASE.z - BOARD * 0.5;
+
+/// The four pieces of the carcass, each a middle and a size in the case's own
+/// frame: the left side, the right side, the back and the top.
+pub fn carcass() -> [(Vec3, Vec3); 4] {
+    [
+        (
+            vec3(-CASE.x * 0.5 + BOARD * 0.5, UNDER * 0.5, INSET),
+            vec3(BOARD, UNDER, INSIDE),
+        ),
+        (
+            vec3(CASE.x * 0.5 - BOARD * 0.5, UNDER * 0.5, INSET),
+            vec3(BOARD, UNDER, INSIDE),
+        ),
+        (
+            vec3(0.0, UNDER * 0.5, -CASE.y * 0.5 + BOARD * 0.5),
+            vec3(BETWEEN, UNDER, BOARD),
+        ),
+        (
+            vec3(0.0, CASE.z - BOARD * 0.5, INSET),
+            vec3(BETWEEN, BOARD, INSIDE),
+        ),
+    ]
+}
+
+/// One shelf's board, the same way.
+pub fn board(shelf: usize) -> (Vec3, Vec3) {
+    (
+        vec3(0.0, shelf_at(shelf) - BOARD * 0.5, INSET),
+        vec3(BETWEEN, BOARD, INSIDE),
+    )
+}
+
 /// Where a shelf's boards sit above the bookcase's foot.
 pub fn shelf_at(shelf: usize) -> f32 {
     let step = (CASE.z - BOARD) / SHELVES as f32;
@@ -389,6 +456,121 @@ pub fn along(books: &[Book], n: usize) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Spec 0061: the back of a case is one board, and the case is a door you
+    /// can stand behind.
+    #[test]
+    fn only_the_back_of_the_case_reaches_its_back_plane() {
+        let back = -CASE.y * 0.5;
+        let inner = back + BOARD;
+        let carcass = carcass();
+        let pieces: Vec<(Vec3, Vec3)> = carcass
+            .iter()
+            .copied()
+            .chain((0..SHELVES).map(board))
+            .collect();
+
+        let ends: Vec<f32> = pieces
+            .iter()
+            .map(|(at, size)| at.z - size.z * 0.5)
+            .collect();
+        let flush = ends
+            .iter()
+            .filter(|end| (**end - back).abs() < 1e-6)
+            .count();
+
+        assert_eq!(
+            flush,
+            1,
+            "{} of the case's {} pieces end in the back's own plane, at {:.4}: {:?}",
+            flush,
+            pieces.len(),
+            back,
+            ends
+        );
+
+        for ((at, size), end) in pieces.iter().zip(ends.iter()) {
+            if (*end - back).abs() < 1e-6 {
+                continue;
+            }
+
+            assert!(
+                *end > back && *end < inner,
+                "a piece at {:?} sized {:?} ends at {:.4}, which is not inside the back board's {:.4} to {:.4}",
+                at,
+                size,
+                end,
+                back,
+                inner
+            );
+        }
+    }
+
+    /// Spec 0061: and the same on the other two axes. The sides are the
+    /// width of the case and the top board is its height, so one piece and
+    /// no more stands in each of those planes.
+    #[test]
+    fn every_outer_face_of_the_case_belongs_to_one_piece() {
+        let carcass = carcass();
+        let pieces: Vec<(Vec3, Vec3)> = carcass
+            .iter()
+            .copied()
+            .chain((0..SHELVES).map(board))
+            .collect();
+
+        type Reach = fn((Vec3, Vec3)) -> f32;
+
+        let fns: [(&str, f32, Reach); 3] = [
+            ("the left side", -CASE.x * 0.5, |(at, size)| {
+                at.x - size.x * 0.5
+            }),
+            ("the right side", CASE.x * 0.5, |(at, size)| {
+                at.x + size.x * 0.5
+            }),
+            ("the top", CASE.z, |(at, size)| at.y + size.y * 0.5),
+        ];
+
+        for (what, plane, reach) in fns {
+            let standing: Vec<f32> = pieces
+                .iter()
+                .map(|piece| reach(*piece))
+                .filter(|edge| (edge - plane).abs() < 1e-6)
+                .collect();
+
+            assert_eq!(
+                standing.len(),
+                1,
+                "{} of the case's {} pieces stand in {}'s plane at {:.4}, and only {} may",
+                standing.len(),
+                pieces.len(),
+                what,
+                plane,
+                what
+            );
+        }
+    }
+
+    /// And the front of the case did not move when they were shortened.
+    #[test]
+    fn shortening_them_took_nothing_off_the_front() {
+        let carcass = carcass();
+
+        for (at, size) in carcass.iter().copied().chain((0..SHELVES).map(board)) {
+            let front = at.z + size.z * 0.5;
+
+            if size.z <= BOARD * 1.01 {
+                continue;
+            }
+
+            assert!(
+                (front - CASE.y * 0.5).abs() < 1e-6,
+                "a piece sized {:?} comes to {:.4} and the case's face is {:.4}",
+                size,
+                front,
+                CASE.y * 0.5
+            );
+        }
+    }
 
     /// Spec 0006: every book carries a title, and a shelf is not one title.
     #[test]

@@ -20587,24 +20587,7 @@ impl Game for Arcade {
             let put = |at: Vec3| stands + turn * at;
 
             // the carcass: two sides, a back and a top
-            for (at, size) in [
-                (
-                    vec3(-case.x * 0.5 + study::BOARD * 0.5, case.z * 0.5, 0.0),
-                    vec3(study::BOARD, case.z, case.y),
-                ),
-                (
-                    vec3(case.x * 0.5 - study::BOARD * 0.5, case.z * 0.5, 0.0),
-                    vec3(study::BOARD, case.z, case.y),
-                ),
-                (
-                    vec3(0.0, case.z * 0.5, -case.y * 0.5 + study::BOARD * 0.5),
-                    vec3(case.x, case.z, study::BOARD),
-                ),
-                (
-                    vec3(0.0, case.z - study::BOARD * 0.5, 0.0),
-                    vec3(case.x, study::BOARD, case.y),
-                ),
-            ] {
+            for (at, size) in study::carcass() {
                 scene.push_plain(
                     cube,
                     &Transform::at(put(at)).with_rotation(turn).with_scale(size),
@@ -20614,11 +20597,13 @@ impl Game for Arcade {
 
             for shelf in 0..study::SHELVES {
                 let up = study::shelf_at(shelf);
+                let (board_at, board_size) = study::board(shelf);
+
                 scene.push_plain(
                     cube,
-                    &Transform::at(put(vec3(0.0, up - study::BOARD * 0.5, 0.0)))
+                    &Transform::at(put(board_at))
                         .with_rotation(turn)
-                        .with_scale(vec3(case.x, study::BOARD, case.y)),
+                        .with_scale(board_size),
                     aim::SHELF,
                 );
 
