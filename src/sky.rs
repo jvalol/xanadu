@@ -1536,9 +1536,18 @@ pub const DECKS: [Deck; 3] = [
         // a patch torn into streaks, which is what a wisp is. Four and
         // not two, since two octaves at this deck's own scale is a shape
         // a third of the sky across and a wisp is smaller than the
-        // weather it is in. Changing it did not move the broad soft field
-        // a fair day has, so whatever draws that is not this deck's own
-        // shape.
+        // weather it is in.
+        //
+        // **The broad soft field a fair day has is the stratus deck**, and
+        // changing this never moved it because it was never this one's.
+        // Found by drawing each deck on its own: `--clouds none` is a
+        // clean sky, so nothing outside these three draws it, and over
+        // twenty seconds the worst-moving pixel is 69 of 255 under cumulus
+        // alone, 94 under cirrus and 3 under stratus. That last is why it
+        // reads as painted on, and it is this table's own doing: stratus
+        // `stands` at 0.85 and what is left turns at 0.6, the slowest of
+        // the three, because a marine layer belongs to the water under
+        // it.
         coarse: 4,
         wisps: 0.85,
         deepest: 0.95,

@@ -612,11 +612,23 @@ pub const EVENING: f32 = 0.47;
 /// A place that is in daylight and stays an evening is one moment, and one
 /// moment with the weather running through it is not one moment.
 ///
-/// Clear, because this spec's own words for it are a second paradise in
-/// daylight, and because the three things that have to differ in the first
-/// frame are the hour, the emptiness and the water. None of those survives
-/// a storm.
-pub const SKY: &str = "clear";
+/// Fair, and it was clear until 2026-12-22. This spec's own words for the
+/// place are a second paradise in daylight, and the three things that have
+/// to differ in the first frame are the hour, the emptiness and the water.
+/// None of those survives a storm, and clear kept all three.
+///
+/// **What clear does not have is any cloud at all.** Its `cover` is 0.0, so
+/// the decks are cut away to nothing and there is nothing up there to go
+/// anywhere: Jake, 2026-12-22, *in elysium the sky doesn't seem to move,
+/// clouds sun and moon are static.* Measured at that spot, twenty seconds
+/// apart, the worst-moving pixel in a clear sky changes by 3 parts in 255,
+/// which is nothing. Fair is 84, and nearly a fifth of the sky moves by
+/// more than 12 in the same twenty seconds.
+///
+/// Fair and not overcast or storm, which are the lid and the thing that
+/// made this place look bare. At 0.60 it is a sky with weather crossing it
+/// and the colonnade and the water still the first things you see.
+pub const SKY: &str = "fair";
 
 /// The moment this place wanders about: that hour, under that sky.
 ///
@@ -3285,6 +3297,31 @@ mod tests {
              {:.2}, and its roof is at {:.2}",
             at.y,
             under
+        );
+    }
+
+    /// The sky here has cloud in it to cross.
+    ///
+    /// **Because it did not, and that is the whole of why it looked
+    /// static.** `clear` is `cover: 0.0`, so every deck is cut away to
+    /// nothing and the shell turning under it carries no cloud anywhere.
+    /// Measured at the shore, twenty seconds apart, the worst-moving pixel
+    /// in a clear sky changes by 3 parts in 255 and in a fair one by 84.
+    /// Jake, 2026-12-22: *in elysium the sky doesn't seem to move, clouds
+    /// sun and moon are static.*
+    ///
+    /// Asked of the weather's own `cover` rather than of the name, since
+    /// the name is what was wrong.
+    #[test]
+    fn the_sky_here_has_cloud_in_it_to_cross() {
+        let which = crate::sky::named(SKY)
+            .unwrap_or_else(|| panic!("spec 0133's weather {} is not one of SKIES", SKY));
+
+        assert!(
+            crate::sky::SKIES[which].cover > 0.0,
+            "spec 0133's weather {} has a cover of {}, so there is nothing up there to move",
+            SKY,
+            crate::sky::SKIES[which].cover
         );
     }
 

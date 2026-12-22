@@ -302,6 +302,30 @@ evening holds the cloud still with it, and the cloud is the half of a static
 sky anybody notices frame to frame. `draw_the_sky` turns the shell on
 `since` itself, in every layer, and only the hour is Elysium's own.
 
+**And it still did not move, twice over.** Jake walked it and said so. The
+first cause was two calls where there is one shell: `draw_the_sky` turns the
+deck's sheet and then the lumps standing on that sheet, and only the lumps
+were moved onto `since`, so in Elysium the lumps crossed a sheet that stood
+still. The crossing is one `let crossing` above the loop now and both read
+it, per the rule that a number two places mean the same by is written once.
+
+The second cause was the weather. `clear` is `cover: 0.0`, so every deck is
+cut away to nothing and the shell turning under it carries no cloud
+anywhere: the sky was being rotated and there was nothing in it. Measured at
+the shore, twenty seconds apart, the worst-moving pixel in the sky changes
+by 3 parts in 255 under `clear`, 9 with the sheet fixed, and 84 under
+`fair`, where nearly a fifth of the sky moves by more than twelve. So
+`elysium::SKY` is `"fair"`, which is weather crossing a sky rather than the
+lid that `overcast` is or the storm that made this place look bare.
+
+**What is static up there on purpose**, and stays so. The dome itself is
+`sky::sky_wash`, a smooth colour ramp with the sun's own gold quarter in it:
+it is rebuilt from the clock every frame, so it tracks the hour, and
+`Scene::backdrop` takes no transform at all because turning it would carry
+the sunset away from the sun. And half of every deck stands by design, per
+spec 0143: the cloud a sea brews sits over that sea, the cloud a front
+brings crosses the world, and `half_turns` is nought for the first of those.
+
 **And the sun did not reach him.** `noise::room_at` is the same building map
 and has no fourth coordinate either, so asked where this stair comes down it
 answered with that roofed storey: the sun's strength was nought and the
@@ -411,6 +435,8 @@ still marked unbuilt have no test yet and are what is left.
   — `elysium::tests::the_evening_crosses_at_one_rate`
 - The sun is low and up the whole way across, which is the two faults
   that bought the band. — `elysium::tests::the_sun_over_elysium_is_low_and_is_up_the_whole_way_across`
+- The weather here has cloud in it to cross, which `clear` did
+  not. — `elysium::tests::the_sky_here_has_cloud_in_it_to_cross`
 - The sky is drawn where you arrive, and the sun and its fill reach you
   there, neither of which held while the building's own room map was
   answering for a place on another layer.

@@ -12706,6 +12706,18 @@ impl Arcade {
             // height, turns at its own rate and takes the weather's cover
             // with its own eagerness, which is what makes looking up a
             // thing with a depth to it.
+            // **How far the weather has crossed, which is not the hour.**
+            // Said once because the sheet and the lumps standing on it are
+            // one shell and have to turn together. They were two calls, and
+            // on 2026-12-22 only one of them was moved off the hour's
+            // clock, so in Elysium the lumps crossed a sheet that stood
+            // still and nothing read as moving at all.
+            //
+            // `since` and not `sky_clock`, because a shell turns at a rate
+            // in seconds rather than in days, and Elysium's hour wanders
+            // over half an hour, which would hold the whole sky still.
+            let crossing = self.since;
+
             for ((deck, half), (mesh, picture)) in sky::shells().zip(&self.sky_decks) {
                 // what `--clouds` left out, which is the one place a
                 // deck is skipped
@@ -12744,10 +12756,8 @@ impl Arcade {
                         .get(sky::faced_at(deck, half))
                         .copied()
                         .unwrap_or(TextureId::FLAT),
-                    &Transform::at(world::middle()).with_rotation(sky::shell_turn(
-                        self.sky_clock(),
-                        sky::half_turns(deck, half),
-                    )),
+                    &Transform::at(world::middle())
+                        .with_rotation(sky::shell_turn(crossing, sky::half_turns(deck, half))),
                     (shade * deck.pale).extend(1.0),
                     sky::cuts_at(sky::half_cover(deck, half, its.cover)),
                     sky::DECK_TAKES_THE_SUN,
@@ -12759,11 +12769,7 @@ impl Arcade {
                 ) else {
                     continue;
                 };
-                // on `since` and not the hour's clock: the shell turns at
-                // a rate in seconds, so Elysium's slow evening would hold
-                // the cloud still, which is the part of a static sky you
-                // can actually see happening
-                let turn = sky::shell_turn(self.since, sky::half_turns(deck, half));
+                let turn = sky::shell_turn(crossing, sky::half_turns(deck, half));
                 let out = world::radius() + sky::deck_up(deck);
                 let cut = sky::cuts_at(sky::half_cover(deck, half, its.cover));
                 let eye = self.looking_from();
