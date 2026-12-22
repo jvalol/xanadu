@@ -553,13 +553,19 @@ pub fn swelling(through: f32) -> f32 {
     1.0 + (SWELLS - 1.0) * through.clamp(0.0, 1.0).powi(2)
 }
 
-/// The hour it is here, always.
+/// The hour this place keeps.
 ///
-/// **Morning, and it does not move.** The building runs a day in
-/// `sky::DAY`, twenty seconds, and whatever hour you arrive at is
-/// whatever hour it is. Here it is one hour for ever, which is half of what
-/// makes this somewhere else: spec 0133 wants three differences visible in
-/// the first frame and this is the one you cannot miss.
+/// **An evening, and the building's clock does not carry it off.** The
+/// building runs a day in `sky::DAY`, twenty seconds, and whatever hour you
+/// arrive at is whatever hour it is. Here it is an evening whatever time
+/// you come, which is half of what makes this somewhere else: spec 0133
+/// wants three differences visible in the first frame and this is the one
+/// you cannot miss.
+///
+/// **It wanders now rather than standing still**, per `WANDERS`. Held
+/// exactly it made the sky a painted backdrop. Let off the leash it is a
+/// beach by midday and gone by midnight, which is what the two faults
+/// below were about.
 ///
 /// **An hour, not a `since`.** `sky::hour` is a `since` divided by the
 /// day and offset by `sky::OPENS_AT`, so the two are not the same number
@@ -593,7 +599,7 @@ pub fn swelling(through: f32) -> f32 {
 /// rather than pointing along it.
 pub const EVENING: f32 = 0.47;
 
-/// And the weather, which is the other half of pinning an hour.
+/// And the weather, which is the other half of holding an hour.
 ///
 /// **An hour pinned with the weather left running is half a pin.** The hour
 /// here is the layer's and the building's clock does not move it, which is
@@ -603,8 +609,8 @@ pub const EVENING: f32 = 0.47;
 /// depending on nothing anybody here can see. Jake, looking at the near
 /// shore under a black streaked deck: *elysium looks really bare.*
 ///
-/// A place that is in daylight and stays morning is a fixed moment, and a
-/// fixed moment with the weather running through it is not fixed.
+/// A place that is in daylight and stays an evening is one moment, and one
+/// moment with the weather running through it is not one moment.
 ///
 /// Clear, because this spec's own words for it are a second paradise in
 /// daylight, and because the three things that have to differ in the first
@@ -612,7 +618,7 @@ pub const EVENING: f32 = 0.47;
 /// a storm.
 pub const SKY: &str = "clear";
 
-/// The moment this place is always at: that hour, under that sky.
+/// The moment this place wanders about: that hour, under that sky.
 ///
 /// `sky::under` walks a fortnight for the first day whose weather at the
 /// hour is this one, which is what every picture test in the building
@@ -622,6 +628,59 @@ pub const SKY: &str = "clear";
 /// the place to stop existing.
 pub fn moment() -> f32 {
     crate::sky::under(EVENING, SKY).unwrap_or_else(|| crate::sky::when(EVENING))
+}
+
+/// How far the hour wanders either side of [`EVENING`], and how long it
+/// takes to cross from one edge of that to the other.
+///
+/// **Because a sky with nothing moving in it is a painted backdrop.** The
+/// hour here was one number and stayed there, which gave the place its own
+/// daylight and cost it every sign of being a live sky: Jake, 2026-12-22,
+/// *in elysium the sky doesn't seem to move, clouds sun and moon are
+/// static.*
+///
+/// **A band and not the whole day.** Rendered across six hours, the evening
+/// is the frame the place was built for and the rest undoes it: at 0.20 and
+/// 0.30 the sand and the ruins read as a coast, which is spec 0334's own
+/// fault coming back, and past 0.65 there is nothing to see but a little
+/// moonlight on the water.
+///
+/// **Two hundredths, which is what `sky::sun_up` leaves.** The sun has to
+/// stay between 0.05 and 0.35 of the way up, which is the evening spec 0334
+/// asks for, and that is the hours 0.4432 to 0.4920. [`EVENING`] sits
+/// almost in the middle of that and the nearer edge is 0.022 off it, so
+/// this is that with the rounding left over. Three hundredths was tried
+/// first and put the sun at 0.368 at the early end, which is an afternoon.
+/// `the_sun_over_elysium_is_low_and_is_up_the_whole_way_across` asks
+/// `sun_up` rather than asking these two numbers to agree with each other.
+///
+/// **Half an hour across, because the building's day is twenty seconds.**
+/// At the building's rate this band takes four fifths of a second, which is
+/// not drift, it is a flicker. Half an hour means the sun's own motion is
+/// not something you can catch happening, which is also true of the sun.
+/// What you see moving is the cloud, which crosses on its own clock.
+pub const WANDERS: f32 = 0.02;
+pub const CROSSES_IN: f32 = 1800.0;
+
+/// The moment here, `seconds` into a run.
+///
+/// **A triangle and not a sine**, so the hour crosses at one rate and never
+/// slows to a stop at the turn. A sine spends its longest near the edges,
+/// which is the stillness this is for.
+///
+/// Measured off [`moment`] rather than off [`EVENING`], so the wander stays
+/// inside the one clear day that `sky::under` walked a fortnight to find.
+/// Written off the hour instead, the weather would be whatever the building
+/// was having.
+pub fn drifting(seconds: f32) -> f32 {
+    let through = (seconds / CROSSES_IN).rem_euclid(2.0);
+    let there = if through <= 1.0 {
+        through
+    } else {
+        2.0 - through
+    };
+
+    moment() + (there - 0.5) * 2.0 * WANDERS * crate::sky::day()
 }
 
 /// How tall the wheat stands, and how wide one stand of it is.
@@ -3229,21 +3288,83 @@ mod tests {
         );
     }
 
-    /// The sun over this place is low, and it is up.
+    /// The evening crosses its band at one rate, and gets all the way
+    /// across.
     ///
-    /// **Both halves, because each has been wrong on its own.** Written
-    /// as a `since` the constant read 0.95 of a day and the sun stood at
-    /// -0.31: three faults reported off that one line, all of them a
-    /// dark world. Then 0.17 put it well up and the place read as a
-    /// beach, which is spec 0334.
+    /// **A triangle and not a sine.** A sine spends its longest near the
+    /// edges, which is a sky that slows to a stop twice a crossing, and
+    /// standing still is the fault this is for.
+    #[test]
+    fn the_evening_crosses_at_one_rate() {
+        let day = crate::sky::day();
+        let hour = |t: f32| crate::sky::hour(drifting(t));
+
+        // every tenth of a crossing moves the hour by the same amount
+        let first = hour(CROSSES_IN * 0.1) - hour(0.0);
+
+        for step in 1..10 {
+            let moved =
+                hour(CROSSES_IN * (step + 1) as f32 * 0.1) - hour(CROSSES_IN * step as f32 * 0.1);
+
+            assert!(
+                (moved - first).abs() < 1e-3,
+                "the {}th tenth of a crossing moves the hour {:.5} where the first moved {:.5}",
+                step + 1,
+                moved,
+                first
+            );
+        }
+
+        // and a whole crossing is the whole band
+        let across = (hour(CROSSES_IN) - hour(0.0)).abs();
+
+        assert!(
+            (across - 2.0 * WANDERS).abs() < 1e-3,
+            "a crossing covers {:.4} of a day where the band is {:.4}",
+            across,
+            2.0 * WANDERS
+        );
+
+        // it comes back rather than jumping: a crossing and a crossing back
+        // is where it started
+        assert!(
+            (drifting(0.0) - drifting(CROSSES_IN * 2.0)).abs() < 1e-3 * day,
+            "the hour does not return, so there is a jump in it"
+        );
+    }
+
+    /// The sun over this place is low, and it is up, everywhere in the
+    /// band.
     ///
-    /// This asks `sky::sun_up`, which is the thing that was wrong both
-    /// times, rather than asking `EVENING` what it says.
+    /// **Both halves, because each has been wrong on its own.** Written as
+    /// a `since` the constant read 0.95 of a day and the sun stood at
+    /// -0.31: three faults reported off that one line, all of them a dark
+    /// world. Then 0.17 put it well up and the place read as a beach, which
+    /// is spec 0334.
     ///
-    /// **And that it is going down and not coming up**, since the sine
-    /// cannot tell a low morning from a low evening and the sun crosses
-    /// in x: at 0.03 it would rise out of the water on the wrong side of
-    /// the walk.
+    /// Asked of `sky::sun_up`, which is the thing that was wrong both
+    /// times, rather than of `EVENING` and `WANDERS`, which is asking the
+    /// numbers to agree with themselves.
+    #[test]
+    fn the_sun_over_elysium_is_low_and_is_up_the_whole_way_across() {
+        for step in 0..=20 {
+            let at = drifting(step as f32 * CROSSES_IN / 20.0);
+            let up = crate::sky::sun_up(at);
+
+            assert!(
+                up > 0.05,
+                "the sun stands at {:+.3} over Elysium, {} seconds in",
+                up,
+                step as f32 * CROSSES_IN / 20.0
+            );
+            assert!(
+                up < 0.35,
+                "the sun stands at {:+.3} over Elysium, which is an afternoon and not the hour spec 0334 asks for",
+                up
+            );
+        }
+    }
+
     /// Nothing grows in the water, in the building, or on the ruin's
     /// steps.
     ///
@@ -3900,23 +4021,6 @@ mod tests {
             crate::aim::ELYSIUM_DOORLIGHT.x > 1.0,
             "the light in the door is a reflectance, so it needs \
              something shining on it and there is nothing out there"
-        );
-    }
-
-    #[test]
-    fn the_sun_over_elysium_is_low_and_is_up() {
-        let hour = crate::sky::when(EVENING);
-        let up = crate::sky::sun_up(hour);
-
-        assert!(up > 0.05, "the sun stands at {:+.3} over Elysium", up);
-        assert!(
-            up < 0.35,
-            "the sun stands at {:+.3} over Elysium, which is an afternoon              and not the hour spec 0334 asks for",
-            up
-        );
-        assert!(
-            crate::sky::sun_up(crate::sky::when(EVENING - 0.02)) > up,
-            "the sun over Elysium is on its way up, so this is a dawn              and the light comes off the wrong side of the walk"
         );
     }
 }

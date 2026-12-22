@@ -146,8 +146,9 @@ All five lists ask the layer. The fifth was found last and is below.
 - Spec 0133's sphere changes which layer you are on, and walking in any
   direction for a minute does
   not. — `tests::only_the_sphere_changes_the_layer`
-- Each layer keeps its own hour, so the building's clock does not move spec
-  0133's morning. — `tests::the_hour_is_the_layers_and_not_the_buildings`
+- Each layer keeps its own hour, so the building's clock does not carry spec
+  0133's evening off. It wanders inside that evening rather than standing
+  still, per that spec. — `tests::elysiums_hour_moves_and_stays_an_evening`
 - The field is unbounded on its own layer, exactly as it was before this
   spec. — `tests::walking_east_out_of_the_field_stays_on_the_ground`
 

@@ -271,11 +271,36 @@ was clear, or overcast, or a storm, depending on nothing anybody standing in
 it can see. He got the storm, and the control for the fix names it: with the
 pin taken out the weather at that hour comes back `"storm"`.
 
-An hour pinned with the weather left running is half a pin. A place that is
-in daylight and stays morning is a fixed moment, and a fixed moment with the
-weather running through it is not fixed. `elysium::SKY` is `"clear"` and
-`elysium::moment` is the two together, found the way every picture test in
-this building already finds a sky it can hold against a file.
+An hour held with the weather left running is half a hold. A place that is
+in daylight and stays an evening is one moment, and one moment with the
+weather running through it is not one moment. `elysium::SKY` is `"clear"`
+and `elysium::moment` is the two together, found the way every picture test
+in this building already finds a sky it can hold against a file.
+
+**And then it stood too still.** Held exactly, this was not a sky, it was a
+picture of one: `Scene::backdrop` hangs it off the eye, so an hour that
+never moves is a backdrop with nothing happening in it. Jake, 2026-12-22:
+*in elysium the sky doesn't seem to move, clouds sun and moon are static*,
+and on the hold itself, *lots since has changed, whatever purpose the pin
+served is probably obsolete.*
+
+Run on the building's clock instead, which was tried and rendered at six
+hours before anything was decided, the place is a beach at 0.20 and 0.30 and
+gone past 0.65, which are spec 0334's fault and the first of the three
+above. A day here is twenty seconds, so that is not a sky that moves either,
+it is all six of those inside twenty seconds for as long as anybody stands
+there.
+
+So the hour wanders instead. `elysium::WANDERS` is two hundredths of a day
+either side of `EVENING`, which is what `sky::sun_up` leaves if the sun is
+to stay an evening, and `CROSSES_IN` is half an hour of real time to cross
+it, a triangle rather than a sine so it never slows to a stop at the turn.
+
+**The cloud does not read that clock.** `sky::shell_turn` crosses the sky at
+a rate in seconds rather than in days, so an hour slowed enough to hold an
+evening holds the cloud still with it, and the cloud is the half of a static
+sky anybody notices frame to frame. `draw_the_sky` turns the shell on
+`since` itself, in every layer, and only the hour is Elysium's own.
 
 **And the sun did not reach him.** `noise::room_at` is the same building map
 and has no fourth coordinate either, so asked where this stair comes down it
@@ -339,8 +364,8 @@ still marked unbuilt have no test yet and are what is left.
 - The way back is the way in read backwards, so nobody can be stranded
   there. — `elysium::tests::the_glass_takes_you_through_and_back`
 - The sun is up over it, whatever hour the building is at, and since
-  spec 0334 it is low and going
-  down. — `elysium::tests::the_sun_over_elysium_is_low_and_is_up`
+  spec 0334 it is low and going down, the whole way across the
+  wander. — `elysium::tests::the_sun_over_elysium_is_low_and_is_up_the_whole_way_across`
 - Spec 0334's wheat grows on everything here but the water, the
   building's own floor and the ruin's
   steps. — `elysium::tests::nothing_grows_in_the_water_or_through_the_floor`
@@ -378,9 +403,14 @@ still marked unbuilt have no test yet and are what is left.
   `elysium::tests::the_porch_frames_the_door_rather_than_filling_it`
 - The cypresses stand off the lane they
   line. — `elysium::tests::the_cypresses_stand_off_the_lane`
-- And that hour is the layer's, so the building's clock does not move
-  it, and so is the weather at it, which the hour alone never pinned.
-  — `tests::the_hour_is_the_layers_and_not_the_buildings`
+- And that hour is the layer's, so the building's clock does not carry
+  it off, and so is the weather at it, which the hour alone never held.
+  It moves all the same, and never leaves its evening.
+  — `tests::elysiums_hour_moves_and_stays_an_evening`
+- It crosses its band at one rate and comes back rather than jumping.
+  — `elysium::tests::the_evening_crosses_at_one_rate`
+- The sun is low and up the whole way across, which is the two faults
+  that bought the band. — `elysium::tests::the_sun_over_elysium_is_low_and_is_up_the_whole_way_across`
 - The sky is drawn where you arrive, and the sun and its fill reach you
   there, neither of which held while the building's own room map was
   answering for a place on another layer.

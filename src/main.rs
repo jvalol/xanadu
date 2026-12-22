@@ -12759,7 +12759,11 @@ impl Arcade {
                 ) else {
                     continue;
                 };
-                let turn = sky::shell_turn(self.sky_clock(), sky::half_turns(deck, half));
+                // on `since` and not the hour's clock: the shell turns at
+                // a rate in seconds, so Elysium's slow evening would hold
+                // the cloud still, which is the part of a static sky you
+                // can actually see happening
+                let turn = sky::shell_turn(self.since, sky::half_turns(deck, half));
                 let out = world::radius() + sky::deck_up(deck);
                 let cut = sky::cuts_at(sky::half_cover(deck, half, its.cover));
                 let eye = self.looking_from();
@@ -14872,17 +14876,32 @@ impl Arcade {
     /// What hour the sky and the sun are drawn at.
     ///
     /// **The building's own clock, unless you are in spec 0133's place.**
-    /// There it is `elysium::EVENING` and stays there, which is how that
-    /// place has its own daylight without a second sky existing anywhere:
+    /// There it is an evening that wanders, which is how that place has its
+    /// own daylight without a second sky existing anywhere:
     /// `Scene::backdrop` hangs the sky off the eye, so what differs is the
     /// hour it is drawn at and not the geometry.
+    ///
+    /// **It stood still until 2026-12-22**, on one hour under one weather.
+    /// Jake: *in elysium the sky doesn't seem to move, clouds sun and moon
+    /// are static.* Run on the building's clock instead it is a beach by
+    /// midday and gone by midnight, both of which are faults this place has
+    /// already had, and a day here is twenty seconds, so it would be all of
+    /// them one after another for as long as you stood there.
+    /// `elysium::WANDERS` is the band it keeps to and `CROSSES_IN` is how
+    /// long it takes to cross.
+    ///
+    /// **The cloud does not read this.** It crosses the sky at its own rate
+    /// in seconds rather than in days, so a clock slowed enough to hold an
+    /// evening would have held the cloud still as well, which is the half
+    /// of the fault that is actually visible frame to frame. `draw_the_sky`
+    /// turns the shell on `since` itself.
     ///
     /// Read by everything that asks the time of day what colour it is, so
     /// that the sun, the fill and the backdrop cannot disagree about which
     /// world they are lighting.
     fn sky_clock(&self) -> f32 {
         if self.layer == layers::ELYSIUM {
-            return elysium::moment();
+            return elysium::drifting(self.since);
         }
 
         self.since
@@ -17290,9 +17309,8 @@ impl Game for Arcade {
         //
         // Jake, looking at the near shore: *elysium looks really bare.* A
         // dark sky was the first of three faults reported off this place
-        // once before, and `elysium::EVENING` carries that one: written as
-        // a `since` rather than an hour it read the small hours. Same look,
-        // different cause, and fixing that one left this one standing.
+        // once before, from an hour written as a `since`, and fixing that
+        // one left this one standing. Same look, different cause.
         self.sees_outdoors = self.layer == layers::ELYSIUM
             || self
                 .room
@@ -28480,69 +28498,62 @@ mod tests {
         }
     }
 
-    /// Spec 0134: the hour is the layer's, not the building's.
+    /// Spec 0133. Elysium keeps an evening, and the evening moves.
     ///
-    /// **What `elysium::it_is_morning_everywhere_in_it` used to hold.**
-    /// That one asked a 150 metre box whether a spot was in spec 0133's
-    /// place, and checked five spots inside it. The box is gone: the hour
-    /// comes off the layer, so there is no everywhere to check and the
-    /// claim is about the coordinate instead.
-    ///
-    /// Asked at one position on both layers, because the position is now
-    /// the thing that does not matter.
-    ///
-    /// **The hour and not the `since`, since the weather is pinned too.**
-    /// This held `sky_clock` against `sky::when(EVENING)`, which is one
-    /// particular morning. `elysium::moment` walks the fortnight for the
-    /// first morning whose weather is `elysium::SKY`, so the number is a
-    /// later day at the same hour: what the claim was always about is the
-    /// hour, which is what the name of this says and what it now compares.
+    /// **Both halves, because each on its own is a fault that has been
+    /// reported.** Held exactly, the sky was a painted backdrop: Jake,
+    /// 2026-12-22, *in elysium the sky doesn't seem to move, clouds sun and
+    /// moon are static.* Let off onto the building's twenty-second day it
+    /// is a beach at noon and dark at midnight, which are spec 0334's fault
+    /// and the first of the three before it.
     #[test]
-    fn the_hour_is_the_layers_and_not_the_buildings() {
+    fn elysiums_hour_moves_and_stays_an_evening() {
         let mut game = Arcade::new();
 
         game.since = 7.25;
 
-        let at_home = game.sky_clock();
-
         assert!(
-            (at_home - 7.25).abs() < 1e-4,
+            (game.sky_clock() - 7.25).abs() < 1e-4,
             "the arcade's hour is {} rather than its own clock",
-            at_home
+            game.sky_clock()
         );
 
         game.layer = layers::ELYSIUM;
 
-        let over_there = game.sky_clock();
+        // right across a crossing and back, which is every hour this place
+        // ever has
+        let mut hours = Vec::new();
+
+        for step in 0..=40 {
+            game.since = step as f32 * elysium::CROSSES_IN / 10.0;
+
+            let clock = game.sky_clock();
+            let off = (sky::hour(clock) - elysium::EVENING).abs();
+
+            assert!(
+                off <= elysium::WANDERS + 1e-4,
+                "at {} seconds spec 0133's hour is {}, which is {} off its evening",
+                game.since,
+                sky::hour(clock),
+                off
+            );
+            assert_eq!(
+                sky::weather(clock).name,
+                elysium::SKY,
+                "spec 0133's weather is the building's at {} seconds",
+                game.since
+            );
+
+            hours.push(sky::hour(clock));
+        }
+
+        let low = hours.iter().copied().fold(f32::MAX, f32::min);
+        let high = hours.iter().copied().fold(f32::MIN, f32::max);
 
         assert!(
-            (sky::hour(over_there) - elysium::EVENING).abs() < 1e-4,
-            "spec 0133's hour is {} rather than its own at {}",
-            sky::hour(over_there),
-            elysium::EVENING
-        );
-
-        // How high that sun stands is not this test's claim and was
-        // asserted here as well, at a number spec 0334's evening is
-        // under. It is one claim, so it is in one place:
-        // `elysium::tests::the_sun_over_elysium_is_low_and_is_up`.
-
-        // and the weather with it, which the hour alone never pinned: this
-        // read whichever day the building was on, so Jake found the place
-        // under a storm
-        assert_eq!(
-            sky::weather(over_there).name,
-            elysium::SKY,
-            "spec 0133's weather is the building's"
-        );
-
-        // and the building's clock moves neither
-        game.since = 1903.5;
-
-        assert!(
-            (game.sky_clock() - over_there).abs() < 1e-4,
-            "the building's clock moved spec 0133's hour to {}",
-            game.sky_clock()
+            high - low > elysium::WANDERS,
+            "the hour here only ever covers {}, which is not a sky that moves",
+            high - low
         );
     }
 
