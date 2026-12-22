@@ -105,6 +105,16 @@ pub fn walked_it(at: Vec3) -> bool {
     at.x > WEST && at.x < EAST && at.z >= NORTH - REACHED
 }
 
+/// The corridor's own four walls, which is where a body in it stands.
+///
+/// **Its own and not [`holds`]**, which is a metre longer at each end
+/// because it decides whether to draw the figure of you and wants you in
+/// hand before you are through the door. This one is asked whether you are
+/// in the room, and the two only happen to agree in the middle.
+pub fn inside(at: Vec3) -> bool {
+    at.x > WEST && at.x < EAST && at.z > SOUTH && at.z < NORTH
+}
+
 pub const PROUD: f32 = 0.02;
 
 /// How far the frames stand off, which is further than the glass.

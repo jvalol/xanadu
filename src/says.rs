@@ -205,12 +205,6 @@ pub const OPTIONS: Options = Options {
             says: "ride a ring round the world, as a satellite does",
         },
         Asked {
-            name: "--open-case",
-            also: "",
-            takes: "",
-            says: "hold the hall of mirrors' bookcase and the baths' door open",
-        },
-        Asked {
             name: "--dump-mirrors",
             also: "",
             takes: "",

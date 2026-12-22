@@ -21,8 +21,9 @@ order the two were written in, and nothing else.
 ## What it does
 
 **Every one of them is a flag.** `--pose`, `--where`, `--at`, `--day`,
-`--sky`, `--fly`, `--open-case` and `--dump-mirrors` were `POSE`, `WHERE`,
-`AT`, `DAY`, `SKY`, `FLY`, `OPENCASE` and `DUMP`. The variables are gone
+`--sky`, `--fly` and `--dump-mirrors` were `POSE`, `WHERE`, `AT`, `DAY`,
+`SKY`, `FLY` and `DUMP`, and `--open-case` was `OPENCASE` until the pose
+took its job in 2026-12-21 and it went. The variables are gone
 rather than kept as aliases: two ways to say one thing is the split this spec
 is about, written down twice.
 

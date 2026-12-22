@@ -14531,6 +14531,33 @@ impl Arcade {
         if gate::whole(&self.trail) && valhalla::on_the_ball(self.room.reaches, self.at) {
             self.gate = 1.0;
         }
+
+        // **And the two doors in the building that work the same way.**
+        // Jake, 2026-12-21, on a run that could not shut the hall of
+        // mirrors' case: *i feel like that's a shortcut, not a fix.* It
+        // was. `--open-case` held both of these open by OR-ing itself
+        // into the swing every frame, which beats the key in your hand:
+        // he pressed Enter five times in one clip and the leaf did not
+        // move. The flag is gone and the pose answers for them, the way
+        // it already answered for the gate above.
+        //
+        // Set rather than swung, because a pose is an arrival and not a
+        // walk: `update` eases the leaf from here. Nothing shuts either
+        // of them on its own, so a body on this side of one got through
+        // it, and open is the only state play could have left it in.
+        // — `tests::a_pose_inside_the_mirrors_starts_with_the_case_open`
+        // Flattened, like every other question asked of the plan: the
+        // corridor's walls and the rooms are written in the building's own
+        // flat coordinates and `at` is on the globe.
+        if mirrors::inside(world::flattened(self.at)) {
+            self.room.mirror_open = true;
+            self.room.mirror_swing = 1.0;
+        }
+
+        if matches!(self.my_room(), noise::Room::Baths | noise::Room::Stair) {
+            self.room.baths_open = true;
+            self.room.baths_swing = 1.0;
+        }
     }
 
     /// Where the camera stands: your feet, with the eased height put back
@@ -29333,6 +29360,76 @@ mod tests {
                 one.gate, want,
                 "standing in {} leaves the gate at {}",
                 slug, one.gate
+            );
+        }
+    }
+
+    /// Spec 0061: a pose behind a door arrives with the door open, the way
+    /// the watchman's gate above already did.
+    ///
+    /// **Both the state and the swing**, since the leaf is drawn from the
+    /// swing and `update` only eases it a frame's worth at a time: set the
+    /// one and the first second of a posed run is still a wall.
+    #[test]
+    fn a_pose_behind_a_door_starts_with_it_open() {
+        let middle = (mirrors::SOUTH + mirrors::NORTH) * 0.5;
+
+        for (what, flat, want) in [
+            (
+                "the hall of mirrors",
+                vec3(mirrors::middle(), 0.0, middle),
+                true,
+            ),
+            ("the nook", vec3(-2.0, 0.0, 0.0), false),
+        ] {
+            let mut one = Arcade::new();
+
+            one.stand(Pose {
+                at: world::placed(flat),
+                eye: EYE,
+                yaw: 0.0,
+                pitch: 0.0,
+                since: 0.0,
+            });
+
+            assert_eq!(
+                one.room.mirror_open, want,
+                "posed in {} at {:?}, the case reads {} and swings {}",
+                what, flat, one.room.mirror_open, one.room.mirror_swing
+            );
+            assert_eq!(
+                one.room.mirror_swing,
+                if want { 1.0 } else { 0.0 },
+                "posed in {}, the leaf stands at {}",
+                what,
+                one.room.mirror_swing
+            );
+        }
+
+        // and the baths' door, which is the same question asked of the room
+        // the pose lands in rather than of a box
+        let reaches = room::Room::of(games()).reaches;
+
+        for (slug, want) in [("pool", true), ("hall", false)] {
+            let mut one = Arcade::new();
+            let place = landmark::of(reaches, 1.0, slug).expect("a landmark");
+
+            one.stand(stands_in(reaches, &place));
+
+            assert_eq!(
+                one.room.baths_open, want,
+                "posed at {}, which the building calls {:?}, the baths' door reads {} and swings {}",
+                slug,
+                one.my_room(),
+                one.room.baths_open,
+                one.room.baths_swing
+            );
+            assert_eq!(
+                one.room.baths_swing,
+                if want { 1.0 } else { 0.0 },
+                "posed at {}, the baths' door stands at {}",
+                slug,
+                one.room.baths_swing
             );
         }
     }

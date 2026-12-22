@@ -275,10 +275,34 @@ everything else stops half a board inside whichever piece owns the face.
 nothing from that spot with the case shut or open, at either picture size.
 The fault was found by reading the two boxes' arithmetic instead.
 
+### 2026-12-21: the pose opens the door it put you behind
+
+**A flag that beats the simulation is not a fix.** Everything behind the
+case is reachable only by pulling the book, so a posed camera arrived in a
+corridor with a wall where its way through should be, and `--open-case` was
+added to hold the leaf open. What it also did was hold it open against you:
+it was the swing's target every frame, so Enter moved `mirror_open` and the
+leaf did not move. Jake spent a clip pressing it five times. His words on the
+first thing offered, which was to make the flag set the state instead of
+holding it: *i feel like that's a shortcut, not a fix.*
+
+The pose answers for the doors, the way it already answered for the
+watchman's gate on 2026-12-16 when he said much the same thing: *if i start
+in valhalla the door should already be open.* A body inside the corridor got
+there through the case, so the case starts open; a body in the baths or on
+the stair came through the baths' door, so that one does too. Both the state
+and the swing are set, since the leaf is drawn from the swing and `update`
+only eases it a frame's worth at a time.
+
+`--open-case` is gone, with both of its branches. `mirrors::inside` is the
+corridor's own four walls, kept apart from `mirrors::holds`, which is a metre
+longer at each end because it decides whether to draw the figure of you.
+
 ### Verified by hand
 
 - `study::tests::only_the_back_of_the_case_reaches_its_back_plane` — one piece of the nine ends in the back panel's plane, and the other eight end inside the board.
 - `study::tests::every_outer_face_of_the_case_belongs_to_one_piece` — one piece in each side's plane and one in the top's.
+- `tests::a_pose_behind_a_door_starts_with_it_open` — posed in the corridor the case reads open and stands open, posed in the nook it does not, and the same for the baths' door.
 - `study::tests::shortening_them_took_nothing_off_the_front` — every piece still comes to the case's face.
 - The nook reads unchanged until you pull the leaves.
 - You are in it, the right way round. — raise one hand and watch which hand the figure raises.

@@ -249,12 +249,13 @@ the step in the frame it is stopped, and never sits against a riser long
 enough to fall into this. Both are fixed, and the helper is now the
 game's arithmetic.
 
-**`--open-case` holds the baths' door open too.** The flag is named for
-the hall of mirrors' bookcase and carries the same reason: everything
-through this door is reachable only by pressing enter on it, so a posed
-camera stands at a shut door and nothing behind it can be looked at
-offscreen. Both of the faults above took a filmed run to see, and then a
-second one to check.
+**A pose in the baths opens their door.** Everything through it is
+reachable only by pressing enter on it, so a posed camera used to stand
+at a shut door with nothing behind it to look at: both of the faults
+above took a filmed run to see, and then a second one to check. That was
+`--open-case` until 2026-12-21, which held the door open by being the
+swing's target every frame and so beat the key in your hand. `Arcade::stand`
+answers it now, from the room the pose lands in. See spec 0061.
 
 ## Acceptance criteria
 

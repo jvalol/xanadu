@@ -1718,16 +1718,17 @@ impl Room {
 
         // the hall of mirrors' pair, at the same pace: it is the same four
         // hundred books on the same hinges
-        // `--open-case` holds the hall of mirrors' bookcase open from the
-        // first frame, next to `--pose` and `--dump-mirrors`. Everything behind it is
-        // reachable only by pulling the book, so a posed camera arrives in
-        // a corridor with a wall where its way through should be, and four
-        // different faults were chased this way before anybody noticed.
-        let to = if self.mirror_open || blitzkit::asked_for("--open-case") {
-            1.0
-        } else {
-            0.0
-        };
+        //
+        // **Nothing holds this open from outside the simulation any more.**
+        // `--open-case` used to OR itself in here, because everything
+        // behind the case is reachable only by pulling the book and a
+        // posed camera arrived in a corridor with a wall where its way
+        // through should be. What it also did was beat the key: it is the
+        // target every frame, so Enter moved `mirror_open` and the leaf
+        // stayed where it was. `Arcade::stand` opens it instead, from
+        // where the pose put you, which answers the same need and leaves
+        // the door yours.
+        let to = if self.mirror_open { 1.0 } else { 0.0 };
         self.mirror_swing += (to - self.mirror_swing).clamp(-by, by);
 
         // the sauna's door is lighter than a bookcase with four hundred books
@@ -1740,18 +1741,14 @@ impl Room {
         // and the door to the baths, heavier than glass and lighter than a
         // bookcase with four hundred books in it.
         //
-        // **`--open-case` holds this one too**, for the reason written
+        // **And the pose opens this one too**, for the reason written
         // against the bookcase above and found again on 2026-12-16: the
         // whole way down to the baths is behind this door, so a posed
         // camera stands at a shut one and nothing through it can be
         // looked at offscreen. Seeing the flat navy field in the well
         // took a fourteen second film, and then a second one to check
-        // the fix, because `--pose` could not open a door.
-        let to = if self.baths_open || blitzkit::asked_for("--open-case") {
-            1.0
-        } else {
-            0.0
-        };
+        // the fix, because `--pose` could not open a door. It can now.
+        let to = if self.baths_open { 1.0 } else { 0.0 };
         let by = dt / crate::spa::SWINGS;
 
         self.baths_swing += (to - self.baths_swing).clamp(-by, by);
