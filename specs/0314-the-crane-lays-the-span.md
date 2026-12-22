@@ -65,6 +65,13 @@ longer because you went up and made it longer.
 - A span is being laid for exactly as long as it is winding, and no
   longer. —
   `bridge::tests::a_span_is_being_laid_for_exactly_as_long_as_it_is_winding`
+- The crane answers from where the whole machine is in frame, and not
+  from further. —
+  `bridge::tests::the_crane_carries_to_where_it_is_worth_looking_at`
+- The spot the tour works it from both answers and rides the head. —
+  `bridge::tests::the_spot_the_tour_works_the_crane_from_rides_the_head`
+- A block of the stack still reads as a block with the crane behind it. —
+  `tests::a_waiting_block_is_not_swallowed_by_the_crane_behind_it`
 
 ### Verified by hand
 
@@ -103,15 +110,56 @@ two hundred metres and the stone is 1.4 by 2.6; nothing here pretends
 otherwise. What the gesture says is that the stone went down, and the
 road runs out behind it, which is what the third plate says too.
 
-## Out of scope
+## 2026-12-21: worked from where it reads
 
-**Working it from where it reads.** The gantry is at its best from twenty
-metres back down the deck, where the posts, the beam, the jib and the
-stone are all in one frame. From there it is not what you are looking at,
-so the key does nothing, and from where the key does work the posts are
-either side of you and the beam is overhead. That is a second fault and a
-separate one: this spec is about whether the stone does anything, and it
-now does.
+The reach was `room::REACH`, four metres, on the reasoning that a crane
+you can work from the middle of the landing is a button on the scenery
+and one you have to walk up to is a machine. True of a cabinet, a case
+and a door. Wrong here, because four metres puts you under the jib: the
+posts stand either side of you, the beam is overhead, and the only part
+of the machine in frame is the stone, which at the press goes down out of
+sight behind the parapet. The gantry is at its best from about fourteen
+metres back down the deck, with the posts, the beam, the jib, the stack
+and the road all in one frame, and from there the key did nothing.
+
+So `WORKED_FROM` is sixteen metres. Eight, fourteen and sixteen were
+rendered to pick it: eight runs the posts off the top of the frame and
+shows no road, fourteen has the posts, the beam, the jib, the stack and
+the road all in one frame, sixteen is that shot smaller. Sixteen is the
+reach so the plate is already up when you stop at fourteen.
+
+**And the tour's spot is the landing's own middle, not that reach
+halved.** It was `WORKED_FROM / 2`, which at four metres sat on the
+landing and at sixteen sat eight metres out on the deck. The deck does
+not ride the head: `rides_with_the_head` carries what is on the slab, so
+the walk pressed, the landing left without it, and the trail never
+reached the watchman. Two questions that only ever happened to have
+similar answers, which is how `the_trail_walks_itself_to_heimdall`
+caught it.
+
+**A human pressing it from fourteen metres back is not carried either**,
+and that is the point rather than a fault: the deck behind the landing
+stays where it is, so the road runs out ahead of you instead of taking
+you with it.
+
+**Measured in the bridge's own frame.** `worked` used to carry its box
+out to where the landing rides and read it square in the world. That
+answers correctly about what you are pointing at and wrongly about how
+far away it is: `world::placed` wraps this flat plan onto a globe, and
+out at the bridge that stretches a distance by about a sixth. Fourteen
+metres of deck measured as sixteen, which is how a reach of sixteen
+refused a stone fourteen metres in front of it. `read` next door already
+worked in the flat frame, so the two reaches can now be compared with
+each other.
+
+**And the stack is asked about first.** The crane's sight box is one box
+round the whole frame, eight metres deep and five tall, and the waiting
+blocks stand between you and it. At four metres that never came up; at
+sixteen, a block you were pointing at answered as the gantry behind it. A
+block is only read from within arm's length, so whatever is in the ray at
+that range is the nearer of the two.
+
+## Out of scope
 
 **Winding the crane rather than pressing it.** The arrows work a toy and
 this takes a press, which is what a door, a case and a cabinet take. A

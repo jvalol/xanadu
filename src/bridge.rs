@@ -5173,12 +5173,24 @@ pub fn rides_with_the_head(reaches: f32, far: f32, flat: Vec3) -> Option<Vec3> {
 
 /// How far from the gantry you can work it.
 ///
-/// **The room's own reach and not further.** A crane you can work from
-/// the middle of the landing is a button on the scenery; one you have to
-/// walk up to is a machine. `crate::room::REACH` is what every other
-/// thing in this building answers from and there is no reason this is
-/// different.
-pub const WORKED_FROM: f32 = crate::room::REACH;
+/// **Not the room's own reach, which is the one place in this building
+/// that argument fails.** It was `crate::room::REACH`, on the reasoning
+/// that a crane you can work from the middle of the landing is a button
+/// on the scenery and one you have to walk up to is a machine. True of a
+/// cabinet, a case and a door, and wrong here, because four metres puts
+/// you under the jib: the posts stand either side of you and the beam is
+/// overhead, so the only part of the machine in frame is the stone, and
+/// at the press that stone goes down out of sight behind the parapet.
+///
+/// The thing is at its best from about fourteen metres back down the
+/// deck, where the posts, the beam, the jib, the fall and the piece are
+/// all in one frame with the road running up to them. Eight, fourteen
+/// and sixteen metres were rendered, standing on the deck's own line:
+/// eight runs the posts off the top of the frame and shows no road,
+/// sixteen is the fourteen shot smaller. Sixteen is the reach so that
+/// the plate is already up when you stop at fourteen, rather than
+/// appearing as you stop.
+pub const WORKED_FROM: f32 = 16.0;
 
 /// Where the gantry is and where you stand to work it, both placed. Spec
 /// 0314.
@@ -5186,6 +5198,15 @@ pub const WORKED_FROM: f32 = crate::room::REACH;
 /// **One answer for the tour and the test.** Both want the same two
 /// points and neither has any business working them out of the frame's
 /// constants, which is how two accounts of one place start.
+///
+/// **It stands on the landing, which is not the same question as how
+/// far the key carries.** The spot was [`WORKED_FROM`] halved, so when
+/// that reach grew from four metres to sixteen on 2026-12-21 the tour
+/// stepped back off the landing onto the deck, and the deck does not
+/// ride the head: `rides_with_the_head` carries what is on the slab, so
+/// the walk pressed, the landing left without it, and the trail never
+/// reached the watchman. Half the landing's own length, which is the
+/// question actually being asked.
 pub fn at_the_crane(reaches: f32, far: f32) -> Option<(Vec3, Vec3)> {
     let standing = gantry(reaches, far);
 
@@ -5200,7 +5221,7 @@ pub fn at_the_crane(reaches: f32, far: f32) -> Option<(Vec3, Vec3)> {
 
     Some((
         put(vec3(posts, head.y + GANTRY_TALL * 0.5, head.z)),
-        put(vec3(posts + WORKED_FROM * 0.5, head.y + 1.0, head.z)),
+        put(vec3(head.x - LANDING_OUT * 0.5, head.y + 1.0, head.z)),
     ))
 }
 
@@ -5218,7 +5239,6 @@ pub fn worked(reaches: f32, far: f32, from: Vec3, way: Vec3) -> bool {
     }
 
     let head = head(reaches, far);
-    let (anchor, _) = crate::world::riding(head);
     let mut low = standing[0].min;
     let mut high = standing[0].max;
 
@@ -5227,14 +5247,21 @@ pub fn worked(reaches: f32, far: f32, from: Vec3, way: Vec3) -> bool {
         high = high.max(box_.max);
     }
 
-    // **Carried to where the landing actually is, and read square.** The
-    // frame is written in the bridge's own terms and the landing rides the
-    // ground; over ten metres of gantry the ground's own turn is a
-    // thousandth of a radian, so the box is put where the work is and left
-    // square to the world, which is what `slab` can answer about.
-    let box_ = Aabb::new(anchor + (low - head), anchor + (high - head));
+    // **Read in the bridge's own frame and not in the world.** It used to
+    // carry the box out to where the landing rides and test it square
+    // there, which answers correctly about what you are pointing at and
+    // wrongly about how far away it is: `world::placed` wraps this flat
+    // plan onto a globe, and out here that stretches a distance by about
+    // a sixth. Fourteen metres of deck measured as sixteen, which is how
+    // a reach of sixteen refused a stone fourteen metres in front of it.
+    //
+    // `read` next door already does it this way, and now the two reaches
+    // are in the one frame and can be compared with each other.
+    let (anchor, turn) = crate::world::riding(head);
+    let back = turn.inverse();
+    let (eye, aimed) = (back * (from - anchor) + head, back * way);
 
-    crate::room::slab(from, way, &box_).is_some_and(|off| off <= WORKED_FROM)
+    crate::room::slab(eye, aimed, &Aabb::new(low, high)).is_some_and(|off| off <= WORKED_FROM)
 }
 
 /// What hangs off the jib: the fall, and the stone on the end of it.
@@ -7738,6 +7765,79 @@ pub mod tests {
     /// **Past the parapet, which is the whole of what it says.** A stone
     /// set down on the landing is material. A stone hanging over the drop
     /// is a job somebody stopped doing.
+    /// Spec 0314, amended 2026-12-21: worked from where it reads, which
+    /// is about fourteen metres back and was four.
+    ///
+    /// **Both ends of the reach, and the watching spot inside it.** A
+    /// test that only says the far end carries would pass with a reach of
+    /// a kilometre.
+    #[test]
+    fn the_crane_carries_to_where_it_is_worth_looking_at() {
+        let far = 0.3333;
+        let stood = |reaches: f32, back: f32| {
+            let head = head(reaches, far);
+            let posts = head.x - LANDING_OUT + GANTRY_IN;
+            let (anchor, turn) = crate::world::riding(head);
+            let put = |at: Vec3| anchor + turn * (at - head);
+            let at = put(vec3(posts + back, head.y + 1.6, head.z));
+            let aim = (put(vec3(posts, head.y + GANTRY_TALL * 0.5, head.z)) - at).normalize();
+            worked(reaches, far, at, aim)
+        };
+
+        // **At the building's own size as well as the tests' own.** The
+        // globe only stretches a distance where the bridge actually is,
+        // and the tests' `REACHES` puts it somewhere it hardly does, so
+        // a reach measured in the wrong frame passes at 20 and fails in
+        // front of Jake. 9.5 is what a running arcade reports.
+        for reaches in [REACHES, 9.5] {
+            for back in [1.0, 14.0, WORKED_FROM - 0.25] {
+                assert!(
+                    stood(reaches, back),
+                    "at reaches {} the crane is dead {} metres back",
+                    reaches,
+                    back
+                );
+            }
+            assert!(
+                !stood(reaches, WORKED_FROM + 0.25),
+                "at reaches {} the crane answers from {} metres back, which \
+                 is past its own reach of {}",
+                reaches,
+                WORKED_FROM + 0.25,
+                WORKED_FROM
+            );
+        }
+    }
+
+    /// Spec 0314, amended 2026-12-21: the tour stands on the landing.
+    ///
+    /// **Both halves, because the spot has two jobs.** It has to be
+    /// somewhere the key answers from, and it has to be somewhere that
+    /// rides the head when the span goes out. The reach grew to sixteen
+    /// metres and the spot was that reach halved, so it stepped back off
+    /// the landing and the walk was left behind by its own bridge.
+    #[test]
+    fn the_spot_the_tour_works_the_crane_from_rides_the_head() {
+        let (reaches, far) = (REACHES, 0.3333);
+        let (look, stand) = at_the_crane(reaches, far).expect("no crane");
+        let head = head(reaches, far);
+        let (anchor, turn) = crate::world::riding(head);
+        let flat = turn.inverse() * (stand - anchor) + head;
+
+        assert!(
+            worked(reaches, far, stand, (look - stand).normalize()),
+            "the crane cannot be worked from the spot it names to stand on"
+        );
+        assert!(
+            rides_with_the_head(reaches, far, flat).is_some(),
+            "the spot the tour works the crane from is at {:.2} {:.2} \
+             {:.2}, which the landing leaves behind",
+            flat.x,
+            flat.y,
+            flat.z
+        );
+    }
+
     /// Spec 0314, amended 2026-12-21: the stone goes down while the span
     /// goes out, rather than leaving on the frame you pressed.
     ///

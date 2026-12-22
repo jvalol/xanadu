@@ -3877,6 +3877,28 @@ impl Arcade {
             return Some(room::Seen::Watchman);
         }
 
+        // a block in the stack, for the watchman's reason: which ones
+        // are up here is the trail's business. Spec 0333.
+        //
+        // **Before the gantry and not after it**, since spec 0314 was
+        // amended on 2026-12-21. The crane's sight box is one box round
+        // the whole frame, eight metres deep and five tall, and it now
+        // carries sixteen metres rather than four; the stack stands
+        // between you and it. Asking after the crane first meant that
+        // from anywhere up the deck a block you were pointing at
+        // answered as the gantry behind it. A block is only read from
+        // within arm's length of it, so whatever is in the ray at that
+        // range is the nearer of the two.
+        if let Some(what) = bridge::read(
+            self.room.reaches,
+            self.deck_reaches,
+            &self.trail,
+            self.looking_from(),
+            self.facing(),
+        ) {
+            return Some(room::Seen::Waiting(what));
+        }
+
         // **And the gantry, for the watchman's own reason.** Spec 0314.
         // It stands on a landing that is wherever the deck has got to,
         // which `Room` has no reason to know.
@@ -3887,18 +3909,6 @@ impl Arcade {
             self.facing(),
         ) {
             return Some(room::Seen::Gantry);
-        }
-
-        // and a block in the stack, for the gantry's reason: which ones
-        // are up here is the trail's business. Spec 0333.
-        if let Some(what) = bridge::read(
-            self.room.reaches,
-            self.deck_reaches,
-            &self.trail,
-            self.looking_from(),
-            self.facing(),
-        ) {
-            return Some(room::Seen::Waiting(what));
         }
 
         // and the moving parts, which stand in front of the benches they
@@ -26335,6 +26345,55 @@ mod tests {
             bridge::reach(&one.trail) > far,
             "the span was laid and the deck still reaches {}",
             far
+        );
+    }
+
+    /// Spec 0314, amended 2026-12-21: a block in front of the crane is a
+    /// block.
+    ///
+    /// **Because the crane's reach grew past the stack.** The sight box
+    /// is one box round the whole frame and it now carries sixteen
+    /// metres rather than four, so from up the deck the stack stands
+    /// inside it. Asked after the crane first, a block you were pointing
+    /// at answered as the gantry behind it.
+    #[test]
+    fn a_waiting_block_is_not_swallowed_by_the_crane_behind_it() {
+        let mut one = Arcade::new();
+        let mut walked = trail::Trail::new();
+
+        walked.gave(trail::Asked::every()[0]);
+        one.has_walked(walked);
+        one.trail.lay_one();
+        one.deck_reaches = bridge::reach(&one.trail);
+
+        let far = one.deck_reaches;
+        let head = bridge::head(one.room.reaches, far);
+        let stack = bridge::unlaid(one.room.reaches, far, &one.trail);
+        let top = stack
+            .iter()
+            .map(|block| block.whole())
+            .max_by(|a, b| a.max.y.total_cmp(&b.max.y))
+            .expect("nothing is waiting");
+        let mid = (top.min + top.max) * 0.5;
+        let (anchor, turn) = world::riding(head);
+
+        // east of it, down the deck, which is the way you come at it.
+        // Placed and aimed in the bridge's own frame rather than through
+        // `world::placed`, which wraps this plan onto the globe and
+        // stretches two metres of deck into two and a half.
+        let feet = vec3(top.max.x + 2.0, head.y, mid.z);
+
+        one.at = anchor + turn * (feet - head);
+        one.plant_the_eye(one.at.dot(one.over()));
+        one.yaw = -std::f32::consts::FRAC_PI_2;
+        one.pitch = (mid.y - (feet.y + EYE)).atan2(feet.x - mid.x);
+        one.seen = one.what_i_see();
+
+        assert!(
+            matches!(one.seen, Some(room::Seen::Waiting(_))),
+            "pointing at the top block of the stack from two metres down \
+             the deck, what I see is {:?}",
+            one.seen
         );
     }
 
