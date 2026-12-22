@@ -91,8 +91,8 @@ layer.
 
 **One place answers whether a thing is yours.** The fault this building
 keeps making is two lists of one thing, and a layer is a question asked by
-five lists at once: what you walk into, what is drawn, what lights you,
-what you hear, and what the map shows. Each of those asking in its own way
+six lists at once: what you walk into, what is drawn, what lights you,
+what you hear, what the map shows, and what a hand can reach. Each of those asking in its own way
 is how a lamp ends up lighting a room on another layer. One predicate,
 called by all five.
 
@@ -101,6 +101,18 @@ other four were gated, which is how a list stays uncounted: it had a
 paragraph of its own and was still not on the list. Four was the count of
 the lists somebody had thought of, which is not the same as the count of
 the lists.
+
+**Six, and the sentence above was the warning.** What you can reach out and
+work is a sixth list, and nobody counted it until Jake stood in the reeds
+with the mandelbrot window's panel open over the water: *this dialog
+shouldn't be available in elysium.* `what_i_see` reads world positions from
+end to end, so the gallery's toys, the watchman, the blocks and the gantry
+were all within arm's reach of spec 0133's shore. The whole sight is gated
+and not the building's own list alone, because each of those four is read
+off the same coordinates and would have come through on its own.
+
+Nothing out there is worked by hand, so the gate costs that place nothing:
+the way back is walking up the stair and into the sphere.
 
 **The two layers stand on the same x and z.** Spec 0133 placed its world
 600 metres south and argued the distance at length; on a layer the distance
@@ -137,7 +149,8 @@ The value here is subtractive, and the list is the argument.
 
 ## Acceptance criteria
 
-All five lists ask the layer. The fifth was found last and is below.
+All six lists ask the layer. The fifth and sixth were found last and are
+below.
 
 - Anything that does not ask about a layer is in the
   arcade. — `layers::tests::what_does_not_ask_is_in_the_arcade`
@@ -165,6 +178,9 @@ All five lists ask the layer. The fifth was found last and is below.
 - The map in the corner draws nothing on another layer, which is the fifth,
   read off a filled geometry and not off the
   code. — `tests::no_map_is_drawn_on_another_layer`
+- Nothing of the building is offered to a hand on another layer, which is
+  the sixth and the one somebody walked
+  into. — `tests::nothing_of_the_building_is_offered_on_another_layer`
 
 ### Verified by hand
 

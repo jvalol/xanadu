@@ -3873,6 +3873,26 @@ impl Arcade {
             return None;
         }
 
+        // **Nothing in spec 0133's place is worked by hand**, and every
+        // test below this one reads a world position that place shares
+        // with the building. It stands on the glass room's own ground,
+        // one layer up, so a toy on a bench down in the gallery is
+        // offered to somebody out in the reeds: Jake, 2026-12-22, with
+        // the mandelbrot window's panel open over the water, *this
+        // dialog shouldn't be available in elysium*.
+        //
+        // The whole of the sight and not the building's own list alone.
+        // The watchman, the blocks and the gantry are read off the same
+        // coordinates and would each have come through on their own.
+        // Spec 0134's sixth list.
+        //
+        // Nothing is lost by it. The way back is walking up the stair
+        // and into the sphere, per spec 0133, and there is no other
+        // thing out there a hand is for.
+        if self.layer == layers::ELYSIUM {
+            return None;
+        }
+
         // **The watchman is not in the building's list and cannot be.**
         // `Room::looking_at` is the things this building has at fixed
         // places; he is out past the end of a bridge that is not there
@@ -28046,6 +28066,48 @@ mod tests {
             None,
             "a room of the building sounds in spec 0133's place, on a layer \
              that room is not on"
+        );
+    }
+
+    /// Spec 0134: nothing of the building is offered to a hand on
+    /// another layer.
+    ///
+    /// **The sixth list**, and the one somebody walked into. `what_i_see`
+    /// reads world positions from end to end, and spec 0133's place
+    /// stands on the glass room's own ground, so the gallery's own toys
+    /// were in reach from out in the reeds. Jake, 2026-12-22, with the
+    /// mandelbrot window's panel open over the water: *this dialog
+    /// shouldn't be available in elysium.*
+    ///
+    /// The position and the facing are his, off the readout in that
+    /// picture. The first half is what makes the second mean anything:
+    /// the same spot on the arcade's own layer has to be offered
+    /// something, or this passes against a camera pointed at nothing.
+    #[test]
+    fn nothing_of_the_building_is_offered_on_another_layer() {
+        let mut game = at_the_door();
+
+        game.at = vec3(-1.07, -0.74, -18.95);
+        game.eye = game.at.y + EYE;
+        game.yaw = (-177.8_f32).to_radians();
+        game.pitch = (-6.5_f32).to_radians();
+
+        let here = game.what_i_see();
+
+        assert!(
+            here.is_some(),
+            "the arcade offers nothing from the spot Jake was standing \
+             on, so this proves nothing"
+        );
+
+        game.layer = layers::ELYSIUM;
+
+        assert_eq!(
+            game.what_i_see(),
+            None,
+            "{:?} of the building is in reach from spec 0133's place, \
+             which is a layer it is not on",
+            here
         );
     }
 
