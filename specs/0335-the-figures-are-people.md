@@ -176,6 +176,68 @@ close together.
 which is 0.116 either way. A neck does not get thinner because a skull
 stopped being round.
 
+## The face, 2026-12-22
+
+A nose, a mouth, and whiskers on some of them. And the brows and the
+eyes moved, because putting a nose between them showed what was wrong
+with both.
+
+**A flat thing on a round head is a chord, not a tangent.** This is the
+whole section. An eye, a brow, a lip and a moustache are all bars laid
+across a curved face, and there are only three places to put one: at
+the depth of the middle of the face, where both ends stand off the
+cheek; at the depth of its own outer end, where everything inboard of
+that is inside the head; or along the chord between its two ends, where
+it is within a few millimetres of the face the whole way. The brows
+were doing the second of those, fifteen millimetres deep at the inner
+end, so what Jake had been looking at was a dash at each temple. The
+eyes were doing the first and standing a centimetre off the cheek.
+`people::laid_across` is the third, and everything flat on the face now
+goes through it.
+
+**The chin that shows is not the bottom of the head.** The first nose
+was laid out on the canon's thirds taken from nought, which drew a slab
+from the brows to the throat. The lathe's section is circular and a
+neck is 0.116 across, so the bottom fifth of the head is a cone inside
+the neck's cylinder and is never drawn at all. `CHIN_AT` is where the
+head comes out of the neck, and the nose, the mouth and the whiskers
+are laid out from there. A real jaw is narrower than a real neck, so
+this is a fact about heads rather than a fault to fix.
+
+**The nose is turned and not boxed.** The box version was a flat lit
+panel the width of the face's middle third, which is a visor: the same
+answer this head had already given once over the brows. A turned form
+takes the light across itself the way a nose does and needs no shading
+of its own. It is widest at the nostrils, rounded off under them, and
+closes to nothing at the root between the eyes. Its axis runs from the
+face at the root to `NOSE_PROUD` clear of the cheek at the base, and
+the lean is worked out from those two depths rather than written down
+beside them.
+
+**A beard is the skull again, the way the hair is.** The guess in this
+spec's own list was that beards would want to be colour on the lower
+face rather than geometry, and on a lathe those are the same thing: the
+hair is a second skull a little bigger than the first, taken over the
+top, and a beard is that taken over the bottom. Tipping it forward was
+tried and does not work. The rim swings on an arc about the chin, so
+the front of it climbs to the nose and goes four centimetres inside the
+head on the way. Level, the band it leaves round the back of the jaw is
+the bottom fifth of the skull, which is where a beard does in fact
+wrap to.
+
+**Whiskers are the third slice of the seed.** The coat, the trousers,
+the skin and the brows all come off `seed % 4` and the hair off
+`seed / 3`; a remainder on five crosses with both. Not seven, which is
+what decides baldness: on seven, every bald man in the building would
+have had the same chin. One in five is bearded and one in five has a
+moustache, and the colour is whatever the hair is whether or not there
+is any, so a bald man's beard is still his own.
+
+**Seed 0 is clean shaven**, which is the same argument as not making
+him the bald one. That is the figure in the mirrors and the one head
+anybody walks up to and studies, and whether Jake has a beard is not
+something this file knows.
+
 ## What the canon is, and what it is not for
 
 The body has been on Richer's 7.5-head figure since November and most of
@@ -204,8 +266,9 @@ to answer before leaning on it.
   `people::tests::a_hand_hangs_where_the_canon_puts_it`
 - A head is 0.66 of its height across and 0.85 through. —
   `people::tests::a_head_is_not_round`
-- The eyes stand proud of the skull they are set in. —
-  `people::tests::the_eyes_sit_proud_of_the_skull_they_are_set_in`
+- The eyes stand proud of the cheek they are set in, not of the middle
+  of the face. —
+  `people::tests::the_eyes_sit_proud_of_the_cheek_they_are_set_in`
 - And they sit 0.42 of the face apart. —
   `people::tests::the_pupils_sit_where_a_face_has_them`
 - The collar covers the join and leaves some neck showing. —
@@ -218,6 +281,28 @@ to answer before leaning on it.
   `people::tests::the_figure_of_you_is_not_the_bald_one`
 - A cap stands on the skull rather than in it, all the way round. —
   `people::tests::the_hair_sits_outside_the_head_all_the_way_round`
+- The chin that shows is where the head comes out of the neck. —
+  `people::tests::the_chin_that_shows_is_where_the_head_comes_out_of_the_neck`
+- The nose, the mouth and the root of the nose sit where the canon puts
+  them, measured from that chin. —
+  `people::tests::the_face_is_laid_out_on_the_part_of_the_head_that_shows`
+- A brow shows along its whole length rather than at its outer end. —
+  `people::tests::a_brow_shows_along_its_whole_length`
+- The nose reaches past the brow above it. —
+  `people::tests::the_nose_stands_clear_of_the_brow_above_it`
+- And the back of it stays inside the head. —
+  `people::tests::the_back_of_the_nose_stays_inside_the_head`
+- The mouth, the moustache and the base of the nose each have skin
+  between them. —
+  `people::tests::nothing_on_the_lower_face_lands_on_anything_else`
+- A beard takes in the mouth and stops under the nose. —
+  `people::tests::a_beard_takes_in_the_mouth_and_stops_under_the_nose`
+- And sits outside the jaw it grows on. —
+  `people::tests::the_beard_sits_outside_the_jaw_it_grows_on`
+- The figure of you is clean shaven. —
+  `people::tests::the_figure_of_you_is_clean_shaven`
+- Whiskers cross with the hair rather than following it. —
+  `people::tests::whiskers_cross_with_the_hair_rather_than_following_it`
 
 ### Verified by hand
 
@@ -227,15 +312,16 @@ to answer before leaning on it.
   `--pose "-14.875,0.00,0.65,1.55,-90.0,0.0,113.3" --picture-for 1.5 --record /tmp/xanadu.play`
 - The crowd no longer repeats every four. — `--go village`, and look up
   the street.
+- The face reads as a face at arm's length: a nose between the brows, a
+  mouth under it, and no bar poking off the side of the skull. — stand
+  at the glass:
+  `--pose "-16.64,0.00,0.65,1.55,-90.0,-15.08,113.3" --picture-for 1.5 --record /tmp/xanadu.play`
 
 ## What is left
 
 In the order it is worth doing, which is the order of how much each one
 buys.
 
-- **Facial features**: a nose on the uncarved heads, and beards and
-  moustaches, which want to be colour on the lower face rather than
-  geometry.
 - **Women.** There is one body with a height and build spread of about a
   hand, which is most of why they all read the same. This is a second
   build and its own wardrobe, not a recolour, and it is the biggest

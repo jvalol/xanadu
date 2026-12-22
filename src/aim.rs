@@ -2214,6 +2214,14 @@ pub const HAIRS: [Vec4; 6] = [
     vec4(0.310, 0.300, 0.290, 1.0),
 ];
 
+/// The mouth, which is a line across the lower face and not a hole in it.
+///
+/// **Darker than the darkest of the four skins, and warmer.** A lip on a
+/// face is barely darker than the face, which at this light would be no
+/// lip at all; `EYE` the other way is near black and reads as a slot. In
+/// between, and off toward red.
+pub const MOUTH: Vec4 = vec4(0.160, 0.090, 0.084, 1.0);
+
 pub const HEADS: [Vec4; 4] = [
     vec4(0.34, 0.25, 0.185, 1.0),
     vec4(0.2, 0.145, 0.105, 1.0),

@@ -2012,6 +2012,8 @@ struct Arcade {
     body: Option<MeshId>,
     head: Option<MeshId>,
     hair: Option<MeshId>,
+    nose: Option<MeshId>,
+    beard: Option<MeshId>,
     collar: Option<MeshId>,
     thigh: Option<MeshId>,
     shin: Option<MeshId>,
@@ -3169,6 +3171,8 @@ impl Arcade {
             sky_peak: Vec3::ONE,
             carved_head: None,
             hair: None,
+            nose: None,
+            beard: None,
             collar: None,
             cloak: None,
             helm: None,
@@ -10206,7 +10210,7 @@ impl Arcade {
         // three floors at right angles to each other and people on all of
         // them, so the body is built in its own terms and then turned.
         let (carved_head, cloak, helm, horn) = (self.carved_head, self.cloak, self.helm, self.horn);
-        let (hair, collar) = (self.hair, self.collar);
+        let (hair, nose, beard, collar) = (self.hair, self.nose, self.beard, self.collar);
         // and what anybody on a round is carrying. Spec 0073.
         let (pail, log, sack) = (self.pail, self.log, self.sack);
         let neck = self.neck;
@@ -10528,23 +10532,41 @@ impl Arcade {
             // The carvings keep their blankness, which is the same spec's
             // other half: a carved thing has no face in life either, so on
             // them the absence is not a gap.
+            // **Everything flat on a face lies on a chord.** See
+            // `people::laid_across`: a bar straight across a round head
+            // either buries its middle or stands its corners off the
+            // cheek, and which of the two it does is the whole difference
+            // between a brow and a dash at the temple. One accessor, so
+            // an eye, a brow, a lip and a moustache cannot each answer it
+            // differently. `from` and `to` are distances out from the
+            // midline and `hand` is which side it goes on.
+            let laid = |up: f32, from: f32, to: f32, hand: f32, size: Vec3| {
+                let (middle, yaw) = people::laid_across(up, from, to);
+
+                Transform::at(
+                    up_to(people::HEAD_FROM + people::HEAD_TALL * up)
+                        + faces * (middle * built.wide)
+                        + side * (hand * (from + to) * 0.5 * built.wide),
+                )
+                .with_rotation(held * glam::Quat::from_rotation_y(-hand * yaw))
+                .with_scale(size)
+            };
+
             if !carved {
+                let size = vec3(
+                    people::EYE_WIDE * built.wide,
+                    people::EYE_TALL * built.tall,
+                    people::EYE_DEEP * built.wide,
+                );
+                let (near, far) = (
+                    people::EYE_APART - people::EYE_WIDE * 0.5,
+                    people::EYE_APART + people::EYE_WIDE * 0.5,
+                );
+
                 for hand in [-1.0f32, 1.0] {
                     scene.push_material(
                         cube,
-                        &rides(
-                            Transform::at(
-                                up_to(people::HEAD_FROM + people::HEAD_TALL * people::EYE_UP)
-                                    + faces * (people::EYE_OUT * built.wide)
-                                    + side * (hand * people::EYE_APART * built.wide),
-                            )
-                            .with_rotation(held)
-                            .with_scale(vec3(
-                                people::EYE_WIDE * built.wide,
-                                people::EYE_TALL * built.tall,
-                                people::EYE_DEEP * built.wide,
-                            )),
-                        ),
+                        &rides(laid(people::EYE_UP, near, far, hand, size)),
                         aim::EYE,
                         aim::MATTE,
                     );
@@ -10589,19 +10611,19 @@ impl Arcade {
                                 up_to(
                                     people::HEAD_FROM
                                         + people::HEAD_TALL
-                                            * (people::HELM_FROM - people::NOSE_LONG * 0.5),
+                                            * (people::HELM_FROM - people::BAR_LONG * 0.5),
                                 ) + faces
                                     * (people::head_profile(people::BROW_UP).1
                                         * 0.5
                                         * built.wide
                                         * people::HEAD_DEEP
-                                        + people::NOSE_THICK * 0.3),
+                                        + people::BAR_THICK * 0.3),
                             )
                             .with_rotation(held)
                             .with_scale(vec3(
-                                people::NOSE_WIDE * built.wide,
-                                people::HEAD_TALL * people::NOSE_LONG,
-                                people::NOSE_THICK * built.wide,
+                                people::BAR_WIDE * built.wide,
+                                people::HEAD_TALL * people::BAR_LONG,
+                                people::BAR_THICK * built.wide,
                             )),
                         ),
                         aim::HELM,
@@ -10613,41 +10635,124 @@ impl Arcade {
                 // whole of the face: see `people::BROW_UP`. Not under a
                 // helm, where the nose bar already says which way somebody
                 // is turned and two of those on one face is a mask.
-                let face = people::head_profile(people::BROW_UP).1 * built.wide;
-                // how deep the head is at the brow's outer end, as a share
-                // of the face's width: see `people::BROW_OUT`
-                let out = people::BROW_WIDE * 0.5;
-                let sunk = (0.25 - out * out).max(0.0).sqrt();
+                let face = people::head_profile(people::BROW_UP).1;
+                let (near, far) = (
+                    people::BROW_APART * 0.5 * face,
+                    people::BROW_WIDE * 0.5 * face,
+                );
+                let size = vec3(
+                    (people::BROW_WIDE - people::BROW_APART) * 0.5 * face * built.wide,
+                    people::BROW_TALL * built.wide,
+                    people::BROW_OUT * built.wide,
+                );
 
                 for hand in [-1.0f32, 1.0] {
                     scene.push_material(
                         cube,
-                        &rides(
-                            Transform::at(
-                                up_to(people::HEAD_FROM + people::HEAD_TALL * people::BROW_UP)
-                                    // **Through and not across.** `sunk` is
-                                    // how far back a point on a circle of
-                                    // that radius lies, and the skull is
-                                    // `HEAD_DEEP` deeper than it is wide,
-                                    // so without this the brows sit inside
-                                    // the face. See `people::HEAD_WIDE`.
-                                    + faces * (sunk * face * people::HEAD_DEEP)
-                                    + side
-                                        * (hand
-                                            * (people::BROW_WIDE + people::BROW_APART)
-                                            * 0.25
-                                            * face),
-                            )
-                            .with_rotation(held)
-                            .with_scale(vec3(
-                                (people::BROW_WIDE - people::BROW_APART) * 0.5 * face,
-                                people::BROW_TALL * built.wide,
-                                people::BROW_OUT * built.wide,
-                            )),
-                        ),
+                        &rides(laid(people::BROW_UP, near, far, hand, size)),
                         aim::BROWS[which],
                         aim::NO_SHINE,
                     );
+                }
+
+                // **A nose, which is what the bottom two thirds of this
+                // face was missing.** Jake, 2026-12-21: *there's no hair
+                // or facial features.* Eyes and brows alone leave a head
+                // blank from the cheekbones down, and the blank is the
+                // last of the doll. The same colour as the face, because
+                // a nose is the face: what shows it is the light coming
+                // off a ridge that leans out where the cheek goes back.
+                if let Some(nose) = nose {
+                    let (stands, lean) = people::nose_ridge();
+
+                    scene.push_material(
+                        nose,
+                        &rides(
+                            Transform::at(
+                                up_to(people::HEAD_FROM + people::HEAD_TALL * people::NOSE_FROM)
+                                    + faces * (stands * built.wide),
+                            )
+                            .with_rotation(held * glam::Quat::from_rotation_x(lean))
+                            .with_scale(vec3(
+                                built.wide,
+                                built.wide,
+                                built.wide * people::NOSE_DEEP,
+                            )),
+                        ),
+                        skin,
+                        aim::NO_SHINE,
+                    );
+                }
+
+                // **And whiskers**, which with the hair are most of what
+                // stops a crowd reading as one person over and over.
+                // Jake, 2026-12-21: *no hair or facial features including
+                // beard or mustaches.* Whatever colour the hair is,
+                // whether or not there is any, so that a bald man's beard
+                // is still his own.
+                let whisker = aim::HAIRS[people::hair_colour(shade, aim::HAIRS.len())];
+
+                match (people::whiskers(shade), beard) {
+                    (people::Whiskers::Beard, Some(beard)) => {
+                        scene.push_material(
+                            beard,
+                            &rides(
+                                Transform::at(up_to(people::HEAD_FROM))
+                                    .with_rotation(held)
+                                    .with_scale(skull),
+                            ),
+                            whisker,
+                            aim::NO_SHINE,
+                        );
+                    }
+                    (chin, _) => {
+                        // a mouth, in two halves meeting at the midline.
+                        // Not under the beard above, which covers where
+                        // it would be.
+                        let size = vec3(
+                            people::MOUTH_WIDE * 0.5 * built.wide,
+                            people::MOUTH_TALL * built.wide,
+                            people::MOUTH_DEEP * built.wide,
+                        );
+
+                        for hand in [-1.0f32, 1.0] {
+                            scene.push_material(
+                                cube,
+                                &rides(laid(
+                                    people::MOUTH_UP,
+                                    0.0,
+                                    people::MOUTH_WIDE * 0.5,
+                                    hand,
+                                    size,
+                                )),
+                                aim::MOUTH,
+                                aim::NO_SHINE,
+                            );
+                        }
+
+                        if chin == people::Whiskers::Moustache {
+                            let size = vec3(
+                                people::MOUST_WIDE * 0.5 * built.wide,
+                                people::MOUST_TALL * built.wide,
+                                people::MOUST_DEEP * built.wide,
+                            );
+
+                            for hand in [-1.0f32, 1.0] {
+                                scene.push_material(
+                                    cube,
+                                    &rides(laid(
+                                        people::MOUST_UP,
+                                        0.0,
+                                        people::MOUST_WIDE * 0.5,
+                                        hand,
+                                        size,
+                                    )),
+                                    whisker,
+                                    aim::NO_SHINE,
+                                );
+                            }
+                        }
+                    }
                 }
 
                 // **And hair, which is the first thing here that is not
@@ -15837,6 +15942,10 @@ impl Game for Arcade {
             Some(renderer.add_mesh(&cellar::turned(people::SIDES, 16, people::head_profile)));
         self.hair =
             Some(renderer.add_mesh(&cellar::turned(people::SIDES, 10, people::hair_profile)));
+        self.nose =
+            Some(renderer.add_mesh(&cellar::turned(people::SIDES, 8, people::nose_profile)));
+        self.beard =
+            Some(renderer.add_mesh(&cellar::turned(people::SIDES, 8, people::beard_profile)));
         self.collar =
             Some(renderer.add_mesh(&cellar::turned(people::SIDES, 6, people::collar_profile)));
         // **Two bones apiece now, per spec 0046.** One lathe standing on

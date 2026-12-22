@@ -100,14 +100,24 @@ pub const BROW_APART: f32 = 0.16;
 /// it came out square, which is two eyes drawn in the wrong place and above
 /// the real ones. A brow is about a centimetre.
 pub const BROW_TALL: f32 = 0.013;
-/// **How far a brow stands off the face, which is millimetres.** 0.055 was
-/// most of a head's radius, and a flat bar laid across a round head sticks
-/// out at its ends by however far the head has curved away: the brows poked
+/// **How thick a brow is through, which is millimetres.** 0.055 was most
+/// of a head's radius, and a flat bar laid across a round head sticks out
+/// at its ends by however far the head has curved away: the brows poked
 /// off the sides of the skull like the edge of a visor. Jake, 2026-11-09,
-/// the eyebrows poke out noticeably. Set against the head's own depth at the
-/// brow's outer end rather than at the middle of the face, so the outer end
-/// is the part that is flush and the inner end buries itself.
-pub const BROW_OUT: f32 = 0.010;
+/// the eyebrows poke out noticeably.
+///
+/// **Then they went the other way.** The answer to the poking was to set
+/// the bar at the depth of its own outer end, which buried everything
+/// inboard of that in the head: fifteen millimetres deep at the inner
+/// end, so what was left on the face was a dash at each temple. Jake,
+/// 2026-12-21: *their faces don't land.*
+///
+/// The bar lies along the chord now, per `laid_across`, so this is only
+/// how thick it is: half of it stands off the face at the ends and a
+/// little under half of that at the middle, where the head bulges past
+/// the chord. Thinner than that bulge and the middle of the brow
+/// disappears, which `tests::a_brow_shows_along_its_whole_length` holds.
+pub const BROW_OUT: f32 = 0.009;
 
 /// What a figure is made to look like.
 ///
@@ -209,11 +219,18 @@ pub fn cloak_profile(v: f32) -> (f32, f32) {
 }
 
 /// A helm: a cap over the crown with a straight bar down the nose.
+///
+/// **The bar, which is not a nose.** These three were `NOSE_LONG`,
+/// `NOSE_WIDE` and `NOSE_THICK`, which is what a helm's nose guard is
+/// called and also what a nose would be called. A strip of iron and the
+/// nose under it sit in the same place and are not the same size, so one
+/// set of names for both is the fault this file keeps finding: see
+/// `HEAD_WIDE`.
 pub const HELM_FROM: f32 = 0.52;
 pub const HELM_WIDE: f32 = 1.12;
-pub const NOSE_LONG: f32 = 0.30;
-pub const NOSE_WIDE: f32 = 0.055;
-pub const NOSE_THICK: f32 = 0.035;
+pub const BAR_LONG: f32 = 0.30;
+pub const BAR_WIDE: f32 = 0.055;
+pub const BAR_THICK: f32 = 0.035;
 
 /// Where the hairline sits, as a fraction of the head's height up from the
 /// chin.
@@ -250,6 +267,17 @@ pub const HAIR_TIPS: f32 = 0.20;
 /// the same one would mean coat 2 always came with hair 2 and the crowd
 /// would still repeat every four. A different slice of the seed, so the
 /// two run independently.
+/// What colour somebody's hair is, whether or not they have any: a bald
+/// man's beard is the colour his hair would have been, so the two cannot
+/// each work it out.
+pub fn hair_colour(seed: usize, kinds: usize) -> usize {
+    if kinds == 0 {
+        0
+    } else {
+        (seed / 3) % kinds
+    }
+}
+
 pub fn hair(seed: usize, kinds: usize) -> Option<usize> {
     // **Three and not nought.** One in seven has no hair, and the figure
     // of you in the mirrors is seed 0 like everybody's first: on `== 0`
@@ -259,7 +287,7 @@ pub fn hair(seed: usize, kinds: usize) -> Option<usize> {
         return None;
     }
 
-    Some((seed / 3) % kinds)
+    Some(hair_colour(seed, kinds))
 }
 
 /// The cap of it: the top of the skull, grown a little.
@@ -373,16 +401,221 @@ pub const EYE_APART: f32 = HEAD_WIDE * 0.205;
 pub const EYE_WIDE: f32 = HEAD_WIDE * 0.109;
 pub const EYE_TALL: f32 = HEAD_WIDE * 0.071;
 pub const EYE_DEEP: f32 = HEAD_WIDE * 0.064;
-/// How far forward of the head's axis they sit: on its face, not floating off
-/// it and not buried in it.
-/// Past half the head's width, so they sit proud of it. At 0.40 they were
-/// inside a skull of radius 0.5 and invisible, which looked exactly like a
-/// reflection showing somebody's back.
+
+/// How far forward of the head's axis the face is, at a height up the
+/// head and a distance across it.
 ///
-/// **Through and not across**, so it carries `HEAD_DEEP`. Without it this
-/// reads 0.52 of the width, which on the narrowed head is inside the
-/// skull, and the eyes disappear into the face.
-pub const EYE_OUT: f32 = HEAD_WIDE * HEAD_DEEP * 0.52;
+/// **One number, where there were three and a half.** The eyes had a
+/// constant of their own, the brows worked theirs out in `main` from a
+/// bare 0.25 that was half the head squared, and the helm's bar read the
+/// profile straight. Each was answering the same question about the same
+/// ellipse.
+///
+/// **And the answer is not the profile.** `head_profile` gives how wide
+/// the head is at a height, which is the whole of the circle the lathe
+/// turns; the section is that circle stretched `HEAD_DEEP` through, and
+/// anything sitting off the midline is further back than the middle of
+/// the face by however far the ellipse has curved away. The eyes were
+/// put at the depth of the middle and sat a centimetre off the cheek,
+/// which at a mirror is a head with its eyes glued on.
+pub fn face_at(up: f32, across: f32) -> f32 {
+    let wide = head_profile(up).1;
+
+    if wide <= 0.0 {
+        return 0.0;
+    }
+
+    let out = (2.0 * across / wide).clamp(-1.0, 1.0);
+
+    wide * 0.5 * HEAD_DEEP * (1.0 - out * out).sqrt()
+}
+
+/// Where a flat thing laid across the face sits, and how far it has to be
+/// turned to lie along it: how far forward of the axis its middle goes,
+/// and its yaw in radians.
+///
+/// **A flat thing on a round head is a chord, not a tangent.** A brow set
+/// at the depth of the middle of the face stands off the cheek at both
+/// ends. Set at the depth of its outer end, which is what the brows did
+/// until now, all but that end is inside the head: what showed on a face
+/// Jake walked up to was a dash at each temple, and the brow he had asked
+/// for twice was mostly buried. Laid on the chord between its own two
+/// ends it is within a few millimetres of the face along its whole
+/// length, and the few millimetres are what the thickness has to cover.
+///
+/// `from` and `to` are distances across the face from the midline, both
+/// on the same side.
+pub fn laid_across(up: f32, from: f32, to: f32) -> (f32, f32) {
+    let (near, far) = (face_at(up, from), face_at(up, to));
+
+    ((near + far) * 0.5, ((near - far) / (to - from)).atan())
+}
+
+/// Where the chin shows, which is not where the mesh ends.
+///
+/// **The bottom fifth of this head is inside the neck.** The lathe gives
+/// a circular section, a neck is `NECK_WIDE` across, and the head is not
+/// that wide until a fifth of the way up it: everything below that is a
+/// cone inside the neck's cylinder and none of it is ever drawn. A jaw
+/// really is narrower than the neck under it and a real head does the
+/// same thing at the throat, so this is a fact to measure from rather
+/// than a fault to fix.
+///
+/// **And the canon's thirds run from here.** Taken from nought they put
+/// the base of the nose at the throat, which is a visor and not a face;
+/// `tests::the_face_is_laid_out_on_the_part_of_the_head_that_shows`
+/// holds the three against it.
+///
+/// **Read by the tests and nothing else**, the way `ARM_REACH` is: what
+/// it decides is where three other constants were written, and writing
+/// those as sums of it would claim the canon is exact. It is not. The
+/// test says how far off each is allowed to be.
+#[cfg(test)]
+pub const CHIN_AT: f32 = 0.20;
+
+/// A nose.
+///
+/// **The one feature the face was still missing.** Jake, 2026-12-21:
+/// *there's no hair or facial features.* Eyes and brows alone leave the
+/// bottom two thirds of a head blank, and a blank lower face is the last
+/// of the doll.
+///
+/// Up the head from its bottom at nought to the crown at one, the same as
+/// `EYE_UP` and `BROW_UP`. The base of the nose is halfway between the
+/// eyes and the chin and the ridge runs up to just under the brows,
+/// because a nose starts between the eyes rather than below them.
+///
+/// **Measured from `CHIN_AT` and not from nought**, which is the whole
+/// of why the first go was a visor: the thirds taken off the bottom of
+/// the mesh put the base of the nose where the jaw goes into the neck,
+/// so what was drawn was a slab from the brows to the throat.
+pub const NOSE_FROM: f32 = 0.36;
+pub const NOSE_TO: f32 = 0.56;
+/// Across at the nostrils, and how much deeper than that it is through.
+pub const NOSE_WIDE: f32 = HEAD_WIDE * 0.165;
+pub const NOSE_DEEP: f32 = 1.5;
+/// How far forward of the cheek the nose's own axis runs at the base.
+///
+/// Small, because half of the turned form stands in front of its axis
+/// and that is most of the projection: the tip ends about sixteen
+/// millimetres past the brow, which is what a nose does.
+pub const NOSE_PROUD: f32 = 0.004;
+
+/// The nose, turned: widest at the nostrils, rounded off under them and
+/// narrowing to nothing at the root between the eyes.
+///
+/// **A turned form and not a box.** The first one was a cube, which is a
+/// flat lit panel the width of the face's middle third: what it read as
+/// was a visor, and Jake has had that answer out of this head once
+/// already over the brows. A round section takes the light across it the
+/// way a nose does and needs no shading of its own.
+pub fn nose_profile(v: f32) -> (f32, f32) {
+    let v = v.clamp(0.0, 1.0);
+    let tall = (NOSE_TO - NOSE_FROM) * HEAD_TALL;
+    // rounded off under the nostrils, so the tip is a tip
+    let tip = (v / 0.22).clamp(0.0, 1.0).powf(0.45);
+    // and closing at the root, which is what keeps the open end of the
+    // turn out of the face
+    let root = (1.0 - v).powf(0.3);
+
+    (v * tall, NOSE_WIDE * tip * root)
+}
+
+/// Where the nose's axis starts and how far it leans: how far forward of
+/// the head's axis the base of it sits, and the lean in radians, base
+/// forward.
+///
+/// **Two depths and not an angle.** A nose runs into the face where it
+/// starts, between the eyes, and stands `NOSE_PROUD` clear of it at the
+/// base; the lean is whatever carries it from the one to the other.
+/// Written down as a third constant it would agree with those two today
+/// and the first change to the head's shape would leave the nose hanging
+/// off the face or sunk in it.
+pub fn nose_ridge() -> (f32, f32) {
+    let root = face_at(NOSE_TO, 0.0);
+    let tip = face_at(NOSE_FROM, 0.0) + NOSE_PROUD;
+    let long = (NOSE_TO - NOSE_FROM) * HEAD_TALL;
+
+    (tip, ((tip - root) / long).atan())
+}
+
+/// The mouth, which is a line and not a hole.
+///
+/// Halfway between the base of the nose and the chin is the lower lip,
+/// and the opening sits a little above that. Drawn as two halves meeting
+/// at the midline, because one bar across a round face either buries its
+/// middle or pokes its corners out: see `laid_across`.
+pub const MOUTH_UP: f32 = 0.265;
+pub const MOUTH_WIDE: f32 = HEAD_WIDE * 0.27;
+pub const MOUTH_TALL: f32 = 0.006;
+pub const MOUTH_DEEP: f32 = 0.008;
+
+/// A moustache: the same pair of halves, under the nose and above the
+/// mouth, in whatever colour the hair is.
+pub const MOUST_UP: f32 = 0.345;
+pub const MOUST_WIDE: f32 = HEAD_WIDE * 0.26;
+pub const MOUST_TALL: f32 = 0.010;
+pub const MOUST_DEEP: f32 = 0.009;
+
+/// A beard: the skull's own curve again, round the chin and the jaw.
+///
+/// **A cap, the way the hair is.** Spec 0335 guessed this would want to
+/// be colour on the lower face rather than geometry, and colour on a
+/// lathe is geometry here: the hair is a second skull a little bigger
+/// than the first, taken over the top, and a beard is the same thing
+/// taken over the bottom. A flat patch across the chin cannot be, for
+/// the reason `laid_across` gives.
+///
+/// **Up to just under the nose, and level all the way round.** The hair
+/// is tipped back, which works because its rim is the bottom of a cap
+/// standing well clear of the skull. Tipping this one forward was tried
+/// the same hour: the rim swings on an arc about the chin, so the front
+/// of it climbed to the nose and went four centimetres inside the head
+/// on the way. Level, the band it leaves round the back of the jaw is
+/// the bottom fifth of the skull, which is where a beard does in fact
+/// wrap to.
+pub const BEARD_TO: f32 = 0.31;
+pub const BEARD_PROUD: f32 = 1.07;
+
+/// The beard's profile, from the chin at nought to its top at one: the
+/// skull's own curve again, grown the way the hair's is.
+pub fn beard_profile(v: f32) -> (f32, f32) {
+    let up = v.clamp(0.0, 1.0) * BEARD_TO;
+
+    (up * HEAD_TALL, head_profile(up).1 * BEARD_PROUD)
+}
+
+/// What is on somebody's lower face.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Whiskers {
+    Shaven,
+    /// Under the nose and nothing else.
+    Moustache,
+    /// Round the chin and the jaw, up to under the nose. It takes in
+    /// where the moustache and the mouth would be and they are not drawn
+    /// under it, which is what a full beard does to a face.
+    Beard,
+}
+
+/// Which of the three somebody has.
+///
+/// **A fifth of the seed, and the third slice of it.** The coat, the
+/// trousers, the skin and the brows all come off `seed % 4` and the hair
+/// off `seed / 3`; a remainder on five crosses with both, so whiskers do
+/// not arrive with a particular coat or a particular head of hair. Five
+/// rather than seven, which is what decides baldness: on seven every bald
+/// man in the building would have had the same chin.
+///
+/// **And seed 0 is shaven.** That is the figure of you in the mirrors, and
+/// the one head here anybody walks up to and studies. Whether Jake has a
+/// beard is not something this file knows.
+pub fn whiskers(seed: usize) -> Whiskers {
+    match seed % 5 {
+        1 => Whiskers::Beard,
+        3 => Whiskers::Moustache,
+        _ => Whiskers::Shaven,
+    }
+}
 
 /// Where the neck starts, which is the top of the torso, and how wide it is.
 ///
@@ -1458,21 +1691,29 @@ mod tests {
         );
     }
 
-    /// And the eyes stand proud of the skull they are set in.
+    /// And the eyes stand proud of the cheek they are set in, rather than
+    /// of the middle of the face.
     ///
-    /// **The depth, not the width.** `EYE_OUT` is how far forward of the
-    /// head's axis an eye sits, and it was a fraction of the head's width
-    /// back when those were the same number. On a skull `HEAD_DEEP`
-    /// deeper than it is wide, a width puts them inside the face.
+    /// **Which is the whole of what `face_at` is for.** The constant this
+    /// replaces cleared the deepest point of the skull, and was therefore
+    /// a centimetre off the cheek the eyes actually sit on: the pupils are
+    /// 0.42 of the face apart and the section has curved a long way back
+    /// by then. A head with its eyes glued on.
     #[test]
-    fn the_eyes_sit_proud_of_the_skull_they_are_set_in() {
-        let face = super::head_profile(super::EYE_UP).1 * 0.5 * super::HEAD_DEEP;
+    fn the_eyes_sit_proud_of_the_cheek_they_are_set_in() {
+        let (near, far) = (
+            super::EYE_APART - super::EYE_WIDE * 0.5,
+            super::EYE_APART + super::EYE_WIDE * 0.5,
+        );
+        let (middle, _) = super::laid_across(super::EYE_UP, near, far);
+        let front = middle + super::EYE_DEEP * 0.5;
+        let cheek = super::face_at(super::EYE_UP, super::EYE_APART);
 
         assert!(
-            super::EYE_OUT > face,
-            "the eyes sit {:.4} forward of the axis and the skull reaches {:.4}",
-            super::EYE_OUT,
-            face
+            front > cheek && front - cheek < 0.006,
+            "an eye's front is {:.4} and the cheek under it {:.4}",
+            front,
+            cheek
         );
     }
 
@@ -2547,6 +2788,252 @@ mod tests {
             swapped > 4,
             "the legs swapped {} times in five strides",
             swapped
+        );
+    }
+
+    /// The chin that shows is where the head comes out of the neck.
+    ///
+    /// **Which is a fifth of the way up it and not the bottom.** The
+    /// lathe's section is circular, so everything below the height where
+    /// the head is as wide as the neck is a cone inside the neck's
+    /// cylinder, and none of it is ever drawn. Measuring the face from
+    /// the bottom of the mesh put the base of the nose at the throat.
+    #[test]
+    fn the_chin_that_shows_is_where_the_head_comes_out_of_the_neck() {
+        let jaw = super::head_profile(super::CHIN_AT).1;
+
+        assert!(
+            (jaw - super::NECK_WIDE).abs() < 0.004,
+            "the head is {:.4} across at the chin and the neck is {:.4}",
+            jaw,
+            super::NECK_WIDE
+        );
+    }
+
+    /// And the face is laid out on the part of the head that shows.
+    ///
+    /// **The canon's thirds, give or take.** The eye line is halfway up a
+    /// head, the base of the nose halfway again to the chin, and the
+    /// mouth halfway again to that. None of the three is exact on a face
+    /// with a moustache to leave room for, so each is held to a tolerance
+    /// rather than written as a sum.
+    #[test]
+    fn the_face_is_laid_out_on_the_part_of_the_head_that_shows() {
+        for (what, at, canon, slack) in [
+            (
+                "the base of the nose",
+                super::NOSE_FROM,
+                (super::CHIN_AT + super::EYE_UP) * 0.5,
+                0.03,
+            ),
+            (
+                "the mouth",
+                super::MOUTH_UP,
+                (super::CHIN_AT + super::NOSE_FROM) * 0.5,
+                0.03,
+            ),
+            ("the root of the nose", super::NOSE_TO, super::BROW_UP, 0.03),
+        ] {
+            assert!(
+                (at - canon).abs() < slack,
+                "{} is at {:.3} where the canon puts it at {:.3}",
+                what,
+                at,
+                canon
+            );
+        }
+    }
+
+    /// A brow shows along its whole length.
+    ///
+    /// **Thicker than the face bulges past its own chord.** The bar lies
+    /// on the chord between its two ends, so the cheek in the middle of
+    /// it stands a little in front of that line; anything thinner than
+    /// twice the bulge and the middle of the brow is inside the head,
+    /// which is a brow in two halves.
+    #[test]
+    fn a_brow_shows_along_its_whole_length() {
+        let face = super::head_profile(super::BROW_UP).1;
+        let (near, far) = (
+            super::BROW_APART * 0.5 * face,
+            super::BROW_WIDE * 0.5 * face,
+        );
+        let (chord, _) = super::laid_across(super::BROW_UP, near, far);
+        let bulge = super::face_at(super::BROW_UP, (near + far) * 0.5) - chord;
+
+        assert!(
+            super::BROW_OUT * 0.5 > bulge,
+            "a brow stands {:.4} off its chord and the cheek bulges {:.4} past it",
+            super::BROW_OUT * 0.5,
+            bulge
+        );
+    }
+
+    /// The nose stands clear of the brow above it.
+    ///
+    /// **Which is the whole of what a nose does.** A ridge that reaches
+    /// only as far forward as the forehead is a crease, and from the side
+    /// it is nothing at all.
+    #[test]
+    fn the_nose_stands_clear_of_the_brow_above_it() {
+        let (stands, _) = super::nose_ridge();
+        let mut widest: f32 = 0.0;
+
+        for n in 0..=40 {
+            widest = widest.max(super::nose_profile(n as f32 / 40.0).1);
+        }
+
+        let tip = stands + widest * 0.5 * super::NOSE_DEEP;
+        let brow = super::face_at(super::BROW_UP, 0.0);
+
+        assert!(
+            tip - brow > 0.010,
+            "the nose reaches {:.4} and the brow {:.4}",
+            tip,
+            brow
+        );
+    }
+
+    /// And the back of it stays inside the head.
+    ///
+    /// **Or the nose is stuck on rather than grown.** Half the turn is
+    /// behind its own axis, and where that half is in front of the cheek
+    /// what you see from the side is the back of a nose with daylight
+    /// under it.
+    ///
+    /// Only where there is a nose to see: the form closes to a point at
+    /// the tip and again at the root, and a point sitting a few
+    /// millimetres proud of the face is the tip doing its job.
+    #[test]
+    fn the_back_of_the_nose_stays_inside_the_head() {
+        let (stands, lean) = super::nose_ridge();
+        let long = (super::NOSE_TO - super::NOSE_FROM) * super::HEAD_TALL;
+        let mut looked = 0;
+
+        for n in 0..=40 {
+            let v = n as f32 / 40.0;
+            let round = super::nose_profile(v).1 * 0.5 * super::NOSE_DEEP;
+
+            if round < 0.004 {
+                continue;
+            }
+
+            let up = super::NOSE_FROM + (super::NOSE_TO - super::NOSE_FROM) * v;
+            let axis = stands - v * long * lean.sin();
+            let cheek = super::face_at(up, 0.0);
+            looked += 1;
+
+            assert!(
+                axis - round < cheek,
+                "a fifth {:.2} up the nose its back is at {:.4} and the face at {:.4}",
+                v,
+                axis - round,
+                cheek
+            );
+        }
+
+        assert!(
+            looked > 30,
+            "only {} heights up the nose had any width",
+            looked
+        );
+    }
+
+    /// Nothing on the lower face lands on anything else.
+    ///
+    /// **Three things in two centimetres.** The mouth, the moustache over
+    /// it and the base of the nose over that, each of them a bar standing
+    /// a few millimetres off the face, and the first go had all three in
+    /// one black mass with no skin between them.
+    #[test]
+    fn nothing_on_the_lower_face_lands_on_anything_else() {
+        let mouth = super::MOUTH_UP + super::MOUTH_TALL * 0.5 / super::HEAD_TALL;
+        let whisker = super::MOUST_UP - super::MOUST_TALL * 0.5 / super::HEAD_TALL;
+        let over = super::MOUST_UP + super::MOUST_TALL * 0.5 / super::HEAD_TALL;
+
+        assert!(
+            whisker - mouth > 0.03,
+            "the mouth tops out at {:.3} and the moustache starts at {:.3}",
+            mouth,
+            whisker
+        );
+        assert!(
+            over > super::NOSE_FROM - 0.03 && over < super::NOSE_FROM + 0.03,
+            "the moustache tops out at {:.3} and the nose starts at {:.3}",
+            over,
+            super::NOSE_FROM
+        );
+    }
+
+    /// A beard takes in the mouth and stops under the nose.
+    ///
+    /// Asked of the mesh rather than of the constant, because the mesh
+    /// is what gets drawn and because an assertion between two constants
+    /// is one clippy folds away to nothing.
+    #[test]
+    fn a_beard_takes_in_the_mouth_and_stops_under_the_nose() {
+        let top = super::beard_profile(1.0).0 / super::HEAD_TALL;
+
+        assert!(
+            top > super::MOUTH_UP && top < super::NOSE_FROM,
+            "the beard reaches {:.3}, the mouth is at {:.3} and the nose starts at {:.3}",
+            top,
+            super::MOUTH_UP,
+            super::NOSE_FROM
+        );
+    }
+
+    /// And it sits outside the head all the way up, rather than being the
+    /// same surface as the jaw twice over.
+    #[test]
+    fn the_beard_sits_outside_the_jaw_it_grows_on() {
+        for n in 1..=20 {
+            let v = n as f32 / 20.0;
+            let (up, round) = super::beard_profile(v);
+            let jaw = super::head_profile(up / super::HEAD_TALL).1;
+
+            assert!(
+                round > jaw + 0.001,
+                "a fifth {:.2} up, the beard is {:.4} across and the jaw {:.4}",
+                v,
+                round,
+                jaw
+            );
+        }
+    }
+
+    /// The figure of you is clean shaven.
+    ///
+    /// **The same argument as the bald one.** Seed 0 is the figure in the
+    /// mirrors, which is the one head in this building anybody walks up to
+    /// and studies. Whether Jake has a beard is not something this file
+    /// knows, and guessing it on the one face he looks at is the wrong way
+    /// round.
+    #[test]
+    fn the_figure_of_you_is_clean_shaven() {
+        assert!(matches!(super::whiskers(0), super::Whiskers::Shaven));
+    }
+
+    /// And whiskers cross with the hair rather than following it.
+    #[test]
+    fn whiskers_cross_with_the_hair_rather_than_following_it() {
+        let mut seen = std::collections::BTreeSet::new();
+
+        for seed in 0..40 {
+            seen.insert((
+                super::hair(seed, 6),
+                match super::whiskers(seed) {
+                    super::Whiskers::Shaven => 0,
+                    super::Whiskers::Moustache => 1,
+                    super::Whiskers::Beard => 2,
+                },
+            ));
+        }
+
+        assert!(
+            seen.len() > 12,
+            "forty people wear {} heads between them",
+            seen.len()
         );
     }
 }
