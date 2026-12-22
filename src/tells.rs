@@ -252,8 +252,8 @@ pub const MIRROR_CASE_HINT: &str = "another of these is not a book";
 /// standing in the nook hunting the catch. Jake, 2026-12-21. From inside
 /// there is no catch left to hunt: you came through it, so it is a door and
 /// says what the building's other doors say.
-pub const CASE_BACK: &str = "[COPY - Jake] the back of the bookcase";
-pub const CASE_PUSH_OPEN: &str = "[COPY - Jake] Click or press enter to push it open.";
+pub const CASE_BACK: &str = "the back of the bookcase";
+pub const CASE_PUSH_OPEN: &str = "Click or press enter to push it open.";
 
 /// What the pair in the hall of mirrors is called and what to do with it,
 /// given whether it stands open and whether you are the side of it that has
