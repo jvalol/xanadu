@@ -2011,7 +2011,7 @@ struct Arcade {
     /// barrels and the bell. Spec 0033.
     body: Option<MeshId>,
     head: Option<MeshId>,
-    hair: Option<MeshId>,
+    hair: [Option<MeshId>; people::CUTS.len()],
     nose: Option<MeshId>,
     beard: Option<MeshId>,
     collar: Option<MeshId>,
@@ -3170,7 +3170,7 @@ impl Arcade {
             wash: None,
             sky_peak: Vec3::ONE,
             carved_head: None,
-            hair: None,
+            hair: [None; people::CUTS.len()],
             nose: None,
             beard: None,
             collar: None,
@@ -10361,7 +10361,10 @@ impl Arcade {
             // comes off one wheel, which gives a circular section, and a
             // chest is half again as wide as it is deep. The limbs keep
             // the round one, because an arm and a leg are round.
-            let broad = vec3(built.wide, built.tall, built.wide * people::TORSO_DEEP);
+            // The chest takes `girth` rather than `wide`, so a build is
+            // two numbers and not a zoom: see `people::STOUTER`. The
+            // limbs and the head keep `wide`.
+            let broad = vec3(built.girth, built.tall, built.girth * people::TORSO_DEEP);
             // **A head is not round either.** The same argument as `broad`
             // above, one size down: the lathe gives a circular section and
             // a head is 0.152 across and 0.196 through. See
@@ -10370,10 +10373,17 @@ impl Arcade {
             // section rather than each having its own, and there is no
             // round one left: the head was the only thing using it.
             let skull = vec3(built.wide, built.wide, built.wide * people::HEAD_DEEP);
-            let which = shade % aim::COATS.len();
-            let coat = aim::COATS[which];
-            let trousers = aim::TROUSERS[which];
-            let skin = aim::HEADS[which];
+            // **One hash per slot, not one remainder for the lot.** See
+            // `people::worn`: four lists off `shade % 4` is four people
+            // in the building and the fifth wearing the first one's
+            // whole kit.
+            let coat = aim::COATS[people::worn(shade, people::Worn::Coat, aim::COATS.len())];
+            let trousers =
+                aim::TROUSERS[people::worn(shade, people::Worn::Trousers, aim::TROUSERS.len())];
+            let skin = aim::HEADS[people::worn(shade, people::Worn::Skin, aim::HEADS.len())];
+            // and the hair's colour, which the beard and the brows take
+            // as well, since a brow is hair and so is a beard
+            let whisker = aim::HAIRS[people::hair_colour(shade, aim::HAIRS.len())];
             // which way is their right, for hanging the limbs off
             let side = up * vec3(facing.cos(), 0.0, facing.sin());
             // and which way they are walking, for putting a foot that way
@@ -10586,7 +10596,7 @@ impl Arcade {
                                 .with_rotation(held)
                                 .with_scale(broad),
                         ),
-                        aim::CLOAKS[which],
+                        aim::CLOAKS[people::worn(shade, people::Worn::Cloak, aim::CLOAKS.len())],
                         aim::NO_SHINE,
                     );
                 }
@@ -10650,7 +10660,7 @@ impl Arcade {
                     scene.push_material(
                         cube,
                         &rides(laid(people::BROW_UP, near, far, hand, size)),
-                        aim::BROWS[which],
+                        whisker,
                         aim::NO_SHINE,
                     );
                 }
@@ -10690,8 +10700,6 @@ impl Arcade {
                 // beard or mustaches.* Whatever colour the hair is,
                 // whether or not there is any, so that a bald man's beard
                 // is still his own.
-                let whisker = aim::HAIRS[people::hair_colour(shade, aim::HAIRS.len())];
-
                 match (people::whiskers(shade), beard) {
                     (people::Whiskers::Beard, Some(beard)) => {
                         scene.push_material(
@@ -10761,20 +10769,49 @@ impl Arcade {
                 // them.* A cap off the skull's own curve, in one of six
                 // colours taken off a different slice of the seed, and
                 // one in seven has none. See `people::hair`.
-                if let (Some(hair), Some(colour)) = (hair, people::hair(shade, aim::HAIRS.len())) {
+                //
+                // **In one of three cuts**, since 2026-12-22: a cap is
+                // the last thing on these heads that came in one size,
+                // and the longest of them hangs behind as well.
+                let cut = people::cut(shade);
+
+                if let (Some(cap), Some(colour)) =
+                    (hair[cut], people::hair(shade, aim::HAIRS.len()))
+                {
+                    let (from, tips) = people::CUTS[cut];
+
                     scene.push_material(
-                        hair,
+                        cap,
                         &rides(
                             Transform::at(up_to(
-                                people::HEAD_FROM
-                                    + people::HEAD_TALL * (people::HAIR_FROM + people::HAIR_LIFT),
+                                people::HEAD_FROM + people::HEAD_TALL * (from + people::HAIR_LIFT),
                             ))
-                            .with_rotation(held * glam::Quat::from_rotation_x(people::HAIR_TIPS))
+                            .with_rotation(held * glam::Quat::from_rotation_x(tips))
                             .with_scale(skull),
                         ),
                         aim::HAIRS[colour],
                         aim::NO_SHINE,
                     );
+
+                    if cut == people::FALLS {
+                        scene.push_material(
+                            head,
+                            &rides(
+                                Transform::at(
+                                    up_to(people::HEAD_FROM + people::FALL_FROM)
+                                        - faces * (people::FALL_BACK * built.wide),
+                                )
+                                .with_rotation(held)
+                                .with_scale(glam::vec3(
+                                    people::FALL_WIDE / people::HEAD_WIDE * built.wide,
+                                    people::FALL_TALL / people::HEAD_TALL * built.tall,
+                                    people::FALL_THICK / people::HEAD_WIDE * built.wide,
+                                )),
+                            ),
+                            aim::HAIRS[colour],
+                            aim::NO_SHINE,
+                        );
+                    }
                 }
             }
 
@@ -15940,8 +15977,13 @@ impl Game for Arcade {
             Some(renderer.add_mesh(&cellar::turned(people::SIDES, 22, people::torso_profile)));
         self.head =
             Some(renderer.add_mesh(&cellar::turned(people::SIDES, 16, people::head_profile)));
-        self.hair =
-            Some(renderer.add_mesh(&cellar::turned(people::SIDES, 10, people::hair_profile)));
+        for (cut, mesh) in self.hair.iter_mut().enumerate() {
+            *mesh = Some(
+                renderer.add_mesh(&cellar::turned(people::SIDES, 10, move |v| {
+                    people::hair_profile(cut, v)
+                })),
+            );
+        }
         self.nose =
             Some(renderer.add_mesh(&cellar::turned(people::SIDES, 8, people::nose_profile)));
         self.beard =

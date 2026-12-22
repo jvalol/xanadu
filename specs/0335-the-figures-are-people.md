@@ -238,6 +238,51 @@ him the bald one. That is the figure in the mirrors and the one head
 anybody walks up to and studies, and whether Jake has a beard is not
 something this file knows.
 
+## Variety, 2026-12-22
+
+The last of what Jake named on 2026-12-21: *very little variety between
+each of them.* Four faults, and only the last is a palette.
+
+**Four lists came off one remainder.** The coat, the trousers, the skin
+and the brows were all `shade % 4`, so the building held four people and
+the fifth wore the first one's whole kit. `people::worn` hashes the seed
+with the slot, so a green coat says nothing about the trousers under it.
+The rates stay remainders, because how often somebody is bald or bearded
+is a share and `seed % 7` says a seventh in a way no hash does.
+
+**The lists were short and all one lightness.** Seven coats, six
+trousers and eight skins now, and the coats run 0.085 to 0.35 where they
+ran 0.125 to 0.235. Hue is gone at forty metres and lightness is not, so
+a pale coat and a near black one in the same street are what lets you
+count the people in it.
+
+**`BROWS` is deleted.** A brow is hair: it takes the hair's colour, the
+way the beard already did. Two lists of one thing drift, and this was
+one of them waiting to happen.
+
+**One cap was the last thing in one size.** Three cuts, each a hairline
+and a tip: a high one, the usual, and a low one that hangs behind as
+well. The tip is what makes a low hairline possible, since a lathe's rim
+is level and 0.52 flat is a fringe over the eyes. The hank behind is the
+head's own egg squashed and set back past the skull, because a lathe is
+the same all the way round and hair down the back is not.
+
+The cap's rim also eases onto the scalp over its first eighth rather
+than starting full width. Two millimetres proud from the first ring is a
+step all the way round the head, which is the brim of a cap and read as
+one.
+
+**And a build was one number, which is a zoom.** `wide` scaled the arms,
+the legs, the chest and the head together, so the crowd was one figure
+at different distances. The chest takes `girth` now, which is `wide`
+plus its own roll: 0.22 either way against the limbs' 0.11, added rather
+than rolled alone so a barrel chest does not arrive on twig arms. The
+head stays on `wide`, because head breadth is what varies least on a
+grown person and an oversized head is the doll this spec opened with.
+
+Stature is untouched at 0.075 either way. Widening it is the part of
+variety that would read as a second build, which is parked.
+
 ## What the canon is, and what it is not for
 
 The body has been on Richer's 7.5-head figure since November and most of
@@ -302,6 +347,19 @@ to answer before leaning on it.
   `people::tests::the_figure_of_you_is_clean_shaven`
 - Whiskers cross with the hair rather than following it. —
   `people::tests::whiskers_cross_with_the_hair_rather_than_following_it`
+- A hundred people are not four people. —
+  `people::tests::a_hundred_people_are_not_four_people`
+- Every colour in every list is worn by somebody in a crowd. —
+  `people::tests::every_colour_in_every_list_turns_up_in_a_crowd`
+- No coat is the colour of any trousers or any skin, and no list holds
+  one colour twice. —
+  `people::tests::nobody_is_one_colour_from_crown_to_toe`
+- No cut hangs its hairline over the eyes once it is tipped. —
+  `people::tests::no_cut_hangs_its_hairline_over_the_eyes`
+- The hank behind the long cut clears the skull and reaches the neck. —
+  `people::tests::the_fall_hangs_behind_the_head_and_not_in_it`
+- A build is a chest and a frame rather than a zoom. —
+  `people::tests::a_build_is_a_chest_and_a_frame_and_not_a_zoom`
 
 ### Verified by hand
 
@@ -318,11 +376,9 @@ to answer before leaning on it.
 
 ## What is left
 
-In the order it is worth doing, which is the order of how much each one
-buys.
-
-- **Variety across the rest**: skin, coats, and a build spread wider
-  than it has.
+Nothing, bar what is parked below. The list this section carried from
+2026-12-21 is done: the arms, the neck, the head, the face, the hair and
+the variety.
 
 ## Parked
 

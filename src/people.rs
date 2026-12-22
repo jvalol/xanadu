@@ -41,8 +41,10 @@ pub const TALL: f32 = 1.73;
 pub struct Build {
     /// A share of `TALL`.
     pub tall: f32,
-    /// A share of how wide the parts are drawn.
+    /// A share of how wide the parts are drawn: the limbs and the head.
     pub wide: f32,
+    /// And the chest, which goes further either way. See `STOUTER`.
+    pub girth: f32,
 }
 
 /// How tall and how heavy the person with this seed is.
@@ -62,15 +64,38 @@ pub fn built(seed: usize) -> Build {
         (n % 10_000) as f32 / 10_000.0
     };
 
+    let tall = 1.0 + (roll() - 0.5) * 2.0 * TALLER;
+    let wide = 1.0 + (roll() - 0.5) * 2.0 * HEAVIER;
+
     Build {
-        tall: 1.0 + (roll() - 0.5) * 2.0 * TALLER,
-        wide: 1.0 + (roll() - 0.5) * 2.0 * HEAVIER,
+        tall,
+        wide,
+        girth: wide + (roll() - 0.5) * 2.0 * STOUTER,
     }
 }
 
 /// How far either way of the standard a person may be.
 pub const TALLER: f32 = 0.075;
 pub const HEAVIER: f32 = 0.11;
+
+/// And how much further the chest alone may go.
+///
+/// **Because a build is not one number.** `wide` scaled the arms, the
+/// legs, the chest and the head together, so everybody was the same
+/// person photographed from nearer or further away: that is a zoom,
+/// not a build. Stature spread one way and girth the other is what
+/// tells two people apart across a room.
+///
+/// It is added to `wide` rather than rolled on its own, so a barrel
+/// chest does not arrive on twig arms. Together they give the chest
+/// 0.22 either way against the limbs' 0.11, which is roughly how the
+/// two actually run in a population.
+///
+/// The head is deliberately left out of it, on `wide` alone. Head
+/// breadth is the measurement that varies least on a grown person, and
+/// a heavy man with a head a fifth over size is the doll Jake started
+/// this by naming.
+pub const STOUTER: f32 = 0.11;
 
 /// The bar of shadow over the eyes, which is how you can tell which way
 /// somebody is facing.
@@ -238,7 +263,22 @@ pub const BAR_THICK: f32 = 0.035;
 /// **Above the brow, which is at `BROW_UP`.** A lathe is the same all the
 /// way round, so whatever this is at the back it is at the front too, and
 /// a hairline level with the eyes is a fringe somebody cannot see past.
-pub const HAIR_FROM: f32 = 0.62;
+/// **Three of them, because a cut is a pick like a coat's colour.**
+/// Jake, 2026-12-22: *hair is a cultural and personal thing, not a
+/// gender thing.* One cap on every head that had any was the last
+/// thing about these people that came in one size.
+///
+/// Each is a hairline and how far the cap is tipped back, in radians,
+/// and the second is what makes the first work. A lathe's rim is level
+/// and a hairline is not: flat on, the first cap was a bathing cap, the
+/// same height at the brow, the ear and the nape. Tipped, the rim
+/// climbs at the brow and drops at the nape, so a low hairline can be
+/// low at the back without being a fringe over the eyes. The long one
+/// would be exactly that without its tip, since 0.52 is under `BROW_UP`.
+pub const CUTS: [(f32, f32); 3] = [(0.74, 0.14), (0.63, 0.22), (0.52, 0.34)];
+
+/// Which of them somebody has. The longest also gets the fall behind.
+pub const FALLS: usize = 2;
 
 /// How far proud of the skull the hair stands, and how far above its
 /// crown.
@@ -250,34 +290,88 @@ pub const HAIR_FROM: f32 = 0.62;
 pub const HAIR_PROUD: f32 = 1.065;
 pub const HAIR_LIFT: f32 = 0.022;
 
-/// How far the cap is tipped back, in radians.
+/// The hank of hair that hangs behind the longest cut.
 ///
-/// **A lathe's rim is level and a hairline is not.** Flat on, the first
-/// one was a bathing cap: the same height at the brow, the ear and the
-/// nape, so from behind most of the back of the head was bare below it
-/// and from the front it was a line ruled across the forehead. Tipped
-/// back, the rim rises at the brow and falls at the nape, which is the
-/// shape of a hairline and costs one rotation.
-pub const HAIR_TIPS: f32 = 0.20;
+/// **Behind, because a lathe cannot be.** Hair down the back wants a
+/// shape that is there at the nape and not at the chin, and everything
+/// else on this head is turned, which is the same all the way round. So
+/// this is the head's own egg squashed flat and set back past the
+/// skull: rounded at the crown and at the shoulder, wider than the neck
+/// it hangs either side of, and hidden by the face from straight ahead.
+///
+/// `FALL_FROM` is where its bottom sits, off `HEAD_FROM`, and
+/// `FALL_BACK` how far behind the head's axis.
+pub const FALL_WIDE: f32 = HEAD_WIDE * 1.09;
+pub const FALL_TALL: f32 = 0.26;
+pub const FALL_THICK: f32 = 0.095;
+pub const FALL_FROM: f32 = -0.13;
+pub const FALL_BACK: f32 = 0.078;
 
-/// Which hair somebody has, and whether they have any.
-///
-/// **Not `seed % kinds`,** which is what picks the coat, the trousers, the
-/// skin and the brows, all four off the same remainder. Taking hair off
-/// the same one would mean coat 2 always came with hair 2 and the crowd
-/// would still repeat every four. A different slice of the seed, so the
-/// two run independently.
-/// What colour somebody's hair is, whether or not they have any: a bald
-/// man's beard is the colour his hair would have been, so the two cannot
-/// each work it out.
-pub fn hair_colour(seed: usize, kinds: usize) -> usize {
-    if kinds == 0 {
-        0
-    } else {
-        (seed / 3) % kinds
-    }
+/// The parts of somebody's kit that are picked off a list.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Worn {
+    Coat,
+    Trousers,
+    Skin,
+    Hair,
+    Cut,
+    Cloak,
 }
 
+/// Which of `kinds` this seed gets for one of those.
+///
+/// **Four lists off one remainder is four people.** The coat, the
+/// trousers, the skin and the brows all came off `seed % 4`, so colour
+/// did its work at a glance and then the eye found the fifth person
+/// wearing the first one's whole kit. Jake, 2026-12-21: *very little
+/// variety between each of them.*
+///
+/// **And a different divisor per slot is not the answer either.** Hair
+/// took `seed / 3` and whiskers `seed % 5` for exactly this reason, each
+/// with a paragraph saying why that number and not another. Three ad hoc
+/// slices is three things to reason about and a fourth one coming. One
+/// hash, salted by the slot, so a green coat says nothing about the
+/// trousers under it and nobody has to pick a coprime.
+///
+/// The rates stay remainders: how often somebody is bald or bearded is a
+/// share rather than a pick, and `seed % 7` says a seventh in a way no
+/// hash does.
+pub fn worn(seed: usize, slot: Worn, kinds: usize) -> usize {
+    if kinds == 0 {
+        return 0;
+    }
+
+    let salt = match slot {
+        Worn::Coat => 0u32,
+        Worn::Trousers => 1,
+        Worn::Skin => 2,
+        Worn::Hair => 3,
+        Worn::Cut => 4,
+        Worn::Cloak => 5,
+    };
+    let mut n = (seed as u32)
+        .wrapping_mul(0x9E37_79B9)
+        .wrapping_add(salt.wrapping_mul(0x85EB_CA6B))
+        ^ 0x5BF0_3635;
+
+    n ^= n << 13;
+    n ^= n >> 17;
+    n ^= n << 5;
+
+    n as usize % kinds
+}
+
+/// What colour somebody's hair is, whether or not they have any.
+///
+/// **One answer for the hair, the beard and the brows.** A bald man's
+/// beard is the colour his hair would have been, and a brow is hair, so
+/// three places wanting the same number is three places that would come
+/// apart.
+pub fn hair_colour(seed: usize, kinds: usize) -> usize {
+    worn(seed, Worn::Hair, kinds)
+}
+
+/// Which hair somebody has, and whether they have any.
 pub fn hair(seed: usize, kinds: usize) -> Option<usize> {
     // **Three and not nought.** One in seven has no hair, and the figure
     // of you in the mirrors is seed 0 like everybody's first: on `== 0`
@@ -290,15 +384,27 @@ pub fn hair(seed: usize, kinds: usize) -> Option<usize> {
     Some(hair_colour(seed, kinds))
 }
 
-/// The cap of it: the top of the skull, grown a little.
-pub fn hair_profile(v: f32) -> (f32, f32) {
+/// Which cut somebody has.
+pub fn cut(seed: usize) -> usize {
+    worn(seed, Worn::Cut, CUTS.len())
+}
+
+/// The cap of one: the top of the skull, grown a little.
+pub fn hair_profile(cut: usize, v: f32) -> (f32, f32) {
+    let from = CUTS[cut.min(CUTS.len() - 1)].0;
     let v = v.clamp(0.0, 1.0);
-    let tall = HEAD_TALL * (1.0 - HAIR_FROM);
+    let tall = HEAD_TALL * (1.0 - from);
     // the height on the skull this ring of the cap is copied from, which
     // is `HAIR_LIFT` below the height it is drawn at
-    let up = HAIR_FROM + v * (1.0 - HAIR_FROM);
+    let up = from + v * (1.0 - from);
+    // **And the rim tucks in rather than ending in a cliff.** Full
+    // `HAIR_PROUD` from the first ring is a two millimetre step all the
+    // way round the head, which is the brim of a cap and reads as one.
+    // Easing the excess in over the first eighth puts the rim on the
+    // scalp and lets the cap lift off it above that.
+    let proud = 1.0 + (HAIR_PROUD - 1.0) * (v / 0.125).clamp(0.0, 1.0);
 
-    (v * tall, head_profile(up).1 * HAIR_PROUD)
+    (v * tall, head_profile(up).1 * proud)
 }
 
 pub fn helm_profile(v: f32) -> (f32, f32) {
@@ -1817,18 +1923,108 @@ mod tests {
 
         for seed in 0..84usize {
             let hair = super::hair(seed, 6);
-            seen.insert((seed % 4, hair));
+            seen.insert((super::worn(seed, super::Worn::Coat, 7), hair));
             if hair.is_none() {
                 bald += 1;
             }
         }
 
         assert!(
-            seen.len() >= 24,
-            "eighty-four people wear {} of the 28 coat-and-hair pairs there are",
+            seen.len() >= 30,
+            "eighty-four people wear {} of the 49 coat-and-hair pairs there are",
             seen.len()
         );
         assert_eq!(bald, 12, "one in seven of eighty-four is twelve");
+    }
+
+    /// And nobody turns up in the whole of somebody else's kit.
+    ///
+    /// **This is the test the old crowd failed.** Four lists off
+    /// `seed % 4` gave four kits, so the fifth person in a room was the
+    /// first one again down to the trouser. Jake, 2026-12-21: *very
+    /// little variety between each of them.*
+    #[test]
+    fn a_hundred_people_are_not_four_people() {
+        let mut seen = std::collections::BTreeSet::new();
+
+        for seed in 0..100usize {
+            seen.insert((
+                super::worn(seed, super::Worn::Coat, 7),
+                super::worn(seed, super::Worn::Trousers, 6),
+                super::worn(seed, super::Worn::Skin, 8),
+                super::hair(seed, 6),
+                super::cut(seed),
+                super::whiskers(seed) == super::Whiskers::Beard,
+            ));
+        }
+
+        assert!(
+            seen.len() >= 95,
+            "a hundred people turn up in {} kits",
+            seen.len()
+        );
+    }
+
+    /// And every one of each list is worn by somebody.
+    ///
+    /// **A colour nobody wears is a colour that is not there.** A hash
+    /// that happens to skip one of eight skins costs an eighth of the
+    /// variety this was all for, and nothing else would notice.
+    #[test]
+    fn every_colour_in_every_list_turns_up_in_a_crowd() {
+        for (what, slot, kinds) in [
+            ("coats", super::Worn::Coat, 7usize),
+            ("trousers", super::Worn::Trousers, 6),
+            ("skins", super::Worn::Skin, 8),
+            ("hairs", super::Worn::Hair, 6),
+            ("cloaks", super::Worn::Cloak, 4),
+        ] {
+            let seen: std::collections::BTreeSet<usize> = (0..60usize)
+                .map(|seed| super::worn(seed, slot, kinds))
+                .collect();
+
+            assert_eq!(
+                seen.len(),
+                kinds,
+                "sixty people wear {} of the {} {}",
+                seen.len(),
+                kinds,
+                what
+            );
+        }
+    }
+
+    /// And a build is two numbers rather than one.
+    ///
+    /// **One number is a zoom and not a build.** `wide` scaled the
+    /// limbs, the chest and the head together, so everybody was the
+    /// same figure seen from nearer or further off. The chest takes
+    /// `girth`, which is `wide` plus its own roll, so the spread across
+    /// a crowd is twice the limbs' and a barrel chest still arrives on
+    /// arms that match it.
+    #[test]
+    fn a_build_is_a_chest_and_a_frame_and_not_a_zoom() {
+        let (mut thinnest, mut stoutest, mut furthest) = (f32::MAX, f32::MIN, 0.0f32);
+
+        for seed in 0..200usize {
+            let built = super::built(seed);
+
+            thinnest = thinnest.min(built.girth);
+            stoutest = stoutest.max(built.girth);
+            furthest = furthest.max((built.girth - built.wide).abs());
+        }
+
+        assert!(
+            stoutest - thinnest > 2.0 * super::HEAVIER * 1.4,
+            "two hundred chests run from {:.3} to {:.3}, which is no wider than the limbs",
+            thinnest,
+            stoutest
+        );
+        assert!(
+            furthest > super::STOUTER * 0.8,
+            "the stoutest chest is only {:.3} off the arms hanging either side of it",
+            furthest
+        );
     }
 
     /// And the one head you can walk up to is not the bald one.
@@ -1844,20 +2040,69 @@ mod tests {
     /// And a cap stands on the skull rather than in it.
     #[test]
     fn the_hair_sits_outside_the_head_all_the_way_round() {
-        for step in 0..=20 {
-            let v = step as f32 / 20.0;
-            let up = super::HAIR_FROM + v * (1.0 - super::HAIR_FROM);
-            let (_, skull) = super::head_profile(up);
-            let (_, hair) = super::hair_profile(v);
+        for (cut, (from, _)) in super::CUTS.iter().enumerate() {
+            for step in 0..=20 {
+                let v = step as f32 / 20.0;
+                let up = from + v * (1.0 - from);
+                let (_, skull) = super::head_profile(up);
+                let (_, hair) = super::hair_profile(cut, v);
+
+                assert!(
+                    hair >= skull - 1e-6,
+                    "cut {} a fifth of the way up at {:.2} is {:.4} inside a skull of {:.4}",
+                    cut,
+                    v,
+                    hair,
+                    skull
+                );
+            }
+        }
+    }
+
+    /// And no cut's hairline ends up below the brow once it is tipped.
+    ///
+    /// **Which is what the tip is for.** The long one's rim is at 0.52
+    /// flat, under `BROW_UP`, and a lathe is the same all the way round:
+    /// level, that is a fringe somebody cannot see past. Tipped, the rim
+    /// climbs at the brow by the head's own depth times the sine of the
+    /// tip, and drops at the nape by the same, which is where a long cut
+    /// should be low.
+    #[test]
+    fn no_cut_hangs_its_hairline_over_the_eyes() {
+        for (cut, (from, tips)) in super::CUTS.iter().enumerate() {
+            let deep = super::face_at(*from, 0.0);
+            let front = from + (deep * tips.sin()) / super::HEAD_TALL;
 
             assert!(
-                hair >= skull - 1e-6,
-                "a fifth of the way up at {:.2} the hair is {:.4} inside a skull of {:.4}",
-                v,
-                hair,
-                skull
+                front > super::BROW_UP,
+                "cut {} comes down to {:.3} at the brow, which is at {:.3}",
+                cut,
+                front,
+                super::BROW_UP
             );
         }
+    }
+
+    /// And the hank behind the long one clears the skull it hangs off.
+    #[test]
+    fn the_fall_hangs_behind_the_head_and_not_in_it() {
+        let skull = super::face_at(super::EYE_UP, 0.0) * super::HAIR_PROUD;
+        let back = super::FALL_BACK + super::FALL_THICK * 0.5;
+        let neck = super::NECK_WIDE * 0.5;
+        let front = super::FALL_BACK - super::FALL_THICK * 0.5;
+
+        assert!(
+            back > skull,
+            "the fall reaches {:.4} behind the axis and the hair {:.4}",
+            back,
+            skull
+        );
+        assert!(
+            front < neck,
+            "the fall starts {:.4} behind the axis and the neck reaches {:.4}",
+            front,
+            neck
+        );
     }
 
     // --- spec 0067: somebody with somewhere to be -------------------------
@@ -2538,33 +2783,32 @@ mod tests {
     /// material in the shape of a person is what a shop window dresses.
     #[test]
     fn nobody_is_one_colour_from_crown_to_toe() {
-        for which in 0..crate::aim::COATS.len() {
-            let coat = crate::aim::COATS[which];
-            let trousers = crate::aim::TROUSERS[which];
-            let head = crate::aim::HEADS[which];
+        // **Every pair, not every index.** The three lists were read
+        // side by side and asked whether entry `n` of one matched entry
+        // `n` of the next, which only ever held because one remainder
+        // picked all three. They are seven, six and eight now and each
+        // comes off its own hash, so any coat can meet any trousers.
+        for coat in crate::aim::COATS {
+            for trousers in crate::aim::TROUSERS {
+                assert_ne!(coat, trousers, "somebody is one colour below the neck");
+            }
 
-            assert_ne!(
-                coat, trousers,
-                "guest {} is one colour below the neck",
-                which
-            );
-            assert_ne!(
-                coat, head,
-                "guest {}'s head is the colour of their coat",
-                which
-            );
+            for head in crate::aim::HEADS {
+                assert_ne!(coat, head, "somebody's head is the colour of their coat");
+            }
         }
 
-        assert_eq!(crate::aim::COATS.len(), crate::aim::TROUSERS.len());
-        assert_eq!(crate::aim::COATS.len(), crate::aim::HEADS.len());
-
         // and a corridor of them is not one person repeated
-        for which in 1..crate::aim::COATS.len() {
-            assert_ne!(
-                crate::aim::COATS[which],
-                crate::aim::COATS[0],
-                "two guests are wearing the same coat"
-            );
+        for list in [
+            &crate::aim::COATS[..],
+            &crate::aim::TROUSERS[..],
+            &crate::aim::HEADS[..],
+        ] {
+            for (n, one) in list.iter().enumerate() {
+                for other in list.iter().skip(n + 1) {
+                    assert_ne!(one, other, "two of one list are the same colour");
+                }
+            }
         }
     }
 

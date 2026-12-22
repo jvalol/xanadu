@@ -2130,24 +2130,41 @@ pub const BACK_CEILING: Vec4 = vec4(0.17, 0.17, 0.18, 1.0);
 /// Dark, because they are in a hallway lit by sconces at 1.85 and a colour
 /// here is a multiplier rather than a paint. Four of them so a corridor is
 /// not one person repeated, and no two share a head.
-pub const COATS: [Vec4; 4] = [
+/// **Seven, and picked apart from the trousers.** Four coats, four
+/// trousers and four skins all came off `shade % 4`, so the building
+/// held four people and the fifth wore the first one's whole kit.
+/// `people::worn` picks each off its own hash now, and seven against
+/// six against eight does not come round.
+///
+/// **And spread by lightness, not only by hue.** The four sat between
+/// 0.125 and 0.235, which is a tenth of a stop apart: under one lamp
+/// they all came out the same tan and the crowd read as a uniform.
+/// Three more take the range from 0.085 to 0.35, so there is a pale
+/// coat and a near black one in a street and the eye has something to
+/// tell them apart by at forty metres, where hue is gone and lightness
+/// is not. Undyed wool, walnut, and cloth dyed until it stopped taking
+/// any more.
+pub const COATS: [Vec4; 7] = [
     vec4(0.16, 0.17, 0.235, 1.0),
     vec4(0.235, 0.145, 0.13, 1.0),
     vec4(0.125, 0.185, 0.175, 1.0),
     vec4(0.2, 0.185, 0.125, 1.0),
+    vec4(0.350, 0.332, 0.295, 1.0),
+    vec4(0.085, 0.082, 0.095, 1.0),
+    vec4(0.175, 0.142, 0.105, 1.0),
 ];
 
-pub const TROUSERS: [Vec4; 4] = [
+/// Darker than the coats, because trousers take the dirt and nobody
+/// wastes a good dye below the waist.
+pub const TROUSERS: [Vec4; 6] = [
     vec4(0.1, 0.105, 0.125, 1.0),
     vec4(0.135, 0.125, 0.145, 1.0),
     vec4(0.09, 0.1, 0.115, 1.0),
     vec4(0.125, 0.11, 0.1, 1.0),
+    vec4(0.115, 0.095, 0.078, 1.0),
+    vec4(0.235, 0.215, 0.185, 1.0),
 ];
 
-/// The bar of shadow over somebody's eyes, which is the only thing on
-/// their face. A shade of their own skin rather than black: a black bar
-/// is a visor, and the point of this is to say which way somebody is
-/// turned without saying anything else about them.
 /// What the ones at the top of the bridge wear over their shoulders.
 /// Dyed wool: the colours a person could actually get out of a plant,
 /// which is most of why old cloth looks the way it does.
@@ -2186,22 +2203,13 @@ pub const HORN: Vec4 = vec4(0.30, 0.255, 0.185, 1.0);
 /// as a whole.
 pub const KERB: Vec4 = vec4(0.60, 0.62, 0.70, 1.0);
 
-pub const BROWS: [Vec4; 4] = [
-    vec4(0.185, 0.135, 0.10, 1.0),
-    vec4(0.105, 0.075, 0.055, 1.0),
-    vec4(0.225, 0.17, 0.135, 1.0),
-    vec4(0.145, 0.10, 0.07, 1.0),
-];
-
-/// Hair, which is the first thing about one of these figures that is not
-/// shared out of a list of four.
+/// Hair, and the brows and whiskers that take their colour from it.
 ///
-/// **Six and not four.** The coat, the trousers, the skin and the brows all
-/// come off `shade % 4`, so there are four people in the building and the
-/// fifth is the first one again. Six hairs taken off a different slice of
-/// the seed cross with the four to give twenty-four, and one in seven has
-/// none at all. Jake, 2026-12-21: *very little variety between each of
-/// them.*
+/// **Six.** This was the first list here not shared out of a list of
+/// four, which was the fault: the coat, the trousers, the skin and the
+/// brows all came off `shade % 4`. They each have their own hash now,
+/// see `people::worn`, and `BROWS` is gone, because a brow is hair.
+/// Jake, 2026-12-21: *very little variety between each of them.*
 ///
 /// Dark. Hair at this light is nearly black whatever colour it is, and a
 /// head of 0.5 grey beside a face of 0.34 is a wig.
@@ -2222,11 +2230,25 @@ pub const HAIRS: [Vec4; 6] = [
 /// between, and off toward red.
 pub const MOUTH: Vec4 = vec4(0.160, 0.090, 0.084, 1.0);
 
-pub const HEADS: [Vec4; 4] = [
+/// Skin, which is eight because four was the number that made a crowd
+/// read as one person over and over.
+///
+/// **Spread rather than shaded.** The four were four steps down one
+/// line, so a crowd of them read as the same person under four lamps.
+/// These run from 0.17 to 0.47 and the undertone moves across them as
+/// well as the lightness. The darkest was 0.145 for an evening and went
+/// to pure silhouette in the mirror corridor: the nose and the mouth
+/// were drawn and could not be seen, which is geometry paid for and
+/// thrown away.
+pub const HEADS: [Vec4; 8] = [
     vec4(0.34, 0.25, 0.185, 1.0),
     vec4(0.2, 0.145, 0.105, 1.0),
     vec4(0.41, 0.315, 0.25, 1.0),
     vec4(0.27, 0.185, 0.13, 1.0),
+    vec4(0.47, 0.375, 0.305, 1.0),
+    vec4(0.170, 0.118, 0.085, 1.0),
+    vec4(0.325, 0.220, 0.150, 1.0),
+    vec4(0.385, 0.300, 0.245, 1.0),
 ];
 
 /// What the glazing of the lantern on the imaginarium's roof burns at, per
