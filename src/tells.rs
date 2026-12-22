@@ -23,8 +23,16 @@
 //! Elsewhere by choice: `says.rs` is what `--help` prints, `keys.rs` is
 //! the list behind H, `aim.rs` is the help plate, and `tesseract.rs` is
 //! what the hypercube tells you when you are lost in it. All four are
-//! signed. `mandel::says`, `display::knob_says` and `kociemba::says` read
-//! a state this file would have to be handed whole, and stay with it.
+//! signed. `display::knob_says` and `kociemba::says` read a state this
+//! file would have to be handed whole, and stay with it.
+//!
+//! `mandel::says` was on that list until 2026-12-22 and should not have
+//! been. What its two lines need is a count and a ceiling, not a
+//! `View`, and the test is the words rather than the argument: left in
+//! `mandel.rs` they were the one piece of copy in this building guarded
+//! by a marker and nothing behind it, since that file is outside
+//! `.copy-files`. The branch that picks which of the two to show is
+//! still in `mandel.rs`, where the state is.
 
 /// The weight, going and still.
 ///
@@ -160,6 +168,35 @@ pub fn cube_hint(keys: &str, next: &str) -> String {
 
 pub fn cube_scramble(keys: &str) -> String {
     format!("{}. Enter scrambles it", keys)
+}
+
+/// The window on the gallery wall, and how far into it you have dived.
+///
+/// **Counted against the thousand rather than on its own.** Spec 0039
+/// gave the panel a readout and nothing to read it against: it printed
+/// "140 times in" while `mandel::DIVED` sat at a thousand, so the one
+/// station whose end is a number was the one station you could not tell
+/// you were near. Jake, 2026-12-21: *without numbers how would anyone
+/// know if they're close.* The other four end somewhere you can see.
+///
+/// **And it lives here now**, 2026-12-22. The module doc above used to
+/// name `mandel::says` as one of three that read a state this file
+/// would have to be handed whole, and that was true of the state and
+/// not of the words: what these two need is a count and a ceiling.
+/// Left where it was, the panel's only copy sat in a 600-line file
+/// outside `.copy-files`, which `sign-copy` never offers and
+/// `check-voice` never reads, so it was guarded by a marker and nothing
+/// after that. Jake, asked to sign `mandel.rs` itself: *move them to
+/// tells.rs instead.*
+pub const WINDOW_KEYS: &str = "Enter to take hold of it";
+pub const WINDOW_HELD_KEYS: &str = "Arrows to move, shift with up or down to zoom. Enter to let go";
+
+pub fn window_diving(keys: &str, deep: f64, of: f64) -> String {
+    format!("{}. {:.0} of {:.0} times in.", keys, deep, of)
+}
+
+pub fn window_dived(keys: &str, deep: f64) -> String {
+    format!("{}. {:.0} times in. The bridge has its piece.", keys, deep)
 }
 
 /// The watchman, who keeps the threshold and lets you through.

@@ -330,28 +330,23 @@ impl View {
 /// which of those you are in. A plate that promised the arrows while they
 /// were walking you is the fault spec 0106 went in under, one wall along.
 pub const NAME: &str = "A Window";
-pub const KEYS: &str = "Enter to take hold of it";
-pub const HELD_KEYS: &str = "Arrows to move, shift with up or down to zoom. Enter to let go";
-
-/// **Counted against the thousand rather than on its own.** Spec 0039
-/// gave the panel a readout and nothing to read it against: it printed
-/// "140 times in" while `DIVED` sat at a thousand, so the one station
-/// whose end is a number was the one station you could not tell you were
-/// near. Jake, 2026-12-21: *without numbers how would anyone know if
-/// they're close.* The other four end somewhere you can see.
+/// Which of the two lines the panel shows, per spec 0216.
+///
+/// **The words are in `tells.rs` and the branch is here**, which is that
+/// spec's own rule: what gets shown is decided next to the state that
+/// decides it. This file is six hundred lines of escape-time arithmetic
+/// and is outside `.copy-files`, so copy left in it is guarded by a
+/// marker until the marker is struck and by nothing afterwards.
 pub fn says(view: View, held: bool) -> String {
-    let keys = if held { HELD_KEYS } else { KEYS };
+    let keys = match held {
+        true => crate::tells::WINDOW_HELD_KEYS,
+        false => crate::tells::WINDOW_KEYS,
+    };
     let deep = view.deep();
 
     match deep >= DIVED {
-        true => format!(
-            "[COPY - Jake] {}. {:.0} times in. The bridge has its piece.",
-            keys, deep
-        ),
-        false => format!(
-            "[COPY - Jake] {}. {:.0} of {:.0} times in.",
-            keys, deep, DIVED
-        ),
+        true => crate::tells::window_dived(keys, deep),
+        false => crate::tells::window_diving(keys, deep, DIVED),
     }
 }
 

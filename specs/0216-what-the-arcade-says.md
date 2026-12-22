@@ -45,8 +45,20 @@ reads what you are looking at. What moved is the words.
 Four files of copy stay where they are, and all four are signed:
 `says.rs` for `--help`, `keys.rs` for the list behind H, `aim.rs` for the
 help plate, `tesseract.rs` for what the hypercube tells you.
-`mandel::says`, `display::knob_says` and `kociemba::says` read a state
-this file would have to be handed whole, and stay with it.
+`display::knob_says` and `kociemba::says` read a state this file would
+have to be handed whole, and stay with it.
+
+**`mandel::says` was on that last list and came off it 2026-12-22.** The
+test is the words and not the argument: what its two lines need is a
+count and a ceiling, not a `View`. Left behind, the gallery panel's copy
+was the one piece in this building guarded by a copy marker and by
+nothing after the marker was struck, because `mandel.rs` is outside
+`.copy-files`, which is what `sign-copy` offers and what `check-voice`
+reads. Signing `mandel.rs` itself was the other way out and is the fault
+this spec exists to avoid, one file smaller: six hundred lines of
+escape-time arithmetic unsigned by every edit. Jake: *move them to
+tells.rs instead.* The branch that picks which line to show is still in
+`mandel.rs`, where the state is.
 
 ## Acceptance criteria
 
