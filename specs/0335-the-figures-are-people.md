@@ -339,6 +339,17 @@ height and a width off a hash of the seed, and the wardrobe is four
 coats; widening either is the parked work's first half and is not
 parked.
 
+**And this parks a second build and nothing else.** Jake, the same
+day: *things like long hair aren't off the table just because i said
+let's avoid gender. anyway hair is a cultural and personal thing, not
+a gender thing. not every person needs facial hair, things like that.*
+So hair that falls past the shoulders, a shaved head, a beard and a
+bare chin are all picks on the same list as a coat's colour, taken off
+the seed and attached to nobody in particular. Three in five already
+have no whiskers at all. Reading "no genders" as "no long hair" would
+narrow the crowd in the name of a decision that was about something
+else.
+
 ## Out of scope
 
 Fingers, hair that moves, and a face modelled rather than marked. Spec
