@@ -1761,11 +1761,22 @@ impl Room {
     pub fn swung(shelved: &Shelved, out: f32, swing: f32) -> (Vec3, glam::Quat) {
         let case = crate::study::CASE;
         let turn = glam::Quat::from_rotation_y(-out * swing * std::f32::consts::FRAC_PI_2);
-        let hinge = vec3(
-            shelved.at.x,
-            shelved.at.y,
-            shelved.at.z + out * case.x * 0.5,
-        );
+
+        // **On the face and not down the middle of the leaf.** Jake,
+        // 2026-12-21, watching the hall of mirrors' pair open and shut:
+        // *the hinges seem to overlap with each other.* A leaf pivoting
+        // about its own mid-depth swings half its thickness backwards as
+        // the other half comes forwards, and backwards is the bookcase
+        // standing next to it: eight centimetres of one case inside
+        // another at the quarter turn, and sixteen at the full one.
+        //
+        // Hung on the front face instead, which is where a hinge goes,
+        // the leaf is in front of the wall for the whole swing and the
+        // run beside it is never touched. Shut it is the same leaf in
+        // the same place: at nought the turn is the identity and this
+        // returns `shelved.at` either way.
+        // — `tests::a_leaf_swings_clear_of_the_run_it_stands_in`
+        let hinge = shelved.at + shelved.facing * case.y * 0.5 + vec3(0.0, 0.0, out * case.x * 0.5);
 
         (hinge + turn * (shelved.at - hinge), turn)
     }
@@ -5500,6 +5511,61 @@ mod tests {
     /// garden's gravel: that is one room's lid against another room's ground
     /// and `garden::tests::the_garden_sits_on_the_roof_of_the_baths` is what
     /// holds it.
+    /// Spec 0061: a leaf hung on its face stays in front of the wall for
+    /// the whole swing, so the run it came out of is never inside it.
+    ///
+    /// **Through the swing and not at the ends of it.** Shut and fully
+    /// open are both clear with the hinge down the middle of the leaf; it
+    /// is the quarter turns in between where half the thickness is behind
+    /// the wall line and in the next case along.
+    #[test]
+    fn a_leaf_swings_clear_of_the_run_it_stands_in() {
+        let room = Room::of(crate::games());
+        let steps = 24;
+
+        for (first, cases, out_of) in [
+            (crate::cellar::CASE, crate::cellar::CASES, 0usize),
+            (crate::mirrors::CASE, crate::mirrors::CASES, 1usize),
+        ] {
+            for n in first..first + cases {
+                let out = if out_of == 0 {
+                    room.swings_out(n)
+                } else {
+                    crate::mirrors::swings_out(n)
+                };
+
+                // the fixed case the leaf swings its back towards
+                let beside = if out < 0.0 { n.wrapping_sub(1) } else { n + 1 };
+                let Some(fixed) = room.bookcases.get(beside) else {
+                    continue;
+                };
+
+                if crate::cellar::swings(beside) || crate::mirrors::swings(beside) {
+                    continue;
+                }
+
+                let still = Room::bookcase_box(fixed);
+
+                for step in 0..=steps {
+                    let swing = step as f32 / steps as f32;
+                    let leaf = Room::swung_box(&room.bookcases[n], out, swing);
+                    let over = leaf.min.max(still.min);
+                    let under = leaf.max.min(still.max);
+                    let into = (under - over).min_element();
+
+                    assert!(
+                        into < 1e-3,
+                        "leaf {} a {:.2} of the way open is {:.3} inside case {}, which does not move",
+                        n,
+                        swing,
+                        into,
+                        beside
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn no_two_rooms_meet_at_a_ledge() {
         let room = Room::of(crate::games());

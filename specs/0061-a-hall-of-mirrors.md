@@ -298,11 +298,26 @@ only eases it a frame's worth at a time.
 corridor's own four walls, kept apart from `mirrors::holds`, which is a metre
 longer at each end because it decides whether to draw the figure of you.
 
+### 2026-12-21: the hinge is on the face
+
+**A leaf hung down its own middle swings half of itself backwards.**
+`Room::swung` pivoted about the case's mid-depth, so as one half came out
+into the nook the other went into the wall line, and the wall line there is
+the next bookcase along: sixteen centimetres of one case inside another at
+the full turn, growing the whole way round. Jake, watching the pair open and
+shut: *the hinges seem to overlap with each other.*
+
+Hung on the front face, which is where a hinge goes, the leaf is in front of
+the run for the whole swing and never touches it. Shut it is the same leaf in
+the same place, since at a swing of nought the turn is the identity and the
+hinge drops out. The cellar's pair is the same function and gets the same.
+
 ### Verified by hand
 
 - `study::tests::only_the_back_of_the_case_reaches_its_back_plane` — one piece of the nine ends in the back panel's plane, and the other eight end inside the board.
 - `study::tests::every_outer_face_of_the_case_belongs_to_one_piece` — one piece in each side's plane and one in the top's.
 - `tests::a_pose_behind_a_door_starts_with_it_open` — posed in the corridor the case reads open and stands open, posed in the nook it does not, and the same for the baths' door.
+- `room::tests::a_leaf_swings_clear_of_the_run_it_stands_in` — twenty-five steps through the swing, for both pairs, and no step is inside the case beside it.
 - `study::tests::shortening_them_took_nothing_off_the_front` — every piece still comes to the case's face.
 - The nook reads unchanged until you pull the leaves.
 - You are in it, the right way round. — raise one hand and watch which hand the figure raises.
