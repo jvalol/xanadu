@@ -1936,7 +1936,7 @@ struct Arcade {
     /// One target per mirrored wall, per engine spec 0091. Two walls,
     /// because panels in one plane are one reflection and a frame draws two
     /// mirrors at most.
-    glass_targets: Vec<[TextureId; 2]>,
+    glass_targets: Vec<Vec<TextureId>>,
     /// Whether `DUMP` has already written the mirrors out this run.
     dumped: bool,
     /// The quad a pane of glass is drawn with. Its uv is never read: engine
@@ -6013,8 +6013,11 @@ impl Arcade {
         let middle = pond::at(reaches);
         let seen = pond::gives_back(reaches, camera, world::flattened(self.looking_from()));
 
-        if let (true, [screen, inside, ..]) = (seen, &self.pond_glass[..]) {
-            scene.mirror(*screen, *inside, middle, Vec3::Y);
+        if let (true, [screen, ..]) = (seen, &self.pond_glass[..]) {
+            // its whole chain, per engine spec 0154. Nothing faces the
+            // pond, so the engine fills the first picture and stops: a
+            // mirror with no mirror in front of it has no second bounce.
+            scene.mirror(&self.pond_glass, middle, Vec3::Y);
             scene.glass(
                 mesh,
                 *screen,
@@ -15372,8 +15375,8 @@ impl Game for Arcade {
         if blitzkit::asked_for("--dump-mirrors") && self.since > 2.0 && !self.dumped {
             self.dumped = true;
 
-            for (n, pair) in self.glass_targets.iter().enumerate() {
-                for (k, target) in pair.iter().enumerate() {
+            for (n, chain) in self.glass_targets.iter().enumerate() {
+                for (k, target) in chain.iter().enumerate() {
                     let shot = renderer.target_picture(*target);
                     let at = format!("/tmp/mirror-{n}-{k}.png");
 
@@ -15834,14 +15837,20 @@ impl Game for Arcade {
         // Half the window's width in each direction, which is a quarter of
         // the fragments. Nobody reads a reflection the way they read the
         // room, and each of these is a whole pass over the scene.
-        // **Two apiece, per engine spec 0094.** One is what that wall holds
-        // on the screen, drawn from your own reflection in it; the other is
-        // what it holds inside the wall facing it, drawn from that wall's
-        // camera. The glass samples by screen position, so a picture belongs
-        // to the pass that drew it and one texture cannot be both.
+        // **A chain apiece, per engine spec 0154.** The first is what that
+        // wall holds on the screen, drawn from your own reflection in it;
+        // each one after it is what the glass wears inside the picture
+        // before it. The glass samples by screen position, so a picture
+        // belongs to the pass that drew it and one texture cannot be two.
+        // `mirrors::PICTURES` says how many and how wide.
         self.glass_targets = crate::mirrors::SIDES
             .iter()
-            .map(|_| [renderer.add_target(640, 640), renderer.add_target(640, 640)])
+            .map(|_| {
+                crate::mirrors::PICTURES
+                    .iter()
+                    .map(|wide| renderer.add_target(*wide, *wide))
+                    .collect()
+            })
             .collect();
 
         // and the quad they are drawn on. A plain one: engine spec 0092

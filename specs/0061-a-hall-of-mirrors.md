@@ -143,6 +143,15 @@ the side of the head you can see. The corridor's reflection is the right way
 round too, measured by painting the north end red and looking west, where it
 comes back on the left, which is north.
 
+**Six copies down each wall, not two**, per engine spec 0154. The engine
+capped a mirror at two pictures and the deepest of them carries no glass, so
+the second copy of the corridor drew its far wall as whatever stands behind
+it: the nook's brick behind the east wall and this room's own panelling
+behind the west. Jake, 2026-12-22, read the pair as disagreeing, and they
+did, though not about the reflection. One reflection two copies long, ending
+on two different walls. `mirrors::PICTURES` holds how many and how wide each
+one is, smaller the further in, which is how far away it is.
+
 **The west wall's glass leans a degree and a half**, so the recession
 bends away instead of stacking. Images in a facing pair turn by twice the
 angle between the glass each bounce, so the nth is `2n` times that off true;

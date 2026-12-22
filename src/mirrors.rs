@@ -216,6 +216,26 @@ pub const BOOK: usize = 2;
 pub const HIGH: f32 = 1.90;
 
 /// How many panels to a wall.
+/// How wide each copy of the corridor is drawn, nearest first, and so also
+/// how many copies there are.
+///
+/// **It was two, and two is where the recession stopped.** Engine spec 0154:
+/// a mirror wears a chain of pictures and the chain's length is how far it
+/// goes. The deepest level carries no glass, so at two the far wall of the
+/// second copy was drawn as whatever stands behind it: panelling down one
+/// side of the corridor and brick down the other, in a room that is the same
+/// both ways. Jake, 2026-12-22: *the reflections opposite each other don't
+/// match*. They matched as well as two copies can; there were not enough of
+/// them for the room to close.
+///
+/// **Smaller the further in, because that is how far away it is.** The
+/// second copy is about a third the width of the first on the screen and the
+/// sixth is a smudge at the end of the tunnel, so six at 640 would be paying
+/// full price for pictures nobody can resolve. These come to about two and a
+/// half of one target between them rather than six, and the cost that is
+/// left is the twelve passes over the scene, which is what the length buys.
+pub const PICTURES: [u32; 6] = [640, 512, 416, 320, 256, 192];
+
 pub const PANELS: usize = 5;
 
 /// How wide one panel of glass is, and how tall, and where its foot sits.
@@ -651,7 +671,7 @@ pub fn draw(
     scene: &mut Scene,
     cube: MeshId,
     quad: Option<MeshId>,
-    targets: &[[TextureId; 2]],
+    targets: &[Vec<TextureId>],
     seen: bool,
 ) {
     // **The shell is drawn whatever the glass is doing.** This used to sit
@@ -685,12 +705,12 @@ pub fn draw(
     }
 
     for (which, side) in SIDES.iter().enumerate() {
-        let target = targets[which];
+        let target = &targets[which];
         let (on, normal) = plane(*side);
 
         // the wall is a mirror, which the engine draws into `target`
         // before this frame's world. Engine spec 0091.
-        scene.mirror(target[0], target[1], on, normal);
+        scene.mirror(target, on, normal);
 
         // and each panel wears it. The quad is turned to face into the
         // room: `MeshData::plane` lies in xz looking up, so it wants a
