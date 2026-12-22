@@ -56,6 +56,13 @@ pub const GANTRY_LAYS_A_SPAN: &str = "A stone waits in the sling. Press Enter to
 pub const GANTRY_WANTS_AN_ANSWER: &str =
     "The sling is empty. The bridge grows by what the rooms give up.";
 
+/// **And a third, for the six seconds between them.** Spec 0314 amended
+/// 2026-12-21. The press spends the owing, so until the stone was given
+/// those seconds to come down in, the plate read that the sling was empty
+/// while a stone was hanging off the jib in front of you.
+pub const GANTRY_IS_LAYING_ONE: &str =
+    "[COPY - Jake] The stone is going down. The road runs out behind it.";
+
 pub const WATCHMAN_LETS_YOU_BY: &str =
     "I have stood at this gate since the beginning of time. You may go on through.";
 

@@ -5242,20 +5242,66 @@ pub fn worked(reaches: f32, far: f32, from: Vec3, way: Vec3) -> bool {
 /// **Stopped mid-lift and not set down.** A stone on the landing is
 /// material; a stone in the air is a job somebody walked away from, and it
 /// is the only thing up here that says the work stopped rather than ended.
-pub fn slung(reaches: f32, far: f32, owes: usize) -> Option<(Aabb, Aabb)> {
+/// How far through laying the span that is winding out now is, nought at
+/// the press and one when the road has arrived. `None` when nothing is
+/// going out.
+///
+/// **Because the stone used to leave on the frame you pressed.** Spec 0314
+/// gave the crane the action and `slung` showed a stone exactly while one
+/// was owed, so the press spent the owing and the stone was gone before
+/// the span had moved a metre. Six seconds of `winding` then ran with
+/// nothing attached to them: Jake's own frames, 2026-12-21, are a stone
+/// hanging at 0.9 seconds and empty sky at 2.2, with the only evidence
+/// that anything happened being to turn round and see the old deck behind
+/// you.
+///
+/// Read off the two reaches rather than kept as a clock of its own. What
+/// the trail owes and what the deck has arrived at are already two numbers
+/// for exactly these six seconds, per spec 0119, so a third would be a
+/// third account of one thing.
+///
+/// **Clamped at a span's worth behind.** Two earned and one laid moves the
+/// owed reach by one span while the drawn one is still coming; more than a
+/// span behind reads as nought, which is the stone still up at the jib.
+pub fn laying(drawn: f32, owed: f32) -> Option<f32> {
+    if drawn >= owed {
+        return None;
+    }
+
+    let span = 1.0 / (Asked::every().len() + 1) as f32;
+
+    Some((1.0 - (owed - drawn) / span).clamp(0.0, 1.0))
+}
+
+/// Where the stone hanging off the jib is: the fall, then the stone.
+///
+/// `down` is [`laying`]'s answer: `None` for a stone waiting to be laid,
+/// and nought to one for one on its way to the deck.
+pub fn slung(reaches: f32, far: f32, owes: usize, down: Option<f32>) -> Option<(Aabb, Aabb)> {
     // **A stone in the crane means a span to lay, and nothing else does.**
     // Spec 0314. Jake: *a crane and stone suggest action is possible.* They
     // do, and now it is: the jib holds a stone exactly when you have earned
     // a span and not laid it, so the thing that invites a hand is only
     // there when a hand would do something.
-    if far >= 1.0 || owes == 0 {
+    // **A stone on its way counts as a stone**, where it used to count as
+    // none. The press spends the owing and the laying begins in the same
+    // breath, so asking only what is owed is asking after the one frame
+    // the answer has stopped being true.
+    if far >= 1.0 || (owes == 0 && down.is_none()) {
         return None;
     }
 
     let head = head(reaches, far);
     let at = head.x - LANDING_OUT + GANTRY_IN - GANTRY_JIB + GANTRY_THICK;
     let top = head.y + GANTRY_TALL - GANTRY_THICK;
-    let hangs = top - SLUNG_DROP;
+
+    // held at the jib, and paid out to the deck as the span goes. The road
+    // it is being laid for is further out than this, which nothing here
+    // pretends otherwise about: what the gesture says is that the stone
+    // went down over the edge, and from the landing that is what it looks
+    // like, because the parapet takes it as it passes.
+    let rests = head.y + SLUNG.y;
+    let hangs = (top - SLUNG_DROP) + (rests - (top - SLUNG_DROP)) * down.unwrap_or(0.0);
     let half = FALL_THICK * 0.5;
 
     Some((
@@ -7234,11 +7280,11 @@ pub mod tests {
             "a gantry on a finished bridge"
         );
         assert!(
-            slung(REACHES, 1.0, 1).is_none(),
+            slung(REACHES, 1.0, 1, None).is_none(),
             "a stone slung over a finished bridge"
         );
         assert!(
-            slung(REACHES, 0.3333, 0).is_none(),
+            slung(REACHES, 0.3333, 0, None).is_none(),
             "a stone in the crane with no span owed"
         );
         assert!(
@@ -7668,7 +7714,7 @@ pub mod tests {
                 // both of these stand on the same `spans`
                 let far = reach(&trail);
                 let stack = unlaid(REACHES, far, &trail).len();
-                let crane = usize::from(slung(REACHES, far, trail.owes()).is_some());
+                let crane = usize::from(slung(REACHES, far, trail.owes(), None).is_some());
 
                 assert_eq!(
                     stack + crane + spans,
@@ -7692,12 +7738,105 @@ pub mod tests {
     /// **Past the parapet, which is the whole of what it says.** A stone
     /// set down on the landing is material. A stone hanging over the drop
     /// is a job somebody stopped doing.
+    /// Spec 0314, amended 2026-12-21: the stone goes down while the span
+    /// goes out, rather than leaving on the frame you pressed.
+    ///
+    /// **Three places and not two**, because the fault was that the
+    /// middle one did not exist. A stone held at the jib, a stone part
+    /// way down, and a stone on the deck, each strictly below the one
+    /// before it.
+    #[test]
+    fn the_stone_comes_down_while_the_span_goes_out() {
+        let far = 0.3333;
+        let head = head(REACHES, far);
+        let held = slung(REACHES, far, 1, None).expect("nothing waits in the sling");
+        let half = slung(REACHES, far, 0, Some(0.5)).expect("nothing is going down");
+        let laid = slung(REACHES, far, 0, Some(1.0)).expect("nothing arrived");
+
+        for (before, after, what) in [
+            (held, half, "half way down"),
+            (half, laid, "the whole way down"),
+        ] {
+            assert!(
+                after.1.max.y < before.1.max.y,
+                "the stone is at {:.2} {} and was at {:.2} before it, so it \
+                 does not come down",
+                after.1.max.y,
+                what,
+                before.1.max.y
+            );
+            assert!(
+                after.0.min.y < before.0.min.y,
+                "the fall ends at {:.2} {} and ended at {:.2} before it, so \
+                 it does not pay out",
+                after.0.min.y,
+                what,
+                before.0.min.y
+            );
+        }
+
+        assert!(
+            (laid.1.min.y - head.y).abs() < 0.01,
+            "a laid stone sits at {:.2} where the deck is at {:.2}",
+            laid.1.min.y,
+            head.y
+        );
+        assert!(
+            (laid.0.max.y - laid.0.min.y) > (held.0.max.y - held.0.min.y),
+            "the fall is {:.2} long with the stone down and {:.2} with it up",
+            laid.0.max.y - laid.0.min.y,
+            held.0.max.y - held.0.min.y
+        );
+    }
+
+    /// Spec 0314, amended 2026-12-21: what the trail owes and what the deck
+    /// has arrived at are the two numbers those six seconds live in, per
+    /// spec 0119, so the laying is read off them rather than clocked again.
+    #[test]
+    fn a_span_is_being_laid_for_exactly_as_long_as_it_is_winding() {
+        let span = 1.0 / (Asked::every().len() + 1) as f32;
+        let owed = 0.5;
+
+        assert_eq!(
+            laying(owed, owed),
+            None,
+            "a deck that has arrived is still laying something"
+        );
+        assert_eq!(
+            laying(owed + 0.1, owed),
+            None,
+            "a deck past what it owes is laying something"
+        );
+        assert_eq!(
+            laying(owed - span, owed),
+            Some(0.0),
+            "a span just pressed is already part way down"
+        );
+
+        let part = laying(owed - span * 0.25, owed).expect("nothing is going out");
+
+        assert!(
+            (part - 0.75).abs() < 0.001,
+            "a span three quarters out is {:.3} laid",
+            part
+        );
+
+        // two earned and one laid moves the owed reach a span while the
+        // drawn one is still a span behind, which is a held stone and not
+        // a stone below the deck
+        assert_eq!(
+            laying(owed - span * 2.0, owed),
+            Some(0.0),
+            "a deck two spans behind reads as part way down"
+        );
+    }
+
     #[test]
     fn the_slung_stone_hangs_out_over_the_drop() {
         let far = 0.3333;
         let head = head(REACHES, far);
         let west = head.x - LANDING_OUT;
-        let (_, stone) = slung(REACHES, far, 1).expect("nothing is slung");
+        let (_, stone) = slung(REACHES, far, 1, None).expect("nothing is slung");
 
         assert!(
             stone.max.x < west,

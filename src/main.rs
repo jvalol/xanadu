@@ -6656,9 +6656,12 @@ impl Arcade {
             );
         }
 
-        if let Some((fall, stone)) =
-            bridge::slung(self.room.reaches, self.deck_reaches, self.trail.owes())
-        {
+        if let Some((fall, stone)) = bridge::slung(
+            self.room.reaches,
+            self.deck_reaches,
+            self.trail.owes(),
+            bridge::laying(self.deck_reaches, bridge::reach(&self.trail)),
+        ) {
             for (box_, paint) in [(fall, aim::WORK_FALL), (stone, aim::PIER)] {
                 scene.push_plain(
                     cube,
@@ -17475,10 +17478,19 @@ impl Game for Arcade {
             // turning round rather than by having walked anything.
             (None, Some(room::Seen::Gantry)) => (
                 Some(String::from(tells::GANTRY)),
-                Some(String::from(match self.trail.owes() {
-                    0 => says::GANTRY_WANTS_AN_ANSWER,
-                    _ => says::GANTRY_LAYS_A_SPAN,
-                })),
+                Some(String::from(
+                    match (
+                        self.trail.owes(),
+                        bridge::laying(self.deck_reaches, bridge::reach(&self.trail)).is_some(),
+                    ) {
+                        // the stone on its way first: it is the one thing
+                        // here that is happening rather than waiting, and
+                        // from under the jib it is the whole view
+                        (_, true) => says::GANTRY_IS_LAYING_ONE,
+                        (0, false) => says::GANTRY_WANTS_AN_ANSWER,
+                        (_, false) => says::GANTRY_LAYS_A_SPAN,
+                    },
+                )),
             ),
             // a waiting block, which says the room's own outstanding
             // line off the ledger at the foot of the bridge. Spec 0333:

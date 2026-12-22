@@ -59,14 +59,59 @@ longer because you went up and made it longer.
   `bridge::tests::the_finished_bridge_has_no_work_standing_on_it`
 - Standing in front of the gantry and pressing lays a span. —
   `tests::the_crane_lays_a_span_you_have_earned`
+- The stone comes down while the span goes out, and rests on the deck at
+  the end of it. —
+  `bridge::tests::the_stone_comes_down_while_the_span_goes_out`
+- A span is being laid for exactly as long as it is winding, and no
+  longer. —
+  `bridge::tests::a_span_is_being_laid_for_exactly_as_long_as_it_is_winding`
 
 ### Verified by hand
 
-- Answer a room, walk up, and lay the span. The deck winds out while you
-  watch it, which is what `winding` was always for and what nobody has ever
-  been standing in the right place to see.
+- Answer a room, walk up, and lay the span. The stone comes down past the
+  parapet over the six seconds, and the plate says so while it does.
+
+## 2026-12-21: the stone had nothing to do
+
+The line above used to read that the deck winds out while you watch it,
+*which is what `winding` was always for and what nobody has ever been
+standing in the right place to see*. Nobody had seen it because it could
+not be seen. Jake's own frames: a stone hanging at 0.9 seconds and empty
+sky at 1.2 seconds later, with the only evidence that anything had
+happened being to turn round and find the old deck behind you.
+
+**The press spent the owing and `slung` asked after the owing.** It showed
+a stone exactly while `owes` was more than nought, and `lay_one` takes
+that to nought on the frame of the key, so the stone left before the span
+had moved a metre. Six seconds of `winding` then ran with nothing attached
+to them.
+
+So the stone is given those seconds. It is held at the jib, and over the
+wind it is paid out until it rests on the deck, with the fall lengthening
+behind it. From the landing, which is the only place the crane can be
+worked from, the parapet takes it as it passes, so what you see is a stone
+going down over the edge, which is what a crane looks like doing this.
+
+**Read off the two reaches rather than clocked again.** What the trail
+owes and what the deck has arrived at are already two numbers for exactly
+these six seconds, per spec 0119. `laying` is the difference between them
+as a fraction of one span, clamped, so two earned and one laid reads as a
+held stone rather than as one below the deck.
+
+**The road it is laid for is further out than the stone is.** A span is
+two hundred metres and the stone is 1.4 by 2.6; nothing here pretends
+otherwise. What the gesture says is that the stone went down, and the
+road runs out behind it, which is what the third plate says too.
 
 ## Out of scope
+
+**Working it from where it reads.** The gantry is at its best from twenty
+metres back down the deck, where the posts, the beam, the jib and the
+stone are all in one frame. From there it is not what you are looking at,
+so the key does nothing, and from where the key does work the posts are
+either side of you and the beam is overhead. That is a second fault and a
+separate one: this spec is about whether the stone does anything, and it
+now does.
 
 **Winding the crane rather than pressing it.** The arrows work a toy and
 this takes a press, which is what a door, a case and a cabinet take. A
