@@ -1210,6 +1210,19 @@ pub const SOLID: Vec4 = vec4(0.0, 1.6, 0.9, 1.0);
 /// colour, so neither can be mistaken for something that is really there.
 pub const FIGHTING: Vec4 = vec4(1.8, 0.2, 0.9, 1.0);
 
+/// What every mesh in the frame is traced in, per spec 0153 of the engine.
+///
+/// Green, and past white like the other two, so the three debug views can
+/// all be up at once and still be told apart: `SOLID` is what you can walk
+/// into, `FIGHTING` is where two faces share a plane, and this is what is
+/// actually being drawn.
+///
+/// Green because the other two took the cool and the hot ends and this is
+/// the one left that nothing in the building is. The arcade's neon is warm,
+/// the sky is blue, and the only green here is the garden's leaves and
+/// Elysium's cypresses, both of which sit well under one.
+pub const WIREFRAME: Vec4 = vec4(0.2, 1.8, 0.4, 1.0);
+
 pub const CEIL_BAR: Vec4 = vec4(0.055, 0.050, 0.065, 1.0);
 pub const CEIL_TILE: Vec4 = vec4(0.150, 0.145, 0.165, 1.0);
 

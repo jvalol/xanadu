@@ -107,11 +107,31 @@ pub const PLAYING: &str = "is playing. Quit to come back.";
 ///
 /// It says the count and the two numbers that count costs, because a dial
 /// with no reading on it is a dial nobody has a reason to turn.
+///
+/// **And what the key does, rather than the category it belongs to.**
+/// Jake, reading it: *"changes how they are drawn"? what does that mean
+/// and can we make it clearer.* It meant the one thing the rig exists to
+/// show, which is what sharing a mesh is worth, and it said none of it:
+/// a reader is left to work out that the drawing in question is the
+/// sentence's own first clause.
+///
+/// So the key says what it will do next, and the state it would leave
+/// is the state named at the front. Press it and the two swap, and the
+/// draws and the milliseconds after them are the answer.
 pub fn rig(count: u32, a_mesh_each: bool, draws: u32, work: Option<f32>) -> String {
     format!(
-        "{} cubes, {}. Up and down change how many, enter changes how they are drawn. {} draws, {} of work.",
+        "[COPY - Jake] {} cubes, {}. Up and down change how many. Enter {}. {} draws, {} of work.",
         count,
-        if a_mesh_each { "a mesh each" } else { "one mesh" },
+        if a_mesh_each {
+            "a mesh each"
+        } else {
+            "one mesh between them"
+        },
+        if a_mesh_each {
+            "puts them all back on one mesh"
+        } else {
+            "gives each one a mesh of its own"
+        },
         draws,
         match work {
             Some(ms) => format!("{:.2} ms", ms),

@@ -42,6 +42,9 @@ because it sent five of them and five is odd.
 - Holding O does not flicker it. — `tests::holding_o_shows_it_once`
 - Nothing else turns it on. — `tests::no_other_key_shows_what_is_solid`
 - It outlines `room.solid()` itself. — `tests::o_outlines_the_solid_list_itself`
+- E traces every mesh being drawn, in a colour of its own, and the two
+  switches do not touch each other. —
+  `tests::e_toggles_the_edges_without_touching_what_is_solid`
 
 ### Verified by hand
 
@@ -51,10 +54,17 @@ because it sent five of them and five is odd.
 
 ## Out of scope
 
-**Showing what is drawn.** The other half of the comparison is your eyes,
-because this building draws from several dozen calls rather than one list.
-Where the two disagree you see an outline standing off the thing it should be
-tracing, which is what every one of those faults looked like.
+**Showing what is drawn, until 2026-12-21.** This said the other half of the
+comparison was your eyes, because the building draws from several dozen calls
+rather than one list, and that where the two disagree you see an outline
+standing off the thing it should be tracing, which is what every one of those
+faults looked like.
+
+Jake, at the test rig: *is there a way to toggle visualizing the actual
+meshes, like with a green outline or something.* Engine spec 0153 draws it,
+and E puts it up here. Both switches stay, because they are two questions and
+the use of either is standing in front of something with both up and seeing
+where they disagree.
 
 Spec 0014 reads the drawn list after all, from inside the renderer, which is
 the only place that has it. It answers a narrower question than this one: not

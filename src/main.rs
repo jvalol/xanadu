@@ -2704,6 +2704,10 @@ struct Arcade {
     /// Whether every collider is outlined over the scene, per spec 0013 and
     /// spec 0046 of the engine. Off until somebody asks.
     showing_solid: bool,
+    /// And whether every mesh is traced over it, per spec 0153 of the
+    /// engine. The other half of the same question: one shows what you can
+    /// walk into, this shows what is actually being drawn.
+    showing_edges: bool,
     /// Whether the frame readout is up, and what the frames it has seen cost.
     /// Spec 0056's instrument, pointed at the building rather than at a wall
     /// of cubes.
@@ -3409,6 +3413,7 @@ impl Arcade {
             going: going(),
             riding: riding(),
             showing_solid: false,
+            showing_edges: false,
             showing_cost: showing_cost(),
             showing_keys: false,
             says_size: text_size(),
@@ -18885,6 +18890,14 @@ impl Game for Arcade {
             }
         }
 
+        // and every mesh in the frame traced over it, per spec 0153 of the
+        // engine. Asked for each frame the way everything else is pushed,
+        // so a frame that stops asking stops tracing.
+        scene.wireframe(match self.showing_edges {
+            true => Some(aim::WIREFRAME),
+            false => None,
+        });
+
         // and the patches where two drawn faces share a plane, in a colour
         // nothing else uses, per spec 0048 of the engine. A patch is flat, so
         // what you see is a rectangle lying exactly where the speckle is.
@@ -21703,6 +21716,13 @@ impl Game for Arcade {
             // key you are fighting. Spec 0013.
             KeyboardKey::O if held && !input.repeat => {
                 self.showing_solid = !self.showing_solid;
+            }
+            // and every mesh traced over what is drawn, per spec 0153 of the
+            // engine. A toggle for the reason the one above it is: you walk
+            // to the thing you are suspicious of and look at it from two or
+            // three places.
+            KeyboardKey::E if held && !input.repeat => {
+                self.showing_edges = !self.showing_edges;
             }
             // and what the frame costs, per spec 0056. A toggle for the same
             // reason: you walk to the room you are suspicious of and watch
@@ -31290,6 +31310,35 @@ mod tests {
         assert!(!one.showing_solid, "O did not put it away again");
     }
 
+    /// Spec 0153 of the engine: E turns the wireframe on, and off again,
+    /// and it is off when the building opens.
+    ///
+    /// **And E and O are two switches and not one.** They answer two
+    /// different questions, what you can walk into and what is being drawn,
+    /// and the whole use of either is standing in front of something with
+    /// both up and seeing where they disagree. A key that turned the other
+    /// one off would make that impossible.
+    #[test]
+    fn e_toggles_the_edges_without_touching_what_is_solid() {
+        let mut one = Arcade::new();
+
+        assert!(
+            !one.showing_edges,
+            "the building opened with its meshes traced"
+        );
+
+        press(&mut one, KeyboardKey::O);
+        press(&mut one, KeyboardKey::E);
+
+        assert!(one.showing_edges, "E did not trace the meshes");
+        assert!(one.showing_solid, "E put what is solid away");
+
+        press(&mut one, KeyboardKey::E);
+
+        assert!(!one.showing_edges, "E did not put the tracing away again");
+        assert!(one.showing_solid, "E put what is solid away on its way out");
+    }
+
     /// Spec 0308: a surface nobody can see is not cut again.
     ///
     /// The two halves of the rule, each asked of the thing it is for. A
@@ -31710,6 +31759,7 @@ mod tests {
             KeyboardKey::Return,
             KeyboardKey::Up,
             KeyboardKey::P,
+            KeyboardKey::E,
         ] {
             let mut one = Arcade::new();
             press(&mut one, key);

@@ -212,6 +212,14 @@ pub const BOUND: &[Bound] = &[
         needs: Needs::Nothing,
     },
     Bound {
+        shown: "E",
+        keys: &[K::E],
+        does: "[COPY - Jake] trace every mesh being drawn, so you can see the \
+               triangles rather than the surface on them",
+        group: Looking,
+        needs: Needs::Nothing,
+    },
+    Bound {
         shown: "T",
         keys: &[K::T],
         does: "cut the village street's stones thicker while flying, \
@@ -537,6 +545,7 @@ mod tests {
             "O",
             "F",
             "P",
+            "E",
             "T",
             "B",
             "N",
