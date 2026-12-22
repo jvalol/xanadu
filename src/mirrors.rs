@@ -233,25 +233,42 @@ pub const HIGH: f32 = crate::study::CASE.z;
 pub const LINTEL_LAPS: f32 = 0.04;
 
 /// How many panels to a wall.
-/// How wide each copy of the corridor is drawn, nearest first, and so also
-/// how many copies there are.
+/// How big each copy of the corridor is drawn, as a share of the frame,
+/// nearest first, and so also how many copies there are.
 ///
-/// **It was two, and two is where the recession stopped.** Engine spec 0154:
-/// a mirror wears a chain of pictures and the chain's length is how far it
-/// goes. The deepest level carries no glass, so at two the far wall of the
-/// second copy was drawn as whatever stands behind it: panelling down one
-/// side of the corridor and brick down the other, in a room that is the same
-/// both ways. Jake, 2026-12-22: *the reflections opposite each other don't
-/// match*. They matched as well as two copies can; there were not enough of
-/// them for the room to close.
+/// **It was two copies at 640 square, and both halves of that were wrong.**
+/// Engine spec 0154: a mirror wears a chain of pictures and the chain's
+/// length is how far it goes. The deepest level carries no glass, so at two
+/// the second copy was drawn with its far wall as whatever stands behind
+/// it, panelling down one side of the corridor and brick down the other, in
+/// a room that is the same both ways. Jake, 2026-12-22: *the reflections
+/// opposite each other don't match*. They matched as well as two copies can.
+///
+/// **And 640 was a resolution, not a size.** Engine spec 0092's glass
+/// samples by screen position, so what a target holds is the picture the
+/// screen would show: one at 640 square against a window 1200 across is
+/// that picture read off a third of the pixels it is drawn on, which is
+/// what Jake saw next. *The reflections are blurry, I would expect to see
+/// more detail from the rubik's cube.* The near copy is the frame's own
+/// size now, which is one reflected pixel to one screen pixel, and the
+/// window's shape rather than a square.
 ///
 /// **Smaller the further in, because that is how far away it is.** The
-/// second copy is about a third the width of the first on the screen and the
-/// sixth is a smudge at the end of the tunnel, so six at 640 would be paying
-/// full price for pictures nobody can resolve. These come to about two and a
-/// half of one target between them rather than six, and the cost that is
-/// left is the twelve passes over the scene, which is what the length buys.
-pub const PICTURES: [u32; 6] = [640, 512, 416, 320, 256, 192];
+/// second copy is about half the width of the first on the screen and the
+/// sixth is a smudge at the end of the tunnel. These come to about one and
+/// a half frames between them rather than six, and the cost that is left is
+/// the twelve passes over the scene, which is what the length buys.
+pub const PICTURES: [f32; 6] = [1.0, 0.5, 0.34, 0.24, 0.17, 0.12];
+
+/// How big the nth copy is drawn, given the frame.
+pub fn picture_size(level: usize, frame: (f32, f32)) -> (u32, u32) {
+    let share = PICTURES.get(level).copied().unwrap_or(0.1);
+
+    (
+        (frame.0 * share).round().max(1.0) as u32,
+        (frame.1 * share).round().max(1.0) as u32,
+    )
+}
 
 pub const PANELS: usize = 5;
 
@@ -1146,6 +1163,50 @@ mod tests {
                     UNDERFOOT
                 );
             }
+        }
+    }
+
+    /// Spec 0061. The near copy is the frame's own size, which is one
+    /// reflected pixel to one of the screen's.
+    ///
+    /// **Because a target's size is a resolution.** Engine spec 0092's
+    /// glass samples by screen position, so anything smaller than the frame
+    /// is the picture the screen would show, read off fewer pixels than it
+    /// is drawn on. 640 square against a window 1200 across was a third of
+    /// them: Jake, 2026-12-22, *the reflections are blurry*.
+    #[test]
+    fn the_near_copy_is_drawn_at_the_frame_s_own_size() {
+        for frame in [(1200.0, 948.0), (3024.0, 1890.0), (640.0, 480.0)] {
+            assert_eq!(
+                picture_size(0, frame),
+                (frame.0 as u32, frame.1 as u32),
+                "the near copy at a frame of {:?} is not the frame",
+                frame
+            );
+        }
+    }
+
+    /// Spec 0061. Each copy is smaller than the one in front of it, because
+    /// that is how much further away it is.
+    #[test]
+    fn each_copy_is_smaller_than_the_one_before_it() {
+        let frame = (1200.0, 948.0);
+
+        for level in 1..PICTURES.len() {
+            let (wide, tall) = picture_size(level, frame);
+            let (before, above) = picture_size(level - 1, frame);
+
+            assert!(
+                wide < before && tall < above,
+                "copy {} at {}x{} is no smaller than copy {} at {}x{}",
+                level,
+                wide,
+                tall,
+                level - 1,
+                before,
+                above
+            );
+            assert!(wide > 0 && tall > 0, "copy {} has no pixels", level);
         }
     }
 

@@ -15367,6 +15367,21 @@ impl Game for Arcade {
     /// Declared and never done at first, so `locked` stayed false and every
     /// mouse motion was dropped before it reached the camera.
     fn before_frame(&mut self, renderer: &mut Renderer) {
+        // **The corridor's pictures are the frame's own size**, so they are
+        // asked for again whenever the frame is not the size they were made
+        // at: a window dragged bigger, or one that went full screen. Engine
+        // spec 0154's `resize_target` does nothing to one already that
+        // size, so this costs a comparison a frame.
+        let frame = (renderer.width(), renderer.height());
+
+        for chain in &self.glass_targets {
+            for (level, target) in chain.iter().enumerate() {
+                let (wide, tall) = mirrors::picture_size(level, frame);
+
+                renderer.resize_target(*target, wide, tall);
+            }
+        }
+
         // **`--dump-mirrors` writes every mirror's targets out as pictures,
         // once.** The same kind of tool as `--where` and `--pose`: a thing the game can
         // be asked for rather than a thing somebody has to add again. Engine
@@ -15845,13 +15860,21 @@ impl Game for Arcade {
         // each one after it is what the glass wears inside the picture
         // before it. The glass samples by screen position, so a picture
         // belongs to the pass that drew it and one texture cannot be two.
-        // `mirrors::PICTURES` says how many and how wide.
+        // `mirrors::PICTURES` says how many and how big, as a share of the
+        // frame: the near one is the frame itself, which is one reflected
+        // pixel to one of the screen's. `keep_the_mirrors_sharp` says them
+        // again when the window changes.
+        let frame = (renderer.width(), renderer.height());
+
         self.glass_targets = crate::mirrors::SIDES
             .iter()
             .map(|_| {
-                crate::mirrors::PICTURES
-                    .iter()
-                    .map(|wide| renderer.add_target(*wide, *wide))
+                (0..crate::mirrors::PICTURES.len())
+                    .map(|level| {
+                        let (wide, tall) = crate::mirrors::picture_size(level, frame);
+
+                        renderer.add_target(wide, tall)
+                    })
                     .collect()
             })
             .collect();

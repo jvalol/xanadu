@@ -143,6 +143,17 @@ the side of the head you can see. The corridor's reflection is the right way
 round too, measured by painting the north end red and looking west, where it
 comes back on the left, which is north.
 
+**Each copy is a share of the frame, and the near one is the whole of it.**
+They were 640 square, which is a resolution and not a size: engine spec
+0092's glass samples by screen position, so what a target holds is the
+picture the screen would show, and 640 against a window 1200 across is that
+picture read off a third of the pixels it is drawn on. Jake, 2026-12-22:
+*the reflections are blurry, I would expect to see more detail from the
+rubik's cube.* The near copy is one reflected pixel to one of the screen's
+now, and the window's shape rather than a square. `before_frame` says the
+sizes again every frame, which costs a comparison, since a window that goes
+full screen is a frame the targets were not made at.
+
 **The lintel laps four centimetres over the bookcase's top.** The opening
 ends at the bookcase's own height and the lintel began there too, so the two
 boxes met along one line at the wall's inner face. Above that line on the
@@ -257,6 +268,8 @@ carpet torn into bands. Here the seam is crossed level and one number does.
 - Each wall's panels are all in that wall's one plane, which is what makes one target right for five of them. — `mirrors::tests::every_panel_on_a_wall_is_in_the_same_plane`
 - The plane handed to the engine is the glass's own and not the wall it hangs on. — `mirrors::tests::the_mirror_plane_is_the_glass_and_not_the_wall`
 - The panels fit, do not overlap, and the run is centred. — `mirrors::tests::the_panels_fit_the_corridor_and_are_centred_in_it`
+- The near copy is drawn at the frame's own size. — `mirrors::tests::the_near_copy_is_drawn_at_the_frame_s_own_size`
+- And each one after it is smaller than the one before. — `mirrors::tests::each_copy_is_smaller_than_the_one_before_it`
 - The lintel laps over the bookcase's top rather than meeting it. — `mirrors::tests::the_lintel_laps_over_the_bookcase_rather_than_meeting_it`
 - Every lamp is over a panel rather than on the ceiling. — `mirrors::tests::every_lamp_sits_over_a_panel`
 - And sunk in a bowl of its own, rim just over it. — `mirrors::tests::every_lamp_is_sunk_in_its_own_bowl`
