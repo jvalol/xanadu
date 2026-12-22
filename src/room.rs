@@ -1441,13 +1441,17 @@ impl Room {
             // bright strip above it.
             {
                 let (south, north) = crate::mirrors::way();
+                // lapping over the bookcase's top rather than meeting it,
+                // per `mirrors::LINTEL_LAPS`
+                let foot = crate::mirrors::HIGH - crate::mirrors::LINTEL_LAPS;
+
                 Aabb::from_center_size(
                     vec3(
                         -side - NOOK_DEEP,
-                        (crate::mirrors::HIGH + TALL) * 0.5,
+                        (foot + TALL) * 0.5,
                         (south + north) * 0.5,
                     ),
-                    vec3(thick, TALL - crate::mirrors::HIGH, north - south),
+                    vec3(thick, TALL - foot, north - south),
                 )
             },
             {

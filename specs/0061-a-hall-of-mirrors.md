@@ -143,6 +143,26 @@ the side of the head you can see. The corridor's reflection is the right way
 round too, measured by painting the north end red and looking west, where it
 comes back on the left, which is north.
 
+**The lintel laps four centimetres over the bookcase's top.** The opening
+ends at the bookcase's own height and the lintel began there too, so the two
+boxes met along one line at the wall's inner face. Above that line on the
+nook's side is open lit air up to the nook's ceiling, and a line where two
+boxes meet exactly is a crack: from the corridor it read as a dashed white
+hairline the length of the shut leaves. Jake, 2026-12-22, *there is a gap
+though above the doors.* `HIGH` is read off `study::CASE` now rather than
+written beside it as a second 1.90, so a taller bookcase cannot quietly
+bring back the bright strip the lintel was put there to stop.
+
+**A brass bowl over each panel, with the lamp sunk in it.** The lamps were
+over the panels from the first build and in nothing at all, so each one was
+a pool of light on a soffit with no reason for it. Jake, 2026-12-22: *these
+lights don't seem to have a source.* This is the rule the baths were built
+against and told to follow, and this room broke it the same way: the light
+was derived from the frames, which is half of it, and no fitting was ever
+drawn. Now `lamps` is `sconces` lifted four centimetres, which puts the lamp
+a centimetre under the rim, and the two cannot drift. The lamps cast no
+shadow, so sinking them changes the wash on the ceiling by nothing.
+
 **Six copies down each wall, not two**, per engine spec 0154. The engine
 capped a mirror at two pictures and the deepest of them carries no glass, so
 the second copy of the corridor drew its far wall as whatever stands behind
@@ -237,7 +257,10 @@ carpet torn into bands. Here the seam is crossed level and one number does.
 - Each wall's panels are all in that wall's one plane, which is what makes one target right for five of them. — `mirrors::tests::every_panel_on_a_wall_is_in_the_same_plane`
 - The plane handed to the engine is the glass's own and not the wall it hangs on. — `mirrors::tests::the_mirror_plane_is_the_glass_and_not_the_wall`
 - The panels fit, do not overlap, and the run is centred. — `mirrors::tests::the_panels_fit_the_corridor_and_are_centred_in_it`
+- The lintel laps over the bookcase's top rather than meeting it. — `mirrors::tests::the_lintel_laps_over_the_bookcase_rather_than_meeting_it`
 - Every lamp is over a panel rather than on the ceiling. — `mirrors::tests::every_lamp_sits_over_a_panel`
+- And sunk in a bowl of its own, rim just over it. — `mirrors::tests::every_lamp_is_sunk_in_its_own_bowl`
+- Each bowl is held off the wall by an arm that touches both. — `mirrors::tests::every_bowl_is_held_by_an_arm_that_reaches_the_wall`
 - The leaning glass stays off the wall and inside the frame. — `mirrors::tests::the_leaning_glass_clears_both_the_wall_and_the_frame`
 - No two pieces of one frame sit in the same place. — `mirrors::tests::no_two_pieces_of_a_frame_overlap`
 - The way through is lit, without a lamp of its own. — `room::tests::the_way_through_is_lit_by_the_room`
