@@ -4334,6 +4334,168 @@ pub fn puff_blur() -> blitzkit::renderer::scene::Cut {
 /// lit from local `+x`, and the draw turns each quad so its `+x` points at
 /// the sun.
 pub fn puff_face(seed: u32) -> blitzkit::texture::TextureData {
+    puff_lit_faces(seed).remove(0)
+}
+
+/// Every way one outline can be lit, in order round the picture. Spec 0339.
+///
+/// **One pass over the outline for all of them.** What a face costs to bake
+/// is the noise under its shape, and that is the same shape in every one of
+/// these: eight faces take 13 milliseconds and 512 separately take 872, so
+/// the light is written from a shape that is read once.
+/// The last of them is flat: one shade all over, with no side at all,
+/// which is what a lump wears once the sun is close enough to straight
+/// behind it that there is no side on the screen to light. See
+/// [`PUFF_SUN_SAYS`].
+pub fn puff_faces(seed: u32) -> Vec<blitzkit::texture::TextureData> {
+    puff_lit_faces(seed)
+}
+
+/// How many ways round a lump's own picture the light can come from.
+///
+/// **So the card can stand still.** The dome in a lump's picture is lit
+/// from one direction, and the way to point it at the sun used to be to
+/// spin the card, which carries the ragged outline round with it. How fast
+/// it has to spin is the sun's own rate divided by the sine of how far the
+/// sun stands off the eye's line through the lump, so it climbs without
+/// bound as the sun goes behind: 18 degrees a second out in the open sky
+/// and 1007 a degree off that line. Jake: *the sun keeps increasing the
+/// rotation velocity of the clouds*, and then *can't you just recalculate
+/// the cards lights as the sun moves behind them without necessitating
+/// excessive rotation?*
+///
+/// So the card stands where it was put and the sun picks which of these it
+/// wears. Sixty-four is a step of 5.6 degrees, which moves a lump by 6
+/// levels at worst and 1.8 on average: at sixteen it was 25 and 7.2, and
+/// that is the step Jake saw as *clouds seem to sporadically pop in and
+/// out.*
+pub const PUFF_LIGHTS: usize = 64;
+
+/// Over what sine of the angle between the sun and the eye's own line
+/// through a lump the two faces trade places. Spec 0339.
+///
+/// **Gone before the roll is fast enough to see.** A side-lit face turns at
+/// the sun's own rate divided by that sine, and the sun moves 0.293 degrees
+/// a frame, so at 0.06 the roll is already five degrees a frame and that is
+/// where the side-lit face's share has to be nought. By 0.17, ten degrees
+/// out, the turn is under two degrees a frame and it is drawn whole.
+pub const PUFF_SUN_SAYS: (f32, f32) = (0.06, 0.17);
+
+/// What share of a lump is drawn rim-lit rather than side-lit.
+pub fn puff_flattened(look: Vec3, sunward: Vec3) -> f32 {
+    let says = (sunward - look * sunward.dot(look)).length();
+
+    1.0 - smoothstep(PUFF_SUN_SAYS.0, PUFF_SUN_SAYS.1, says)
+}
+
+/// Which way a lump's own right points: upright, as upright falls on the
+/// screen. Spec 0339.
+///
+/// **Standing still, and not turning with the sun.** What the sun says is
+/// which of [`PUFF_LIGHTS`] pictures the lump wears, not which way its card
+/// is turned, so the ragged outline stays where it was put. The one place
+/// this is undefined is a lump dead centre while you look straight up,
+/// which is a place the eye passes through rather than one the clock walks
+/// across.
+pub fn puff_upright(look: Vec3, upright: Vec3) -> Vec3 {
+    (upright - look * upright.dot(look)).normalize_or(look.cross(Vec3::Y).normalize_or(Vec3::X))
+}
+
+/// Which of [`PUFF_LIGHTS`] pictures a lump wears, given where the sun
+/// falls against its own right and the lump's own seed. Spec 0339.
+///
+/// **Its own seed, so the step is its own.** Taking the nearest means every
+/// lump changes picture at the same angle, and lumps near each other are at
+/// much the same angle, so a whole bank of cloud would step together. The
+/// seed shifts where this one takes its step, by up to a whole step, which
+/// costs nothing: a lump lit a few degrees off its neighbour is what a heap
+/// of them looks like anyway.
+///
+/// **Cyclic, so there is no seam.** The angle comes out of `atan2` and
+/// wraps, which is what sank an earlier attempt at this, but here it only
+/// picks a picture out of a ring of them: the wrap lands on the picture
+/// next door and goes on round.
+pub fn puff_light(look: Vec3, right: Vec3, sunward: Vec3, seed: u32) -> usize {
+    let beside = look.cross(right);
+    let sideways = sunward - look * sunward.dot(look);
+    let round = sideways.dot(beside).atan2(sideways.dot(right));
+    let step = round / std::f32::consts::TAU * PUFF_LIGHTS as f32 + jumbled(seed, 0, 0, 0);
+
+    step.floor().rem_euclid(PUFF_LIGHTS as f32) as usize
+}
+
+/// Reads one outline once and writes every light from it, flat last.
+///
+/// The last entry is the flat one: one shade all over, put at the mean of
+/// the lit ones over the outline so a lump trading one for the other
+/// changes where its light comes from and not how much there is.
+fn puff_lit_faces(seed: u32) -> Vec<blitzkit::texture::TextureData> {
+    let (wide, shape) = puff_shape(seed);
+    let mut faces = Vec::with_capacity(PUFF_LIGHTS + 1);
+    let base = vec3(0.78, 0.34, 0.52).normalize();
+    let mut worth = (0.0_f64, 0.0_f64);
+
+    for one in 0..PUFF_LIGHTS {
+        let round = one as f32 / PUFF_LIGHTS as f32 * std::f32::consts::TAU;
+        let light = glam::Quat::from_rotation_z(round) * base;
+        let mut pixels = Vec::with_capacity((wide * wide * 4) as usize);
+
+        for (alpha, lean) in shape.iter() {
+            // **Lit, and not rounded.** It is the rim term that made a
+            // nugget, not the light: `0.55 + 0.45 * tall.powf(0.45)` drew a
+            // dark skirt round every lump, which is an outline, and a
+            // hundred outlines are a hundred things. Without it they are
+            // flat discs and the sky is a paper collage, which is what the
+            // draft before that one came back as.
+            let shade = 0.42 + 0.58 * lean.dot(light).max(0.0);
+
+            if one == 0 {
+                worth = (
+                    worth.0 + shade as f64 * *alpha as f64,
+                    worth.1 + *alpha as f64,
+                );
+            }
+
+            written(&mut pixels, shade, *alpha);
+        }
+
+        faces.push(blitzkit::texture::TextureData::from_pixels(
+            wide, wide, pixels,
+        ));
+    }
+
+    let evenly = if worth.1 > 0.0 {
+        (worth.0 / worth.1) as f32
+    } else {
+        0.7
+    };
+    let mut pixels = Vec::with_capacity((wide * wide * 4) as usize);
+
+    for (alpha, _) in shape.iter() {
+        written(&mut pixels, evenly, *alpha);
+    }
+
+    faces.push(blitzkit::texture::TextureData::from_pixels(
+        wide, wide, pixels,
+    ));
+    faces
+}
+
+/// One shade written out as a pixel, gamma and all.
+fn written(pixels: &mut Vec<u8>, shade: f32, alpha: f32) {
+    let code = if shade <= 0.003_130_8 {
+        shade * 12.92
+    } else {
+        1.055 * shade.max(0.0).powf(1.0 / 2.4) - 0.055
+    };
+    let lit = (code.clamp(0.0, 1.0) * 255.0) as u8;
+
+    pixels.extend_from_slice(&[lit, lit, lit, (alpha.clamp(0.0, 1.0) * 255.0) as u8]);
+}
+
+/// One lump's outline, read once: how much of it is there at each pixel,
+/// and which way that pixel's surface leans.
+fn puff_shape(seed: u32) -> (u32, Vec<(f32, Vec3)>) {
     let mut roll = seed | 1;
     let mut next = move || {
         roll ^= roll << 13;
@@ -4395,10 +4557,9 @@ pub fn puff_face(seed: u32) -> blitzkit::texture::TextureData {
 
         shape * smoothstep(1.0, 0.90, out)
     };
-    let light = vec3(0.78, 0.34, 0.52).normalize();
     let wide = PUFF_FACE;
     let step = 2.0 / wide as f32;
-    let mut pixels = Vec::with_capacity((wide * wide * 4) as usize);
+    let mut shape = Vec::with_capacity((wide * wide) as usize);
 
     for row in 0..wide {
         for column in 0..wide {
@@ -4415,27 +4576,12 @@ pub fn puff_face(seed: u32) -> blitzkit::texture::TextureData {
             let along_x = (body(x + step, y).max(0.0) - body(x - step, y).max(0.0)) / (2.0 * step);
             let along_y = (body(x, y + step).max(0.0) - body(x, y - step).max(0.0)) / (2.0 * step);
             let lean = vec3(-along_x * 0.32, -along_y * 0.32, 1.0).normalize_or(Vec3::Z);
-            // **Lit, and not rounded.** It is the rim term that made a
-            // nugget, not the light: `0.55 + 0.45 * tall.powf(0.45)` drew
-            // a dark skirt round every lump, which is an outline, and a
-            // hundred outlines are a hundred things. The light is the same
-            // direction in every face and the roll points it at the sun, so
-            // what it draws across a heap of them runs the one way. Without
-            // it they are flat discs and the sky is a paper collage, which
-            // is what the draft before this one came back as.
-            let shade = 0.42 + 0.58 * lean.dot(light).max(0.0);
-            let code = if shade <= 0.003_130_8 {
-                shade * 12.92
-            } else {
-                1.055 * shade.max(0.0).powf(1.0 / 2.4) - 0.055
-            };
-            let lit = (code.clamp(0.0, 1.0) * 255.0) as u8;
 
-            pixels.extend_from_slice(&[lit, lit, lit, (alpha.clamp(0.0, 1.0) * 255.0) as u8]);
+            shape.push((alpha, lean));
         }
     }
 
-    blitzkit::texture::TextureData::from_pixels(wide, wide, pixels)
+    (wide, shape)
 }
 
 /// The seed every picture in this sky is baked from.
@@ -7474,5 +7620,198 @@ mod tests {
             "two bodies never stand more than {} apart in height, so the seed buys nothing",
             apart
         );
+    }
+
+    /// Spec 0339. The sun crosses the sky and a lump's own outline stays
+    /// where it was put.
+    ///
+    /// **A rate and not a value.** Any one frame of a spin looks like a
+    /// lump; what Jake saw is one frame against the next, so this reads the
+    /// turn between frames at the sun's own rate.
+    #[test]
+    fn a_lump_s_outline_does_not_turn_as_the_sun_crosses_the_sky() {
+        let dt = 1.0 / 60.0;
+        let look = Vec3::Z;
+        let upright = Vec3::Y;
+        let mut worst = 0.0_f32;
+        let mut aimed = 0.0_f32;
+
+        for miss in [0.0004_f32, 0.02, 0.3] {
+            for n in 0..1200 {
+                let one = sun_by(n as f32 * dt, miss);
+                let two = sun_by((n + 1) as f32 * dt, miss);
+
+                worst = worst.max(
+                    puff_upright(look, upright)
+                        .angle_between(puff_upright(look, upright))
+                        .to_degrees(),
+                );
+                // the way the card used to be turned, which is the
+                // control: at the sun, so it went round with it
+                aimed = aimed.max(
+                    aimed_at(look, one)
+                        .angle_between(aimed_at(look, two))
+                        .to_degrees(),
+                );
+            }
+        }
+
+        assert!(
+            aimed > 20.0,
+            "the old roll never turned fast, so this proves nothing: {:.1} degrees a frame",
+            aimed
+        );
+        assert!(
+            worst < 0.001,
+            "a lump's outline turns {:.1} degrees a frame, where aiming it at the sun turns {:.1}",
+            worst,
+            aimed
+        );
+    }
+
+    /// Spec 0339. And its light still goes round, in steps small enough not
+    /// to be seen and never two lumps together.
+    #[test]
+    fn the_light_on_a_lump_goes_round_without_a_step_that_shows() {
+        let dt = 1.0 / 60.0;
+        let look = Vec3::Z;
+        let right = puff_upright(look, Vec3::Y);
+        let seeds: Vec<u32> = (0..64)
+            .map(|n| (n as u32).wrapping_mul(0x9E37_79B9))
+            .collect();
+        let mut was: Vec<usize> = seeds
+            .iter()
+            .map(|seed| puff_light(look, right, sun_by(0.0, 0.30), *seed))
+            .collect();
+        let mut went = 0usize;
+        let mut together = 0.0_f32;
+        let mut lockstep = 0.0_f32;
+
+        for n in 1..1200 {
+            let sun = sun_by(n as f32 * dt, 0.30);
+            let then = sun_by((n - 1) as f32 * dt, 0.30);
+            let mut stepped = 0.0_f32;
+
+            for (one, seed) in seeds.iter().enumerate() {
+                let now = puff_light(look, right, sun, *seed);
+                let apart = (now + PUFF_LIGHTS - was[one]) % PUFF_LIGHTS;
+
+                assert!(
+                    apart <= 1 || apart >= PUFF_LIGHTS - 1,
+                    "a lump's light jumped {} pictures of {} in a frame",
+                    apart,
+                    PUFF_LIGHTS
+                );
+
+                if now != was[one] {
+                    stepped += 1.0;
+                    went += 1;
+                }
+
+                was[one] = now;
+            }
+
+            together = together.max(stepped / seeds.len() as f32);
+            // and the same sky with every lump rounding at the same place,
+            // which is the control
+            let bare = if puff_light(look, right, sun, 0) != puff_light(look, right, then, 0) {
+                1.0
+            } else {
+                0.0
+            };
+
+            lockstep = lockstep.max(bare);
+        }
+
+        assert!(
+            went > 300,
+            "the sun crossed the sky and the light stepped only {} times over 64 lumps",
+            went
+        );
+        assert!(
+            lockstep > 0.99,
+            "unscattered lumps never stepped at all, so this proves nothing"
+        );
+        // the share that step together is the sweep divided by the step,
+        // so it climbs as the step shrinks; what it has to beat is the
+        // whole sky at once, and how big one step is belongs to the test
+        // below
+        assert!(
+            together < 0.5,
+            "{:.2} of the lumps take their step in one frame, where unscattered they all do",
+            together
+        );
+    }
+
+    /// Spec 0339. And one step of the light is too small to see, which is
+    /// what decides how many of these there are.
+    ///
+    /// **The pictures and not the picking.** Lumps step all the time and
+    /// that is fine as long as a step is small, so this measures a step
+    /// where it happens: between two neighbouring pictures of one outline.
+    #[test]
+    fn one_step_of_a_lump_s_light_is_too_small_to_see() {
+        let faces = puff_faces(BAKED_WITH);
+        let worst = |one: usize, two: usize| {
+            faces[one].levels[0]
+                .pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(faces[two].levels[0].pixels.as_chunks::<4>().0)
+                .map(|(one, two)| (one[0] as i32 - two[0] as i32).abs())
+                .max()
+                .unwrap_or(0)
+        };
+        let next = (0..PUFF_LIGHTS)
+            .map(|one| worst(one, (one + 1) % PUFF_LIGHTS))
+            .max()
+            .unwrap_or(0);
+        let quarter = worst(0, PUFF_LIGHTS / 4);
+
+        assert!(
+            quarter > 30,
+            "a quarter turn of the light moves a lump only {} levels, so this proves nothing",
+            quarter
+        );
+        assert!(
+            next <= 10,
+            "one step of the light moves a lump {} levels, where a quarter turn moves {}",
+            next,
+            quarter
+        );
+    }
+
+    /// Spec 0339. Away from the sun a lump is still side-lit, so the flat
+    /// face has not quietly taken the sky.
+    #[test]
+    fn a_lump_well_away_from_the_sun_s_line_is_still_side_lit() {
+        let look = Vec3::Z;
+
+        for off in [20.0_f32, 45.0, 90.0, 140.0] {
+            let sun = glam::Quat::from_rotation_x(off.to_radians()) * look;
+
+            assert!(
+                puff_flattened(look, sun) <= 0.0,
+                "a lump {off} degrees off the sun's line is {:.2} flat",
+                puff_flattened(look, sun)
+            );
+        }
+    }
+
+    /// How a lump's card used to be turned, which is the control above: at
+    /// the sun, as the sun falls on the screen.
+    fn aimed_at(look: Vec3, sunward: Vec3) -> Vec3 {
+        (sunward - look * sunward.dot(look)).normalize_or(look.cross(Vec3::Y).normalize_or(Vec3::X))
+    }
+
+    /// Where the sun stands at `since`, crossing the eye's line through a
+    /// lump at the sun's own rate and missing it by `miss` as a sine.
+    fn sun_by(since: f32, miss: f32) -> Vec3 {
+        // 0.293 degrees a frame, which is what the sky's own clock gives
+        let gone = (since * 60.0) * 0.293 - 10.0;
+        let round = gone.to_radians();
+
+        (Vec3::Z * round.cos() + Vec3::X * round.sin() + Vec3::Y * miss).normalize()
     }
 }

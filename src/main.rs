@@ -12886,7 +12886,7 @@ impl Arcade {
                     // heap comes apart into its own pieces as it breathes
                     let swelling = (breath.x + breath.y + breath.z) / 3.0;
 
-                    for puff in &body.lumps {
+                    for (nth, puff) in body.lumps.iter().enumerate() {
                         let wide = span * puff.wide * swelling;
                         let beside = east * puff.off.x * breath.x + north * puff.off.z * breath.z;
                         // **Standing on its own shell and not sunk into
@@ -12925,20 +12925,32 @@ impl Arcade {
                             continue;
                         }
 
-                        let Some(face) = self
-                            .puff_faces
-                            .get(puff.face % self.puff_faces.len().max(1))
-                            .copied()
-                        else {
+                        // **Turned to face the eye, and rolled so its own
+                        // right points at the sun.** The shading in the
+                        // picture is a dome lit from local `+x`, so the
+                        // roll is what keeps it on the sun's side.
+                        //
+                        // **And it has nowhere to point once the sun is
+                        // behind the lump**, per spec 0339, which is why
+                        // `rimmed` below trades this face for one with no
+                        // side on it before the roll is fast enough to
+                        // see.
+                        let look = (eye - at).normalize_or(Vec3::Y);
+                        let rimmed = sky::puff_flattened(look, sunward);
+                        let right = sky::puff_upright(look, crate::world::up_at(at));
+                        let lit = sky::puff_light(
+                            look,
+                            right,
+                            sunward,
+                            body.seed ^ (nth as u32).wrapping_mul(0x9E37_79B9),
+                        );
+                        let outline = (puff.face % sky::PUFF_FACES) * (sky::PUFF_LIGHTS + 1);
+                        let (Some(face), Some(flat)) = (
+                            self.puff_faces.get(outline + lit).copied(),
+                            self.puff_faces.get(outline + sky::PUFF_LIGHTS).copied(),
+                        ) else {
                             continue;
                         };
-                        // **Turned to face the eye, and rolled so its own
-                        // right points at the sun.** What mottling the
-                        // picture still carries is written from local `+x`,
-                        // so the roll is what keeps it on the sun's side.
-                        let look = (eye - at).normalize_or(Vec3::Y);
-                        let right = (sunward - look * sunward.dot(look))
-                            .normalize_or(look.cross(Vec3::Y).normalize_or(Vec3::X));
                         let ahead = right.cross(look);
                         let facing =
                             glam::Quat::from_mat3(&glam::Mat3::from_cols(right, look, ahead));
@@ -12990,16 +13002,37 @@ impl Arcade {
                             * sky::PUFF_SUNLIT
                             * (1.0 - sky::PUFF_UNDER_SIDE * under);
 
-                        scene.push_cut(
-                            ball,
-                            face,
-                            &Transform::at(at)
-                                .with_rotation(facing)
-                                .with_scale(vec3(wide, 1.0, wide) * near),
-                            (colour * shade).extend(alpha),
-                            aim::NO_SHINE,
-                            sky::puff_blur(),
-                        );
+                        let stood = Transform::at(at)
+                            .with_rotation(facing)
+                            .with_scale(vec3(wide, 1.0, wide) * near);
+
+                        // **Both faces where they overlap**, so the trade
+                        // is a cross-fade and not a step. Away from the
+                        // sun's line only the first is drawn and right on
+                        // it only the second, so what this costs is one
+                        // extra draw for the lumps inside ten degrees of
+                        // the sun.
+                        if rimmed < 1.0 {
+                            scene.push_cut(
+                                ball,
+                                face,
+                                &stood,
+                                (colour * shade).extend(alpha * (1.0 - rimmed)),
+                                aim::NO_SHINE,
+                                sky::puff_blur(),
+                            );
+                        }
+
+                        if rimmed > 0.0 {
+                            scene.push_cut(
+                                ball,
+                                flat,
+                                &stood,
+                                (colour * shade).extend(alpha * rimmed),
+                                aim::NO_SHINE,
+                                sky::puff_blur(),
+                            );
+                        }
                     }
                 }
             }
@@ -16244,10 +16277,18 @@ impl Game for Arcade {
         // **The bridge's own, off the same eight faces.** Spec 0332's
         // billows stand on the bridge whatever the sky is doing, and a
         // second set of cloud faces is two lists of one thing.
+        // **Each outline lit every way round**, per spec 0339, laid out
+        // outline by outline so the light is the inner index. One read of
+        // the shape writes all of them.
         self.puff_faces = (0..sky::PUFF_FACES)
-            .map(|one| sky::puff_face(sky::BAKED_WITH ^ (one as u32).wrapping_mul(0x9E37_79B9)))
+            .flat_map(|one| {
+                sky::puff_faces(sky::BAKED_WITH ^ (one as u32).wrapping_mul(0x9E37_79B9))
+            })
             .map(|picture| renderer.add_texture(&picture))
             .collect();
+        // **And the same lumps rim-lit**, per spec 0339. The same seeds, so
+        // a lump keeps its own outline as it trades one face for the other
+        // and the cross-fade is a change of shading rather than of shape.
         // **An ordinary mesh and not a shell**, where the deck's own
         // lumps are shells: these stand among the bridge's own stone
         // and have to be hidden by its parapet and hide what is behind
