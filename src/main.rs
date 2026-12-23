@@ -16275,7 +16275,18 @@ impl Game for Arcade {
         // **A quad and not a ball**, per the third draft: a cut-out
         // outline is what reads as cloud and a sphere's edge never
         // will.
-        self.puff_ball = Some(renderer.add_shell_mesh(&blitzkit::mesh::MeshData::plane()));
+        let puff_ball = renderer.add_shell_mesh(&blitzkit::mesh::MeshData::plane());
+        // **And a rung above the sheet it stands on**, per engine spec
+        // 0146 and spec 0337. Both halves of a cloud come out of
+        // `add_shell_mesh`, so both sat at `OVER_THE_WORLD`, where the
+        // order is the order the meshes were handed over and the sheet
+        // is handed over a few lines below this one. What that drew is
+        // the paint on top of its own lumps: measured on the garden
+        // frame under an overcast sky, where the two disagreed the paint
+        // won 82.9% of the pixels, and lifting the sheet half a
+        // kilometre above every lump did not move it.
+        renderer.draw_over(puff_ball, blitzkit::renderer::OVER_THE_SKY);
+        self.puff_ball = Some(puff_ball);
 
         self.sky_decks = sky::shells()
             .map(|(deck, half)| {
@@ -30360,6 +30371,44 @@ mod tests {
                 standing_when(at, look, false, Some(since)),
             );
         });
+    }
+
+    /// Spec 0337: the lumps are drawn over the sheet they stand on.
+    ///
+    /// **Because both halves of a cloud come out of `add_shell_mesh`**, so
+    /// both land on the shell's own rung, where engine spec 0146 orders
+    /// them by the order the meshes were handed over. `self.sky_decks` is
+    /// built a dozen lines after `self.puff_ball`, so the paint won, and
+    /// what that drew under an overcast sky was smooth grey sweeps with the
+    /// cloud behind them. Jake: *the clouds are hidden.*
+    ///
+    /// Read as the rung each one actually has, rather than as the call that
+    /// sets it, so moving either mesh to another layer has to pass here.
+    #[test]
+    fn the_cloud_stands_over_its_own_sheet() {
+        let Some(mut renderer) =
+            pollster::block_on(blitzkit::renderer::Renderer::offscreen(WIDE, TALL))
+        else {
+            return;
+        };
+
+        let (arcade, _, _, _) = built(&mut renderer, true);
+        let lumps = arcade.puff_ball.expect("the sky's lumps");
+
+        assert!(
+            !arcade.sky_decks.is_empty(),
+            "no deck was built, so this test is not testing anything"
+        );
+
+        for (sheet, _) in &arcade.sky_decks {
+            assert!(
+                renderer.drawn_over(lumps) > renderer.drawn_over(*sheet),
+                "the lumps are drawn in layer {} and the sheet they stand \
+                 on is in layer {}, so the paint is over its own cloud",
+                renderer.drawn_over(lumps),
+                renderer.drawn_over(*sheet)
+            );
+        }
     }
 
     /// Spec 0066: the garden under each of the four skies.
