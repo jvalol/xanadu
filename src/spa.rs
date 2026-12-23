@@ -4267,8 +4267,10 @@ impl Bubbles {
             // where the last one was is somewhere else and some other
             // size. It moves at the moment both are nothing, which is the
             // only moment nobody can see it move.
-            let turn = since / FACE_LIVES + scattered(seed * 5 + 3);
-            let roll = (seed * 3).wrapping_add((turn as i64 as u32).wrapping_mul(2_654_435_761));
+            let turn = since / FACE_LIVES + scattered(seed.wrapping_mul(5).wrapping_add(3));
+            let roll = seed
+                .wrapping_mul(3)
+                .wrapping_add((turn as i64 as u32).wrapping_mul(2_654_435_761));
             // a weight, so they come in sizes: a heavier bubble holds its
             // neighbours off and takes more of the sheet.
             // **Cubed and over a tenfold range.** Jake, 2026-12-08:

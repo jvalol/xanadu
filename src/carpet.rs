@@ -1495,8 +1495,11 @@ pub fn limewash(seed: u32) -> TextureData {
     let at = |lattice: u32, x: u32, y: u32, salt: u32| {
         let (x, y) = (x % lattice, y % lattice);
 
-        (from(seed ^ salt ^ (y * 0x9E37_79B9).wrapping_add(x.wrapping_mul(0x85EB_CA6B))) % 1024)
-            as f32
+        (from(
+            seed ^ salt
+                ^ y.wrapping_mul(0x9E37_79B9)
+                    .wrapping_add(x.wrapping_mul(0x85EB_CA6B)),
+        ) % 1024) as f32
             / 1024.0
     };
     // smoothstep between the four corners of the cell a pixel falls in
