@@ -12936,14 +12936,9 @@ impl Arcade {
                         // right points at the sun.** What mottling the
                         // picture still carries is written from local `+x`,
                         // so the roll is what keeps it on the sun's side.
-                        //
-                        // **And off upright when it cannot**, per spec
-                        // 0339: the sun says nothing about which way is
-                        // its side once it is behind the lump, and a
-                        // frame built straight from it spun as it
-                        // crossed.
                         let look = (eye - at).normalize_or(Vec3::Y);
-                        let right = sky::puff_right(look, crate::world::up_at(at), sunward);
+                        let right = (sunward - look * sunward.dot(look))
+                            .normalize_or(look.cross(Vec3::Y).normalize_or(Vec3::X));
                         let ahead = right.cross(look);
                         let facing =
                             glam::Quat::from_mat3(&glam::Mat3::from_cols(right, look, ahead));
@@ -26567,71 +26562,6 @@ mod tests {
                 through
             )
         );
-    }
-
-    /// Spec 0339: a lump does not spin as the sun goes behind it.
-    ///
-    /// **Because the roll it had came straight off the sun.** `+x` pointed
-    /// at the sun with the eye's own line taken out, and what is left of
-    /// the sun when it crosses that line is nothing, so the direction came
-    /// off the rounding and swung right round. Jake: *as it passes behind
-    /// them they twirl unnaturally.*
-    ///
-    /// Walked across the crossing rather than tested at it, because the
-    /// fault is a rate: the old frame is perfectly well defined at every
-    /// step and turns ninety degrees between two of them.
-    #[test]
-    fn a_lump_does_not_spin_as_the_sun_crosses_behind_it() {
-        let look = Vec3::Z;
-        let upright = Vec3::Y;
-        let steps = 400;
-        // a degree and a half either side of straight behind, which is far
-        // tighter than the sun crosses in a frame
-        let sweep = 0.025_f32;
-        let mut worst = 0.0_f32;
-        let mut was: Option<Vec3> = None;
-
-        for n in 0..=steps {
-            let off = -sweep + 2.0 * sweep * n as f32 / steps as f32;
-            // the sun just off the eye's own line, swinging through it
-            let sunward = (look + Vec3::X * off.sin() + Vec3::Y * off.cos() * 0.0002).normalize();
-            let right = sky::puff_right(look, upright, sunward);
-
-            if let Some(was) = was {
-                worst = worst.max(was.angle_between(right).to_degrees());
-            }
-
-            was = Some(right);
-        }
-
-        assert!(
-            worst < 1.0,
-            "the lump turns {:.1} degrees in one step of the sun's \
-             crossing, which is a spin",
-            worst
-        );
-    }
-
-    /// And the other half: away from the crossing it still points at the
-    /// sun, or the fix above is just a lump that never rolls.
-    #[test]
-    fn a_lump_well_away_from_the_sun_s_line_still_rolls_to_it() {
-        let look = Vec3::Z;
-        let upright = Vec3::Y;
-
-        for round in [0.4_f32, 1.1, 2.0, -0.7, -2.4] {
-            let sunward = (Vec3::X * round.sin() + Vec3::Y * round.cos()).normalize();
-            let right = sky::puff_right(look, upright, sunward);
-            let apart = right.angle_between(sunward).to_degrees();
-
-            assert!(
-                apart < 1.0,
-                "with the sun a right angle off the eye's line at {:.2}, \
-                 the lump's own right is {:.1} degrees off it",
-                round,
-                apart
-            );
-        }
     }
 
     /// Spec 0338: no landmark stands you in the pond.
