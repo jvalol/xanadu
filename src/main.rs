@@ -24939,6 +24939,23 @@ mod tests {
         );
     }
 
+    /// The same, on another layer. Spec 0134.
+    ///
+    /// **Because every reference in `tests/rooms` stands on the arcade's
+    /// own layer**, and until 2026-12-22 that meant none of them stood
+    /// outdoors in spec 0133's place at all. `glass.png` is the glass
+    /// room on this side of the sphere. In one evening that place had its
+    /// ground cut to the curve, its lake bent onto the ball and its crop
+    /// rebuilt, which is most of how it looks, and the whole picture set
+    /// could not have noticed any of it.
+    fn looks_right_on_layer(name: &str, at: Vec3, looking_at: Vec3, layer: layers::Layer) {
+        blitzkit::picture::drawn_looks_right(
+            &reference(name),
+            (WIDE, TALL),
+            standing_on_layer(at, looking_at, layer),
+        );
+    }
+
     /// The same, from a game with the whole trail answered.
     fn looks_right_at_the_end(name: &str, at: Vec3, looking_at: Vec3) {
         blitzkit::picture::drawn_looks_right(
@@ -30026,6 +30043,89 @@ mod tests {
         let (at, looking_at) = rooms::pose(reaches(), "glass");
 
         looks_right("glass", at, looking_at);
+    }
+
+    /// Spec 0133: the crossing, from where the stair comes down.
+    ///
+    /// **The one view this place is always looked at from.** You come out
+    /// of the building onto the near shore and the far side is what is in
+    /// front of you: the water, the crop on the other bank, the colonnade
+    /// standing across the way in and the house at the end of the lane.
+    /// Everything spec 0133 and spec 0334 are about is in this frame.
+    #[test]
+    fn elysium_is_drawn_from_the_stair() {
+        let reaches = reaches();
+        let middle = elysium::at(reaches);
+
+        looks_right_on_layer(
+            "elysium-crossing",
+            vec3(middle.x, 0.0, middle.z + elysium::ACROSS * 0.5 + 4.0),
+            vec3(middle.x, 1.0, middle.z - elysium::ACROSS * 0.5 - 16.0),
+            layers::ELYSIUM,
+        );
+    }
+
+    /// Spec 0334: the crop, standing in it.
+    ///
+    /// **Because the stalk is the thing with no test on it.** What the
+    /// ear is shaped like, how wide it is drawn, whether the awns read
+    /// and whether two stands take the same gold are all a look, and the
+    /// arithmetic tests beside this one can only ask where the stands are
+    /// and how many. The hedge Jake saw would have passed every one of
+    /// them.
+    #[test]
+    fn the_crop_is_drawn_from_inside_it() {
+        let reaches = reaches();
+        let middle = elysium::at(reaches);
+        let (_, far) = elysium::shores(reaches);
+
+        looks_right_on_layer(
+            "elysium-crop",
+            vec3(middle.x - 24.0, 0.0, far.max.z - 7.0),
+            vec3(middle.x + 14.0, 0.6, far.max.z + 9.0),
+            layers::ELYSIUM,
+        );
+    }
+
+    /// Spec 0133: the colonnade, from the water's far edge.
+    ///
+    /// **Close enough that its steps are in the frame.** They are four
+    /// stepped slabs 69 metres long and they were cut to the curve on
+    /// 2026-12-22, which changed the rise of the first step at each end
+    /// of the run from 0.46 to 0.26. Nothing in the picture set stood
+    /// near enough to see a step.
+    #[test]
+    fn the_colonnade_is_drawn_from_the_water() {
+        let reaches = reaches();
+        let middle = elysium::at(reaches);
+        let (_, far) = elysium::shores(reaches);
+
+        looks_right_on_layer(
+            "elysium-colonnade",
+            vec3(middle.x + 9.0, 0.0, far.max.z + 5.0),
+            vec3(middle.x, 3.0, far.max.z - elysium::COLONNADE_BACK),
+            layers::ELYSIUM,
+        );
+    }
+
+    /// Spec 0133: the whole place, from high enough that the ball reads.
+    ///
+    /// **The frame the ring of hills was found in.** Jake flew up here
+    /// and asked what the ring of solid grey and brown rectangle was,
+    /// which was a slab 300 metres across and 56 hills standing round it
+    /// to hide its edge. Both are gone and the horizon is the curve, and
+    /// this is the only shot that can tell.
+    #[test]
+    fn elysium_is_drawn_from_above() {
+        let reaches = reaches();
+        let middle = elysium::at(reaches);
+
+        looks_right_on_layer(
+            "elysium-afar",
+            vec3(middle.x, 45.0, middle.z + 109.0),
+            vec3(middle.x, 0.0, middle.z - 41.0),
+            layers::ELYSIUM,
+        );
     }
 
     /// Spec 0135: the tesseract room, which had no picture of its own.

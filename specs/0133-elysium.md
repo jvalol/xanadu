@@ -717,3 +717,50 @@ doorway cut in a slab.
 Its criterion: the storey above comes down on something at every step
 round its own footprint, bar the bay, by
 `glass::tests::the_storey_above_comes_down_on_something_all_the_way_round`.
+
+## Four pictures of it, 2026-12-22
+
+Nothing in `tests/rooms` has ever stood out here. There are 78 references
+and the only one with Elysium in its name is `glass.png`, which is the
+glass room on the arcade's side of the sphere. In one evening this place
+had its ground cut to the curve, its lake bent onto the ball and its crop
+rebuilt, and the whole picture set could not have noticed any of it.
+Everything was caught by arithmetic tests or by Jake walking it.
+
+`looks_right_on_layer` is `looks_right` through `standing_on_layer`, which
+already existed for spec 0134's tests. Four shots:
+
+`elysium-crossing` is the view off the stair, which is the one this place
+is always first seen from: water, crop on both banks, the colonnade across
+the way in, the house and the cypresses behind it.
+
+`elysium-crop` stands in the wheat on the far shore. What an ear is shaped
+like and whether two stands take the same gold are a look, and the
+arithmetic tests beside it can only ask where the stands are and how many.
+The hedge Jake saw would have passed every one of them.
+
+`elysium-colonnade` is close enough that the steps are in frame. They are
+four slabs 69 metres long, cut to the curve the same day, which took the
+first step's rise at each end of the run from 0.46 down to 0.26. Nothing
+in the set stood near enough to see a step.
+
+`elysium-afar` is from 45 metres up, which is where the ring of hills was
+found and where the curve reads.
+
+### What the fourth one says
+
+From up there this place is a flat mauve plain with a teal rectangle on
+it. The sand has no texture at that range, the water tiles visibly, and
+the crop is gone entirely: it is grown within `elysium::WHEAT_REACH` of
+the eye, which is a hundred metres, and that camera is 118 from the near
+shore. The curve reads, which was the shot's job, and the rest of it is a
+diorama on a table. Written down rather than fixed, because a reference
+records what is there and this one now does.
+
+### Criteria
+
+- The crossing, the crop, the colonnade and the whole place are each held
+  against a picture: `tests::elysium_is_drawn_from_the_stair`,
+  `tests::the_crop_is_drawn_from_inside_it`,
+  `tests::the_colonnade_is_drawn_from_the_water`,
+  `tests::elysium_is_drawn_from_above`.
