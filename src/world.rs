@@ -375,6 +375,85 @@ pub fn laid(box_: &blitzkit::collision::Aabb) -> blitzkit::collision::Obb {
     )
 }
 
+/// How far a flat box's corner stands clear of the ball once [`laid`] on it.
+///
+/// **Because `laid` lays one tangent for the whole box, however big it
+/// is.** A tangent plane touches a sphere at a point and leaves it
+/// everywhere else, so a laid box sits on the ground at its middle and
+/// hangs over it at its corners by the sagitta of their own distance out.
+/// Twelve metres of box is six millimetres of that and nobody will ever
+/// see it. A hundred and fifty is 0.88, which is what Elysium's shores
+/// stood on from the day they went on the ball until the day after.
+pub fn standing_proud(box_: &blitzkit::collision::Aabb) -> f32 {
+    let half = box_.size() * 0.5;
+    let from_core = radius() + box_.center().y;
+    let corner = half.x.hypot(half.z);
+
+    (from_core * from_core + corner * corner).sqrt() - from_core
+}
+
+/// The same box cut into equal pieces, each small enough that [`laid`]
+/// fits it to the ball within `most`.
+///
+/// **Ground is cut and a building is bedded, which is spec 0136's
+/// division spent a second time.** Valhalla's hall stays rigid and the
+/// gap under it is filled by `valhalla::sill`, a course of stones that
+/// each ride their own spot, because a building's walls have to stay
+/// square to one another or it is not a building. A shore owes nothing to
+/// anything. It is ground, and ground on this world follows the curve, so
+/// the honest answer is to lay it in pieces rather than to prop one slab
+/// up at the ends.
+///
+/// Equal pieces rather than a fixed size with a remainder, so one mesh
+/// scaled to a piece draws every piece of the same box and the texture
+/// runs the same way across all of them. Pieces meet exactly: each is
+/// tangent at its own middle, so two neighbours stand the same amount
+/// proud where they share an edge and the joint is a crease rather than a
+/// step.
+pub fn paving(box_: &blitzkit::collision::Aabb, most: f32) -> Vec<blitzkit::collision::Aabb> {
+    let size = box_.size();
+    // a floor under the allowance, so that nought cannot ask for pieces
+    // of no size at all: a tenth of a millimetre is already a piece
+    // under a metre across
+    let most = most.max(1e-4);
+    let (mut across, mut along) = (1u32, 1u32);
+    let trial = |across: u32, along: u32| {
+        blitzkit::collision::Aabb::new(
+            box_.min,
+            box_.min + vec3(size.x / across as f32, size.y, size.z / along as f32),
+        )
+    };
+
+    // **Grown by asking [`standing_proud`] rather than worked out from
+    // it.** Turning that arithmetic round gives the same answer in a
+    // second account of it, and the day the two disagree is the day a
+    // piece is cut to one rule and measured against the other. The
+    // longer side is cut first, so the pieces stay near enough square
+    // that cutting the other one is worth doing at all.
+    while standing_proud(&trial(across, along)) > most {
+        match size.x / across as f32 >= size.z / along as f32 {
+            true => across += 1,
+            false => along += 1,
+        }
+    }
+
+    let step = vec3(size.x / across as f32, 0.0, size.z / along as f32);
+    let mut out = Vec::with_capacity((across * along) as usize);
+
+    for x in 0..across {
+        for z in 0..along {
+            let corner = box_.min + vec3(step.x * x as f32, 0.0, step.z * z as f32);
+
+            out.push(blitzkit::collision::Aabb::new(
+                vec3(corner.x, box_.min.y, corner.z),
+                vec3(corner.x + step.x, box_.max.y, corner.z + step.z),
+            ));
+        }
+    }
+
+    out
+}
+
 /// Where a thing anchored at one spot carries its own parts, and how it
 /// is turned.
 ///

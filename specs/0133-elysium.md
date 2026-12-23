@@ -398,9 +398,95 @@ turn and size off it. The day those are written twice is the day the shore
 you see and the shore you stand on come apart, which is the fault this
 building has found under a dozen names.
 
-What this leaves is a seam where a shore's rigid box meets the curve. A slab
-150 metres wide laid as one box stands 0.88 of a metre clear of the ball at
-its corners. That is the next thing, not this one.
+## The sand is cut to the curve, 2026-12-22
+
+What putting the place on the ball left was a seam. A slab 150 metres wide
+laid as one box is tangent at its middle and leaves the sphere everywhere
+else, so the near shore stood 0.88 of a metre clear of the ball at its
+corners, the far one 1.10 and the bed 0.93.
+
+**What that looked like.** The sand here stands 0.74 proud of the ball on
+purpose, per `SAND_DOWN`, so that the ball never pokes up through the slab
+you walk on. A step of a constant 0.74 reads as a raised beach, which is
+what this is. One that runs from 0.74 at the middle to 1.63 at the corners
+reads as a card standing on a sphere, and the wet strip along the water,
+laid as its own 150-metre box, hung in the air at each end by the same
+amount.
+
+**Bedding it was the cheap fix.** Sinking a slab by half its own sag leaves
+it buried at the middle and proud at the ends by half as much, which is a
+smaller version of the same shape. Jake, on the ball work the day before:
+*we do tricks but we don't take cheap fixes.* So the slab is cut instead.
+`world::paving` returns the same box in equal pieces, each small enough that
+`world::laid` fits it to the ball within an allowance, and the shores, the
+bed, the wet strips and the colonnade's steps all go through it. The near
+shore is five pieces now, the far one eighteen, the bed ten, each wet strip
+five and each step three, and none of them stands more than five centimetres
+clear of the ball.
+
+**Why equal pieces and not a fixed size with a remainder.** One plane mesh
+scaled to a piece draws every piece of that shore, so the sand's texture
+runs the same way across all of them. A remainder piece would need its own
+mesh and would wear the tiling differently.
+
+**And they meet exactly.** Each piece is tangent at its own middle, so two
+neighbours stand the same amount proud where they share an edge: the joint
+is a crease and not a step, and there are no two exposed faces in one plane
+to fight.
+
+**The allowance is about the fault and not about the world.**
+`elysium::SEAM_MOST` is five centimetres, and the piece size is worked out
+from it and the radius, so the day the world changes size the sand is still
+cut to something nobody can see.
+
+**Ground is cut and a building is bedded.** That is spec 0136's division
+spent a second time, and it is why this stops at the sand. Valhalla's hall
+stays rigid and `valhalla::sill` fills the gap under it with a course of
+stones that each ride their own spot, because a building's walls have to
+stay square to one another. A shore owes nothing to anything.
+
+**The colonnade's steps are cut too, and the reason they were not going to
+be was wrong.** This section said first that they could not be: that steps
+have to stay level with one another, so cutting them would put a kink in
+every nosing. The cut does not fall that way. A step run 69 metres long and
+14 deep is already inside one piece's reach across its depth, so the cut
+falls along the run only and each piece carries all three steps at their
+full depth. The nosings stay continuous, because neighbours are tangent at
+their own middles and meet at the same height where they share an edge, and
+three pieces to a step is a bend of 0.029 of a metre over 23. Jake asked for
+the stylobate on the strength of the number and the number was the only true
+part of what was written here.
+
+What it was costing: the three steps stood 0.199, 0.192 and 0.185 clear of
+the ball at their ends, which is the first step's rise running from 0.26 at
+the middle of the colonnade to 0.46 at each end of it. `walk::STEP` is 0.42,
+so the end of that run was a step you could not get up. Each column is laid
+on its own spot and so follows the curve, which the platform did not, so the
+end columns were standing in their own platform as well.
+
+**And the water, which the cut turned up.** `blitzkit::water::Water` runs
+its simulation on a flat grid and `Water::surface` hands back a flat sheet
+drawn at the identity, so the lake was the one thing out here still on a
+plane. That was hidden while the sand under it was a flat slab too, and
+measuring it against the shore beside it afterwards gave 0.386 of a metre at
+the water's own middle rising to 1.088 at its ends: a lake heaped up in the
+air at both ends of a beach. Part of that was there before the cut, since
+the sheet is tangent at the world's origin rather than at the place, and
+part of it the cut made, since the sand came down and the water did not.
+
+`elysium::sea_laid` carries the mesh onto the ball a vertex at a time,
+turning each normal with it. It is bent here rather than in the engine: the
+baths' pool and the garden's pond are a few metres across and a fraction of
+a millimetre of sagitta apiece, and this is the only water in the project
+big enough to know the world is round. The grid itself stays flat, which is
+what the simulation wants and what every ripple in it is written in.
+
+What this leaves is nothing of the kind out here. `lying` is spec 0136's
+outdoor list, everything in it leans with the ground, and
+`elysium::tests::nothing_lying_out_here_hangs_over_the_ball` asks the
+question of all of it rather than of the boxes that were wrong. Anything
+added out here that has to stay rigid belongs in `room`, which is the square
+half.
 
 ## Acceptance criteria
 
@@ -505,6 +591,12 @@ still marked unbuilt have no test yet and are what is left.
   foot to the garden. — `elysium::tests::the_crossing_takes_about_twenty_seconds`
 - The stair comes down on the near shore and not in the
   water. — `elysium::tests::the_stair_comes_down_on_the_near_shore`
+- Nothing lying out here hangs over the ball it is laid
+  on. — `elysium::tests::nothing_lying_out_here_hangs_over_the_ball`
+- And the shore that is drawn is cut into the pieces that stop
+  you. — `elysium::tests::the_drawn_shore_is_cut_into_the_boxes_that_stop_you`
+- The water lies on the ball and not on a
+  plane. — `elysium::tests::the_water_lies_on_the_ball_and_not_on_a_plane`
 - The field is not here at all, being on another layer, so nothing it
   sows can land here. — `tests::only_the_sphere_changes_the_layer`
 - The colonnade stands across the way in, on dry

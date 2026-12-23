@@ -15700,7 +15700,7 @@ impl Game for Arcade {
         // on is a bill nobody can see, which is `SEES`'s argument again.
         if let Some(mesh) = self.elysium_sea_mesh {
             if self.layer == layers::ELYSIUM && in_sight(&eye, spreads(&self.elysium_sea)) {
-                renderer.update_mesh(mesh, &self.elysium_sea.surface());
+                renderer.update_mesh(mesh, &elysium::sea_laid(&self.elysium_sea));
             }
         }
         if let Some(mesh) = self.pond_field_mesh {
@@ -16408,16 +16408,20 @@ impl Game for Arcade {
         // and spec 0133's shores, which were two untextured boxes
         self.elysium_sand = Some(renderer.add_texture(&elysium::sand(0x5A4D)));
 
-        let (near, far) = elysium::shores(self.room.reaches);
-
-        for (n, shore) in [near, far].iter().copied().enumerate() {
-            let size = shore.size();
+        // **One piece's tile count and not the whole shore's.** Each
+        // shore is laid in equal pieces so that it follows the ball, per
+        // `elysium::paved_shores`, and one plane scaled to a piece draws
+        // every piece of that shore. Counted off the whole shore instead,
+        // each sixth of it would wear a whole shore's worth of sand.
+        for (n, shore) in elysium::paved_shores(self.room.reaches).iter().enumerate() {
+            let size = shore[0].size();
             let counts = glam::vec2(size.x, size.z) / elysium::SAND_TILE;
 
             self.elysium_shores[n] = Some(renderer.add_mesh(&room::tiled_plane(counts)));
         }
 
-        self.elysium_sea_mesh = Some(renderer.add_water_mesh(&self.elysium_sea.surface()));
+        self.elysium_sea_mesh =
+            Some(renderer.add_water_mesh(&elysium::sea_laid(&self.elysium_sea)));
         // **And spec 0133's ground, which is the world's own ball.** It
         // was a tiled plane three hundred metres across that followed the
         // eye, with a ring of 56 hills round it to hide its edge; spec
@@ -28508,15 +28512,21 @@ mod tests {
     fn nothing_on_another_layer_stops_you() {
         let mut game = Arcade::new();
         let reaches = game.room.reaches;
-        let (near, far) = elysium::shores(reaches);
+        let [near, far] = elysium::paved_shores(reaches);
         // **And spec 0133's place, read the turned way like the rest.** It
         // stood square until 2026-12-22, when it went on the ball: a shore
         // leans with the sand under it now, exactly as the village and the
         // pond do, so naming one by its flat plan is the fault the comment
         // below this one is about.
+        //
+        // A piece of each and not the whole shore, for the same reason
+        // again. A shore is cut into pieces that each lie on the ball, per
+        // `elysium::paved_shores`, so the whole slab is not a box anything
+        // collides and naming it here would be naming a box that is not
+        // there.
         let theirs = vec![
-            ("the near shore", crate::world::laid(&near)),
-            ("the garden's shore", crate::world::laid(&far)),
+            ("a piece of the near shore", crate::world::laid(&near[0])),
+            ("a piece of the garden's shore", crate::world::laid(&far[0])),
         ];
         // **Taken from the turned accounts, which is what the walk's own
         // list is made of.** Spec 0136: the village rides the ground and

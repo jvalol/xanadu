@@ -65,6 +65,26 @@ pub fn at(reaches: f32) -> Vec3 {
 /// stand on is a floor you can see through.
 pub const SAND_DOWN: f32 = DEEP + 0.4;
 
+/// The most any piece of this place's ground may stand clear of the ball
+/// it is laid on.
+///
+/// **Five centimetres, which is about the fault and not about the
+/// world.** `world::paving` works the piece size out from this and the
+/// radius, so the day the world changes size the shores are still cut to
+/// something you cannot see. The number it replaced was 0.88 of a metre:
+/// the near shore is 150 across and was laid as one box, tangent at its
+/// middle and hanging that far over the sand at each end, and the far one
+/// is 150 by 75 and hung by 1.10.
+///
+/// What that looked like is a beach tilting out of the ground. The sand
+/// stands 0.74 proud of the ball here on purpose, per [`SAND_DOWN`], and
+/// a step of a constant 0.74 reads as a raised beach; one that runs from
+/// 0.74 at the middle to 1.63 at the corners reads as a card standing on
+/// a sphere. Jake: *we do tricks but we don't take cheap fixes.* Bedding
+/// the slab halves that number and leaves the shape, so the slab is cut
+/// instead.
+pub const SEAM_MOST: f32 = 0.05;
+
 /// The piece of ground you are standing on, as what holds you up.
 ///
 /// **A patch and not a slab, since the ground became the ball.** It was
@@ -130,6 +150,31 @@ pub fn shores(reaches: f32) -> (Aabb, Aabb) {
             vec3(middle.x + half, 0.0, middle.z - edge),
         ),
     )
+}
+
+/// The same two shores, each cut into pieces that lie on the ball.
+///
+/// **One account of the cut, because the shore you see and the shore you
+/// stand on are one question.** That is [`lying_at`]'s whole reason and
+/// it survives being cut only if the pieces are cut once: [`lying`] reads
+/// this for what stops you and [`draw`] reads it for what is drawn, so a
+/// change to how finely the sand is laid cannot move one without the
+/// other.
+/// Any piece of this place's ground, cut to the curve.
+///
+/// **So that [`SEAM_MOST`] is named once.** Five places ask for this cut:
+/// the two shores, the bed, the wet strips and the colonnade's steps. A
+/// call that passed its own allowance would be a sixth account of how
+/// finely this place's sand is laid, and the day they disagree one of
+/// them is a shore drawn in six pieces and stopped in one.
+pub fn cut(piece: &Aabb) -> Vec<Aabb> {
+    crate::world::paving(piece, SEAM_MOST)
+}
+
+pub fn paved_shores(reaches: f32) -> [Vec<Aabb>; 2] {
+    let (near, far) = shores(reaches);
+
+    [cut(&near), cut(&far)]
 }
 
 /// The bed under the water, which is what holds you up while you wade.
@@ -238,8 +283,14 @@ pub fn stops(reaches: f32, at_: Vec3) -> Vec<blitzkit::collision::Obb> {
 }
 
 pub fn lying(reaches: f32) -> Vec<Aabb> {
-    let (near, far) = shores(reaches);
-    let mut out = vec![near, bed(reaches), far];
+    // the sand in pieces, per [`paved_shores`]: one box 150 metres across
+    // is tangent at its middle and stands 0.88 clear of the ball at its
+    // ends, which is a beach tilting out of the ground
+    let [near, far] = paved_shores(reaches);
+    let mut out = near;
+
+    out.extend(far);
+    out.extend(cut(&bed(reaches)));
 
     // and spec 0334's house, which is the only thing out here you can
     // walk into rather than past, with its porch
@@ -260,7 +311,15 @@ pub fn lying(reaches: f32) -> Vec<Aabb> {
     // The architrave is five metres up with nothing here that climbs, so it
     // is in this list for the same reason the walls are: what you see and
     // what stops you come off one list or they come apart.
-    out.extend(stylobate(reaches));
+    // **And the steps, cut the same way.** They are 69 metres long and
+    // stood 0.199 clear of the ball at their ends, which is the first
+    // step's rise running from 0.26 at the middle of the colonnade to
+    // 0.46 at each end of it, past `walk::STEP`. The cut falls along the
+    // run and not across it, the depth being inside one piece's reach
+    // already, so each piece carries all three steps at full depth and
+    // the nosings stay continuous: neighbours are tangent at their own
+    // middles and so meet at the same height where they share an edge.
+    out.extend(stylobate(reaches).iter().flat_map(cut));
     out.extend(architraves(reaches));
 
     let wide = COLUMN_WIDE + BASE_OUT * 2.0;
@@ -1737,7 +1796,7 @@ pub fn draw(
 
     let cube = meshes.cube;
     let column = meshes.column;
-    let (near, far) = shores(reaches);
+    let [near, far] = paved_shores(reaches);
 
     // **The slabs sink a hair and the sand is laid on their true top.**
     // A textured plane at the same height as the box's own face is two
@@ -1749,9 +1808,7 @@ pub fn draw(
         None => 0.0,
     };
 
-    {
-        let piece = bed(reaches);
-
+    for piece in cut(&bed(reaches)) {
         scene.push_material(
             cube,
             &lying_at(&piece),
@@ -1779,46 +1836,55 @@ pub fn draw(
         );
     }
 
-    for piece in [near, far] {
+    for piece in near.iter().chain(far.iter()) {
         let sunk = Aabb::new(piece.min - Vec3::Y * sunk, piece.max - Vec3::Y * sunk);
 
         scene.push_material(cube, &lying_at(&sunk), crate::aim::SHORE, crate::aim::MATTE);
     }
 
-    // the wet band each side of it, laid on the sand
+    // the wet band each side of it, laid on the sand and cut the same
+    // way: a strip in one piece hangs where the shore under it has
+    // followed the curve down, which is 0.88 of a metre of wet sand in
+    // the air at each end
     for strip in waterline(reaches) {
-        scene.push_material(
-            cube,
-            &lying_at(&strip),
-            crate::aim::WET_SAND,
-            crate::aim::MATTE,
-        );
+        for piece in cut(&strip) {
+            scene.push_material(
+                cube,
+                &lying_at(&piece),
+                crate::aim::WET_SAND,
+                crate::aim::MATTE,
+            );
+        }
     }
 
     if let Some(ground_) = ground_ {
-        for (plane, piece) in ground_.shores.iter().copied().zip([near, far]) {
-            let size = piece.size();
+        for (plane, shore) in ground_.shores.iter().copied().zip([&near, &far]) {
+            for piece in shore {
+                let size = piece.size();
 
-            // its own top, as a box of no thickness, so the plane leans
-            // with the slab it is laid on rather than lying flat across it
-            let top = Aabb::new(
-                vec3(piece.min.x, piece.max.y, piece.min.z),
-                vec3(piece.max.x, piece.max.y, piece.max.z),
-            );
-            let stood = crate::world::laid(&top);
+                // its own top, as a box of no thickness, so the plane
+                // leans with the piece it is laid on rather than lying
+                // flat across it
+                let top = Aabb::new(
+                    vec3(piece.min.x, piece.max.y, piece.min.z),
+                    vec3(piece.max.x, piece.max.y, piece.max.z),
+                );
+                let stood = crate::world::laid(&top);
 
-            scene.push_textured(
-                plane,
-                ground_.sand,
-                &Transform::at(stood.at)
-                    .with_rotation(stood.turn)
-                    .with_scale(vec3(size.x, 1.0, size.z)),
-                crate::aim::ELYSIUM_FIELD,
-                // no highlight, for the field ground's reason: a broad one
-                // on a hundred and fifty metres of sand with the sun low is
-                // a lit path down the middle that turns with you.
-                crate::aim::VOID,
-            );
+                scene.push_textured(
+                    plane,
+                    ground_.sand,
+                    &Transform::at(stood.at)
+                        .with_rotation(stood.turn)
+                        .with_scale(vec3(size.x, 1.0, size.z)),
+                    crate::aim::ELYSIUM_FIELD,
+                    // no highlight, for the field ground's reason: a broad
+                    // one on a hundred and fifty metres of sand with the
+                    // sun low is a lit path down the middle that turns
+                    // with you.
+                    crate::aim::VOID,
+                );
+            }
         }
     }
 
@@ -2052,8 +2118,9 @@ pub fn draw(
         scene.push_material(cube, &lying_at(&box_), tint, crate::aim::MATTE);
     };
 
-    // the steps it is set on, then what stands on them
-    for step in stylobate(reaches) {
+    // the steps it is set on, cut to the curve like the sand under them
+    // per [`cut`], then what stands on them
+    for step in stylobate(reaches).iter().flat_map(cut) {
         block(scene, step, crate::aim::RUIN_SHADE);
     }
 
@@ -2245,6 +2312,37 @@ pub const SEA_SETTLES: f32 = 0.62;
 /// Rougher than the pond's `CALM` and short of the engine's own `CHOP`,
 /// because this is open and shallow and the sun is on it.
 pub const SEA_CHOP: f32 = 0.52;
+
+/// The water's surface, bent onto the ball.
+///
+/// **Because the lake was the one thing out here still on a plane.**
+/// `blitzkit::water::Water` runs its simulation on a flat grid and
+/// `Water::surface` hands back a flat sheet, which is drawn at the
+/// identity. That was invisible while the sand under it was a flat slab
+/// too. The day the sand was cut to the curve it stopped being: measured
+/// against the shore beside it, the water stood 0.386 of a metre over the
+/// sand at its own middle and 1.088 at its ends, which is a lake heaped up
+/// in the air at both ends of a beach.
+///
+/// Bent here and not in the engine. The baths' pool and the garden's pond
+/// are a few metres across and a fraction of a millimetre of sagitta
+/// apiece; this one is 150 by 35 and is the only water in the project big
+/// enough to know the world is round. The grid stays flat, which is what
+/// the simulation wants and what every ripple in it is written in, and
+/// only the mesh it hands over is carried onto the ball.
+pub fn sea_laid(sea: &blitzkit::water::Water) -> blitzkit::mesh::MeshData {
+    let mut mesh = sea.surface();
+
+    for vertex in &mut mesh.vertices {
+        let at = crate::world::placed(Vec3::from(vertex.position));
+        let turn = crate::world::stands_at(at);
+
+        vertex.position = at.to_array();
+        vertex.normal = (turn * Vec3::from(vertex.normal)).to_array();
+    }
+
+    mesh
+}
 
 pub fn sea(reaches: f32) -> blitzkit::water::Water {
     let (middle, size) = water(reaches);
@@ -2552,6 +2650,145 @@ mod tests {
 
     fn reaches() -> f32 {
         crate::room::Room::of(crate::games()).reaches
+    }
+
+    /// Spec 0133: the water lies on the ball like everything else here.
+    ///
+    /// **Because a lake is a plane until somebody bends it.**
+    /// `Water::surface` is a flat grid and it is drawn at the identity, so
+    /// before [`sea_laid`] the sheet stood 0.386 of a metre over the sand
+    /// at its own middle and 1.088 at its ends. That was hidden while the
+    /// shore was a flat slab too, and the day the sand was cut to the
+    /// curve it was a lake heaped up in the air at both ends of a beach.
+    ///
+    /// Asked of every vertex against its own flat height rather than
+    /// against the sand, because the surface carries procedural chop and a
+    /// question about the ripples is not this question. The second half is
+    /// what makes the first worth asking: the flat sheet this is bent from
+    /// is itself out by more than [`SEAM_MOST`], so a mapping that did
+    /// nothing would be caught.
+    #[test]
+    fn the_water_lies_on_the_ball_and_not_on_a_plane() {
+        let reaches = reaches();
+        let sea = sea(reaches);
+        let flat = sea.surface();
+        let laid = sea_laid(&sea);
+        let core = crate::world::middle();
+        let radius = crate::world::radius();
+
+        assert_eq!(
+            flat.vertices.len(),
+            laid.vertices.len(),
+            "bending the sheet changed how many vertices it has"
+        );
+
+        let mut worst_flat: f32 = 0.0;
+        let mut worst_laid: f32 = 0.0;
+
+        for (was, now) in flat.vertices.iter().zip(laid.vertices.iter()) {
+            let wanted = was.position[1];
+            let flat_up = Vec3::from(was.position).distance(core) - radius;
+            let laid_up = Vec3::from(now.position).distance(core) - radius;
+
+            worst_flat = worst_flat.max((flat_up - wanted).abs());
+            worst_laid = worst_laid.max((laid_up - wanted).abs());
+        }
+
+        assert!(
+            worst_flat > SEAM_MOST,
+            "the flat sheet is already within {} of the ball at every \
+             vertex, out by {:.3} at worst, so bending it proves nothing",
+            SEAM_MOST,
+            worst_flat
+        );
+
+        assert!(
+            worst_laid < 1e-3,
+            "a vertex of the bent sheet sits {:.4} off the height its own \
+             flat one asks for, where the flat sheet is out by {:.3}",
+            worst_laid,
+            worst_flat
+        );
+    }
+
+    /// Spec 0133: nothing lying out here hangs over the ball.
+    ///
+    /// **Asked of the whole outdoor list and not of the shores alone.**
+    /// That list is spec 0136's outdoor half: everything in it leans with
+    /// the ground, so everything in it is a box `world::laid` lays one
+    /// tangent for, and any of them is wrong the moment it is long enough.
+    /// Naming the three that were wrong would pass the day somebody
+    /// widens a fourth. Anything out here that has to stay rigid belongs
+    /// in [`room`] instead, which is the square half and is held by its
+    /// own tests.
+    ///
+    /// The number this holds them to is [`SEAM_MOST`]. Before the cut the
+    /// near shore stood 0.885 clear of the ball at its corners, the far
+    /// one 1.104, the bed 0.932, the wet strips 0.884 and the colonnade's
+    /// three steps 0.199, 0.192 and 0.185, against a designed step of
+    /// 0.74: a beach that tilts out of the ground rather than a raised
+    /// one, and a colonnade whose first step is 0.26 high at its middle
+    /// and 0.46 at its ends.
+    #[test]
+    fn nothing_lying_out_here_hangs_over_the_ball() {
+        let reaches = reaches();
+        let strips: Vec<Aabb> = waterline(reaches).iter().flat_map(cut).collect();
+        let lying = lying(reaches);
+
+        assert!(
+            lying.len() > 40,
+            "only {} boxes lie out here, so the sand is barely being cut \
+             and this test is asking almost nothing",
+            lying.len()
+        );
+
+        for piece in lying.iter().chain(strips.iter()) {
+            let proud = crate::world::standing_proud(piece);
+
+            assert!(
+                proud <= SEAM_MOST,
+                "a box {:.1} by {:.1} out here stands {:.3} clear of the \
+                 ball at its corners, and SEAM_MOST is {}",
+                piece.size().x,
+                piece.size().z,
+                proud,
+                SEAM_MOST
+            );
+        }
+    }
+
+    /// Spec 0133: the sand you see is the sand you stand on, cut once.
+    ///
+    /// **Because the cut is the new place the two could come apart.**
+    /// [`lying_at`] holds that a drawn box is the collider's box; this
+    /// holds the step before it, that the drawn shore is cut into the same
+    /// pieces the walk collides. Two calls to `world::paving` with
+    /// different allowances would pass `lying_at` and still leave a shore
+    /// drawn in six pieces and stopped in one.
+    #[test]
+    fn the_drawn_shore_is_cut_into_the_boxes_that_stop_you() {
+        let reaches = reaches();
+        let [near, far] = paved_shores(reaches);
+        let stopping = lying(reaches);
+
+        assert!(
+            near.len() > 1 && far.len() > 1,
+            "the shores come back in {} and {} pieces, so there is no cut \
+             here to check",
+            near.len(),
+            far.len()
+        );
+
+        for piece in near.iter().chain(far.iter()) {
+            assert!(
+                stopping.iter().any(|box_| box_ == piece),
+                "a drawn piece of shore {:.1} by {:.1} at z {:.1} is in no \
+                 box that stops you",
+                piece.size().x,
+                piece.size().z,
+                piece.center().z
+            );
+        }
     }
 
     /// Spec 0133: one stair, and two places for it to come down in.
