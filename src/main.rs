@@ -12778,8 +12778,11 @@ impl Arcade {
                         .get(sky::faced_at(deck, half))
                         .copied()
                         .unwrap_or(TextureId::FLAT),
-                    &Transform::at(world::middle())
-                        .with_rotation(sky::shell_turn(crossing, sky::half_turns(deck, half))),
+                    &Transform::at(world::middle()).with_rotation(sky::shell_turn(
+                        crossing,
+                        sky::half_turns(deck, half),
+                        deck.veers,
+                    )),
                     (shade * deck.pale).extend(1.0),
                     sky::cuts_at(sky::half_cover(deck, half, its.cover)),
                     sky::DECK_TAKES_THE_SUN,
@@ -12791,7 +12794,7 @@ impl Arcade {
                 ) else {
                     continue;
                 };
-                let turn = sky::shell_turn(crossing, sky::half_turns(deck, half));
+                let turn = sky::shell_turn(crossing, sky::half_turns(deck, half), deck.veers);
                 let out = world::radius() + sky::deck_up(deck);
                 let cut = sky::cuts_at(sky::half_cover(deck, half, its.cover));
                 let eye = self.looking_from();

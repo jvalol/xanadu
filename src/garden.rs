@@ -7793,6 +7793,67 @@ mod tests {
     /// brews stands over the sea or it is not what the sea brews. So the
     /// decks that carry weather cross, and a deck that stands still has to
     /// be a deck that is standing somewhere.
+    /// Spec 0140 again, and spec 0334: they cross each other's track and
+    /// not just each other's speed.
+    ///
+    /// **Because the test above passes a sky with no layers in it.** It
+    /// asks that each deck turn faster than the one below, which three
+    /// shells on one axis do: they slide the same way overhead at three
+    /// speeds, which is one layer smeared and not three. Jake, from a
+    /// clip, 2026-12-22: *some layers of clouds appear to be moving with
+    /// each other when they should be separate layers of the
+    /// atmosphere.*
+    ///
+    /// Read as the flow overhead rather than as the bearing itself, so
+    /// this holds whatever `shell_axis` is built from. A shell turning
+    /// about an axis carries the zenith along `axis × up`, which is the
+    /// direction a cloud over the arcade is going.
+    #[test]
+    fn each_deck_takes_its_own_way_across_the_sky() {
+        let up = -crate::world::middle().normalize();
+        let going = |deck: &crate::sky::Deck| {
+            crate::sky::shell_axis(deck.veers)
+                .cross(up)
+                .normalize_or(glam::Vec3::X)
+        };
+        let decks = &crate::sky::DECKS;
+
+        for (n, deck) in decks.iter().enumerate() {
+            for under in decks.iter().take(n) {
+                let apart = going(deck).angle_between(going(under)).to_degrees();
+
+                assert!(
+                    apart > 20.0,
+                    "{} crosses the sky {:.1} degrees off {}, which at this \
+                     distance is the same way",
+                    deck.name,
+                    apart,
+                    under.name
+                );
+            }
+        }
+
+        // and the highest is the furthest round from the lowest, which is
+        // what veering with height means: a wind does not turn back
+        let first = going(&decks[0]);
+        let mut was = 0.0_f32;
+
+        for deck in decks.iter() {
+            let round = going(deck).angle_between(first).to_degrees();
+
+            assert!(
+                round >= was,
+                "{} stands over the deck below and its track is {:.1} \
+                 degrees off the sheet where that one's is {:.1}",
+                deck.name,
+                round,
+                was
+            );
+
+            was = round;
+        }
+    }
+
     #[test]
     fn the_decks_cross_rather_than_keeping_station() {
         let mut was = 0.0_f32;
@@ -7827,8 +7888,8 @@ mod tests {
 
         assert_eq!(one.turns, 1.0);
         assert_eq!(
-            crate::sky::shell_turn(10.0, one.turns),
-            crate::sky::shell_turn(10.0, 1.0)
+            crate::sky::shell_turn(10.0, one.turns, one.veers),
+            crate::sky::shell_turn(10.0, 1.0, one.veers)
         );
     }
 

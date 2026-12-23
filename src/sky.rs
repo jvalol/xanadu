@@ -1413,6 +1413,9 @@ pub struct Deck {
     /// What the weather says is how much of the sky has cloud in it, and
     /// that is one number for the sky and not one a deck.
     pub share: f32,
+    /// Which way it goes, as a bearing for its axis round the world's.
+    /// Spec 0336. See [`shell_axis`] for why a rate alone was not enough.
+    pub veers: f32,
     /// How fast it goes round, against [`TURNS`]. Nought stands still.
     ///
     /// **A deck tied to the ground cannot turn.** Spec 0142: what the sea
@@ -1508,6 +1511,11 @@ pub const DECKS: [Deck; 3] = [
         deepest: 0.72,
         pale: 0.86,
         share: 0.30,
+        // **Nought, so the sheet keeps the track the sky has always
+        // had.** The other two are turned off this one and not off an
+        // axis nobody can point at, which is also what the readout
+        // means when it says a deck's bearing.
+        veers: 0.0,
         turns: 0.6,
         most: 0.80,
         // last to arrive and last to go, which is what a sheet does
@@ -1531,6 +1539,9 @@ pub const DECKS: [Deck; 3] = [
         deepest: 0.68,
         pale: 1.0,
         share: 0.45,
+        // a third of a right angle off the sheet, which is about what a
+        // morning's wind does between the ground and the cloud base
+        veers: 30.0,
         turns: 1.0,
         most: 0.82,
         // nought, so the sky Jake has stood under turns on the hour it
@@ -1569,6 +1580,13 @@ pub const DECKS: [Deck; 3] = [
         deepest: 0.95,
         pale: 0.92,
         share: 0.25,
+        // **Most of a right angle, because the top of the air is in a
+        // different wind from the bottom of it.** The jet a cirrus deck
+        // rides is not the breeze the sheet is in, and seventy-five
+        // degrees is the one number here you can read off the sky
+        // without being told: high cloud crossing low cloud at an angle
+        // is what a layered sky looks like.
+        veers: 75.0,
         turns: 1.9,
         most: 0.72,
         // ahead of the weather, which is how a front shows itself first
@@ -2864,10 +2882,35 @@ pub fn air_mesh(out: f32) -> blitzkit::mesh::MeshData {
 pub const TURNS: f32 = 0.0095;
 pub const TILTS: f32 = 20.0;
 
-pub fn shell_turn(since: f32, rate: f32) -> glam::Quat {
-    let axis = glam::Quat::from_rotation_z(TILTS.to_radians()) * Vec3::Y;
+/// Which way a shell's own axis leans, as a bearing round the world's.
+///
+/// **Because a rate is not a direction, and three decks had one axis
+/// between them.** Jake, from a clip, 2026-12-22: *some layers of clouds
+/// appear to be moving with each other when they should be separate
+/// layers of the atmosphere.* [`TILTS`] leans one axis off the pole so
+/// that the cloud over the arcade goes somewhere instead of spinning
+/// round the zenith, and every deck was handed that same axis with a
+/// rate of its own. One axis is one direction: the sheet, the cumulus and
+/// the cirrus all slid the same way overhead, three speeds along one
+/// track, which reads as one layer smeared rather than three.
+///
+/// What a real sky does is veer. Friction turns the wind near the ground
+/// out of the gradient it is under and the turn unwinds with height, so
+/// the low cloud and the high cloud cross at an angle and the angle is
+/// most of how a sky says it has layers in it. Each deck carries its own
+/// bearing now, [`Deck::veers`], and the axis is built from both.
+///
+/// Measured at the arcade, which stands on the pole: the flow overhead is
+/// at a right angle to the bearing, so a bearing apart is a direction
+/// apart, degree for degree.
+pub fn shell_axis(veers: f32) -> Vec3 {
+    glam::Quat::from_rotation_y(veers.to_radians())
+        * glam::Quat::from_rotation_z(TILTS.to_radians())
+        * Vec3::Y
+}
 
-    glam::Quat::from_axis_angle(axis, since * TURNS * rate)
+pub fn shell_turn(since: f32, rate: f32, veers: f32) -> glam::Quat {
+    glam::Quat::from_axis_angle(shell_axis(veers), since * TURNS * rate)
 }
 
 /// What the air lends whatever it covers, at this hour and this height.
