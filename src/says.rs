@@ -123,7 +123,7 @@ pub const OPTIONS: Options = Options {
             name: "--radius",
             also: "",
             takes: "<metres>",
-            says: "how big the globe is, measured from its middle. The default is 318, which is a lap of two kilometres",
+            says: "how big the globe is, measured from its middle. The default is 3183, which is a lap of twenty kilometres",
         },
         Asked {
             name: "--seed",
