@@ -498,3 +498,67 @@ turn, so the distance is the thing, and the control fires on it.
 - A crossing puts you clear of the glass you came out of and looking at
   the stair, in both rooms:
   `elysium::tests::a_crossing_leaves_you_clear_of_the_glass_and_facing_the_stair`.
+
+## Eight: the crop was a hedge, 2026-12-22
+
+Jake, looking at a picture taken standing on the near shore: the wheat
+reads as a solid hedge. Three things were doing it, and each is a
+different kind of wrong.
+
+**A stalk was one texel wide.** `EAR` was 128 and `thin` runs 0.007 to
+0.012 of the picture, so `paint`'s `|off / EAR| > wide` test kept the
+middle texel and nothing else. That is fine at forty metres and is a
+blocky bar at one, because the cutout in `mesh.wgsl` is a discard rather
+than a blend: a silhouette can only ever be as fine as the texture is,
+and no amount of antialiasing in the picture would soften it. At 512 a
+stalk is four or five texels and has an edge instead of a staircase.
+
+**The ear was a bulrush.** `head` ran 0.24 to 0.36 of the picture, which
+on a stand 1.05 tall is a head between 25 and 38 centimetres. A wheat ear
+is eight to twelve. What that length cost was the head itself: over a
+third of the plant, the fattening reads as the stalk tapering out rather
+than as a seed head, so every stalk ended in a point and the crop had no
+ears in it at all. It is 0.085 to 0.117 now, with six grain lobes up the
+spike and nine awns fanning off it. The awns are most of what a wheat ear
+looks like from twenty metres, and a bare spike is rye.
+
+Shortening the head took a quarter off the crop's height with it, since
+`top` is `stem + head` and the tallest stalk in a picture is what the
+crop's height reads as. `stem` was 0.44 to 0.64 and is 0.60 to 0.88, so
+`top` lands between 0.68 and 1.0 exactly as it did before.
+
+**Every stand took the same gold.** `aim::ELYSIUM_WHEAT` exactly, for all
+of them, so a hundred metres of crop was one flat tint however finely a
+stalk was drawn. `WHEAT_SHADES` gives each stand its own sixth either
+way, rolled from the cell's own numbers like everything else out here.
+The alpha is left alone: `mesh.wgsl` cuts a texel out only on a draw
+whose own alpha is a whole one, so dimming that would turn the cutout off
+and draw the picture's empty half.
+
+### And it moves now
+
+The clouds breathe and the water has its chop. The wheat stood dead still
+between them, and a still crop is the one thing in this place that says
+it is a model.
+
+`gust` leans a stand downwind about its own foot: two waves of different
+length and speed so the crop never marches in step, over a bias, because
+a crop under a steady breeze leans downwind and gusts about that rather
+than swinging evenly either side of upright. Thirteen degrees at the top
+of a gust, which on a stand 1.05 tall moves the ear by 24 centimetres.
+
+The lean is taken about an axis across the wind in the ground's own
+tangent plane rather than in the stand's. Each stand is spun its own way
+about the upright, so a lean in its own frame is a crop blowing fifty
+ways at once.
+
+The frame at the shore is 12.61 milliseconds of work with a 95th at 12.89
+and a worst of 13.47, which is inside the 16.67 a sixty-a-second frame
+has.
+
+### Criteria
+
+- The crop is not one colour:
+  `elysium::tests::no_two_stands_of_wheat_take_the_same_gold`.
+- The wind runs across it rather than shaking it:
+  `elysium::tests::the_wind_runs_across_the_crop_rather_than_shaking_it`.

@@ -864,7 +864,69 @@ pub const WHEAT_REACH: f32 = 100.0;
 /// How many pictures of it there are to stand about.
 pub const EARS: usize = 4;
 
-/// Where the wheat is, as a place, a turn and a size apiece.
+/// How far one stand's colour may fall either side of
+/// [`crate::aim::ELYSIUM_WHEAT`].
+///
+/// **Because one tint over a hundred metres is a painted wall.** Every
+/// stand took the same gold, and a mass of one colour with a level top
+/// is a hedge whatever is drawn on it. Jake, on a picture from the
+/// shore. A crop is the same plant over and over and it is never the
+/// same colour twice: a stand further on, a stand in another stand's
+/// shade, a stand that caught the summer differently.
+///
+/// A sixth either way, which is enough to break the mass up and not
+/// enough to read as two crops.
+pub const WHEAT_SHADES: f32 = 0.17;
+
+/// Which way the wind blows, how far a stand leans at the top of a gust,
+/// how fast the gust travels and how far apart the crests are.
+///
+/// **A crop moves or it is scenery.** The clouds breathe and the water
+/// has its chop; the wheat stood dead still between them, and a still
+/// crop is the one thing in this place that says it is a model. The lean
+/// is 0.22 of a radian, which is thirteen degrees, and it is a lean of
+/// the whole stand rather than a bend: a stalk 1.05 tall tipping thirteen
+/// degrees moves its ear by 24 centimetres, and the ear is the whole of
+/// what reads from standing height.
+pub const WIND_FROM: f32 = 0.9;
+pub const WIND_LEANS: f32 = 0.22;
+pub const WIND_RUNS: f32 = 2.6;
+pub const WIND_WAVE: f32 = 11.0;
+
+/// Which way a gust runs, as a flat direction.
+pub fn blowing() -> glam::Vec2 {
+    glam::vec2(WIND_FROM.cos(), WIND_FROM.sin())
+}
+
+/// How far a stand at a spot leans at a moment.
+///
+/// **Two waves and a bias.** One wave is a crop marching in step, which
+/// is a flag rather than a field, so a second runs at a third of the
+/// length and a little slower and the two never line up for long. The
+/// bias is wind: a crop under a steady breeze leans downwind and gusts
+/// about that, rather than swinging evenly either side of upright.
+pub fn gust(at: Vec3, since: f32) -> f32 {
+    let way = blowing();
+    let along = at.x * way.x + at.z * way.y;
+    let turn = |wave: f32, runs: f32| (along - since * runs) * std::f32::consts::TAU / wave;
+
+    WIND_LEANS
+        * (0.62 * turn(WIND_WAVE, WIND_RUNS).sin()
+            + 0.38 * turn(WIND_WAVE * 0.31, WIND_RUNS * 0.7).sin()
+            + 0.45)
+}
+
+/// One stand of it: where it grows, which way it faces, how big it is and
+/// how its own gold falls against the crop's.
+#[derive(Clone, Copy, Debug)]
+pub struct Stand {
+    pub at: Vec3,
+    pub turn: f32,
+    pub size: f32,
+    pub shade: f32,
+}
+
+/// Where the wheat is, as a place, a turn, a size and a shade apiece.
 ///
 /// **Out of the cell's own numbers, like the field's cover.** Nothing is
 /// kept: walk away and back and the same cell grows the same crop, which
@@ -873,7 +935,7 @@ pub const EARS: usize = 4;
 /// **A circle and not the ring of squares.** `field::cells_round` keeps a
 /// cell whose middle is within a cell's width of the reach, so its corners
 /// run out past it; without this the crop ends on a scalloped edge.
-pub fn wheat(reaches: f32, eye: Vec3) -> Vec<(Vec3, f32, f32)> {
+pub fn wheat(reaches: f32, eye: Vec3) -> Vec<Stand> {
     let mut out = Vec::new();
 
     for cell in crate::field::cells_round(eye, WHEAT_REACH) {
@@ -890,12 +952,18 @@ pub fn wheat(reaches: f32, eye: Vec3) -> Vec<(Vec3, f32, f32)> {
             );
             let turn = rolls.next() * std::f32::consts::TAU;
             let size = 0.74 + rolls.next() * 0.52;
+            let shade = 1.0 + (rolls.next() - 0.5) * 2.0 * WHEAT_SHADES;
 
             if (at_.x - eye.x).hypot(at_.z - eye.z) > WHEAT_REACH || bare(reaches, at_) {
                 continue;
             }
 
-            out.push((at_, turn, size));
+            out.push(Stand {
+                at: at_,
+                turn,
+                size,
+                shade,
+            });
         }
     }
 
@@ -1633,7 +1701,28 @@ pub fn put_down(reaches: f32, layer: crate::layers::Layer) -> (Vec3, f32) {
 pub const CLEAR: f32 = 1.6;
 
 /// How many texels across a stand of wheat is drawn.
-pub const EAR: u32 = 128;
+///
+/// **Five hundred and twelve, where it was a hundred and twenty eight.**
+/// A stalk is `thin` wide, which is 0.007 to 0.012 of the picture, and at
+/// 128 that rounds to a single texel: the `|off / EAR| > wide` test in
+/// `paint` keeps nothing but the middle one. A one-texel stalk is fine at
+/// forty metres and is a blocky bar at one, because the cutout in
+/// `mesh.wgsl` is a discard rather than a blend, so the silhouette can
+/// only ever be as fine as the texture is. Jake, on a picture from the
+/// shore, that the crop reads as a hedge. At 512 a stalk is four or five
+/// texels and has an edge rather than a staircase.
+pub const EAR: u32 = 512;
+
+/// How many grains read up one ear, how many awns come off it, how far
+/// out they fan and how long they are.
+///
+/// **Six grains, because that is what reads.** An ear carries far more
+/// than six and drawing them is a serrated edge at this size rather than
+/// a row of seeds.
+pub const GRAINS: f32 = 6.0;
+pub const AWNS: u32 = 9;
+pub const AWN_OUT: f32 = 0.016;
+pub const AWN_LONG: f32 = 0.085;
 
 /// Wheat, as a picture of stalks with an ear on each.
 ///
@@ -1690,10 +1779,23 @@ pub fn ears(seed: u32) -> blitzkit::texture::TextureData {
     for _ in 0..11 {
         let foot = 0.06 + roll(next()) * 0.88;
         let lean = (roll(next()) - 0.5) * 0.26;
-        let stem = 0.44 + roll(next()) * 0.20;
-        let head = 0.24 + roll(next()) * 0.12;
+        // **The stalk takes back what the ear gave up.** `top` is
+        // `stem + head` and the tallest stalk in a picture is what the
+        // crop's height reads as; shortening the head from a third of
+        // the picture to a tenth took a quarter off the crop with it and
+        // left a stubble field. This was 0.44 to 0.64, which with the old
+        // head put `top` between 0.68 and 1.0, and it is written to put
+        // it there still.
+        let stem = 0.60 + roll(next()) * 0.28;
+        // **An ear and not a spindle.** This was 0.24 to 0.36 of the
+        // picture, which on a stand 1.05 tall is a head between 25 and 38
+        // centimetres: a bulrush. A wheat ear is eight to twelve, which
+        // is this, and the difference is whether the top of the stalk
+        // reads as a head at all or as the stalk tapering out. Jake, on a
+        // picture from the shore, that the crop reads as a hedge.
+        let head = 0.085 + roll(next()) * 0.032;
         let thin = 0.007 + roll(next()) * 0.005;
-        let fat = 0.019 + roll(next()) * 0.011;
+        let fat = 0.021 + roll(next()) * 0.011;
         let lit = 0.68 + roll(next()) * 0.32;
         let top = stem + head;
 
@@ -1726,8 +1828,51 @@ pub fn ears(seed: u32) -> blitzkit::texture::TextureData {
                 // size it reads as a lump on a stick
                 let through = (on - stem) / head;
                 let wide = fat * (through * 3.4).min(1.0) * (1.0 - through).powf(0.6);
+                // **Grains, as lobes up the spike.** An ear is a double
+                // row of them and at this size about six read; a smooth
+                // outline is a grass seed head, which is the thing this
+                // is meant not to be. The notch between two is a tenth
+                // of the width, so the edge is scalloped rather than
+                // serrated.
+                let lobe = 1.0 - 0.1 * (through * GRAINS * std::f32::consts::TAU).cos();
 
-                paint(pixels.as_mut_slice(), x, on, wide.max(thin), lit);
+                paint(pixels.as_mut_slice(), x, on, (wide * lobe).max(thin), lit);
+            }
+        }
+
+        // **And the awns, which are most of what a wheat ear looks
+        // like.** A bare spike is rye or a grass; the bristles off it are
+        // the thing that says wheat from twenty metres, and they are the
+        // whole of the silhouette above the grain. They fan upward and
+        // out, longer the further up the ear they start, and each is one
+        // texel wide because that is what a bristle is.
+        for n in 0..AWNS {
+            let up = n as f32 / (AWNS - 1).max(1) as f32;
+            let from = stem + head * (0.18 + up * 0.78);
+            let out = (1.0 - up * 0.45) * (AWN_OUT + roll(next()) * AWN_OUT * 0.5);
+            let long = AWN_LONG * (0.55 + up * 0.45) * (0.8 + roll(next()) * 0.4);
+            let side = match n % 2 {
+                0 => 1.0,
+                _ => -1.0,
+            };
+
+            for step in 0..EAR {
+                let on = step as f32 / EAR as f32;
+
+                if on > long {
+                    break;
+                }
+
+                let along = on / long;
+                let x = foot + lean * ((from + on) / top).powi(2) + side * out * along.powf(0.7);
+
+                paint(
+                    pixels.as_mut_slice(),
+                    x,
+                    from + on,
+                    0.0,
+                    lit * (0.9 - 0.3 * along),
+                );
             }
         }
     }
@@ -1892,11 +2037,13 @@ pub fn draw(
     // ground and before the building, so what is drawn over a stalk is
     // the thing that is actually in front of it.
     if let Some(crop) = ground_.and_then(|g| g.crop) {
-        for (at_, turn, size) in wheat(reaches, eye) {
+        let way = blowing();
+
+        for stand in wheat(reaches, eye) {
             // the picture off the turn, the way the field picks a tuft's
             // blades: a stand that is turned differently is a different
             // stand, so one roll does both and neither has to be kept
-            let picture = crop.ears[(turn * 97.0) as usize % EARS];
+            let picture = crop.ears[(stand.turn * 97.0) as usize % EARS];
 
             scene.push_textured(
                 crop.stalk,
@@ -1906,15 +2053,29 @@ pub fn draw(
                     // A stand of wheat a hundred metres out on a plan is
                     // one and a half metres over the sand once that sand
                     // is a ball, which is a crop floating off the ground.
-                    let (stood, turned) = crate::world::stood(at_, turn);
+                    let (stood, turned) = crate::world::stood(stand.at, stand.turn);
+                    // **And leaned downwind, about its own foot.** The
+                    // axis is across the wind in the ground's own tangent
+                    // plane rather than in the stand's, because every
+                    // stand is spun a different way about the upright and
+                    // a lean in its own frame is a crop blowing fifty
+                    // ways at once. The mesh runs nought to one in y, so
+                    // turning it about where it is put is turning it
+                    // about its foot.
+                    let across = crate::world::stands_at(stood) * vec3(-way.y, 0.0, way.x);
+                    let blown = glam::Quat::from_axis_angle(across, gust(stand.at, since)) * turned;
 
-                    Transform::at(stood).with_rotation(turned).with_scale(vec3(
-                        WHEAT_WIDE * size,
-                        WHEAT_TALL * size,
-                        WHEAT_WIDE * size,
+                    Transform::at(stood).with_rotation(blown).with_scale(vec3(
+                        WHEAT_WIDE * stand.size,
+                        WHEAT_TALL * stand.size,
+                        WHEAT_WIDE * stand.size,
                     ))
                 },
-                crate::aim::ELYSIUM_WHEAT,
+                // its own gold, per [`WHEAT_SHADES`]. The alpha is left
+                // alone: `mesh.wgsl` cuts a texel out only on a draw whose
+                // own alpha is a whole one, so dimming that would turn the
+                // cutout off and draw the picture's empty half.
+                (crate::aim::ELYSIUM_WHEAT * stand.shade).with_w(1.0),
                 crate::aim::NO_SHINE,
             );
         }
@@ -2650,6 +2811,116 @@ mod tests {
 
     fn reaches() -> f32 {
         crate::room::Room::of(crate::games()).reaches
+    }
+
+    /// Spec 0334: the crop is not one colour.
+    ///
+    /// **Because a mass of one gold with a level top is a hedge.** Jake,
+    /// on a picture from the shore. Every stand took
+    /// `aim::ELYSIUM_WHEAT` exactly, so a hundred metres of crop was one
+    /// flat tint however finely each stalk was drawn.
+    ///
+    /// Asked of the spread and of the middle, since either alone passes
+    /// something wrong: a crop that varies but runs dark is a different
+    /// crop, and one that averages right with every stand identical is
+    /// what this is about.
+    #[test]
+    fn no_two_stands_of_wheat_take_the_same_gold() {
+        let reaches = reaches();
+        let grown = wheat(reaches, at(reaches));
+
+        assert!(
+            grown.len() > 1_000,
+            "only {} stands grew, so this is asking almost nothing",
+            grown.len()
+        );
+
+        let shades: Vec<f32> = grown.iter().map(|stand| stand.shade).collect();
+        let low = shades.iter().copied().fold(f32::MAX, f32::min);
+        let high = shades.iter().copied().fold(f32::MIN, f32::max);
+        let middle = shades.iter().sum::<f32>() / shades.len() as f32;
+
+        assert!(
+            high - low > WHEAT_SHADES,
+            "the whole crop's gold runs from {:.3} to {:.3}, which is less \
+             than the {} it is allowed either way",
+            low,
+            high,
+            WHEAT_SHADES
+        );
+
+        assert!(
+            (middle - 1.0).abs() < 0.02,
+            "the crop averages {:.3} of its own gold, so varying it has \
+             moved the colour rather than broken it up",
+            middle
+        );
+
+        assert!(
+            low > 1.0 - WHEAT_SHADES - 1e-3 && high < 1.0 + WHEAT_SHADES + 1e-3,
+            "a stand takes {:.3} to {:.3} of the gold, past the {} either \
+             side that WHEAT_SHADES allows",
+            low,
+            high,
+            WHEAT_SHADES
+        );
+    }
+
+    /// Spec 0334: the wind runs across the crop rather than shaking it.
+    ///
+    /// **Three things, because each is a way to get movement wrong.** A
+    /// crop that does not move is scenery, which is what this was: the
+    /// clouds breathe and the water has its chop and the wheat stood dead
+    /// still between them. A crop where every stand leans the same amount
+    /// at once is one sheet flapping. And a crop that swings evenly about
+    /// upright is a metronome rather than a field under a breeze, which
+    /// is what the bias in [`gust`] is for.
+    #[test]
+    fn the_wind_runs_across_the_crop_rather_than_shaking_it() {
+        let reaches = reaches();
+        let middle = at(reaches);
+        let way = blowing();
+        let over: Vec<f32> = (0..240).map(|n| gust(middle, n as f32 * 0.05)).collect();
+        let across: Vec<f32> = (0..240)
+            .map(|n| gust(middle + vec3(way.x, 0.0, way.y) * n as f32 * 0.5, 3.0))
+            .collect();
+
+        for (which, these) in [("in a minute", &over), ("along the wind", &across)] {
+            let low = these.iter().copied().fold(f32::MAX, f32::min);
+            let high = these.iter().copied().fold(f32::MIN, f32::max);
+
+            assert!(
+                high - low > WIND_LEANS,
+                "the lean {} runs only from {:.3} to {:.3}, which on a \
+                 stand 1.05 tall is under two centimetres of ear",
+                which,
+                low,
+                high
+            );
+        }
+
+        let bias = over.iter().sum::<f32>() / over.len() as f32;
+
+        assert!(
+            bias > WIND_LEANS * 0.2,
+            "the crop averages a lean of {:.3}, so it swings about \
+             upright rather than leaning downwind",
+            bias
+        );
+
+        let worst = over
+            .iter()
+            .chain(across.iter())
+            .copied()
+            .fold(0.0f32, |most, one| most.max(one.abs()));
+
+        assert!(
+            worst < 0.5,
+            "a stand leans {:.3} of a radian at its worst, which is {:.0} \
+             degrees and is a crop lying down",
+            worst,
+            worst.to_degrees()
+        );
     }
 
     /// Spec 0133: the water lies on the ball like everything else here.
@@ -3699,7 +3970,9 @@ mod tests {
                     middle.z + down as f32 * 25.0,
                 );
 
-                for (at_, _, _) in wheat(reaches, eye) {
+                for stand in wheat(reaches, eye) {
+                    let at_ = stand.at;
+
                     grown += 1;
 
                     assert!(
@@ -3753,7 +4026,7 @@ mod tests {
             );
             let many = grown
                 .iter()
-                .filter(|(at_, _, _)| at_.z <= from && at_.z > to)
+                .filter(|stand| stand.at.z <= from && stand.at.z > to)
                 .count();
 
             assert!(
