@@ -41,11 +41,13 @@ an overcast came out opaque within the first few steps of every ray, so
 the whole sky was one flat grey wall and the blessing comparison showed it
 as exactly that.
 
-**The weather is carried across the field in spans a day**, not metres a
-second. [`sky::SPANS_A_DAY`] is 1.4, which is a whole shape and a bit over
-a day. Said in metres it was 28 metres against an eleven-hundred-metre
-field, 2.5% of one shape, and Jake read it from a clip: *they don't move,
-they just fade into nothing.*
+**The weather blows at [`sky::A_SECOND`] metres a second**, whatever the
+day's length. Written in the wrong unit twice: as 1.4 metres a second
+nothing moved at all, and Jake read it off a clip, *they don't move, they
+just fade into nothing*; as spans of the field a day it moved, and then
+`--day 600` divided it by thirty and the sky stood still again. The day's
+length is a dial for staging the sun, not a time-lapse rate for the whole
+world.
 
 **`--painted` brings the old sky back whole.** Three shells with cloud on
 them, their own drift, their own glory. Jake: *I like the old version,
@@ -59,8 +61,10 @@ keep it as an option. it has its merits so lets not lose that work.*
   one. — `sky::tests::a_shut_sky_is_lighter_than_a_fair_one`
 - No sky is a
   lid. — `sky::tests::no_sky_is_full`
-- The weather crosses its own field in a
-  day. — `sky::tests::the_weather_crosses_its_field_in_about_a_day`
+- The weather blows at one speed whatever the day's
+  length. — `sky::tests::the_weather_blows_at_the_same_speed_whatever_the_day`
+- And starts where the field was
+  baked. — `sky::tests::a_still_sky_has_not_blown_anywhere`
 
 ### Verified by hand
 

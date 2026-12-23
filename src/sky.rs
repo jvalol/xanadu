@@ -7694,25 +7694,35 @@ mod tests {
     }
 
     #[test]
-    fn the_weather_crosses_its_field_in_about_a_day() {
-        // Said in spans of the field and not in metres a second, which is
-        // the fault Jake read off a clip: *they don't move, they just fade
-        // into nothing.* It was 28 metres against an 1100 metre field.
-        let day = day();
-        let went = (body_drift(day) - body_drift(0.0)).length();
-        let span = shape_spans();
+    fn the_weather_blows_at_the_same_speed_whatever_the_day() {
+        // **The fault this is written against, twice over.** Said in
+        // metres a second it was 1.4 of them and nothing moved; said in
+        // spans of the field a day it moved, and then `--day 600` divided
+        // it by thirty and the sky stood still again. The day is a dial
+        // for the sun, so the wind does not hang off it.
+        let went = (body_drift(10.0) - body_drift(0.0)).length();
 
         assert!(
-            went > span,
-            "the weather should cross its own field in a day, and crossed {} of {}",
+            (went - A_SECOND * 10.0).abs() < 0.01,
+            "ten seconds of weather went {} metres and the wind is {} a second",
             went,
-            span
+            A_SECOND
         );
         assert!(
-            went < span * 3.0,
-            "and should not cross it three times over, which is a gale,              but crossed {} of {}",
+            went > shape_spans() * 0.3,
+            "ten seconds should carry the weather a good part of one of its own \
+             shapes, and carried it {} of {}",
             went,
-            span
+            shape_spans()
+        );
+    }
+
+    #[test]
+    fn a_still_sky_has_not_blown_anywhere() {
+        assert_eq!(
+            body_drift(0.0),
+            Vec3::ZERO,
+            "the weather should start where the field was baked"
         );
     }
 
@@ -8171,19 +8181,29 @@ pub const COVER_MOST: f32 = 0.86;
 pub fn body_drift(since: f32) -> Vec3 {
     let way = Vec3::new(0.93, 0.0, 0.37).normalize();
 
-    way * (since / day()) * shape_spans() * SPANS_A_DAY
+    let fast = std::env::var("CLOUD_WIND")
+        .ok()
+        .and_then(|one| one.parse::<f32>().ok())
+        .unwrap_or(A_SECOND);
+
+    way * since * fast
 }
 
-/// How far the weather is carried in a day, in turns of the field.
+/// How fast the weather is carried, in metres a second.
 ///
-/// **Said in spans and not in metres a second**, because a metre a second
-/// means nothing here: how fast cloud looks is how long one of its own
-/// shapes takes to cross the sky, and a shape is a span. Written as 1.4
-/// metres a second it was 28 metres in a whole day against an 1100 metre
-/// field, which is two and a half per cent of one shape. Jake, from a
-/// clip: *they don't move, they just fade into nothing.* Nothing moved,
-/// so all that was left to see was the sky's own weather turning over.
-pub const SPANS_A_DAY: f32 = 1.4;
+/// **A speed and not a share of the day**, which is the second time this
+/// number has been written in the wrong unit. Written as metres a second
+/// it was 1.4 of them, 28 metres in a whole day, and Jake read it off a
+/// clip: *they don't move, they just fade into nothing.* Written as spans
+/// of the field a day it moved at last, and then `--day 600` divided it by
+/// thirty and the sky stood still again: *the clouds don't seem to move,
+/// even with a 20 second day.*
+///
+/// The day's length is a dial for staging the sun, not a time-lapse rate
+/// for the whole world, so the wind does not hang off it. What this is
+/// tuned to is how a cloud looks from under it, which is the only thing
+/// anybody can judge.
+pub const A_SECOND: f32 = 60.0;
 
 /// Whether a painted deck is both asked for and drawn at all.
 ///
