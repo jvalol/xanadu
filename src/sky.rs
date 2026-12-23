@@ -4298,6 +4298,49 @@ pub const BILLOW_LEANS: f32 = 0.05;
 
 pub const PUFF_ALPHA: f32 = 0.96;
 
+/// How far off the eye's own line the sun has to be before a lump takes
+/// its roll from it, as the sine of that angle.
+///
+/// **Because the sun stops saying which way is its side when it is behind
+/// the lump.** A lump faces the eye and is rolled so its local `+x` points
+/// at the sun, and that roll comes from the sun with the view direction
+/// taken out of it. As the sun crosses the line from the eye through the
+/// lump, what is left of it goes to nothing and the direction it points is
+/// whatever is left of the rounding, so the lump spins. Jake, 2026-12-23:
+/// *I like the sun behind the clouds, but as it passes behind them they
+/// twirl unnaturally.*
+///
+/// So the roll is an angle off upright rather than a frame built from the
+/// sun, and the angle is eased away over this. At nought the lump stands
+/// upright, which is the one answer that does not move while the sun
+/// crosses: there is no sun side to point at when the sun is behind you.
+///
+/// A sixth, which is about ten degrees. The mottling a roll carries is a
+/// shade across a lump, and ten degrees from the eye's own line the sun is
+/// behind nearly the whole of it either way.
+pub const PUFF_SUN_SAYS: f32 = 0.17;
+
+/// Which way a lump's own right points, given where it stands, which way
+/// the eye is and where the sun is.
+pub fn puff_right(look: Vec3, upright: Vec3, sunward: Vec3) -> Vec3 {
+    let steady = (upright - look * upright.dot(look))
+        .normalize_or(look.cross(Vec3::Y).normalize_or(Vec3::X));
+    let beside = look.cross(steady);
+    let sideways = sunward - look * sunward.dot(look);
+    // how much of the sun is left once the eye's own line is taken out,
+    // which is the sine of the angle between them
+    let says = sideways.length();
+
+    if says <= f32::MIN_POSITIVE {
+        return steady;
+    }
+
+    let round = sideways.dot(beside).atan2(sideways.dot(steady));
+    let eased = round * smoothstep(0.0, PUFF_SUN_SAYS, says);
+
+    glam::Quat::from_axis_angle(look, eased) * steady
+}
+
 /// Where its outline is cut, against the picture's own alpha.
 ///
 /// **Cut as well as blended, and cut low.** `Cut::WHOLE` is the picture's
