@@ -24912,8 +24912,10 @@ mod tests {
         arcade.yaw = std::f32::consts::PI;
         arcade.walking = [true, false, false, false];
 
-        for _ in 0..(60 * 5) {
-            arcade.aimed_and_moved(1.0 / 60.0);
+        // the step and the count said a sixtieth in two places, which is
+        // one number written twice; both are `TICK` now
+        for _ in 0..(5.0 / TICK) as u32 {
+            arcade.aimed_and_moved(TICK);
             arcade.what_the_rooms_give();
         }
 
@@ -24975,6 +24977,31 @@ mod tests {
     /// and one folder meant whichever world was blessed last was the only
     /// one that could be green. With the plane gone the round set is the
     /// set, moved up a level.
+    /// The step a replayed walk takes.
+    ///
+    /// **A sixtieth, and it has been measured rather than assumed.** These
+    /// replays are two minutes of the suite between them, so the step was
+    /// looked at as something to make cheaper, and the first answer looked
+    /// right: `blitzkit::clamp_delta_time` caps a frame at `MAX_DELTA_TIME`
+    /// and hands the game whatever is under it, so a player on a struggling
+    /// machine walks in steps three times this long. Testing at the longest
+    /// step the engine allows would be the harder test and a third of the
+    /// rounds.
+    ///
+    /// It does not hold. At `MAX_DELTA_TIME` the clip's route never
+    /// finishes in its 180 seconds and the trail ends 2,600 metres from the
+    /// watchman. At a thirtieth and at a fortieth the trail still misses,
+    /// and the clip passes without getting faster, because a coarser step
+    /// makes the walk wander and it spends the rounds it saved.
+    ///
+    /// What `on_the_tour` steers by is frame-rate dependent, in other
+    /// words, and these two have been tuned to a sixtieth without anything
+    /// saying so. That is worth fixing on its own account, since `--film-to`
+    /// on a slow machine walks the same route. Until it is, this number is
+    /// load-bearing: a run at any other step is a different walk and not a
+    /// cheaper version of this one.
+    const TICK: f32 = 1.0 / 60.0;
+
     pub(crate) fn reference(name: &str) -> std::path::PathBuf {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/rooms")
@@ -27440,7 +27467,7 @@ mod tests {
     /// that the climb lands on the watchman's own landing.
     #[test]
     fn the_trail_walks_itself_to_heimdall() {
-        let tick = 1.0 / 60.0;
+        let tick = TICK;
         let mut game = Arcade::new();
         let steps = tour::trail(&game.room);
         let places = steps.len();
@@ -27531,7 +27558,7 @@ mod tests {
 
     #[test]
     fn the_clip_walks_the_whole_route() {
-        let tick = 1.0 / 60.0;
+        let tick = TICK;
         let mut game = Arcade::new();
         let steps = tour::clip(&game.room, true);
         let places = steps.len();
@@ -27648,7 +27675,7 @@ mod tests {
     fn the_sight_finds_what_each_work_in_the_clip_works() {
         let room = room::Room::of(games());
         let steps = tour::clip(&room, true);
-        let tick = 1.0 / 60.0;
+        let tick = TICK;
 
         // the three things on this route that are worked, said the way the
         // route says them, so there is one account of each
@@ -27784,7 +27811,7 @@ mod tests {
     fn every_look_in_the_clip_ends_with_what_it_names_in_shot() {
         let room = room::Room::of(games());
         let steps = tour::clip(&room, true);
-        let tick = 1.0 / 60.0;
+        let tick = TICK;
         let most = 30f32.to_radians();
         let mut stood = (room.doorway(), 0u64);
         let mut looks = 0;
