@@ -179,8 +179,10 @@ pub fn shots(reaches: f32) -> Vec<Shot> {
         vec3(pool.x, baths.y + eye - 0.45, pool.z),
     ));
 
-    // **The garden from its way in**, looking at the pond.
-    let garden = garden::at(reaches);
+    // **The garden from its way in**, looking at the pond. `standing` and
+    // not `at`, which is the middle of the ground and has been under the
+    // water since the pond went in.
+    let garden = garden::standing(reaches);
     let water = garden::pond(reaches).0;
     out.push(outdoors(
         "garden",

@@ -26564,6 +26564,54 @@ mod tests {
         );
     }
 
+    /// Spec 0338: no landmark stands you in the pond.
+    ///
+    /// **Because the only way in is to be put there.** The bed lies 0.95
+    /// under the kerb's top where `walk::STEP` is 0.42, so somebody in the
+    /// water stays in it, and the kerb is four centimetres over a step from
+    /// the gravel, so nobody walks in by accident. A landmark is the one
+    /// thing that can drop a body past both. `--go garden` did, because
+    /// `rooms::shots` handed the camera the middle of the ground and the
+    /// pond was built over that middle afterwards. Jake: *i think i
+    /// probably shouldn't start inside the pond if i can't get out.*
+    ///
+    /// Read against the kerb's outside rather than the water, so standing
+    /// on the rim does not count as out.
+    #[test]
+    fn no_landmark_stands_you_in_the_pond() {
+        let reaches = room::Room::of(games()).reaches;
+        let (water, size, _) = garden::pond(reaches);
+        let half = size * 0.5 + glam::Vec2::splat(garden::KERB);
+        let mut wet = Vec::new();
+
+        for place in landmark::all(reaches, 1.0) {
+            let flat = place.at;
+
+            if (flat.x - water.x).abs() < half.x && (flat.z - water.z).abs() < half.y {
+                wet.push((place.slug, flat.x, flat.z));
+            }
+        }
+
+        assert!(
+            wet.is_empty(),
+            "the pond runs x {:.2} to {:.2} and z {:.2} to {:.2}, and these \
+             landmarks stand in it (the word, x, z): {:?}",
+            water.x - half.x,
+            water.x + half.x,
+            water.z - half.y,
+            water.z + half.y,
+            wet
+        );
+        // the control: an empty list passes the assertion above and asks
+        // nothing at all
+        assert!(
+            landmark::all(reaches, 1.0).len() > 8,
+            "only {} landmarks were read, so this test is not testing \
+             anything",
+            landmark::all(reaches, 1.0).len()
+        );
+    }
+
     #[test]
     fn you_can_stand_in_every_landmark() {
         let mut one = on_a_finished_bridge();

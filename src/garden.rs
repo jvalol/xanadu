@@ -119,6 +119,40 @@ pub fn at(reaches: f32) -> Vec3 {
     )
 }
 
+/// Where somebody coming in through the way in stands, which is not the
+/// middle. Spec 0338.
+///
+/// **Because the middle of the ground and a place to stand are two
+/// questions that happened to have one answer.** `rooms::shots` has said
+/// *the garden from its way in* since the picture was written and handed
+/// the camera `at`, the middle, which was a spot on the gravel when the
+/// garden was gravel. The pond went in near the middle afterwards and
+/// swallowed it: with its kerb it runs x -15.90 to -8.00 and z 13.40 to
+/// 19.70, and `at` is (-10.85, 15.15), which is inside it on both counts.
+///
+/// You cannot walk out of it either. The bed lies at -0.49 and the kerb's
+/// top at [`BANK_UP`], so leaving is a climb of 0.95 where `walk::STEP` is
+/// 0.42, and that is also why nobody had ever been in there: the kerb is
+/// four centimetres too tall to step over from the gravel, so the only way
+/// in is to be put in. Jake did, with `--go garden`: *i think i probably
+/// shouldn't start inside the pond if i can't get out.*
+///
+/// A little inside the opening, in the middle of its width, which is a
+/// diagonal view over the whole garden at the pond.
+pub fn standing(reaches: f32) -> Vec3 {
+    vec3(
+        wall_at() + SIDE * (THICK * 0.5 + STOOD_IN),
+        0.0,
+        near(reaches) + WAY_SHORT + WAY_WIDE * 0.5,
+    )
+}
+
+/// How far in from the wall's inside face that is.
+///
+/// **Clear of the threshold rather than on it**, so the frame is the garden
+/// and not the door's own jamb.
+pub const STOOD_IN: f32 = 1.2;
+
 /// How far the ground reaches from that middle, along x and z.
 pub fn half() -> Vec2 {
     vec2(DEEP * 0.5, SPAN * 0.5)
