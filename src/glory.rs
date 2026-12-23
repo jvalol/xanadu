@@ -63,6 +63,105 @@ use glam::{vec3, Vec3};
 /// third of the walk is spent under gold with the field seen through it.
 pub const REACH: f32 = 24.0;
 
+/// The gold as a body of air rather than five thousand billboards. Spec
+/// 0157, and engine spec 0157 for the shell it is handed on.
+///
+/// **A disc and not a band round the world**, which is the whole of what
+/// the engine had to learn to take this: the weather's shell is every
+/// point at a height, and this one is every point at a height within
+/// [`body_reach`] of the place. Beyond that fifth it fades, so there is
+/// no edge to find.
+///
+/// **And its own light**, per spec 0298 and Jake again on 2026-12-23: the
+/// gold glows at every hour, so the shell is handed no sun and the march
+/// toward one is never walked. That is also most of what a second cloud
+/// would have cost.
+///
+/// How far below [`middle`] the floor stands, and how thick it is. The
+/// billboards sat [`UNDER`] below the place and [`TALL`] thick, rising to
+/// [`PILES_THICK`] at the crest; a body wants rather more than fourteen
+/// metres to be a body, so these are its own numbers and are meant to be
+/// looked at.
+pub const BODY_UNDERFOOT: f32 = 6.0;
+pub const BODY_THICK: f32 = 220.0;
+
+/// How far the band climbs by the edge of its reach.
+///
+/// **This is [`PILES`] said to a body.** The billboards piled two hundred
+/// and sixty metres up at the crest, which is what you look over from the
+/// landing and what reads as the top of the world from the field. A band
+/// that does not climb is a lid: the first build of this stood level at
+/// the yard's own height and fogged the whole frame gold from the
+/// landing, hall, tree, bridge and all.
+pub const BODY_BANKS: f32 = 380.0;
+
+/// How far the field is stretched over the world, in metres a turn.
+///
+/// **Smaller than the weather's eleven hundred**, because this is a few
+/// hundred metres across in all and a field stretched wider than the
+/// cloud it shapes gives one lump and no shape at all.
+pub const BODY_ACROSS: f32 = 520.0;
+
+/// How much of its shell is cloud, and how much of a ray a unit of the
+/// field takes.
+pub const BODY_COVER: f32 = 0.82;
+pub const BODY_DENSE: f32 = 0.07;
+
+/// How much of [`GOLD`] the body sends back.
+///
+/// **Just over one, and the ratio is the whole of it.** [`GOLD`] is 2.55
+/// red to 1.46 green to 0.46 blue, and a body sends back what it is
+/// handed: at three quarters every channel but blue clipped and the cloud
+/// came out pale cream with a peach edge. Scaled so red sits a little over
+/// one, the ratio survives on the screen and the thing is gold, while the
+/// part over one still glows the way the lumps did.
+pub const BODY_GOLD: f32 = 0.42;
+
+pub fn body_reach() -> f32 {
+    told("GLORY_REACH").unwrap_or(BODY_REACH)
+}
+
+/// How far out the body holds, in metres.
+///
+/// **Its own number and not [`REACH`]'s.** That one is in shares of the
+/// lip, which comes to four hundred and sixty metres, and the billboards
+/// read far wider than that: `bank` rounds their footprint off as it goes
+/// out, widens each lump with its distance, and piles them
+/// [`PILES`] high at the crest, so what the eye reads is well past where
+/// the last one stands. A body has none of that. Measured against the
+/// billboards from the foot of the bridge, this is where the two agree.
+pub const BODY_REACH: f32 = 900.0;
+
+/// The four of these a run may be told from the outside, for looking at
+/// one number at a time without a rebuild.
+pub fn body_banks() -> f32 {
+    told("GLORY_BANKS").unwrap_or(BODY_BANKS)
+}
+
+pub fn body_thick() -> f32 {
+    told("GLORY_THICK").unwrap_or(BODY_THICK)
+}
+
+pub fn body_across() -> f32 {
+    told("GLORY_ACROSS").unwrap_or(BODY_ACROSS)
+}
+
+pub fn body_dense() -> f32 {
+    told("GLORY_DENSE").unwrap_or(BODY_DENSE)
+}
+
+pub fn body_cover() -> f32 {
+    told("GLORY_COVER").unwrap_or(BODY_COVER)
+}
+
+pub fn body_gold() -> f32 {
+    told("GLORY_GOLD").unwrap_or(BODY_GOLD)
+}
+
+fn told(name: &str) -> Option<f32> {
+    std::env::var(name).ok().and_then(|one| one.parse().ok())
+}
+
 /// Where the bank stands highest, and where it has fallen back to the
 /// floor, in the same shares.
 ///
@@ -761,6 +860,62 @@ mod tests {
             "the gold reaches {:.1} degrees over the landing, which is halfway \
              to straight up and is the lid this was written not to have",
             top
+        );
+    }
+
+    /// A bowl over the steading, not a lid over it.
+    ///
+    /// **The two halves of the one shape.** Low enough in the middle that
+    /// you stand on it rather than in it, and high enough at the rim to be
+    /// the wall spec 0297 asks for. The first build of the body had only
+    /// the first half and was a level slab at the yard's own height: from
+    /// the landing the hall, the tree and the bridge all went out at once
+    /// in gold fog.
+    #[test]
+    fn the_body_is_a_bowl_and_not_a_lid() {
+        let away = crate::world::middle();
+        let yard = (crate::world::placed(crate::valhalla::at(REACHES)) - away).length();
+        let stands = (crate::world::placed(middle(REACHES)) - away).length();
+        let top = stands - BODY_UNDERFOOT;
+
+        assert!(
+            top < yard,
+            "the body's top is {:.1} and the yard is {:.1}, so you stand in it rather than on it",
+            top,
+            yard
+        );
+        assert!(
+            top + body_banks() > yard + TALL,
+            "the body banks to {:.1} and the yard with a body on it reaches {:.1},              so there is no wall round the steading at all",
+            top + body_banks(),
+            yard + TALL
+        );
+    }
+
+    /// And its gold reaches the screen as gold.
+    ///
+    /// **A ratio, not a brightness.** Colour over one in this engine is
+    /// light, and what a body sends back is handed straight to the frame,
+    /// which has nowhere above one to put it. At three quarters of
+    /// [`GOLD`] every channel but blue clipped and the cloud came out pale
+    /// cream with a peach edge, so the one that must stay under one is the
+    /// second.
+    #[test]
+    fn the_bodys_gold_is_light_that_is_still_gold() {
+        let lit = GOLD * body_gold();
+        let mut three = [lit.x, lit.y, lit.z];
+
+        three.sort_by(|one, two| two.partial_cmp(one).unwrap());
+
+        assert!(
+            three[0] > 1.0,
+            "the body's gold comes to {:?}, which is paint and will not glow",
+            lit
+        );
+        assert!(
+            three[1] < 1.0,
+            "two of the body's gold clip at one, so what reaches the screen              is white with a tint rather than {:?}",
+            lit
         );
     }
 

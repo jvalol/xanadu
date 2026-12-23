@@ -3750,6 +3750,151 @@ fn lumped(seed: u32, at: Vec3, cells: f32) -> f32 {
     mix(across(0), across(1), sz)
 }
 
+/// How wide the field a cloud's body is read out of is, in samples.
+///
+/// **A hundred and twenty eight**, which is eight megabytes of RGBA and
+/// about a second to bake. Sixty four tiles visibly: the eye finds the
+/// repeat in a sky before it finds it in anything else, because a cloud
+/// has no straight line to hide one behind.
+pub const SHAPE_ACROSS: u32 = 128;
+
+/// How far across the world one turn of that field is stretched, in metres.
+pub const SHAPE_SPANS: f32 = 1_100.0;
+
+/// What a sweep is allowed to move while the look is being chosen.
+pub fn body_floor() -> f32 {
+    std::env::var("CLOUD_FLOOR")
+        .ok()
+        .and_then(|one| one.parse().ok())
+        .unwrap_or(BODY_FLOOR)
+}
+
+/// How much of a ray a unit of the field takes, for a sky this full.
+///
+/// **It falls as the sky fills, which reads backwards and is not.** What
+/// the eye sees is the whole product of this, how much of the field passed
+/// the cut, and how far the ray runs inside the shell. A shut sky raises
+/// both of the others: more of the field survives and the ray crosses the
+/// whole four hundred metres of cloud instead of a hundred. Held at a fair
+/// sky's value, an overcast came out at an optical depth around forty five,
+/// which is opaque within the first few steps, so every ray came back the
+/// same grey and the sky was a wall. Let down to this it is a ceiling with
+/// weather in it and the sun's place showing through.
+pub fn body_dense(cover: f32) -> f32 {
+    if let Some(over) = std::env::var("CLOUD_DENSE")
+        .ok()
+        .and_then(|one| one.parse::<f32>().ok())
+    {
+        return over;
+    }
+
+    let full = body_cover(cover);
+    let along = ((full - COVER_FAIR) / (COVER_MOST - COVER_FAIR)).clamp(0.0, 1.0);
+
+    BODY_DENSE + (BODY_SHUT_DENSE - BODY_DENSE) * along
+}
+
+/// What [`body_cover`] gives a fair sky, which is where [`BODY_DENSE`] was
+/// picked.
+pub const COVER_FAIR: f32 = 0.57;
+
+/// And what a shut one wants instead, picked the same way: by eye, against
+/// an overcast at the three values either side of it.
+pub const BODY_SHUT_DENSE: f32 = 0.035;
+
+pub fn body_thick() -> f32 {
+    std::env::var("CLOUD_THICK")
+        .ok()
+        .and_then(|one| one.parse().ok())
+        .unwrap_or(BODY_THICK)
+}
+
+pub fn shape_spans() -> f32 {
+    std::env::var("CLOUD_SPANS")
+        .ok()
+        .and_then(|one| one.parse().ok())
+        .unwrap_or(SHAPE_SPANS)
+}
+
+/// Value noise that closes on itself, so a field of it tiles.
+///
+/// **The lattice wraps rather than the sample.** `lumped` hashes the
+/// lattice point it lands on, and a field whose last cell hashes something
+/// the first does not has a seam down it wherever it repeats. Taking the
+/// index modulo the count makes the two ends the same point.
+fn tiling(seed: u32, at: Vec3, cells: i32) -> f32 {
+    let on = at * cells as f32;
+    let (fx, fy, fz) = (on.x.floor(), on.y.floor(), on.z.floor());
+    let (ix, iy, iz) = (fx as i32, fy as i32, fz as i32);
+    let ease = |t: f32| t * t * (3.0 - 2.0 * t);
+    let (sx, sy, sz) = (ease(on.x - fx), ease(on.y - fy), ease(on.z - fz));
+    let mix = |a: f32, b: f32, t: f32| a + (b - a) * t;
+    let corner = |dx: i32, dy: i32, dz: i32| {
+        jumbled(
+            seed,
+            (ix + dx).rem_euclid(cells),
+            (iy + dy).rem_euclid(cells),
+            (iz + dz).rem_euclid(cells),
+        )
+    };
+    let along = |dy, dz| mix(corner(0, dy, dz), corner(1, dy, dz), sx);
+    let across = |dz| mix(along(0, dz), along(1, dz), sy);
+
+    mix(across(0), across(1), sz)
+}
+
+/// Octaves of [`tiling`], coarsest first, each worth half the one before.
+fn piled(seed: u32, at: Vec3, from: i32, how_many: u32) -> f32 {
+    let mut got = 0.0;
+    let mut weight = 0.0;
+    let mut cells = from;
+    let mut share = 1.0;
+
+    for _ in 0..how_many {
+        got += tiling(seed, at, cells) * share;
+        weight += share;
+        cells *= 2;
+        share *= 0.5;
+    }
+
+    got / weight.max(1e-6)
+}
+
+/// The field a cloud's body is read out of. Spec 0155.
+///
+/// Red is the cloud's mass, coarse enough to be a cloud rather than a
+/// texture. Green is the detail that ravels its edge, read at eight times
+/// the scale by the engine. The other two are spare.
+///
+/// **Baked rather than drawn by the shader.** The march asks the field
+/// twice a sample and a sample's worth of octaves in the shader is the
+/// same arithmetic done five million times a frame instead of once at
+/// startup.
+pub fn shape_field() -> Vec<u8> {
+    let wide = SHAPE_ACROSS as usize;
+    let mut bytes = vec![0u8; wide * wide * wide * 4];
+
+    for z in 0..wide {
+        for y in 0..wide {
+            for x in 0..wide {
+                let at = Vec3::new(
+                    x as f32 / wide as f32,
+                    y as f32 / wide as f32,
+                    z as f32 / wide as f32,
+                );
+                let mass = piled(BAKED_WITH ^ 0x00C1_0D01, at, 4, 4);
+                let fine = piled(BAKED_WITH ^ 0x00FE_0E02, at, 12, 3);
+                let n = ((z * wide + y) * wide + x) * 4;
+
+                bytes[n] = (mass.clamp(0.0, 1.0) * 255.0) as u8;
+                bytes[n + 1] = (fine.clamp(0.0, 1.0) * 255.0) as u8;
+            }
+        }
+    }
+
+    bytes
+}
+
 /// How much cloud there is in a given direction. Spec 0138.
 ///
 /// **Asked of the direction and not of a place on a picture**, which is the
@@ -4664,6 +4809,21 @@ pub fn deck_through(deck: &Deck) -> f32 {
 pub const CLOSES_TO: f32 = 0.4;
 
 pub fn in_the_cloud(sky: u32, since: f32, eye: Vec3) -> glam::Vec4 {
+    // **The painted sky's own, and nobody else's.** A body of air needs no
+    // quad over the frame: the march starts inside the cloud and fills the
+    // frame with it, which is what this was standing in for. Drawn over a
+    // body sky it would fog you at thirty metres, where that sky has no
+    // cloud at all.
+    match painted_wanted() {
+        true => in_the_painted_cloud(sky, since, eye),
+        false => glam::Vec4::ZERO,
+    }
+}
+
+/// The same, asked of the painted decks whatever sky is up, which is what
+/// its tests need: a test cannot put `--painted` on the command line it was
+/// started with.
+pub fn in_the_painted_cloud(sky: u32, since: f32, eye: Vec3) -> glam::Vec4 {
     let hour = Hour::at(since, eye);
 
     let up = crate::world::over_the_ground(eye);
@@ -4827,7 +4987,7 @@ pub fn fogged_most_and_least(since: f32, deck: &Deck) -> ((f32, Vec3), (f32, Vec
         let edge = (1.0 - high * high).max(0.0).sqrt();
         let way = vec3(edge * round.cos(), high, edge * round.sin());
         let at = crate::world::middle() + way * (crate::world::radius() + deck_up(deck));
-        let share = in_the_cloud(BAKED_WITH, since, at).w;
+        let share = in_the_painted_cloud(BAKED_WITH, since, at).w;
 
         if share > most.0 {
             most = (share, way);
@@ -6495,7 +6655,7 @@ mod tests {
                 under
             );
 
-            let out = in_the_cloud(BAKED_WITH, since, at(most.1, (over + under) * 0.5)).w;
+            let out = in_the_painted_cloud(BAKED_WITH, since, at(most.1, (over + under) * 0.5)).w;
 
             assert!(
                 out <= 0.0,
@@ -6533,7 +6693,7 @@ mod tests {
 
                 for deck in DECKS.iter() {
                     let (most, _) = fogged_most_and_least(since, deck);
-                    let fog = in_the_cloud(BAKED_WITH, since, at(most.1, deck_up(deck)));
+                    let fog = in_the_painted_cloud(BAKED_WITH, since, at(most.1, deck_up(deck)));
 
                     assert!(
                         fog.w > 0.0,
@@ -7463,6 +7623,100 @@ mod tests {
     /// the test can vary without a second process, and the claim is an
     /// identity so one radius is enough to catch a wrong divisor.
     #[test]
+    fn the_painted_decks_are_drawn_only_when_asked_for() {
+        // Both gates say the same thing from the two sides, so a run
+        // cannot draw neither sky or both of them at once. `--painted`
+        // is read off the command line and a test has none, so what
+        // this can check is the pair rather than the flag.
+        assert_ne!(
+            painted_wanted(),
+            bodies_wanted() || !decks_shown().iter().any(|one| *one),
+            "a run should draw one sky or the other and never both"
+        );
+
+        for deck in DECKS.iter() {
+            assert_eq!(
+                deck_drawn(deck),
+                painted_wanted() && deck_shown(deck),
+                "a painted shell should be drawn only for a run that asked for the painted sky"
+            );
+        }
+    }
+
+    #[test]
+    fn a_shut_sky_is_lighter_than_a_fair_one() {
+        // **Backwards and not.** Coverage is a threshold on the field, so
+        // a fuller sky cuts away less of it and every ray walks further
+        // through cloud. Held at a fair sky's weight an overcast came out
+        // at an optical depth near forty five, which is opaque within a
+        // few steps, and the whole sky was one flat grey wall.
+        let fair = body_dense(COVER_FAIR);
+        let shut = body_dense(COVER_MOST);
+
+        assert!(
+            shut < fair,
+            "the fullest sky should be lighter air than a fair one, and was {} against {}",
+            shut,
+            fair
+        );
+        assert!(
+            (fair - BODY_DENSE).abs() < 1.0e-6,
+            "a fair sky should be the weight the body was tuned at, and was {}",
+            fair
+        );
+    }
+
+    #[test]
+    fn no_sky_is_full() {
+        for sky in SKIES.iter() {
+            let full = body_cover(sky.cover);
+
+            assert!(
+                full <= COVER_MOST,
+                "{} should not fill the sky past {}, and filled it {}",
+                sky.name,
+                COVER_MOST,
+                full
+            );
+        }
+
+        // **And the cap itself is short of one**, which clippy will not
+        // let a bare assertion say, since both sides are constants. Asked
+        // of a sky that is told to fill past the cap, it is a question
+        // about the code rather than about arithmetic.
+        let past = body_cover(2.0);
+
+        assert!(
+            past < 1.0,
+            "a sky told to fill twice over filled {}, and a sky filled to one              is a lid with nothing in it to look at",
+            past
+        );
+    }
+
+    #[test]
+    fn the_weather_crosses_its_field_in_about_a_day() {
+        // Said in spans of the field and not in metres a second, which is
+        // the fault Jake read off a clip: *they don't move, they just fade
+        // into nothing.* It was 28 metres against an 1100 metre field.
+        let day = day();
+        let went = (body_drift(day) - body_drift(0.0)).length();
+        let span = shape_spans();
+
+        assert!(
+            went > span,
+            "the weather should cross its own field in a day, and crossed {} of {}",
+            went,
+            span
+        );
+        assert!(
+            went < span * 3.0,
+            "and should not cross it three times over, which is a gale,              but crossed {} of {}",
+            went,
+            span
+        );
+    }
+
+    #[test]
     fn the_air_is_as_deep_as_it_was_tuned() {
         let depth = thick(0.0) * air_up();
         let tuned = DENSEST * LAYERS[0].top;
@@ -7814,4 +8068,154 @@ mod tests {
 
         (Vec3::Z * round.cos() + Vec3::X * round.sin() + Vec3::Y * miss).normalize()
     }
+}
+
+#[cfg(test)]
+mod shape_probe {
+    /// Not a test: how long the field takes to bake, and whether it tiles.
+    #[test]
+    #[ignore]
+    fn probe_how_long_the_field_takes() {
+        let began = std::time::Instant::now();
+        let bytes = super::shape_field();
+        let took = began.elapsed();
+        let wide = super::SHAPE_ACROSS as usize;
+        let at = |x: usize, y: usize, z: usize| bytes[((z * wide + y) * wide + x) * 4];
+        let mut worst = 0i32;
+
+        for y in 0..wide {
+            for z in 0..wide {
+                worst = worst.max((at(0, y, z) as i32 - at(wide - 1, y, z) as i32).abs());
+            }
+        }
+
+        let mean: f64 =
+            bytes.iter().step_by(4).map(|&b| b as f64).sum::<f64>() / (wide * wide * wide) as f64;
+
+        let mut lo = 255u8;
+        let mut hi = 0u8;
+        let mut over = 0usize;
+
+        for b in bytes.iter().step_by(4) {
+            lo = lo.min(*b);
+            hi = hi.max(*b);
+
+            if *b as f32 / 255.0 > 0.61 {
+                over += 1;
+            }
+        }
+
+        println!(
+            "mass {} to {}, {:.2}% over 0.61",
+            lo,
+            hi,
+            over as f64 * 100.0 / (wide * wide * wide) as f64
+        );
+        println!(
+            "bake {:.0} ms, {} MB, mass mean {:.1}, seam worst {}",
+            took.as_secs_f64() * 1000.0,
+            bytes.len() / 1_000_000,
+            mean,
+            worst
+        );
+    }
+}
+
+/// Where spec 0155's shell of air stands over the ground, and how thick it
+/// is, in metres.
+///
+/// **Not where [`DECKS`] hang.** Those are pictures on spheres and a
+/// picture has no scale, so thirty metres up reads as a sky. A body of air
+/// does have one: this world's horizon is a hundred metres off at eye
+/// height, so a shell ninety metres thick at twenty-six gave a flat wash
+/// with no shape in it at all, every ray crossing a kilometre of the same
+/// grey. Raised until the shape came back, which was at a few hundred.
+pub const BODY_FLOOR: f32 = 220.0;
+pub const BODY_THICK: f32 = 420.0;
+
+/// How bright a lit sample comes back, and how much the sky around it
+/// gives, against the colours [`overhead`] already works out.
+pub const BODY_SUNLIT: f32 = 1.35;
+pub const BODY_AMBIENT: f32 = 0.42;
+
+/// How much of a ray a unit of the field takes, per metre.
+pub const BODY_DENSE: f32 = 0.14;
+
+/// A sky's cover on the field's own scale.
+///
+/// [`Weather::cover`] runs past one for an overcast, which is a threshold
+/// of nought here and would be a lid rather than a sky. This holds it
+/// inside the range the march reads.
+pub fn body_cover(cover: f32) -> f32 {
+    let over = std::env::var("CLOUD_COVER")
+        .ok()
+        .and_then(|one| one.parse::<f32>().ok());
+
+    (cover * over.unwrap_or(0.95)).clamp(0.0, COVER_MOST)
+}
+
+/// How full the sky may get.
+///
+/// **Short of one, because one is a lid.** Coverage is a threshold on the
+/// field, so at one nothing is cut and the whole shell is cloud: an
+/// overcast came out a flat grey wall with not a shape in it, which is
+/// what a ceiling of fog looks like and not what weather looks like. Held
+/// here, the heavy skies keep their lumps and get their weight from
+/// [`body_dense`] instead.
+pub const COVER_MOST: f32 = 0.86;
+
+/// How far the field has been carried by the wind.
+///
+/// **One drift for the whole band**, because the layers are one body of
+/// air here rather than three pictures that may turn against each other.
+pub fn body_drift(since: f32) -> Vec3 {
+    let way = Vec3::new(0.93, 0.0, 0.37).normalize();
+
+    way * (since / day()) * shape_spans() * SPANS_A_DAY
+}
+
+/// How far the weather is carried in a day, in turns of the field.
+///
+/// **Said in spans and not in metres a second**, because a metre a second
+/// means nothing here: how fast cloud looks is how long one of its own
+/// shapes takes to cross the sky, and a shape is a span. Written as 1.4
+/// metres a second it was 28 metres in a whole day against an 1100 metre
+/// field, which is two and a half per cent of one shape. Jake, from a
+/// clip: *they don't move, they just fade into nothing.* Nothing moved,
+/// so all that was left to see was the sky's own weather turning over.
+pub const SPANS_A_DAY: f32 = 1.4;
+
+/// Whether a painted deck is both asked for and drawn at all.
+///
+/// **Two questions that happen to agree.** `deck_shown` answers which
+/// layers `--clouds` named, and `painted_wanted` answers which sky is up.
+/// Written as one they drift the moment either changes: a run with
+/// `--painted --clouds cirrus` wants one of the three and a run without
+/// `--painted` wants none of them for a reason that has nothing to do with
+/// the list.
+pub fn deck_drawn(deck: &Deck) -> bool {
+    painted_wanted() && deck_shown(deck)
+}
+
+/// Whether the sky's clouds are painted shells rather than a body of air.
+///
+/// **Both skies stay, and `--painted` asks for the older one.** Jake, on
+/// 2026-12-23, having seen the two side by side: *i want to establish that
+/// this version is vastly superior*, then *yes, make it the default*, then
+/// *i like the old version, keep it as an option. it has its merits so
+/// lets not lose that work*.
+///
+/// The merits are real and are not the same ones. A painted shell with
+/// spec 0165's lumps on it gives a denser, rounder, more cheerful sky and
+/// draws the same in a mirror as anywhere else. A body of air has an
+/// inside: it shadows itself, the sun comes through its thin parts, two of
+/// them that overlap are one cloud, and you can fly into it. Neither is
+/// the other with the dial turned.
+pub fn painted_wanted() -> bool {
+    blitzkit::asked_for("--painted")
+}
+
+/// And its opposite, which is what the body of air is drawn on.
+pub fn bodies_wanted() -> bool {
+    !painted_wanted() && decks_shown().iter().any(|one| *one)
 }

@@ -2259,6 +2259,8 @@ struct Arcade {
     /// Spec 0332: the quad a billow against the bridge is drawn on.
     billow_quad: Option<MeshId>,
     puff_faces: Vec<TextureId>,
+    /// spec 0155's field of air, if the device took it
+    cloud_field: Option<blitzkit::renderer::scene::VolumeId>,
     /// The quad and the eight outlines spec 0298's gold cloud is drawn
     /// with. Its own and not the sky's, which are a sky's size and a
     /// sky's distance away, where this is a room's.
@@ -3252,6 +3254,7 @@ impl Arcade {
             puff_ball: None,
             billow_quad: None,
             puff_faces: Vec::new(),
+            cloud_field: None,
             glory_ball: None,
             glory_faces: Vec::new(),
             grains: Vec::new(),
@@ -7016,7 +7019,7 @@ impl Arcade {
         let sunward = sky::sun_at(since);
 
         for deck in sky::DECKS.iter() {
-            if !sky::deck_shown(deck) {
+            if !sky::deck_drawn(deck) {
                 continue;
             }
 
@@ -7398,6 +7401,14 @@ impl Arcade {
     /// sun lights and goes grey at dusk; this one is its own light and has
     /// no hour, which is spec 0298's whole argument.
     fn draw_the_glory(&self, scene: &mut Scene, camera: &Camera) {
+        // **The billboards are the painted sky's half of this.** Spec
+        // 0157 gives the gold a body, and `--painted` keeps the lumps for
+        // the same reason it keeps the sky's: two looks rather than one
+        // and a worse one.
+        if !sky::painted_wanted() {
+            return;
+        }
+
         let (Some(ball), false) = (self.glory_ball, self.glory_faces.is_empty()) else {
             return;
         };
@@ -12740,10 +12751,48 @@ impl Arcade {
             // over half an hour, which would hold the whole sky still.
             let crossing = self.since;
 
+            // **Spec 0155's weather, when the engine took the field.**
+            // One shell holding every kind of cloud, because what makes a
+            // cloud flat or heaped or wispy is where in the shell it
+            // stands. The marching pass is the engine's; what this says
+            // is where the shell is and what the sun is doing to it.
+            // **The gold is asked first, and on its own terms.** It is
+            // Valhalla's cloud rather than the weather's, so `--clouds
+            // none` takes the sky's layers away and leaves this standing:
+            // written inside the weather's own block it went out with
+            // them, which is a place losing its cloud because the hour
+            // was clear.
+            if let Some(field) = self.cloud_field {
+                self.push_the_glory(scene, field);
+            }
+
+            if let Some(field) = self.cloud_field.filter(|_| sky::bodies_wanted()) {
+                let overhead = sky::overhead(self.sky_clock());
+                let middle = world::middle();
+                let floor = world::radius() + sky::body_floor();
+
+                scene.push_cloud(blitzkit::renderer::scene::Cloud {
+                    at: middle,
+                    floor,
+                    ceiling: floor + sky::body_thick(),
+                    shape: Some(field),
+                    across: sky::shape_spans(),
+                    cover: sky::body_cover(overhead.cover),
+                    dense: sky::body_dense(overhead.cover),
+                    drift: sky::body_drift(self.since),
+                    reach: 0.0,
+                    banks: 0.0,
+                    toward: Vec3::Y,
+                    sunward: sky::sun_at(self.sky_clock()),
+                    sunlit: overhead.cloud * sky::BODY_SUNLIT,
+                    ambient: overhead.sky * sky::BODY_AMBIENT,
+                });
+            }
+
             for ((deck, half), (mesh, picture)) in sky::shells().zip(&self.sky_decks) {
                 // what `--clouds` left out, which is the one place a
                 // deck is skipped
-                if !sky::deck_shown(deck) {
+                if !sky::deck_drawn(deck) {
                     continue;
                 }
 
@@ -13182,13 +13231,23 @@ impl Arcade {
     /// Outdoors only, like the decks themselves. There is no cloud in the
     /// cellar however high the building stands.
     fn draw_the_cloud(&self, geometry: &mut Geometry) {
-        use blitzkit::geometry::quad::Quad;
-
         if !self.a_cloud_can_close_over_you() {
             return;
         }
 
-        let fog = sky::in_the_cloud(sky::BAKED_WITH, self.sky_clock(), self.looking_from());
+        self.wash_the_frame(
+            geometry,
+            sky::in_the_cloud(sky::BAKED_WITH, self.sky_clock(), self.looking_from()),
+        );
+    }
+
+    /// The wash itself, laid over the frame for a fog already worked out.
+    ///
+    /// **Its own step so a test can hand it one.** A test cannot put
+    /// `--painted` on the command line it was started with, and the sky
+    /// this wash belongs to is only up when that flag is.
+    fn wash_the_frame(&self, geometry: &mut Geometry, fog: glam::Vec4) {
+        use blitzkit::geometry::quad::Quad;
 
         // a wash this thin is a frame's worth of rounding, and the quad
         // costs the same whether it shows or not
@@ -13201,6 +13260,60 @@ impl Arcade {
         let fog = fog.truncate().extend(fog.w.min(sky::CLOSES_TO));
 
         geometry.push_quad(&Quad::colored(window * 0.5, window, fog));
+    }
+
+    /// The gold Valhalla stands in, as a body of air. Spec 0157.
+    ///
+    /// **A second cloud and not a second march.** The engine walks the
+    /// frame's clouds with one ray, so what this costs is the pixels the
+    /// disc is actually in: a sample outside its shell answers nought
+    /// before any of the field is read.
+    ///
+    /// **Handed no sun**, which is how the engine is told a cloud is its
+    /// own light. Spec 0298's argument stands: a cloud the sun lights goes
+    /// grey at dusk, and the thing at the top of the bridge is not
+    /// supposed to have an hour.
+    ///
+    /// It reads the same field the weather does, at its own scale, because
+    /// a shader binds the textures it was built with and a volume per
+    /// cloud is a bind group per cloud.
+    fn push_the_glory(&self, scene: &mut Scene, field: blitzkit::renderer::scene::VolumeId) {
+        if sky::painted_wanted() || self.glory_ball.is_none() {
+            return;
+        }
+
+        let stands = world::placed(glory::middle(self.room.reaches));
+        let middle = world::middle();
+        let out = stands - middle;
+        let up = out.normalize_or(Vec3::Y);
+        // **Its top just under the yard, and the bank does the rest.**
+        // Spec 0297 asks for a floor and a wall and no roof, and a level
+        // slab at this height is a roof: standing on the landing the eye
+        // was inside the cloud and the hall, the tree and the bridge all
+        // went out at once in gold fog. So the band sits below the place
+        // and climbs away from it, which is engine spec 0157's `banks`.
+        let ceiling = out.length() - glory::BODY_UNDERFOOT;
+
+        scene.push_cloud(blitzkit::renderer::scene::Cloud {
+            at: middle,
+            floor: ceiling - glory::body_thick(),
+            ceiling,
+            shape: Some(field),
+            across: glory::body_across(),
+            cover: glory::body_cover(),
+            dense: glory::body_dense(),
+            // **Carried with the weather and not still.** The billboards
+            // turned on their own clock, per `glory::TURNS_IN`; a body
+            // sitting dead still over a sky that moves is the one thing
+            // that would read as a prop.
+            drift: sky::body_drift(self.since),
+            reach: glory::body_reach(),
+            banks: glory::body_banks(),
+            toward: up,
+            sunward: Vec3::ZERO,
+            sunlit: glory::GOLD * glory::body_gold(),
+            ambient: Vec3::ZERO,
+        });
     }
 
     /// What the map in the corner has to show, or nothing at all when it
@@ -16254,7 +16367,7 @@ impl Game for Arcade {
         self.sky_reliefs = sky::shells()
             // and a deck `--clouds` left out keeps its place and
             // builds nothing. `sky::no_shell`.
-            .map(|(deck, half)| match sky::deck_shown(deck) {
+            .map(|(deck, half)| match sky::deck_drawn(deck) {
                 true => sky::shell_bumps(sky::BAKED_WITH, deck, half),
                 false => sky::no_shell(),
             })
@@ -16286,9 +16399,16 @@ impl Game for Arcade {
             })
             .map(|picture| renderer.add_texture(&picture))
             .collect();
-        // **And the same lumps rim-lit**, per spec 0339. The same seeds, so
-        // a lump keeps its own outline as it trades one face for the other
-        // and the cross-fade is a change of shading rather than of shape.
+        // **And spec 0155's field of air**, which the engine marches a ray
+        // through rather than standing a picture in front of you. Baked
+        // here beside the faces because both are the sky's own shape and
+        // neither changes after this.
+        self.cloud_field = renderer.add_volume(
+            sky::SHAPE_ACROSS,
+            sky::SHAPE_ACROSS,
+            sky::SHAPE_ACROSS,
+            &sky::shape_field(),
+        );
         // **An ordinary mesh and not a shell**, where the deck's own
         // lumps are shells: these stand among the bridge's own stone
         // and have to be hidden by its parapet and hide what is behind
@@ -16306,7 +16426,7 @@ impl Game for Arcade {
         // called *just rotating shells*, and no amount of work on the
         // sheet makes it a cloud you can see into.
         self.sky_puffs = sky::shells()
-            .map(|(deck, half)| match sky::deck_shown(deck) {
+            .map(|(deck, half)| match sky::deck_drawn(deck) {
                 true => sky::puffs(sky::BAKED_WITH, deck, half),
                 // and a deck `--clouds` left out keeps its place in the
                 // list and stands nothing
@@ -16345,7 +16465,7 @@ impl Game for Arcade {
                     // between them would be a claim about which is in
                     // front that nothing keeps.
                     renderer.add_shell_mesh(&sky::shell_mesh(sky::deck_up(deck))),
-                    renderer.add_texture(&match sky::deck_shown(deck) {
+                    renderer.add_texture(&match sky::deck_drawn(deck) {
                         true => sky::shell_clouds(sky::BAKED_WITH, deck, half),
                         // and a deck `--clouds` left out keeps its
                         // place and builds nothing. `sky::no_shell`.
@@ -27479,7 +27599,7 @@ mod tests {
             waiting: 0.0,
         });
 
-        let most = 60 * 600;
+        let most = (600.0 / tick) as u32;
         let mut rounds = 0;
 
         while rounds < most {
@@ -27575,7 +27695,7 @@ mod tests {
         let near = 1.0;
         let mut missed = Vec::new();
         let mut rounds = 0;
-        let most = 60 * 180;
+        let most = (180.0 / tick) as u32;
 
         while rounds < most {
             let was = game.filming.as_ref().map_or(places, |film| film.at);
@@ -27740,7 +27860,7 @@ mod tests {
                             waiting: 0.0,
                         });
 
-                        for _ in 0..(60 * 5) {
+                        for _ in 0..(5.0 / tick) as u32 {
                             game.on_the_tour(tick);
                         }
 
@@ -27831,7 +27951,7 @@ mod tests {
                         waiting: 0.0,
                     });
 
-                    for _ in 0..(60 * 5) {
+                    for _ in 0..(5.0 / tick) as u32 {
                         game.on_the_tour(tick);
                     }
 
@@ -30632,7 +30752,12 @@ mod tests {
 
             let washed = |one: &Arcade| {
                 let mut geometry = Geometry::new();
-                one.draw_the_cloud(&mut geometry);
+                // the painted sky's wash, handed its own fog, since a test
+                // cannot ask for `--painted` on the way in
+                one.wash_the_frame(
+                    &mut geometry,
+                    sky::in_the_painted_cloud(sky::BAKED_WITH, since, one.looking_from()),
+                );
 
                 let corners = geometry.vertex_data();
 
@@ -30653,7 +30778,7 @@ mod tests {
             let mut thick = Arcade::new();
             stood(&mut thick, at(most.1));
 
-            let fog = sky::in_the_cloud(sky::BAKED_WITH, since, thick.looking_from());
+            let fog = sky::in_the_painted_cloud(sky::BAKED_WITH, since, thick.looking_from());
 
             assert!(
                 fog.w > 0.9,
@@ -30687,7 +30812,10 @@ mod tests {
             // and it covers the frame, since it is the air you are
             // looking through and not a patch of weather in the corner
             let mut geometry = Geometry::new();
-            thick.draw_the_cloud(&mut geometry);
+            thick.wash_the_frame(
+                &mut geometry,
+                sky::in_the_painted_cloud(sky::BAKED_WITH, since, thick.looking_from()),
+            );
 
             let (near, far) = geometry.vertex_data().iter().fold(
                 (Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)),

@@ -1,0 +1,76 @@
+# 0340 The sky has a body
+
+**Status:** implemented
+**Date:** 2026-12-23
+
+## Goal
+
+The weather is a body of air the eye looks into, not three turning shells
+with cloud painted on them. The painted sky stays, behind `--painted`.
+
+## Why
+
+Jake, watching the painted cloud from the garden: *the clouds are reading
+as just rotating shells, they should merge and blend with each other. they
+should have depth.* Then, of what to do about it: *lets do the engine
+pass. we can address what it costs later, i want the honest answer to
+clouds.*
+
+Engine spec 0155 is that pass. This is what the building hands it.
+
+## Behavior
+
+**One shell of air, between [`sky::BODY_FLOOR`] and that plus
+[`sky::BODY_THICK`] over the ground.** Every kind of cloud lives in it at
+once, because what makes cloud flat or heaped or wispy is where in the
+shell it stands, which is the shape of the field rather than three
+separate layers.
+
+**The field is baked once and read at [`sky::shape_spans()`] metres a
+turn.** It is the same volume Valhalla's gold reads, since a shader binds
+the textures it was built with.
+
+**How full the sky is caps short of one.** [`sky::COVER_MOST`] is 0.86,
+because coverage is a threshold on the field and a full sky is a lid with
+nothing in it to look at.
+
+**And how heavy the air is falls as the sky fills**, from
+[`sky::BODY_DENSE`] at a fair sky to [`sky::BODY_SHUT_DENSE`] at the
+fullest one. This reads backwards and is not: held at a fair sky's weight,
+an overcast came out opaque within the first few steps of every ray, so
+the whole sky was one flat grey wall and the blessing comparison showed it
+as exactly that.
+
+**The weather is carried across the field in spans a day**, not metres a
+second. [`sky::SPANS_A_DAY`] is 1.4, which is a whole shape and a bit over
+a day. Said in metres it was 28 metres against an eleven-hundred-metre
+field, 2.5% of one shape, and Jake read it from a clip: *they don't move,
+they just fade into nothing.*
+
+**`--painted` brings the old sky back whole.** Three shells with cloud on
+them, their own drift, their own glory. Jake: *I like the old version,
+keep it as an option. it has its merits so lets not lose that work.*
+
+## Acceptance criteria
+
+- The painted shells are only drawn when they are asked
+  for. — `sky::tests::the_painted_decks_are_drawn_only_when_asked_for`
+- A fuller sky is not a heavier
+  one. — `sky::tests::a_shut_sky_is_lighter_than_a_fair_one`
+- No sky is a
+  lid. — `sky::tests::no_sky_is_full`
+- The weather crosses its own field in a
+  day. — `sky::tests::the_weather_crosses_its_field_in_about_a_day`
+
+### Verified by hand
+
+- **The three skies, looking up.** fair, overcast and storm each have
+  shape and show where the sun is. Before the weight was made to fall,
+  overcast and storm were flat grey walls.
+- **The drift, over six moments of a day.** Features translate and
+  persist, both pinned to `--sky fair` and unpinned.
+
+## Out of scope
+
+**Cloud shadow on the ground.** Engine spec 0155's "not yet" is still not
+yet.
