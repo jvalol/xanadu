@@ -5861,14 +5861,6 @@ pub mod tests {
         )
     }
 
-    /// A trail with `spans` of the bridge standing: the one nobody paid
-    /// for, and `spans - 1` answered and laid.
-    ///
-    /// **So the reach and the record are one number in a test.** They are
-    /// two in the game, for the six seconds a span winds in, and a test
-    /// that writes `0.3333` beside a trail it built separately is a test
-    /// where the stack and the deck can drift apart without anything
-    /// saying so.
     /// The bar is capped where the bar stops, and not where `reach` says.
     ///
     /// Spec 0118. The two were one number until spec 0316, and the cap
@@ -5926,7 +5918,7 @@ pub mod tests {
     /// is painted from, at every stage.
     #[test]
     fn the_rail_at_the_head_is_the_last_span_laid() {
-        for spans in 0..SPANS {
+        for spans in 1..=SPANS {
             let trail = built(spans);
             let strip = span_colours(&trail);
             let laid = trail.given().len();
@@ -5980,7 +5972,7 @@ pub mod tests {
     /// is not a thing a picture shows until you are standing in it.
     #[test]
     fn the_rail_turns_the_corner_without_a_gap() {
-        for spans in 0..SPANS {
+        for spans in 1..=SPANS {
             let trail = built(spans);
             let far = reach(&trail);
             let head = head(REACHES, far);
@@ -6053,7 +6045,7 @@ pub mod tests {
     /// of the one they came from, and holds the rail off the west edge.
     #[test]
     fn the_landing_is_stone_or_rail_and_never_both() {
-        for spans in 0..SPANS {
+        for spans in 1..=SPANS {
             let trail = built(spans);
             let far = reach(&trail);
             let head = head(REACHES, far);
@@ -6095,7 +6087,7 @@ pub mod tests {
     /// some oddness here.*
     #[test]
     fn nothing_waiting_to_be_laid_stands_in_a_rail() {
-        for spans in 0..SPANS {
+        for spans in 1..=SPANS {
             let trail = built(spans);
             let far = reach(&trail);
             let bars: Vec<_> = landing_rail(REACHES, far)
@@ -6128,7 +6120,7 @@ pub mod tests {
     /// holding anything.
     #[test]
     fn nothing_waiting_to_be_laid_hangs_off_the_landing() {
-        for spans in 0..SPANS {
+        for spans in 1..=SPANS {
             let trail = built(spans);
             let far = reach(&trail);
             let slab = slab(REACHES, far);
@@ -6218,7 +6210,7 @@ pub mod tests {
         // with them: `BILLOW_UNDER` taken up a hundredfold passed.
         let mut stood = 0;
 
-        for spans in 0..=SPANS {
+        for spans in 1..=SPANS {
             let trail = built(spans);
             let far = reach(&trail);
 
@@ -6274,7 +6266,7 @@ pub mod tests {
     /// the deck would be hidden from above and show from below.
     #[test]
     fn no_billow_stands_over_the_road() {
-        for spans in 0..=SPANS {
+        for spans in 1..=SPANS {
             let trail = built(spans);
             let far = reach(&trail);
             let head = head(REACHES, far);
@@ -6331,7 +6323,7 @@ pub mod tests {
     fn a_block_you_look_at_says_which_room_it_waits_for() {
         let mut looked = 0;
 
-        for spans in 0..SPANS {
+        for spans in 1..=SPANS {
             let trail = built(spans);
             let far = reach(&trail);
             let head = head(REACHES, far);
@@ -6416,7 +6408,7 @@ pub mod tests {
     fn a_landing_in_a_deck_is_ringed() {
         let mut rung = 0;
 
-        for spans in 0..=SPANS {
+        for spans in 1..=SPANS {
             let trail = built(spans);
             let far = reach(&trail);
             let head = head(REACHES, far);
@@ -6502,7 +6494,7 @@ pub mod tests {
     /// anything but the fog staying on.
     #[test]
     fn the_bridge_stands_clear_of_the_weather() {
-        for spans in 0..SPANS {
+        for spans in 1..=SPANS {
             let trail = built(spans);
             let far = reach(&trail);
             let on = crate::world::placed(stood_on(far));
@@ -6545,7 +6537,7 @@ pub mod tests {
     /// being clear of the stone over it.
     #[test]
     fn every_block_in_a_column_shows_its_road() {
-        for spans in 0..SPANS {
+        for spans in 1..=SPANS {
             let trail = built(spans);
             let far = reach(&trail);
             let stacked = unlaid(REACHES, far, &trail);
@@ -6585,7 +6577,7 @@ pub mod tests {
     /// squares dressed stone up.
     #[test]
     fn the_stack_is_squared_up() {
-        for spans in 0..SPANS {
+        for spans in 1..=SPANS {
             let trail = built(spans);
             let far = reach(&trail);
             let stacked = unlaid(REACHES, far, &trail);
@@ -6618,7 +6610,7 @@ pub mod tests {
     /// and below.
     #[test]
     fn every_waiting_block_carries_a_token() {
-        for spans in 0..SPANS {
+        for spans in 1..=SPANS {
             let trail = built(spans);
             let far = reach(&trail);
 
@@ -6667,7 +6659,33 @@ pub mod tests {
         }
     }
 
+    /// A trail with `spans` of the bridge standing: the one nobody paid
+    /// for, and `spans - 1` answered and laid.
+    ///
+    /// **So the reach and the record are one number in a test.** They are
+    /// two in the game, for the six seconds a span winds in, and a test
+    /// that writes `0.3333` beside a trail it built separately is a test
+    /// where the stack and the deck can drift apart without anything
+    /// saying so.
+    ///
+    /// **One span at the least, because the foot is there before anything
+    /// is answered.** Nought is not a length this bridge has, and it is
+    /// what thirteen tests asked for first: `take(0 - 1)` underflowed,
+    /// which in debug panicked and in release wrapped to `usize::MAX` and
+    /// handed back a finished bridge under a message reading nought
+    /// spans. Ten of the thirteen walked `0..SPANS` and so stopped one
+    /// short of six as well, `the_landing_is_stone_or_rail_and_never_both`
+    /// among them, whose whole argument is about what the landing does at
+    /// six. Said out loud rather than saturated, since saturating would
+    /// leave nought a legal way of asking for one.
     fn built(spans: usize) -> Trail {
+        assert!(
+            (1..=SPANS).contains(&spans),
+            "a bridge of {} spans: the run is 1 to {}",
+            spans,
+            SPANS
+        );
+
         let mut trail = Trail::new();
 
         for one in Asked::every().iter().take(spans - 1) {
