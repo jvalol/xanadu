@@ -23170,7 +23170,7 @@ mod tests {
         arcade.art_from = stand_in_art;
         let mut geometry = Geometry::new();
         let mut text = TextRenderer::new();
-        let sound = SoundSystem::new();
+        let sound = SoundSystem::silent();
 
         arcade.load(renderer);
         arcade.initialize(&mut geometry, &mut text, &sound, (WIDE as f32, TALL as f32));
@@ -26087,7 +26087,7 @@ mod tests {
         let mut one = Arcade::new();
         let mut geometry = Geometry::new();
         let mut text = TextRenderer::new();
-        let sound = SoundSystem::new();
+        let sound = SoundSystem::silent();
         let dt = 1.0 / 60.0;
 
         let _ = std::fs::remove_file(&at);
@@ -26176,7 +26176,7 @@ mod tests {
         let mut one = Arcade::new();
         let mut geometry = Geometry::new();
         let mut text = TextRenderer::new();
-        let sound = SoundSystem::new();
+        let sound = SoundSystem::silent();
         let dt = 1.0 / 60.0;
 
         assert!(
@@ -28411,7 +28411,7 @@ mod tests {
     #[test]
     fn the_sky_is_drawn_where_you_arrive_in_elysium() {
         let mut game = Arcade::new();
-        let sound = SoundSystem::new();
+        let sound = SoundSystem::silent();
         let mut geometry = Geometry::new();
         let mut text = TextRenderer::new();
 
@@ -31257,7 +31257,7 @@ mod tests {
         let mut arcade = Arcade::new();
         let mut geometry = Geometry::new();
         let mut text = TextRenderer::new();
-        let sound = SoundSystem::new();
+        let sound = SoundSystem::silent();
 
         arcade.load(&mut renderer);
         arcade.initialize(&mut geometry, &mut text, &sound, (WIDE as f32, TALL as f32));
@@ -31355,7 +31355,7 @@ mod tests {
         let mut one = Arcade::new();
         let mut geometry = Geometry::new();
         let mut text = TextRenderer::new();
-        let sound = SoundSystem::new();
+        let sound = SoundSystem::silent();
 
         for key in [KeyboardKey::Right, KeyboardKey::Up, KeyboardKey::LShift] {
             hold(&mut one, key);
@@ -32479,7 +32479,7 @@ mod tests {
     fn n_shows_where_you_are_until_it_is_asked_again() {
         let mut one = Arcade::new();
         let (mut geometry, mut text) = (Geometry::new(), TextRenderer::new());
-        let sound = SoundSystem::new();
+        let sound = SoundSystem::silent();
 
         // **Up when it opens**, since spec 0151: a screenshot that has to
         // be asked for is a screenshot that arrives without its numbers.
