@@ -757,6 +757,13 @@ shore. The curve reads, which was the shot's job, and the rest of it is a
 diorama on a table. Written down rather than fixed, because a reference
 records what is there and this one now does.
 
+Jake, the next day: *do the elysium flat plain thing*. Spec 0343 takes
+the plain and the diorama. The ball wears a field's picture instead of
+the shore's sand, laid in the world's own map rather than round the
+ball's rings, and the far country has cypresses standing in it out to
+640 metres. The water is still a teal rectangle, which is the third of
+the three and is the one this paragraph is now left for.
+
 ### Criteria
 
 - The crossing, the crop, the colonnade and the whole place are each held

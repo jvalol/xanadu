@@ -1516,6 +1516,92 @@ pub fn cypresses(reaches: f32) -> Vec<(Vec3, f32, usize)> {
     out
 }
 
+/// How far apart the groves are planted, how far out they stand, how near
+/// the middle they may come, what share of the places carry one, how many
+/// trees that is at most and how wide a grove spreads.
+///
+/// **Because a field with nothing standing in it is a table.** Spec 0133
+/// wrote down what this place is from 45 metres up: a flat plain with a
+/// teal rectangle on it and a model in the middle of that. Ground that is
+/// not the same colour twice fixes the plain and leaves the rest, because
+/// what says how big a place is is a thing of a known size standing in
+/// it, and past the colonnade there was none.
+///
+/// Eighty-five metres apart with three fifths of the places taken, which
+/// is a hundred-odd groves within the reach, and a reach of 640 because
+/// that is past the horizon you can see from the top of the stair.
+///
+/// **Cypresses and not a second tree.** There are three of them already,
+/// stood in two rows up the lane, and this place does not need a second
+/// kind of anything: what the groves are for is the vertical and the
+/// shadow, which a tree it already has gives.
+pub const GROVE_APART: f32 = 85.0;
+pub const GROVE_REACH: f32 = 640.0;
+pub const GROVE_BEYOND: f32 = 95.0;
+pub const GROVE_IN: f32 = 0.6;
+pub const GROVE_MOST: usize = 9;
+pub const GROVE_SPREAD: f32 = 13.0;
+
+/// Where the far country's trees stand, grown round the eye like the crop.
+///
+/// **Out of the lattice's own numbers and kept nowhere**, per [`wheat`]:
+/// walk away and back and the same place grows the same grove. A grove is
+/// a point on a lattice [`GROVE_APART`] across, jittered off it, with
+/// trees scattered round that by the root of a roll, which spreads them
+/// evenly over the circle rather than piling them in the middle.
+///
+/// **Nothing grows in the middle.** Within [`GROVE_BEYOND`] of this
+/// place's own middle is the water, the crossing, the ruin, the lane and
+/// the house, which are composed; a tree dropped into them by a lattice
+/// is a tree in somebody's way. [`bare`] takes the rest.
+pub fn groves(reaches: f32, eye: Vec3) -> Vec<(Vec3, f32, usize)> {
+    let middle = at(reaches);
+    let steps = (GROVE_REACH / GROVE_APART).ceil() as i32;
+    let from = (
+        (eye.x / GROVE_APART).round() as i32,
+        (eye.z / GROVE_APART).round() as i32,
+    );
+    let mut out = Vec::new();
+
+    for down in -steps..=steps {
+        for along in -steps..=steps {
+            let cell = (from.0 + along, from.1 + down);
+            let mut rolls = crate::field::Rolls::of(cell, 0x6C2B_9A17);
+
+            if rolls.next() > GROVE_IN {
+                continue;
+            }
+
+            let stands = vec3(
+                (cell.0 as f32 + (rolls.next() - 0.5) * 0.8) * GROVE_APART,
+                0.0,
+                (cell.1 as f32 + (rolls.next() - 0.5) * 0.8) * GROVE_APART,
+            );
+            let trees = 2 + (rolls.next() * (GROVE_MOST - 1) as f32) as usize;
+
+            if (stands.x - eye.x).hypot(stands.z - eye.z) > GROVE_REACH {
+                continue;
+            }
+
+            for _ in 0..trees {
+                let turn = rolls.next() * std::f32::consts::TAU;
+                let off = rolls.next().sqrt() * GROVE_SPREAD;
+                let at_ = stands + vec3(turn.cos() * off, 0.0, turn.sin() * off);
+                let tall = CYPRESS_TALL * (0.7 + rolls.next() * 0.7);
+                let kind = (rolls.next() * CYPRESS_KINDS as f32) as usize % CYPRESS_KINDS;
+
+                if (at_.x - middle.x).hypot(at_.z - middle.z) < GROVE_BEYOND || bare(reaches, at_) {
+                    continue;
+                }
+
+                out.push((at_, tall, kind));
+            }
+        }
+    }
+
+    out
+}
+
 /// How many pairs of them, how far apart, how far off the lane, and how
 /// tall the middling one is.
 pub const CYPRESSES: usize = 7;
@@ -1887,6 +1973,9 @@ pub fn ears(seed: u32) -> blitzkit::texture::TextureData {
 #[derive(Clone, Copy)]
 pub struct Ground {
     pub sand: blitzkit::renderer::scene::TextureId,
+    /// And the field's own, which is what the ball wears: see
+    /// [`field_face`].
+    pub field: blitzkit::renderer::scene::TextureId,
     /// One plane apiece, near shore then far, each with its own tile count.
     pub shores: [blitzkit::renderer::scene::MeshId; 2],
     /// The water's own surface, which the renderer rebuilds every frame.
@@ -1973,7 +2062,7 @@ pub fn draw(
     if let (Some(ground_), Some(ball)) = (ground_, ground_.and_then(|g| g.ball)) {
         scene.push_textured(
             ball,
-            ground_.sand,
+            ground_.field,
             &Transform::at(crate::world::middle()),
             crate::aim::ELYSIUM_FIELD,
             // no highlight, for the shores' reason below
@@ -2124,7 +2213,7 @@ pub fn draw(
     }
 
     if let Some(trees) = ground_.and_then(|g| g.cypress) {
-        for (foot, tall, kind) in cypresses(reaches) {
+        for (foot, tall, kind) in cypresses(reaches).into_iter().chain(groves(reaches, eye)) {
             scene.push_material(
                 trees[kind % CYPRESS_KINDS],
                 &{
@@ -2584,6 +2673,137 @@ pub fn sand(seed: u32) -> blitzkit::texture::TextureData {
     }
 
     blitzkit::texture::TextureData::from_pixels(SAND, SAND, pixels)
+}
+
+/// How big one tile of the field is, and the picture's own size.
+///
+/// **Its own number and not the shore's.** [`SAND_TILE`] is the beach,
+/// laid on two boxes you walk the length of; this is the ground past
+/// them, which is the world's whole ball. They are the same question
+/// asked of two surfaces and the answers are free to differ: the field
+/// wants a longer tile, because what it is drawn for is the look of it
+/// from the air and a short one has nothing in it at that range.
+///
+/// Sixteen metres at 1024, which is 64 pixels to the metre against the
+/// sand's 32, so the near ground gained detail as the tile grew.
+pub const FIELD: u32 = 2048;
+pub const FIELD_TILE: f32 = 48.0;
+
+/// How far the field's patches carry either side of its own colour.
+///
+/// **Because the thing that was missing is contrast and not scale.** The
+/// sand carries a drift of two sines at 0.014, a tenth of a level of
+/// output, and the ball wore it over the whole world: from 45 metres up
+/// this place was one flat mauve plain with a teal rectangle on it, which
+/// is written down in spec 0133 as what the fourth picture says. Laying
+/// that same drift over 40 metres instead of 4 changed nothing anybody
+/// could see — the picture is in spec 0343 — and the air itself takes
+/// another quarter of what is left out of ground three hundred metres
+/// off, per [`crate::sky::HAZES_BY`].
+///
+/// A fifth either way, which is a crop in patches rather than a crop in
+/// stripes: at 0.4 the ground read as cloud shadow with no cloud over it.
+pub const FIELD_PATCHES: f32 = 0.2;
+
+/// And how far one pixel of stubble falls either side of its patch.
+pub const FIELD_STUBBLE: f32 = 0.07;
+
+/// One lattice corner's own number, nought to one, wrapped at `cells` so
+/// the picture meets itself at its edge.
+fn corner(cells: u32, along: u32, down: u32, seed: u32) -> f32 {
+    let mut n =
+        (along % cells).wrapping_mul(0x27D4_EB2D) ^ (down % cells).wrapping_mul(0x1656_67B1) ^ seed;
+
+    n ^= n >> 15;
+    n = n.wrapping_mul(0x2C1B_3C6D);
+    n ^= n >> 12;
+    n = n.wrapping_mul(0x297A_2D39);
+    n ^= n >> 15;
+
+    (n % 10_000) as f32 / 10_000.0
+}
+
+/// A field of soft blobs `cells` across the tile, read at a point in it.
+///
+/// **Blobs and not waves.** Two sines over a tile draw a swirl with a
+/// middle, and a swirl eight metres across repeated over a world is the
+/// one shape nobody can unsee. A lattice of numbers eased between has no
+/// shape of its own, which is the whole of what is wanted here: ground
+/// that is not the same twice and is not anything either.
+fn blobs(cells: u32, along: f32, down: f32, seed: u32) -> f32 {
+    let (x, z) = (along * cells as f32, down * cells as f32);
+    let (ix, iz) = (x.floor(), z.floor());
+    let ease = |t: f32| t * t * (3.0 - 2.0 * t);
+    let (fx, fz) = (ease(x - ix), ease(z - iz));
+    let (ix, iz) = (ix as u32, iz as u32);
+    let at = |x: u32, z: u32| corner(cells, x, z, seed);
+    let near = at(ix, iz) * (1.0 - fx) + at(ix + 1, iz) * fx;
+    let far = at(ix, iz + 1) * (1.0 - fx) + at(ix + 1, iz + 1) * fx;
+
+    near * (1.0 - fz) + far * fz
+}
+
+/// How coarse each run of blobs is and what it is worth in the sum.
+///
+/// **Five runs, the longest eight metres.** One tile is as long a shape as
+/// a tiling picture can hold, and the eye finds the join at that length,
+/// so the longest run here is half of it and the rest fall by thirds. What
+/// comes out has something in it at every size from eight metres down to
+/// a quarter of one, which is the range this is for: eight metres reads
+/// from the air and a quarter of one reads under your feet.
+pub const FIELD_RUNS: [(u32, f32); 5] = [(2, 1.0), (4, 0.7), (8, 0.45), (24, 0.25), (64, 0.12)];
+
+/// The field's ground, as a tiling picture.
+///
+/// **What the crop stands in, and what stands in for the crop.** Inside
+/// [`WHEAT_REACH`] this is the floor under 20,000 stalks and barely shows;
+/// past it it is the whole of the ground, and the field goes on to the
+/// horizon as a painted one. So it carries both: stubble at the pixel for
+/// the near half, and patches at two to eight metres for the far one.
+///
+/// **Two grounds mixed and not one dimmed.** A patch of crop and a patch
+/// of bare earth are not the same colour darker: the crop is warm and the
+/// earth beside it is grey. Mixing the pair by the patch turns the
+/// variation that reads as light into variation that reads as ground.
+pub fn field_face(seed: u32) -> blitzkit::texture::TextureData {
+    let mut rng = seed | 1;
+    let mut next = move || {
+        rng ^= rng << 13;
+        rng ^= rng >> 17;
+        rng ^= rng << 5;
+        rng
+    };
+    let roll = |n: u32| (n % 10_000) as f32 / 10_000.0;
+
+    let stubble = [218.0f32, 203.0, 164.0];
+    let earth = [182.0f32, 176.0, 170.0];
+    let worth: f32 = FIELD_RUNS.iter().map(|(_, worth)| worth).sum();
+    let mut pixels = Vec::with_capacity((FIELD * FIELD * 4) as usize);
+
+    for n in 0..FIELD * FIELD {
+        let along = (n % FIELD) as f32 / FIELD as f32;
+        let down = (n / FIELD) as f32 / FIELD as f32;
+        let patch = FIELD_RUNS
+            .iter()
+            .enumerate()
+            .map(|(run, (cells, each))| {
+                each * blobs(*cells, along, down, seed ^ (run as u32 * 977))
+            })
+            .sum::<f32>()
+            / worth;
+        let speck = 1.0 + (roll(next()) - 0.5) * 2.0 * FIELD_STUBBLE;
+        let lit = (1.0 + (patch - 0.5) * 2.0 * FIELD_PATCHES) * speck;
+
+        for (one, other) in stubble.iter().zip(earth.iter()) {
+            let mixed = other + (one - other) * patch;
+
+            pixels.push((mixed * lit).clamp(0.0, 255.0) as u8);
+        }
+
+        pixels.push(255);
+    }
+
+    blitzkit::texture::TextureData::from_pixels(FIELD, FIELD, pixels)
 }
 
 /// How far back from the water's edge the colonnade stands.
@@ -4305,6 +4525,182 @@ mod tests {
                 foot.z
             );
         }
+    }
+
+    /// Spec 0343: the field's own picture is not one colour.
+    ///
+    /// **At the size the air leaves, which is metres and not
+    /// millimetres.** Grains average away in the first mip and a ground
+    /// three hundred metres off is the mean of what it is made of: the
+    /// sand's drift comes to three parts in a hundred over six metres of
+    /// ground, which is below what the haze takes, and that is why this
+    /// place read as one flat plain from the air. Blocks of six metres,
+    /// and the spread across them against their own mean.
+    ///
+    /// A tenth is the floor rather than the mark: what is drawn comes to
+    /// 0.19, and the number that sets it is [`FIELD_PATCHES`].
+    #[test]
+    fn the_field_is_not_one_colour_at_the_size_the_air_leaves() {
+        let (spread, _) = field_spread();
+
+        assert!(
+            spread > 0.10,
+            "the field's patches come to {:.3} of its own brightness over six \
+             metres of ground, which the air will take",
+            spread
+        );
+    }
+
+    /// And spec 0343 again: it still has stubble in it.
+    ///
+    /// **Because the cure for a flat distance is not a flat foreground.**
+    /// The patches are what reads at three hundred metres; what reads at
+    /// three is the pixel, and a picture built of blobs alone is a wall
+    /// of damp plaster to stand on. Neighbouring pixels, which the mips
+    /// average away long before the patches go.
+    #[test]
+    fn the_field_still_has_stubble_in_it() {
+        let (_, near) = field_spread();
+
+        assert!(
+            near > 0.02,
+            "one pixel of the field differs from the next by {:.3} of the \
+             mean, which is a smooth picture",
+            near
+        );
+    }
+
+    /// How far the field's picture varies over six metres of ground, and
+    /// from one pixel to the next, as shares of its own mean.
+    fn field_spread() -> (f32, f32) {
+        let face = field_face(0x2E91);
+        let pixels = &face.levels[0].pixels;
+        let bright = |n: usize| {
+            (pixels[n * 4] as f32 + pixels[n * 4 + 1] as f32 + pixels[n * 4 + 2] as f32) / 3.0
+        };
+        let across = (FIELD as f32 * 6.0 / FIELD_TILE) as u32;
+        let blocks = FIELD / across;
+        let mut means = Vec::new();
+
+        for down in 0..blocks {
+            for along in 0..blocks {
+                let mut sum = 0.0;
+
+                for z in 0..across {
+                    for x in 0..across {
+                        sum += bright(((down * across + z) * FIELD + along * across + x) as usize);
+                    }
+                }
+
+                means.push(sum / (across * across) as f32);
+            }
+        }
+
+        let mean = means.iter().sum::<f32>() / means.len() as f32;
+        let least = means.iter().cloned().fold(f32::MAX, f32::min);
+        let most = means.iter().cloned().fold(0.0f32, f32::max);
+        let near = (0..(FIELD * FIELD - 1) as usize)
+            .map(|n| (bright(n + 1) - bright(n)).abs())
+            .sum::<f32>()
+            / (FIELD * FIELD - 1) as f32;
+
+        ((most - least) / mean, near / mean)
+    }
+
+    /// Spec 0343: nothing the lattice plants lands in the composed part.
+    ///
+    /// **A tree in the crossing is a tree nobody put there.** The water,
+    /// the shore, the ruin, the lane and the house are placed by hand and
+    /// read as a place; the groves are grown by a rule, and a rule that
+    /// can reach into them will one day drop a cypress through the
+    /// colonnade's roof.
+    #[test]
+    fn no_grove_stands_in_the_composed_middle() {
+        let reaches = reaches();
+        let middle = at(reaches);
+
+        for eye in [
+            at(reaches),
+            at(reaches) + vec3(0.0, 0.0, 120.0),
+            at(reaches) + vec3(-260.0, 0.0, -90.0),
+        ] {
+            for (foot, _, _) in groves(reaches, eye) {
+                let off = (foot.x - middle.x).hypot(foot.z - middle.z);
+
+                assert!(
+                    off >= GROVE_BEYOND,
+                    "a cypress stands {:.1} from the middle, inside the {} \
+                     this place is composed within",
+                    off,
+                    GROVE_BEYOND
+                );
+                assert!(
+                    !bare(reaches, foot),
+                    "a cypress stands at {:?}, which is water, lane or floor",
+                    foot
+                );
+            }
+        }
+    }
+
+    /// Spec 0343: the far country is the same place from wherever it is
+    /// looked at.
+    ///
+    /// **Grown round the eye and kept nowhere**, per the crop. Two eyes
+    /// two hundred metres apart see the same trees in the ground between
+    /// them, or the country rearranges itself while you cross it.
+    #[test]
+    fn the_far_country_grows_the_same_from_wherever_it_is_looked_at() {
+        let reaches = reaches();
+        let middle = at(reaches);
+        let near = |eye: Vec3| {
+            let mut stood: Vec<_> = groves(reaches, eye)
+                .into_iter()
+                .filter(|(foot, _, _)| (foot.x - middle.x).hypot(foot.z - middle.z + 300.0) < 150.0)
+                .map(|(foot, tall, kind)| {
+                    (
+                        (foot.x * 100.0) as i64,
+                        (foot.z * 100.0) as i64,
+                        (tall * 100.0) as i64,
+                        kind,
+                    )
+                })
+                .collect();
+
+            stood.sort();
+            stood
+        };
+        let from_here = near(middle + vec3(0.0, 0.0, 120.0));
+        let from_there = near(middle + vec3(-180.0, 0.0, -220.0));
+
+        assert!(
+            !from_here.is_empty(),
+            "no trees grow in the ground this looks at, so it asks nothing"
+        );
+        assert_eq!(
+            from_here, from_there,
+            "the same ground grows a different wood depending where it is \
+             looked at from"
+        );
+    }
+
+    /// Spec 0343: and there are hundreds of them rather than thousands.
+    ///
+    /// **Because every one is 1,100 triangles and all of them are
+    /// built every frame.** Six hundred trees cost 0.74 of a millisecond
+    /// on the frame from 45 metres up, which went from 16.81 to 17.55,
+    /// and 666,000 triangles of the 1.9 million in it. Ten times that
+    /// is the crop's own mistake made again with a heavier mesh.
+    #[test]
+    fn the_far_country_is_hundreds_of_trees_and_not_thousands() {
+        let reaches = reaches();
+        let stood = groves(reaches, at(reaches) + vec3(0.0, 0.0, 120.0)).len();
+
+        assert!(
+            (200..1200).contains(&stood),
+            "the groves come to {} trees",
+            stood
+        );
     }
 
     /// A cypress is not a solid of revolution.

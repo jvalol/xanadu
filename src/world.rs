@@ -648,6 +648,50 @@ pub fn maps_at(u: f32, v: f32) -> Vec3 {
     )
 }
 
+/// The same ball with its picture laid in the world's own map rather than
+/// round its rings. Spec 0343.
+///
+/// **Because a ring mapping cannot carry anything bigger than its
+/// tile.** [`ball_mesh`] runs `u` round each ring and `v` pole to pole, so
+/// a picture laid on it wraps round the pole: anything in that picture
+/// larger than a tile draws as an arm of a spiral centred on wherever you
+/// are standing, the world's poles being where its places are. At four
+/// metres of grass nobody can see it. Elysium's field, which wanted
+/// patches eight metres across so the ground reads from the air, drew a
+/// whirlpool the size of the valley.
+///
+/// **And the map already exists.** [`onto`] places everything in this
+/// world by taking a flat `x` and `z` as a bearing and an arc, which is
+/// the azimuthal equidistant map; this is that map read backwards. So a
+/// metre of picture is a metre of ground in every direction at the pole
+/// and stretches only across the bearing far from it: a tenth of a per
+/// cent at the horizon you can see from standing height, two per cent
+/// five hundred metres out, and half as much again at the waist, which
+/// is the other side of the world.
+/// — [`tests::the_mapped_ground_carries_the_world_s_own_map`]
+///
+/// What it buys past the spiral is that the ground's picture and
+/// everything standing on it are in one coordinate system: the patch of
+/// field at `x, z` is under the stand of wheat at `x, z`.
+pub fn mapped_ground_mesh(tile: f32, below: f32) -> blitzkit::mesh::MeshData {
+    let out = radius() - below;
+    let mut mesh = blitzkit::mesh::MeshData::sphere(segments(), rings());
+
+    for vertex in &mut mesh.vertices {
+        let at = Vec3::from(vertex.position).normalize_or_zero() * out;
+        let aside = glam::vec2(at.x, at.z);
+        let turn = (at.y / out).clamp(-1.0, 1.0).acos();
+        let along = turn * radius() / tile;
+        let way = aside.normalize_or_zero();
+
+        vertex.position = at.to_array();
+        vertex.normal = (at / out).to_array();
+        vertex.uv = [way.x * along, way.y * along];
+    }
+
+    mesh
+}
+
 pub fn ground_mesh(tile: f32, below: f32) -> blitzkit::mesh::MeshData {
     ball_mesh(radius() - below, tile, rings())
 }
@@ -1794,6 +1838,35 @@ mod tests {
                 "{} out, it finished {} off the ground it walked on",
                 out,
                 over_the_ground(at)
+            );
+        }
+    }
+
+    /// Spec 0343: the ground's picture is laid in the world's own map.
+    ///
+    /// **A round trip and not a restatement.** What
+    /// [`super::mapped_ground_mesh`] does is read [`super::onto`]
+    /// backwards, so what can be asked of it is that going forwards
+    /// again lands where it started: a vertex carrying `u, v` is the
+    /// vertex the world's own map puts a flat `u * tile, v * tile` at.
+    /// Swap the two, drop a sign or divide by the ball's radius rather
+    /// than the world's and this says so.
+    #[test]
+    fn the_mapped_ground_carries_the_world_s_own_map() {
+        let (tile, below) = (48.0, 0.74);
+        let mesh = super::mapped_ground_mesh(tile, below);
+
+        for vertex in mesh.vertices.iter().step_by(997) {
+            let [u, v] = vertex.uv;
+            let went = super::onto(super::radius(), vec3(u * tile, -below, v * tile));
+            let at = Vec3::from(vertex.position);
+
+            assert!(
+                (went - at).length() < 0.05,
+                "a vertex at {:?} carries {:?}, which the world's map puts at {:?}",
+                at,
+                vertex.uv,
+                went
             );
         }
     }

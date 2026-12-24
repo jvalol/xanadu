@@ -2279,6 +2279,8 @@ struct Arcade {
     /// scaled to both would wear the same number of tiles over twelve
     /// times the ground.
     elysium_sand: Option<TextureId>,
+    /// And the field's, which is the ball past the shores. Spec 0343.
+    elysium_field: Option<TextureId>,
     elysium_shores: [Option<MeshId>; 2],
     /// Spec 0133's water, simulated, and the mesh its surface is written
     /// to each frame. The pond beside it works the same way.
@@ -3266,6 +3268,7 @@ impl Arcade {
             far_relief: None,
             world_face: None,
             elysium_sand: None,
+            elysium_field: None,
             elysium_shores: [None; 2],
             elysium_sea: elysium::sea(reaches),
             elysium_sea_mesh: None,
@@ -16600,6 +16603,9 @@ impl Game for Arcade {
             .collect();
         // and spec 0133's shores, which were two untextured boxes
         self.elysium_sand = Some(renderer.add_texture(&elysium::sand(0x5A4D)));
+        // and the field past them, which is a different ground and wears
+        // a different picture: spec 0343.
+        self.elysium_field = Some(renderer.add_texture(&elysium::field_face(0x2E91)));
 
         // **One piece's tile count and not the whole shore's.** Each
         // shore is laid in equal pieces so that it follows the ball, per
@@ -16621,8 +16627,10 @@ impl Game for Arcade {
         // 0195 took both of those off the field when the world became a
         // ball and this place kept them. The same mesh the field's own
         // sward is, at this one's own tile and depth.
-        self.elysium_ball =
-            Some(renderer.add_mesh(&world::ground_mesh(elysium::SAND_TILE, elysium::SAND_DOWN)));
+        self.elysium_ball = Some(renderer.add_mesh(&world::mapped_ground_mesh(
+            elysium::FIELD_TILE,
+            elysium::SAND_DOWN,
+        )));
         // and the building's own outward walls, which until spec 0041 flew
         // round them were the colour of the rooms' insides.
         //
@@ -18619,9 +18627,10 @@ impl Game for Arcade {
                 self.since,
                 self.looking_from(),
                 self.ball_fold(),
-                match (self.elysium_sand, self.elysium_shores) {
-                    (Some(sand), [Some(near), Some(far)]) => Some(elysium::Ground {
+                match (self.elysium_sand, self.elysium_field, self.elysium_shores) {
+                    (Some(sand), Some(field), [Some(near), Some(far)]) => Some(elysium::Ground {
                         sand,
+                        field,
                         shores: [near, far],
                         sea: self.elysium_sea_mesh,
                         ball: self.elysium_ball,
