@@ -175,6 +175,13 @@ pub const OPTIONS: Options = Options {
                    by name and comma separated, or none. it defaults to all of them.",
         },
         Asked {
+            name: "--painted",
+            also: "",
+            takes: "",
+            says: "draw the clouds as painted layers instead of bodies \
+                   of air. the older sky, and a different look rather than a worse one.",
+        },
+        Asked {
             name: "--fly",
             also: "",
             takes: "",
@@ -321,22 +328,17 @@ pub fn given(what: crate::trail::Asked) -> &'static str {
     use crate::trail::Asked;
 
     match what {
-        Asked::DivedIntoTheSet => {
-            "The picture on the gallery's back wall has no bottom, \
-             and you went looking for it."
-        }
+        Asked::DivedIntoTheSet => "You dove deep into the infinity in the gallery.",
         Asked::CrossedTheGlass => {
-            "There is a glass ball at eye height in a room, and you have \
-             walked into it and out the other side."
+            "A glass ball hangs at eye height in a room. \
+             You walked through it."
         }
         Asked::SteppedIntoTheTesseract => {
-            "The sixth shape in the gallery is a door, and you stepped through it."
+            "You found the secret gallery door, you went in, and you \
+             found your way back out."
         }
-        Asked::WalkedTheMirrors => {
-            "There's a hall of mirrors in this world, and you \
-             have walked it to the far end."
-        }
-        Asked::ReachedTheSun => "You have walked all the way in to the sun.",
+        Asked::WalkedTheMirrors => "You found the hall of mirrors.",
+        Asked::ReachedTheSun => "You found the hidden sun.",
     }
 }
 
@@ -345,25 +347,18 @@ pub fn still_held(what: crate::trail::Asked) -> &'static str {
 
     match what {
         Asked::DivedIntoTheSet => {
-            "The picture on the gallery's back wall has no \
-             bottom. Take hold of it and zoom in a thousand times."
+            "The picture at the end of the gallery is infinite. Take a \
+             dive, see how far you can go."
         }
         Asked::CrossedTheGlass => {
-            "One of the rooms has a glass ball at eye \
-             height. Walk into it and out the other side."
+            "A glass ball hangs at eye height in a room. \
+             Walk through it."
         }
         Asked::SteppedIntoTheTesseract => {
-            "The last shape on the gallery's wall is a \
-             door. Step through it."
+            "There's a secret door in the gallery. Step through it. \
+             Find your way out."
         }
-        Asked::WalkedTheMirrors => {
-            "This world has a hall of mirrors. Walk it to \
-             the far end."
-        }
-        Asked::ReachedTheSun => {
-            "A vast room hides behind a hidden door you \
-             can't see and don't have to open. Find it, walk through, \
-             and keep going to the sun."
-        }
+        Asked::WalkedTheMirrors => "There's a hall of mirrors. Walk all the way in.",
+        Asked::ReachedTheSun => "Find the invisible door in the arcade, and the sun behind it.",
     }
 }

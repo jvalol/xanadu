@@ -84,6 +84,9 @@ different questions, so each says its own.
   below and the two rooms that answer by being reached.
 - A press fills it, and working the same thing twice does not fill it
   twice. — `tests::a_press_gives_its_room_up`
+
+  Two presses since 2026-12-23, the tesseract being answered by coming
+  out of it rather than by going in. Spec 0301.
 - Walking in to the sun at the middle of spec 0015's room fills it, and
   being ten metres short does not. — `tests::walking_in_to_the_sun_gives_the_system_up`
 - A room reached fills it, and standing in a room that asks nothing does

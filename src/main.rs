@@ -2608,6 +2608,9 @@ struct Arcade {
     /// Which cell of the tesseract you are standing in. `None` is the
     /// building. Spec 0021.
     inside: Option<Inside>,
+    /// And whether you have been in there and are not now, which is what
+    /// the station asks. Spec 0301.
+    been_inside: bool,
     /// The eight cells' names, drawn into textures, in `tesseract::cells()`
     /// order. What a wall means is written on it.
     cell_words: Vec<TextureId>,
@@ -3081,6 +3084,7 @@ impl Arcade {
                 turning: None,
                 was: (doorway, 0.0, 0.0),
             }),
+            been_inside: false,
             cube: None,
             shaft: None,
             diving: false,
@@ -4912,7 +4916,15 @@ impl Arcade {
             self.trail.gave(trail::Asked::CrossedTheGlass);
         }
 
+        // **Once you are out again rather than the moment you step in.**
+        // Jake, 2026-12-23, writing the line that says you found your way
+        // back out: the station fired on arriving, so the stone said you
+        // had come out while you were standing in there. The way out is
+        // the plinth you came in by and there is no other, so what this
+        // asks for is the room rather than the door.
         if self.inside.is_some() {
+            self.been_inside = true;
+        } else if self.been_inside {
             self.trail.gave(trail::Asked::SteppedIntoTheTesseract);
         }
 
@@ -24056,18 +24068,34 @@ mod tests {
         arcade.seen = Some(room::Seen::Display(display::tesseract()));
         arcade.use_what_i_see();
         arcade.what_the_rooms_give();
+        assert!(
+            arcade.trail.given().is_empty(),
+            "the room answered while you were still standing in it"
+        );
+
+        // and standing in there is not an answer however long you stand
+        arcade.what_the_rooms_give();
+        assert!(
+            arcade.trail.given().is_empty(),
+            "the room answered on the second frame instead of the first"
+        );
+
+        // the way out is the plinth you came in by
+        arcade.seen = Some(room::Seen::Display(display::tesseract()));
+        arcade.use_what_i_see();
+        arcade.what_the_rooms_give();
         assert_eq!(
             arcade.trail.given(),
             [trail::Asked::SteppedIntoTheTesseract],
-            "the door opened and the building did not notice"
+            "you walked out and the building did not notice"
         );
 
-        // and being in there a second frame is not a second answer
+        // and being out a second frame is not a second answer
         arcade.what_the_rooms_give();
         assert_eq!(
             arcade.trail.given().len(),
             1,
-            "standing inside it answered the room twice"
+            "standing outside it answered the room twice"
         );
 
         // and the cellar's bookcase, which is asked for by nobody since

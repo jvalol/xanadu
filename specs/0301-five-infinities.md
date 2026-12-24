@@ -41,7 +41,8 @@ is kept from the old five.
 
 **Each is recorded by the room's own state and nothing is planted.** The
 set asks `mandel::View::deep`, which is the number the panel's own
-readout already shows; the tesseract asks whether you are inside it; the
+readout already shows; the tesseract asks whether you have been inside
+it and are not now, the way out being the plinth you came in by; the
 glass asks which layer you are on; the mirrors ask where your feet are,
 through `mirrors::walked_it`; the sun asks `orrery::at_the_sun`, as
 before.
@@ -73,8 +74,13 @@ and the wall before the sun, are gone with the stations.
   is the one part of the building behind a door nothing else in the trail
   opens.
 - `tests::a_press_gives_its_room_up` presses the sixth display and gets
-  the tesseract, twice for one answer, and presses the cellar's case and
-  gets nothing.
+  nothing until it presses again and comes out, then gets the tesseract,
+  once however long it stands either side of the door, and presses the
+  cellar's case and gets nothing.
+
+  **Coming out and not going in**, since 2026-12-23: the stone's line
+  says you found your way back out, and it said it while you were still
+  in there.
 - `tests::a_room_reached_gives_itself_up` walks the mirrors, through the
   arcade's own sweep rather than a copy of its condition.
 - `trail::tests::a_station_stands_where_its_own_room_would_record_it`
