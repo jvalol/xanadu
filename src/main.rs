@@ -2352,6 +2352,24 @@ struct Arcade {
     /// kilometres and a cell eight metres, so there are 62,500 of them in
     /// the whole of it and most hold nothing.
     sown_cells: std::collections::HashMap<(i32, i32), Vec<field::Stood>>,
+    /// And the near ground of each cell: its tufts, its flowers and its
+    /// litter, which spec 0346 keeps for the same reason and lets go of
+    /// for a different one.
+    ///
+    /// `field::cover` tries seventy-seven things in a cell and asks each
+    /// one whether the globe bears it there, whether it grows, and whether
+    /// it is standing on the village, the way there, the abutment, the
+    /// ledger, the pond, the plank bridge or the brook. None of those
+    /// answers change while you walk about, and it was doing all of it
+    /// every frame: 3.57 milliseconds of a 13.90 frame in the village, to
+    /// produce 527 things.
+    ///
+    /// **Let go of, where the trees are kept.** A cell holds a handful of
+    /// trees and most hold none, so keeping every cell of a lap costs
+    /// little. The cover is fourteen things a cell everywhere, so a walk
+    /// round the world would be a megabyte a hundred metres. What is kept
+    /// is what is near enough to walk back to.
+    sown_cover: std::collections::HashMap<(i32, i32), Vec<field::Stood>>,
     /// The plaster on the garden's west wall, which is tiled where the
     /// rest of the garden's is one picture a wall. Spec 0040.
     render: Option<TextureId>,
@@ -3306,6 +3324,7 @@ impl Arcade {
             far_needles: Vec::new(),
             far_broadleaf: Vec::new(),
             sown_cells: std::collections::HashMap::new(),
+            sown_cover: std::collections::HashMap::new(),
             render: None,
             render_tile: None,
             roof_meshes: Vec::new(),
@@ -6191,7 +6210,31 @@ impl Arcade {
                 .entry(cell)
                 .or_insert_with(|| field::trees(reaches, cell));
         }
+
+        // and the near ground, per spec 0346. Kept while it is near enough
+        // to walk back to and dropped after that, so what this holds is a
+        // few hundred cells rather than a lap's worth.
+        let here = self.at;
+
+        self.sown_cover
+            .retain(|cell, _| field::within(*cell, here, Self::COVER_KEPT));
+
+        for cell in field::cells_round(self.at, field::COVER_REACH) {
+            if !self.sown_cover.contains_key(&cell) {
+                let cover = field::cover(reaches, &self.pad, cell);
+
+                self.sown_cover.insert(cell, cover);
+            }
+        }
     }
+
+    /// How far a sown cell's cover is kept once you have walked off it.
+    ///
+    /// Three times the reach it is drawn at, so walking a cell's width and
+    /// back never sows anything twice and the edge of the kept ground is
+    /// two cells beyond anything being drawn. What that holds is about
+    /// three hundred cells.
+    const COVER_KEPT: f32 = field::COVER_REACH * 3.0;
 
     fn draw_a_tree(
         &self,
@@ -6461,8 +6504,19 @@ impl Arcade {
         // them, which are what streams past you and so are what says you are
         // moving at all
         for cell in field::cells_round(self.at, field::COVER_REACH) {
-            for stood in field::cover(reaches, &self.pad, cell) {
-                let (rooted, turned) = field::rooted(&stood);
+            // kept by `sow_the_cells` and worked out here only if this cell
+            // has somehow not been sown, the way the trees above are
+            let sown;
+            let cover = match self.sown_cover.get(&cell) {
+                Some(cover) => cover,
+                None => {
+                    sown = field::cover(reaches, &self.pad, cell);
+                    &sown
+                }
+            };
+
+            for stood in cover {
+                let (rooted, turned) = field::rooted(stood);
 
                 match stood.what {
                     // the grass, which is a silhouette on crossed planes
@@ -6496,7 +6550,7 @@ impl Arcade {
                     // ground has left its tree and the ground is where
                     // it is now.
                     field::What::Litter => {
-                        self.draw_litter(scene, &stood);
+                        self.draw_litter(scene, stood);
                     }
                     field::What::Flower(which) => {
                         let (Some(mesh), Some(head)) = (
@@ -32673,6 +32727,107 @@ mod tests {
         press(&mut one, KeyboardKey::F);
         assert!(!one.showing_cost, "F did not put it away again");
         assert_eq!(one.costs.len(), 1, "putting it away threw the window out");
+    }
+
+    /// Spec 0346: what stands in a cell is worked out once and read after.
+    #[test]
+    fn the_near_ground_is_sown_once_and_read_after() {
+        let mut one = Arcade::new();
+        one.sees_outdoors = true;
+        one.sow_the_cells();
+
+        let within = field::cells_round(one.at, field::COVER_REACH);
+        assert!(!within.is_empty(), "nothing is within reach to sow");
+
+        for cell in within {
+            let sown = one
+                .sown_cover
+                .get(&cell)
+                .unwrap_or_else(|| panic!("{:?} is within reach and was not sown", cell));
+
+            assert_eq!(
+                *sown,
+                field::cover(one.room.reaches, &one.pad, cell),
+                "{:?} was sown as something other than its cover",
+                cell
+            );
+        }
+    }
+
+    /// Spec 0346: and read rather than worked out again.
+    ///
+    /// By leaving something in the map that `field::cover` would never
+    /// say, since the sowing is a cache and a cache that quietly agrees
+    /// with a second run of the same arithmetic proves nothing about
+    /// whether it ran.
+    #[test]
+    fn a_cell_already_sown_is_left_alone() {
+        let mut one = Arcade::new();
+        one.sees_outdoors = true;
+        one.sow_the_cells();
+
+        let cell = field::cells_round(one.at, field::COVER_REACH)[0];
+        one.sown_cover.insert(cell, Vec::new());
+        one.sow_the_cells();
+
+        assert_eq!(
+            one.sown_cover.get(&cell).map(|sown| sown.len()),
+            Some(0),
+            "the cell was sown a second time"
+        );
+    }
+
+    /// Spec 0346: and let go of once you are well away from it, which is
+    /// what keeps this from being a lap of the world in memory.
+    #[test]
+    fn the_cover_is_let_go_of_behind_you() {
+        let mut one = Arcade::new();
+        one.sees_outdoors = true;
+        one.sow_the_cells();
+
+        let sown: Vec<(i32, i32)> = one.sown_cover.keys().copied().collect();
+        assert!(!sown.is_empty(), "nothing was sown to let go of");
+
+        // a step of one cell: everything sown is still near enough to
+        // walk back to, so nothing is worked out twice
+        let was = one.at;
+        one.at = was + Vec3::X * field::CELL;
+        one.sow_the_cells();
+
+        for cell in &sown {
+            assert!(
+                one.sown_cover.contains_key(cell),
+                "{:?} was dropped after a step of one cell",
+                cell
+            );
+        }
+
+        // and a walk of ten times the reach, which leaves none of it
+        one.at = was + Vec3::X * field::COVER_REACH * 10.0;
+        one.sow_the_cells();
+
+        for cell in &sown {
+            assert!(
+                !one.sown_cover.contains_key(cell),
+                "{:?} was kept after walking right away from it",
+                cell
+            );
+        }
+    }
+
+    /// Spec 0346: and nothing is sown from indoors, where none of it is
+    /// drawn. Spec 0138's rule, which the cover is kept under.
+    #[test]
+    fn nothing_is_sown_from_indoors() {
+        let mut one = Arcade::new();
+        one.sees_outdoors = false;
+        one.sow_the_cells();
+
+        assert!(
+            one.sown_cover.is_empty(),
+            "{} cells were sown from indoors",
+            one.sown_cover.len()
+        );
     }
 
     /// The engine's spec 0161: the plate takes the work apart into the

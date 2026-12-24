@@ -1055,6 +1055,16 @@ pub fn trees(reaches: f32, cell: (i32, i32)) -> Vec<Stood> {
 }
 
 /// The flowers and the tufts of grass of a cell, which are the near ground.
+/// Whether a cell's middle is within `reach` of somewhere.
+///
+/// The same measure `cells_round` picks cells by, written once so the
+/// keeping and the asking agree about what near means. Spec 0346.
+pub fn within(cell: (i32, i32), at: Vec3, reach: f32) -> bool {
+    let middle = middle_of(cell);
+
+    (middle.x - at.x).hypot(middle.z - at.z) <= reach
+}
+
 pub fn cover(reaches: f32, pad: &Pad, cell: (i32, i32)) -> Vec<Stood> {
     let mut rolls = Rolls::of(cell, 0xC0F5);
     let mut out = Vec::new();
@@ -1595,6 +1605,32 @@ pub fn flower(seed: u32, head: [u8; 3]) -> blitzkit::texture::TextureData {
 
 #[cfg(test)]
 mod tests {
+    /// Spec 0346: near is measured from a cell's middle, the way
+    /// `cells_round` picks them.
+    #[test]
+    fn within_measures_from_the_cell_s_middle() {
+        let cell = (3, -2);
+        let middle = middle_of(cell);
+
+        assert!(
+            within(cell, middle, 0.0),
+            "a cell is not within nothing of its own middle"
+        );
+        assert!(
+            within(cell, middle + Vec3::X * 9.0, 10.0),
+            "nine metres off the middle is not within ten"
+        );
+        assert!(
+            !within(cell, middle + Vec3::X * 11.0, 10.0),
+            "eleven metres off the middle is within ten"
+        );
+        // and height is not distance here, the field being ground
+        assert!(
+            within(cell, middle + Vec3::Y * 400.0, 1.0),
+            "a cell stopped being near when the eye went up"
+        );
+    }
+
     /// Spec 0136: the patch you stand on is the ground where you stand.
     ///
     /// **Asked of the ground and not of the old slab.** The first go held
