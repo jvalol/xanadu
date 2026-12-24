@@ -30995,6 +30995,28 @@ mod tests {
         }
     }
 
+    /// Spec 0349: the ground under a storm, which is the half of a storm
+    /// that spec 0347 left on a fair day.
+    ///
+    /// **Out on the grass by the village**, which is a frame that is
+    /// mostly ground: the common's own picture is the fire, and a fire is
+    /// its own light and says nothing about the day.
+    #[test]
+    fn the_ground_under_a_storm() {
+        let reaches = reaches();
+        let ring = village::ring(reaches);
+        let at = vec3(ring.x + 20.0, 0.0, ring.z + 15.0);
+        let look = vec3(ring.x, 0.8, ring.z);
+
+        sky::holding(3, || {
+            blitzkit::picture::drawn_looks_right(
+                &reference("ground-storm"),
+                (WIDE, TALL),
+                standing_when(at, look, false, Some(sky::when(0.25))),
+            );
+        });
+    }
+
     /// Spec 0348: the bolt of a strike, which is the half of a storm that
     /// spec 0016 left out.
     ///

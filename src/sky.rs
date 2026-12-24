@@ -298,7 +298,11 @@ pub fn sunlit(since: f32, eye: Vec3) -> (Vec3, f32) {
     // happening to match it
     let colour = crate::aim::SUN * burnt(up);
 
-    (colour, burns(up.max(0.0)))
+    // and what the weather over you leaves of it, per spec 0349
+    (
+        colour,
+        burns(up.max(0.0)) * beam_through(overhead(since).cover),
+    )
 }
 
 /// How hard the sun burns, for a sun `up` over your own horizon.
@@ -319,6 +323,84 @@ pub fn sunlit(since: f32, eye: Vec3) -> (Vec3, f32) {
 /// run with the hour at all.
 ///
 /// The colour still does, that being the air and not the sun.
+/// What a sky that has closed over takes of the sun's own beam, where it
+/// has closed. Spec 0349.
+///
+/// **Only past a fair day, because a fair day has holes in it.** There is
+/// one sun here and no cloud shadows on the ground, so under cumulus the
+/// honest stand-in is the sun being out: it is out between them, and the
+/// day Jake blessed every outdoor picture at is that day. What is written
+/// here is what happens as the holes close.
+pub const SHUT_TAKES: f32 = 0.55;
+
+/// And what the weight of the cloud takes on top of that.
+///
+/// **The other half, because cover alone cannot tell a storm.** Spec 0347
+/// cut a storm's cover back to less than an overcast's and put the weight
+/// into [`STORM_DENSE`] instead, so a storm covers barely more of the sky
+/// than a fair day and is black where it does. Read off cover alone it
+/// came out a bright day with a dark sky over it, which is the fault Jake
+/// reported: *the storm's light on the ground is still a fair day's.*
+pub const HEAVY_TAKES: f32 = 0.85;
+
+/// How much of the sun's own beam reaches the ground under this sky.
+///
+/// **Off the deck's own two numbers and not a third one.** `body_cover`
+/// and `body_dense` are what the march is drawn with, so the light on the
+/// ground and the cloud in the picture cannot come apart: a sky that looks
+/// heavier is a sky that is heavier underneath.
+///
+/// What is left when the beam is gone is the fill, which is the dome's own
+/// colour and already greys with the weather, so a storm's ground goes
+/// dark and cold rather than dark and blue.
+pub fn beam_through(cover: f32) -> f32 {
+    let (closed, heavy) = deck_shuts(cover);
+
+    (1.0 - closed * SHUT_TAKES - heavy * HEAVY_TAKES).clamp(0.0, 1.0)
+}
+
+/// What a sky that has closed over leaves of the fill, where it has
+/// closed, and what the weight of it takes on top. Spec 0349.
+///
+/// **Because the sun is five per cent of an outdoor frame here and the
+/// fill is the rest.** Measured on 2026-12-24 by turning the beam off
+/// outright: the garden at noon under a clear sky went from a mean of
+/// 0.700 to 0.663, so taking the whole sun away is a twentieth of the
+/// picture. A storm that only loses its beam is a storm you cannot see
+/// from the ground, which is the fault as Jake reported it.
+pub const SHUT_DULLS: f32 = 0.2;
+
+/// And the weight again, for the same reason as [`HEAVY_TAKES`].
+///
+/// **Picked off a ladder at the stone**, 2026-12-24: the fill at 0.70 of
+/// itself is a storm you would walk out into, at 0.52 it is dusk at noon
+/// and at 0.38 it is night with the lights on. This is the number that
+/// puts a storm at the first of those.
+pub const HEAVY_DULLS: f32 = 0.26;
+
+/// How much of the sky's own fill is left under this weather.
+pub fn fill_under(cover: f32) -> f32 {
+    let (closed, heavy) = deck_shuts(cover);
+
+    (1.0 - closed * SHUT_DULLS - heavy * HEAVY_DULLS).clamp(0.0, 1.0)
+}
+
+/// How far a sky has closed over and how heavy what closed it is, both
+/// nought at a fair day and one at the worst there is.
+///
+/// **One reading for the beam and the fill**, since they are two answers
+/// to the same question and a second copy of these two ramps is how they
+/// come apart.
+fn deck_shuts(cover: f32) -> (f32, f32) {
+    let piles = piles_at(cover);
+    let closed =
+        ((body_cover(cover, piles) - COVER_FAIR) / (COVER_MOST - COVER_FAIR)).clamp(0.0, 1.0);
+    let heavy =
+        ((body_dense(cover, piles) - BODY_DENSE) / (STORM_DENSE - BODY_DENSE)).clamp(0.0, 1.0);
+
+    (closed, heavy)
+}
+
 pub fn burns(_up: f32) -> f32 {
     crate::aim::SUN_STRENGTH
 }
@@ -424,9 +506,13 @@ pub fn filled(since: f32, eye: Vec3) -> Vec3 {
     let up = (sun_up_at(since, eye) * 0.5 + 0.5).clamp(0.0, 1.0);
     let hour = Hour::at(since, eye);
 
+    // and what the weather over you leaves of it, per spec 0349
+    let dull = fill_under(overhead(since).cover);
+
     hour.fills(
         (NIGHT_FILL + (crate::aim::FILL - NIGHT_FILL) * up.powf(1.4))
-            * (1.0 + TWILIGHT_LIFTS * hour.turning),
+            * (1.0 + TWILIGHT_LIFTS * hour.turning)
+            * dull,
     )
 }
 
@@ -1224,7 +1310,12 @@ pub fn piles_at(cover: f32) -> f32 {
 /// the only thing placed this way until spec 0347 put how piled the air is
 /// beside them, and two walks of the same list are two lists.
 fn placed(cover: f32) -> (&'static Weather, &'static Weather, f32) {
-    let last = BY_COVER.len() - 1;
+    // **The last pair and not the last sky.** Walked to the last sky this
+    // then asked for the one after it: `placed` panicked outright for any
+    // cover past the heaviest named one, which nothing reached until spec
+    // 0349 read the weather for the light as well as for the picture.
+    // — `tests::a_cover_past_the_last_named_sky_is_that_sky`
+    let last = BY_COVER.len() - 2;
     let mut n = 0;
     while n < last && cover > SKIES[BY_COVER[n + 1]].cover {
         n += 1;
@@ -7825,6 +7916,134 @@ mod tests {
                 "a painted shell should be drawn only for a run that asked for the painted sky"
             );
         }
+    }
+
+    /// Spec 0349: the heavy skies take the sun off the ground and the two
+    /// Jake blessed every picture under do not.
+    #[test]
+    fn a_closed_sky_takes_the_sun_off_the_ground() {
+        let kept: Vec<(&str, f32)> = SKIES
+            .iter()
+            .map(|sky| (sky.name, beam_through(sky.cover)))
+            .collect();
+
+        for (name, keeps) in &kept {
+            match *name {
+                "clear" | "fair" => assert_eq!(
+                    *keeps, 1.0,
+                    "a {} day keeps {} of the sun, where it kept all of it",
+                    name, keeps
+                ),
+                "storm" => assert!(
+                    *keeps < 0.12,
+                    "a storm keeps {} of the sun, which is a fair day's ground \
+                     under a black sky",
+                    keeps
+                ),
+                _ => assert!(
+                    *keeps < 0.6 && *keeps > 0.25,
+                    "an {} keeps {} of the sun, and an overcast is a dull day \
+                     rather than a dark one",
+                    name,
+                    keeps
+                ),
+            }
+        }
+    }
+
+    /// Spec 0349: and the fill goes with it, which is the half of this
+    /// that can actually be seen from the ground.
+    #[test]
+    fn a_closed_sky_takes_the_day_off_the_ground() {
+        for sky in SKIES.iter() {
+            let left = fill_under(sky.cover);
+
+            match sky.name {
+                "clear" | "fair" => assert_eq!(
+                    left, 1.0,
+                    "a {} day keeps {} of the fill, where it kept all of it",
+                    sky.name, left
+                ),
+                "storm" => assert!(
+                    (0.6..0.8).contains(&left),
+                    "a storm keeps {} of the fill, and the ladder said 0.70 is \
+                     the storm and 0.38 is the night",
+                    left
+                ),
+                _ => assert!(
+                    (0.7..0.9).contains(&left),
+                    "an {} keeps {} of the fill, and an overcast is duller than \
+                     a fair day and lighter than a storm",
+                    sky.name,
+                    left
+                ),
+            }
+        }
+
+        assert!(
+            fill_under(SKIES[3].cover) < fill_under(SKIES[2].cover),
+            "a storm is no darker underfoot than an overcast"
+        );
+    }
+
+    /// Spec 0349: and a cover past the heaviest named sky is that sky,
+    /// rather than an index off the end of the list.
+    #[test]
+    fn a_cover_past_the_last_named_sky_is_that_sky() {
+        let heaviest = SKIES[BY_COVER[BY_COVER.len() - 1]];
+
+        for cover in [heaviest.cover, heaviest.cover + 0.5, 20.0] {
+            assert_eq!(
+                piles_at(cover),
+                heaviest.piles,
+                "a cover of {} is not the heaviest sky there is",
+                cover
+            );
+        }
+    }
+
+    /// Spec 0349: and it runs the whole way rather than stepping at the
+    /// named skies, since the cover between them is where the day spends
+    /// its time.
+    ///
+    /// **The storm is the bottom of it and not the end of it.** The day
+    /// walks clear, fair, storm, overcast, in that order of cover, and an
+    /// overcast is a lighter thing to stand under than a storm: the curve
+    /// falls to the storm and comes back up, and what has to hold is that
+    /// it comes back up to a dull day rather than to a fair one.
+    #[test]
+    fn the_sun_goes_as_the_sky_closes() {
+        let storm = SKIES[3].cover;
+        let fair = SKIES[1].cover;
+        let least = beam_through(storm);
+
+        for step in 0..=40 {
+            let cover = step as f32 * 0.05;
+            let now = beam_through(cover);
+
+            assert!(
+                now >= least - 0.001,
+                "a cover of {} keeps {} of the sun, less than the storm's {}",
+                cover,
+                now,
+                least
+            );
+
+            if cover > fair {
+                assert!(
+                    now <= 1.0,
+                    "a cover of {} keeps {} of the sun, more than a fair day",
+                    cover,
+                    now
+                );
+            }
+        }
+
+        assert!(least < 0.12, "a storm keeps {} of the sun", least);
+        assert!(
+            beam_through(storm - 0.1) > least && beam_through(storm + 0.1) > least,
+            "the storm is not the bottom of the curve"
+        );
     }
 
     #[test]
