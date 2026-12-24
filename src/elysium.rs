@@ -1980,6 +1980,9 @@ pub struct Ground {
     pub shores: [blitzkit::renderer::scene::MeshId; 2],
     /// The water's own surface, which the renderer rebuilds every frame.
     pub sea: Option<blitzkit::renderer::scene::MeshId>,
+    /// And what the crossing gives back, when the game hung a mirror in it
+    /// this frame. Spec 0344.
+    pub gives_back: Option<blitzkit::renderer::scene::TextureId>,
     /// And the ground beyond the shores, which is the world's own ball
     /// in sand: see [`crate::world::ground_mesh`].
     pub ball: Option<blitzkit::renderer::scene::MeshId>,
@@ -2335,12 +2338,25 @@ pub fn draw(
     // a thing you stand on. Drawn from `sea`'s own surface where the
     // renderer has it, per spec 0103: a quad is a lid.
     match ground_.and_then(|g| g.sea) {
-        Some(mesh) => scene.push_material(
-            mesh,
-            &Transform::at(Vec3::ZERO),
-            crate::aim::SHALLOWS,
-            crate::aim::WET,
-        ),
+        // **A mirror in it when the game hung one**, per engine spec 0159
+        // and spec 0344. One draw and not the pond's two: the water shader
+        // takes the picture, the angle, the colour and the depth together,
+        // where the pond lays its own sheet over a pane of plain glass.
+        Some(mesh) => match ground_.and_then(|g| g.gives_back) {
+            Some(picture) => scene.water_glass(
+                mesh,
+                picture,
+                &Transform::at(Vec3::ZERO),
+                crate::aim::SHALLOWS,
+                crate::aim::WET,
+            ),
+            None => scene.push_material(
+                mesh,
+                &Transform::at(Vec3::ZERO),
+                crate::aim::SHALLOWS,
+                crate::aim::WET,
+            ),
+        },
         None => {
             let (surface, size) = water(reaches);
 
@@ -2593,6 +2609,52 @@ pub fn sea_laid(sea: &blitzkit::water::Water) -> blitzkit::mesh::MeshData {
 
     mesh
 }
+
+/// Where the crossing's mirror hangs: a point on the water and which way
+/// it faces.
+///
+/// **On the ball and not at `Vec3::Y`.** The pond is a flat world's pond
+/// and its plane is the world's own up; this water lies on a sphere, so
+/// the plane is the one that touches the ball under the middle of it. The
+/// surface itself curves away from that plane by 0.88 of a metre at each
+/// end, per [`sea_laid`], which the reflection carries as a slip of about
+/// twice that at the far corners and nothing at all in the middle.
+pub fn mirror_plane(reaches: f32) -> (Vec3, Vec3) {
+    let on = crate::world::placed(water(reaches).0);
+
+    (on, crate::world::up_at(on))
+}
+
+/// Whether the crossing is worth reflecting this frame.
+///
+/// **A reflection is a whole pass over the scene**, per engine spec 0091,
+/// and the engine draws every mirror it is handed, so the asking is the
+/// game's. The same two questions the field's pond asks: whether it is in
+/// front of you and whether you are near enough for it to be worth
+/// anything.
+///
+/// **Half the crossing's width for the sphere**, which is [`pond::gives_back`]'s
+/// reason: a frustum holds a sphere it is standing inside, so asking about
+/// the whole 150 metres of it would buy a reflection of water behind your
+/// head from anywhere in this place.
+///
+/// [`pond::gives_back`]: crate::pond::gives_back
+pub fn gives_back(reaches: f32, camera: &blitzkit::camera::Camera, from: Vec3) -> bool {
+    let (on, _) = mirror_plane(reaches);
+    let (_, size) = water(reaches);
+
+    from.distance(on) <= REFLECTS_WITHIN && camera.frustum().holds_sphere(on, size.y * 0.5)
+}
+
+/// How near you have to be for the crossing to be worth reflecting.
+///
+/// **Three hundred metres, which is this whole place.** The field's pond
+/// is twelve metres across and stops at 120; this is 150 by 35 and is the
+/// thing the place is built round, in frame from the stair, from the
+/// colonnade, from the lane and from the air. Past here the far country
+/// is what you are looking at and the water is a band at the bottom of
+/// the frame.
+pub const REFLECTS_WITHIN: f32 = 300.0;
 
 pub fn sea(reaches: f32) -> blitzkit::water::Water {
     let (middle, size) = water(reaches);
@@ -3031,6 +3093,78 @@ mod tests {
 
     fn reaches() -> f32 {
         crate::room::Room::of(crate::games()).reaches
+    }
+
+    /// Spec 0344: the mirror hangs in the water and faces out of it.
+    ///
+    /// **Both halves, because a plane is a point and a direction and
+    /// either of them alone is a mirror somewhere else.** The arcade's
+    /// pond is flat-world water and its normal is `Vec3::Y`; this one is
+    /// on a ball, where up has leaned nine tenths of a degree away from
+    /// the pole's by the time it reaches the crossing, and a reflection
+    /// in a plane tilted by that much puts the far bank twice as far out.
+    /// `Vec3::Y` here is what the control measured.
+    #[test]
+    fn the_crossing_s_mirror_lies_in_the_water_facing_up() {
+        let reaches = reaches();
+        let (on, facing) = mirror_plane(reaches);
+        let surface = crate::world::placed(water(reaches).0);
+
+        assert!(
+            on.distance(surface) < 0.001,
+            "the mirror is {:.3} metres off the water it is meant to be in",
+            on.distance(surface)
+        );
+        assert!(
+            facing.dot(crate::world::up_at(on)) > 0.9999,
+            "the mirror faces {:.3} off the world's own up here",
+            facing.angle_between(crate::world::up_at(on)).to_degrees()
+        );
+    }
+
+    /// Spec 0344: and is only asked for when it is worth a pass.
+    ///
+    /// **A reflection is a whole pass over the scene**, per engine spec
+    /// 0091, and this frame costs about three milliseconds of the
+    /// seventeen it has. The same three asks the field's pond answers,
+    /// per spec 0129: standing at it, turned away from it, and from far
+    /// enough off that the water is a band at the bottom of the frame.
+    #[test]
+    fn the_crossing_gives_back_only_what_is_looked_at() {
+        let reaches = reaches();
+        let (on, _) = mirror_plane(reaches);
+        let (surface, size) = water(reaches);
+        let bank =
+            crate::world::placed(vec3(surface.x, crate::EYE, surface.z + size.y * 0.5 + 6.0));
+        let mut camera = blitzkit::camera::Camera::new();
+
+        // as far as the game's own camera sees out of doors, per the same
+        // trap spec 0129's test records: a hundred-metre far plane
+        // answers these questions itself
+        camera.far = 4_000.0;
+        camera.position = bank;
+        camera.look_at(on);
+
+        assert!(
+            gives_back(reaches, &camera, camera.position),
+            "the crossing does not reflect for somebody standing on its bank"
+        );
+
+        camera.look_along(camera.position - on);
+
+        assert!(
+            !gives_back(reaches, &camera, camera.position),
+            "the crossing reflects for somebody facing away from it"
+        );
+
+        camera.position = on + crate::world::up_at(on) * (REFLECTS_WITHIN + 20.0);
+        camera.look_at(on);
+
+        assert!(
+            !gives_back(reaches, &camera, camera.position),
+            "the crossing reflects from {} metres up",
+            REFLECTS_WITHIN + 20.0
+        );
     }
 
     /// Spec 0334: the crop is not one colour.

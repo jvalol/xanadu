@@ -761,8 +761,13 @@ Jake, the next day: *do the elysium flat plain thing*. Spec 0343 takes
 the plain and the diorama. The ball wears a field's picture instead of
 the shore's sand, laid in the world's own map rather than round the
 ball's rings, and the far country has cypresses standing in it out to
-640 metres. The water is still a teal rectangle, which is the third of
-the three and is the one this paragraph is now left for.
+640 metres.
+
+And spec 0344 takes the third, the same day: *do the water next*. A
+mirror hangs in the crossing and the water gives its picture back by the
+angle you look at it, so the rectangle is the sky, the colonnade and the
+pavilion broken up by the chop. All three of what this reference wrote
+down are answered.
 
 ### Criteria
 

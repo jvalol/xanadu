@@ -2179,6 +2179,8 @@ struct Arcade {
     /// What the water gives back, per engine spec 0091: a pass over the
     /// scene from under it, which the surface then wears.
     pond_glass: Vec<TextureId>,
+    /// And what Elysium's crossing gives back. Spec 0344.
+    sea_glass: Vec<TextureId>,
     /// Spec 0130's clock: a wheel for every tooth count it has, the
     /// chapter ring, and the bob on the end of the pendulum.
     /// What the clock says, when something other than the machine is
@@ -3221,6 +3223,7 @@ impl Arcade {
             duck: None,
             isles: Vec::new(),
             pond_glass: Vec::new(),
+            sea_glass: Vec::new(),
             wall_clock: None,
             wheels: Vec::new(),
             chapter: None,
@@ -16793,6 +16796,13 @@ impl Game for Arcade {
         // glass samples by screen position so a picture belongs to the pass
         // that drew it.
         self.pond_glass = vec![renderer.add_target(960, 540), renderer.add_target(960, 540)];
+        // **One picture and not the pond's two.** A chain of two is what
+        // a mirror facing a mirror needs, per engine spec 0154; nothing in
+        // Elysium faces this water but the sky and the far bank, so the
+        // second would be a pass over the scene for a reflection of a
+        // reflection nobody can see. Wider than the pond's, since this one
+        // fills the frame where that one is a smudge in it.
+        self.sea_glass = vec![renderer.add_target(1280, 720)];
         self.wheels = clock::counts()
             .into_iter()
             .map(|teeth| renderer.add_mesh(&clock::wheel_mesh(teeth)))
@@ -18621,6 +18631,23 @@ impl Game for Arcade {
         if self.layer == layers::ELYSIUM {
             self.draw_the_sky(scene);
 
+            // **And the crossing's mirror, which is the game's to ask
+            // for**, per engine spec 0091 and spec 0344. Hung here rather
+            // than in `elysium::draw` because whether it is worth a pass
+            // is a question about the camera.
+            let gives_back = match (self.elysium_sea_mesh, &self.sea_glass[..]) {
+                (Some(_), [picture, ..])
+                    if elysium::gives_back(self.room.reaches, camera, self.looking_from()) =>
+                {
+                    let (on, facing) = elysium::mirror_plane(self.room.reaches);
+
+                    scene.mirror(&self.sea_glass, on, facing);
+
+                    Some(*picture)
+                }
+                _ => None,
+            };
+
             elysium::draw(
                 scene,
                 self.room.reaches,
@@ -18633,6 +18660,7 @@ impl Game for Arcade {
                         field,
                         shores: [near, far],
                         sea: self.elysium_sea_mesh,
+                        gives_back,
                         ball: self.elysium_ball,
                         cypress: self.cypress,
                         gable: self.gable,
