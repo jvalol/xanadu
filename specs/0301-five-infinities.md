@@ -44,8 +44,17 @@ set asks `mandel::View::deep`, which is the number the panel's own
 readout already shows; the tesseract asks whether you have been inside
 it and are not now, the way out being the plinth you came in by; the
 glass asks which layer you are on; the mirrors ask where your feet are,
-through `mirrors::walked_it`; the sun asks `orrery::at_the_sun`, as
-before.
+through `mirrors::walked_it`; the sun asks whether you are in the room
+behind the hall's end wall, through `behind::in_the_room`.
+
+**The sun is the door and not the sun.** It asked `orrery::at_the_sun`
+from 2026-11-21, eighty metres in through the model, which is the more
+impressive place to arrive. The copy decided it the other way on
+2026-12-23: Jake's line reads *find the invisible door in the arcade,
+and the sun behind it*, and the door is the hard half of that. Somebody
+who steps through, sees the sun across the room and turns round has done
+what the line asks. The minimap still marks the sun itself, a marker
+being where you are going rather than where the building is watching.
 
 **Stepping in is not solving.** Jake took the tesseract off the trail on
 2026-11-18, on the grounds that it is too complicated for a layperson and

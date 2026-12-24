@@ -87,8 +87,12 @@ different questions, so each says its own.
 
   Two presses since 2026-12-23, the tesseract being answered by coming
   out of it rather than by going in. Spec 0301.
-- Walking in to the sun at the middle of spec 0015's room fills it, and
-  being ten metres short does not. — `tests::walking_in_to_the_sun_gives_the_system_up`
+- Walking in through the hall's end wall fills it, and standing a stride
+  short of the wall does not. —
+  `tests::walking_in_behind_the_wall_gives_the_system_up`
+
+  It was the sun itself, eighty metres in, from 2026-11-21 to 2026-12-23.
+  Spec 0301 carries why it came back to the threshold.
 - A room reached fills it, and standing in a room that asks nothing does
   not. — `tests::a_room_reached_gives_itself_up`
 

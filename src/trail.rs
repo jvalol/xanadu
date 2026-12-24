@@ -737,6 +737,13 @@ mod tests {
     /// a point on the floor answers. A marker standing where
     /// the thing that records the station would not fire is a marker
     /// pointing at the wrong floor, which is the whole failure this guards.
+    ///
+    /// **The sun's is the room and no longer the sun.** Since 2026-12-23
+    /// the station is given at the way through the hall's end wall, so
+    /// what this asks of its marker is that the marker stands in that
+    /// room. It stands at the sun itself, eighty metres further in,
+    /// which is where you are going rather than where the building stops
+    /// watching.
     #[test]
     fn a_station_stands_where_its_own_room_would_record_it() {
         let room = crate::room::Room::of(crate::games());
@@ -744,8 +751,9 @@ mod tests {
 
         let sun = stands_at(Asked::ReachedTheSun, &room).expect("the sun has a place");
         assert!(
-            crate::orrery::at_the_sun(crate::behind::sun_at(reaches), sun),
-            "the sun's marker stands at {:?}, which is not at the sun",
+            crate::behind::in_the_room(reaches, sun),
+            "the sun's marker stands at {:?}, which is not in the room \
+             behind the wall",
             sun
         );
 

@@ -4932,14 +4932,20 @@ impl Arcade {
             self.trail.gave(trail::Asked::WalkedTheMirrors);
         }
 
-        // and the sun at the middle of spec 0015's room, which is the
-        // third of the same kind. It was the ride arriving at spec 0018's
-        // sun, so the sun you had walked to did not count at all; then it
-        // was where you stand out there, which is four metres past a door.
-        // Jake, 2026-11-21: the first sun is the far more impressive place
-        // to register having arrived at the sun, and it is eighty metres in
-        // through the model rather than four past a threshold.
-        if orrery::at_the_sun(self.the_sun().0, world::flattened(self.at)) {
+        // and the room behind the hall's end wall, which is the third of
+        // the same kind. It was the ride arriving at spec 0018's sun, so
+        // the sun you had walked to did not count at all; then it was
+        // standing in this room; then, Jake on 2026-11-21, the first sun
+        // itself, eighty metres in through the model, that being the far
+        // more impressive place to register having arrived.
+        //
+        // **Back at the threshold since 2026-12-23**, which is the copy
+        // deciding it. His line reads *find the invisible door in the
+        // arcade, and the sun behind it*, and the door is the hard half:
+        // somebody who steps through, sees the sun across the room and
+        // turns round has done the thing the line asks and would have got
+        // nothing for it.
+        if self.behind_the_wall() {
             self.trail.gave(trail::Asked::ReachedTheSun);
         }
     }
@@ -25023,38 +25029,40 @@ mod tests {
         );
     }
 
-    /// Specs 0051, 0015 and 0036: the sun at the middle of the room with
-    /// the planets going round it.
+    /// Specs 0051, 0015 and 0036: the room behind the hall's end wall,
+    /// with the sun and the planets going round it.
     ///
-    /// **The first sun and not the far one.** It was the ride arriving at
-    /// spec 0018's sun, so the sun you had walked to did not count; then
-    /// it was where you stand out there, which is four metres past a door.
-    /// Jake, 2026-11-21: the first sun in the other room is the far more
-    /// impressive place to register having arrived at the sun.
+    /// **The threshold and not the sun itself.** It was the ride
+    /// arriving at spec 0018's sun, so the sun you had walked to did not
+    /// count; then it was standing in this room; then, Jake on
+    /// 2026-11-21, the first sun eighty metres in, which is the more
+    /// impressive place to register having arrived. It is the way in
+    /// again since 2026-12-23, his line asking for the door and what is
+    /// behind it rather than for the walk to the middle.
     ///
-    /// Walked rather than placed, because arriving is the whole of what
-    /// the station is.
+    /// Walked rather than placed, because going through is the whole of
+    /// what the station is.
     #[test]
-    fn walking_in_to_the_sun_gives_the_system_up() {
+    fn walking_in_behind_the_wall_gives_the_system_up() {
         let mut arcade = Arcade::new();
-        let sun = arcade.the_sun().0;
+        let reaches = arcade.room.reaches;
+        let (from, to) = behind::way();
 
-        // placed, since the space beyond the door lies on the ground now
-        // and the sun stands in it. Spec 0136.
-        let start = vec3(sun.x, 0.0, sun.z - 10.0);
+        // in the hall, on the worn track, a stride short of the wall the
+        // way through is cut in. Placed, since the space beyond the door
+        // lies on the ground now. Spec 0136.
+        let start = vec3((from + to) * 0.5, 0.0, reaches - 1.0);
 
         arcade.at = world::placed(start);
         arcade.eye = start.y;
         arcade.what_the_rooms_give();
 
-        // **Of the sun alone, since the sweep answers for the room too.**
-        // The space the sun stands in is the one behind the wall, and
-        // that station is given by being in it, so a whole list here
-        // reads as the sun arriving every time somebody steps through the
-        // gap.
+        // **Of the sun alone, since the sweep answers for other rooms
+        // too.** A whole list here reads as the sun arriving whenever
+        // anything else in the building does.
         assert!(
             !arcade.trail.given().contains(&trail::Asked::ReachedTheSun),
-            "ten metres short of the sun already reads as being at it"
+            "a stride short of the wall already reads as being through it"
         );
 
         arcade.yaw = std::f32::consts::PI;
@@ -25069,7 +25077,7 @@ mod tests {
 
         assert!(
             arcade.trail.given().contains(&trail::Asked::ReachedTheSun),
-            "five seconds walked at the sun from ten metres out ended at {} \
+            "five seconds walked at the wall from a stride out ended at {} \
              and answered {:?}",
             arcade.at,
             arcade.trail.given(),

@@ -168,43 +168,13 @@ pub const MOONS_CLOSER: f32 = 1.0 / 3.0;
 /// the room: see `aim::SYSTEM_NOTE`.
 pub const SUN_SHRUNK: f32 = 2.0 / 15.0;
 
-/// Whether a body standing there has arrived at this room's sun.
-///
-/// **What spec 0036 asks for out of this room.** It asked for the far
-/// sun, which is a ball on a slab thirty metres past a door; this one is
-/// eighty metres in through the whole model with the planets turning
-/// round it, and Jake said on 2026-11-21 which of the two is worth
-/// arriving at.
-///
-/// `stands_off` is how far off a body you are when you are at it,
-/// and its own note says that is the same question at every scale and so
-/// is answered once. At a sun drawn a metre across it comes to 2.57, well
-/// inside Mercury's orbit.
-///
-/// Flat, because the system is laid at `PLANE` and you walk under it: the
-/// sun is at eye height and the question is whether you are standing in
-/// it, not how tall you are.
-/// How far short of a body you stand when you are counted as at it.
-///
-/// Its own size, two and a half times over, with a floor: a marble is 60 cm
-/// away and the sun in here is 2.5 metres. Far enough that the body fills
-/// the view and no further, which is the same question at every scale and so
-/// is answered once.
-///
-/// It was `beyond::stands_off` and came here when spec 0018 was parked,
-/// which is the only thing that had ever called it besides the ride.
-pub const STANDOFF: f32 = 2.5;
-pub const NEAREST: f32 = 0.6;
-
-pub fn stands_off(across: f32) -> f32 {
-    (across * STANDOFF).max(NEAREST)
-}
-
-pub fn at_the_sun(sun: Vec3, at: Vec3) -> bool {
-    let flat = glam::vec2(at.x - sun.x, at.z - sun.z);
-
-    flat.length() <= stands_off(sun_drawn())
-}
+// **Nothing asks how near the sun you are standing.** `at_the_sun` did,
+// with `stands_off`, `STANDOFF` and `NEAREST` under it: spec 0036's
+// station was the sun itself from 2026-11-21, eighty metres in through
+// the model. Jake moved it to the way through the wall on 2026-12-23,
+// his own line for the stone asking for the door and what is behind it,
+// and the four of them had nobody left. `behind::in_the_room` is the
+// question now and it was already written.
 
 /// How big the sun is drawn: two fifteenths of what the body scale says.
 pub fn sun_drawn() -> f32 {
