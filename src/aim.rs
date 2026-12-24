@@ -1292,6 +1292,15 @@ pub const SKY: Vec4 = vec4(1.35, 1.40, 1.52, 1.0);
 /// because a flash is twenty thousand kelvin against daylight's six.
 pub const FLASH_SKY: Vec3 = vec3(2.6, 2.7, 3.2);
 
+/// And the bolt itself, per spec 0348.
+///
+/// Brighter than the cloud it comes out of, because it is the thing that
+/// lit the cloud. `FLASH_SKY` takes the deck white at the top of a near
+/// flash, and the channel has to stand out against a deck that is already
+/// white, so it is over that again and bluer: the colour is what it looks
+/// like rather than what it measures, as everywhere else here.
+pub const BOLT: Vec3 = vec3(4.4, 4.6, 5.4);
+
 /// Blue-white, and brighter than the sun it is added to.
 ///
 /// A flash is 20,000 K or so against daylight's 5,800, which is why a

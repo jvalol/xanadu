@@ -9,6 +9,7 @@ mod barn;
 mod base;
 mod beacon;
 mod behind;
+mod bolt;
 mod bridge;
 mod brook;
 mod cabin;
@@ -2161,6 +2162,11 @@ struct Arcade {
     /// The verge down either side of the ramp, per `bridge::KERB_UP`.
     kerbs: [Option<MeshId>; 2],
     dome: Option<MeshId>,
+    /// The bolts a strike can be drawn with, per spec 0348, and which
+    /// strike is standing where: the place you were when it flashed, so
+    /// the bolt holds still while you walk under it.
+    bolts: Vec<MeshId>,
+    struck_from: Option<(u32, Vec3)>,
     moon: Option<MeshId>,
     moon_face: Option<TextureId>,
 
@@ -3233,6 +3239,8 @@ impl Arcade {
             neck: None,
             kerbs: [None; 2],
             dome: None,
+            bolts: Vec::new(),
+            struck_from: None,
             moon: None,
             moon_face: None,
             moon_bump: None,
@@ -6345,6 +6353,56 @@ impl Arcade {
                 );
             }
         }
+    }
+
+    /// The bolt of the strike that is flashing, if you can see out and if
+    /// it stands anywhere you could see it from. Spec 0348.
+    ///
+    /// **Placed on the world and left to the horizon.** This ball's lap is
+    /// twenty kilometres, so the ground falls away a metre every fourteen
+    /// and a strike at the far end of `sky::FAR` stands more than a
+    /// kilometre below your feet. Nothing here decides which of those you
+    /// are shown: the bolt is put where it struck and the ground in front
+    /// of it hides it, which is the same answer from the garden, from the
+    /// bridge and from four hundred metres up.
+    fn draw_the_bolt(&self, scene: &mut Scene) {
+        if !self.sees_outdoors {
+            return;
+        }
+
+        let Some((strike, fade)) = self.flashing() else {
+            return;
+        };
+        let Some(n) = sky::struck(self.since) else {
+            return;
+        };
+        // **Where you were when it flashed, or where you are.** A posed
+        // frame never ran an update, so there is nothing remembered to
+        // stand it by, and a frame is where you are.
+        let stood = match self.struck_from {
+            Some((was, stood)) if was == n => stood,
+            _ => self.at,
+        };
+        let Some(mesh) = self.bolts.get((n % bolt::KEPT) as usize).copied() else {
+            return;
+        };
+        // **Solid while a stroke burns, and gone between them.** See
+        // `bolt::SHOWS`: a faded channel writes no depth, and the cloud
+        // march behind it then lays the whole storm over the top.
+        let Some(burning) = bolt::shows(fade) else {
+            return;
+        };
+        let foot = bolt::stands(stood, &strike);
+
+        // **Alpha and not a dimmer colour.** The strokes fall away to
+        // nothing over half a second, and a colour taken down to nothing is
+        // a dark grey streak hanging in the sky: what fades is how much of
+        // it is there.
+        scene.push_fitting(
+            mesh,
+            &Transform::at(foot).with_rotation(world::stands_at(foot)),
+            (aim::BOLT * burning).extend(1.0),
+        );
     }
 
     fn draw_the_field(&self, scene: &mut Scene, camera: &Camera) {
@@ -16679,6 +16737,14 @@ impl Game for Arcade {
         // 96, 95, 104. The sun wants no lambert and the moon is nothing
         // without one.
         self.moon = Some(renderer.add_airless_mesh(&moon::mesh()));
+        // and spec 0348's bolts, a handful of channels kept rather than one
+        // made for each strike: a mesh is uploaded once and a storm strikes
+        // every eleven seconds. Airless, because a strike reaches 2,800
+        // metres and the haze draws anything past 2.6 kilometres as pure
+        // air.
+        self.bolts = (0..bolt::KEPT)
+            .map(|seed| renderer.add_airless_mesh(&bolt::mesh(seed, sky::body_floor(1.0))))
+            .collect();
         // **A body the engine lights**, per spec 0138, so what it wants
         // off the picture is a colour and a shape rather than a face with
         // the light already baked into it.
@@ -17576,6 +17642,18 @@ impl Game for Arcade {
         self.has_run = true;
 
         self.since += dt;
+
+        // and where you stood when the strike flashed, per spec 0348. The
+        // bolt is placed from it rather than from where you are now, so it
+        // stands still for the half second it burns instead of sliding
+        // along with you.
+        match sky::struck(self.since) {
+            Some(n) if self.struck_from.map(|(was, _)| was) != Some(n) => {
+                self.struck_from = Some((n, self.at));
+            }
+            None => self.struck_from = None,
+            _ => {}
+        }
 
         // where to stand, if this run was told. Spec 0013's diagnostics.
         if first {
@@ -19726,6 +19804,7 @@ impl Game for Arcade {
         // is a place, so none of it can be left standing: the slab alone is
         // four hundred metres of ground at the hall's own floor height.
         self.draw_the_field(scene, camera);
+        self.draw_the_bolt(scene);
         self.draw_the_outside(scene, cube);
 
         // the garden, per spec 0010: its sky, its ground, and the walls round
@@ -30914,6 +30993,47 @@ mod tests {
                 );
             });
         }
+    }
+
+    /// Spec 0348: the bolt of a strike, which is the half of a storm that
+    /// spec 0016 left out.
+    ///
+    /// **The second strike of the storm, from the air.** Its own numbers
+    /// are what put it in frame: 510 metres off and 57 degrees round, and
+    /// this world's ground falls away a metre every fourteen, so from eye
+    /// height in the garden the channel's foot is under the horizon and
+    /// most of it with it. Thirty metres up is where a bolt at that
+    /// distance is a bolt rather than a hint of one, and it is where Jake
+    /// was flying when he asked for them.
+    #[test]
+    fn a_bolt_is_drawn() {
+        let reaches = reaches();
+        let at = garden::at(reaches);
+        // **The nearest strike of the first two hundred**, 258 metres off,
+        // because the channel has to be a good part of the frame for the
+        // picture to be a guard on it. Framed on a strike 510 metres away
+        // this test passed with the bolt not drawn at all: forty pixels of
+        // seventy-seven thousand is under the threshold that decides two
+        // pictures differ.
+        let strike = sky::strike(17);
+        let from = vec3(at.x, at.y + 30.0, at.z);
+        let out = vec3(strike.bearing.cos(), 0.0, strike.bearing.sin());
+        // a tenth of a second in, which is the second stroke: the first is
+        // the brightest and the flash washes the whole sky with it
+        let when = strike.at + 0.1;
+
+        sky::holding(3, || {
+            blitzkit::picture::drawn_looks_right(
+                &reference("bolt"),
+                (WIDE, TALL),
+                standing_when(
+                    from,
+                    from + out * 100.0 + vec3(0.0, 24.0, 0.0),
+                    false,
+                    Some(when),
+                ),
+            );
+        });
     }
 
     /// Spec 0181: straight up, which is where the shell's own pole is.
