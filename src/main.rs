@@ -2284,6 +2284,9 @@ struct Arcade {
     /// And the field's, which is the ball past the shores. Spec 0343.
     elysium_field: Option<TextureId>,
     elysium_shores: [Option<MeshId>; 2],
+    /// And spec 0345's bed: its picture, and the plane it is laid on.
+    elysium_bed: Option<TextureId>,
+    elysium_bed_plane: Option<MeshId>,
     /// Spec 0133's water, simulated, and the mesh its surface is written
     /// to each frame. The pond beside it works the same way.
     elysium_sea: blitzkit::water::Water,
@@ -3273,6 +3276,8 @@ impl Arcade {
             elysium_sand: None,
             elysium_field: None,
             elysium_shores: [None; 2],
+            elysium_bed: None,
+            elysium_bed_plane: None,
             elysium_sea: elysium::sea(reaches),
             elysium_sea_mesh: None,
             elysium_ball: None,
@@ -16630,6 +16635,19 @@ impl Game for Arcade {
             self.elysium_shores[n] = Some(renderer.add_mesh(&room::tiled_plane(counts)));
         }
 
+        // **And the bed's, which has its own tile**, per spec 0345. One
+        // plane for the whole bed, scaled per piece the way the shores
+        // are, with the counts taken off the whole of it so a sixth of
+        // the bed wears a sixth of the picture.
+        {
+            let bed = elysium::bed(self.room.reaches);
+            let size = bed.size();
+            let counts = glam::vec2(size.x, size.z) / elysium::BED_TILE;
+
+            self.elysium_bed_plane = Some(renderer.add_mesh(&room::tiled_plane(counts)));
+            self.elysium_bed = Some(renderer.add_texture(&elysium::bed_face(0x5B17)));
+        }
+
         self.elysium_sea_mesh =
             Some(renderer.add_water_mesh(&elysium::sea_laid(&self.elysium_sea), &self.elysium_sea));
         // **And spec 0133's ground, which is the world's own ball.** It
@@ -18664,11 +18682,24 @@ impl Game for Arcade {
                 self.since,
                 self.looking_from(),
                 self.ball_fold(),
-                match (self.elysium_sand, self.elysium_field, self.elysium_shores) {
-                    (Some(sand), Some(field), [Some(near), Some(far)]) => Some(elysium::Ground {
+                match (
+                    self.elysium_sand,
+                    self.elysium_field,
+                    self.elysium_shores,
+                    (self.elysium_bed, self.elysium_bed_plane, &self.stones[..]),
+                ) {
+                    (
+                        Some(sand),
+                        Some(field),
+                        [Some(near), Some(far)],
+                        (Some(bed), Some(bed_plane), &[one, two, three, ..]),
+                    ) => Some(elysium::Ground {
                         sand,
                         field,
                         shores: [near, far],
+                        bed,
+                        bed_plane,
+                        stones: [one, two, three],
                         sea: self.elysium_sea_mesh,
                         gives_back,
                         ball: self.elysium_ball,

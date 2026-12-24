@@ -1930,6 +1930,25 @@ pub const BARK: Vec4 = vec4(0.27, 0.21, 0.17, 1.0);
 /// is put something nearly black on something nearly white.
 pub const ROCK: Vec4 = vec4(0.21, 0.20, 0.19, 1.0);
 
+/// The bed of Elysium's crossing, per spec 0345.
+///
+/// **Between the dry beach and the wet band at its edge.** `WET_SAND` is
+/// the strip the water has just left, which is the darkest sand out
+/// here; under the water the same sand has a third of the light taken
+/// out of it again before you see it, and tinted at the waterline's own
+/// number the crossing read as a mud floor between two pale banks.
+pub const BED_SAND: Vec4 = vec4(0.74, 0.71, 0.65, 1.0);
+
+/// The stones lying in Elysium's crossing, per spec 0345.
+///
+/// **Not the garden's, which is nearly black.** A set stone reads against
+/// raked gravel by being the darkest thing in the room; this one is under
+/// a third of a metre of water that takes a third of the light out of it
+/// before you see it at all, and nearly black under water is a hole in
+/// the bed. Wet and brown, which is what a stone a river has been over
+/// looks like.
+pub const RIVER_STONE: Vec4 = vec4(0.46, 0.42, 0.36, 1.0);
+
 /// The space behind the wall, per spec 0011: its floor, its walls and the
 /// columns holding its lid up.
 ///

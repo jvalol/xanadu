@@ -177,6 +177,86 @@ pub fn paved_shores(reaches: f32) -> [Vec<Aabb>; 2] {
     [cut(&near), cut(&far)]
 }
 
+/// The stones lying in the bed: how far apart the lattice they are
+/// placed on is, how many of its cells hold one, and how far out they
+/// are drawn at all.
+///
+/// **Forty metres, because past that there is nothing to see them
+/// through.** A surface you look along gives back the sky rather than
+/// what is under it, per engine spec 0159, so a stone at the far end of
+/// the crossing is under a mirror. Drawn there it would be a hundred
+/// instances a frame nobody can see.
+pub const STONES_APART: f32 = 2.2;
+pub const STONES_IN: f32 = 0.55;
+pub const STONES_REACH: f32 = 40.0;
+pub const STONE_LEAST: f32 = 0.12;
+pub const STONE_MOST: f32 = 0.46;
+
+/// What is lying in the bed near enough to be worth drawing: where each
+/// stone is, how big, which way round, and which of the three cuts it
+/// is.
+///
+/// **A lattice round the eye and not a list**, which is [`groves`]'s
+/// argument: the crossing is 150 metres by 35 and a list long enough to
+/// cover it is a list mostly out of sight. The cell decides the stone,
+/// so walking back and forth finds the same stones where they were.
+pub fn stones(reaches: f32, eye: Vec3) -> Vec<(Vec3, Vec3, f32, usize)> {
+    let bed = bed(reaches);
+    let steps = (STONES_REACH / STONES_APART).ceil() as i32;
+    let from = (
+        (eye.x / STONES_APART).round() as i32,
+        (eye.z / STONES_APART).round() as i32,
+    );
+    let mut out = Vec::new();
+
+    for down in -steps..=steps {
+        for along in -steps..=steps {
+            let cell = (from.0 + along, from.1 + down);
+            let mut rolls = crate::field::Rolls::of(cell, 0x51D3_C40B);
+
+            if rolls.next() > STONES_IN {
+                continue;
+            }
+
+            let at = vec3(
+                (cell.0 as f32 + (rolls.next() - 0.5) * 0.9) * STONES_APART,
+                bed.max.y,
+                (cell.1 as f32 + (rolls.next() - 0.5) * 0.9) * STONES_APART,
+            );
+
+            // in the water and near enough to be looked through
+            if at.x < bed.min.x
+                || at.x > bed.max.x
+                || at.z < bed.min.z
+                || at.z > bed.max.z
+                || (at.x - eye.x).hypot(at.z - eye.z) > STONES_REACH
+            {
+                continue;
+            }
+
+            // **Flatter than they are wide**, which is what a stone the
+            // water has been over for a while is. A boulder's own
+            // proportions put a third of a metre of rock in a third of a
+            // metre of water and the crossing came out cobbled.
+            let wide = STONE_LEAST + rolls.next() * (STONE_MOST - STONE_LEAST);
+            let size = vec3(
+                wide,
+                wide * (0.34 + rolls.next() * 0.22),
+                wide * (0.75 + rolls.next() * 0.45),
+            );
+
+            out.push((
+                at,
+                size,
+                rolls.next() * std::f32::consts::TAU,
+                (rolls.next() * 3.0) as usize % 3,
+            ));
+        }
+    }
+
+    out
+}
+
 /// The bed under the water, which is what holds you up while you wade.
 pub fn bed(reaches: f32) -> Aabb {
     let middle = at(reaches);
@@ -1978,6 +2058,11 @@ pub struct Ground {
     pub field: blitzkit::renderer::scene::TextureId,
     /// One plane apiece, near shore then far, each with its own tile count.
     pub shores: [blitzkit::renderer::scene::MeshId; 2],
+    /// What the bed wears and the plane it is laid on, per spec 0345.
+    pub bed: blitzkit::renderer::scene::TextureId,
+    pub bed_plane: blitzkit::renderer::scene::MeshId,
+    /// The three cuts of stone lying in it, which are the garden's.
+    pub stones: [blitzkit::renderer::scene::MeshId; 3],
     /// The water's own surface, which the renderer rebuilds every frame.
     pub sea: Option<blitzkit::renderer::scene::MeshId>,
     /// And what the crossing gives back, when the game hung a mirror in it
@@ -2045,13 +2130,65 @@ pub fn draw(
         None => 0.0,
     };
 
+    // **The bed, and the picture that makes it a bottom and not a
+    // floor.** Spec 0345. Laid piece by piece like the shores, so it
+    // leans with the ball instead of lying flat across 150 metres of
+    // it, with the box under it dropped the same hair for the same
+    // reason. What holds you up is `lying`, which reads the bed itself
+    // and not this.
     for piece in cut(&bed(reaches)) {
+        let dropped = Aabb::new(piece.min - Vec3::Y * sunk, piece.max - Vec3::Y * sunk);
+
         scene.push_material(
             cube,
-            &lying_at(&piece),
-            crate::aim::SHORE,
+            &lying_at(&dropped),
+            crate::aim::WET_SAND,
             crate::aim::MATTE,
         );
+
+        if let Some(ground_) = ground_ {
+            let size = piece.size();
+            let top = Aabb::new(
+                vec3(piece.min.x, piece.max.y, piece.min.z),
+                vec3(piece.max.x, piece.max.y, piece.max.z),
+            );
+            let stood = crate::world::laid(&top);
+
+            scene.push_textured(
+                ground_.bed_plane,
+                ground_.bed,
+                &Transform::at(stood.at)
+                    .with_rotation(stood.turn)
+                    .with_scale(vec3(size.x, 1.0, size.z)),
+                crate::aim::BED_SAND,
+                // no highlight, for the shores' reason: a broad one on a
+                // surface this size is a lit path down the middle of it
+                crate::aim::VOID,
+            );
+        }
+    }
+
+    if let Some(ground_) = ground_ {
+        // the stones lying in it, two thirds buried the way the
+        // garden's are, since a stone in a river bed is mostly in it
+        for (at, size, turn, cut_) in stones(reaches, eye) {
+            let (stood, turned) = crate::world::stood(
+                at + Vec3::Y * (size.y * (0.5 - crate::garden::BURIED)),
+                turn,
+            );
+
+            scene.push_material(
+                ground_.stones[cut_],
+                &Transform::at(stood).with_rotation(turned).with_scale(size),
+                crate::aim::RIVER_STONE,
+                // **No highlight on a stone under water.** A pebble is
+                // flatter than a boulder and its top face is square to
+                // the sun, so the garden's pinpoint came back off every
+                // one of them at once: a bed of white chips. What
+                // glitters here is the surface over them.
+                crate::aim::VOID,
+            );
+        }
     }
 
     // **And the sand, which is the whole ball.** Spec 0195 took the
@@ -2685,6 +2822,111 @@ pub fn sea(reaches: f32) -> blitzkit::water::Water {
 pub const SAND: u32 = 128;
 pub const SAND_TILE: f32 = 4.0;
 
+/// The bed's own picture, and how big one tile of it is.
+///
+/// **Closer than the beach's, because you stand over it.** The shore is
+/// walked along and read at ten metres; the bed is looked straight down
+/// into from a metre up through a third of a metre of water, and at the
+/// shore's four metres a tile is three strides across and has nothing in
+/// it that reads as the bottom of a river.
+pub const BED: u32 = 256;
+pub const BED_TILE: f32 = 3.0;
+
+/// How far apart the ripples the current leaves in the sand are, as a
+/// share of one tile, and how deep they read.
+///
+/// **Across the crossing and not along it.** Ripples in a bed stand
+/// square to the water going over them, and this water goes the length
+/// of the crossing, so the ridges run the way you wade. A quarter of a
+/// metre apart is what the shallow end of a river does.
+pub const BED_RIPPLES: f32 = 8.0;
+pub const BED_RIDGE: f32 = 0.13;
+
+/// A river bed, as a tiling texture.
+///
+/// **Ridges, gravel and grain, in that order of how far off they read.**
+/// Through water everything fine is gone by a few metres and what is
+/// left is the shape of the bottom, so the ripples carry the picture and
+/// the rest is what holds up when you are standing in it. The crests
+/// wander along their own length, the way spec 0043's chop does, because
+/// six straight lines are corduroy and so is one.
+pub fn bed_face(seed: u32) -> blitzkit::texture::TextureData {
+    let mut rng = seed | 1;
+    let mut next = move || {
+        rng ^= rng << 13;
+        rng ^= rng >> 17;
+        rng ^= rng << 5;
+        rng
+    };
+    let roll = |n: u32| (n % 10_000) as f32 / 10_000.0;
+
+    let under = [198u8, 188, 167];
+    let mut pixels = Vec::with_capacity((BED * BED * 4) as usize);
+
+    for n in 0..BED * BED {
+        let (x, z) = ((n % BED) as f32, (n / BED) as f32);
+        let turn = std::f32::consts::TAU / BED as f32;
+        // the ridges, with their crests bent along themselves and a
+        // slow drift under the lot so one tile is not one pattern
+        let wander = (z * turn * 2.0).sin() * 1.9 + (z * turn * 5.0).sin() * 0.8;
+        let ridge = (x * turn * BED_RIPPLES + wander).sin() * BED_RIDGE
+            // and a second set across the first at a shallow angle, so
+            // the pattern is a bed and not corduroy: one wave however
+            // bent is still one wave, which is spec 0043's own lesson
+            + ((x * 0.91 + z * 0.41) * turn * 5.0).sin() * BED_RIDGE * 0.5;
+        let drift = ((x * turn).sin() * (z * turn * 2.0).cos()
+            + (x * turn * 3.0).cos() * (z * turn).sin())
+            * 0.05;
+
+        for one in under {
+            pixels.push(((one as f32) * (1.0 + ridge + drift)).clamp(0.0, 255.0) as u8);
+        }
+
+        pixels.push(255);
+    }
+
+    // the gravel: a few hundred stones of two or three centimetres,
+    // darker than the sand they are sitting in, each a blob rather than
+    // a pixel so it survives a mip
+    for _ in 0..BED * BED / 90 {
+        let x = (roll(next()) * BED as f32) as i32;
+        let z = (roll(next()) * BED as f32) as i32;
+        let wide = 1 + (roll(next()) * 2.5) as i32;
+        let lit = 0.62 + roll(next()) * 0.5;
+
+        for down in -wide..=wide {
+            for along in -wide..=wide {
+                if along * along + down * down > wide * wide {
+                    continue;
+                }
+
+                let at = (((z + down).rem_euclid(BED as i32) * BED as i32
+                    + (x + along).rem_euclid(BED as i32))
+                    * 4) as usize;
+
+                for (n, one) in under.iter().enumerate() {
+                    pixels[at + n] = ((*one as f32) * lit).clamp(0.0, 255.0) as u8;
+                }
+            }
+        }
+    }
+
+    // and the grain, which is the shore's own and is what the last
+    // metre of it reads as
+    for _ in 0..BED * BED / 6 {
+        let x = (roll(next()) * BED as f32) as u32;
+        let z = (roll(next()) * BED as f32) as u32;
+        let lit = 0.88 + roll(next()) * 0.24;
+        let at = ((z.min(BED - 1) * BED + x.min(BED - 1)) * 4) as usize;
+
+        for n in 0..3 {
+            pixels[at + n] = ((pixels[at + n] as f32) * lit).clamp(0.0, 255.0) as u8;
+        }
+    }
+
+    blitzkit::texture::TextureData::from_pixels(BED, BED, pixels)
+}
+
 /// Sand, as a tiling texture.
 ///
 /// **Grains and not strokes.** `field::turf` lays short strokes every way
@@ -3097,6 +3339,155 @@ mod tests {
 
     /// Spec 0344: the mirror hangs in the water and faces out of it.
     ///
+    /// **A stone is in the water or it is on the beach.** The lattice
+    /// is laid round the eye rather than inside the crossing, so a cell
+    /// a stride past the waterline is a boulder sitting on dry sand
+    /// with a third of it underground.
+    #[test]
+    fn every_stone_is_in_the_bed_and_within_reach_of_the_eye() {
+        let reaches = reaches();
+        let bed = bed(reaches);
+        let eye = vec3(-37.7, 1.0, -49.0);
+        let stones = stones(reaches, eye);
+
+        assert!(stones.len() > 20, "{} stones in the crossing", stones.len());
+
+        for (at, size, _, cut) in stones {
+            assert!(
+                at.x >= bed.min.x && at.x <= bed.max.x && at.z >= bed.min.z && at.z <= bed.max.z,
+                "a stone at {:?} is outside the bed {:?} to {:?}",
+                at,
+                bed.min,
+                bed.max
+            );
+            assert!(
+                (at.x - eye.x).hypot(at.z - eye.z) <= STONES_REACH,
+                "a stone at {:?} is further out than it is drawn",
+                at
+            );
+            assert!(cut < 3, "a stone is cut {}, and there are three", cut);
+            // **Flatter than it is wide.** A boulder's own proportions
+            // put a third of a metre of rock in a third of a metre of
+            // water and the crossing came out cobbled.
+            assert!(
+                size.y < size.x * 0.8 && size.y < size.z * 0.8,
+                "a stone {:?} stands as tall as it is wide",
+                size
+            );
+        }
+    }
+
+    /// **A stone belongs to its cell and not to where you saw it
+    /// from.** Walking the length of the crossing and back would
+    /// otherwise lay a fresh bed each way.
+    #[test]
+    fn the_stones_stay_where_they_were_when_you_walk_past() {
+        let reaches = reaches();
+        let here = stones(reaches, vec3(-37.7, 1.0, -49.0));
+        let there = stones(reaches, vec3(-25.0, 1.0, -45.0));
+
+        let shared: Vec<_> = here
+            .iter()
+            .filter(|(at, ..)| (at.x - -25.0f32).hypot(at.z - -45.0) <= STONES_REACH)
+            .collect();
+
+        assert!(shared.len() > 10, "{} stones in both views", shared.len());
+
+        for one in shared {
+            assert!(
+                there.iter().any(|two| (two.0 - one.0).length() < 1.0e-4
+                    && (two.1 - one.1).length() < 1.0e-4
+                    && (two.2 - one.2).abs() < 1.0e-4
+                    && two.3 == one.3),
+                "the stone at {:?} is not there from twelve metres away",
+                one.0
+            );
+        }
+    }
+
+    /// **The bed is sand and not mud, and it is not one tone.** Both
+    /// halves were wrong on the first build: at the waterline's own
+    /// tint over a picture of wet sand the crossing read as a mud floor
+    /// between two pale banks, and a bed with nothing in it is the
+    /// featureless wash this spec is about. The numbers are the tile's
+    /// own, which is why the picture is read here rather than the
+    /// constants.
+    #[test]
+    fn the_bed_s_picture_is_sand_with_something_in_it() {
+        let picture = bed_face(0x5B17);
+        let lit: Vec<f32> = picture.levels[0]
+            .pixels
+            .chunks(4)
+            .map(|one| (one[0] as f32 + one[1] as f32 + one[2] as f32) / 3.0)
+            .collect();
+        let mean = lit.iter().sum::<f32>() / lit.len() as f32;
+        let darkest = lit.iter().copied().fold(f32::MAX, f32::min);
+        let lightest = lit.iter().copied().fold(0.0f32, f32::max);
+
+        assert!(
+            (140.0..=195.0).contains(&mean),
+            "the bed's mean tone is {}, and sand is around 175",
+            mean
+        );
+        assert!(
+            lightest - darkest > 70.0,
+            "the bed runs {} to {}, which is one tone",
+            darkest,
+            lightest
+        );
+    }
+
+    /// **The ripples run the way you wade.** Ridges in a bed stand
+    /// square to the water going over them, and this water runs the
+    /// length of the crossing, so the picture repeats along x and holds
+    /// its tone along z. Laid the other way round it is a ploughed
+    /// field pointing across the river.
+    #[test]
+    fn the_bed_s_ripples_stand_across_the_current() {
+        let picture = bed_face(0x5B17);
+        let lit: Vec<f32> = picture.levels[0]
+            .pixels
+            .chunks(4)
+            .map(|one| (one[0] as f32 + one[1] as f32 + one[2] as f32) / 3.0)
+            .collect();
+        // **How much of the tile is a wave of this many cycles**, read
+        // along a line one way and then the other. A spread would not
+        // do it: the crests wander far enough along their own length
+        // that a column of the tile swings as widely as a row does,
+        // and what tells the two directions apart is not how much the
+        // tone moves but whether it comes back eight times.
+        let cycles = |line: &[f32]| {
+            let turn = std::f32::consts::TAU * BED_RIPPLES / line.len() as f32;
+            let (mut by, mut up) = (0.0, 0.0);
+
+            for (n, one) in line.iter().enumerate() {
+                by += one * (turn * n as f32).cos();
+                up += one * (turn * n as f32).sin();
+            }
+
+            by.hypot(up) / line.len() as f32
+        };
+        let across = (0..BED)
+            .map(|z| cycles(&lit[(z * BED) as usize..((z + 1) * BED) as usize]))
+            .sum::<f32>()
+            / BED as f32;
+        let along = (0..BED)
+            .map(|x| {
+                let line: Vec<f32> = (0..BED).map(|z| lit[(z * BED + x) as usize]).collect();
+
+                cycles(&line)
+            })
+            .sum::<f32>()
+            / BED as f32;
+
+        assert!(
+            across > along * 3.0,
+            "the bed ripples {} across the current and {} along it",
+            across,
+            along
+        );
+    }
+
     /// **Both halves, because a plane is a point and a direction and
     /// either of them alone is a mirror somewhere else.** The arcade's
     /// pond is flat-world water and its normal is `Vec3::Y`; this one is
