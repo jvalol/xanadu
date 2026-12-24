@@ -12865,17 +12865,20 @@ impl Arcade {
 
             if let Some(field) = self.cloud_field.filter(|_| sky::bodies_wanted()) {
                 let overhead = sky::overhead(self.sky_clock());
+                // **How piled the air is, which is what makes a storm a
+                // storm and not a lot of cloud.** Spec 0347.
+                let piles = sky::piles_at(overhead.cover);
                 let middle = world::middle();
-                let floor = world::radius() + sky::body_floor();
+                let floor = world::radius() + sky::body_floor(piles);
 
                 scene.push_cloud(blitzkit::renderer::scene::Cloud {
                     at: middle,
                     floor,
-                    ceiling: floor + sky::body_thick(),
+                    ceiling: floor + sky::body_thick(piles),
                     shape: Some(field),
-                    across: sky::shape_spans(),
-                    cover: sky::body_cover(overhead.cover),
-                    dense: sky::body_dense(overhead.cover),
+                    across: sky::body_across(piles),
+                    cover: sky::body_cover(overhead.cover, piles),
+                    dense: sky::body_dense(overhead.cover, piles),
                     drift: sky::body_drift(self.since),
                     reach: 0.0,
                     banks: 0.0,
@@ -12883,6 +12886,8 @@ impl Arcade {
                     sunward: sky::sun_at(self.sky_clock()),
                     sunlit: overhead.cloud * sky::BODY_SUNLIT,
                     ambient: overhead.sky * sky::BODY_AMBIENT,
+                    rises: sky::body_rises(piles),
+                    thins: sky::body_thins(piles),
                 });
             }
 
@@ -13452,6 +13457,10 @@ impl Arcade {
             sunward: Vec3::ZERO,
             sunlit: glory::GOLD * glory::body_gold(),
             ambient: Vec3::ZERO,
+            // the band every cloud stood in before engine spec 0162, which
+            // is the one Valhalla's gold was shaped against
+            rises: blitzkit::renderer::cloud::SHEET_RISES,
+            thins: blitzkit::renderer::cloud::SHEET_THINS,
         });
     }
 

@@ -961,6 +961,19 @@ pub struct Weather {
     pub cloud: [f32; 3],
     /// And whether it thunders. Spec 0019's strikes ran under every sky.
     pub thunders: bool,
+    /// How piled up the air is, nought to one. Spec 0347.
+    ///
+    /// **The second number a sky has, because one was never enough for a
+    /// storm.** Everything about the look is worked off [`cover`], and a
+    /// storm's cover sits between a fair day's and an overcast's, so a
+    /// storm came out as a weak overcast: a flat grey wash with no cloud
+    /// in it anywhere. What tells a thunderhead from a sheet is not how
+    /// much of the sky it fills but that the air has gone up instead of
+    /// along.
+    ///
+    /// It is read between the named skies the way the colours are, so a
+    /// day turning toward a storm piles up as it goes.
+    pub piles: f32,
 }
 
 impl Weather {
@@ -997,6 +1010,7 @@ pub const SKIES: [Weather; 4] = [
         sky: [0.17, 0.32, 0.54],
         cloud: [0.94, 0.95, 0.97],
         thunders: false,
+        piles: 0.0,
     },
     Weather {
         name: "fair",
@@ -1008,6 +1022,7 @@ pub const SKIES: [Weather; 4] = [
         sky: [0.17, 0.32, 0.54],
         cloud: [0.94, 0.95, 0.97],
         thunders: false,
+        piles: 0.0,
     },
     Weather {
         name: "overcast",
@@ -1024,6 +1039,7 @@ pub const SKIES: [Weather; 4] = [
         sky: [0.40, 0.42, 0.46],
         cloud: [0.35, 0.36, 0.39],
         thunders: false,
+        piles: 0.0,
     },
     Weather {
         name: "storm",
@@ -1047,6 +1063,10 @@ pub const SKIES: [Weather; 4] = [
         sky: [0.50, 0.54, 0.62],
         cloud: [0.26, 0.28, 0.34],
         thunders: true,
+        // **One, and the only sky that has any.** What a storm is, as
+        // against a lot of cloud, is air that has gone up rather than
+        // along. Spec 0347.
+        piles: 1.0,
     },
 ];
 
@@ -1184,6 +1204,26 @@ fn rolled(night: i32) -> f32 {
 /// still the whole of what the weather looks like and everything in between
 /// is on the line from one to the next.
 fn tinted(cover: f32) -> (Vec3, Vec3) {
+    let (low, high, t) = placed(cover);
+    let between = |a: [f32; 3], b: [f32; 3]| Vec3::from(a) + (Vec3::from(b) - Vec3::from(a)) * t;
+
+    (between(low.sky, high.sky), between(low.cloud, high.cloud))
+}
+
+/// How piled up the air is at this cover, read between the named skies the
+/// way their colours are. Spec 0347.
+pub fn piles_at(cover: f32) -> f32 {
+    let (low, high, t) = placed(cover);
+
+    low.piles + (high.piles - low.piles) * t
+}
+
+/// Which two named skies a cover falls between, and how far along it is.
+///
+/// **One walk and not one for each thing read off it.** The colours were
+/// the only thing placed this way until spec 0347 put how piled the air is
+/// beside them, and two walks of the same list are two lists.
+fn placed(cover: f32) -> (&'static Weather, &'static Weather, f32) {
     let last = BY_COVER.len() - 1;
     let mut n = 0;
     while n < last && cover > SKIES[BY_COVER[n + 1]].cover {
@@ -1197,9 +1237,8 @@ fn tinted(cover: f32) -> (Vec3, Vec3) {
     } else {
         0.0
     };
-    let between = |a: [f32; 3], b: [f32; 3]| Vec3::from(a) + (Vec3::from(b) - Vec3::from(a)) * t;
 
-    (between(low.sky, high.sky), between(low.cloud, high.cloud))
+    (low, high, t)
 }
 
 pub fn overhead(since: f32) -> Overhead {
@@ -3762,11 +3801,12 @@ pub const SHAPE_ACROSS: u32 = 128;
 pub const SHAPE_SPANS: f32 = 1_100.0;
 
 /// What a sweep is allowed to move while the look is being chosen.
-pub fn body_floor() -> f32 {
-    std::env::var("CLOUD_FLOOR")
-        .ok()
-        .and_then(|one| one.parse().ok())
-        .unwrap_or(BODY_FLOOR)
+pub fn body_floor(piles: f32) -> f32 {
+    if let Some(over) = asked_number("CLOUD_FLOOR") {
+        return over;
+    }
+
+    lerp(BODY_FLOOR, STORM_FLOOR, piles)
 }
 
 /// How much of a ray a unit of the field takes, for a sky this full.
@@ -3780,7 +3820,7 @@ pub fn body_floor() -> f32 {
 /// which is opaque within the first few steps, so every ray came back the
 /// same grey and the sky was a wall. Let down to this it is a ceiling with
 /// weather in it and the sun's place showing through.
-pub fn body_dense(cover: f32) -> f32 {
+pub fn body_dense(cover: f32, piles: f32) -> f32 {
     if let Some(over) = std::env::var("CLOUD_DENSE")
         .ok()
         .and_then(|one| one.parse::<f32>().ok())
@@ -3788,10 +3828,13 @@ pub fn body_dense(cover: f32) -> f32 {
         return over;
     }
 
-    let full = body_cover(cover);
+    let full = body_cover(cover, piles);
     let along = ((full - COVER_FAIR) / (COVER_MOST - COVER_FAIR)).clamp(0.0, 1.0);
+    let shut = BODY_DENSE + (BODY_SHUT_DENSE - BODY_DENSE) * along;
 
-    BODY_DENSE + (BODY_SHUT_DENSE - BODY_DENSE) * along
+    // and heavy where the air is piled, which is the other half of the
+    // trade: fewer clouds, and weight in the ones there are
+    lerp(shut, STORM_DENSE, piles)
 }
 
 /// What [`body_cover`] gives a fair sky, which is where [`BODY_DENSE`] was
@@ -3802,18 +3845,49 @@ pub const COVER_FAIR: f32 = 0.57;
 /// an overcast at the three values either side of it.
 pub const BODY_SHUT_DENSE: f32 = 0.035;
 
-pub fn body_thick() -> f32 {
-    std::env::var("CLOUD_THICK")
-        .ok()
-        .and_then(|one| one.parse().ok())
-        .unwrap_or(BODY_THICK)
+pub fn body_thick(piles: f32) -> f32 {
+    if let Some(over) = asked_number("CLOUD_THICK") {
+        return over;
+    }
+
+    lerp(BODY_THICK, STORM_THICK, piles)
 }
 
-pub fn shape_spans() -> f32 {
-    std::env::var("CLOUD_SPANS")
-        .ok()
-        .and_then(|one| one.parse().ok())
-        .unwrap_or(SHAPE_SPANS)
+/// How much of its height the body cloud takes to come up off its floor,
+/// and how much of it, at the top, is spent thinning out. Engine spec
+/// 0162.
+pub fn body_rises(piles: f32) -> f32 {
+    if let Some(over) = asked_number("CLOUD_RISES") {
+        return over;
+    }
+
+    lerp(blitzkit::renderer::cloud::SHEET_RISES, STORM_RISES, piles)
+}
+
+pub fn body_thins(piles: f32) -> f32 {
+    if let Some(over) = asked_number("CLOUD_THINS") {
+        return over;
+    }
+
+    lerp(blitzkit::renderer::cloud::SHEET_THINS, STORM_THINS, piles)
+}
+
+/// An environment knob, for looking at a number before it is written down.
+fn asked_number(name: &str) -> Option<f32> {
+    std::env::var(name).ok().and_then(|one| one.parse().ok())
+}
+
+fn lerp(from: f32, to: f32, t: f32) -> f32 {
+    from + (to - from) * t.clamp(0.0, 1.0)
+}
+
+/// How far one turn of the field is stretched, for air this piled up.
+pub fn body_across(piles: f32) -> f32 {
+    if let Some(over) = asked_number("CLOUD_SPANS") {
+        return over;
+    }
+
+    lerp(SHAPE_SPANS, STORM_SPANS, piles)
 }
 
 /// Value noise that closes on itself, so a field of it tiles.
@@ -5205,6 +5279,117 @@ fn shell_cover(
 ///
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    /// Spec 0347: the storm is the one sky with air piled up in it.
+    #[test]
+    fn only_the_storm_piles_the_air() {
+        for sky in SKIES.iter() {
+            let wanted = if sky.name == "storm" { 1.0 } else { 0.0 };
+
+            assert_eq!(
+                sky.piles, wanted,
+                "{} says the air is piled {}",
+                sky.name, sky.piles
+            );
+        }
+    }
+
+    /// Spec 0347: and a day turning toward a storm piles up as it goes,
+    /// the way its colours arrive.
+    #[test]
+    fn the_air_piles_up_as_a_day_turns_toward_the_storm() {
+        let fair = SKIES[1].cover;
+        let storm = SKIES[3].cover;
+        let half = (fair + storm) / 2.0;
+
+        assert_eq!(piles_at(fair), 0.0, "a fair day has air piled up in it");
+        assert_eq!(piles_at(storm), 1.0, "a storm has none");
+
+        let between = piles_at(half);
+
+        assert!(
+            (between - 0.5).abs() < 0.01,
+            "half way from fair to storm is piled {}",
+            between
+        );
+        // and an overcast is a lid and not a tower, on the far side of
+        // the storm
+        assert_eq!(
+            piles_at(SKIES[2].cover),
+            0.0,
+            "an overcast is piled up like a storm"
+        );
+    }
+
+    /// Spec 0347: a storm stands in a deeper band, laid wider, cut back
+    /// and heavier where it survives the cut.
+    #[test]
+    fn a_storm_stands_in_a_deeper_band_than_a_sheet() {
+        let storm = SKIES[3].cover;
+
+        assert!(
+            body_floor(1.0) < body_floor(0.0),
+            "a storm's base is no lower than a sheet's"
+        );
+        assert!(
+            body_thick(1.0) > body_thick(0.0) * 2.0,
+            "a storm is not twice the depth of a sheet"
+        );
+        assert!(
+            body_across(1.0) > body_across(0.0) * 2.0,
+            "a storm's field is not twice as wide"
+        );
+        assert!(
+            body_cover(storm, 1.0) < body_cover(storm, 0.0),
+            "a storm fills as much of the sky piled up as flat"
+        );
+        assert!(
+            body_dense(storm, 1.0) > body_dense(storm, 0.0) * 4.0,
+            "a storm's cloud is no heavier than the wash it was"
+        );
+        // and it is up off its base sooner and holds its weight longer
+        assert!(
+            body_rises(1.0) < body_rises(0.0) && body_thins(1.0) < body_thins(0.0),
+            "a storm stands in its band the way a sheet does"
+        );
+    }
+
+    /// Spec 0347: and a sky with no air piled up in it is drawn exactly
+    /// as it was before any of this.
+    #[test]
+    fn a_fair_day_is_drawn_as_it_always_was() {
+        let fair = SKIES[1].cover;
+
+        assert_eq!(body_floor(0.0), BODY_FLOOR, "the floor moved");
+        assert_eq!(body_thick(0.0), BODY_THICK, "the depth moved");
+        assert_eq!(body_across(0.0), SHAPE_SPANS, "the field was stretched");
+        assert_eq!(
+            body_rises(0.0),
+            blitzkit::renderer::cloud::SHEET_RISES,
+            "the band's floor moved"
+        );
+        assert_eq!(
+            body_thins(0.0),
+            blitzkit::renderer::cloud::SHEET_THINS,
+            "the band's top moved"
+        );
+        assert_eq!(
+            body_cover(fair, 0.0),
+            (fair * 0.95).clamp(0.0, COVER_MOST),
+            "the cover moved"
+        );
+        assert_eq!(
+            body_dense(fair, 0.0),
+            {
+                let full = (fair * 0.95).clamp(0.0, COVER_MOST);
+                let along = ((full - COVER_FAIR) / (COVER_MOST - COVER_FAIR)).clamp(0.0, 1.0);
+
+                BODY_DENSE + (BODY_SHUT_DENSE - BODY_DENSE) * along
+            },
+            "the weight moved"
+        );
+    }
 
     /// Spec 0250: a strike reaches a room no more than the sky does, and
     /// a room with no window, no open wall and no open ceiling takes none
@@ -5287,7 +5472,6 @@ mod tests {
             brightest
         );
     }
-    use super::*;
 
     /// Spec 0186: the sunset is a hump on the horizon, and the horizon is
     /// crossed twice a day.
@@ -7650,8 +7834,10 @@ mod tests {
         // through cloud. Held at a fair sky's weight an overcast came out
         // at an optical depth near forty five, which is opaque within a
         // few steps, and the whole sky was one flat grey wall.
-        let fair = body_dense(COVER_FAIR);
-        let shut = body_dense(COVER_MOST);
+        // flat air both times, since what this asks about is the ramp
+        // from a fair sky to a shut one and not spec 0347's piling
+        let fair = body_dense(COVER_FAIR, 0.0);
+        let shut = body_dense(COVER_MOST, 0.0);
 
         assert!(
             shut < fair,
@@ -7669,7 +7855,7 @@ mod tests {
     #[test]
     fn no_sky_is_full() {
         for sky in SKIES.iter() {
-            let full = body_cover(sky.cover);
+            let full = body_cover(sky.cover, sky.piles);
 
             assert!(
                 full <= COVER_MOST,
@@ -7684,7 +7870,7 @@ mod tests {
         // let a bare assertion say, since both sides are constants. Asked
         // of a sky that is told to fill past the cap, it is a question
         // about the code rather than about arithmetic.
-        let past = body_cover(2.0);
+        let past = body_cover(2.0, 0.0);
 
         assert!(
             past < 1.0,
@@ -7709,11 +7895,11 @@ mod tests {
             A_SECOND
         );
         assert!(
-            went > shape_spans() * 0.3,
+            went > body_across(0.0) * 0.3,
             "ten seconds should carry the weather a good part of one of its own \
              shapes, and carried it {} of {}",
             went,
-            shape_spans()
+            body_across(0.0)
         );
     }
 
@@ -8151,17 +8337,48 @@ pub const BODY_AMBIENT: f32 = 0.42;
 /// How much of a ray a unit of the field takes, per metre.
 pub const BODY_DENSE: f32 = 0.14;
 
+/// And what a storm stands in instead, per spec 0347: a flat base, its
+/// weight held to the last fifth of the way up, lower and far deeper than
+/// the band a sheet lies in, cut back so there are breaks to see it
+/// against, and heavy where it survives the cut.
+///
+/// Picked by eye against the stone, which is where the storm was a flat
+/// grey wash from the horizon to over your head.
+pub const STORM_RISES: f32 = 0.05;
+pub const STORM_THINS: f32 = 0.18;
+pub const STORM_FLOOR: f32 = 150.0;
+pub const STORM_THICK: f32 = 1_100.0;
+pub const STORM_COVER: f32 = 0.62;
+pub const STORM_DENSE: f32 = 0.45;
+
+/// And how far one turn of the field is stretched for it, where a fair
+/// day's is [`SHAPE_SPANS`].
+///
+/// **The one number that did most of the work.** A thunderhead is a cell
+/// miles across and the field was laid at eleven hundred metres a turn,
+/// so a storm came out as mottling: the right amount of cloud, in pieces
+/// the size of a fair day's. Stretched to this the same field is a few
+/// great masses with sky between them, which is what you look up at and
+/// call a storm.
+pub const STORM_SPANS: f32 = 3_400.0;
+
 /// A sky's cover on the field's own scale.
 ///
 /// [`Weather::cover`] runs past one for an overcast, which is a threshold
 /// of nought here and would be a lid rather than a sky. This holds it
 /// inside the range the march reads.
-pub fn body_cover(cover: f32) -> f32 {
+pub fn body_cover(cover: f32, piles: f32) -> f32 {
     let over = std::env::var("CLOUD_COVER")
         .ok()
         .and_then(|one| one.parse::<f32>().ok());
+    let flat = (cover * over.unwrap_or(0.95)).clamp(0.0, COVER_MOST);
 
-    (cover * over.unwrap_or(0.95)).clamp(0.0, COVER_MOST)
+    // **And cut back where the air is piled up.** Spec 0347: a storm's
+    // cover sits between fair's and an overcast's, so read as flatness it
+    // was very nearly a lid, and a lid with the lights down is the grey
+    // wash the storm was. What is cut away is what the tower is seen
+    // against.
+    lerp(flat, STORM_COVER, piles)
 }
 
 /// How full the sky may get.
