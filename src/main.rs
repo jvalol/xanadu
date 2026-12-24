@@ -13144,11 +13144,12 @@ impl Arcade {
     /// gives at length: on this machine a window is redrawn when the display
     /// says so, so the gap between frames is 8.33 in every room that fits
     /// inside a frame and tells you nothing about which room is dear.
-    fn draw_the_cost(&self, geometry: &mut Geometry, text: &mut TextRenderer) {
-        if !self.showing_cost {
-            return;
-        }
-
+    /// What those lines say, apart from the drawing of them.
+    ///
+    /// **Its own method so a test can read them**, the way the mode's line
+    /// is read: a renderer is a thing no test here may build, and a plate
+    /// nobody can read in a test is a plate that says whatever it likes.
+    fn cost_lines(&self) -> Vec<String> {
         let ms = |got: Option<f32>| match got {
             Some(ms) => format!("{:.2} ms", ms),
             None => String::from("--"),
@@ -13174,6 +13175,37 @@ impl Arcade {
             format!("{} draws, {} triangles", counted.0, counted.1),
         ];
 
+        // and which of the three jobs in that work is the big one, per the
+        // engine's spec 0161.
+        //
+        // **Under the work and above everything else**, because it is that
+        // number taken apart rather than another number beside it. The
+        // whole frame says something is slow; these three say which of the
+        // building's thinking, its describing and the engine's submitting
+        // is spending it, and those have three different fixes.
+        if let (Some(work), Some(thinking), Some(describing), Some(submitting)) = (
+            self.costs.middle_ms(),
+            self.costs.update_middle_ms(),
+            self.costs.draw_middle_ms(),
+            self.costs.submit_middle_ms(),
+        ) {
+            // **And what is left, named rather than left to be noticed.**
+            // Three numbers that do not add up to the one above them is a
+            // reader doing arithmetic to find out whether something is
+            // missing. The rest is the frame's own top and tail: the meshes
+            // and textures a game hands over before the frame, and the
+            // bookkeeping between the three calls.
+            let rest = (work - thinking - describing - submitting).max(0.0);
+
+            lines.insert(
+                1,
+                format!(
+                    "of that: thinking {:.2}   describing {:.2}   submitting {:.2}   rest {:.2}",
+                    thinking, describing, submitting, rest
+                ),
+            );
+        }
+
         // and which pass of it is the dear one, per spec 0067 of the engine.
         //
         // **The question the total cannot answer.** A frame that got worse
@@ -13198,6 +13230,16 @@ impl Arcade {
                     .join("   "),
             );
         }
+
+        lines
+    }
+
+    fn draw_the_cost(&self, geometry: &mut Geometry, text: &mut TextRenderer) {
+        if !self.showing_cost {
+            return;
+        }
+
+        let lines = self.cost_lines();
 
         // **The step with the size, per spec 0198.** It is a line spacing
         // and a line spacing that does not follow its size is lines over
@@ -15786,6 +15828,9 @@ impl Game for Arcade {
         if ran {
             self.costs.saw(blitzkit::cost::Frame {
                 seconds: renderer.work_seconds(),
+                update: renderer.update_seconds(),
+                draw: renderer.draw_seconds(),
+                submit: renderer.submit_seconds(),
                 between: renderer.frame_seconds(),
                 gpu: renderer.gpu_seconds(),
                 drawn: counted.draws,
@@ -32628,6 +32673,57 @@ mod tests {
         press(&mut one, KeyboardKey::F);
         assert!(!one.showing_cost, "F did not put it away again");
         assert_eq!(one.costs.len(), 1, "putting it away threw the window out");
+    }
+
+    /// The engine's spec 0161: the plate takes the work apart into the
+    /// three jobs inside it, under the work line and above the rest.
+    #[test]
+    fn the_plate_says_where_the_frame_s_time_went() {
+        let mut one = Arcade::new();
+
+        for _ in 0..5 {
+            one.costs.saw(blitzkit::cost::Frame {
+                seconds: 0.0152,
+                update: 0.0091,
+                draw: 0.0042,
+                submit: 0.0017,
+                ..Default::default()
+            });
+        }
+
+        let lines = one.cost_lines();
+        let split = lines
+            .iter()
+            .position(|line| line.starts_with("of that:"))
+            .expect("the plate does not take the work apart");
+
+        assert_eq!(split, 1, "the split is not under the work line");
+        assert!(
+            lines[split].contains("thinking 9.10")
+                && lines[split].contains("describing 4.20")
+                && lines[split].contains("submitting 1.70"),
+            "the split reads {}",
+            lines[split]
+        );
+        assert!(
+            lines[split].contains("rest 0.20"),
+            "the three parts and the rest do not come to the work: {}",
+            lines[split]
+        );
+    }
+
+    /// And it says nothing at all before a frame has been measured, rather
+    /// than three noughts. Spec 0161.
+    #[test]
+    fn an_unmeasured_frame_has_no_split_to_show() {
+        let one = Arcade::new();
+
+        assert!(
+            !one.cost_lines()
+                .iter()
+                .any(|line| line.starts_with("of that:")),
+            "an empty window printed a split"
+        );
     }
 
     /// Spec 0056: the window fills whether or not it is being looked at.
