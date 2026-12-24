@@ -45,10 +45,21 @@ the same key. The remaining half of that argument was that it should be asked
 for at all, and a screenshot that has to be asked for is a screenshot that
 arrives without its numbers. `N` turns it off and on as it did.
 
+**Except in a browser, where it opens down.** The page at the site is the
+one place this building meets somebody who did not write it. The readout
+is a mode, a pose to paste back into `--pose` and the sun's vector:
+useful to the two of us, and to a stranger a wall of numbers over the
+first thing they see, with nothing on screen to say that `N` takes it
+away. A filmed run already opened down for the same kind of reason, so
+the question `for_the_public` asks has gained its second half rather
+than a new question being invented. `N` still works there.
+
 ## Acceptance criteria
 
 - It is up when the game opens, and `N` turns it off and on
   again. — `tests::n_shows_where_you_are_until_it_is_asked_again`
+- A browser run is a public run, and so is a filmed one, neither
+  standing in for the other. — `tests::a_browser_is_the_public_and_so_is_a_filmed_run`
 - The pose line is still the line `--pose`
   takes. — `tests::n_says_where_you_are`
 

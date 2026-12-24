@@ -1152,7 +1152,21 @@ fn filming() -> bool {
 /// list would then have to carry them, which is what
 /// `the_help_names_every_option_the_arcade_takes` says when it fails.
 fn for_the_public() -> bool {
-    blitzkit::writing_frames()
+    public_eyes(blitzkit::writing_frames(), cfg!(target_arch = "wasm32"))
+}
+
+/// The same question with both halves handed to it, so each can be asked
+/// here rather than only on the machine that happens to be running.
+///
+/// **A browser is the public, which is the plainest reading of the name
+/// this function already had.** The readout is for the two of us: a mode,
+/// a pose to paste back, and the sun's vector. A stranger who opens the
+/// page gets a wall of numbers over the first thing they see and no idea
+/// that N takes it away. On this machine it stays up when the run opens,
+/// per spec 0151, because a screenshot that has to be asked for arrives
+/// without its numbers.
+fn public_eyes(writing_frames: bool, in_a_browser: bool) -> bool {
+    writing_frames || in_a_browser
 }
 
 /// What time it is when this run starts, as a share of a day: nought is
@@ -33030,6 +33044,25 @@ mod tests {
 
         press(&mut one, KeyboardKey::N);
         assert!(one.showing_place, "it only ever goes off");
+    }
+
+    /// A run in a browser opens with the readout down, and so does one
+    /// writing frames.
+    ///
+    /// **Both halves, because neither can be read off this machine.** A
+    /// test here runs on a desktop that is not writing frames, so the
+    /// condition `for_the_public` asks is always false where the gate
+    /// can see it, and an `&&` slipped in for the `||` would pass every
+    /// test in this file while the site kept its wall of numbers.
+    #[test]
+    fn a_browser_is_the_public_and_so_is_a_filmed_run() {
+        assert!(public_eyes(false, true), "a browser is not the public");
+        assert!(public_eyes(true, false), "a filmed run is not the public");
+        assert!(public_eyes(true, true), "both at once is not the public");
+        assert!(
+            !public_eyes(false, false),
+            "a run at this desk is the public, so the readout opens down"
+        );
     }
 
     /// Spec 0045: the line the plate prints is the line `POSE` takes.
