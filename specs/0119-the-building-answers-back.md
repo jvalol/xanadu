@@ -151,8 +151,15 @@ station not given. It carries what has been answered as well, on five rows.
   which is the thing `slab_at` was written to avoid. **What buys the size back
   is a shorter longest line**, and the longest is spec 0118's about the room
   you started in.
+
+  **Spec 0342 reverses this, the copy having gone the other way.** The line
+  about the sun was rewritten longer and took the whole stone down to 1.33
+  centimetres, which is what sizing five rows by one sentence buys you. The
+  size is held there and the long lines are broken over a second row, and the
+  slab is widened with the bank under it rather than on its own.
 - The picture goes from 1024 across to 1536, at the slab's own aspect, so a
-  capital is twenty two pixels rather than thirteen.
+  capital is twenty two pixels rather than thirteen. Spec 0342 takes it to
+  1760 on a wider slab, which is fewer pixels a metre and the same letter.
 - Every new line is drafted copy and carries `[COPY - Jake]` until he has read
   it.
 
@@ -188,14 +195,18 @@ station not given. It carries what has been answered as well, on five rows.
   `bridge::tests::the_ledger_never_wants_more_rows_than_it_has`
 - An entry already written does not move as the rows fill in. —
   `bridge::tests::an_entry_already_written_does_not_move`
-- Every row is cut at one size and the rows sit evenly and clear of each other,
-  read off the picture rather than off the arithmetic. —
+- Every row is cut at one size and clear of the next, read off the picture
+  rather than off the arithmetic. —
   `bridge::tests::every_row_of_the_ledger_is_cut_at_one_size`
+
+  The rows sat evenly as well until spec 0342, which broke the long lines in
+  two: the gaps are now a leading inside an entry and a wider step between two.
 - The picture is the slab's own shape, so no letter is stretched by being laid
   on it. — `bridge::tests::the_ledgers_picture_is_the_slabs_own_shape`
-- A capital is writing rather than grain, and what it measures is written down
-  rather than asserted against a number, how big is big enough being Jake's. —
-  `bridge::tests::a_capital_on_the_ledger_is_worth_measuring`
+- A capital is writing rather than grain. Since spec 0342 the size is a
+  number the stone holds rather than one the longest line works out, so what
+  this asks is whether the letters arrive at it. —
+  `bridge::tests::the_writing_on_the_ledger_is_the_size_it_says`
 
 ### Verified by hand
 

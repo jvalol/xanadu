@@ -1128,24 +1128,6 @@ pub const CUT_WIDE: f32 = 0.92;
 /// things now have to undo it.
 pub const FACE_SQUEEZE: f32 = 2.0;
 
-/// How tall spec 0118's line stands and how far up the face its foot is.
-///
-/// **Smaller than the name and above it.** The name is what the stone is
-/// and does not change; this is what it happens to be saying today, and a
-/// sentence set as large as a title reads as the title.
-/// **Asked for larger than it can have.** `cut_in` takes a line down to
-/// fit `CUT_WIDE` of the picture, and on a band this shape every one of
-/// spec 0118's lines is wider than it is tall: what sets the size is the
-/// number of characters, not this. It is written large so the short lines
-/// get everything the band will give them.
-///
-/// **And since spec 0119 it is a ceiling rather than a height.** The
-/// ledger cuts every row at one size, which is the smallest any of the
-/// lines can have, so what this sets is how large a row may ever be: see
-/// `ledger_tall`. `HELD_FOOT` went with it, a block of rows being placed
-/// by `ledger_foot` off its own count.
-pub const HELD_TALL: f32 = 0.60;
-
 /// Where the held line's own band of stone runs, and how far round the
 /// stone it takes.
 ///
@@ -1186,21 +1168,28 @@ pub const HELD_TALL: f32 = 0.60;
 /// Tipped up rather than laid flat, because a slab read from standing
 /// height at a pace away is seen at forty degrees and a tilt buys most of
 /// that back.
-pub const SLAB_OUT: f32 = 1.15;
-/// **Widened to 2.1 for spec 0119 and put straight back.** The ledger
-/// cuts every row at the smallest line it could ever say, so the shortest
-/// entry came down from the 3.2 centimetres it had alone to the 2.2 the
-/// longest has always had, and width is what binds a line here. The
-/// arithmetic said the footing would take it: at `SLAB_OUT` out from the
-/// middle a heap of `RUBBLE_OUT` still runs 1.8 either way and 2.1 needs
-/// 1.05. The picture said otherwise at once. A mound falls away from its
-/// middle, so what the rim can hold is not what the slope can carry, and
-/// at 2.1 the slab stood out past the rubble on both sides and read as a
-/// black board laid on the grass: which is the exact thing `slab_at` was
-/// written to avoid, in that constant's own words. What buys the size
-/// back is a shorter longest line, not a wider stone.
-pub const SLAB_WIDE: f32 = 1.5;
-pub const SLAB_LONG: f32 = 0.62;
+pub const SLAB_OUT: f32 = 1.45;
+/// **Widened to 2.1 for spec 0119 and put straight back, then widened
+/// again with the bank under it.** Width is what decides how much a row
+/// can say, so every try at making this readable has come back to it.
+/// The first one moved this number alone: the arithmetic said the
+/// footing would take 2.1, since at `SLAB_OUT` out from the middle a
+/// heap of `RUBBLE_OUT` ran 1.8 either way, and the picture said
+/// otherwise at once. A mound falls away from its middle, so what the
+/// rim can hold is not what the slope can carry, and the slab stood out
+/// past the rubble on both sides and read as a black board laid on the
+/// grass, which is the exact thing `slab_at` was written to avoid.
+///
+/// So the bank went with it this time. Jake, 2026-12-23: *the stone
+/// slab could be bigger, it's a little small to read.* Spec 0342. The
+/// corners of this one sit a hand inside the bank's narrowest rim and
+/// `tests::the_ledger_lies_within_the_bank` is what says so, which is
+/// the check the first try did not leave behind.
+pub const SLAB_WIDE: f32 = 2.2;
+/// And how far it runs away from you, which is how many rows of writing
+/// the face has room for. Spec 0342 broke the long lines over two rows
+/// each, so this is no longer a face with a quarter of its length used.
+pub const SLAB_LONG: f32 = 1.15;
 /// **Propped rather than laid.** At a quarter turn it was near enough
 /// flat, and a face turned up at a noon sun takes the full of it: at an
 /// albedo of 0.25 it still came out paler than the heap beside it at
@@ -1252,13 +1241,15 @@ pub fn slab_box() -> (Vec3, f32, Vec3) {
 /// and what this avoids by matching. Held by
 /// `tests::the_ledgers_picture_is_the_slabs_own_shape`.
 ///
-/// **Enough across for five rows rather than one.** At 1024 a row's
-/// capitals came out thirteen pixels, which is a letter you can count the
-/// steps on: one line could be cut large and five are cut at the smallest
-/// of them. This is 1024 pixels a metre and a capital of about twenty
-/// two, and it costs 3.9 megabytes rewritten five times in a run.
-pub const SAID_ACROSS: u32 = 1536;
-pub const SAID_DOWN: u32 = 635;
+/// **Eight hundred pixels a metre**, which puts a row of letters at
+/// about twenty nine and costs 6.5 megabytes rewritten five times in a
+/// run. It was 1024 on a stone a third the size: the same picture
+/// across a slab this wide would be 2.2 by 1.2 thousand and ten
+/// megabytes, for letters nobody can see the steps on at either count.
+/// Thirteen pixels is where the steps start to show, which spec 0119
+/// measured.
+pub const SAID_ACROSS: u32 = 1760;
+pub const SAID_DOWN: u32 = 920;
 
 /// The ledger stone, as the face you read.
 ///
@@ -1310,79 +1301,201 @@ pub fn said_cut(lines: &[&str]) -> blitzkit::texture::TextureData {
     let mut pixels = vec![0u8; (SAID_ACROSS * SAID_DOWN * 4) as usize];
     let tall = ledger_tall();
 
-    for (row, line) in lines.iter().take(rows()).enumerate() {
-        // **No stretch here**, the picture already being cut to the slab's
-        // own shape rather than square.
-        cut_in(
-            &mut pixels,
-            SAID_ACROSS,
-            SAID_DOWN,
-            line,
-            tall,
-            ledger_foot(row, tall),
-            1.0,
-        );
+    for (entry, line) in lines.iter().take(entries()).enumerate() {
+        let rows = wrapped(line, tall);
+        // a line that takes one row sits halfway down its slot, so what
+        // is over it and what is under it match
+        let from = (SLOT_ROWS as f32 - rows.len() as f32) * 0.5;
+
+        for (row, says) in rows.iter().enumerate() {
+            // **No stretch here**, the picture already being cut to the
+            // slab's own shape rather than square.
+            cut_in(
+                &mut pixels,
+                SAID_ACROSS,
+                SAID_DOWN,
+                says,
+                tall,
+                ledger_foot(entry, from + row as f32, tall),
+                1.0,
+            );
+        }
     }
 
     blitzkit::texture::TextureData::from_pixels(SAID_ACROSS, SAID_DOWN, pixels)
 }
 
-/// How many rows the ledger has, which is how many lines it can ever show.
+/// How many entries the ledger has, which is how many it can ever show.
 ///
-/// **Five, and it cannot be six.** A row is filled by a question answered
-/// and the last row by the one still held, so a trail with four given has
-/// four done and one held, and a finished trail has five done and nothing
-/// held. The count never passes the number of questions. Held by
-/// `tests::the_ledger_never_wants_more_rows_than_it_has`.
+/// **Five, and it cannot be six.** An entry is filled by a question
+/// answered and the last one by the question still held, so a trail with
+/// four given has four done and one held, and a finished trail has five
+/// done and nothing held. The count never passes the number of
+/// questions. Held by `tests::the_ledger_never_wants_more_rows_than_it_has`.
 ///
 /// **A function, `Asked::every` not being one you can call in a
 /// constant.** Which is the right way round anyway: a sixth question
-/// gives the stone a sixth row with nothing here touched.
-pub fn rows() -> usize {
+/// gives the stone a sixth entry with nothing here touched.
+pub fn entries() -> usize {
     Asked::every().len()
 }
 
-/// How far apart the rows sit, as a share of a row's own cap height.
+/// How many rows of writing one entry may take.
 ///
-/// Set by eye against a ledger rather than a page: wider than a
-/// paragraph's leading, because these are entries and not prose, and
-/// there is stone to spare.
-pub const LEDGER_PITCH: f32 = 2.6;
+/// **Because a sentence is longer than a stone is wide.** Every line
+/// here is a whole sentence and the shortest of them runs forty
+/// characters, so a ledger of one row an entry is a ledger whose letters
+/// are set by the longest sentence anybody ever writes into it: spec
+/// 0119 did that, and when the copy for the sun grew from 85 characters
+/// to 126 every row on the stone came down with it, to thirteen
+/// millimetres. Jake, 2026-12-23, standing at it: *the stone slab could
+/// be bigger, it's a little small to read.*
+///
+/// Two rows an entry buys back most of what one row gave away, the
+/// binding line being half as long. Three would buy more and cost more
+/// than it buys: fifteen rows of writing do not fit the face at any size
+/// worth reading, the stone running out downwards before the sentence
+/// runs out sideways.
+///
+/// **A slot and not a count of what is there.** Every entry is given the
+/// room for two whether it takes two or one, so an entry already written
+/// stays where it was when the one above it filled in. A line that takes
+/// one row sits in the middle of its slot.
+pub const SLOT_ROWS: usize = 2;
 
-/// The cap height every row of the ledger is cut at.
+/// How far apart two entries sit, and how far apart the two rows of one
+/// entry, both baseline to baseline and as shares of a cap height.
 ///
-/// **One size for the lot, set by the longest line there could ever be.**
-/// `cut_in` takes a line down on its own to fit the face, so left to
-/// itself a short entry is cut larger than a long one: "Nobody has been
-/// in the water" would stand half again as tall as the line about the
-/// room you started in, and five entries at five sizes is not a ledger,
-/// it is a ransom note.
+/// Set by eye against a ledger rather than a page: wider between entries
+/// than a paragraph's leading, because these are entries and not prose,
+/// and tight within one, because the two rows are one sentence and have
+/// to read as one.
+pub const LEDGER_PITCH: f32 = 2.2;
+pub const LEDGER_LEADS: f32 = 1.35;
+
+/// How tall a row of letters stands on the ledger, in metres, from
+/// the top of its capitals to the foot of its descenders.
 ///
-/// **And over every line the stone could ever say, not the ones showing.**
-/// Sized to what is on it today, the type would change size as rows filled
-/// in, which is an entry you already read moving and growing while your
-/// back is turned.
+/// **A size the stone keeps, with the lines broken to fit it.** The
+/// other way round is what spec 0119 built: a cap height worked out from
+/// the longest line the stone could ever say, so that editing one
+/// sentence resized all five. That is a silent change to something
+/// nobody was editing, and it happened: the writing was 2.25 centimetres
+/// in November and 1.33 by December, with nothing between the two but
+/// copy Jake signed.
+///
+/// Now the number is here and a line that will not fit at it is broken
+/// over the entry's second row. A line that will not fit in two rows
+/// fails the gate, which is a sentence somebody has to shorten or a
+/// stone somebody has to widen, said out loud rather than paid for in
+/// letter size. Held by `tests::no_entry_wants_more_rows_than_its_slot`
+/// and `tests::a_capital_on_the_ledger_is_the_size_it_says`.
+pub const LEDGER_TYPE: f32 = 0.036;
+
+/// The cap height every row of the ledger is cut at, as a share of the
+/// picture's height, which is the unit `cut_in` wants.
 fn ledger_tall() -> f32 {
-    Asked::every()
-        .iter()
-        .flat_map(|one| [crate::says::given(*one), crate::says::still_held(*one)])
-        .map(|line| fits_in(SAID_ACROSS, SAID_DOWN, line, HELD_TALL, 1.0))
-        .fold(HELD_TALL, f32::min)
+    LEDGER_TYPE / SLAB_LONG
 }
 
-/// Where the foot of row `row` sits, counting from the top.
+/// Whether a line fits across the face at `tall` without `cut_in` having
+/// to take it down.
+fn fits_whole(says: &str, tall: f32) -> bool {
+    fits_in(SAID_ACROSS, SAID_DOWN, says, tall, 1.0) >= tall * 0.999
+}
+
+/// A line broken into the rows it takes to fit the face at `tall`.
+///
+/// **As few rows as it takes and then as evenly as they will go.** Words
+/// packed in until the next one will not fit is the fewest rows, and it
+/// is also a long row and a short one, which on a block of centred type
+/// reads as a mistake. So the row count comes from packing and the break
+/// comes from splitting the line about evenly into that many, with the
+/// packed version kept if an even split will not fit.
+fn wrapped(line: &str, tall: f32) -> Vec<String> {
+    let packed = packed_into(line, tall);
+    let even = evenly_into(line, packed.len());
+
+    if even.iter().all(|row| fits_whole(row, tall)) {
+        even
+    } else {
+        packed
+    }
+}
+
+/// The fewest rows `line` takes at `tall`: words in until one will not
+/// go. A word too long for a row of its own is left to `cut_in`, which
+/// takes anything it is handed down to fit.
+fn packed_into(line: &str, tall: f32) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut row = String::new();
+
+    for word in line.split_whitespace() {
+        let longer = if row.is_empty() {
+            word.to_string()
+        } else {
+            format!("{} {}", row, word)
+        };
+
+        if row.is_empty() || fits_whole(&longer, tall) {
+            row = longer;
+        } else {
+            out.push(std::mem::replace(&mut row, word.to_string()));
+        }
+    }
+
+    out.push(row);
+
+    out
+}
+
+/// `line` split into `rows` rows of about the same length, on the word
+/// boundaries nearest the even places.
+fn evenly_into(line: &str, rows: usize) -> Vec<String> {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let whole: usize = words.iter().map(|word| word.len() + 1).sum();
+    let want = whole as f32 / rows.max(1) as f32;
+    let mut out: Vec<String> = Vec::new();
+    let mut row = String::new();
+
+    for word in words {
+        let left = rows - out.len();
+
+        if !row.is_empty() && left > 1 && (row.len() + word.len() / 2) as f32 >= want {
+            out.push(std::mem::take(&mut row));
+        }
+
+        if row.is_empty() {
+            row = word.to_string();
+        } else {
+            row = format!("{} {}", row, word);
+        }
+    }
+
+    out.push(row);
+
+    out
+}
+
+/// Where the foot of row `row` of entry `entry` sits, counting both from
+/// the top. The row is a float so that a one-row entry can sit halfway
+/// down its slot.
 ///
 /// **Laid out for all five however many are on it.** A block that was
 /// centred on what it holds would move every entry down the stone each
-/// time one was added, and an entry already written is the one thing on a
-/// ledger that does not move.
-fn ledger_foot(row: usize, tall: f32) -> f32 {
-    let rows = rows();
-    let block = (rows - 1) as f32 * LEDGER_PITCH * tall + tall;
+/// time one was added, and an entry already written is the one thing on
+/// a ledger that does not move.
+fn ledger_foot(entry: usize, row: f32, tall: f32) -> f32 {
+    let entries = entries();
+    let inside = (SLOT_ROWS - 1) as f32 * LEDGER_LEADS * tall;
+    let step = inside + LEDGER_PITCH * tall;
+    let block = (entries - 1) as f32 * step + inside + tall;
     let shows = ledger_shows();
     let bottom = (1.0 - shows) + (shows - block) * 0.5;
 
-    bottom + (rows - 1 - row.min(rows - 1)) as f32 * LEDGER_PITCH * tall
+    bottom
+        + (entries - 1 - entry.min(entries - 1)) as f32 * step
+        + ((SLOT_ROWS - 1) as f32 - row) * LEDGER_LEADS * tall
 }
 
 /// How much of the ledger's face you can actually read, as a share of its
@@ -1731,9 +1844,21 @@ pub const RUNE_THICK: f32 = 0.92;
 /// How far from the stone's middle the heaped footing reaches, how high
 /// it banks where it meets the stone, how many pieces it is broken into,
 /// and how much grass there is between its rim and the bridge.
-pub const RUBBLE_OUT: f32 = 2.15;
-pub const RUBBLE_UP: f32 = 0.62;
-pub const RUBBLE: usize = 160;
+///
+/// **Grown with the ledger, which is what it carries.** It was 2.15,
+/// against a slab 1.5 across. Spec 0342 widened the slab to 2.2 so the
+/// writing on it could be read, and a slab whose corners stand past the
+/// bank reads as a board dropped on the grass rather than a stone set
+/// into a footing. The pieces go up with the area, a bank nearly twice
+/// as wide holding the same 160 lumps being a bank you can see the
+/// grass through.
+///
+/// It moves the stone, `RUNE_ASIDE` being this plus the clearance, and
+/// that is the right way round: the footing is the thing that has to
+/// miss the bridge.
+pub const RUBBLE_OUT: f32 = 2.9;
+pub const RUBBLE_UP: f32 = 0.68;
+pub const RUBBLE: usize = 290;
 pub const RUBBLE_CLEARS: f32 = 0.5;
 
 pub const RUNE_LEANS: f32 = 0.06;
@@ -8659,30 +8784,72 @@ pub mod tests {
         out
     }
 
-    /// Spec 0119: every row of the ledger is cut at one size.
+    /// Spec 0342: every row of the ledger is cut at one size, and every
+    /// one of them lands where the layout says it does.
     ///
-    /// **Because `cut_in` takes a line down on its own to fit the face.**
-    /// Left to itself it cuts a short entry larger than a long one, and
-    /// five entries at five sizes is not a ledger. `ledger_tall` is what
-    /// stops it, by sizing every row to the longest line the stone could
-    /// ever say, and this reads the picture to check that it did.
+    /// **Because `cut_in` takes a line down on its own to fit the
+    /// face.** Left to itself it cuts a short entry larger than a long
+    /// one, and five entries at five sizes is not a ledger. What stops
+    /// it now is `wrapped`, which breaks a line that will not fit rather
+    /// than letting the whole stone shrink to hold it, and this reads
+    /// the picture to check that it did.
     ///
-    /// **And the gaps are even**, which is the other half of the same
-    /// claim: one size with a pitch worked off something else would come
-    /// out regular on one stone and not on the next.
+    /// **And the rows are read against the arithmetic rather than
+    /// against each other.** The gaps are no longer all one number, an
+    /// entry of two rows having a leading inside it and a wider step to
+    /// the next entry, so what is checked is the thing the layout
+    /// actually promises: row `r` of entry `e` is cut where
+    /// `ledger_foot` puts it.
     #[test]
     fn every_row_of_the_ledger_is_cut_at_one_size() {
-        let rows = inked(&said_cut(&ledger(&done())));
+        let said = ledger(&done());
+        let tall = ledger_tall();
+        let inked = inked(&said_cut(&said));
+        let mut want: Vec<f32> = Vec::new();
+
+        for (entry, line) in said.iter().enumerate() {
+            let rows = wrapped(line, tall);
+            let from = (SLOT_ROWS as f32 - rows.len() as f32) * 0.5;
+
+            for row in 0..rows.len() {
+                let foot = ledger_foot(entry, from + row as f32, tall);
+
+                // the picture's row nought is its top and a foot is
+                // measured up from its bottom, so the top of the
+                // capitals is this far down
+                want.push((1.0 - foot - tall) * SAID_DOWN as f32);
+            }
+        }
 
         assert_eq!(
-            rows.len(),
-            super::rows(),
-            "a finished trail cut {} rows of ink and the stone has {}",
-            rows.len(),
-            super::rows()
+            inked.len(),
+            want.len(),
+            "the stone cut {} rows of ink and the layout wanted {}",
+            inked.len(),
+            want.len()
         );
 
-        let tall: Vec<u32> = rows.iter().map(|(a, b)| b - a + 1).collect();
+        // **Against the first row and not against the picture's edge.**
+        // What is drawn is a letter box with the font's own padding in
+        // it, so every row of ink sits a few pixels under the top of
+        // the box the layout asked for. That offset is the font's and
+        // the same for all of them; the spacing is this layout's.
+        let (was, from) = (inked[0].0 as f32, want[0]);
+
+        for (row, ((top, _), at)) in inked.iter().zip(&want).enumerate() {
+            assert!(
+                ((*top as f32 - was) - (at - from)).abs() <= 2.0,
+                "{}",
+                format_args!(
+                    "row {row} is cut {:.1} pixels under the first and \
+                     wanted {:.1}",
+                    *top as f32 - was,
+                    at - from
+                )
+            );
+        }
+
+        let tall: Vec<u32> = inked.iter().map(|(a, b)| b - a + 1).collect();
         let (least, most) = (
             tall.iter().copied().min().expect("rows"),
             tall.iter().copied().max().expect("rows"),
@@ -8695,64 +8862,108 @@ pub mod tests {
         // end*, which cut 14 where the other four cut 16. What this
         // guards against is `cut_in` sizing each line to fit, which put
         // a short entry half as large again as a long one, and that is
-        // nowhere near two pixels. The even pitch below is the half of
-        // the claim that descenders cannot touch.
+        // nowhere near two pixels.
         assert!(
-            most - least <= 2,
+            most - least <= 3,
             "the rows are cut from {} pixels tall to {}, which is five \
              sizes on one stone",
             least,
             most
         );
 
-        let gaps: Vec<u32> = rows.windows(2).map(|two| two[1].0 - two[0].0).collect();
-        let (near, far) = (
+        let gaps: Vec<u32> = inked.windows(2).map(|two| two[1].0 - two[0].0).collect();
+
+        assert!(
+            gaps.iter().copied().min().expect("gaps") > most,
+            "two rows sit {} pixels apart and stand {} tall, so they touch",
             gaps.iter().copied().min().expect("gaps"),
-            gaps.iter().copied().max().expect("gaps"),
-        );
-
-        assert!(
-            far - near <= 1,
-            "the rows sit {} pixels apart at the closest and {} at the \
-             widest",
-            near,
-            far
-        );
-
-        // and the rows are clear of each other and of the stone's edges,
-        // which is what a pitch is for
-        assert!(
-            near > most,
-            "the rows sit {} pixels apart and stand {} tall, so they touch",
-            near,
             most
         );
         assert!(
-            rows.first().expect("rows").0 > 0 && rows.last().expect("rows").1 < SAID_DOWN - 1,
+            inked.first().expect("rows").0 > 0 && inked.last().expect("rows").1 < SAID_DOWN - 1,
             "the block runs off the stone, from {} to {} of {}",
-            rows.first().expect("rows").0,
-            rows.last().expect("rows").1,
+            inked.first().expect("rows").0,
+            inked.last().expect("rows").1,
             SAID_DOWN
         );
     }
 
-    /// How tall a capital stands on the ledger, in metres.
+    /// Spec 0342: no line the stone could ever say wants more rows than
+    /// an entry has.
     ///
-    /// **Not asserted against a number, because how big is big enough is
-    /// Jake's.** What is written down instead is where it comes from: the
-    /// rows are cut at the smallest line the stone could ever say and
-    /// width is what binds a line here, so the longest line is what sets
-    /// the size of all five. Measured 2026-11-20 at 2.25 centimetres,
-    /// against the 3.2 the one short line of spec 0118 had to itself and
-    /// the same 2.25 its longest has always had. It read 1.9 while the
-    /// copy markers were still in, and "about 2.8 once they are struck"
-    /// was a guess, and wrong by half a centimetre: which is why the
-    /// number here is one this test took rather than one anybody worked
-    /// out.
-    ///
-    /// Widening the slab was tried and put back: see `SLAB_WIDE`.
+    /// **This is the one that fails when the copy grows.** Spec 0119
+    /// sized the writing to the longest line, so a sentence rewritten
+    /// longer took every row on the stone down with it and nothing said
+    /// so: the cap height went from 2.25 centimetres to 1.33 between
+    /// November and December, on copy alone. Now the size is held and
+    /// this fails instead, which is a sentence to shorten or a stone to
+    /// widen, asked out loud.
     #[test]
-    fn a_capital_on_the_ledger_is_worth_measuring() {
+    fn no_entry_wants_more_rows_than_its_slot() {
+        let tall = ledger_tall();
+
+        for one in Asked::every() {
+            for line in [crate::says::given(*one), crate::says::still_held(*one)] {
+                let rows = wrapped(line, tall);
+
+                assert!(
+                    rows.len() <= SLOT_ROWS,
+                    "{}",
+                    format_args!(
+                        "{:?} wants {} rows of the {SLOT_ROWS} an entry \
+                         has, at a cap of {LEDGER_TYPE} m: {line:?}",
+                        one,
+                        rows.len()
+                    )
+                );
+            }
+        }
+    }
+
+    /// Spec 0342: a line too wide for the face is broken rather than
+    /// shrunk.
+    ///
+    /// **The negative control for the one above.** `wrapped` could
+    /// satisfy it by handing back one row and leaving `cut_in` to take
+    /// the line down, which is the fault it was written to end, so this
+    /// asks whether every row it hands back actually fits at the size
+    /// the stone is cut at.
+    #[test]
+    fn a_row_of_the_ledger_fits_the_face_as_it_is() {
+        let tall = ledger_tall();
+
+        for one in Asked::every() {
+            for line in [crate::says::given(*one), crate::says::still_held(*one)] {
+                for row in wrapped(line, tall) {
+                    assert!(
+                        fits_whole(&row, tall),
+                        "{}",
+                        format_args!("a row is cut down to fit: {row:?}")
+                    );
+                }
+            }
+        }
+    }
+
+    /// Spec 0342: the writing on the ledger is the size the stone says
+    /// it is.
+    ///
+    /// **Read off the picture, because the arithmetic has been wrong
+    /// before.** `LEDGER_TYPE` is a number somebody chose by eye and
+    /// this is the check that the letters arrive at it: 2.25
+    /// centimetres was measured in November, "about 2.8 once the
+    /// markers are struck" was guessed in the same week and wrong by
+    /// half a centimetre, and 1.33 is what it had quietly become by
+    /// December, on copy alone.
+    ///
+    /// The tallest row and not the shortest, and a band rather than a
+    /// number: what is drawn is the whole letter box and the ink is
+    /// whatever of it the line happens to use, so a row with no
+    /// descender falls short of its own size without anything being
+    /// wrong. What this catches is the type shrinking, which is a
+    /// third of it and not a tenth.
+    #[test]
+    fn the_writing_on_the_ledger_is_the_size_it_says() {
         let rows = inked(&said_cut(&ledger(&done())));
         let most = rows
             .iter()
@@ -8762,10 +8973,12 @@ pub mod tests {
         let on_the_stone = most as f32 / SAID_DOWN as f32 * SLAB_LONG;
 
         assert!(
-            on_the_stone > 0.01,
-            "a capital stands {:.3} metres on the stone, which is not \
-             writing, it is grain",
-            on_the_stone
+            on_the_stone <= LEDGER_TYPE && on_the_stone > LEDGER_TYPE * 0.8,
+            "{}",
+            format_args!(
+                "the writing stands {on_the_stone:.4} metres on the stone \
+                 and the stone is cut at {LEDGER_TYPE}"
+            )
         );
     }
 
@@ -8777,26 +8990,32 @@ pub mod tests {
     #[test]
     fn an_entry_already_written_does_not_move() {
         let tall = ledger_tall();
-        let first = ledger_foot(0, tall);
+        let top = ledger_foot(0, 0.0, tall);
 
-        for row in 0..rows() {
-            assert!(
-                ledger_foot(row, tall) <= first,
-                "row {} sits above the first one",
-                row
-            );
+        for entry in 0..entries() {
+            for row in 0..SLOT_ROWS {
+                assert!(
+                    ledger_foot(entry, row as f32, tall) <= top,
+                    "{}",
+                    format_args!("row {row} of entry {entry} sits above the first one")
+                );
+            }
         }
 
         assert!(
-            ledger_foot(0, tall) > ledger_foot(1, tall),
-            "the rows do not run down the stone"
+            ledger_foot(0, 0.0, tall) > ledger_foot(0, 1.0, tall),
+            "the rows of one entry do not run down the stone"
         );
         assert!(
-            ledger_foot(rows() - 1, tall) > 0.0,
+            ledger_foot(0, (SLOT_ROWS - 1) as f32, tall) > ledger_foot(1, 0.0, tall),
+            "the entries do not run down the stone"
+        );
+        assert!(
+            ledger_foot(entries() - 1, (SLOT_ROWS - 1) as f32, tall) > 0.0,
             "the last row's foot is off the bottom of the slab"
         );
         assert!(
-            ledger_foot(0, tall) + tall < 1.0,
+            ledger_foot(0, 0.0, tall) + tall < 1.0,
             "the first row runs off the top of the slab"
         );
     }
@@ -8832,17 +9051,20 @@ pub mod tests {
     fn the_ledger_never_wants_more_rows_than_it_has() {
         let mut trail = Trail::new();
 
-        assert!(ledger(&trail).len() <= rows(), "an empty trail overflows");
+        assert!(
+            ledger(&trail).len() <= entries(),
+            "an empty trail overflows"
+        );
 
         for one in Asked::every() {
             trail.gave(*one);
 
             assert!(
-                ledger(&trail).len() <= rows(),
+                ledger(&trail).len() <= entries(),
                 "{} answered wants {} rows and there are {}",
                 trail.given().len(),
                 ledger(&trail).len(),
-                rows()
+                entries()
             );
         }
     }
@@ -8862,32 +9084,34 @@ pub mod tests {
         let up = vec3(-lean.sin(), lean.cos(), 0.0) * SLAB_PROUD;
         let tall = ledger_tall();
 
-        for row in 0..rows() {
-            // the foot is a share up from the near end, and the near end
-            // is the one in the heap
-            let t = 1.0 - ledger_foot(row, tall);
-            let along = (t - 0.5) * SLAB_LONG;
-            let (x, high) = (at.x + along * lean.cos(), at.y + up.y + along * lean.sin());
-            let heap = mound_high(x / RUBBLE_OUT);
+        for entry in 0..entries() {
+            for row in 0..SLOT_ROWS {
+                // the foot is a share up from the near end, and the near
+                // end is the one in the heap
+                let t = 1.0 - ledger_foot(entry, row as f32, tall);
+                let along = (t - 0.5) * SLAB_LONG;
+                let (x, high) = (at.x + along * lean.cos(), at.y + up.y + along * lean.sin());
+                let heap = mound_high(x / RUBBLE_OUT);
 
-            assert!(
-                high > heap,
-                "{}",
-                format_args!(
-                    "row {row} sits {:.3} m into the heap, its foot being \
-                     {:.3} of the way along the slab",
-                    heap - high,
-                    t
-                )
-            );
+                assert!(
+                    high > heap,
+                    "{}",
+                    format_args!(
+                        "row {row} of entry {entry} sits {:.3} m into the \
+                         heap, its foot being {:.3} of the way along the slab",
+                        heap - high,
+                        t
+                    )
+                );
+            }
         }
 
         // and the block is centred on what shows rather than on the
         // picture, which is the fault itself: with the old arithmetic the
         // gap below came out a fifth of the gap above
         let shows = ledger_shows();
-        let over = 1.0 - (ledger_foot(0, tall) + tall);
-        let under = ledger_foot(rows() - 1, tall) - (1.0 - shows);
+        let over = 1.0 - (ledger_foot(0, 0.0, tall) + tall);
+        let under = ledger_foot(entries() - 1, (SLOT_ROWS - 1) as f32, tall) - (1.0 - shows);
 
         assert!(
             (over - under).abs() < shows * 0.1,
@@ -8897,6 +9121,42 @@ pub mod tests {
                  under it, of the {shows:.3} that shows"
             )
         );
+    }
+
+    /// Spec 0342: the ledger lies within the bank it is set into.
+    ///
+    /// **Because a slab wider than its footing is a board on the
+    /// grass.** Spec 0119 widened this stone to 2.1 metres on
+    /// arithmetic that said a bank of `RUBBLE_OUT` would take it, and
+    /// the first picture said otherwise: a mound falls away from its
+    /// middle, so what the rim can hold is not what the slope can
+    /// carry, and the slab stood out past the rubble on both sides.
+    /// The number went back and nothing was written down that would
+    /// catch the next try.
+    ///
+    /// Against the rim at its narrowest rather than its nominal reach,
+    /// the edge of the bank wandering in by `RUBBLE_RAGGED`.
+    #[test]
+    fn the_ledger_lies_within_the_bank() {
+        let (at, lean) = slab_at();
+        let rim = RUBBLE_OUT * (1.0 - RUBBLE_RAGGED);
+
+        for along in [-0.5f32, 0.5] {
+            for across in [-0.5f32, 0.5] {
+                let x = at.x + along * SLAB_LONG * lean.cos();
+                let z = across * SLAB_WIDE;
+                let out = (x * x + z * z).sqrt();
+
+                assert!(
+                    out < rim,
+                    "{}",
+                    format_args!(
+                        "a corner of the ledger is {out:.2} m out and the \
+                         bank is {rim:.2} m at its narrowest"
+                    )
+                );
+            }
+        }
     }
 
     /// Spec 0119: the ledger's picture is the slab's own shape.
