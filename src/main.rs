@@ -2162,6 +2162,11 @@ struct Arcade {
     /// The verge down either side of the ramp, per `bridge::KERB_UP`.
     kerbs: [Option<MeshId>; 2],
     dome: Option<MeshId>,
+    /// The turn out of your own terms into the world's, carried with you
+    /// rather than worked out from where you are. Spec 0350. Nothing until
+    /// a step has carried it, which is what a pose, a door and a test
+    /// standing the camera in a room all leave it as.
+    carried: Option<glam::Quat>,
     /// The bolts a strike can be drawn with, per spec 0348, and which
     /// strike is standing where: the place you were when it flashed, so
     /// the bolt holds still while you walk under it.
@@ -3239,6 +3244,7 @@ impl Arcade {
             neck: None,
             kerbs: [None; 2],
             dome: None,
+            carried: None,
             bolts: Vec::new(),
             struck_from: None,
             moon: None,
@@ -4281,6 +4287,7 @@ impl Arcade {
         self.room.ease(dt);
 
         self.at = walk::shoved(self.at, RADIUS, &self.room.leaves());
+        self.carry_the_frame();
     }
 
     /// The aiming and the moving of one frame.
@@ -4537,6 +4544,7 @@ impl Arcade {
         }
         self.at = at;
         self.falling = falling;
+        self.carry_the_frame();
 
         // **And the deck you are being carried along stays in the frame**,
         // per `DECK_IN_VIEW`. Only while it is carrying you: standing on
@@ -15122,6 +15130,7 @@ impl Arcade {
     /// looking exactly like the one that went in.
     fn stand(&mut self, pose: Pose) {
         self.at = pose.at;
+        self.carried = None;
 
         // **Put back the number the plate printed, which is a world `y`
         // and not a height along your up.** Spec 0136. `looking_from`
@@ -15423,7 +15432,8 @@ impl Arcade {
         self.turned() * vec3(sin, 0.0, -cos)
     }
 
-    /// The turn out of your own terms into the world's. Spec 0047.
+    /// Which way is up where you are standing, by whatever is under your
+    /// feet. Spec 0047, and carried by `carry_the_frame` since spec 0350.
     ///
     /// **Your own up, wherever you are standing.** Out on the ball your up
     /// is away from the world's middle, so the ground stays under your
@@ -15441,7 +15451,7 @@ impl Arcade {
     /// straight ahead put you face down at the floor with the storehouse
     /// beside you rising off the top of the frame. Jake, 2026-12-15:
     /// *i'm still at a tilt.*
-    fn turned(&self) -> glam::Quat {
+    fn standing_up(&self) -> Vec3 {
         // **And Valhalla's own ball where you are on it, per spec 0298.**
         // It is a world a twentieth of the size carried over this one, so
         // twenty metres from its crown its up is seven degrees off the
@@ -15482,14 +15492,86 @@ impl Arcade {
         )
         .is_some();
 
-        let up = match on_the_deck {
+        match on_the_deck {
             true => world::up_at(self.at),
             false => {
                 valhalla::up_at(self.room.reaches, self.at).unwrap_or_else(|| world::up_at(self.at))
             }
-        };
+        }
+    }
 
-        glam::Quat::from_rotation_arc(Vec3::Y, up)
+    /// The turn out of your own terms into the world's, which you carry
+    /// rather than work out again. Spec 0350.
+    ///
+    /// **Brought into line with the ground before it is handed out**, since
+    /// the carrying is done by the stepping and a great deal here puts the
+    /// body somewhere without a step: a pose, a door, a test standing the
+    /// camera in a room. A frame whose up is not the up under your feet is
+    /// a world drawn on its side, which is what forty-six pictures came
+    /// back as. Where the two agree this is the frame as carried; where
+    /// they are a jump apart it is the frame that place is owed.
+    fn turned(&self) -> glam::Quat {
+        Self::carried_to(self.carried, self.standing_up())
+    }
+
+    /// That frame, brought to this up. The one account of what carrying
+    /// one means, so the frame handed out and the frame kept cannot
+    /// disagree about it.
+    fn carried_to(carried: Option<glam::Quat>, up: Vec3) -> glam::Quat {
+        let Some(carried) = carried else {
+            return glam::Quat::from_rotation_arc(Vec3::Y, up);
+        };
+        let was = carried * Vec3::Y;
+        let apart = was.angle_between(up);
+
+        // **A frame that already agrees is handed back as it stands**,
+        // rather than turned by nothing and normalised. Those two are the
+        // same frame and not the same bits, and the village's picture is
+        // held against its reference by the pixel: a turn of a hundred
+        // thousandth of a degree moved seven pixels in a thousand, all of
+        // them in the one bright cloud and the lit windows, where a
+        // channel's worth is half a step away in either direction.
+        if apart < Self::AGREES {
+            return carried;
+        }
+
+        match apart > Self::A_JUMP.to_radians() {
+            true => glam::Quat::from_rotation_arc(Vec3::Y, up),
+            false => (glam::Quat::from_rotation_arc(was, up) * carried).normalize(),
+        }
+    }
+
+    /// How far your up may move in one step and still be the same step.
+    ///
+    /// **A tenth of a degree is forty metres of this world**, and the
+    /// fastest thing anybody does here is 400 metres a second, which is
+    /// seven metres a frame. Two degrees is eight hundred metres in one
+    /// step: a door, the glass, the tesseract, or a pose. Those are not
+    /// steps and the frame is worked out fresh for them, the way it was
+    /// worked out fresh for everything until spec 0350.
+    const A_JUMP: f32 = 2.0;
+
+    /// And how little of a turn is no turn at all, in radians: a
+    /// millionth, which is a twenty thousandth of a degree.
+    const AGREES: f32 = 1e-6;
+
+    /// Carry the frame along with the step just taken. Spec 0350.
+    ///
+    /// **Turned by the turn the ground took, rather than read off where
+    /// you are.** Read off where you are, the frame is the shortest turn
+    /// from the world's Y to your up, which is a grid with its pole at
+    /// the arcade: holding one heading walks you round that pole instead
+    /// of straight, and at the far side of the world it has no answer at
+    /// all. Flown across, a held heading left its own great circle by 35
+    /// degrees in a minute and ended up circling the point opposite the
+    /// building, 9,999 metres out of a half lap of 10,000.
+    ///
+    /// Carried, the frame is turned by the same turn that took the ground
+    /// under your feet from where it was to where it is, which is the
+    /// shortest turn between those two ups and nothing else. A heading
+    /// then means the heading you had.
+    fn carry_the_frame(&mut self) {
+        self.carried = Some(Self::carried_to(self.carried, self.standing_up()));
     }
 
     /// How far you may tilt, here and now. Spec 0138.
@@ -32161,6 +32243,96 @@ mod tests {
             "nothing was touched for a second and it turned {:.3} and tilted {:.3}",
             one.yaw - yaw,
             one.pitch - pitch
+        );
+    }
+
+    /// Flies one from where it is on the heading it holds, and says how
+    /// far off the line it started on it ended up, in degrees.
+    ///
+    /// The line is the great circle through where it stood and the way it
+    /// was pointing, which is the only straight there is on a ball. Its
+    /// plane has one normal; a flight that stays on it never leaves that
+    /// plane, so the angle out of the plane at the end is the whole of
+    /// the fault.
+    fn flown_off_its_line(one: &mut Arcade, seconds: f32) -> f32 {
+        let middle = world::middle();
+        let from = one.at - middle;
+        let along = one.facing();
+        let plane = from.cross(along).normalize();
+
+        one.walking = [true, false, false, false];
+        for _ in 0..frames(seconds) {
+            one.aimed_and_moved(1.0 / 60.0);
+        }
+
+        90.0 - (one.at - middle)
+            .normalize()
+            .dot(plane)
+            .acos()
+            .to_degrees()
+            .abs()
+    }
+
+    /// Stands one out in the field, that high up and pointing that way.
+    fn flying_at(over: f32, out: f32, yaw: f32) -> Arcade {
+        let mut one = at_the_door();
+
+        one.going = Going::Flying;
+        one.at = world::placed(vec3(out, over, 0.0));
+        one.carried = None;
+        one.eye = over;
+        one.yaw = yaw;
+        one.pitch = 0.0;
+        one
+    }
+
+    /// Spec 0350: a heading you hold is a line you hold.
+    ///
+    /// **Across and not out**, because the fault is invisible along a
+    /// radius. Worked out from where you are, the frame is a grid with
+    /// its pole at the arcade, and a line out from the pole is a line
+    /// the grid agrees with. Everything else bends: flown across, a held
+    /// heading used to leave its own great circle by 35 degrees in a
+    /// minute and end up circling the point opposite the building.
+    #[test]
+    fn a_heading_held_while_flying_stays_on_its_own_line() {
+        for yaw in [
+            std::f32::consts::PI,
+            std::f32::consts::FRAC_PI_4,
+            std::f32::consts::FRAC_PI_2 * 3.0,
+        ] {
+            let mut one = flying_at(400.0, 2000.0, yaw);
+            let off = flown_off_its_line(&mut one, 60.0);
+
+            assert!(
+                off.abs() < 1.0,
+                "a minute held at {} radians left its own line by {} degrees",
+                yaw,
+                off,
+            );
+        }
+    }
+
+    /// Spec 0350: and a jump is worked out fresh, so a heading written
+    /// down for a place still means there what it says.
+    #[test]
+    fn a_jump_works_the_frame_out_fresh() {
+        let mut one = flying_at(400.0, 2000.0, std::f32::consts::PI);
+
+        flown_off_its_line(&mut one, 10.0);
+
+        // the other side of the world, which is what the glass does
+        one.at = world::placed(vec3(0.0, 400.0, world::around() * 0.5));
+        one.carry_the_frame();
+
+        let fresh = glam::Quat::from_rotation_arc(Vec3::Y, one.standing_up());
+        let apart = one.turned().angle_between(fresh).to_degrees();
+
+        assert!(
+            apart < 0.1,
+            "a jump to the far side carried the frame instead, {} degrees \
+             off the one that place is owed",
+            apart,
         );
     }
 
