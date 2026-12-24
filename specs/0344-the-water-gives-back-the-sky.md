@@ -56,16 +56,25 @@ painted panel.
 - And is only asked for when it is in front of you and near enough. — `elysium::tests::the_crossing_gives_back_only_what_is_looked_at`
 - What it looks like. — `tests::elysium_is_drawn_from_the_stair`, `tests::the_colonnade_is_drawn_from_the_water`, `tests::elysium_is_drawn_from_above`, `tests::the_crop_is_drawn_from_inside_it`
 
+## And then the ripples
+
+Jake, the same day: *do the fine ripples*. Engine spec 0160 is the
+answer, and it is not the bump map this section first said it would be.
+The engine was already painting six ripples on every body of water, a
+tenth of a metre to a metre long, and summing them at the nodes: on this
+water, whose nodes are 2.3 metres apart, every one of them fell through
+the grid. Summed per pixel instead they are there at any distance and on
+any grid, and each fades out as it passes what a pixel can hold, so the
+crossing is chop at your feet and a mirror at its far end.
+
+Nothing in this game changed but the four calls that hand the engine a
+water mesh, which now hand it the body as well.
+
 ## Out of scope
 
 **Looking straight down into it.** You see the water's own colour and
 almost nothing of the bed, which is what it did before this and is about
 what is under the surface rather than what is over it.
-
-**Fine ripples.** The chop is a grid 2.3 metres across, per spec 0133,
-so the reflection breaks at that scale and is smooth under it. What
-would fix it is a bump map on the surface, which the engine already
-reads and this water does not have.
 
 **Clouds the sky paints rather than draws.** The mirror shows the scene,
 so a cloud drawn as a body is reflected and anything painted on the

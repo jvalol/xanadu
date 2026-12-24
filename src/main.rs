@@ -15864,7 +15864,11 @@ impl Game for Arcade {
 
         if let Some(mesh) = self.pond_mesh {
             if outside && in_sight(&eye, spreads(&self.pool_in_the_garden)) {
-                renderer.update_mesh(mesh, &self.pool_in_the_garden.surface());
+                renderer.update_water_mesh(
+                    mesh,
+                    &self.pool_in_the_garden.surface(),
+                    &self.pool_in_the_garden,
+                );
             }
         }
 
@@ -15873,7 +15877,11 @@ impl Game for Arcade {
         // on is a bill nobody can see, which is `SEES`'s argument again.
         if let Some(mesh) = self.elysium_sea_mesh {
             if self.layer == layers::ELYSIUM && in_sight(&eye, spreads(&self.elysium_sea)) {
-                renderer.update_mesh(mesh, &elysium::sea_laid(&self.elysium_sea));
+                renderer.update_water_mesh(
+                    mesh,
+                    &elysium::sea_laid(&self.elysium_sea),
+                    &self.elysium_sea,
+                );
             }
         }
         if let Some(mesh) = self.pond_field_mesh {
@@ -15894,7 +15902,7 @@ impl Game for Arcade {
         }
         if let Some(mesh) = self.pool_mesh {
             if stood_in(spa::room(self.room.reaches), self.looking_from()) {
-                renderer.update_mesh(mesh, &self.pool.surface());
+                renderer.update_water_mesh(mesh, &self.pool.surface(), &self.pool);
             }
         }
         // the crust every frame and one of the other three beside it, per
@@ -16003,7 +16011,7 @@ impl Game for Arcade {
             // and held inside the tub's turned wall, per spec 0218: the
             // engine's water is a box and this one is not.
             spa::hold_water_in_the_tub(&mut sheet, self.tub.at, spa::TUB);
-            renderer.update_mesh(mesh, &sheet);
+            renderer.update_water_mesh(mesh, &sheet, &self.tub);
         }
 
         // and the fountain's thread, whose beads run down it. Written over
@@ -16623,7 +16631,7 @@ impl Game for Arcade {
         }
 
         self.elysium_sea_mesh =
-            Some(renderer.add_water_mesh(&elysium::sea_laid(&self.elysium_sea)));
+            Some(renderer.add_water_mesh(&elysium::sea_laid(&self.elysium_sea), &self.elysium_sea));
         // **And spec 0133's ground, which is the world's own ball.** It
         // was a tiled plane three hundred metres across that followed the
         // eye, with a ring of 56 hills round it to hide its edge; spec
@@ -16778,7 +16786,9 @@ impl Game for Arcade {
             .iter()
             .map(|seed| renderer.add_mesh(&garden::slab_mesh(*seed)))
             .collect();
-        self.pond_mesh = Some(renderer.add_water_mesh(&self.pool_in_the_garden.surface()));
+        self.pond_mesh = Some(
+            renderer.add_water_mesh(&self.pool_in_the_garden.surface(), &self.pool_in_the_garden),
+        );
         self.pond_field_mesh = Some(renderer.add_mesh(&pond::water_mesh(
             self.room.reaches,
             &self.pond_in_the_field,
@@ -17235,11 +17245,11 @@ impl Game for Arcade {
             .collect();
         self.named = Some(renderer.add_texture(&blitzkit::text::drawn(neon::SAYS, neon::TEXELS)));
         self.baths = Some(renderer.add_texture(&blitzkit::text::drawn(spa::SAYS, spa::TEXELS)));
-        self.pool_mesh = Some(renderer.add_water_mesh(&self.pool.surface()));
+        self.pool_mesh = Some(renderer.add_water_mesh(&self.pool.surface(), &self.pool));
         let mut sheet = self.tub.surface();
 
         spa::hold_water_in_the_tub(&mut sheet, self.tub.at, spa::TUB);
-        self.tub_mesh = Some(renderer.add_water_mesh(&sheet));
+        self.tub_mesh = Some(renderer.add_water_mesh(&sheet, &self.tub));
         self.point_mesh = Some(renderer.add_mesh(&sign::point_mesh()));
         self.hung = Some(renderer.add_mesh(&room::hung_mesh()));
         // counted off the nook rather than off the quad, so a plank is the same
@@ -32438,7 +32448,13 @@ mod tests {
         let mut found = 0;
 
         for (n, line) in run.iter().enumerate() {
-            if !line.contains("renderer.update_mesh(") && !line.contains("renderer.write_texture(")
+            // **Every shape of the call**, per engine spec 0160: a water
+            // mesh is rebuilt with `update_water_mesh` now, which the
+            // first spelling of this does not match, and four of the
+            // eight writes quietly left the count.
+            if !["update_mesh(", "update_water_mesh(", "write_texture("]
+                .iter()
+                .any(|call| line.contains(&format!("renderer.{}", call)))
             {
                 continue;
             }
