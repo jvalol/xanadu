@@ -38,6 +38,22 @@ what a fire does rather than a fire. It is one fire now: 0.7 m across the bed,
 for it, so the engine marches a body round the line the trench runs along
 rather than round a point, and a fire with no length is drawn exactly as it was.
 
+**And wood on it, because a fire has to be burning something.** Jake, on the
+first clip: *there's no logs or coals either.* The coals were there and under
+an opaque fire; the wood was not there at all, so what stood in the trench was
+a flame coming out of a floor. `valhalla::wood` lays a row of them the length
+of the bed, derived off the bed rather than counted, each one its own length,
+place and turn off square, charred where the flame has left it and glowing
+where the flame is on it. The fire stands on top of them and not on the coals,
+which is `chess::burns`'s rule at sixteen metres: a fire whose base is under
+its own fuel has its root hidden and its flames coming up beside the logs.
+
+**They are lit and not plain.** A flat colour on a cylinder is a lozenge. The
+chess room's three are small enough that nobody minds; a metre and a third of
+one lying in the open reads as cardboard, and the round of it has to be in the
+shading. A colour over one glows with no light on it, which is what the hot
+ones are.
+
 **330 kW because the flame is a metre.** The power is the one number here
 picked by eye, everything else following from it and the bed, and a metre is a
 fire you see the length of a hall standing well under the ties at 3.05. The
@@ -70,6 +86,9 @@ would have stood out past the jambs. It is 0.46 now, with the breast standing
   both sides. `valhalla::tests::the_fire_is_on_the_coals_and_nowhere_else`
 - The trench stands a metre, which is under the ties.
   `valhalla::tests::the_trench_stands_a_metre`
+- Every log lies in the trench, on the coals and inside the stones round them,
+  however far off square it was thrown.
+  `valhalla::tests::the_wood_lies_in_the_trench`
 
 ## What this does not do
 
@@ -89,8 +108,14 @@ own by.
 root of a flame is steady, which over half a metre of hearth is right and over
 fifteen metres draws a bar of light. Blitzkit's field reads where the wood is
 along a fire's length and drops what is fed least to two fifths of what is fed
-most, so the trench has bright stretches and low ones. It stands still, being
-the wood rather than the flame.
+most, lower and narrower both, so the trench has bright stretches and low ones
+with the coals showing between them. It stands still, being the wood rather
+than the flame.
+
+**And nothing of it touches the wall of its box.** The first clip had straight
+diagonal edges across the top of the flame, which is the box: at sixteen
+metres a tongue reaching the ceiling of it is cut on a line you can see a
+hall's length away. Blitzkit 0166 fades the field out before the wall now.
 
 **`cellar::flames` is gone, and `aim::FIRE` with it.** Nothing drew the three
 cones any more once the cabins stopped, so the function, `cabin::flame_at`

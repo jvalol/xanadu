@@ -10378,9 +10378,64 @@ impl Arcade {
         scene.push_material(
             cube,
             &rides(Transform::at(bed.center()).with_scale(bed.size())),
-            aim::HEARTH_COALS,
+            aim::COAL,
             aim::MATTE,
         );
+
+        // and coals on it rather than one hot slab, per `valhalla::embers`
+        if let Some(peg) = self.peg {
+            for (at, wide, roll) in valhalla::embers(reaches) {
+                let hot = cellar::flicker(self.since * (0.7 + roll) + at.x);
+
+                // **Plain, where the logs are lit.** A log is a metre
+                // of cylinder and wants the round of it in the
+                // shading; a coal is a hand's width and wants to stay
+                // the colour it is. Lit, the dark ones took the
+                // firelight full on and came out as cream gravel,
+                // which is what spec 0280's bed in a cabin already
+                // draws plain and for the same reason.
+                scene.push_plain(
+                    peg,
+                    &rides(Transform::at(at).with_scale(vec3(wide * 0.5, 0.035, wide * 0.5))),
+                    match roll > 0.42 {
+                        true => aim::EMBER * hot,
+                        false => aim::COAL,
+                    },
+                );
+            }
+        }
+
+        // the wood on it, which is what is alight: charred where the
+        // flame has left it, glowing where the flame is on it, and
+        // breathing with the fire rather than standing at one heat
+        for (n, (at, long, turn, heat)) in valhalla::wood(reaches).into_iter().enumerate() {
+            let own = bridge::burning(self.since + n as f32 * 0.83);
+            let alight = heat * (0.3 + own * 0.35);
+
+            // **Lit and not plain.** A flat colour on a cylinder is a
+            // lozenge: the chess room's three are small enough that
+            // nobody minds, and a metre and a third of one lying in
+            // the open reads as a slab of cardboard. Lit, the round of
+            // it is in the shading, and a colour over one glows with
+            // no light on it, which is what the hot ones want.
+            scene.push_material(
+                self.peg.unwrap_or(cube),
+                &rides(
+                    Transform::at(at)
+                        .with_rotation(
+                            glam::Quat::from_rotation_y(turn)
+                                * glam::Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+                        )
+                        .with_scale(vec3(
+                            valhalla::LOG_THICK * 0.5,
+                            long,
+                            valhalla::LOG_THICK * 0.5,
+                        )),
+                ),
+                aim::LOG.lerp(aim::EMBER, alight),
+                aim::MATTE,
+            );
+        }
 
         // and the fire itself, which is one fire and not a row of them:
         // the engine marches a body round the line the trench runs

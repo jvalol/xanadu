@@ -2290,11 +2290,129 @@ pub const FLAME_GROWS: f32 = 0.75;
 pub const KILOWATTS: f32 = 330.0;
 pub const SOOT: f32 = 0.55;
 
-/// Where the fire stands, which is on top of the coals.
+/// How thick a log on the fire is, how long before its own size, and
+/// how close together they lie as a share of their own length.
+///
+/// **A fire has to be burning something.** The trench had a bed of
+/// coals and nothing on it, so what stood in it was a flame coming out
+/// of a floor. Jake, on the first clip of the marched fire: *there's no
+/// logs or coals either.* The coals were there and under an opaque
+/// fire; the wood was not there at all.
+pub const LOG_THICK: f32 = 0.17;
+pub const LOG_LONG: f32 = 1.3;
+pub const LOG_LAPS: f32 = 0.72;
+
+/// How far off the trench's own line one may be turned, in radians.
+///
+/// **Because a row of them square to the trench is a railway.** Wood
+/// goes on a fire by being thrown at it.
+pub const LOG_SKEW: f32 = 0.5;
+
+/// The wood on the fire: where the middle of each log is, how long it
+/// is, how far round it is turned, and how hot it has got.
+///
+/// **The last of those because a log in a fire is not brown.** Wood
+/// that has been in a 330 kW trench for an hour is charred black where
+/// the flame has left it and glowing where the flame is on it, and
+/// drawn in `aim::LOG` the whole row came out as grey slabs lying in a
+/// gutter. The heat is what the one is lerped to the other by.
+///
+/// Off a hash rather than a table, the way `flame_sits` is, so no two
+/// are alike and the row is the same from one frame to the next.
+pub fn wood(reaches: f32) -> Vec<(Vec3, f32, f32, f32)> {
+    let bed = coals(reaches);
+    let room = (bed.size().x - LOG_LONG).max(0.0);
+    let many = (room / (LOG_LONG * LOG_LAPS)).ceil() as usize;
+
+    (0..many)
+        .map(|n| {
+            let mut hash = (n as u32 + 1).wrapping_mul(0x9e37_79b9);
+
+            hash ^= hash >> 15;
+            hash = hash.wrapping_mul(0x85eb_ca6b);
+            hash ^= hash >> 13;
+
+            let aside = (hash & 0x3ff) as f32 / 1023.0 - 0.5;
+            let round = ((hash >> 10) & 0x3ff) as f32 / 1023.0 - 0.5;
+            let lift = ((hash >> 20) & 0xff) as f32 / 255.0;
+            let heat = ((hash >> 28) & 0xf) as f32 / 15.0;
+            let long = LOG_LONG * (0.78 + lift * 0.44);
+            let turn = round * LOG_SKEW;
+            // how far off the middle it may lie and still be in the
+            // trench, which is what the turn has eaten into
+            let over = (bed.size().z - LOG_THICK - long * turn.sin().abs()).max(0.0);
+
+            (
+                vec3(
+                    bed.min.x + LOG_LONG * 0.5 + (n as f32 + 0.5) / many as f32 * room,
+                    bed.max.y + LOG_THICK * (0.5 + lift * 0.5),
+                    bed.center().z + aside * over,
+                ),
+                long,
+                turn,
+                heat,
+            )
+        })
+        .collect()
+}
+
+/// How big a coal on the bed is and how far apart they lie.
+pub const COAL_WIDE: f32 = 0.11;
+pub const COAL_APART: f32 = 0.19;
+
+/// The coals on the bed: where each one is, how big it is, and a roll
+/// of its own between nought and one, which is what decides whether it
+/// is alight.
+///
+/// **Because a slab is a hot plate.** The bed was one box in
+/// `aim::HEARTH_COALS`, which under three lamps came out as fifteen
+/// metres of polished copper and was the brightest thing in the hall
+/// the moment the fire stopped hiding it. Coals are small, uneven and
+/// mostly dark, and the few that are not are what the eye calls a
+/// fire. Spec 0280 had already found this in a cabin; the hall is the
+/// same lesson at twenty times the length.
+pub fn embers(reaches: f32) -> Vec<(Vec3, f32, f32)> {
+    let bed = coals(reaches);
+    let many = (bed.size().x / COAL_APART).ceil() as usize;
+
+    (0..many)
+        .map(|n| {
+            let mut hash = (n as u32 + 7).wrapping_mul(0x9e37_79b9);
+
+            hash ^= hash >> 15;
+            hash = hash.wrapping_mul(0x85eb_ca6b);
+            hash ^= hash >> 13;
+
+            let aside = (hash & 0x3ff) as f32 / 1023.0 - 0.5;
+            let big = ((hash >> 10) & 0x3ff) as f32 / 1023.0;
+            let roll = ((hash >> 20) & 0x3ff) as f32 / 1023.0;
+            let wide = COAL_WIDE * (0.7 + big * 0.7);
+
+            (
+                vec3(
+                    bed.min.x + (n as f32 + 0.5) / many as f32 * bed.size().x,
+                    bed.max.y,
+                    bed.center().z + aside * (bed.size().z - wide),
+                ),
+                wide,
+                roll,
+            )
+        })
+        .collect()
+}
+
+/// Where the fire stands, which is on the wood and not on the coals.
+///
+/// **On what is alight.** A fire whose base is under its own fuel has
+/// its root hidden and its flames coming up out of the floor beside the
+/// logs, which is what `chess::burns` says about a hearth the size of a
+/// washing basket and is no less true of sixteen metres of trench.
 pub fn burns(reaches: f32) -> Vec3 {
     let bed = coals(reaches);
 
-    Vec3::new(bed.center().x, bed.max.y, bed.center().z)
+    // the top of the tallest log `wood` lays, which is where what is
+    // alight is
+    Vec3::new(bed.center().x, bed.max.y + LOG_THICK * 1.5, bed.center().z)
 }
 
 /// How wide its bed is, across the trench.
@@ -3164,11 +3282,25 @@ mod tests {
         let wide = burns_wide(REACHES);
         let at = burns(REACHES);
 
+        // a thousandth and not a ten thousandth: the hall stands 2600
+        // out from the middle of the world, where a float's own step
+        // is three ten thousandths
         assert!(
-            (at.y - bed.max.y).abs() < 1e-4,
-            "the fire stands at {:.3} and the coals are at {:.3}",
+            (at.y - bed.max.y - LOG_THICK * 1.5).abs() < 1e-3,
+            "the fire stands at {:.3} and the top of the wood is at {:.3}",
             at.y,
-            bed.max.y
+            bed.max.y + LOG_THICK * 1.5
+        );
+
+        // **And covers it, which is the half that bites the other
+        // way.** A footprint short of the bed leaves bare coals at
+        // the end of the trench nearest the door, which is the end
+        // you stand at.
+        assert!(
+            (burns_long(REACHES) + wide) >= bed.size().x - 1e-3,
+            "the fire burns {:.3} of a bed {:.3} long",
+            burns_long(REACHES) + wide,
+            bed.size().x
         );
 
         for (name, over, room) in [
@@ -3185,6 +3317,61 @@ mod tests {
                 over,
                 name,
                 room
+            );
+        }
+    }
+
+    /// Spec 0359: every log lies in the trench, on the coals and
+    /// inside the stones round them.
+    ///
+    /// **The turn is what makes this worth asking.** A log laid along
+    /// the trench fits it with room to spare; one thrown half a radian
+    /// off square reaches `long * sin(turn)` across as well, which at
+    /// the longest and the most turned is more than the bed is wide.
+    #[test]
+    fn the_wood_lies_in_the_trench() {
+        // the bed and not the trench: the coals are what the stones
+        // round the rim leave, so a log on the bed is inside them
+        let bed = coals(REACHES);
+        let laid = wood(REACHES);
+
+        assert!(
+            laid.len() >= 10,
+            "fifteen metres of trench has {} logs in it",
+            laid.len()
+        );
+
+        for (at, long, turn, _) in laid {
+            let out = long * 0.5 * turn.sin().abs() + LOG_THICK * 0.5;
+            let end = long * 0.5 * turn.cos().abs() + LOG_THICK * 0.5;
+
+            assert!(
+                at.z - out >= bed.min.z - 1e-3 && at.z + out <= bed.max.z + 1e-3,
+                "a log reaches {:.3} to {:.3} across a bed of {:.3} to {:.3}",
+                at.z - out,
+                at.z + out,
+                bed.min.z,
+                bed.max.z
+            );
+            assert!(
+                at.x - end >= bed.min.x - 1e-3 && at.x + end <= bed.max.x + 1e-3,
+                "a log reaches {:.3} to {:.3} along a bed of {:.3} to {:.3}",
+                at.x - end,
+                at.x + end,
+                bed.min.x,
+                bed.max.x
+            );
+            assert!(
+                at.y - LOG_THICK * 0.5 >= bed.max.y - 1e-3,
+                "a log at {:.3} is sunk into coals whose top is {:.3}",
+                at.y,
+                bed.max.y
+            );
+            assert!(
+                at.y + LOG_THICK * 0.5 <= burns(REACHES).y + 1e-3,
+                "a log tops out at {:.3} and the fire stands on the wood at {:.3}",
+                at.y + LOG_THICK * 0.5,
+                burns(REACHES).y
             );
         }
     }
