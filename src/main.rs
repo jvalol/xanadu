@@ -31267,6 +31267,41 @@ mod tests {
         looks_right_at_the_end("valhalla-hall", at, looking_at);
     }
 
+    /// Spec 0359: the trench broadside, which is the only angle the
+    /// shape of a long flame reads from.
+    ///
+    /// **Because the room shot looks down it.** From the door the
+    /// trench is end on and sixteen metres of it are four hundred
+    /// pixels, so what a flame is doing along its length is a thing
+    /// that picture cannot show: the first clip's box edges moved it
+    /// by five per cent of its pixels and the raked tongues of the
+    /// second by one and a half. Standing beside the trench instead,
+    /// a quarter of the way along and looking down the rest of it,
+    /// the tongues are what the frame is mostly made of.
+    #[test]
+    fn the_hall_trench_is_drawn() {
+        let reaches = reaches();
+        let bed = valhalla::coals(reaches);
+        let hall = valhalla::hall(reaches);
+        let (door, _, _) = valhalla::doorway(reaches);
+        let middle = bed.center();
+
+        // the floor and not the eye: `standing_at_the_end` stands a
+        // body here, as the room shot beside this one does
+        looks_right_at_the_end(
+            "valhalla-trench",
+            vec3(
+                middle.x + bed.size().x * 0.3,
+                door.y + valhalla::FLOOR_UP,
+                // `long` is the hall across and `wide` is the hall
+                // along, which is the other way about from how it
+                // reads
+                middle.z - hall.long * 0.33,
+            ),
+            vec3(middle.x - bed.size().x * 0.2, bed.max.y + 0.9, middle.z),
+        );
+    }
+
     /// The lamps a scene ends up with, for a question a picture cannot
     /// answer.
     ///

@@ -89,6 +89,8 @@ would have stood out past the jambs. It is 0.46 now, with the breast standing
 - Every log lies in the trench, on the coals and inside the stones round them,
   however far off square it was thrown.
   `valhalla::tests::the_wood_lies_in_the_trench`
+- The trench reads broadside, which is the angle a long flame's shape shows
+  from and the room shot does not. `tests::the_hall_trench_is_drawn`
 
 ## What this does not do
 
@@ -111,6 +113,13 @@ along a fire's length and drops what is fed least to two fifths of what is fed
 most, lower and narrower both, so the trench has bright stretches and low ones
 with the coals showing between them. It stands still, being the wood rather
 than the flame.
+
+**And its tongues stand up rather than lying over.** Jake, on the second
+clip: *the tops of the flames veer sharp right.* A plume opens as it rises
+and blitzkit reads its field at a place divided by how far it has opened,
+which along sixteen metres of trench raked the whole pattern out from the
+middle, by more the further out it was. Seven metres out that is a flame
+lying nearly flat. Blitzkit 0166 opens across a fire now and not along it.
 
 **And nothing of it touches the wall of its box.** The first clip had straight
 diagonal edges across the top of the flame, which is the box: at sixteen
