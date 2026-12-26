@@ -98,7 +98,7 @@ pub const OPTIONS: Options = Options {
         Asked {
             name: "--pose",
             also: "",
-            takes: "<seven numbers>",
+            takes: "<seven or eight numbers>",
             says: "stand here, at this moment, rather than out at the stone: the line the plate prints under M, with or without commas",
         },
         Asked {
