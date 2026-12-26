@@ -6929,17 +6929,24 @@ impl Arcade {
                 _ => one.size,
             };
 
-            scene.push_plain(
-                mesh,
-                &bridge::rides_on_head(
-                    reaches,
-                    self.deck_reaches,
-                    Transform::at(one.at)
-                        .with_rotation(one.lean)
-                        .with_scale(size),
-                ),
-                paint,
+            let stands = bridge::rides_on_head(
+                reaches,
+                self.deck_reaches,
+                Transform::at(one.at)
+                    .with_rotation(one.lean)
+                    .with_scale(size),
             );
+
+            // **The timber is figured and the rest is not.** Spec 0354.
+            // Iron and rope are not sawn, and the five cut boards are
+            // picked by where a member stands, so no two of these are
+            // out of the same tree in the same place.
+            match one.made {
+                bridge::MadeOf::Timber => {
+                    scene.push_textured(mesh, self.board(one.at), &stands, paint, aim::MATTE)
+                }
+                _ => scene.push_plain(mesh, &stands, paint),
+            }
         }
 
         if let Some((fall, stone)) = bridge::slung(

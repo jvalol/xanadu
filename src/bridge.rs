@@ -5456,24 +5456,31 @@ pub fn crane(reaches: f32, far: f32) -> Vec<Member> {
 
     // the beam across their heads, running the full straddle and a little
     // past, so the posts carry it rather than butting into it
-    out.push(member(
-        vec3(posts, top - GANTRY_THICK * 0.5, head.z),
+    //
+    // **Laid as a run and not as a box**, per spec 0354, which is a
+    // question about its grain rather than about its shape: every long
+    // timber here has its length on its own `y` and takes the figure the
+    // same way up, so one cut board does for all of them.
+    out.push(run(
         vec3(
-            GANTRY_THICK,
-            GANTRY_THICK,
-            GANTRY_STRADDLE + GANTRY_THICK * 2.0,
+            posts,
+            top - GANTRY_THICK * 0.5,
+            head.z - straddle - GANTRY_THICK,
         ),
+        vec3(
+            posts,
+            top - GANTRY_THICK * 0.5,
+            head.z + straddle + GANTRY_THICK,
+        ),
+        GANTRY_THICK,
         MadeOf::Timber,
     ));
 
     // and the jib, west along the deck's own line, out past the parapet
-    out.push(member(
-        vec3(
-            (jib - half + posts + half) * 0.5,
-            top - GANTRY_THICK * 0.5,
-            head.z,
-        ),
-        vec3(posts + half - (jib - half), GANTRY_THICK, GANTRY_THICK),
+    out.push(run(
+        vec3(jib - half, top - GANTRY_THICK * 0.5, head.z),
+        vec3(posts + half, top - GANTRY_THICK * 0.5, head.z),
+        GANTRY_THICK,
         MadeOf::Timber,
     ));
 
@@ -8430,6 +8437,50 @@ pub mod tests {
             "boxed {:?}",
             box_
         );
+    }
+
+    /// Spec 0354: every timber of the crane is cut with its length on
+    /// its own `y`, which is the axis its figure runs down.
+    ///
+    /// **Because a cube's face takes the picture one way up.** The face
+    /// runs `u` along its own horizontal and `v` down it, and
+    /// `carpet::grained` lays a board's length on `v`, so a member whose
+    /// length is on its `x` or its `z` is drawn with the grain running
+    /// across it. That is a plank with the figure the wrong way and is
+    /// read as wrong before it is understood, which is why the beam and
+    /// the jib are laid with `run` and leaned rather than boxed along
+    /// the axis they happen to lie on.
+    ///
+    /// **A pad is not a baulk and is let through by the rule rather
+    /// than by an exception**: it is as wide as it is deep, so no one
+    /// axis is its length, and which way its figure runs is nobody's
+    /// question.
+    #[test]
+    fn the_grain_runs_along_every_timber() {
+        for one in crane(REACHES, 0.3333) {
+            if one.made != MadeOf::Timber {
+                continue;
+            }
+
+            let size = one.size;
+            let most = size.x.max(size.y).max(size.z);
+            let longest = [size.x, size.y, size.z]
+                .iter()
+                .filter(|side| (*side - most).abs() < 1e-5)
+                .count();
+
+            if longest > 1 {
+                continue;
+            }
+
+            assert!(
+                (size.y - most).abs() < 1e-5,
+                "a timber of {:?} is {} long on an axis that is not its \
+                 own y, so its figure runs across it",
+                size,
+                most
+            );
+        }
     }
 
     /// Spec 0353: and you can walk up the lane without ducking or
