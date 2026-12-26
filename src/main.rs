@@ -12145,22 +12145,17 @@ impl Arcade {
             );
         }
 
-        if let Some(flame) = self.flame {
-            let burns = chess::burns(reaches);
-
-            for (across, high, wide_at, colour) in cellar::flames(self.since) {
-                scene.push_plain(
-                    flame,
-                    &Transform::at(vec3(
-                        burns.x,
-                        burns.y + chess::LOG_THICK * 1.3 + high * 0.5,
-                        burns.z + across,
-                    ))
-                    .with_scale(vec3(wide_at, high, wide_at)),
-                    colour,
-                );
-            }
-        }
+        // and the fire itself, which is the engine's: spec 0166 takes
+        // how wide the bed is and how much heat it gives and works out
+        // the rest of it from what somebody measured off a real fire.
+        scene.push_flame(blitzkit::renderer::scene::Flame {
+            at: chess::burns(reaches),
+            across: chess::BURNS_WIDE,
+            kilowatts: chess::KILOWATTS,
+            since: self.since,
+            soot: chess::SOOT,
+            wind: Vec3::ZERO,
+        });
 
         let board = chess::at(reaches);
         let shade = vec3(board.x, chess::HUNG, board.z);
@@ -22063,19 +22058,19 @@ impl Game for Arcade {
                 }
             }
 
-            // and the flames, which are the one surface in the building that
-            // is a light as well as a thing. Shaped, because a fire made of
-            // slabs is a pile of hot bricks.
-            if let Some(flame) = self.flame {
-                for (across, high, wide_at, colour) in cellar::flames(self.since) {
-                    scene.push_plain(
-                        flame,
-                        &Transform::at(vec3(in_it, at.y + 0.11 + high * 0.5, at.z + across))
-                            .with_scale(vec3(wide_at, high, wide_at)),
-                        colour,
-                    );
-                }
-            }
+            // and the fire, which is the engine's: spec 0166 takes how
+            // wide the bed of it is and how much heat it gives and
+            // marches a body rather than drawing a surface. What it is
+            // burning is the three logs just laid, so it is as wide as
+            // they are long and it stands on top of them.
+            scene.push_flame(blitzkit::renderer::scene::Flame {
+                at: vec3(in_it, at.y + 0.26, at.z),
+                across: cellar::BURNS_WIDE,
+                kilowatts: cellar::KILOWATTS,
+                since: self.since,
+                soot: cellar::SOOT,
+                wind: Vec3::ZERO,
+            });
         }
 
         if let Some(barrel) = self.barrel {

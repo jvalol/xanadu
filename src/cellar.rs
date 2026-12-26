@@ -629,6 +629,18 @@ pub fn barrels(reaches: f32) -> Vec<Vec3> {
 
 /// The fireplace in the far wall: how wide the opening is, how high, how deep
 /// it is cut in, and how far the surround stands past it.
+/// What is burning on the hearth: how wide the bed of it is, in
+/// metres, and how much heat it gives, in kilowatts. Spec 0166 in the
+/// engine works out the rest of it.
+///
+/// Half a metre at a hundred and twenty kilowatts, which is a fire of
+/// split logs in a hearth this size: it stands three quarters of a
+/// metre, which is well under the head of the surround, and it puffs
+/// twice a second.
+pub const BURNS_WIDE: f32 = 0.5;
+pub const KILOWATTS: f32 = 120.0;
+pub const SOOT: f32 = 0.5;
+
 pub const FIRE_WIDE: f32 = 1.5;
 pub const FIRE_HIGH: f32 = 1.15;
 pub const FIRE_DEEP: f32 = 0.55;

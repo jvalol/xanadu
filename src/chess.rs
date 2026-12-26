@@ -406,10 +406,29 @@ pub fn chairs(reaches: f32) -> Vec<Piece> {
 /// to one side the room has two places in it instead of one, which is
 /// what nine metres by six and a half is for.
 pub const BREAST_WIDE: f32 = 1.94;
-pub const BREAST_OUT: f32 = 0.42;
+pub const BREAST_OUT: f32 = 0.56;
 pub const OPENING: f32 = 1.06;
 pub const OPENING_UP: f32 = 0.94;
-pub const FIREBOX_IN: f32 = 0.16;
+pub const FIREBOX_IN: f32 = 0.10;
+
+/// What is burning in it: how wide the bed of it is, in metres, and how
+/// much heat it gives, in kilowatts.
+///
+/// **Two numbers, and the engine works out the rest.** Spec 0166 takes
+/// a fire's width and its power and gets its height off Heskestad, how
+/// often it puffs off Cetegen and Ahmed, how hot it is at a height off
+/// McCaffrey and what colour that is off Planck. Twenty eight
+/// centimetres at twenty kilowatts is a hearth fire of three or four
+/// logs: it stands half a metre, which is well under the head of this
+/// opening, and the box it is marched in is 0.54 across, which is well
+/// inside the jambs.
+pub const BURNS_WIDE: f32 = 0.28;
+pub const KILOWATTS: f32 = 20.0;
+
+/// How sooty it is: how much of its own light a metre of it takes out
+/// again. Wood is a dirty fire, which is why you can see the near side
+/// of one.
+pub const SOOT: f32 = 0.55;
 
 /// The mantel: how high it sits, how thick it is, how far it stands
 /// proud of the breast and how far it oversails at the ends.
@@ -516,13 +535,17 @@ pub fn logs(reaches: f32) -> Vec<(Vec3, f32)> {
     ]
 }
 
-/// Where the fire burns: the middle of the firebox's floor.
+/// Where the fire burns: the middle of the firebox, on top of the logs.
+///
+/// **On the logs and not on the slab**, because what is alight is the
+/// wood: a fire whose base is under its own fuel has its root hidden
+/// and its flames coming out of the floor beside the logs.
 pub fn burns(reaches: f32) -> Vec3 {
     let at = fireside(reaches);
 
     vec3(
         at.x + FIREBOX_IN + (BREAST_OUT - FIREBOX_IN) * 0.5,
-        HEARTH_THICK,
+        HEARTH_THICK + LOG_THICK * 1.3,
         at.z,
     )
 }
@@ -624,6 +647,7 @@ pub fn chequer() -> blitzkit::texture::TextureData {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use blitzkit::renderer::flame::tall_of;
 
     const REACHES: f32 = 9.5;
 
@@ -908,6 +932,53 @@ mod tests {
             "the fire burns at {:.2}, and the firebox is {:.2} to {face:.2}",
             burns.x,
             at.x + FIREBOX_IN
+        );
+    }
+
+    /// Spec 0359: the firebox holds the box the fire is marched in.
+    ///
+    /// **Asked of the engine rather than written down here.** The box
+    /// a fire is drawn in comes out of how wide it burns and how much
+    /// heat it gives, by blitzkit spec 0166, so a fireplace too
+    /// shallow for its own fire is a thing only the engine can say.
+    /// The first build of this one was 0.26 m front to back and the
+    /// fire stood out past the jambs.
+    #[test]
+    fn the_firebox_holds_the_fire_that_is_marched_in_it() {
+        let marched = blitzkit::renderer::flame::box_of(BURNS_WIDE, KILOWATTS);
+        let burns = burns(REACHES);
+        let at = fireside(REACHES);
+        let face = at.x + BREAST_OUT;
+
+        assert!(
+            burns.x - marched.x >= at.x,
+            "the fire is marched back to {:.2} and the firebox's back is at {:.2}",
+            burns.x - marched.x,
+            at.x
+        );
+        assert!(
+            burns.x + marched.x <= face + 0.02,
+            "the fire is marched out to {:.2} and the breast's face is at {:.2}",
+            burns.x + marched.x,
+            face
+        );
+        assert!(
+            marched.z * 2.0 <= OPENING,
+            "the fire is marched in a box {:.2} across and the opening is {:.2}",
+            marched.z * 2.0,
+            OPENING
+        );
+        assert!(
+            burns.y + marched.y * 2.0 <= OPENING_UP,
+            "the fire is marched up to {:.2} and the opening's head is at {:.2}",
+            burns.y + marched.y * 2.0,
+            OPENING_UP
+        );
+        assert!(
+            marched.y * 2.0 >= tall_of(BURNS_WIDE, KILOWATTS),
+            "the box is {:.2} tall and the flame in it stands {:.2}",
+            marched.y * 2.0,
+            tall_of(BURNS_WIDE, KILOWATTS)
         );
     }
 
