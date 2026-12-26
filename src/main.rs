@@ -6804,6 +6804,56 @@ impl Arcade {
     /// The landing at the top, and the piers, balusters and rail that
     /// stand on it. Spec 0117 split this out of [`Self::draw_bridge`] so the
     /// deck could be drawn without it.
+    /// One member of the work: a timber, an iron, a turned part or a
+    /// rope, drawn where the head of the work carries it.
+    ///
+    /// **One account of how a member is drawn**, since the crane and
+    /// the stone's rigging are the same kind of thing and were drawn by
+    /// two copies of this for about an hour.
+    fn draw_a_member(
+        &self,
+        scene: &mut Scene,
+        cube: blitzkit::renderer::scene::MeshId,
+        reaches: f32,
+        one: &bridge::Member,
+    ) {
+        let (mesh, paint) = match one.made {
+            bridge::MadeOf::Timber => (cube, aim::WORK_TIMBER),
+            bridge::MadeOf::Iron => (cube, aim::WORK_IRON),
+            bridge::MadeOf::Round => (self.peg.unwrap_or(cube), aim::WORK_IRON),
+            bridge::MadeOf::Rope => (self.peg.unwrap_or(cube), aim::WORK_FALL),
+        };
+
+        // **A turned mesh is a radius and this is a size.** `peg_mesh`
+        // is a unit cylinder, which is two across and one long, so
+        // anything round is scaled by half its width.
+        let size = match one.made {
+            bridge::MadeOf::Round | bridge::MadeOf::Rope => {
+                vec3(one.size.x * 0.5, one.size.y, one.size.z * 0.5)
+            }
+            _ => one.size,
+        };
+
+        let stands = bridge::rides_on_head(
+            reaches,
+            self.deck_reaches,
+            Transform::at(one.at)
+                .with_rotation(one.lean)
+                .with_scale(size),
+        );
+
+        // **The timber is figured and the rest is not.** Spec 0354.
+        // Iron and rope are not sawn, and the five cut boards are
+        // picked by where a member stands, so no two of these are out
+        // of the same tree in the same place.
+        match one.made {
+            bridge::MadeOf::Timber => {
+                scene.push_textured(mesh, self.board(one.at), &stands, paint, aim::MATTE)
+            }
+            _ => scene.push_plain(mesh, &stands, paint),
+        }
+    }
+
     fn draw_the_landing(&self, scene: &mut Scene, cube: blitzkit::renderer::scene::MeshId) {
         let reaches = self.room.reaches;
         // the landing first, which is stone and not light: it is what the
@@ -6912,41 +6962,7 @@ impl Arcade {
         // until 2026-12-25 were one brown shape you could not read from
         // under it.
         for one in bridge::crane(self.room.reaches, self.deck_reaches) {
-            let (mesh, paint) = match one.made {
-                bridge::MadeOf::Timber => (cube, aim::WORK_TIMBER),
-                bridge::MadeOf::Iron => (cube, aim::WORK_IRON),
-                bridge::MadeOf::Round => (self.peg.unwrap_or(cube), aim::WORK_IRON),
-                bridge::MadeOf::Rope => (self.peg.unwrap_or(cube), aim::WORK_FALL),
-            };
-
-            // **A turned mesh is a radius and this is a size.** `peg_mesh`
-            // is a unit cylinder, which is two across and one long, so
-            // anything round is scaled by half its width.
-            let size = match one.made {
-                bridge::MadeOf::Round | bridge::MadeOf::Rope => {
-                    vec3(one.size.x * 0.5, one.size.y, one.size.z * 0.5)
-                }
-                _ => one.size,
-            };
-
-            let stands = bridge::rides_on_head(
-                reaches,
-                self.deck_reaches,
-                Transform::at(one.at)
-                    .with_rotation(one.lean)
-                    .with_scale(size),
-            );
-
-            // **The timber is figured and the rest is not.** Spec 0354.
-            // Iron and rope are not sawn, and the five cut boards are
-            // picked by where a member stands, so no two of these are
-            // out of the same tree in the same place.
-            match one.made {
-                bridge::MadeOf::Timber => {
-                    scene.push_textured(mesh, self.board(one.at), &stands, paint, aim::MATTE)
-                }
-                _ => scene.push_plain(mesh, &stands, paint),
-            }
+            self.draw_a_member(scene, cube, reaches, &one);
         }
 
         if let Some((fall, stone)) = bridge::slung(
@@ -6965,6 +6981,13 @@ impl Arcade {
                     ),
                     paint,
                 );
+            }
+
+            // and what holds it: the block the fall ends in, the hook
+            // and the strop's two legs. Spec 0355, off the stone's own
+            // box so the rigging goes down with it.
+            for one in bridge::rigging(stone) {
+                self.draw_a_member(scene, cube, reaches, &one);
             }
         }
 

@@ -5256,6 +5256,29 @@ pub const DRUM_UP: f32 = 1.05;
 /// by a hair would pass the test and still be in your way.
 pub const DRUM_CLEAR: f32 = 0.2;
 
+/// The block at the fall's end: how wide across and how deep down.
+pub const BLOCK_WIDE: f32 = 0.34;
+
+/// How deep the block is.
+pub const BLOCK_TALL: f32 = 0.26;
+
+/// How thick the hook's iron is, how far it hangs below the block, and
+/// how far its bend reaches out.
+pub const HOOK_THICK: f32 = 0.08;
+
+/// How far below the block the hook's bend begins.
+pub const HOOK_DROP: f32 = 0.2;
+
+/// How far out the bend carries before the point turns back up.
+pub const HOOK_OUT: f32 = 0.16;
+
+/// How far clear of the stone the strop's legs pass.
+///
+/// **A finger's width, so the rope is beside the stone and not in it.**
+/// Two surfaces in one plane fight, and a rope laid on a face is the
+/// cheapest way there is to get a line of speckle that moves with you.
+pub const STROP_CLEAR: f32 = 0.04;
+
 /// How wide the sheave at the jib's tip is, and how thick.
 ///
 /// **The one part that explains the rope.** A fall that starts at a
@@ -5268,6 +5291,15 @@ pub const FALL_THICK: f32 = 0.1;
 
 /// How far below the jib the slung stone hangs.
 pub const SLUNG_DROP: f32 = 2.3;
+
+/// How much of that drop is rigging rather than fall: the block the rope
+/// ends in, the hook under it, and the rise of the strop off the stone.
+///
+/// **Because a rope that ends at a stone is a line touching a box.**
+/// Spec 0355. Everything else up here now says what it is and this was
+/// the last part that did not: nothing held the stone, nothing turned,
+/// and the rope stopped where the stone started.
+pub const RIGGED: f32 = 0.78;
 
 /// The slung stone itself: a deck block, laid flat and across the way,
 /// which is how a block of road is set.
@@ -5757,7 +5789,7 @@ pub fn slung(reaches: f32, far: f32, owes: usize, down: Option<f32>) -> Option<(
 
     Some((
         Aabb::new(
-            vec3(at - half, hangs, head.z - half),
+            vec3(at - half, hangs + RIGGED, head.z - half),
             vec3(at + half, top, head.z + half),
         ),
         Aabb::new(
@@ -5765,6 +5797,64 @@ pub fn slung(reaches: f32, far: f32, owes: usize, down: Option<f32>) -> Option<(
             vec3(at + SLUNG.x * 0.5, hangs, head.z + SLUNG.z * 0.5),
         ),
     ))
+}
+
+/// What the fall ends in and what the stone hangs by: a block, a hook
+/// and a two-legged strop. Spec 0355.
+///
+/// **Taken off the stone's own box and nothing else.** Where the stone
+/// is is a question `slung` has already answered, and it answers it
+/// differently on every frame a span is going out. Asked a second time
+/// here, the hook would hold a stone that is no longer there.
+///
+/// **The strop passes outside the ends and under.** A leg that stopped
+/// on the stone's top would be a rope resting on it; these run to the
+/// bottom corners, a finger's width clear of the end faces, so what
+/// holds the stone up is under it where it has to be.
+pub fn rigging(stone: Aabb) -> Vec<Member> {
+    let at = (stone.min.x + stone.max.x) * 0.5;
+    let across = (stone.min.z + stone.max.z) * 0.5;
+    let top = stone.max.y;
+    let block = top + RIGGED - BLOCK_TALL * 0.5;
+
+    // the block the fall ends in, and the hook under it: a shank, the
+    // bend, and the point back up, which is the shape that says hook at
+    // the one distance anybody sees it from
+    let shank = top + RIGGED - BLOCK_TALL - HOOK_DROP;
+    let bight = vec3(at + HOOK_OUT * 0.5, shank - HOOK_OUT * 0.4, across);
+
+    let mut out = vec![
+        member(
+            vec3(at, block, across),
+            vec3(BLOCK_WIDE, BLOCK_TALL, BLOCK_WIDE),
+            MadeOf::Iron,
+        ),
+        run(
+            vec3(at, top + RIGGED - BLOCK_TALL, across),
+            vec3(at, shank, across),
+            HOOK_THICK,
+            MadeOf::Round,
+        ),
+        run(vec3(at, shank, across), bight, HOOK_THICK, MadeOf::Round),
+        run(
+            bight,
+            vec3(at + HOOK_OUT, shank + HOOK_OUT * 0.5, across),
+            HOOK_THICK,
+            MadeOf::Round,
+        ),
+    ];
+
+    // and the strop, a leg to each end of the stone
+    for end in [stone.min.z - STROP_CLEAR, stone.max.z + STROP_CLEAR] {
+        out.push(run(
+            bight,
+            vec3(at, stone.min.y + STROP_CLEAR, end),
+            FALL_THICK,
+            MadeOf::Rope,
+        ));
+    }
+
+    out
 }
 
 /// One block on the landing: a piece of this road before it is road.
@@ -8436,6 +8526,89 @@ pub mod tests {
                 && (box_.max - vec3(4.08, 6.06, 3.1)).length() < 0.01,
             "boxed {:?}",
             box_
+        );
+    }
+
+    /// Spec 0355: the strop passes outside the stone's ends and under
+    /// its bottom, which is the whole of what holding a thing up means.
+    ///
+    /// **A leg that stopped on the stone's top would be a rope lying on
+    /// it.** The drawing cannot tell the two apart and neither could
+    /// anybody looking, which is why this is arithmetic and not a
+    /// picture.
+    #[test]
+    fn the_strop_goes_under_the_stone() {
+        let (_, stone) = slung(REACHES, 0.3333, 1, None).expect("nothing is slung");
+        let legs: Vec<_> = rigging(stone)
+            .into_iter()
+            .filter(|one| one.made == MadeOf::Rope)
+            .collect();
+
+        assert_eq!(legs.len(), 2, "a strop has two legs");
+
+        for (leg, end) in legs.iter().zip([stone.min.z, stone.max.z]) {
+            let box_ = leg.whole();
+
+            assert!(
+                box_.min.y <= stone.min.y + 0.01,
+                "a leg of the strop stops at {:.2} where the stone's \
+                 bottom is {:.2}, so it holds nothing up",
+                box_.min.y,
+                stone.min.y
+            );
+
+            let outside = if end < stone.max.z {
+                box_.min.z < end
+            } else {
+                box_.max.z > end
+            };
+
+            assert!(
+                outside,
+                "a leg of the strop runs {:.2} to {:.2} and the end it \
+                 passes is at {:.2}, so it goes through the stone rather \
+                 than round it",
+                box_.min.z, box_.max.z, end
+            );
+        }
+    }
+
+    /// Spec 0355: and the iron does not.
+    ///
+    /// **The hook holds the strop and the strop holds the stone**, which
+    /// is the one arrangement of the three that is a sling. A hook in the
+    /// stone's own box is a hook driven into it.
+    #[test]
+    fn no_iron_of_the_rigging_is_in_the_stone() {
+        let (fall, stone) = slung(REACHES, 0.3333, 1, None).expect("nothing is slung");
+
+        for one in rigging(stone) {
+            if one.made == MadeOf::Rope {
+                continue;
+            }
+
+            assert!(
+                one.whole().min.y >= stone.max.y,
+                "the {:?} of the rigging reaches {:.2} and the stone's \
+                 top is {:.2}",
+                one.made,
+                one.whole().min.y,
+                stone.max.y
+            );
+        }
+
+        // and the fall pays out to the block and no further, so the rope
+        // is a rope all the way to the thing it ends in
+        let block = rigging(stone)
+            .into_iter()
+            .find(|one| one.made == MadeOf::Iron)
+            .expect("nothing for the fall to end in");
+
+        assert!(
+            (fall.min.y - block.whole().max.y).abs() < 0.01,
+            "the fall ends at {:.2} and the block's top is {:.2}",
+            fall.min.y,
+            block.whole().max.y
         );
     }
 
