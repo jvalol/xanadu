@@ -5209,6 +5209,60 @@ pub const GANTRY_IN: f32 = 1.5;
 /// over the place the next stone goes.
 pub const GANTRY_JIB: f32 = 3.4;
 
+/// How far a knee brace reaches down its post and along the beam.
+///
+/// **The one member that says the thing carries a load.** Spec 0353.
+/// Four square posts and a beam are a gatepost and a lintel; the braces
+/// are what a crane has and a gate does not, and they are read as a
+/// triangle from further off than any of the ironwork is.
+pub const BRACE_REACH: f32 = 1.4;
+
+/// How thick a brace, a stay or a crank is.
+pub const BRACE_THICK: f32 = 0.26;
+
+/// How far the pad under a post oversails it, each way.
+///
+/// **Because a post does not stand on a slab, it stands on a pad.** The
+/// posts went into the landing's grey with nothing between, which from
+/// underneath is a timber growing out of stone.
+pub const GANTRY_PAD: f32 = 0.3;
+
+/// How high the mast over the jib's root stands off the beam.
+///
+/// **It was there by accident before it was there on purpose.** The jib
+/// crosses the beam and ran a half-thickness proud of it, which from the
+/// landing is a cube balanced on the beam for no reason. A mast with a
+/// stay down to the jib's tip is what that cube wanted to be.
+pub const MAST_UP: f32 = 1.3;
+
+/// How fat the winch drum is, and how far along the straddle it runs.
+///
+/// **Across the posts rather than along the landing.** West of the posts
+/// is a metre and a half of slab and then the parapet, so a drum hung
+/// between them is behind everything anybody walks to.
+pub const DRUM_ACROSS: f32 = 0.56;
+
+/// How high the drum's axle sits off the landing.
+///
+/// **Where a hand goes.** A windlass is wound standing up, and the crank
+/// has to come round without catching the slab.
+pub const DRUM_UP: f32 = 1.05;
+
+/// How far clear of the lane the windlass stands.
+///
+/// **Twenty centimetres, which is a drum you do not catch a sleeve on.**
+/// The lane is `WAY_WIDE` and the test that guards it only looks at what
+/// is low enough to trip over, so a bar at waist height that cleared it
+/// by a hair would pass the test and still be in your way.
+pub const DRUM_CLEAR: f32 = 0.2;
+
+/// How wide the sheave at the jib's tip is, and how thick.
+///
+/// **The one part that explains the rope.** A fall that starts at a
+/// timber is a line drawn on the picture; a fall that comes over a wheel
+/// is a rope.
+pub const SHEAVE_WIDE: f32 = 0.84;
+
 /// How thick the fall hanging off the jib is.
 pub const FALL_THICK: f32 = 0.1;
 
@@ -5253,18 +5307,112 @@ pub const UNLAID_PROUD: f32 = 0.02;
 /// shoulder is a wall with stripes on it.
 pub const UNLAID_APART: f32 = 0.34;
 
-/// The gantry at the head of the work: two posts, the beam across them,
-/// and the jib that reaches out over the drop.
+/// What a member of the crane is cut from, which is both the shape it
+/// is drawn as and the colour it wears.
+///
+/// **Four kinds and not a colour each.** Spec 0353. The thing was one
+/// brown for every part of it, which up close is not a machine but a
+/// shape the colour of a machine: the timber, the ironwork, the turned
+/// parts and the rope each want their own, and a part knows which it is
+/// by what it is cut from rather than by a paint handed to it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MadeOf {
+    /// Sawn timber: a box.
+    Timber,
+    /// Flat iron: a box, darker, for a stay or a crank.
+    Iron,
+    /// Turned iron: a drum, a sheave, an axle. Drawn round.
+    Round,
+    /// Rope. Drawn round, in hemp.
+    Rope,
+}
+
+/// One member of the crane, in the bridge's own frame.
+pub struct Member {
+    /// Its middle.
+    pub at: Vec3,
+    /// How big it is before it is leaned: the full extent of a box, and
+    /// the diameter and length of anything round, whose length runs up.
+    pub size: Vec3,
+    /// The lean it is set at, about its own middle.
+    pub lean: glam::Quat,
+    /// What it is cut from.
+    pub made: MadeOf,
+}
+
+impl Member {
+    /// Square to the bridge, which is what you walk into and point at.
+    ///
+    /// **The leaned members are boxed rather than cut to.** A brace at
+    /// forty-five degrees fills a corner nobody can reach and the box
+    /// round it is four metres up, so what it costs is nothing and what
+    /// it buys is one list: the frame you point at, the frame you bump
+    /// into and the frame that is drawn are the same frame.
+    pub fn whole(&self) -> Aabb {
+        let turn = glam::Mat3::from_quat(self.lean);
+        let half = self.size * 0.5;
+        let reach = vec3(
+            turn.x_axis.x.abs() * half.x
+                + turn.y_axis.x.abs() * half.y
+                + turn.z_axis.x.abs() * half.z,
+            turn.x_axis.y.abs() * half.x
+                + turn.y_axis.y.abs() * half.y
+                + turn.z_axis.y.abs() * half.z,
+            turn.x_axis.z.abs() * half.x
+                + turn.y_axis.z.abs() * half.y
+                + turn.z_axis.z.abs() * half.z,
+        );
+
+        Aabb::new(self.at - reach, self.at + reach)
+    }
+}
+
+/// A timber or iron box, square to the bridge.
+fn member(at: Vec3, size: Vec3, made: MadeOf) -> Member {
+    Member {
+        at,
+        size,
+        lean: glam::Quat::IDENTITY,
+        made,
+    }
+}
+
+/// A round member running from one point to another: a rope, a stay, an
+/// axle. Its length and its lean both come off the two ends, so neither
+/// can be given wrongly.
+fn run(from: Vec3, to: Vec3, thick: f32, made: MadeOf) -> Member {
+    let along = to - from;
+    let long = along.length();
+
+    Member {
+        at: (from + to) * 0.5,
+        size: vec3(thick, long, thick),
+        lean: glam::Quat::from_rotation_arc(Vec3::Y, along.normalize_or(Vec3::Y)),
+        made,
+    }
+}
+
+/// The crane at the head of the work. Spec 0314, rebuilt by spec 0353.
 ///
 /// **The finished bridge has none of it**, the way it has no scaffolding
 /// and no spoil. The working end is where the work has got to, and a crane
 /// left standing on a finished span is a crane nobody came back for.
 ///
-/// Boxes and no leaning members. Shear legs would be the real thing and
-/// want a rotation each; a gantry says crane just as plainly and is read
-/// from a thousand metres away as a shape, which is the only distance most
-/// players will ever see it from.
-pub fn gantry(reaches: f32, far: f32) -> Vec<Aabb> {
+/// **It was four boxes until 2026-12-25**, defended in writing on the
+/// grounds that a gantry reads as a crane from a thousand metres, which
+/// *"is the only distance most players will ever see it from"*. That
+/// stopped being true the day spec 0314 made you go up and work it, and
+/// Jake said so from under it: *the gantry needs a lot of styling
+/// improvements.* It is still a gantry rather than shear legs, and the
+/// silhouette from the village is still a frame against the sky. What it
+/// has now is the parts that explain it: braces at the corners, a
+/// windlass between the posts, a stay from a mast to the jib's tip, and
+/// the rope running from the drum over a sheave to whatever is slung.
+///
+/// **One list and not a frame plus a set of fittings.** `gantry` is this
+/// boxed, so what you point at, what you walk into and what is drawn
+/// cannot come apart.
+pub fn crane(reaches: f32, far: f32) -> Vec<Member> {
     if far >= 1.0 {
         return Vec::new();
     }
@@ -5273,39 +5421,148 @@ pub fn gantry(reaches: f32, far: f32) -> Vec<Aabb> {
     let half = GANTRY_THICK * 0.5;
     let posts = head.x - LANDING_OUT + GANTRY_IN;
     let top = head.y + GANTRY_TALL;
+    let straddle = GANTRY_STRADDLE * 0.5;
+    let jib = posts - GANTRY_JIB + GANTRY_THICK;
     let mut out = Vec::new();
 
     for side in [-1.0f32, 1.0] {
-        let z = head.z + side * GANTRY_STRADDLE * 0.5;
+        let z = head.z + side * straddle;
 
-        out.push(Aabb::new(
-            vec3(posts - half, head.y, z - half),
-            vec3(posts + half, top, z + half),
+        // the post, on a pad, because a timber does not grow out of stone
+        out.push(member(
+            vec3(posts, (head.y + top) * 0.5, z),
+            vec3(GANTRY_THICK, GANTRY_TALL, GANTRY_THICK),
+            MadeOf::Timber,
+        ));
+        out.push(member(
+            vec3(posts, head.y + GANTRY_PAD * 0.5, z),
+            vec3(
+                GANTRY_THICK + GANTRY_PAD * 2.0,
+                GANTRY_PAD,
+                GANTRY_THICK + GANTRY_PAD * 2.0,
+            ),
+            MadeOf::Timber,
+        ));
+
+        // and the knee brace into the beam over it, set at forty-five so
+        // the two reaches are the one number
+        out.push(run(
+            vec3(posts, top - GANTRY_THICK - BRACE_REACH, z - side * half),
+            vec3(posts, top - GANTRY_THICK, z - side * (half + BRACE_REACH)),
+            BRACE_THICK,
+            MadeOf::Timber,
         ));
     }
 
     // the beam across their heads, running the full straddle and a little
     // past, so the posts carry it rather than butting into it
-    out.push(Aabb::new(
+    out.push(member(
+        vec3(posts, top - GANTRY_THICK * 0.5, head.z),
         vec3(
-            posts - half,
-            top - GANTRY_THICK,
-            head.z - GANTRY_STRADDLE * 0.5 - GANTRY_THICK,
+            GANTRY_THICK,
+            GANTRY_THICK,
+            GANTRY_STRADDLE + GANTRY_THICK * 2.0,
         ),
-        vec3(
-            posts + half,
-            top,
-            head.z + GANTRY_STRADDLE * 0.5 + GANTRY_THICK,
-        ),
+        MadeOf::Timber,
     ));
 
     // and the jib, west along the deck's own line, out past the parapet
-    out.push(Aabb::new(
-        vec3(posts - GANTRY_JIB, top - GANTRY_THICK, head.z - half),
-        vec3(posts + half, top, head.z + half),
+    out.push(member(
+        vec3(
+            (jib - half + posts + half) * 0.5,
+            top - GANTRY_THICK * 0.5,
+            head.z,
+        ),
+        vec3(posts + half - (jib - half), GANTRY_THICK, GANTRY_THICK),
+        MadeOf::Timber,
+    ));
+
+    // the mast over the jib's root, and the stay from its head down to
+    // the tip, which is what holds a jib up and what the jib's end was
+    // missing
+    out.push(member(
+        vec3(posts, top + MAST_UP * 0.5, head.z),
+        vec3(GANTRY_THICK, MAST_UP, GANTRY_THICK),
+        MadeOf::Timber,
+    ));
+    out.push(run(
+        vec3(posts, top + MAST_UP - BRACE_THICK, head.z),
+        vec3(jib, top - GANTRY_THICK, head.z),
+        BRACE_THICK * 0.6,
+        MadeOf::Iron,
+    ));
+
+    // the windlass, and the crank out past the post where a hand goes.
+    //
+    // **Beside the lane and not across it.** Spec 0313 keeps the way up
+    // the landing clear between the posts, since that is how you arrive;
+    // a drum on the centre line is a bar at waist height across the one
+    // path up here, and `the_way_up_the_landing_is_clear_of_the_work`
+    // said so the moment it was written.
+    let drum = head.y + DRUM_UP;
+    let barrel = head.z - WAY_WIDE * 0.5 - DRUM_CLEAR;
+    let axle = head.z - straddle - half - BRACE_REACH * 0.3;
+
+    out.push(run(
+        vec3(posts, drum, barrel),
+        vec3(posts, drum, axle),
+        DRUM_ACROSS,
+        MadeOf::Round,
+    ));
+
+    // the standard its inboard end turns in, since the post carries the
+    // other end and a drum held at one end is a drum on the floor
+    out.push(member(
+        vec3(posts, (head.y + drum) * 0.5, barrel),
+        vec3(BRACE_THICK, DRUM_UP, BRACE_THICK),
+        MadeOf::Timber,
+    ));
+
+    // and the crank: an arm off the axle and a grip across its end
+    out.push(run(
+        vec3(posts, drum, axle),
+        vec3(posts, drum + BRACE_REACH * 0.5, axle),
+        BRACE_THICK,
+        MadeOf::Iron,
+    ));
+    out.push(run(
+        vec3(posts, drum + BRACE_REACH * 0.5, axle),
+        vec3(posts, drum + BRACE_REACH * 0.5, axle - BRACE_REACH * 0.4),
+        BRACE_THICK * 0.8,
+        MadeOf::Iron,
+    ));
+
+    // the sheave at the tip, where the fall turns, and the rope from the
+    // drum up to it
+    out.push(Member {
+        at: vec3(jib, top - GANTRY_THICK, head.z),
+        size: vec3(SHEAVE_WIDE, BRACE_THICK, SHEAVE_WIDE),
+        lean: glam::Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+        made: MadeOf::Round,
+    });
+    out.push(run(
+        vec3(posts, drum + DRUM_ACROSS * 0.5, barrel),
+        vec3(jib, top - GANTRY_THICK, head.z),
+        FALL_THICK,
+        MadeOf::Rope,
     ));
 
     out
+}
+
+/// The crane boxed: what you walk into, point at and photograph.
+///
+/// **Every member but the rope.** A rope is not a thing you bump into,
+/// and a leaned one is the one member whose box is nothing like itself:
+/// the fall runs from the drum at waist height to the sheave five metres
+/// up and four along, so the box round it is a room-sized solid lying
+/// across the lane with nothing visible in it.
+pub fn gantry(reaches: f32, far: f32) -> Vec<Aabb> {
+    crane(reaches, far)
+        .iter()
+        .filter(|one| one.made != MadeOf::Rope)
+        .map(Member::whole)
+        .collect()
 }
 
 /// Whether a body at this flat spot is standing on the landing, and so
@@ -7976,12 +8233,16 @@ pub mod tests {
                     back
                 );
             }
+            // **Six tenths past it and not a quarter**, since spec 0353
+            // put a pad under each post: the frame's east face is
+            // `GANTRY_PAD` further back than the posts are, this measures
+            // from the posts, and `worked` measures from the frame.
             assert!(
-                !stood(reaches, WORKED_FROM + 0.25),
+                !stood(reaches, WORKED_FROM + 0.6),
                 "at reaches {} the crane answers from {} metres back, which \
                  is past its own reach of {}",
                 reaches,
-                WORKED_FROM + 0.25,
+                WORKED_FROM + 0.6,
                 WORKED_FROM
             );
         }
@@ -8129,6 +8390,78 @@ pub mod tests {
             stone.max.y,
             head.y + GANTRY_TALL - GANTRY_THICK
         );
+    }
+
+    /// Spec 0353: a member set at a lean is boxed square to the bridge,
+    /// and its length and its lean both come off its two ends.
+    ///
+    /// **Because the box is what everything else uses.** What you point
+    /// at, what you walk into and what the lane test reads are all the
+    /// boxed member, so a lean the box did not know about is a brace
+    /// drawn in one place and bumped into in another.
+    #[test]
+    fn a_leaned_member_is_boxed_square_to_the_bridge() {
+        let from = vec3(1.0, 2.0, 3.0);
+        let to = vec3(4.0, 6.0, 3.0);
+        let one = run(from, to, 0.2, MadeOf::Iron);
+        let box_ = one.whole();
+
+        assert!(
+            (one.size.y - 5.0).abs() < 1e-4,
+            "a member from {:?} to {:?} came out {} long",
+            from,
+            to,
+            one.size.y
+        );
+        assert!(
+            (one.lean * Vec3::Y * one.size.y - (to - from)).length() < 1e-4,
+            "its lean points it at {:?} and its ends are {:?} apart",
+            one.lean * Vec3::Y * one.size.y,
+            to - from
+        );
+
+        // a three by four run with a fifth of thickness turned along
+        // with it: 3.16 across by 4.12 up, since the thickness leans too
+        // and puts four fifths of itself on the one and three fifths on
+        // the other
+        assert!(
+            (box_.min - vec3(0.92, 1.94, 2.9)).length() < 0.01
+                && (box_.max - vec3(4.08, 6.06, 3.1)).length() < 0.01,
+            "boxed {:?}",
+            box_
+        );
+    }
+
+    /// Spec 0353: and you can walk up the lane without ducking or
+    /// turning sideways.
+    ///
+    /// **A body's height and not a step's.** The test below this one
+    /// reads what is low enough to trip over, which is what spec 0313
+    /// asked of a gantry that was four boxes. The windlass is the member
+    /// that made the question bigger: a drum at waist height across the
+    /// lane clears a step by half a metre and stops you dead.
+    #[test]
+    fn nothing_of_the_crane_stands_in_the_lane_you_walk_up() {
+        let far = 0.3333;
+        let head = head(REACHES, far);
+        let lane = WAY_WIDE * 0.5;
+        let tall = head.y + 1.9;
+
+        for box_ in gantry(REACHES, far) {
+            if box_.min.y > tall {
+                continue;
+            }
+
+            assert!(
+                box_.min.z > head.z + lane || box_.max.z < head.z - lane,
+                "{:?} of the crane stands in the lane, which runs {} to {} \
+                 across and is walked up to a height of {}",
+                box_,
+                head.z - lane,
+                head.z + lane,
+                tall
+            );
+        }
     }
 
     /// Spec 0313: and you can still walk up to the parapet past it.

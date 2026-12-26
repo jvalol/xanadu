@@ -1548,6 +1548,16 @@ pub const WORK_TIMBER: Vec4 = vec4(0.40, 0.26, 0.15, 1.0);
 /// The fall hanging off its jib.
 pub const WORK_FALL: Vec4 = vec4(0.58, 0.55, 0.49, 1.0);
 
+/// And its ironwork: the windlass, the sheave at the jib's tip, the
+/// stay off the mast, the crank. Spec 0353.
+///
+/// **Nearly black, because everything else up here is pale.** The
+/// landing is grey stone, the timber is oak and behind the frame is
+/// whatever the sky is doing. Iron at any lighter value is read as one
+/// more timber, which is the whole of what it must not be: the iron is
+/// there to say which parts of this turn.
+pub const WORK_IRON: Vec4 = vec4(0.13, 0.13, 0.145, 1.0);
+
 pub const THRESHOLD: Vec4 = vec4(0.30, 0.295, 0.275, 1.0);
 pub const THRESHOLD_RAIL: Vec4 = vec4(0.235, 0.23, 0.215, 1.0);
 

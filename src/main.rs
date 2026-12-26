@@ -6907,15 +6907,38 @@ impl Arcade {
         // last laid stone, a stone still slung off its jib out over the
         // place the next one goes, and the blocks for the spans after it
         // stacked against the parapet in the colours they will be.
-        for box_ in bridge::gantry(self.room.reaches, self.deck_reaches) {
+        // **Member by member rather than box by box**, per spec 0353: a
+        // brace is leaned, a drum is round, and the four boxes this drew
+        // until 2026-12-25 were one brown shape you could not read from
+        // under it.
+        for one in bridge::crane(self.room.reaches, self.deck_reaches) {
+            let (mesh, paint) = match one.made {
+                bridge::MadeOf::Timber => (cube, aim::WORK_TIMBER),
+                bridge::MadeOf::Iron => (cube, aim::WORK_IRON),
+                bridge::MadeOf::Round => (self.peg.unwrap_or(cube), aim::WORK_IRON),
+                bridge::MadeOf::Rope => (self.peg.unwrap_or(cube), aim::WORK_FALL),
+            };
+
+            // **A turned mesh is a radius and this is a size.** `peg_mesh`
+            // is a unit cylinder, which is two across and one long, so
+            // anything round is scaled by half its width.
+            let size = match one.made {
+                bridge::MadeOf::Round | bridge::MadeOf::Rope => {
+                    vec3(one.size.x * 0.5, one.size.y, one.size.z * 0.5)
+                }
+                _ => one.size,
+            };
+
             scene.push_plain(
-                cube,
+                mesh,
                 &bridge::rides_on_head(
                     reaches,
                     self.deck_reaches,
-                    Transform::at(box_.center()).with_scale(box_.size()),
+                    Transform::at(one.at)
+                        .with_rotation(one.lean)
+                        .with_scale(size),
                 ),
-                aim::WORK_TIMBER,
+                paint,
             );
         }
 
