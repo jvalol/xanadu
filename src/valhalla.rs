@@ -12,7 +12,7 @@
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 use blitzkit::collision::Aabb;
-use glam::{vec3, Vec3};
+use glam::{vec3, vec4, Vec3, Vec4};
 
 use crate::trail::Trail;
 
@@ -2298,7 +2298,7 @@ pub const SOOT: f32 = 0.55;
 /// of a floor. Jake, on the first clip of the marched fire: *there's no
 /// logs or coals either.* The coals were there and under an opaque
 /// fire; the wood was not there at all.
-pub const LOG_THICK: f32 = 0.17;
+pub const LOG_THICK: f32 = 0.22;
 pub const LOG_LONG: f32 = 1.3;
 pub const LOG_LAPS: f32 = 0.72;
 
@@ -2354,6 +2354,193 @@ pub fn wood(reaches: f32) -> Vec<(Vec3, f32, f32, f32)> {
             )
         })
         .collect()
+}
+
+/// What a log in the trench is made of.
+///
+/// **Darker than `aim::COAL`, which is already dark.** Charcoal
+/// reflects a few per cent of what falls on it, and three lamps a
+/// metre away are enough that a sixteenth still comes back as bright
+/// salmon: the first row of these was lit like pink dowelling. Its own
+/// constant rather than a colour added to `aim`, because that file is
+/// under the signature and a palette entry is not worth a ceremony.
+pub const CHARRED: Vec4 = vec4(0.045, 0.028, 0.022, 1.0);
+
+/// How many ways round a log is built and how many along it, how far
+/// its flutes wind over its length in turns, and how many knots it
+/// carries.
+const LOG_ROUND: u32 = 10;
+const LOG_ALONG: u32 = 22;
+const LOG_TWIST: f32 = 0.38;
+const LOG_KNOTS: usize = 3;
+
+/// How many faces a split billet has, and how far the nearest of them
+/// may lie from the middle as a share of the roundest it could be.
+const LOG_FACES: usize = 5;
+const LOG_SPLIT: f32 = 0.42;
+
+/// A log: a bowed, fluted, knotted billet lying along y, a unit long
+/// and half a unit across, so it is scaled the way the peg it replaces
+/// was.
+///
+/// **Because a cylinder is a dowel.** Jake, on the hall: *the logs are
+/// too smooth and cylindrical, logs have knots and twists.* A turn is
+/// a profile swept round, so the only shape it can carry is rings: a
+/// swelling all the way round, which is a turned bead and not a knot.
+/// This is a surface instead, and the radius reads the way round as
+/// well as the way along, so a knot is a lump on one side of one place
+/// and the flutes wind as they run.
+///
+/// Three of these are built with different seeds and the row takes
+/// them in turn, because six of one log is six of one log however they
+/// are laid.
+pub fn log_mesh(seed: u32) -> blitzkit::mesh::MeshData {
+    use std::f32::consts::{PI, TAU};
+
+    // the flat ends, as `cellar::lidded` does them: a log is sawn
+    const LID: f32 = 0.055;
+
+    let knots: Vec<(f32, f32, f32)> = (0..LOG_KNOTS)
+        .map(|k| {
+            let mut hash = seed
+                .wrapping_mul(0x9e37_79b9)
+                .wrapping_add((k as u32 + 1).wrapping_mul(0x85eb_ca6b));
+
+            hash ^= hash >> 15;
+            hash = hash.wrapping_mul(0xc2b2_ae35);
+            hash ^= hash >> 13;
+
+            (
+                (hash & 0x3ff) as f32 / 1023.0,
+                0.16 + ((hash >> 10) & 0x3ff) as f32 / 1023.0 * 0.68,
+                0.45 + ((hash >> 20) & 0xff) as f32 / 255.0 * 0.55,
+            )
+        })
+        .collect();
+
+    // **The faces it was split along.** A radius that reads only the
+    // way round and the way along is still a circle in section, and a
+    // circle in section a metre long is a dowel whatever is bumped on
+    // to it. Firewood is split: it has flats that meet at ridges, and
+    // that is most of what says it is not a pole. Each face is a
+    // distance and a direction, and the section is as near the middle
+    // as the nearest face lets it be.
+    let faces: Vec<(f32, f32)> = (0..LOG_FACES)
+        .map(|f| {
+            let mut hash = seed
+                .wrapping_mul(0x27d4_eb2d)
+                .wrapping_add((f as u32 + 1).wrapping_mul(0x9e37_79b9));
+
+            hash ^= hash >> 16;
+            hash = hash.wrapping_mul(0x7feb_352d);
+            hash ^= hash >> 15;
+
+            (
+                // where it faces, scattered round rather than even, so
+                // the billet is not a cut gemstone
+                (f as f32 + (hash & 0x3ff) as f32 / 1023.0 * 0.8) / LOG_FACES as f32,
+                // **Two of them deep and the rest barely there.** A
+                // billet off a round log is a wedge: two flats where
+                // the axe went and the bark round the back of it.
+                // Five faces all cut to a hashed depth gave a
+                // fifty-sided coin, near enough round whatever the
+                // numbers were.
+                0.5 * (1.0
+                    - LOG_SPLIT
+                        * match f < 2 {
+                            true => 0.72 + ((hash >> 10) & 0x3ff) as f32 / 1023.0 * 0.28,
+                            false => ((hash >> 10) & 0x3ff) as f32 / 1023.0 * 0.12,
+                        }),
+            )
+        })
+        .collect();
+
+    let fat = move |u: f32, v: f32| {
+        let wind = (u + v * LOG_TWIST) * TAU;
+        // the taper and the grain, before the faces take their share
+        let round = 0.5 * (1.0 - 0.16 * v) + 0.022 * (wind * 7.0).sin();
+        let mut out = round;
+
+        for (way, deep) in &faces {
+            // and the faces wind with the length, because a split
+            // billet is not split along a straight line either
+            let off = (u - way - v * LOG_TWIST) * TAU;
+            let facing = off.cos();
+
+            if facing > 0.2 {
+                out = out.min(deep / facing);
+            }
+        }
+
+        for (round, along, big) in &knots {
+            let way = (u - round + 1.5).fract() - 0.5;
+            let down = v - along;
+            let near = (way / 0.11) * (way / 0.11) + (down / 0.07) * (down / 0.07);
+
+            out += 0.19 * big * (-near).exp();
+        }
+
+        out
+    };
+
+    let mut mesh = blitzkit::mesh::MeshData::surface(LOG_ROUND, LOG_ALONG, move |u, v| {
+        let (along, share) = if v < LID {
+            (0.0, v / LID)
+        } else if v > 1.0 - LID {
+            (1.0, (1.0 - v) / LID)
+        } else {
+            ((v - LID) / (1.0 - 2.0 * LID), 1.0)
+        };
+        let round = -u * TAU;
+        let out = fat(u, along) * share;
+        // and a bow in it, because wood off a tree is not straight
+        let bow = 0.075 * ((along - 0.5) * PI).cos();
+
+        vec3(round.cos() * out + bow, along - 0.5, round.sin() * out)
+    });
+    mesh.compute_normals();
+
+    // **And faceted, which is the half that makes the rest show.**
+    // Averaged normals shade a ten sided prism as the cylinder it is
+    // an approximation of, so the split faces, the knots and the
+    // flutes all went in and the thing stayed a dowel. `garden::faceted`
+    // gives every triangle its own normal, and then the faces are
+    // faces.
+    crate::garden::faceted(mesh)
+}
+
+/// How many ways round a cinder is built and how many along it.
+const CINDER_ROUND: u32 = 7;
+const CINDER_ALONG: u32 = 5;
+
+/// A cinder: a lumpy, faceted nugget a unit across.
+///
+/// **Because a disc is a coin.** Jake, on the hall: *the embers look
+/// like glowing coins*, which is what a squat cylinder seen from above
+/// is. Few enough steps that the facets show, and a radius that reads
+/// the way round and the way over, so no two sides of one are alike.
+pub fn cinder_mesh(seed: u32) -> blitzkit::mesh::MeshData {
+    use std::f32::consts::{PI, TAU};
+
+    let off = seed as f32 * 1.37;
+    let mut mesh = blitzkit::mesh::MeshData::surface(CINDER_ROUND, CINDER_ALONG, move |u, v| {
+        let round = -u * TAU;
+        let over = (v - 0.5) * PI;
+        let out = 0.5
+            * (1.0
+                + 0.22 * (round * 2.0 + off).sin()
+                + 0.16 * (over * 3.0 + off * 1.7).sin()
+                + 0.12 * (round * 3.0 - over * 2.0 + off).sin());
+
+        vec3(
+            round.cos() * over.cos() * out,
+            over.sin() * out,
+            round.sin() * over.cos() * out,
+        )
+    });
+    mesh.compute_normals();
+
+    crate::garden::faceted(mesh)
 }
 
 /// How big a coal on the bed is and how far apart they lie.
@@ -3317,6 +3504,72 @@ mod tests {
                 over,
                 name,
                 room
+            );
+        }
+    }
+
+    /// Spec 0359: nothing in the trench is turned on a lathe.
+    ///
+    /// **Because twice it was, and twice Jake said so.** The logs were
+    /// `cellar::peg_mesh` and read as dowelling; the cinders were the
+    /// same peg squashed flat and read as coins. A turn sweeps a
+    /// profile round an axis, so whatever the profile says, every
+    /// section of what comes out is a circle. These two are surfaces
+    /// whose radius reads the way round as well as the way along, so
+    /// a section of one is not.
+    ///
+    /// Measured round the middle of each: the widest way out from the
+    /// middle of that ring against the narrowest. A turn gives one.
+    #[test]
+    fn nothing_in_the_trench_is_turned() {
+        let round_the_middle = |mesh: &blitzkit::mesh::MeshData, band: f32| {
+            let ring: Vec<(f32, f32)> = mesh
+                .vertices
+                .iter()
+                .filter(|one| one.position[1].abs() < band)
+                .map(|one| (one.position[0], one.position[2]))
+                .collect();
+
+            assert!(ring.len() > 8, "a ring of {} is not a ring", ring.len());
+
+            // from the middle of the ring and not from the axis: a log
+            // is bowed, so a whole ring of it sits off to one side and
+            // that offset is not a shape
+            let many = ring.len() as f32;
+            let mid = (
+                ring.iter().map(|one| one.0).sum::<f32>() / many,
+                ring.iter().map(|one| one.1).sum::<f32>() / many,
+            );
+            let out: Vec<f32> = ring
+                .iter()
+                .map(|one| ((one.0 - mid.0).powi(2) + (one.1 - mid.1).powi(2)).sqrt())
+                .collect();
+
+            out.iter().copied().fold(0.0f32, f32::max)
+                / out.iter().copied().fold(f32::MAX, f32::min)
+        };
+
+        for seed in 0..3 {
+            let how = round_the_middle(&log_mesh(seed), 0.04);
+
+            assert!(
+                how > 1.2,
+                "log {} is {:.3} times as wide one way round as the other, which is a dowel",
+                seed,
+                how
+            );
+        }
+
+        // a wider band for a cinder: it is five rings tall and the
+        // nearest two to its waist sit a sixth of the way either side
+        for seed in 0..2 {
+            let how = round_the_middle(&cinder_mesh(seed), 0.22);
+
+            assert!(
+                how > 1.2,
+                "cinder {} is {:.3} times as wide one way round as the other, which is a coin",
+                seed,
+                how
             );
         }
     }

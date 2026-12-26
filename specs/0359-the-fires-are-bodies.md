@@ -48,6 +48,33 @@ where the flame is on it. The fire stands on top of them and not on the coals,
 which is `chess::burns`'s rule at sixteen metres: a fire whose base is under
 its own fuel has its root hidden and its flames coming up beside the logs.
 
+**Split billets and lumps, not turnings.** Jake, on the next clip:
+*the logs are too smooth and cylindrical, logs have knots and twists,
+they'd also be charred here. the embers look like glowing coins.* Both
+were `cellar::peg_mesh`, which is a profile swept round an axis, and
+the only shape a sweep can carry is a ring: every section of what
+comes out is a circle, so a log is a dowel and a coal squashed flat is
+a coin. These are surfaces whose radius reads the way round as well as
+the way along. A log has two deep faces where the axe went and the
+bark round the back of them, the faces wind as they run, and three
+knots stand out of it. A cinder is a nugget of seven facets.
+
+And both are shaded flat, by `garden::faceted`, which is the half that
+makes the rest show: averaged normals draw a ten sided prism as the
+cylinder it approximates, so the first build of this had the faces,
+the knots and the flutes all in it and stayed a dowel.
+
+**And charred, in a colour of their own.** Charcoal reflects a few per
+cent of what falls on it. Three lamps a metre away are enough that a
+sixteenth comes back as bright salmon, which is what the first row of
+these looked like, so `valhalla::CHARRED` is darker than `aim::COAL`
+by a factor of three and the glow lerped on top of it is a tenth
+rather than two thirds. It is a constant here rather than in `aim`
+because that file is under the signature and a palette entry is not
+worth a ceremony. No highlight at all, either: `DULL` only makes a
+bright highlight small, and a small bright one sliding along something
+round is a bead of plastic.
+
 **They are lit and not plain.** A flat colour on a cylinder is a lozenge. The
 chess room's three are small enough that nobody minds; a metre and a third of
 one lying in the open reads as cardboard, and the round of it has to be in the
@@ -91,6 +118,8 @@ would have stood out past the jambs. It is 0.46 now, with the breast standing
   `valhalla::tests::the_wood_lies_in_the_trench`
 - The trench reads broadside, which is the angle a long flame's shape shows
   from and the room shot does not. `tests::the_hall_trench_is_drawn`
+- Nothing in the trench has a circle for a section, which is all a lathe can
+  make. `valhalla::tests::nothing_in_the_trench_is_turned`
 
 ## What this does not do
 

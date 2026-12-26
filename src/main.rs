@@ -2055,6 +2055,10 @@ struct Arcade {
     hoop: Option<MeshId>,
     bottle: Option<MeshId>,
     peg: Option<MeshId>,
+    /// The wood and the cinders in Valhalla's trench, three billets
+    /// and two nuggets, each one its own mesh. Spec 0359.
+    firewood: Vec<MeshId>,
+    cinders: Vec<MeshId>,
     /// The baluster the chess table's pedestal and the chairs' front
     /// legs are turned to, and the chequer laid in the table's top.
     /// Spec 0356.
@@ -3224,6 +3228,8 @@ impl Arcade {
             hoop: None,
             bottle: None,
             peg: None,
+            firewood: Vec::new(),
+            cinders: Vec::new(),
             lathe: None,
             chequer: None,
             hay: None,
@@ -10383,8 +10389,8 @@ impl Arcade {
         );
 
         // and coals on it rather than one hot slab, per `valhalla::embers`
-        if let Some(peg) = self.peg {
-            for (at, wide, roll) in valhalla::embers(reaches) {
+        if !self.cinders.is_empty() {
+            for (n, (at, wide, roll)) in valhalla::embers(reaches).into_iter().enumerate() {
                 let hot = cellar::flicker(self.since * (0.7 + roll) + at.x);
 
                 // **Plain, where the logs are lit.** A log is a metre
@@ -10394,11 +10400,24 @@ impl Arcade {
                 // firelight full on and came out as cream gravel,
                 // which is what spec 0280's bed in a cabin already
                 // draws plain and for the same reason.
+                //
+                // **And a third as bright as `aim::EMBER` says.** At
+                // full strength that colour clips to pale yellow,
+                // which on a flat disc is a coin. A cinder is dull
+                // red with a bright edge, so the glow is scaled down
+                // and the lump is what carries the shape.
                 scene.push_plain(
-                    peg,
-                    &rides(Transform::at(at).with_scale(vec3(wide * 0.5, 0.035, wide * 0.5))),
-                    match roll > 0.42 {
-                        true => aim::EMBER * hot,
+                    self.cinders[n % self.cinders.len()],
+                    &rides(
+                        Transform::at(at)
+                            .with_rotation(
+                                glam::Quat::from_rotation_y(n as f32 * 1.91)
+                                    * glam::Quat::from_rotation_x(roll * 1.3),
+                            )
+                            .with_scale(vec3(wide, wide * 0.62, wide)),
+                    ),
+                    match roll > 0.5 {
+                        true => aim::EMBER * hot * 0.45,
                         false => aim::COAL,
                     },
                 );
@@ -10410,21 +10429,35 @@ impl Arcade {
         // breathing with the fire rather than standing at one heat
         for (n, (at, long, turn, heat)) in valhalla::wood(reaches).into_iter().enumerate() {
             let own = bridge::burning(self.since + n as f32 * 0.83);
-            let alight = heat * (0.3 + own * 0.35);
+            // **Charred, with the glow a thin coat on top of it.** This
+            // ran to two thirds of the way to `aim::EMBER` and the row
+            // came out as salmon pink dowels: wood that has been in a
+            // 330 kW trench for an hour is black, and what is not black
+            // is a dull red where the flame is actually on it. So the
+            // charcoal is the colour of a log and the fire is what is
+            // lerped in, rather than the other way about.
+            let alight = heat * (0.025 + own * 0.055);
 
-            // **Lit and not plain.** A flat colour on a cylinder is a
-            // lozenge: the chess room's three are small enough that
-            // nobody minds, and a metre and a third of one lying in
-            // the open reads as a slab of cardboard. Lit, the round of
-            // it is in the shading, and a colour over one glows with
-            // no light on it, which is what the hot ones want.
+            // **Lit and not plain.** A flat colour on a knotted billet
+            // is a lozenge with bumps: the chess room's three are small
+            // enough that nobody minds, and a metre and a third of one
+            // lying in the open reads as a slab of cardboard. Lit, the
+            // knots and the flutes are in the shading, and a colour
+            // over one glows with no light on it, which is what the hot
+            // ones want.
             scene.push_material(
-                self.peg.unwrap_or(cube),
+                self.firewood
+                    .get(n % self.firewood.len().max(1))
+                    .copied()
+                    .unwrap_or(cube),
                 &rides(
                     Transform::at(at)
                         .with_rotation(
                             glam::Quat::from_rotation_y(turn)
-                                * glam::Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+                                * glam::Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)
+                                // and rolled, so the knots of one are
+                                // not where the knots of the last are
+                                * glam::Quat::from_rotation_y(n as f32 * 2.11),
                         )
                         .with_scale(vec3(
                             valhalla::LOG_THICK * 0.5,
@@ -10432,8 +10465,13 @@ impl Arcade {
                             valhalla::LOG_THICK * 0.5,
                         )),
                 ),
-                aim::LOG.lerp(aim::EMBER, alight),
-                aim::MATTE,
+                valhalla::CHARRED.lerp(aim::EMBER, alight),
+                // **No highlight at all.** Charcoal has none: a
+                // highlight down a log a metre from three lamps is a
+                // sheen, and `DULL` only makes a bright one small,
+                // which on something round is a bead of plastic
+                // sliding along it.
+                aim::NO_SHINE,
             );
         }
 
@@ -17207,6 +17245,12 @@ impl Game for Arcade {
         self.hoop = Some(renderer.add_mesh(&cellar::hoop_mesh()));
         self.bottle = Some(renderer.add_mesh(&cellar::bottle_mesh()));
         self.peg = Some(renderer.add_mesh(&cellar::peg_mesh()));
+        self.firewood = (0..3)
+            .map(|n| renderer.add_mesh(&valhalla::log_mesh(n)))
+            .collect();
+        self.cinders = (0..2)
+            .map(|n| renderer.add_mesh(&valhalla::cinder_mesh(n)))
+            .collect();
         self.lathe = Some(renderer.add_mesh(&cellar::turned(chess::SIDES, 18, chess::turning)));
         self.chequer = Some(renderer.add_texture(&chess::chequer()));
         self.hay = Some(renderer.add_mesh(&barn::hay_mesh()));
