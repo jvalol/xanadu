@@ -1023,6 +1023,9 @@ pub fn nook_lamps(reaches: f32) -> Vec<(Vec3, f32, f32)> {
         // that was there hangs from nothing. One list, so the measurement
         // of what reaches this floor is taken over every lamp that reaches
         // it rather than over the ones this file happens to own.
+        // and the chess room's own, which it has instead of the two
+        // ceiling pendants taken off it above. Spec 0358.
+        .chain(crate::chess::lamps(reaches))
         .chain(
             crate::glass::stair_lamps(reaches)
                 .into_iter()
@@ -1174,6 +1177,10 @@ pub fn pendant_shades(reaches: f32) -> Vec<Vec3> {
         // grid. One list, so what is drawn and what is lit are the same
         // question: `nook_lamps` reads this and so does the drawing.
         .chain(crate::glass::under_shades(reaches))
+        // **but not the two of those that fall in the chess room**,
+        // which has a fire, six sconces and a lamp over the board of
+        // its own. Spec 0358.
+        .filter(|shade| !crate::chess::holds(reaches, *shade))
         .collect()
 }
 
@@ -1989,6 +1996,7 @@ impl Room {
         out.extend(crate::back::solid(self.reaches));
         out.extend(crate::mirrors::solid());
         out.extend(crate::glass::solid(self.reaches));
+        out.extend(crate::chess::solid(self.reaches));
         // and the roof, per specs 0256 and 0257. Every other room in this
         // building is stopped overhead by its own ceiling slab, and the
         // hall and the nook were stopped by nothing: their lid is drawn
@@ -2559,6 +2567,11 @@ impl Room {
         };
 
         for slab in self.floors().iter() {
+            // **With the chess room cut off the wing's slab.** Spec
+            // 0358: that room has a ceiling of its own, and a grid of
+            // lit panels over a panelled room with a fire in it is an
+            // office ceiling in a parlour.
+            let slab = &crate::chess::clear_of(self.reaches, *slab);
             let (down, across) = (lines(slab.min.x, slab.max.x), lines(slab.min.z, slab.max.z));
             let (deep, span) = (slab.size().x, slab.size().z);
             let (middle_x, middle_z) = (slab.center().x, slab.center().z);
@@ -3750,9 +3763,15 @@ mod tests {
         let floors = room.floors();
         let (bars, _, _) = room.lattice();
 
-        // where a trim is: flush inside each piece's own four edges
+        // where a trim is: flush inside each piece's own four edges.
+        // **Each piece as the lattice sees it**, which is with the chess
+        // room cut off the wing's slab per spec 0358: the trim is at the
+        // wall of the room the grid stops at, and asking `floors` a
+        // second time here would be the two lists that drift.
         let mut trims = Vec::new();
         for slab in floors.iter() {
+            let slab = crate::chess::clear_of(room.reaches, *slab);
+
             for (near, far) in [(slab.min.x, slab.max.x), (slab.min.z, slab.max.z)] {
                 trims.push(near + CEIL_BAR * 0.5);
                 trims.push(far - CEIL_BAR * 0.5);
@@ -4261,6 +4280,7 @@ mod tests {
                 + crate::mirrors::solid().len()
                 // and the room over the nook, per spec 0064
                 + crate::glass::solid(room.reaches).len()
+                + crate::chess::solid(room.reaches).len()
                 // and the roof, per spec 0256
                 + room.lids().len()
                 // the sauna's glass door and the baths' own, both solid
@@ -5154,6 +5174,7 @@ mod tests {
                 + crate::mirrors::solid().len()
                 // and the room over the nook, per spec 0064
                 + crate::glass::solid(room.reaches).len()
+                + crate::chess::solid(room.reaches).len()
                 // and the roof, per spec 0256
                 + room.lids().len()
                 // the sauna's glass door and the baths' own, both solid

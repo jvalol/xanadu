@@ -18,6 +18,7 @@ mod carpet;
 mod cascada;
 mod cellar;
 mod chapel;
+mod chess;
 mod clock;
 mod cradle;
 mod display;
@@ -2054,6 +2055,11 @@ struct Arcade {
     hoop: Option<MeshId>,
     bottle: Option<MeshId>,
     peg: Option<MeshId>,
+    /// The baluster the chess table's pedestal and the chairs' front
+    /// legs are turned to, and the chequer laid in the table's top.
+    /// Spec 0356.
+    lathe: Option<MeshId>,
+    chequer: Option<TextureId>,
     hay: Option<MeshId>,
     /// And what you are carrying out of it, which grows as you walk the
     /// diagonal and is the guest the desk cannot house.
@@ -3218,6 +3224,8 @@ impl Arcade {
             hoop: None,
             bottle: None,
             peg: None,
+            lathe: None,
+            chequer: None,
             hay: None,
             gate: 0.0,
             trail,
@@ -11982,6 +11990,274 @@ impl Arcade {
     /// A crate is drawn rather than modelled, as four boards and a lid, which
     /// is what keeps it from being a box with a label. The rest come off the
     /// cellar's wheel.
+    /// One run of the study's panelling: skirting, rail and cornice
+    /// the length of it, and the panels between the first two.
+    ///
+    /// **One account of what a panelled wall is**, since spec 0356 put
+    /// a second room in this wood. `face` is where the wall is, `out`
+    /// is which way the room is, `along` says the run is a line of `z`,
+    /// and `from` and `to` are its two ends.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_a_panelled_wall(
+        &self,
+        scene: &mut Scene,
+        cube: MeshId,
+        face: f32,
+        out: f32,
+        along: bool,
+        from: f32,
+        to: f32,
+    ) {
+        for (up, tall, deep) in [
+            (study::SKIRTING * 0.5, study::SKIRTING, study::PROUD * 1.6),
+            (study::DADO, study::RAIL, study::PROUD * 2.0),
+            (
+                room::TALL - study::CORNICE * 0.5,
+                study::CORNICE,
+                study::PROUD * 2.0,
+            ),
+        ] {
+            let middle = face + out * deep * 0.5;
+            let (at, size) = if along {
+                (
+                    vec3(middle, up, (from + to) * 0.5),
+                    vec3(deep, tall, to - from),
+                )
+            } else {
+                (
+                    vec3((from + to) * 0.5, up, middle),
+                    vec3(to - from, tall, deep),
+                )
+            };
+
+            scene.push_plain(cube, &Transform::at(at).with_scale(size), aim::TRIM);
+        }
+
+        let middle = face + out * study::PROUD * 0.5;
+        for place in study::panels(from, to) {
+            let (at, size) = if along {
+                (
+                    vec3(middle, study::panel_up(), place),
+                    vec3(study::PROUD, study::panel_tall(), study::PANEL_WIDE),
+                )
+            } else {
+                (
+                    vec3(place, study::panel_up(), middle),
+                    vec3(study::PANEL_WIDE, study::panel_tall(), study::PROUD),
+                )
+            };
+
+            scene.push_plain(cube, &Transform::at(at).with_scale(size), aim::PANEL);
+        }
+    }
+
+    /// One sconce on a wall that faces along `x`: a back plate, a
+    /// bracket off it, and the shade on the end of that.
+    fn draw_a_sconce(&self, scene: &mut Scene, cube: MeshId, at: Vec3, out: f32) {
+        for (reach, size) in [
+            (-study::SCONCE_BACK, vec3(0.03, 0.09, 0.09)),
+            (
+                study::SCONCE_OUT * 0.5,
+                vec3(study::SCONCE_OUT, 0.018, 0.018),
+            ),
+        ] {
+            scene.push_plain(
+                cube,
+                &Transform::at(at + Vec3::X * out * reach).with_scale(size),
+                aim::SCONCE,
+            );
+        }
+
+        scene.push_fitting(
+            cube,
+            &Transform::at(at + Vec3::X * out * study::SCONCE_OUT).with_scale(study::SHADE),
+            aim::fitting(study::SCONCE_COLOUR, study::SCONCE_LIT),
+        );
+    }
+
+    /// The chess table and the two chairs at it. Spec 0356.
+    ///
+    /// **The study's own wood and the study's own boards**, which is
+    /// `self.board` and `aim::BOOKCASE`: this is the furniture of the
+    /// room it is off rather than furniture of its own.
+    fn draw_the_chess_room(&self, scene: &mut Scene, cube: MeshId) {
+        let reaches = self.room.reaches;
+
+        // the wall that makes this a room, and the study's panelling
+        // round all of it. Spec 0357.
+        for piece in chess::partition(reaches) {
+            scene.push_plain(
+                cube,
+                &Transform::at(piece.center()).with_scale(piece.size()),
+                aim::WALL,
+            );
+        }
+
+        for (face, out, along, from, to) in chess::walls(reaches) {
+            self.draw_a_panelled_wall(scene, cube, face, out, along, from, to);
+        }
+
+        // the beams across the lid, which is otherwise the wing's own
+        // floor slab looked at from underneath
+        for beam in chess::beams(reaches) {
+            scene.push_textured(
+                cube,
+                self.board(beam.center()),
+                &Transform::at(beam.center()).with_scale(beam.size()),
+                aim::HALL_TIMBER,
+                aim::MATTE,
+            );
+        }
+
+        // the rug the table stands on. **The nook's own rug and its own
+        // mesh**, with no shine on it at all: a rug is cloth, and the
+        // lamp hung over this one would otherwise be a hot spot in it.
+        if let (Some(rug), Some(mesh)) = (self.rug, self.rug_mesh) {
+            let laid = chess::rug(reaches);
+
+            scene.push_textured(
+                mesh,
+                rug,
+                &Transform::at(laid.center()).with_scale(vec3(laid.size().x, 1.0, laid.size().z)),
+                aim::FLOOR,
+                aim::NO_SHINE,
+            );
+        }
+
+        // the sconces on the two long walls, and the one shade hung low
+        // over the board, which is what makes a lamp over a chess table
+        // read as one
+        for (at, out) in chess::sconces(reaches) {
+            self.draw_a_sconce(scene, cube, at, out);
+        }
+
+        // the fire laid in it: three logs across the opening and the
+        // building's own flames over them. **The one account of what a
+        // fire is**, which is `cellar::flames` and the cellar's shaped
+        // mesh: a fire made of slabs is a pile of hot bricks.
+        for (at, long) in chess::logs(reaches) {
+            scene.push_plain(
+                self.peg.unwrap_or(cube),
+                &Transform::at(at)
+                    .with_rotation(glam::Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
+                    .with_scale(vec3(chess::LOG_THICK * 0.5, long, chess::LOG_THICK * 0.5)),
+                aim::LOG,
+            );
+        }
+
+        if let Some(flame) = self.flame {
+            let burns = chess::burns(reaches);
+
+            for (across, high, wide_at, colour) in cellar::flames(self.since) {
+                scene.push_plain(
+                    flame,
+                    &Transform::at(vec3(
+                        burns.x,
+                        burns.y + chess::LOG_THICK * 1.3 + high * 0.5,
+                        burns.z + across,
+                    ))
+                    .with_scale(vec3(wide_at, high, wide_at)),
+                    colour,
+                );
+            }
+        }
+
+        let board = chess::at(reaches);
+        let shade = vec3(board.x, chess::HUNG, board.z);
+
+        scene.push_fitting(
+            cube,
+            &Transform::at(shade).with_scale(study::PENDANT_SHADE),
+            aim::fitting(study::SCONCE_COLOUR, study::PENDANT_LIT),
+        );
+
+        let hung = room::TALL - chess::HUNG - study::PENDANT_SHADE.y * 0.5;
+
+        scene.push_plain(
+            cube,
+            &Transform::at(vec3(shade.x, room::TALL - hung * 0.5, shade.z)).with_scale(vec3(
+                study::PENDANT_ROD,
+                hung,
+                study::PENDANT_ROD,
+            )),
+            aim::SIGN_CHAIN,
+        );
+
+        for one in chess::table(reaches)
+            .into_iter()
+            .chain(chess::chairs(reaches))
+            .chain(chess::fire(reaches))
+            .chain(chess::fireside_chairs(reaches))
+        {
+            match one.of {
+                chess::Of::Wood => scene.push_textured(
+                    cube,
+                    self.board(one.at),
+                    &Transform::at(one.at).with_scale(one.size),
+                    aim::BOOKCASE,
+                    aim::MATTE,
+                ),
+                // **Built of blocks rather than coloured like stone**,
+                // which is the cellar's own fireplace's reasoning: the
+                // joints are what says stone.
+                chess::Of::Stone => {
+                    let laid = Transform::at(one.at).with_scale(one.size);
+
+                    match self.stonework {
+                        Some(stone) => {
+                            scene.push_textured(cube, stone, &laid, aim::HEARTH, aim::DULL)
+                        }
+                        None => scene.push_plain(cube, &laid, aim::HEARTH),
+                    }
+                }
+                chess::Of::Soot => scene.push_plain(
+                    cube,
+                    &Transform::at(one.at).with_scale(one.size),
+                    aim::FIREBOX,
+                ),
+                // **A fitting and not a bright colour.** A colour past
+                // one is still a multiplier on the light that reaches
+                // the face, and the inside of a firebox is the darkest
+                // place in the building: painted, a fire there is a
+                // dull red box.
+                chess::Of::Board => {
+                    let laid = Transform::at(one.at).with_scale(one.size);
+
+                    // **White, because the squares are in the picture.**
+                    // The colour here multiplies the texture, and a board
+                    // tinted by the wood under it is a board nobody can
+                    // read the dark squares of.
+                    match self.chequer {
+                        Some(picture) => {
+                            scene.push_textured(cube, picture, &laid, glam::Vec4::ONE, aim::MATTE)
+                        }
+                        None => scene.push_plain(cube, &laid, aim::BOOKCASE),
+                    }
+                }
+                chess::Of::Turned => {
+                    // **A lathe stands on its foot.** `cellar::turned`
+                    // runs its profile from nought at the bottom to one
+                    // at the top, so the mesh's own origin is the piece's
+                    // base and not its middle.
+                    let stands =
+                        Transform::at(vec3(one.at.x, one.at.y - one.size.y * 0.5, one.at.z))
+                            .with_scale(one.size);
+
+                    match self.lathe {
+                        Some(mesh) => scene.push_textured(
+                            mesh,
+                            self.board(one.at),
+                            &stands,
+                            aim::BOOKCASE,
+                            aim::MATTE,
+                        ),
+                        None => scene.push_plain(cube, &stands, aim::BOOKCASE),
+                    }
+                }
+            }
+        }
+    }
+
     fn draw_the_clutter(&self, scene: &mut Scene, cube: MeshId) {
         let reaches = self.room.reaches;
         let turned = |thing: back::Thing| match thing {
@@ -12584,6 +12860,17 @@ impl Arcade {
         shades.push((
             eye.distance_squared(hearth),
             hearth,
+            cellar::FIRE_COLOUR,
+            cellar::FIRE_LIT * cellar::flicker(self.since),
+            cellar::FIRE_RANGE,
+        ));
+
+        // and the chess room's fire, which is the same question as the
+        // cellar's and so is asked of the same constants. Spec 0358.
+        let chess_fire = chess::burns(self.room.reaches) + Vec3::Y * 0.3;
+        shades.push((
+            eye.distance_squared(chess_fire),
+            chess_fire,
             cellar::FIRE_COLOUR,
             cellar::FIRE_LIT * cellar::flicker(self.since),
             cellar::FIRE_RANGE,
@@ -16885,6 +17172,8 @@ impl Game for Arcade {
         self.hoop = Some(renderer.add_mesh(&cellar::hoop_mesh()));
         self.bottle = Some(renderer.add_mesh(&cellar::bottle_mesh()));
         self.peg = Some(renderer.add_mesh(&cellar::peg_mesh()));
+        self.lathe = Some(renderer.add_mesh(&cellar::turned(chess::SIDES, 18, chess::turning)));
+        self.chequer = Some(renderer.add_texture(&chess::chequer()));
         self.hay = Some(renderer.add_mesh(&barn::hay_mesh()));
 
         // **Enough steps to have a skin.** A turned mesh with too few draws
@@ -19450,6 +19739,10 @@ impl Game for Arcade {
                 None => scene.push_plain(*mesh, &laid, aim::FLOOR),
             }
         }
+
+        // and what stands on that floor: the chess table and its two
+        // chairs, at the south end the stair leaves empty. Spec 0356.
+        self.draw_the_chess_room(scene, cube);
 
         // and the back room through the unmarked door, per spec 0024
         self.draw_the_back_room(scene, cube, floor);
@@ -22067,31 +22360,7 @@ impl Game for Arcade {
         // the panelling. Every wall of the nook you can actually see, which is
         // not the back one: that is four hundred books deep. Spec 0006.
         for (face, out, along, from, to) in self.nook_walls() {
-            // skirting, rail and cornice, the length of it
-            for (up, tall, deep) in [
-                (study::SKIRTING * 0.5, study::SKIRTING, study::PROUD * 1.6),
-                (study::DADO, study::RAIL, study::PROUD * 2.0),
-                (
-                    room::TALL - study::CORNICE * 0.5,
-                    study::CORNICE,
-                    study::PROUD * 2.0,
-                ),
-            ] {
-                let middle = face + out * deep * 0.5;
-                let (at, size) = if along {
-                    (
-                        vec3(middle, up, (from + to) * 0.5),
-                        vec3(deep, tall, to - from),
-                    )
-                } else {
-                    (
-                        vec3((from + to) * 0.5, up, middle),
-                        vec3(to - from, tall, deep),
-                    )
-                };
-
-                scene.push_plain(cube, &Transform::at(at).with_scale(size), aim::TRIM);
-            }
+            self.draw_a_panelled_wall(scene, cube, face, out, along, from, to);
 
             // and a stop where a run ends against nothing, for the three of
             // them to die into.
@@ -22127,54 +22396,20 @@ impl Game for Arcade {
                     );
                 }
             }
-
-            // and the panels between the skirting and the rail
-            let middle = face + out * study::PROUD * 0.5;
-            for place in study::panels(from, to) {
-                let (at, size) = if along {
-                    (
-                        vec3(middle, study::panel_up(), place),
-                        vec3(study::PROUD, study::panel_tall(), study::PANEL_WIDE),
-                    )
-                } else {
-                    (
-                        vec3(place, study::panel_up(), middle),
-                        vec3(study::PANEL_WIDE, study::panel_tall(), study::PROUD),
-                    )
-                };
-
-                scene.push_plain(cube, &Transform::at(at).with_scale(size), aim::PANEL);
-            }
         }
 
         // the sconces down both long walls, which is where the light in here
         // comes from and is why there is any. Spec 0006.
         // a back plate on the wall, a bracket off it, and a shade on the
         // end of that
-        let mut sconce = |at: Vec3, out: f32| {
-            for (reach, size) in [
-                (-study::SCONCE_BACK, vec3(0.03, 0.09, 0.09)),
-                (
-                    study::SCONCE_OUT * 0.5,
-                    vec3(study::SCONCE_OUT, 0.018, 0.018),
-                ),
-            ] {
-                scene.push_plain(
-                    cube,
-                    &Transform::at(at + Vec3::X * out * reach).with_scale(size),
-                    aim::SCONCE,
-                );
-            }
-            scene.push_fitting(
-                cube,
-                &Transform::at(at + Vec3::X * out * study::SCONCE_OUT).with_scale(study::SHADE),
-                aim::fitting(study::SCONCE_COLOUR, study::SCONCE_LIT),
-            );
-        };
-
         for (face, out, from, to) in room::sconce_runs(self.room.reaches) {
             for along in study::sconces(from, to) {
-                sconce(vec3(face, bench_floor + study::SCONCE_UP, along), out);
+                self.draw_a_sconce(
+                    scene,
+                    cube,
+                    vec3(face, bench_floor + study::SCONCE_UP, along),
+                    out,
+                );
             }
         }
 

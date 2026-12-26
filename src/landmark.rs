@@ -21,7 +21,7 @@
 
 use glam::{vec3, Vec3};
 
-use crate::{rooms, spa, tesseract, village};
+use crate::{chess, rooms, spa, tesseract, village};
 
 /// A place and which way to face from it.
 pub struct Landmark {
@@ -164,6 +164,22 @@ pub fn all(reaches: f32, far: f32) -> Vec<Landmark> {
     //
     // A metre and a half back from the coping, which is far enough that
     // the near lip is in the frame and not under your feet.
+    // the chess table in the wing's ground storey, from the side you
+    // come in by. Spec 0356.
+    //
+    // **Off the corner and not square on.** Stood on the board's own
+    // line you are behind a chair, and a chair back fills the lower half
+    // of the frame; from the corner the table, both chairs and the
+    // pedestal under it are all in it.
+    let board = chess::at(reaches);
+
+    out.push(Landmark {
+        slug: "chess",
+        at: vec3(board.x + 1.7, 0.0, board.z + 1.7),
+        looking: vec3(board.x, chess::UP, board.z),
+        at_the_end: false,
+    });
+
     out.push(Landmark {
         slug: "pool",
         at: vec3(pool.x, spa::floor(), pool.z - pool_size.y * 0.5 - 1.5),
