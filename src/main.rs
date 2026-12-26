@@ -1211,7 +1211,7 @@ fn starting_hour() -> Option<f32> {
 }
 
 /// Where to stand this run, and when, instead of at the door in the
-/// afternoon. `--pose x,y,z,eye,yaw,pitch,since`, which is the line the plate
+/// afternoon. `--pose x,y,z,eye,yaw,pitch,since[,roll]`, which is the line the plate
 /// prints under N with commas for the gaps, or with the gaps left as they
 /// are.
 ///
@@ -1300,6 +1300,7 @@ fn stands_in(reaches: f32, place: &landmark::Landmark) -> Pose {
         yaw,
         pitch,
         since: 0.0,
+        roll: 0.0,
     }
 }
 
@@ -1366,6 +1367,10 @@ struct Pose {
     yaw: f32,
     pitch: f32,
     since: f32,
+    /// How far round the picture is from level, in radians. Spec 0351.
+    /// Nought for every pose that is written out of a place rather than
+    /// read off a plate, which is every one of them but a flight's.
+    roll: f32,
 }
 
 /// Reads one, in the order and the units `Arcade::where_you_are` prints.
@@ -1389,6 +1394,20 @@ fn read_pose(said: &str) -> Option<Pose> {
         yaw: n[4].to_radians(),
         pitch: n[5].to_radians(),
         since: n[6],
+        // **An eighth number that may be left off.** Spec 0351. The plate
+        // prints the roll only when there is one, so every line anybody
+        // has ever pasted is seven numbers and still is.
+        //
+        // **And only where the line is eight long.** A longer one is not a
+        // pose with a roll on it: the log puts the room, the air, the frame
+        // and where the sun stands after the seven, and a line pasted whole
+        // would have read the frame number as a roll and stood the picture
+        // forty degrees round. Seven of a longer line are taken, the way
+        // they always were.
+        roll: match n.len() == 8 {
+            true => n[7].to_radians(),
+            false => 0.0,
+        },
     })
 }
 
@@ -2167,6 +2186,14 @@ struct Arcade {
     /// a step has carried it, which is what a pose, a door and a test
     /// standing the camera in a room all leave it as.
     carried: Option<glam::Quat>,
+    /// The eye's own frame, in your own terms, when the eye is holding one.
+    /// Spec 0351: `held * -Z` is where you are looking and `held * Y` is
+    /// which way up the picture hangs, so the roll is part of the look.
+    ///
+    /// Nothing until a look while flying takes one, and nothing again the
+    /// moment anything else writes the two angles, which is what
+    /// `eye_turned` reads by asking them.
+    eye_turn: Option<glam::Quat>,
     /// The bolts a strike can be drawn with, per spec 0348, and which
     /// strike is standing where: the place you were when it flashed, so
     /// the bolt holds still while you walk under it.
@@ -3245,6 +3272,7 @@ impl Arcade {
             kerbs: [None; 2],
             dome: None,
             carried: None,
+            eye_turn: None,
             bolts: Vec::new(),
             struck_from: None,
             moon: None,
@@ -4389,9 +4417,10 @@ impl Arcade {
         self.tilting = wound(self.tilting, tilt);
 
         if self.turning != 0.0 || self.tilting != 0.0 {
-            self.yaw += eased(self.turning) * TURNS * dt;
-            self.pitch = (self.pitch + eased(self.tilting) * TILTS * dt)
-                .clamp(-self.tilts_to(), self.tilts_to());
+            self.looked(
+                eased(self.turning) * TURNS * dt,
+                eased(self.tilting) * TILTS * dt,
+            );
         }
 
         // **A ride puts you where the ring does**, per spec 0138, and the
@@ -4607,6 +4636,11 @@ impl Arcade {
         } else {
             self.rolling.lerp(want, most / off).normalize_or(want)
         };
+
+        // **And the roll runs out of the eye's own frame**, per spec 0351,
+        // here rather than in `looked` because a picture banked by a turn
+        // comes back level after the turn is over.
+        self.level_the_eye(dt);
 
         // **The eye catching up with the feet, here rather than in `update`.**
         // Nothing while you are on the level, because then they are the same
@@ -15065,8 +15099,18 @@ impl Arcade {
     }
 
     fn where_you_are(&self) -> String {
+        // **An eighth number only when there is a roll to say.** Spec
+        // 0351. Every line anybody has pasted is seven numbers, every
+        // view but a banked flight's is level, and a number that is
+        // always nought is a number nobody reads.
+        let roll = self.eye_rolled().to_degrees();
+        let said = match roll.abs() >= 0.05 {
+            true => format!("   {:.1}", roll),
+            false => String::new(),
+        };
+
         format!(
-            "{:.2} {:.2} {:.2}   {:.2}   {:.1} {:.1}   {:.1}",
+            "{:.2} {:.2} {:.2}   {:.2}   {:.1} {:.1}   {:.1}{}",
             self.at.x,
             self.at.y,
             self.at.z,
@@ -15074,6 +15118,7 @@ impl Arcade {
             self.yaw.to_degrees(),
             self.pitch.to_degrees(),
             self.since,
+            said,
         )
     }
 
@@ -15095,7 +15140,8 @@ impl Arcade {
     /// being what `sky::sunlit` and `sky::filled` key the whole day off,
     /// per spec 0136.
     ///
-    /// Not part of the pose. `read_pose` takes the first seven numbers and
+    /// Not part of the pose. `read_pose` takes the seven numbers, and an
+    /// eighth where the line carries a roll, and
     /// `./stand` cuts the line at `seeing`, so this goes after that word in
     /// the log and on a line of its own on the plate.
     fn where_the_sky_is(&self) -> String {
@@ -15131,6 +15177,10 @@ impl Arcade {
     fn stand(&mut self, pose: Pose) {
         self.at = pose.at;
         self.carried = None;
+        // and the eye's own frame, per spec 0351: a pose is an arrival,
+        // and what it says about where you are looking is the two angles
+        // and the roll under them
+        self.eye_turn = None;
 
         // **Put back the number the plate printed, which is a world `y`
         // and not a height along your up.** Spec 0136. `looking_from`
@@ -15191,6 +15241,17 @@ impl Arcade {
         if matches!(self.my_room(), noise::Room::Baths | noise::Room::Stair) {
             self.room.baths_open = true;
             self.room.baths_swing = 1.0;
+        }
+
+        // **And the roll, last, since it is read off the two angles above
+        // and the place they are read in.** Spec 0351. Level is what the
+        // ground here wants rather than the eased `rolling`, which is
+        // where the last place left it and is nothing to this one.
+        if pose.roll != 0.0 {
+            let look = self.turned().inverse() * self.facing();
+            let level = Self::eye_level(look, self.eye_levels_to());
+
+            self.turn_the_eye(glam::Quat::from_axis_angle(look, pose.roll) * level);
         }
     }
 
@@ -15420,6 +15481,13 @@ impl Arcade {
     }
 
     fn facing(&self) -> Vec3 {
+        // **The eye's own frame where the eye is holding one**, per spec
+        // 0351, which is the same vector this builds and carries a roll
+        // besides. `aimed_from` is this line read backwards.
+        if let Some(held) = self.eye_turned() {
+            return self.turned() * (held * -Vec3::Z);
+        }
+
         let (sin_yaw, cos_yaw) = self.yaw.sin_cos();
         let (sin_pitch, cos_pitch) = self.pitch.sin_cos();
 
@@ -15572,6 +15640,247 @@ impl Arcade {
     /// then means the heading you had.
     fn carry_the_frame(&mut self) {
         self.carried = Some(Self::carried_to(self.carried, self.standing_up()));
+    }
+
+    /// The eye's own frame, in your own terms, when the eye is holding
+    /// one. Spec 0351.
+    ///
+    /// **Only while flying.** On the ground the picture hangs off the
+    /// ground, which is spec 0047 and Jake's reading of 2026-11-30, and
+    /// the limit is a neck's.
+    ///
+    /// **And only while the two angles still say what it says.** Yaw and
+    /// pitch are what the plate prints, what `--pose` takes, what the walk
+    /// goes by and what every room's aiming is written in, and a dozen
+    /// things in here set them: a pose, the glass, the deck's pull on the
+    /// view, a staged walk's steering. Rather than find each of those and
+    /// have the next one written be the one that was missed, the frame is
+    /// handed out only while the angles read back off it are the angles
+    /// that are there. Anything that writes either of them takes the frame
+    /// back by doing it, and the next look starts again from the two.
+    fn eye_turned(&self) -> Option<glam::Quat> {
+        let held = self.eye_turn?;
+
+        if !self.going.flies() {
+            return None;
+        }
+
+        let (yaw, pitch) = Self::aimed_from(held);
+
+        (yaw == self.yaw && pitch == self.pitch).then_some(held)
+    }
+
+    /// Where a frame is looking, as the two angles. The inverse of the
+    /// vector [`Self::facing`] builds out of them, so the one is read
+    /// back off the other and they cannot come apart.
+    ///
+    /// The yaw comes out wrapped, where a held arrow runs it up without
+    /// end. Nothing reads it but its own sine and cosine, `turned_toward`,
+    /// which takes the shorter way round either way, and the plate.
+    fn aimed_from(held: glam::Quat) -> (f32, f32) {
+        let look = held * -Vec3::Z;
+
+        (look.x.atan2(-look.z), look.y.clamp(-1.0, 1.0).asin())
+    }
+
+    /// Hold that frame, and write the two angles off it.
+    ///
+    /// Normalised, since a frame turned sixty times a second for an hour
+    /// is two hundred thousand products of the last one.
+    fn turn_the_eye(&mut self, held: glam::Quat) {
+        let held = held.normalize();
+
+        (self.yaw, self.pitch) = Self::aimed_from(held);
+        self.eye_turn = Some(held);
+    }
+
+    /// The frame that looks that way with no roll in it, given which way
+    /// is up. Both in your own terms.
+    ///
+    /// Columns right, over and back, which is a camera's own frame: it
+    /// looks along `-Z`.
+    fn eye_level(look: Vec3, up: Vec3) -> glam::Quat {
+        let right = look.cross(up).normalize_or(Vec3::X);
+        let over = right.cross(look);
+
+        glam::Quat::from_mat3(&glam::Mat3::from_cols(right, over, -look))
+    }
+
+    /// How far round a frame is from level, in radians, about the way it
+    /// is looking. The number the plate prints and `--pose` takes.
+    fn eye_roll(held: glam::Quat, up: Vec3) -> f32 {
+        let look = held * -Vec3::Z;
+        let over = held * Vec3::Y;
+        let level = Self::eye_level(look, up) * Vec3::Y;
+
+        level.cross(over).dot(look).atan2(level.dot(over))
+    }
+
+    /// Which way is up for the picture, in your own terms: what the walk
+    /// would hold where you stand.
+    fn eye_levels_to(&self) -> Vec3 {
+        (self.turned().inverse() * self.rolls_to()).normalize_or(Vec3::Y)
+    }
+
+    /// How far round the picture is from level, which is nought unless
+    /// the eye is holding a frame of its own.
+    fn eye_rolled(&self) -> f32 {
+        match self.eye_turned() {
+            Some(held) => Self::eye_roll(held, self.eye_levels_to()),
+            None => 0.0,
+        }
+    }
+
+    /// A look: a turn to your right and a tilt upward, both in radians.
+    /// Spec 0351.
+    ///
+    /// **Walking, the two angles are the whole of it**, the way they were
+    /// for everything until this spec.
+    ///
+    /// **Flying, the eye's own frame takes it**, turned about the eye's
+    /// own up and the eye's own right rather than about the up where you
+    /// stand and its horizon. Looking at the ground from six hundred
+    /// metres, the eye's own up lies along the horizon and a turn sweeps
+    /// the view sideways across the ground; the two angles there share a
+    /// pole with the way you are looking, so a turn moved the facing by
+    /// hundredths of a degree and spun the picture about the crosshair
+    /// instead.
+    ///
+    /// **It starts from the frame you can see**, which is where you are
+    /// looking with the picture hung off `rolling` rather than off what
+    /// the ground wants: taking over the view must not move it.
+    fn looked(&mut self, turn: f32, tilt: f32) {
+        if !self.going.flies() {
+            self.yaw += turn;
+            self.pitch = (self.pitch + tilt).clamp(-self.tilts_to(), self.tilts_to());
+
+            return;
+        }
+
+        let held = self.eye_turned().unwrap_or_else(|| {
+            let mine = self.turned().inverse();
+
+            Self::eye_level(
+                mine * self.facing(),
+                (mine * self.rolling).normalize_or(Vec3::Y),
+            )
+        });
+
+        // **Each of the two about its own line, and each cut back to what
+        // the limit leaves.** A turn is about the eye's up and a tilt
+        // about the eye's right, which are the same thing twice: turning
+        // a quat by `from_rotation_y` on the right is turning it about
+        // the line `held * Y` on the left. With the picture rolled it is
+        // the turn that tilts you, so both go through the same cut.
+        let about = held * Vec3::Y;
+        let held = glam::Quat::from_axis_angle(about, self.looked_by(held, about, -turn)) * held;
+        let across = held * Vec3::X;
+        let held = glam::Quat::from_axis_angle(across, self.looked_by(held, across, tilt)) * held;
+
+        self.turn_the_eye(held);
+    }
+
+    /// That turn, cut back to what both horizons leave. Spec 0351.
+    ///
+    /// **Two of them, because out on the ball they are not one.** The
+    /// pitch is off the ground under your feet, which is what the plate
+    /// writes down and `--pose` stands back up, and an arc sine cannot
+    /// say more than a right angle: a view that goes over your own head
+    /// reads as one coming back down in front of you and the line is a
+    /// lie. The picture hangs off the up the walk would hold, which down
+    /// here is the world's own `Y` by Jake's reading of 2026-11-30, and a
+    /// view that goes over *that* hangs upside down. Two kilometres out
+    /// the two are thirty-six degrees apart, and a free eye travels in
+    /// the picture's vertical rather than the ground's, so it is the
+    /// world's top it sails over: two seconds of the up arrow came back
+    /// at fifty-three degrees with the picture inverted, having never
+    /// been within thirty-five degrees of the pitch limit.
+    ///
+    /// At the middle of the world the two are one, and down a village
+    /// street they are a degree or two apart.
+    fn looked_by(&self, held: glam::Quat, about: Vec3, by: f32) -> f32 {
+        let ground = self.turn_within(held, about, by, Vec3::Y);
+        let level = self.turn_within(held, about, by, self.eye_levels_to());
+
+        match ground.abs() <= level.abs() {
+            true => ground,
+            false => level,
+        }
+    }
+
+    /// That turn, cut back to what one horizon leaves. Spec 0351.
+    ///
+    /// **Cut before it is taken and not after.** A pitch read back off a
+    /// frame is an arc sine, which cannot say more than a right angle:
+    /// gone over the top the view reads as coming back down the near
+    /// side, so a limit asked after the turn never fires and two seconds
+    /// of the up arrow came out three degrees below the horizon with the
+    /// picture upside down.
+    ///
+    /// Turned about one line, the facing runs round a circle whose axis
+    /// that line is, so there is one angle to cut. Your own up projected
+    /// onto that circle's plane is as near the pole as the facing can get
+    /// on it: with `psi` the angle round from there, the sine of the
+    /// pitch is the cosine of `psi` times how much of the up the
+    /// projection left, the limit is one value of `psi` either side, and
+    /// what is left is the difference. A circle that cannot reach the
+    /// limit at all is left alone, which is every turn of a level
+    /// picture, since turning a level picture about your own up does not
+    /// move the pitch by anything.
+    fn turn_within(&self, held: glam::Quat, about: Vec3, by: f32, up: Vec3) -> f32 {
+        let flat = up - about * up.dot(about);
+        let reach = flat.length();
+        let limit = self.tilts_to();
+
+        if reach <= limit.sin() {
+            return by;
+        }
+
+        let look = held * -Vec3::Z;
+        let up = flat / reach;
+        let across = about.cross(up);
+        let psi = look.dot(across).atan2(look.dot(up));
+        let room = (limit.sin() / reach).clamp(-1.0, 1.0).acos();
+        let (low, high) = match psi >= 0.0 {
+            true => (room, std::f32::consts::PI - room),
+            false => (room - std::f32::consts::PI, -room),
+        };
+
+        (psi + by).clamp(low, high) - psi
+    }
+
+    /// Run the roll back out of the picture. Spec 0351.
+    ///
+    /// **At `ROLLS_AT`, which is the rate the walk's own up eases at**,
+    /// weighted by the sine of the angle between where you are looking
+    /// and which way is up. Along the horizon that is the whole rate and
+    /// the picture is level; at your feet it is nothing and the picture
+    /// is left where you put it, because level about that line means
+    /// nothing and a view that chases one there whips.
+    ///
+    /// Snapped to level inside one step of it, the way `rolling` is, so a
+    /// picture that has settled stays settled and the plate stops printing
+    /// a roll.
+    fn level_the_eye(&mut self, dt: f32) {
+        let Some(held) = self.eye_turned() else {
+            return;
+        };
+
+        let up = self.eye_levels_to();
+        let roll = Self::eye_roll(held, up);
+
+        if roll.abs() < Self::AGREES {
+            return;
+        }
+
+        let look = held * -Vec3::Z;
+        let most = ROLLS_AT.to_radians() * dt * look.cross(up).length();
+        let eased = match roll.abs() <= most {
+            true => Self::eye_level(look, up),
+            false => glam::Quat::from_axis_angle(look, -roll.signum() * most) * held,
+        };
+
+        self.turn_the_eye(eased);
     }
 
     /// How far you may tilt, here and now. Spec 0138.
@@ -18746,7 +19055,13 @@ impl Game for Arcade {
         // change the instant you are through an aperture, because a frame
         // half way between two is a frame nobody can stand in, and the view
         // rolls after it.
-        camera.up = self.rolling;
+        // **And the eye's own, where it is holding a frame.** Spec 0351:
+        // flying, the roll is part of where you are looking and eases back
+        // to this same up rather than being it.
+        camera.up = match self.eye_turned() {
+            Some(held) => self.turned() * (held * Vec3::Y),
+            None => self.rolling,
+        };
         // and how far it sees, which is the building's hundred metres indoors
         // and the length of the floor out past the door. Spec 0018: a hundred
         // metres out there culls the sun from everywhere past Mercury, and a
@@ -22825,8 +23140,7 @@ impl Game for Arcade {
             return;
         }
 
-        self.yaw += delta.x * LOOK;
-        self.pitch = (self.pitch - delta.y * LOOK).clamp(-self.tilts_to(), self.tilts_to());
+        self.looked(delta.x * LOOK, -delta.y * LOOK);
     }
 
     /// Spec 0056: the device's own clock, for the readout behind F.
@@ -30426,6 +30740,7 @@ mod tests {
                 yaw: 0.0,
                 pitch: 0.0,
                 since: 0.0,
+                roll: 0.0,
             });
 
             assert_eq!(
@@ -32333,6 +32648,281 @@ mod tests {
             "a jump to the far side carried the frame instead, {} degrees \
              off the one that place is owed",
             apart,
+        );
+    }
+
+    /// Holds an arrow for that long, through the frame the game runs,
+    /// and gives back how far the view swung.
+    ///
+    /// The whole frame rather than `looked` alone, because the roll runs
+    /// out of the picture at the far end of it and a turn is the two
+    /// together.
+    fn looked_about(one: &mut Arcade, which: usize, seconds: f32) -> f32 {
+        let was = one.facing();
+
+        one.looking[which] = true;
+        for _ in 0..frames(seconds) {
+            one.aimed_and_moved(1.0 / 60.0);
+        }
+        one.looking[which] = false;
+
+        was.angle_between(one.facing()).to_degrees()
+    }
+
+    /// Stands one out in the field, high up, flying, looking at the
+    /// ground as far down as it may look.
+    fn looking_down() -> Arcade {
+        let mut one = flying_at(600.0, 2000.0, 0.0);
+
+        one.pitch = -one.tilts_to();
+        one
+    }
+
+    /// Spec 0351: a turn while looking at the ground swings the view
+    /// across it rather than spinning the picture about the crosshair.
+    ///
+    /// Half a second of the right arrow, which is a sixty-eight degree
+    /// turn less what the wind-up costs. Built from the two angles it
+    /// moved the facing 1.8 degrees, since at eighty-nine degrees down
+    /// the whole of a turn is a spin: the limit was where a turn stopped
+    /// working.
+    #[test]
+    fn a_turn_at_the_limit_swings_the_view() {
+        let mut one = looking_down();
+        let swung = looked_about(&mut one, 3, 0.5);
+
+        assert!(
+            swung > 20.0,
+            "half a second of turning at the limit swung the view {:.1} \
+             degrees",
+            swung
+        );
+    }
+
+    /// Spec 0351: and the picture comes back to level after it.
+    #[test]
+    fn the_picture_comes_back_to_level() {
+        let mut one = flying_at(600.0, 2000.0, 0.0);
+
+        one.pitch = -std::f32::consts::FRAC_PI_4;
+        looked_about(&mut one, 3, 0.5);
+
+        let banked = one.eye_rolled().to_degrees().abs();
+
+        for _ in 0..frames(3.0) {
+            one.aimed_and_moved(1.0 / 60.0);
+        }
+
+        let left = one.eye_rolled().to_degrees().abs();
+
+        assert!(
+            banked > 1.0,
+            "a turn at forty-five degrees down banked the picture {:.2} \
+             degrees, so there is nothing here to run out",
+            banked
+        );
+        assert!(
+            left < 0.05,
+            "three seconds after the turn the picture is still {:.2} \
+             degrees off level",
+            left
+        );
+    }
+
+    /// Spec 0351: and at the pole it is left where you put it, because
+    /// level about the line you are looking along means nothing.
+    ///
+    /// Both ends in one test, since the claim is the weighting and not
+    /// the rate: a second of it takes a thirtieth of the roll out at
+    /// eighty-nine degrees down and all of it along the horizon.
+    #[test]
+    fn the_roll_is_left_alone_at_the_pole() {
+        let mut left = [0.0f32; 2];
+
+        // **At the middle of the world**, because the pole is level's own
+        // pole and down here level is the world's `Y`: out on the ball,
+        // looking at the ground under your feet is looking thirty-six
+        // degrees off the world's up, which is nowhere near it.
+        for (which, pitch) in [-FLOWN_PITCH_LIMIT, 0.0].iter().enumerate() {
+            let mut one = flying_at(600.0, 0.0, 0.0);
+
+            one.pitch = *pitch;
+
+            let look = one.turned().inverse() * one.facing();
+            let level = Arcade::eye_level(look, one.eye_levels_to());
+
+            one.turn_the_eye(glam::Quat::from_axis_angle(look, 30.0f32.to_radians()) * level);
+
+            for _ in 0..frames(1.0) {
+                one.aimed_and_moved(1.0 / 60.0);
+            }
+
+            left[which] = one.eye_rolled().to_degrees().abs();
+        }
+
+        assert!(
+            left[0] > 28.0,
+            "a second of looking at your feet took the roll from 30 to {:.1}",
+            left[0]
+        );
+        assert!(
+            left[1] < 0.05,
+            "and a second along the horizon left {:.1} of it",
+            left[1]
+        );
+    }
+
+    /// Spec 0351: the pitch still stops at the limit, and lands on it.
+    #[test]
+    fn the_eye_still_stops_at_the_limit() {
+        // at the middle of the world, where the ground's horizon and the
+        // picture's are one and the limit is the limit
+        let mut one = flying_at(600.0, 0.0, 0.0);
+
+        looked_about(&mut one, 0, 2.0);
+
+        assert!(
+            (one.pitch - FLOWN_PITCH_LIMIT).abs() < 1e-4,
+            "two seconds of tilting up stopped at {:.4} degrees, where the \
+             limit is {:.4}",
+            one.pitch.to_degrees(),
+            FLOWN_PITCH_LIMIT.to_degrees()
+        );
+
+        // and out on the ball, where the two are thirty-six degrees apart
+        // and it is the picture's own top the view would sail over
+        let mut one = flying_at(600.0, 2000.0, 0.0);
+
+        looked_about(&mut one, 0, 2.0);
+
+        let held = one.eye_turned().expect("the eye holds a frame");
+        let off = (held * -Vec3::Z)
+            .angle_between(one.eye_levels_to())
+            .to_degrees();
+        let roll = one.eye_rolled().to_degrees().abs();
+
+        assert!(
+            off > 0.9 && roll < 1.0,
+            "two seconds of tilting up out on the ball came within {:.2} \
+             degrees of the picture's own top and left it {:.1} degrees \
+             round",
+            off,
+            roll
+        );
+    }
+
+    /// Spec 0351: a rolled view is written down and stood back up, so a
+    /// picture of one can be handed over.
+    #[test]
+    fn a_rolled_view_is_written_down_and_stood_back_up() {
+        let mut one = flying_at(600.0, 2000.0, 1.0);
+
+        one.pitch = -std::f32::consts::FRAC_PI_3;
+        looked_about(&mut one, 3, 0.3);
+
+        let said = one.where_you_are();
+        let roll = one.eye_rolled().to_degrees();
+
+        assert!(
+            roll.abs() >= 0.05,
+            "nothing banked the picture, so the line says nothing: {}",
+            said
+        );
+
+        let mut again = flying_at(600.0, 2000.0, 0.0);
+
+        again.stand(read_pose(&said).expect("the plate's own line did not read back"));
+
+        let apart = one.facing().angle_between(again.facing()).to_degrees();
+        let over = (one.turned() * (one.eye_turned().expect("the eye holds a frame") * Vec3::Y))
+            .angle_between(
+                again.turned()
+                    * (again.eye_turned().expect("and the pose stood one back up") * Vec3::Y),
+            )
+            .to_degrees();
+
+        assert!(
+            apart < 0.2 && over < 0.2,
+            "{} stood back up looking {:.2} degrees off and {:.2} degrees \
+             round from the view it was read off",
+            said,
+            apart,
+            over
+        );
+
+        // **And a longer line is not a pose with a roll on it.** The log
+        // puts the room, the air and the frame number after the seven, and
+        // a line pasted whole would otherwise have read the frame number
+        // as a roll and stood the picture forty degrees round.
+        let logged = format!("{}  room Field  air troposphere  frame 42", said);
+        let read = read_pose(&logged).expect("a logged line is still a pose");
+
+        assert_eq!(
+            read.roll, 0.0,
+            "a line with the log's own tail on it read a roll off it: {}",
+            logged
+        );
+    }
+
+    /// Spec 0351: and anything that writes the two angles takes the
+    /// frame back, which is how the pose, the glass, the deck's pull and
+    /// a staged walk's steering all go on working.
+    #[test]
+    fn a_pose_takes_the_eye_s_frame_back() {
+        let mut one = flying_at(600.0, 2000.0, 0.0);
+
+        one.pitch = -std::f32::consts::FRAC_PI_4;
+        looked_about(&mut one, 3, 0.3);
+
+        assert!(
+            one.eye_turned().is_some() && one.eye_rolled().abs() > 0.0,
+            "nothing is holding a frame, so there is nothing to take back"
+        );
+
+        let held = one.eye_turn;
+
+        one.pitch += 0.1;
+
+        assert!(
+            one.eye_turned().is_none(),
+            "a pitch written straight on left the eye holding its frame"
+        );
+
+        one.eye_turn = held;
+        one.stand(Pose {
+            at: one.at,
+            eye: one.eye,
+            yaw: 0.0,
+            pitch: 0.0,
+            since: 0.0,
+            roll: 0.0,
+        });
+
+        assert!(
+            one.eye_turned().is_none() && one.eye_rolled() == 0.0,
+            "a pose left the eye holding a frame"
+        );
+    }
+
+    /// Spec 0351: and the walk is untouched. The picture hangs off the
+    /// ground, per spec 0047 and Jake on 2026-11-30, and the limit is a
+    /// neck's seventy-four degrees.
+    #[test]
+    fn walking_holds_the_ground_s_own_up() {
+        let mut one = at_the_door();
+
+        looked_about(&mut one, 0, 2.0);
+        looked_about(&mut one, 3, 0.5);
+
+        assert!(
+            one.eye_turn.is_none() && one.eye_rolled() == 0.0,
+            "walking took a frame of its own"
+        );
+        assert!(
+            (one.pitch - PITCH_LIMIT).abs() < 1e-5,
+            "walking tilted to {:.4} degrees, where the neck stops at {:.4}",
+            one.pitch.to_degrees(),
+            PITCH_LIMIT.to_degrees()
         );
     }
 
@@ -34898,8 +35488,17 @@ mod tests {
             one.aimed_and_moved(1.0 / 60.0);
         }
 
+        // **To a ten-thousandth of a radian and not to the last bit.**
+        // Spec 0351 cuts the turn before it is taken, as an angle round
+        // the circle the facing runs on, and takes it through a
+        // quaternion: the stop lands a hundred-thousandth of a radian off
+        // the limit and holds there. Measured at the door it is 1.1e-5
+        // over, at the middle of the world 8e-7 over and two kilometres
+        // out 2.6e-6 under, each of them steady through a minute of
+        // holding the arrow rather than creeping. Six ten-thousandths of
+        // a degree is a hundredth of a pixel at this field of view.
         assert!(
-            (one.pitch - FLOWN_PITCH_LIMIT).abs() < 1e-5,
+            (one.pitch - FLOWN_PITCH_LIMIT).abs() < 1e-4,
             "four seconds of up leaves a flight at {}",
             one.pitch
         );
