@@ -2271,25 +2271,47 @@ pub const FLAME_WIDE: f32 = 0.46;
 pub const FLAME_SMALL: f32 = 0.7;
 pub const FLAME_GROWS: f32 = 0.75;
 
-/// How far apart they stand: **closer than the narrowest of them is wide**,
-/// so that every flame runs into the ones beside it whatever size the two
-/// came out.
+/// How hard the trench burns, in kilowatts, and how much of its own
+/// light it takes back.
 ///
-/// **This is the whole of what makes it a fire rather than candles.** At
-/// twenty-two over the length they stood 0.68 apart against a foot of 0.32
-/// to 0.67, so no two ever touched: a line of evenly spaced teardrops, each
-/// one whole and separate. The note over `flame_sits` had already written
-/// down what that would read as, and it read as exactly that. Jake, with a
-/// recording, 2026-11-11: make the flames closer together and overlapping.
-pub const FLAME_APART: f32 = FLAME_WIDE * FLAME_SMALL * 0.7;
+/// **Picked for the height it comes out at.** Everything the eye can
+/// measure about the engine's fire follows from how wide the bed is,
+/// how far it runs and this, so the one number a game chooses is the
+/// power and the one thing it is chosen against is the flame. At the
+/// bed below this stands a metre, which is a fire you see the length
+/// of a hall and half the height of the ties over it.
+///
+/// Sixty-six cone meshes stood here before, between 0.18 and 0.67 each,
+/// spaced closer than the narrowest of them was wide so that no two left
+/// a gap. All of that was a drawing of what the march now does: Jake,
+/// with a recording, 2026-11-11, had already had to ask for them closer
+/// together, which is the fault a row of separate flames has however
+/// many you use.
+pub const KILOWATTS: f32 = 330.0;
+pub const SOOT: f32 = 0.55;
 
-/// And so how many there are, which is the length divided by that.
+/// Where the fire stands, which is on top of the coals.
+pub fn burns(reaches: f32) -> Vec3 {
+    let bed = coals(reaches);
+
+    Vec3::new(bed.center().x, bed.max.y, bed.center().z)
+}
+
+/// How wide its bed is, across the trench.
+pub fn burns_wide(reaches: f32) -> f32 {
+    coals(reaches).size().z
+}
+
+/// How far it runs, along the trench.
 ///
-/// **A count derived and not chosen.** Written down it was right until
-/// somebody moved the trench or the flame, and neither file would have
-/// said so. The lights are a different question and stay at three: those
-/// are what the room is lit by and these are what you look at.
-pub const FLAMES: usize = ((FIRE_LONG - 1.0) / FLAME_APART) as usize;
+/// **The bed less its own width.** A fire with a length is drawn round a
+/// line of that length with a round end on each, so a line as long as
+/// the coals puts half a width of fire out over the stone at either end.
+/// Taking the width off leaves the whole footprint on the bed, which is
+/// what `tests::the_fire_is_on_the_coals_and_nowhere_else` asks.
+pub fn burns_long(reaches: f32) -> f32 {
+    (coals(reaches).size().x - burns_wide(reaches)).max(0.0)
+}
 
 /// Where a flame sits across the trench and how big it is, which is not
 /// the same for any two of them.
@@ -3123,28 +3145,72 @@ mod tests {
     /// What it was not was taller than a stride, so you walked up onto it
     /// and the whole length of the fire was a path. A test of the boxes
     /// would have passed.
-    /// Spec 0060: the flames run into each other, whatever size they
-    /// come out.
+    /// Spec 0359: what is burning stands on the coals and nowhere
+    /// else.
     ///
-    /// **Held at the worst pair and not at the average one.** Two
-    /// neighbours both drawn at their narrowest are the only pair that can
-    /// leave a gap along the trench, so that is the pair this asks about;
-    /// anything wider closes faster. It was 0.68 apart against a narrowest
-    /// foot of 0.32, which is the row of candles Jake saw.
+    /// **The base and not the box.** The box the engine marches holds
+    /// the plume as well, which opens out past the ends of a trench
+    /// the way it opens out over the sides of one: that is air and it
+    /// is meant to overhang. What has to be on the bed is the burning
+    /// footprint, which is the line with a round end of half a width
+    /// on each.
+    ///
+    /// The old cones could not get this wrong, each of the sixty-six
+    /// being placed one at a time against the trench. One fire derived
+    /// from the bed can, and silently.
     #[test]
-    fn the_flames_run_into_each_other() {
-        let narrowest = FLAME_WIDE * FLAME_SMALL;
+    fn the_fire_is_on_the_coals_and_nowhere_else() {
+        let bed = coals(REACHES);
+        let wide = burns_wide(REACHES);
+        let at = burns(REACHES);
 
         assert!(
-            FLAME_APART < narrowest,
-            "they stand {} apart with a foot of {}",
-            FLAME_APART,
-            narrowest
+            (at.y - bed.max.y).abs() < 1e-4,
+            "the fire stands at {:.3} and the coals are at {:.3}",
+            at.y,
+            bed.max.y
         );
-        assert_eq!(
-            FLAMES,
-            ((FIRE_LONG - 1.0) / FLAME_APART) as usize,
-            "the count and the spacing disagree about the same trench"
+
+        for (name, over, room) in [
+            (
+                "along the trench",
+                (burns_long(REACHES) + wide) * 0.5,
+                bed.size().x * 0.5,
+            ),
+            ("across it", wide * 0.5, bed.size().z * 0.5),
+        ] {
+            assert!(
+                over <= room + 1e-4,
+                "the fire burns {:.3} {} and the coals reach {:.3}",
+                over,
+                name,
+                room
+            );
+        }
+    }
+
+    /// Spec 0359: the fire stands high enough to be seen down the hall
+    /// and low enough to be under the ties.
+    ///
+    /// **Because the power is the only number picked by eye here.** The
+    /// height is Heskestad's off the bed and the power, so this is what
+    /// holds the one choice: at 330 kW it stands a metre, and the ties
+    /// cross at `TIE_UP`.
+    #[test]
+    fn the_trench_stands_a_metre() {
+        let tall =
+            blitzkit::renderer::flame::tall_of(burns_wide(REACHES), burns_long(REACHES), KILOWATTS);
+
+        assert!(
+            (tall - 1.0).abs() < 0.1,
+            "the trench stands {:.2} and a metre was the point of 330 kW",
+            tall
+        );
+        assert!(
+            tall * 1.35 < TIE_UP,
+            "a fire marched to {:.2} reaches the ties at {:.2}",
+            tall * 1.35,
+            TIE_UP
         );
     }
 

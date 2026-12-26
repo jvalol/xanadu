@@ -945,7 +945,7 @@ mod tests {
     /// fire stood out past the jambs.
     #[test]
     fn the_firebox_holds_the_fire_that_is_marched_in_it() {
-        let marched = blitzkit::renderer::flame::box_of(BURNS_WIDE, KILOWATTS);
+        let marched = blitzkit::renderer::flame::box_of(BURNS_WIDE, 0.0, KILOWATTS);
         let burns = burns(REACHES);
         let at = fireside(REACHES);
         let face = at.x + BREAST_OUT;
@@ -975,10 +975,10 @@ mod tests {
             OPENING_UP
         );
         assert!(
-            marched.y * 2.0 >= tall_of(BURNS_WIDE, KILOWATTS),
+            marched.y * 2.0 >= tall_of(BURNS_WIDE, 0.0, KILOWATTS),
             "the box is {:.2} tall and the flame in it stands {:.2}",
             marched.y * 2.0,
-            tall_of(BURNS_WIDE, KILOWATTS)
+            tall_of(BURNS_WIDE, 0.0, KILOWATTS)
         );
     }
 

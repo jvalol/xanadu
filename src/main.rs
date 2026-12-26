@@ -8598,6 +8598,7 @@ impl Arcade {
                 soot: cabin::SOOT,
                 wind: Vec3::ZERO,
                 up: stood.rotation * Vec3::Y,
+                long: Vec3::ZERO,
             });
         }
     }
@@ -10348,8 +10349,6 @@ impl Arcade {
 
         // the courses it stands on, the stones round it, and then the
         // fire
-        let kerb = valhalla::fire(reaches);
-
         for course in valhalla::hearth(reaches) {
             scene.push_material(
                 cube,
@@ -10383,40 +10382,22 @@ impl Arcade {
             aim::MATTE,
         );
 
-        // and a flame over each of its three lights, so the trench has
-        // something burning in it and not only a glowing floor
-        if let Some(flame) = self.hearth_flame {
-            // **More flames than lights.** Three lights are enough to
-            // light a hall and three flames in sixteen metres of trench
-            // is a fire with gaps in it.
-            for n in 0..valhalla::FLAMES {
-                // each one on its own count, or they rise and fall
-                // together and the fire pulses like a bulb
-                let own = bridge::burning(self.since + n as f32 * 1.31);
-                let (aside, size) = valhalla::flame_sits(n);
-                let along = (n as f32 + 0.5) / valhalla::FLAMES as f32 - 0.5;
-                let at = vec3(
-                    one.at.x + along * (valhalla::FIRE_LONG - 1.0),
-                    kerb.max.y - 0.12,
-                    one.at.z + aside,
-                );
+        // and the fire itself, which is one fire and not a row of them:
+        // the engine marches a body round the line the trench runs
+        // along, so the plume opens off the whole sixteen metres and
+        // the billow travels down it. Sixty-six cone meshes stood here.
+        let stood = rides(Transform::at(valhalla::burns(reaches)));
 
-                scene.push_plain(
-                    flame,
-                    &rides(
-                        Transform::at(at)
-                            .with_rotation(glam::Quat::from_rotation_y(own * 2.1))
-                            .with_scale(vec3(
-                                valhalla::FLAME_WIDE * size,
-                                (0.26 + own * 0.2) * size,
-                                valhalla::FLAME_WIDE * size,
-                            )),
-                    ),
-                    sky::gives_off(aim::HEARTH_FIRE * own, self.since, self.looking_from())
-                        .extend(1.0),
-                );
-            }
-        }
+        scene.push_flame(blitzkit::renderer::scene::Flame {
+            at: stood.position,
+            across: valhalla::burns_wide(reaches),
+            kilowatts: valhalla::KILOWATTS,
+            since: self.since,
+            soot: valhalla::SOOT,
+            wind: Vec3::ZERO,
+            up: stood.rotation * Vec3::Y,
+            long: stood.rotation * Vec3::X * valhalla::burns_long(reaches),
+        });
 
         // and the light it throws, which is the only light in this room.
         //
@@ -12158,6 +12139,7 @@ impl Arcade {
             soot: chess::SOOT,
             wind: Vec3::ZERO,
             up: Vec3::Y,
+            long: Vec3::ZERO,
         });
 
         let board = chess::at(reaches);
@@ -22074,6 +22056,7 @@ impl Game for Arcade {
                 soot: cellar::SOOT,
                 wind: Vec3::ZERO,
                 up: Vec3::Y,
+                long: Vec3::ZERO,
             });
         }
 

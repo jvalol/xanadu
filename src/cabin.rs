@@ -1139,7 +1139,7 @@ mod tests {
     #[test]
     fn every_hearth_holds_the_fire_that_is_marched_in_it() {
         for one in built(9.0) {
-            let marched = blitzkit::renderer::flame::box_of(burns_wide(&one), KILOWATTS);
+            let marched = blitzkit::renderer::flame::box_of(burns_wide(&one), 0.0, KILOWATTS);
             let at = burns(&one);
             let low = one.inside().min.y;
             let long = room(&one).1 * 0.5;

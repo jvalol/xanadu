@@ -30,6 +30,21 @@ the surround of spec 0007; and each of the six cabins', at 0.38 m and 40 kW on
 the bed of coals. Each is a bed with a fire standing on top of it rather than a
 fire rising out of the floor beside it.
 
+**And the hall's trench is one of them.** Sixteen metres of fire was sixty-six
+cone meshes, placed by `valhalla::flame_sits` closer together than the
+narrowest of them was wide so that no two left a gap, which is a drawing of
+what a fire does rather than a fire. It is one fire now: 0.7 m across the bed,
+14.7 m along it, 330 kW, which stands a metre. Blitzkit spec 0166 grew a length
+for it, so the engine marches a body round the line the trench runs along
+rather than round a point, and a fire with no length is drawn exactly as it was.
+
+**330 kW because the flame is a metre.** The power is the one number here
+picked by eye, everything else following from it and the bed, and a metre is a
+fire you see the length of a hall standing well under the ties at 3.05. The
+reach of air across a trench is its width and not its length, which is what
+`flame::pan_of` says, so the kilowatts is the heat the trench gives rather than
+a number bent to make the correlation come out.
+
 **A cabin's burns out of its own floor.** The village stands a hundred metres
 round the curve of the world from the building, so what is up in a cabin is
 about a degree and a half off what is up in the hall. A fire is pushed with the
@@ -51,13 +66,31 @@ would have stood out past the jambs. It is 0.46 now, with the breast standing
   `cabin::tests::every_hearth_holds_the_fire_that_is_marched_in_it`
 - Every log and the foot of the flames is inside the firebox.
   `chess::tests::the_fire_is_in_the_firebox`
+- What burns in the hall stands on the coals and nowhere else, both ends and
+  both sides. `valhalla::tests::the_fire_is_on_the_coals_and_nowhere_else`
+- The trench stands a metre, which is under the ties.
+  `valhalla::tests::the_trench_stands_a_metre`
 
 ## What this does not do
 
-**Valhalla's hearth still burns cones.** It is three cone meshes of its own by
-spec 0060, placed by `valhalla::flame_sits`, and the candles everywhere are the
-same mesh at a smaller size. A candle is right as a cone. The hall's fire is
-not, and it is the one fire left that is drawn rather than marched.
+**The two yard fires still burn cones.** Three each, by `valhalla::flame_sits`
+on a ring of stones: one in the lane of spec 0067 and one outside the hall.
+They are round fires of about half a metre and the engine would draw them, but
+nobody has asked and they are not the hearth. The candles everywhere are the
+same mesh at a smaller size, and a candle is right as a cone.
+
+**`valhalla::FLAMES` and `FLAME_APART` are gone.** Nothing counts the cones
+along the trench any more, so the count derived from the spacing and the test
+that held the two together went with them. `FLAME_WIDE`, `FLAME_SMALL`,
+`FLAME_GROWS` and `flame_sits` stay, which is what the two rings place their
+own by.
+
+**A trench is not fed evenly down its length, and the engine says so.** The
+root of a flame is steady, which over half a metre of hearth is right and over
+fifteen metres draws a bar of light. Blitzkit's field reads where the wood is
+along a fire's length and drops what is fed least to two fifths of what is fed
+most, so the trench has bright stretches and low ones. It stands still, being
+the wood rather than the flame.
 
 **`cellar::flames` is gone, and `aim::FIRE` with it.** Nothing drew the three
 cones any more once the cabins stopped, so the function, `cabin::flame_at`
