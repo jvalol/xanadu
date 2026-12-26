@@ -2868,6 +2868,12 @@ struct Arcade {
     /// read, and this is the mark that says whether the meshes have caught
     /// up. The same shape as `spans_painted` and `carved_says`.
     deck_built: f32,
+    /// How fast the deck is winding out, in reach a second. Spec 0352:
+    /// the ride gets up to pace and comes off it again, and a press while
+    /// one is already going out is the same journey gone longer, so the
+    /// pace is carried between frames rather than worked out from where
+    /// the deck has got to.
+    deck_pace: f32,
     /// How many spans had sounded when this was last looked at. Spec 0119.
     spans_sounded: usize,
     /// Where the building keeps what it remembers, or nowhere. Spec 0120.
@@ -3526,6 +3532,7 @@ impl Arcade {
             pace_rung: PACE_AS_BUILT,
             deck_reaches,
             deck_built: deck_reaches,
+            deck_pace: 0.0,
             spans_sounded,
             remembers: None,
             saved: (spans_sounded, spans_sounded),
@@ -4933,9 +4940,11 @@ impl Arcade {
     /// on it finished every station and then walked eleven hundred metres
     /// underneath a bridge that had never been built.
     fn the_deck_grew(&mut self, dt: f32) {
-        let was = bridge::head(self.room.reaches, self.deck_reaches);
+        let standing = self.deck_reaches;
+        let was = bridge::head(self.room.reaches, standing);
 
-        self.deck_reaches = bridge::winding(self.deck_reaches, bridge::reach(&self.trail), dt);
+        (self.deck_reaches, self.deck_pace) =
+            bridge::winding(standing, bridge::reach(&self.trail), self.deck_pace, dt);
 
         let now = bridge::head(self.room.reaches, self.deck_reaches);
 
@@ -4960,12 +4969,20 @@ impl Arcade {
         // landing.** The landing is a slab ten metres across and where on
         // it you were standing is yours; a body set to the middle of it
         // each frame would be a body shoved about by its own bridge.
-        if bridge::rides_with_the_head(
-            self.room.reaches,
-            self.deck_reaches,
-            world::flattened(self.at),
-        )
-        .is_none()
+        // **Asked of the landing you are standing on and not the one the
+        // head has just moved to.** Spec 0352. This read the reach the
+        // winding had already advanced against a body that had not moved
+        // yet, so a frame of the head's own travel counted as that far back
+        // along the landing: at sixty frames a second the slab is ten
+        // metres and the head moves two or three of them, which fits, and
+        // at the twenty frames `MAX_DELTA_TIME` allows for it moves eight
+        // and does not. Jake, 2026-12-25, with the gate building in the
+        // background and his frames as long as that: *i fell off almost
+        // immediately.* `the_trail_walks_itself_to_heimdall` fell off with
+        // him, 2600 metres short of the watchman, on the frame the eased
+        // pace made the step a quarter of a metre longer.
+        if bridge::rides_with_the_head(self.room.reaches, standing, world::flattened(self.at))
+            .is_none()
         {
             return;
         }
@@ -27666,6 +27683,58 @@ mod tests {
             bridge::reach(&one.trail) > far,
             "the span was laid and the deck still reaches {}",
             far
+        );
+    }
+
+    /// Spec 0352: a frame as long as the engine allows does not leave you
+    /// standing where the landing was.
+    ///
+    /// **Every frame of a whole span at `MAX_DELTA_TIME`.** The fault was
+    /// not in any one frame's arithmetic: the ride test read the reach the
+    /// winding had already advanced against a body that had not moved yet,
+    /// so it cost the head's own travel in a frame, and that is three
+    /// metres of a ten metre slab at sixty frames a second and eight at
+    /// twenty. Jake's machine was building this gate while he flew, and he
+    /// came off.
+    #[test]
+    fn the_landing_carries_you_through_a_long_frame() {
+        let mut one = Arcade::new();
+        let mut walked = trail::Trail::new();
+
+        walked.gave(trail::Asked::every()[0]);
+        walked.gave(trail::Asked::every()[1]);
+        one.has_walked(walked);
+        one.trail.lay_one();
+
+        // standing on the head of the work itself, with a span owed and
+        // the deck a span behind it
+        let far = one.deck_reaches;
+        let head = bridge::head(one.room.reaches, far);
+
+        one.at = world::riding(head).0;
+        one.plant_the_eye(one.at.dot(one.over()));
+
+        assert!(
+            bridge::laying(one.deck_reaches, bridge::reach(&one.trail)).is_some(),
+            "nothing is going out to be carried by"
+        );
+
+        let mut frames = 0;
+
+        while bridge::laying(one.deck_reaches, bridge::reach(&one.trail)).is_some() && frames < 400
+        {
+            one.the_deck_grew(blitzkit::MAX_DELTA_TIME);
+            frames += 1;
+        }
+
+        let now = bridge::head(one.room.reaches, one.deck_reaches);
+        let flat = world::flattened(one.at);
+
+        assert!(
+            bridge::rides_with_the_head(one.room.reaches, one.deck_reaches, flat).is_some(),
+            "a span of twentieth of a second frames left a body on the \
+             landing {:.1} m from the head of the work",
+            (flat - now).length()
         );
     }
 

@@ -401,29 +401,64 @@ pub fn reach(trail: &Trail) -> f32 {
 /// walk out to it.
 pub const WINDS: f32 = 6.0;
 
+/// How much of that is getting up to pace and coming off it again, in
+/// seconds. Spec 0352.
+///
+/// **A second, which is sixty frames at either end.** Short enough that
+/// the ride still reads as a thing set going by a press rather than a lift
+/// doors closing, and long enough that no frame of it is a jump: the first
+/// frame of a press moves the head 2.8 centimetres where it used to move
+/// 1.4 metres.
+///
+/// Half of it is spent at each end, so a span still takes `WINDS`: the
+/// pace in the middle is a span over `WINDS` less this, and what the ramp
+/// does not travel the quicker middle makes back.
+pub const RAMPS: f32 = 1.0;
+
 /// The deck's reach a moment later, walking toward what the trail owes it.
 ///
-/// **At one pace and not eased.** Everything else in this building is wound
-/// on rather than switched and most of it is eased, because most of it is a
-/// light coming up or a view swinging round. A deck is laid, and a thing
-/// being laid goes at the speed it goes at: an eased span would slide into
-/// place, which is a different thing happening.
+/// **It gets up to pace and comes off it again**, per [`RAMPS`] and spec
+/// 0352. This used to run at one flat pace, written down as a decision:
+/// a thing being laid goes at the speed it goes at, and an eased span
+/// would slide into place. That was the right reading of a span arriving
+/// while you watched from the garden, and spec 0315 made it the wrong one
+/// by putting you on the landing: what winds out now carries you with it.
+/// Measured off Jake's own run, a press took him from a standstill to 84
+/// metres a second between one frame and the next, ran him up to 154 as
+/// the bridge steepened, and stopped him dead. *Using the gantry could be
+/// smoother.*
 ///
 /// **One span's worth over `WINDS`**, counted off `Asked::every` the way
 /// [`reach`] is, so a sixth question makes the run longer rather than each
-/// span faster.
+/// span faster. Still exactly `WINDS`: the pace it holds in the middle is
+/// a span over `WINDS` less the ramp, and the ramp gives that second back
+/// at the two ends.
+///
+/// **The pace is carried rather than worked out from where the deck has
+/// got to**, since a press while a span is already going out is a journey
+/// that got longer rather than a new one: the brake lets go and the ride
+/// does not notice the join.
 ///
 /// It lands exactly on what is owed rather than near it, so a finished
 /// bridge reads 1.0 and the landing, which asks for that, is not kept out
-/// by a millionth.
-pub fn winding(drawn: f32, owed: f32, dt: f32) -> f32 {
+/// by a millionth. The brake eases the pace down as a square root of what
+/// is left, which is what a steady deceleration is, so the last frames are
+/// a few millimetres each and the stop is the ride running out rather than
+/// being cut off.
+pub fn winding(drawn: f32, owed: f32, pace: f32, dt: f32) -> (f32, f32) {
     if drawn >= owed {
-        return owed;
+        return (owed, 0.0);
     }
 
     let span = 1.0 / (Asked::every().len() + 1) as f32;
+    let cruise = span / (WINDS - RAMPS);
+    let rising = cruise / RAMPS;
+    let dt = dt.max(0.0);
+    let pace = (pace + rising * dt)
+        .min(cruise)
+        .min((2.0 * rising * (owed - drawn)).sqrt());
 
-    (drawn + span / WINDS * dt.max(0.0)).min(owed)
+    ((drawn + pace * dt).min(owed), pace)
 }
 
 /// The name under the runes, which lives in [`crate::says`] with the
@@ -9200,22 +9235,29 @@ pub mod tests {
         let dt = 1.0 / 60.0;
 
         assert!(
-            winding(was, owed, dt) < owed - span * 0.5,
+            winding(was, owed, 0.0, dt).0 < owed - span * 0.5,
             "one frame of sixty got more than half the span in"
         );
 
         let mut drawn = was;
+        let mut pace = 0.0;
         let mut frames = 0;
 
         while drawn < owed && frames < 60 * 60 {
-            drawn = winding(drawn, owed, dt);
+            (drawn, pace) = winding(drawn, owed, pace, dt);
             frames += 1;
         }
 
         let took = frames as f32 * dt;
 
+        // **Within a tenth of a second and not within two frames**, since
+        // spec 0352. The pace ramps up over half of [`RAMPS`] and the
+        // brake gives the same back, and neither lands on a frame
+        // boundary: a span measures 5.95 seconds against the six the
+        // arithmetic asks for, which is one per cent and not a span that
+        // arrives late.
         assert!(
-            (took - WINDS).abs() < dt * 2.0,
+            (took - WINDS).abs() < 0.1,
             "a span took {}s and `WINDS` is {}",
             took,
             WINDS
@@ -9223,6 +9265,105 @@ pub mod tests {
         assert_eq!(
             drawn, owed,
             "it stopped near what was owed rather than on it, which is              what keeps a finished bridge's landing from being kept out              by a millionth"
+        );
+    }
+
+    /// Every frame of one span going out, as how far the deck moved in
+    /// each.
+    fn a_span_frame_by_frame(from: f32, owed: f32) -> Vec<f32> {
+        let dt = 1.0 / 60.0;
+        let mut drawn = from;
+        let mut pace = 0.0;
+        let mut steps = Vec::new();
+
+        while drawn < owed && steps.len() < 60 * 60 {
+            let was = drawn;
+
+            (drawn, pace) = winding(drawn, owed, pace, dt);
+            steps.push(drawn - was);
+        }
+
+        steps
+    }
+
+    /// Spec 0352: a span sets off and comes to rest rather than jumping.
+    ///
+    /// **Because you are standing on it.** Spec 0315 carries a body on
+    /// the landing with the head of the work, so the pace the deck winds
+    /// at is the pace you are thrown about at: measured off Jake's own
+    /// run, a press took him from a standstill to 84 metres a second
+    /// between one frame and the next and stopped him dead six seconds
+    /// later.
+    ///
+    /// A twentieth of the biggest step, which the ramp beats by three
+    /// times over: the first frame is a sixtieth of it and no frame
+    /// changes the step by more than a sixtieth either.
+    #[test]
+    fn a_span_sets_off_and_comes_to_rest() {
+        let span = 1.0 / (Asked::every().len() + 1) as f32;
+        let steps = a_span_frame_by_frame(span, span * 2.0);
+        let most = steps.iter().copied().fold(0.0f32, f32::max);
+        let first = steps[0];
+        let last = *steps.last().expect("nothing wound out at all");
+        let jolt = steps
+            .windows(2)
+            .map(|two| (two[1] - two[0]).abs())
+            .fold(0.0f32, f32::max);
+
+        assert!(
+            first < most * 0.05,
+            "the first frame of a press moved {:.1} per cent of the \
+             biggest frame",
+            first / most * 100.0
+        );
+        assert!(
+            last < most * 0.05,
+            "the last frame moved {:.1} per cent of the biggest",
+            last / most * 100.0
+        );
+        assert!(
+            jolt < most * 0.05,
+            "one frame changed the step by {:.1} per cent of the biggest",
+            jolt / most * 100.0
+        );
+    }
+
+    /// Spec 0352: and a press while one is already going out is the same
+    /// journey gone longer, not a stop and a start.
+    #[test]
+    fn a_press_while_a_span_is_going_out_does_not_slow_the_ride() {
+        let span = 1.0 / (Asked::every().len() + 1) as f32;
+        let cruise = span / (WINDS - RAMPS);
+        let dt = 1.0 / 60.0;
+        let mut drawn = span;
+        let mut pace = 0.0;
+
+        // half way out, which is well past the ramp
+        while drawn < span * 1.5 {
+            (drawn, pace) = winding(drawn, span * 2.0, pace, dt);
+        }
+
+        assert!(
+            (pace - cruise).abs() < cruise * 0.01,
+            "half way out it is winding at {:.4} and the pace is {:.4}",
+            pace,
+            cruise
+        );
+
+        // and the crane is worked again, which it can be, since the
+        // landing carries you along with it
+        let owed = span * 3.0;
+        let mut least = f32::MAX;
+
+        while drawn < owed - span * 0.5 {
+            (drawn, pace) = winding(drawn, owed, pace, dt);
+            least = least.min(pace);
+        }
+
+        assert!(
+            least > cruise * 0.99,
+            "the join dropped the ride to {:.1} per cent of its pace",
+            least / cruise * 100.0
         );
     }
 
