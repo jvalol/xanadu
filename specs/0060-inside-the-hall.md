@@ -50,7 +50,7 @@ else. The aurora proper stays parked and this is not it.
 `HALL_LONG` into the `wide` slot, so the names have been the wrong way round
 since spec 0056 and nothing read them closely enough to notice.
 
-What is actually there: twenty-four metres east to west, nine north to south,
+What is actually there: twenty-four metres east to west, twelve north to south,
 the door in the east gable, and the ridge running north to south across the
 middle of the length with a twelve metre pitch each side of it. You arrive at
 the gable, you go in at the end, and the hall runs away from you.
@@ -72,6 +72,23 @@ note where it bites.
 of it, stone-kerbed, running away from the door down the middle of the
 twenty-four. Not a hearth at the far end: that is a bright wall with a dark
 walk to it. A trench is the thing you walk along.
+
+**Twelve across and not nine, because nine was a corridor.** Jake,
+walking it on 2026-12-26: *the hall feels too narrow which makes it
+hard to walk around.* Nothing was in his way and nothing had to move
+out of it. Of nine metres across, a bench takes one and a tenth off
+each flank, a post row stands just inside each bench, and the hearth
+and its courses take two out of the middle, which left an aisle of one
+metre forty-five each side of the fire with a post every three metres
+pinching it. A body is 0.9 across. One person gets down that and two
+do not, and a room you walk through in single file reads as a corridor
+however long it is.
+
+Three metres more across, half of it to each aisle, and the posts move
+out with the walls rather than staying where they were, which would
+have left a two metre strip of nothing behind each one. Nothing in the
+room got smaller: space is free up here and the things in it were
+right.
 
 **Posts in two rows, carrying the roof.** A longhouse is a nave and two
 aisles, and the posts are the thing that makes the length read as length. They
@@ -179,6 +196,9 @@ posts and the seats and then stopped. The name is a question about the
 way in, so it asks it of everything the hall stands up.
 
 ## Acceptance criteria
+
+- Two can pass in the aisle, either side of the fire, at the posts, which
+  are the pinch. `valhalla::tests::two_can_pass_in_the_aisle`
 
 - You can walk in through the door and out again. — `valhalla::tests::the_hall_is_a_way_in_and_a_way_out`, walked with the game's own `walk` from the lane to the middle of the floor and back.
 - And the hall is hollow rather than a box with a hole in the front of it. — `valhalla::tests::the_hall_is_hollow`, walked from inside the door to each gable.

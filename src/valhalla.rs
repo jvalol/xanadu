@@ -55,11 +55,18 @@ pub const UNDER: f32 = 0.02;
 /// The hall: how long, how wide, how high to the eaves and how high to the
 /// ridge.
 ///
-/// **Twenty-four by nine**, which is a real longhouse and is also the only
-/// size that makes the outbuildings read as outbuildings. Every room in
-/// this building has been too small on its first build.
+/// **Twenty-four by twelve.** Nine is a real longhouse and twelve is
+/// not, and the hall was nine until Jake walked it: *the hall feels
+/// too narrow which makes it hard to walk around.* What he was walking
+/// was not the width. The benches take one and a tenth off each flank
+/// and the posts stand just inside them, so of nine metres across,
+/// four and a half were bench, post and hearth and the aisle each side
+/// of the fire was one metre forty-five, with a post every three
+/// metres pinching it. Three more metres across is three more metres
+/// of aisle, half each side, and nothing in here gets smaller: space
+/// is free up here and the things in the room were right.
 pub const HALL_LONG: f32 = 24.0;
-pub const HALL_WIDE: f32 = 9.0;
+pub const HALL_WIDE: f32 = 12.0;
 pub const HALL_EAVES: f32 = 3.4;
 pub const HALL_RIDGE: f32 = 6.6;
 
@@ -571,6 +578,25 @@ pub fn sill(reaches: f32, one: &Built) -> Vec<Aabb> {
         // is what said so, its plinth 0.1 short at four corners.
         false => vec![(one.walls(), vec3(SILL_OUT, 0.0, SILL_OUT), f32::INFINITY)],
     };
+    // **And anything else that lands under the way in is capped
+    // too.** The rule above hangs off which wall a stone belongs to,
+    // and the one it names is the lintel, because that is the wall the
+    // fault was found on. A stone belongs to a jamb and still laps
+    // into the opening: `SILL_OUT` carries it out across the wall and
+    // `tiled_by` laps one stone over the next, so where the course
+    // happens to break decides whether the doorway gets a step. It
+    // broke harmlessly at nine metres across and at twelve it put a
+    // stone 0.29 proud in the middle of the threshold, which is a
+    // trip. The question is where a stone is, not which wall it came
+    // off.
+    let (door, door_wide, _) = doorway(reaches);
+    let in_the_way = move |stone: &Aabb| {
+        one.hall
+            && stone.min.z <= door.z + door_wide * 0.5
+            && stone.max.z >= door.z - door_wide * 0.5
+            && stone.min.x <= door.x + SILL_OUT + 0.01
+            && stone.max.x >= door.x - WALL_THICK - 0.01
+    };
     let mut out = Vec::new();
 
     for (wall, across, highest) in standing {
@@ -589,9 +615,14 @@ pub fn sill(reaches: f32, one: &Built) -> Vec<Aabb> {
                 continue;
             }
 
+            let top = match in_the_way(&stone) {
+                true => highest.min(one.at.y + FLOOR_UP),
+                false => highest,
+            };
+
             out.push(Aabb::new(
                 stone.min,
-                vec3(stone.max.x, (one.at.y + over).min(highest), stone.max.z),
+                vec3(stone.max.x, (one.at.y + over).min(top), stone.max.z),
             ));
         }
     }
@@ -2674,7 +2705,16 @@ pub fn fires(reaches: f32) -> Vec<Vec3> {
 /// across: a room lit off the floor with nothing standing up in it is a
 /// lit floor. An odd count puts one of them in the middle, which is dead
 /// in front of the door.
-pub const POST_ASIDE: f32 = 2.6;
+///
+/// **Moved out with the walls and not left where it was.** The posts
+/// stand just inside the benches, which stand against the walls, so
+/// widening the hall without moving them would have put them in the
+/// middle of the new aisle with a two metre strip of nothing behind
+/// each one. The width went up by three and this went up by half of
+/// it, which keeps the strip behind a post the same hand's breadth it
+/// has always been and gives the whole of the three metres to the
+/// aisle.
+pub const POST_ASIDE: f32 = 4.1;
 pub const POST_THICK: f32 = 0.32;
 pub const BAYS: usize = 7;
 
@@ -3504,6 +3544,51 @@ mod tests {
                 over,
                 name,
                 room
+            );
+        }
+    }
+
+    /// Spec 0060: two can pass in the aisle, either side of the fire.
+    ///
+    /// **Because one could, and that was not enough.** Jake, walking
+    /// it: *the hall feels too narrow which makes it hard to walk
+    /// around.* Nothing was in his way. The aisle between the posts
+    /// and the hearth's widest course was one metre forty-five, which
+    /// a body 0.9 across gets down and cannot get down beside anybody
+    /// else, with a post every three metres to squeeze past. A room
+    /// you walk through in single file reads as a corridor whatever
+    /// its length.
+    ///
+    /// Measured at the posts, which are the pinch: anywhere else the
+    /// aisle is the post's own thickness wider.
+    #[test]
+    fn two_can_pass_in_the_aisle() {
+        // two bodies across and a hand's breadth, which is what a
+        // hall is for and a corridor is not
+        let wants = crate::RADIUS * 4.0 + 0.2;
+        let one = hall(REACHES);
+        let widest = hearth(REACHES)
+            .iter()
+            .map(|course| course.max.z - one.at.z)
+            .fold(0.0f32, f32::max);
+
+        for post in posts(REACHES) {
+            // the ties span the aisle overhead and are not in it
+            if post.max.z - post.min.z > POST_THICK * 2.0 {
+                continue;
+            }
+
+            let aside = (post.min.z - one.at.z)
+                .abs()
+                .min((post.max.z - one.at.z).abs());
+
+            assert!(
+                aside - widest >= wants,
+                "the aisle is {:.2} between a post {:.2} off the middle and a                  hearth {:.2} across it, and two bodies and a gap is {:.2}",
+                aside - widest,
+                aside,
+                widest,
+                wants
             );
         }
     }

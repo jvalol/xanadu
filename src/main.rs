@@ -28524,10 +28524,21 @@ mod tests {
         // captured on. A hundred metres west in the ball's own plan is
         // seventy-one degrees round from the crown, which is where his
         // fall began.
+        //
+        // **Clear of the hall's flank rather than 5.2 north of the
+        // crown.** Those are the same line while the hall is nine
+        // metres across and 5.2 is 0.7 outside its north wall, which
+        // is hugging it. At twelve across the wall is past the line
+        // and the walk home ends against the gable, having crossed
+        // nothing. Measured off the hall, it stays two metres clear of
+        // whatever the hall is, and the yard runs seventeen metres
+        // further north than that.
+        let aside = valhalla::hall(reaches).long * 0.5 + 2.0;
+
         one.at = valhalla::rides(
             reaches,
             blitzkit::mesh::Transform::at(
-                valhalla::crown(reaches) - Vec3::X * 100.0 + Vec3::Z * 5.2,
+                valhalla::crown(reaches) - Vec3::X * 100.0 + Vec3::Z * aside,
             ),
         )
         .position;
