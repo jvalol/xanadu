@@ -769,15 +769,17 @@ pub const RAFTER: Vec4 = vec4(0.30, 0.13, 0.09, 1.0);
 pub const COFFER: Vec4 = vec4(0.38, 0.17, 0.12, 1.0);
 pub const BOSS: Vec4 = vec4(0.52, 0.38, 0.17, 1.0);
 
-/// The fireplace: its stone, the dark of the opening, the logs, and the fire.
+/// The fireplace: its stone, the dark of the opening, the logs, and what
+/// is still glowing.
 ///
-/// The fire is far over one, because fire is the thing in a room that is
-/// brighter than the room. Colour here is an unclamped multiplier, so this is
-/// the one surface in the building that is a light as well as a thing.
+/// The ember is far over one, because a fire is the thing in a room that
+/// is brighter than the room. Colour here is an unclamped multiplier, so
+/// these are the one surface in the building that is a light as well as a
+/// thing. The flame's own colour is no longer among them: since spec 0359
+/// the engine works that out of the temperature.
 pub const HEARTH: Vec4 = vec4(0.58, 0.40, 0.31, 1.0);
 pub const FIREBOX: Vec4 = vec4(0.05, 0.03, 0.02, 1.0);
 pub const LOG: Vec4 = vec4(0.17, 0.10, 0.06, 1.0);
-pub const FIRE: Vec4 = vec4(5.2, 2.1, 0.5, 1.0);
 pub const EMBER: Vec4 = vec4(3.4, 0.9, 0.2, 1.0);
 
 /// A coal that is not currently alight, which is most of them.

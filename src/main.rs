@@ -8583,20 +8583,22 @@ impl Arcade {
                 );
             }
 
-            if let Some(flame) = self.flame {
-                for (across, high, wide_at, colour) in cellar::flames(self.since) {
-                    let at = cabin::flame_at(&one, across, high);
+            // and the fire, which is the engine's by spec 0359. The
+            // hearth is a kilometre round the curve of the world from
+            // the building, so what is up here is the way out of the
+            // ground under this cabin and not the world's own up:
+            // `rides` turns both, the place and the way it stands.
+            let stood = village::rides(reaches, Transform::at(cabin::burns(&one)));
 
-                    scene.push_plain(
-                        flame,
-                        &village::rides(
-                            reaches,
-                            Transform::at(at).with_scale(vec3(wide_at, high, wide_at)),
-                        ),
-                        colour,
-                    );
-                }
-            }
+            scene.push_flame(blitzkit::renderer::scene::Flame {
+                at: stood.position,
+                across: cabin::burns_wide(&one),
+                kilowatts: cabin::KILOWATTS,
+                since: self.since,
+                soot: cabin::SOOT,
+                wind: Vec3::ZERO,
+                up: stood.rotation * Vec3::Y,
+            });
         }
     }
 
@@ -12155,6 +12157,7 @@ impl Arcade {
             since: self.since,
             soot: chess::SOOT,
             wind: Vec3::ZERO,
+            up: Vec3::Y,
         });
 
         let board = chess::at(reaches);
@@ -22070,6 +22073,7 @@ impl Game for Arcade {
                 since: self.since,
                 soot: cellar::SOOT,
                 wind: Vec3::ZERO,
+                up: Vec3::Y,
             });
         }
 

@@ -186,24 +186,6 @@ pub fn hearthside_deep(one: &Built) -> f32 {
     (HEARTH_DEEP + bench) * 0.5
 }
 
-/// Where one of the fire's flames stands, given how far across the middle
-/// it is and how high it has reached this instant.
-///
-/// The three flames themselves come from [`crate::cellar::flames`], which
-/// is the hall's fire as well as this one.
-pub fn flame_at(one: &Built, across: f32, high: f32) -> Vec3 {
-    let low = one.inside().min.y;
-    let middle = room(one).1 * 0.5 + across;
-
-    place(
-        one,
-        (0.33, 0.33),
-        (middle, middle),
-        (low + 0.1 + high * 0.5, low + 0.1 + high * 0.5),
-    )
-    .min
-}
-
 /// The bed of coals the fire stands on.
 pub fn coals(one: &Built) -> Aabb {
     let (_, long) = room(one);
@@ -216,6 +198,34 @@ pub fn coals(one: &Built) -> Aabb {
         (middle - wide * 0.42, middle + wide * 0.42),
         (low, low + 0.11),
     )
+}
+
+/// What burns on the coals: how much heat it gives, in kilowatts, and
+/// how much of its own light a metre of it takes back.
+///
+/// **Forty, because the opening is 1.1 high.** The engine marches a
+/// fire in a box a third again as tall as the flame, by blitzkit spec
+/// 0166, and the flame's height comes out of the heat: forty kilowatts
+/// on this bed stands 0.64 and is marched to 0.97, which is under the
+/// head of the opening with something to spare. It is also about what
+/// a cottage hearth gives.
+pub const KILOWATTS: f32 = 40.0;
+pub const SOOT: f32 = 0.55;
+
+/// Where that fire stands: the middle of the coals, on top of them.
+pub fn burns(one: &Built) -> Vec3 {
+    let coals = coals(one);
+
+    Vec3::new(coals.center().x, coals.max.y, coals.center().z)
+}
+
+/// And how wide the burning part of it is, which is across the bed
+/// rather than along it: a fire on a long bed of coals is as wide as
+/// the bed is deep.
+pub fn burns_wide(one: &Built) -> f32 {
+    let coals = coals(one).size();
+
+    coals.x.min(coals.z)
 }
 
 /// The table, as its top and four legs.
@@ -1114,6 +1124,49 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// Spec 0359: every cabin's hearth holds the fire that is marched
+    /// in it.
+    ///
+    /// **Asked of the engine rather than written down here.** The box a
+    /// fire is drawn in comes out of how wide it burns and how much
+    /// heat it gives, by blitzkit spec 0166, so whether a hearth is
+    /// deep enough for its own fire is a thing only the engine can say.
+    /// The cabins are not all the same size, since a short room gets a
+    /// narrower hearth, so this asks it of each of them.
+    #[test]
+    fn every_hearth_holds_the_fire_that_is_marched_in_it() {
+        for one in built(9.0) {
+            let marched = blitzkit::renderer::flame::box_of(burns_wide(&one), KILOWATTS);
+            let at = burns(&one);
+            let low = one.inside().min.y;
+            let long = room(&one).1 * 0.5;
+            let wide = hearth_wide(&one);
+            // the hole the fire burns in: between the jambs, back to
+            // the soot, and up to the head of the opening
+            let firebox = place(
+                &one,
+                (0.0, HEARTH_DEEP),
+                (long - wide * 0.5 + JAMB, long + wide * 0.5 - JAMB),
+                (low, low + OPENING_HIGH),
+            );
+            let box_ = Aabb::new(
+                at - vec3(marched.x, 0.0, marched.z),
+                at + vec3(marched.x, marched.y * 2.0, marched.z),
+            );
+
+            assert!(
+                firebox.contains_point(box_.min) && firebox.contains_point(box_.max),
+                "the cabin at {:?} marches its fire in {:?} to {:?}, \
+                 and its firebox runs {:?} to {:?}",
+                one.at,
+                box_.min,
+                box_.max,
+                firebox.min,
+                firebox.max
+            );
         }
     }
 
