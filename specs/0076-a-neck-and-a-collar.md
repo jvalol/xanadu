@@ -109,8 +109,10 @@ now asks each of them to be a part of a body rather than a unit shape.
   — `people::tests::the_hem_is_not_a_level_ring`
 - It is shut round the neck, so there is no looking down into it.
   — `people::tests::the_cloak_gathers_at_the_throat`
-- The facing at its hem stands clear of the cloth, all the way round.
-  — `people::tests::the_facing_stands_clear_of_the_cloak`
+- It is open down the front, by a hand's breadth and not by a seam.
+  — `people::tests::the_cloak_is_open_down_the_front`
+- The cloth has two sides and a thickness between them.
+  — `people::tests::the_cloth_has_two_sides`
 - An einherjar draws at two and a half metres, where the cloak is.
   — `tests::the_einherjar_is_drawn_close`
 
@@ -285,3 +287,45 @@ rather than cloth lying on two shoulders with a hollow between them. The
 mesh is a free surface now and could have that, and a shoulder line would be
 the next thing worth trying if the figures still read wrong. The cloak is
 still closed all the way round.
+
+## 2026-12-27: and then it was still not a top
+
+Jake, on the third go: *they still read wrong. very stiff, the shape is
+barely readable as a top someone would wear.*
+
+**A closed shell is never a garment, and all three builds were one.** The
+lampshade, the umbrella and the one after it were each a better cone than the
+last, and a cone has no way in and no way out. Nothing about it says which
+way it faces or how somebody got into it. What reads as clothing is the
+edges, where the body goes in and comes out.
+
+So the cloak is open down the front, forty-eight degrees of it, fastened at
+the throat with the tunic and the belt showing between the two edges. It is
+not a surface of revolution any more and cannot be mistaken for one.
+
+**And the cloth has a thickness.** Thirteen millimetres, which is a heavy
+wool. A sheet with no thickness is one-sided, so the far half of an open
+cloak is invisible from in front and the hem is a mathematical line rather
+than a cut. The section the cloth makes is a closed loop now: out along the
+face, across the cut at one front edge, home along the lining, and across the
+cut it started at. That cut is the edge the hem facing used to be drawn for,
+so the facing is gone and its mesh with it.
+
+**Two things were tried on the way and are not in.** Faceting the cloth, so
+every triangle took its own normal, turned the folds into pleats with edges
+and the rest of it into flat panels: the whole thing came out as folded card,
+stiffer than the smooth one it was meant to fix. What says cloth is the
+outline and the creases, not the shading. And the first build of the opening
+put it down the figure's back, because the mesh's own x is the walker's right
+and the frame is right handed with y up, so plus z is behind somebody. The
+tell was one picture with the helm's nose bar peeping round the side of the
+face and the tunic showing between the two front edges, which cannot both be
+the front.
+
+**What is in besides.** The section is squared where it lies on the
+shoulders and round by the hem, because an ellipse has no shoulder anywhere
+in it and cloth over somebody is a flat panel front and back with a corner
+where it goes over. And the folds are no longer an even rosette: eight of one
+depth at one spacing is a pie crust, so a slower crease of three is laid over
+them, which closes at the seam and lines up with eight only once the whole
+way round.

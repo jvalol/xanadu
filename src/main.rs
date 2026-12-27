@@ -2183,8 +2183,6 @@ struct Arcade {
     /// helm with a nose bar, and the horn.
     carved_head: Option<MeshId>,
     cloak: Option<MeshId>,
-    /// And the facing turned back at its hem.
-    cloak_hem: Option<MeshId>,
     helm: Option<MeshId>,
     horn: Option<MeshId>,
     /// What somebody on a round carries, per spec 0073.
@@ -3287,7 +3285,6 @@ impl Arcade {
             collar: None,
             band: None,
             cloak: None,
-            cloak_hem: None,
             helm: None,
             horn: None,
             pail: None,
@@ -11062,24 +11059,6 @@ impl Arcade {
                     );
                 }
 
-                // **And a facing at its hem**, which is the coat's hem
-                // one garment over: an edge, so the cloth reads as cut
-                // and sewn rather than poured. Spec 0076.
-                if let Some(facing) = self.cloak_hem {
-                    scene.push_material(
-                        facing,
-                        &rides(
-                            Transform::at(up_to(
-                                people::CLOAK_FROM - people::CLOAK_TALL + people::CLOAK_HEM_TALL,
-                            ))
-                            .with_rotation(held)
-                            .with_scale(broad),
-                        ),
-                        cloth * people::TURNED_BACK,
-                        aim::NO_SHINE,
-                    );
-                }
-
                 if let Some(helm) = helm {
                     scene.push_material(
                         helm,
@@ -17663,15 +17642,16 @@ impl Game for Arcade {
         // need more sides than nine to show. The cuts a carved thing is
         // meant to show are the eight fold crests now, which are deeper
         // than nine regular facets ever were. Spec 0076.
+        // **Smooth, and faceted was tried.** Every triangle with its
+        // own normal turned the folds into pleats with edges on them
+        // and the rest of the cloth into flat panels, so the whole
+        // thing read as folded card: stiffer than the smooth one it
+        // was meant to fix. What says cloth is the outline and the
+        // creases in it, not the shading. Spec 0076.
         self.cloak = Some(renderer.add_mesh(&blitzkit::mesh::MeshData::surface(
             people::CLOAK_SIDES,
             people::CLOAK_STEPS,
             people::cloak_point,
-        )));
-        self.cloak_hem = Some(renderer.add_mesh(&blitzkit::mesh::MeshData::surface(
-            people::CLOAK_SIDES,
-            1,
-            people::cloak_hem_point,
         )));
         self.helm =
             Some(renderer.add_mesh(&cellar::turned(people::CUT_SIDES, 10, people::helm_profile)));
@@ -32406,6 +32386,8 @@ mod tests {
         }
 
         let (at, facing) = (doings[1].at, doings[1].facing);
+        // in front of them, which is where the garment is: `facing`
+        // points out of the figure's own front, so this stands on it
         let away = vec3(facing.sin(), 0.0, facing.cos()) * 2.4;
 
         blitzkit::picture::drawn_looks_right(

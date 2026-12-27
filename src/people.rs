@@ -264,8 +264,8 @@ const CLOAK_SHAPE: [(f32, f32); 6] = [
     (1.00, 0.160),
 ];
 
-/// The cloak's section: a cone, and the fall of the cloth gathered into
-/// folds down it.
+/// The cloak's section: the fall of the cloth gathered into folds down
+/// it.
 ///
 /// **Folds round it and not along it.** The old ones were a ripple in
 /// the profile, which varies with height alone, so every fold was a
@@ -273,10 +273,48 @@ const CLOAK_SHAPE: [(f32, f32); 6] = [
 /// thing it changed was the taper. Cloth hangs in vertical folds, and
 /// those are what break a cone's silhouette: at the hem the outline is
 /// scalloped, which no traffic cone is.
+///
+/// **And not an even rosette.** Eight folds of one depth at one
+/// spacing is a pie crust, which is a made thing and reads as one. A
+/// slower crease laid over them puts the deep ones somewhere rather
+/// than everywhere. Three of it: a whole number, so the seam still
+/// closes, and one that lines up with eight only once the whole way
+/// round.
 pub const CLOAK_FOLDS: f32 = 8.0;
-pub const CLOAK_FOLD_DEEP: f32 = 0.11;
-pub const CLOAK_SIDES: u32 = 32;
-pub const CLOAK_STEPS: u32 = 18;
+pub const CLOAK_SLACK: f32 = 3.0;
+pub const CLOAK_FOLD_DEEP: f32 = 0.125;
+pub const CLOAK_SIDES: u32 = 48;
+pub const CLOAK_STEPS: u32 = 14;
+
+/// How far the cloth stands out of its section at an angle round it,
+/// one at a crest and about minus one in a trough.
+pub fn cloak_crease(round: f32) -> f32 {
+    (round * CLOAK_FOLDS).cos() * 0.72 + (round * CLOAK_SLACK + 0.8).cos() * 0.28
+}
+
+/// How square the cloth's section is where it lies on the shoulders.
+///
+/// **Two is a circle, and a person has two shoulders.** A surface of
+/// revolution squashed front to back is still an ellipse, and there is
+/// no shoulder anywhere in an ellipse: the cloth came off the neck as
+/// one smooth dome and Jake said it was very stiff and barely readable
+/// as a top someone would wear. Cloth on somebody is a flat panel down
+/// the front, a flat panel down the back, and a corner at each
+/// shoulder where it goes over. That is a squared section, and it
+/// relaxes to round by the hem, where there is nothing under the cloth
+/// to hold a corner in it.
+pub const CLOAK_SQUARE: f32 = 2.7;
+
+/// A point on a superellipse of that squareness.
+pub fn cornered(round: f32, how: f32) -> (f32, f32) {
+    let (sin, cos) = round.sin_cos();
+    let pull = 2.0 / how.max(2.0);
+
+    (
+        cos.signum() * cos.abs().powf(pull),
+        sin.signum() * sin.abs().powf(pull),
+    )
+}
 
 /// The cloak, hanging from the shoulders.
 pub fn cloak_profile(v: f32) -> (f32, f32) {
@@ -288,26 +326,47 @@ pub fn cloak_profile(v: f32) -> (f32, f32) {
 /// How much wider than the round section the cloth stands at `u`, with
 /// the folds in it: deepest at the hem where the cloth has the most
 /// slack, and gone at the throat where it is gathered.
-pub fn cloak_fold(u: f32, v: f32) -> f32 {
-    let round = -u * std::f32::consts::TAU;
-
-    1.0 + (round * CLOAK_FOLDS).cos() * CLOAK_FOLD_DEEP * (1.0 - v)
+pub fn cloak_fold(round: f32, v: f32) -> f32 {
+    1.0 + cloak_crease(round) * CLOAK_FOLD_DEEP * (1.0 - v)
 }
 
-/// One point of the cloak's surface.
-pub fn cloak_point(u: f32, v: f32) -> glam::Vec3 {
-    let round = -u * std::f32::consts::TAU;
-    let (along, waist) = cloak_profile(v);
-    let out = waist * 0.5 * cloak_fold(u, v);
+/// How far round the front the cloth stands open, each side of the
+/// middle, and how thick it is.
+///
+/// **Because a closed shell is never a garment.** Jake, 2026-12-27,
+/// on the third go at this: *very stiff, the shape is barely readable
+/// as a top someone would wear.* He was right about all three of
+/// them, and the thing they had in common was that a surface of
+/// revolution has no way in and no way out. Nothing about a cone says
+/// which way it faces or how somebody got into it; what reads as
+/// clothing is the edges, where the body goes in. Open down the front
+/// it is a cloak fastened at the throat with the tunic showing
+/// between the two edges, and it cannot be mistaken for a lampshade
+/// or an umbrella because neither of those is open anywhere.
+///
+/// **And the cloth has a thickness.** A sheet with no thickness is
+/// one-sided, so from the front you see straight through it, and the
+/// hem is a mathematical line rather than a cut. Thirteen millimetres
+/// of it is a heavy wool, and the band it leaves down each front edge
+/// and round the hem is the edge the facing used to be drawn for.
+pub const CLOAK_GAP: f32 = 0.42;
+pub const CLOAK_CLOTH: f32 = 0.013;
 
-    glam::vec3(
-        round.cos() * out,
-        along - cloak_hangs(u, v),
-        round.sin() * out,
-    )
-}
+/// Which way round the mesh the front of the body is.
+///
+/// **Minus, and the first build of this had it plus.** The mesh's own
+/// x is the walker's right, because that is what `held` lines the
+/// arms up with, and the frame is right handed with y up, so local
+/// plus z is behind somebody and the opening was down their back.
+/// The tell was a picture with the nose bar peeping round the side of
+/// the face and the tunic showing between the two edges in the same
+/// frame, which cannot both be the front.
+const CLOAK_AHEAD: f32 = -std::f32::consts::FRAC_PI_2;
 
-/// How much lower than the level the cloth hangs at `u`.
+/// How much of the way round the loop a cut edge takes.
+const CLOAK_CUT: f32 = 0.045;
+
+/// How much lower than the level the cloth hangs at an angle round it.
 ///
 /// **Because a level rim is a canopy's.** An umbrella's edge is cut
 /// round and it ends on one height all the way round, and so did this:
@@ -317,40 +376,50 @@ pub fn cloak_point(u: f32, v: f32) -> glam::Vec3 {
 /// the hem goes up and down round the figure.
 pub const CLOAK_HEM_WAVE: f32 = 0.028;
 
-pub fn cloak_hangs(u: f32, v: f32) -> f32 {
-    let round = -u * std::f32::consts::TAU;
-
-    (round * CLOAK_FOLDS).cos().max(0.0) * CLOAK_HEM_WAVE * (1.0 - v)
+pub fn cloak_hangs(round: f32, v: f32) -> f32 {
+    cloak_crease(round).max(0.0) * CLOAK_HEM_WAVE * (1.0 - v)
 }
 
-/// The facing at the cloak's hem, which is the coat's hem one garment
-/// over: a finger of the cloth turned back, so the bottom has its own
-/// shadow and the cloth reads as cut and sewn rather than poured.
-///
-/// **At the hem and not the throat, which was tried first.** The swell
-/// out of the throat is steep by design, so three centimetres below it
-/// the cloth is already 0.50 across against 0.16 at the neck: a band
-/// there came out as a pale yoke standing over both shoulders, and a
-/// straight cylinder cannot sit on a cone that is turning that fast
-/// anyway. At the hem the cloth changes by a centimetre over the same
-/// three, which is a surface a band can lie on.
-///
-/// **And it carries the folds.** A plain ring under a scalloped hem
-/// stands out at every trough and vanishes at every crest, so the
-/// facing is cut from the same fold as the cloth over it.
-pub const CLOAK_HEM_TALL: f32 = 0.035;
-pub const CLOAK_HEM_PROUD: f32 = 1.05;
+/// Where the cloth is at an angle round the body and a height up it,
+/// `side` being 1 on the outside of it and -1 on the lining.
+pub fn cloak_cloth(round: f32, v: f32, side: f32) -> glam::Vec3 {
+    let (along, waist) = cloak_profile(v);
+    let out = waist * 0.5 * cloak_fold(round, v) + side * CLOAK_CLOTH * 0.5;
+    // square at the shoulders and round by the hem
+    let (across, through) = cornered(round, 2.0 + (CLOAK_SQUARE - 2.0) * v);
 
-pub fn cloak_hem_point(u: f32, v: f32) -> glam::Vec3 {
-    let round = -u * std::f32::consts::TAU;
-    // the cloth at the hem, which is the widest the facing has to clear
-    let out = cloak_profile(0.0).1 * 0.5 * cloak_fold(u, 0.0) * CLOAK_HEM_PROUD;
+    glam::vec3(across * out, along - cloak_hangs(round, v), through * out)
+}
 
-    glam::vec3(
-        round.cos() * out,
-        (v - 1.0) * CLOAK_HEM_TALL - cloak_hangs(u, 0.0),
-        round.sin() * out,
-    )
+/// Which angle round the body, and which face of the cloth, `u` is.
+///
+/// The loop goes out from one front edge, round the back to the other,
+/// across the cut there, home along the lining, and across the cut it
+/// started at. So it closes, which a sheet that only goes one way does
+/// not, and a run of `u` either side of a cut crosses the thickness
+/// rather than jumping it.
+pub fn cloak_round(u: f32) -> (f32, f32) {
+    use std::f32::consts::TAU;
+
+    let (from, to) = (CLOAK_AHEAD + CLOAK_GAP, CLOAK_AHEAD + TAU - CLOAK_GAP);
+    let arc = 0.5 - CLOAK_CUT;
+
+    if u < arc {
+        (from + (to - from) * (u / arc), 1.0)
+    } else if u < 0.5 {
+        (to, 1.0 - 2.0 * ((u - arc) / CLOAK_CUT))
+    } else if u < 1.0 - CLOAK_CUT {
+        (to + (from - to) * ((u - 0.5) / arc), -1.0)
+    } else {
+        (from, -1.0 + 2.0 * ((u - (1.0 - CLOAK_CUT)) / CLOAK_CUT))
+    }
+}
+
+/// One point of the cloak's surface.
+pub fn cloak_point(u: f32, v: f32) -> glam::Vec3 {
+    let (round, side) = cloak_round(u.clamp(0.0, 1.0));
+
+    cloak_cloth(round, v, side)
 }
 
 /// A helm: a cap over the crown with a straight bar down the nose.
@@ -2200,7 +2269,10 @@ mod tests {
             // the trough of a fold and not the crest, since an arm
             // showing through the narrow part of the cloth is an arm
             // showing through
-            let cloth = cloak_profile(v).1 * cloak_fold(0.5 / CLOAK_FOLDS, v) * build.girth;
+            let dip = (0..180)
+                .map(|n| cloak_fold(n as f32 * 0.0349, v))
+                .fold(f32::MAX, f32::min);
+            let cloth = cloak_profile(v).1 * dip * build.girth;
             let arms = (ARMS_APART + thickest * ARM_THIN * 0.5) * build.wide * 2.0;
 
             // a twentieth clear and not a hair, because this is a
@@ -2236,12 +2308,6 @@ mod tests {
         );
     }
 
-    /// Spec 0076: and the facing at its hem stands clear of it.
-    ///
-    /// **The same rule as the coat's belt and hem**, and the same
-    /// reason it has to be arithmetic: while a band is near enough the
-    /// colour of the cloth under it, two faces in one plane do not read
-    /// as a fault, they read as nothing at all.
     /// Spec 0076: and the hem is not a level ring.
     ///
     /// **Because that is what an umbrella has.** Jake, 2026-12-27:
@@ -2285,40 +2351,101 @@ mod tests {
         );
     }
 
+    /// Spec 0076: and it is open down the front.
+    ///
+    /// **Which is the whole of what makes it a garment.** Three
+    /// builds of a closed shell came back stiff, an umbrella and
+    /// barely a top someone would wear, and the thing they shared is
+    /// that a surface of revolution has no way in and no way out.
+    /// Cloth reads as clothing at its edges.
     #[test]
-    fn the_facing_stands_clear_of_the_cloak() {
-        for n in 0..CLOAK_SIDES {
-            let u = n as f32 / CLOAK_SIDES as f32;
-            let point = cloak_hem_point(u, 0.0);
-            let facing = (point.x * point.x + point.z * point.z).sqrt() * 2.0;
-            // the cloth at the facing's top edge, which is the nearest
-            // the cloak comes to it
-            let top = CLOAK_HEM_TALL / CLOAK_TALL;
-            let cloth = cloak_profile(top).1 * cloak_fold(u, top);
+    fn the_cloak_is_open_down_the_front() {
+        // at the hem, where the section is round and an angle is an
+        // angle
+        let (one, other) = (
+            cloak_cloth(CLOAK_AHEAD + CLOAK_GAP, 0.0, 1.0),
+            cloak_cloth(CLOAK_AHEAD - CLOAK_GAP, 0.0, 1.0),
+        );
+        let across = one.distance(other);
+
+        assert!(
+            across > 0.18,
+            "a front edge to edge of {:.3} is a seam and not an opening",
+            across
+        );
+        assert!(
+            across < cloak_profile(0.0).1,
+            "a front open {:.3} of a cloak {:.3} across is two scarves",
+            across,
+            cloak_profile(0.0).1
+        );
+
+        // and nothing of the cloth stands in it
+        for n in 0..=400 {
+            let (round, _) = cloak_round(n as f32 / 400.0);
+            let off = (round - CLOAK_AHEAD).rem_euclid(std::f32::consts::TAU);
+            let off = off.min(std::f32::consts::TAU - off);
 
             assert!(
-                facing > cloth * 1.01,
-                "a facing {:.4} across sits on cloth {:.4} across at {:.3} round",
-                facing,
-                cloth,
-                u
+                off >= CLOAK_GAP - 1e-4,
+                "there is cloth {:.4} off the middle of the front, \
+                 which is open to {:.4}",
+                off,
+                CLOAK_GAP
             );
+        }
+    }
+
+    /// Spec 0076: and the cloth has two sides.
+    ///
+    /// **Because a sheet with no thickness has one.** You see through
+    /// an open cloak's front from anywhere the far half is facing
+    /// away, and the hem is a mathematical line rather than a cut
+    /// edge. The loop the section makes goes out along the face,
+    /// across the cut, home along the lining and across the cut it
+    /// started at, so it closes and every part of it is a surface
+    /// something can be seen on.
+    #[test]
+    fn the_cloth_has_two_sides() {
+        for up in 0..=10 {
+            let v = up as f32 / 10.0;
+            let round = CLOAK_AHEAD + std::f32::consts::PI;
+            let out = |side| {
+                let at = cloak_cloth(round, v, side);
+
+                (at.x * at.x + at.z * at.z).sqrt()
+            };
+            let (face, lining) = (out(1.0), out(-1.0));
+
             assert!(
-                facing < cloth * 1.12,
-                "a facing {:.4} on cloth {:.4} is a skirt and not a facing",
-                facing,
-                cloth
+                (face - lining - CLOAK_CLOTH).abs() < 1e-4,
+                "the cloth is {:.4} thick at {:.2} up",
+                face - lining,
+                v
             );
         }
 
-        // and it is the last of the cloak rather than hanging below it
-        let (deep, fall) = (CLOAK_HEM_TALL, CLOAK_TALL);
+        // **And a thickness the eye can see**, which the loop above
+        // cannot hold on its own: it measures the gap against the
+        // constant that set it, so at nought it agrees with itself and
+        // passes. Five millimetres of wool is a shirt.
+        let thick = CLOAK_CLOTH;
 
         assert!(
-            deep < fall * 0.2,
-            "a facing {:.3} deep on a cloak {:.3} tall is most of the cloak",
-            deep,
-            fall
+            thick > 0.005,
+            "cloth {:.4} thick is a sheet with two names",
+            thick
+        );
+
+        // the lining is half the loop, and the two cuts the rest
+        let lined = (0..1000)
+            .filter(|n| cloak_round(*n as f32 / 1000.0).1 < -0.999)
+            .count();
+
+        assert!(
+            (400..600).contains(&lined),
+            "{} parts in a thousand of the loop are lining",
+            lined
         );
     }
 
@@ -2334,7 +2461,7 @@ mod tests {
         let (mut least, mut most) = (f32::MAX, f32::MIN);
 
         for n in 0..CLOAK_SIDES {
-            let out = cloak_fold(n as f32 / CLOAK_SIDES as f32, 0.0);
+            let out = cloak_fold(cloak_round(n as f32 / CLOAK_SIDES as f32).0, 0.0);
 
             least = least.min(out);
             most = most.max(out);
@@ -2348,7 +2475,7 @@ mod tests {
         );
         // and they are gone at the throat, where the cloth is gathered
         let gathered = (0..CLOAK_SIDES)
-            .map(|n| cloak_fold(n as f32 / CLOAK_SIDES as f32, 1.0))
+            .map(|n| cloak_fold(cloak_round(n as f32 / CLOAK_SIDES as f32).0, 1.0))
             .fold(0.0f32, |most, out| most.max((out - 1.0).abs()));
 
         assert!(
@@ -2358,11 +2485,13 @@ mod tests {
         );
         // and the seam closes, which it only does on a whole number of
         // folds
+        // and the loop closes, which an open cloak's does through the
+        // cut at the edge it started from rather than round the front
         assert!(
-            (cloak_fold(0.0, 0.0) - cloak_fold(1.0, 0.0)).abs() < 1e-5,
-            "the cloth does not meet itself: {:.4} against {:.4}",
-            cloak_fold(0.0, 0.0),
-            cloak_fold(1.0, 0.0)
+            cloak_point(0.0, 0.0).distance(cloak_point(1.0, 0.0)) < 1e-5,
+            "the cloth does not meet itself: {:?} against {:?}",
+            cloak_point(0.0, 0.0),
+            cloak_point(1.0, 0.0)
         );
     }
 
