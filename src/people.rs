@@ -88,14 +88,23 @@ pub const HEAVIER: f32 = 0.11;
 ///
 /// It is added to `wide` rather than rolled on its own, so a barrel
 /// chest does not arrive on twig arms. Together they give the chest
-/// 0.22 either way against the limbs' 0.11, which is roughly how the
+/// 0.165 either way against the limbs' 0.11, which is roughly how the
 /// two actually run in a population.
+///
+/// **0.055 and not 0.11, since the torso is the hips too.** One
+/// number scales the whole garment, so a chest an eighth under the
+/// limbs is also hips an eighth under the legs hanging off them, and
+/// those builds pushed a thigh through the coat before any other did.
+/// Nobody's hips are narrower than their own thighs, and the spread
+/// that said otherwise was bought at the price of the slim builds
+/// being wrong rather than slim. The chest still runs half again as
+/// far as the limbs do, which is the whole of what this is for.
 ///
 /// The head is deliberately left out of it, on `wide` alone. Head
 /// breadth is the measurement that varies least on a grown person, and
 /// a heavy man with a head a fifth over size is the doll Jake started
 /// this by naming.
-pub const STOUTER: f32 = 0.11;
+pub const STOUTER: f32 = 0.055;
 
 /// The bar of shadow over the eyes, which is how you can tell which way
 /// somebody is facing.
@@ -1164,7 +1173,16 @@ pub const NECK_LONG: f32 = NECK_TALL + NECK_SUNK * 2.0;
 /// with the rest of the body. So the legs came in with it, as far as
 /// they can: a thigh is 0.158 across, so at 0.094 the inner edges are
 /// 0.015 apart and any closer they meet in the middle.
-pub const LEGS_APART: f32 = 0.094;
+///
+/// **0.080 the same day, so the coat can hold them while they walk.**
+/// The leg's own width and the width of the coat round it are the two
+/// halves of one sum, and the sum was over: see `SKIRT_DEEP`. A thigh
+/// is 0.150 across now rather than 0.158, so at 0.080 its inner edge
+/// is five millimetres off the middle and there is a centimetre
+/// between the thighs, which is a person standing with their feet
+/// together and is the last fifth of the clearance the skirt's own
+/// depth could not buy.
+pub const LEGS_APART: f32 = 0.080;
 /// **At the shoulder an arm is the body, and below it it is not.** The
 /// torso is 0.45 across where the arms hang and an arm is 0.055 of radius,
 /// so at 0.245 the arm's outer edge stood 0.075 past the widest part of the
@@ -1414,6 +1432,74 @@ fn through(table: &[(f32, f32)], v: f32) -> f32 {
 /// A chest is about 0.32 across and 0.22 through.
 pub const TORSO_DEEP: f32 = 0.70;
 
+/// And how deep it is lower down, where a coat's skirt is.
+///
+/// **A skirt is not a chest and cannot be shaped like one.** Jake,
+/// 2026-12-27, on a clip: *the thighs move through the shirt.* They
+/// did, by a quarter of the garment's own depth, from the hem up to
+/// a third of the way to the belt, and they had since long before the
+/// chest was narrowed. The thigh hangs `LEGS_APART` off the middle and
+/// swings 0.42 of a radian, so at the height the hem is it wants
+/// 0.126 either way of the middle line, against a chest-shaped
+/// section with 0.1225 at its deepest and less than that out where the
+/// leg is.
+///
+/// A chest is flattened because a ribcage is. Cloth hanging over two
+/// walking legs is not, and the proportion a coat's skirt wants is a
+/// rounder one.
+pub const SKIRT_DEEP: f32 = 1.00;
+
+/// And how square the section is at each end of that.
+///
+/// **An ellipse gives its depth away where the legs are.** Depth alone
+/// does not fix this: the leg is 0.094 off the middle and an ellipse
+/// has lost a fifth of its depth by there, so the skirt would have to
+/// be deeper than it is wide to hold a leg at the side of it. A
+/// squared section keeps its depth out to the corner, which is also
+/// what cloth hanging in front and behind two legs actually does: the
+/// cloak is squared for the same reason, at the shoulders, and this is
+/// the same argument at the hem.
+///
+/// Four at the hem and a plain ellipse by the chest, where there is a
+/// ribcage and no legs.
+pub const SKIRT_SQUARE: f32 = 4.0;
+
+/// How far up the torso the skirt's shape has given way to the
+/// chest's, which is the waist.
+pub const SKIRT_TO: f32 = 0.50;
+
+/// How deep the body is at a height up it, against how wide it is
+/// there.
+pub fn torso_deep(v: f32) -> f32 {
+    let up = (v / SKIRT_TO).clamp(0.0, 1.0);
+
+    SKIRT_DEEP + (TORSO_DEEP - SKIRT_DEEP) * up
+}
+
+/// And how square its section is there.
+pub fn torso_square(v: f32) -> f32 {
+    let up = (v / SKIRT_TO).clamp(0.0, 1.0);
+
+    SKIRT_SQUARE + (2.0 - SKIRT_SQUARE) * up
+}
+
+/// Where the body's surface is, at an angle round it and a height up
+/// it.
+///
+/// **Its own surface rather than a lathe with a squash on it.** The
+/// torso came off `cellar::turned` and was scaled flat front to back
+/// by `TORSO_DEEP` in the drawing, which is one shape for the whole
+/// body: the chest's. A skirt and a chest are not the same shape and
+/// the legs inside the skirt are what say so.
+pub fn torso_point(u: f32, v: f32) -> glam::Vec3 {
+    let (along, wide) = torso_profile(v);
+    let round = -u * std::f32::consts::TAU;
+    let (across, through) = cornered(round, torso_square(v));
+    let out = wide * 0.5;
+
+    glam::vec3(across * out, along, through * out * torso_deep(v))
+}
+
 /// Hips, waist, chest, shoulders and a neck to sit a head on.
 ///
 /// Closed at the bottom, because an open lathe is one you see through from
@@ -1540,7 +1626,7 @@ pub fn limb_wide(v: f32) -> f32 {
         // is 17.5 centimetres on a body 1.73 tall, where a person is
         // about 16, and the two legs at that width had 0.0125 of
         // daylight between them.
-        (0.80, 0.158),
+        (0.80, 0.150),
         // and the joint itself, which the hip and the shoulder both are.
         // Flat across the top, an arm hung level with the shoulders put a
         // square corner out over each of them and the figure wore
@@ -2998,7 +3084,7 @@ mod tests {
         }
 
         assert!(
-            stoutest - thinnest > 2.0 * super::HEAVIER * 1.4,
+            stoutest - thinnest > 2.0 * super::HEAVIER * 1.3,
             "two hundred chests run from {:.3} to {:.3}, which is no wider than the limbs",
             thinnest,
             stoutest
@@ -3713,6 +3799,68 @@ mod tests {
                     false => "straight down",
                 }
             );
+        }
+    }
+
+    /// Spec 0075: and the coat holds the legs swinging inside it.
+    ///
+    /// **A lathe cannot do this and nobody had asked it to.** Jake,
+    /// 2026-12-27: *the thighs move through the shirt.* The thigh hangs
+    /// `LEGS_APART` off the middle and swings 0.42 of a radian, so at
+    /// the hem it wants 0.126 either way of the middle line; a section
+    /// shaped like a chest has 0.1225 at its deepest and four fifths of
+    /// that out where the leg is. The leg stood a quarter of the
+    /// garment's depth outside it, from the hem up to a third of the
+    /// way to the belt, and had done since long before any of this
+    /// week's reshaping.
+    #[test]
+    fn the_coat_holds_a_swinging_leg() {
+        for seed in 0..100usize {
+            let build = built(seed);
+
+            for n in 0..=60 {
+                let walked = n as f32 / 60.0 * STEP * 2.0;
+                let angle = hip(walked, 0);
+                let (sin, cos) = angle.sin_cos();
+
+                // down the bone, and round it
+                for k in 0..=20 {
+                    let (down, wide) = thigh_profile(k as f32 / 20.0);
+                    let round = wide * 0.5 * build.wide;
+
+                    for m in 0..32 {
+                        let about = m as f32 / 32.0 * std::f32::consts::TAU;
+                        let (x, y0, z0) = (
+                            LEGS_APART * build.wide + round * about.cos(),
+                            down * build.tall,
+                            round * about.sin(),
+                        );
+                        let y = LEG_TALL + y0 * cos - z0 * sin;
+                        let z = y0 * sin + z0 * cos;
+                        let v = (y - TORSO_FROM) / (TORSO_TALL * build.tall);
+
+                        // below the hem there is no coat to be inside
+                        if !(HEM_AT..=1.0).contains(&v) {
+                            continue;
+                        }
+
+                        let coat = torso_profile(v).1 * 0.5 * build.girth;
+                        let how = torso_square(v);
+                        let out = (x / coat).abs().powf(how)
+                            + (z / (coat * torso_deep(v))).abs().powf(how);
+
+                        assert!(
+                            out <= 1.0,
+                            "build {} puts a leg {:.3} of the way out through its coat \
+                             at {:.3} up, with its hip at {:.3}",
+                            seed,
+                            out.powf(1.0 / how),
+                            y,
+                            angle
+                        );
+                    }
+                }
+            }
         }
     }
 

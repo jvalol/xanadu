@@ -10768,6 +10768,12 @@ impl Arcade {
             // two numbers and not a zoom: see `people::STOUTER`. The
             // limbs and the head keep `wide`.
             let broad = vec3(built.girth, built.tall, built.girth * people::TORSO_DEEP);
+            // **And the body's own, which carries its depth in the
+            // mesh.** Everything else that takes `broad` is a lathe
+            // with one section: the collar, the cloak and the two
+            // bands. The torso's section changes down its height, so
+            // the squash cannot be a scale any more.
+            let bodied = vec3(built.girth, built.tall, built.girth);
             // **A head is not round either.** The same argument as `broad`
             // above, one size down: the lathe gives a circular section and
             // a head is 0.152 across and 0.196 through. See
@@ -10867,7 +10873,7 @@ impl Arcade {
                 &rides(
                     Transform::at(up_to(people::TORSO_FROM))
                         .with_rotation(held)
-                        .with_scale(broad),
+                        .with_scale(bodied),
                 ),
                 coat,
                 aim::NO_SHINE,
@@ -10906,7 +10912,10 @@ impl Arcade {
                                 .with_scale(vec3(
                                     broad.x * round,
                                     built.tall * tall,
-                                    broad.z * round,
+                                    // the body's own depth where the
+                                    // band sits and not the chest's,
+                                    // since the skirt is deeper
+                                    built.girth * people::torso_deep(at) * round,
                                 )),
                         ),
                         cloth,
@@ -17402,8 +17411,16 @@ impl Game for Arcade {
         // what fails that is the promise of a face rather than the lack of
         // one. Carved reads as a figure. Modelled reads as a person with
         // something missing.
-        self.body =
-            Some(renderer.add_mesh(&cellar::turned(people::SIDES, 22, people::torso_profile)));
+        // **Its own surface and not the lathe with a squash on it.**
+        // `people::torso_point` carries the section's shape as well as
+        // its width, because a coat's skirt and a chest are not the
+        // same shape and the legs swinging inside the skirt are what
+        // said so. Spec 0075.
+        self.body = Some(renderer.add_mesh(&blitzkit::mesh::MeshData::surface(
+            people::SIDES,
+            22,
+            people::torso_point,
+        )));
         self.head =
             Some(renderer.add_mesh(&cellar::turned(people::SIDES, 16, people::head_profile)));
         for (cut, mesh) in self.hair.iter_mut().enumerate() {
