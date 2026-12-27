@@ -490,7 +490,15 @@ pub const RING_WIDE: f32 = 2.4;
 pub const TENDS_FROM: f32 = RING_WIDE * 0.5 + 0.5;
 pub const RING_HIGH: f32 = 0.3;
 pub const RING_STONES: usize = 13;
-pub const RING_FLAMES: usize = 3;
+/// How hard the fire in the lane burns, in kilowatts.
+///
+/// **A third of the yard's, because this one has a pot over it.**
+/// `POT_UP` hangs the pot 1.15 over the ring and it is 0.78 across, so
+/// its underside is at 0.76 and anything taller than that is a fire
+/// wearing a black hat. At this it tops out just under the pot, which
+/// is what the tripod is for; at the yard's 240 it stood at 1.45 and
+/// the first picture of it was a black mushroom.
+pub const RING_KILOWATTS: f32 = 85.0;
 
 /// **On the common and not in the street.** It was in the middle of the way
 /// through on the first build, which is where a village puts a fire in a

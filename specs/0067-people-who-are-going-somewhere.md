@@ -236,6 +236,26 @@ largest single thing left reading as a machine.
 - Whether it reads as a person rather than as a part oscillating, which is
   the whole of what was asked and the one thing in here no test can see.
 
+## 2026-12-26: and the damping is gone again
+
+**The two yard fires are marched volumes now and ask for nothing.**
+Spec 0359 took the cone meshes out of the lane and the hall's yard the
+way it took them out of the trench, and a marched fire is not a colour
+pushed at the canvas: it is hot gas with Planck's law on it and an
+opacity, and what it lands at is what a fire of that power lands at.
+Photographed at noon under a fair sky, standing where the cook stands,
+it is an orange flame licking a black pot. No hole, nothing to damp.
+
+So `sky::firelight`, `aim::HEARTH_FIRE` and the test below them are
+gone, along with the sentence in spec 0136 that listed `firelight`
+among the things the sun's height feeds. What the section above says
+stayed true for thirteen months and is kept because the arithmetic in
+it is the arithmetic of every colour this building pushes past one,
+not only a flame's.
+
+The hall's long fire never took the damping and still does not, for
+the reason given below: indoors it is against the dark at any hour.
+
 ## 2026-11-14: the fire at noon
 
 **It was a white blob and now it is orange.** `aim::HEARTH_FIRE` asks for 3.6

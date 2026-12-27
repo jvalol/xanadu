@@ -2482,8 +2482,6 @@ struct Arcade {
     domino: Option<MeshId>,
     /// The triangle over each of the hall's gables. Spec 0060.
     gable: Option<MeshId>,
-    /// One flame of the hall's fire. Spec 0060.
-    hearth_flame: Option<MeshId>,
     /// The pot over the village's cook fire, per spec 0068.
     cook_pot: Option<MeshId>,
     granite: Option<TextureId>,
@@ -3411,7 +3409,6 @@ impl Arcade {
             carving: None,
             night: None,
             gable: None,
-            hearth_flame: None,
             cook_pot: None,
             pips: Vec::new(),
             domino: None,
@@ -9022,61 +9019,17 @@ impl Arcade {
         }
 
         let middle = village::ring(reaches);
-        scene.push_material(
+
+        self.burn_a_ring(
+            scene,
             cube,
-            &village::rides(
-                reaches,
-                Transform::at(middle + Vec3::Y * 0.06).with_scale(vec3(
-                    village::RING_WIDE * 0.46,
-                    0.12,
-                    village::RING_WIDE * 0.46,
-                )),
-            ),
-            sky::gives_off(
-                aim::HEARTH_COALS.truncate(),
-                self.since,
-                self.looking_from(),
-            )
-            .extend(1.0),
-            aim::VOID,
+            middle,
+            village::RING_WIDE,
+            village::RING_KILOWATTS,
+            &|at| village::rides(reaches, at),
         );
 
-        // **Damped by the daylight, and only out here.** Spec 0067: a
-        // flame asks for two channels past one, which is white, and against
-        // the dark that reads as fire. At noon in a lane it is a hole in
-        // the picture. The hall's own long fire is left alone: indoors it
-        // is against the dark whatever the hour.
-        if let Some(flame) = self.hearth_flame {
-            for n in 0..village::RING_FLAMES {
-                let own = bridge::burning(self.since + n as f32 * 1.11);
-                let round = n as f32 / village::RING_FLAMES as f32 * std::f32::consts::TAU;
-                let out = village::RING_WIDE * 0.15;
-
-                scene.push_plain(
-                    flame,
-                    &village::rides(
-                        reaches,
-                        Transform::at(vec3(
-                            middle.x + round.cos() * out,
-                            middle.y + 0.1,
-                            middle.z + round.sin() * out,
-                        ))
-                        .with_rotation(glam::Quat::from_rotation_y(own * 2.1))
-                        .with_scale(vec3(
-                            valhalla::FLAME_WIDE * 0.8,
-                            (0.22 + own * 0.18) * 0.9,
-                            valhalla::FLAME_WIDE * 0.8,
-                        )),
-                    ),
-                    sky::gives_off(
-                        aim::HEARTH_FIRE * own * sky::firelight(self.since, self.looking_from()),
-                        self.since,
-                        self.looking_from(),
-                    )
-                    .extend(1.0),
-                );
-            }
-
+        {
             let own = bridge::burning(self.since * 1.13);
             scene.push_light(blitzkit::lighting::PointLight::new(
                 middle + Vec3::Y * 0.4,
@@ -9696,6 +9649,106 @@ impl Arcade {
         }
     }
 
+    /// A fire in a ring of stones: its bed, the cinders on it, the
+    /// wood crossed over them and the one marched flame on that.
+    ///
+    /// **One function for the yard's and the lane's.** They were
+    /// three cone meshes each, written out twice with different
+    /// numbers, and every fault Jake found in the hall's trench was
+    /// waiting in both: a cone reads as a cone, a slab of
+    /// `HEARTH_COALS` reads as polished copper the moment a real
+    /// flame stops hiding it, and a fire with no wood under it is a
+    /// flame coming out of the ground. Spec 0359.
+    ///
+    /// `rides` is the caller's, because the yard sits on the globe by
+    /// `valhalla::rides` and the lane by `village::rides`, and which
+    /// one is not this function's business.
+    fn burn_a_ring(
+        &self,
+        scene: &mut Scene,
+        cube: MeshId,
+        middle: Vec3,
+        wide: f32,
+        kilowatts: f32,
+        rides: &dyn Fn(Transform) -> Transform,
+    ) {
+        let bed = valhalla::ring_coals(middle, wide);
+
+        // the bed itself, dark, because what you see of it is the
+        // cinders and not the stone
+        scene.push_material(
+            cube,
+            &rides(Transform::at(bed.center()).with_scale(bed.size())),
+            aim::COAL,
+            aim::VOID,
+        );
+
+        for (n, (at, size, roll)) in valhalla::ring_cinders(middle, wide).into_iter().enumerate() {
+            let hot = cellar::flicker(self.since * (0.7 + roll) + at.x);
+
+            scene.push_plain(
+                self.cinders
+                    .get(n % self.cinders.len().max(1))
+                    .copied()
+                    .unwrap_or(cube),
+                &rides(
+                    Transform::at(at)
+                        .with_rotation(
+                            glam::Quat::from_rotation_y(n as f32 * 1.91)
+                                * glam::Quat::from_rotation_x(roll * 1.3),
+                        )
+                        .with_scale(vec3(size, size * 0.62, size)),
+                ),
+                match roll > 0.45 {
+                    true => aim::EMBER * hot * 0.45,
+                    false => aim::COAL,
+                },
+            );
+        }
+
+        for (n, (at, long, turn, heat)) in valhalla::ring_wood(middle, wide).into_iter().enumerate()
+        {
+            let own = bridge::burning(self.since + n as f32 * 0.83);
+            let alight = heat * (0.025 + own * 0.055);
+
+            scene.push_material(
+                self.firewood
+                    .get(n % self.firewood.len().max(1))
+                    .copied()
+                    .unwrap_or(cube),
+                &rides(
+                    Transform::at(at)
+                        .with_rotation(
+                            glam::Quat::from_rotation_y(turn)
+                                * glam::Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)
+                                * glam::Quat::from_rotation_y(n as f32 * 2.11),
+                        )
+                        .with_scale(vec3(
+                            valhalla::LOG_THICK * 0.5,
+                            long,
+                            valhalla::LOG_THICK * 0.5,
+                        )),
+                ),
+                valhalla::CHARRED.lerp(aim::EMBER, alight),
+                aim::NO_SHINE,
+            );
+        }
+
+        let (at, across) = valhalla::ring_burns(middle, wide);
+        let stood = rides(Transform::at(at));
+
+        scene.push_flame(blitzkit::renderer::scene::Flame {
+            at: stood.position,
+            across,
+            kilowatts,
+            since: self.since,
+            soot: valhalla::SOOT,
+            wind: Vec3::ZERO,
+            up: stood.rotation * Vec3::Y,
+            long: Vec3::ZERO,
+        });
+    }
+
     fn draw_valhalla(&self, scene: &mut Scene, cube: MeshId, camera: &Camera) {
         let reaches = self.room.reaches;
         // **Everything up here is drawn with the air off**, per spec 0305,
@@ -9938,61 +9991,17 @@ impl Arcade {
             );
         }
 
-        if let Some(flame) = self.hearth_flame {
+        {
             let middle = valhalla::ring(reaches);
-            // a bed of coals under it, as the hall's trench has
-            scene.push_material(
+
+            self.burn_a_ring(
+                scene,
                 cube,
-                &valhalla::rides(
-                    reaches,
-                    Transform::at(middle + Vec3::Y * 0.07).with_scale(vec3(
-                        valhalla::RING_WIDE * 0.46,
-                        0.14,
-                        valhalla::RING_WIDE * 0.46,
-                    )),
-                ),
-                sky::gives_off(
-                    aim::HEARTH_COALS.truncate(),
-                    self.since,
-                    self.looking_from(),
-                )
-                .extend(1.0),
-                aim::VOID,
+                middle,
+                valhalla::RING_WIDE,
+                valhalla::RING_KILOWATTS,
+                &|at| valhalla::rides(reaches, at),
             );
-
-            // **Three flames and not one.** One is a cone and reads as a
-            // cone; the hall's trench learnt this at sixteen metres and a
-            // yard fire is the same lesson at two.
-            for n in 0..valhalla::RING_FLAMES {
-                let own = bridge::burning(self.since + n as f32 * 1.31);
-                let (aside, size) = valhalla::flame_sits(n + 3);
-                let round = n as f32 / valhalla::RING_FLAMES as f32 * std::f32::consts::TAU;
-                let out = valhalla::RING_WIDE * 0.16;
-
-                scene.push_plain(
-                    flame,
-                    &valhalla::rides(
-                        reaches,
-                        Transform::at(vec3(
-                            middle.x + round.cos() * out + aside * 0.1,
-                            middle.y + 0.12,
-                            middle.z + round.sin() * out,
-                        ))
-                        .with_rotation(glam::Quat::from_rotation_y(own * 2.1))
-                        .with_scale(vec3(
-                            valhalla::FLAME_WIDE * size,
-                            (0.26 + own * 0.2) * size,
-                            valhalla::FLAME_WIDE * size,
-                        )),
-                    ),
-                    sky::gives_off(
-                        aim::HEARTH_FIRE * own * sky::firelight(self.since, self.looking_from()),
-                        self.since,
-                        self.looking_from(),
-                    )
-                    .extend(1.0),
-                );
-            }
 
             // and the light it throws into the lane, which is what puts
             // the people walking past it in front of something
@@ -17975,7 +17984,6 @@ impl Game for Arcade {
         self.spans_painted = self.trail.given().len();
         self.night = Some(renderer.add_texture(&valhalla::night_sky()));
         self.gable = Some(renderer.add_mesh(&valhalla::gable_mesh()));
-        self.hearth_flame = Some(renderer.add_mesh(&valhalla::flame_mesh()));
         self.cook_pot = Some(renderer.add_mesh(&village::pot_mesh()));
         self.domino = Some(renderer.add_mesh(&cascada::tile_mesh()));
         self.pips = cascada::tiles()
@@ -31333,6 +31341,28 @@ mod tests {
     /// second by one and a half. Standing beside the trench instead,
     /// a quarter of the way along and looking down the rest of it,
     /// the tongues are what the frame is mostly made of.
+    /// Spec 0359: the fire in the yard is a marched one too, with
+    /// wood crossed on it and cinders under that.
+    ///
+    /// **Outdoors, which is where this fire is hardest.** Spec 0067
+    /// damped the old cone flames by the daylight because two channels
+    /// past one is white and at noon a lane had a hole in it. The
+    /// march has no such knob and does not want one: it is a volume of
+    /// hot gas and it is as bright as it is. This picture is the one
+    /// that says whether that holds up under a sky.
+    #[test]
+    fn the_yard_fire_is_drawn() {
+        let reaches = reaches();
+        let ring = valhalla::ring(reaches);
+        let (door, _, _) = valhalla::doorway(reaches);
+
+        looks_right_at_the_end(
+            "valhalla-yard",
+            vec3(ring.x + 3.4, door.y + valhalla::FLOOR_UP, ring.z + 2.4),
+            vec3(ring.x, ring.y + 0.7, ring.z),
+        );
+    }
+
     #[test]
     fn the_hall_trench_is_drawn() {
         let reaches = reaches();

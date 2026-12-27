@@ -1050,8 +1050,8 @@ see over a world that is still in the dark.
 
 `sky::sun_up_at` is the sun over the ground where you stand. It reads
 `world::up_at`, so it turns with your longitude and not with your height.
-This is what lights the world: `sunlit`, `filled`, `firelight`,
-`lanterns_lit`, `gives_off` and the runestone's `nightly` all take it, and
+This is what lights the world: `sunlit`, `filled`, `lanterns_lit`,
+`gives_off` and the runestone's `nightly` all take it, and
 through `filled` so does every colour in the building that is its own light.
 
 **The dip counts, which took two goes.** The first answer had `sun_up_at`

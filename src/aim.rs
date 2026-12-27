@@ -1794,14 +1794,6 @@ pub const HEARTH_STONE: Vec4 = vec4(0.30, 0.295, 0.285, 1.0);
 /// What it changes is where the fire falls: the treads and the rim come
 /// out sandstone, and the risers, which face away from it, stay cool.
 pub const HALL_HEARTH: Vec4 = vec4(0.405, 0.290, 0.170, 1.0);
-/// What the fire itself comes to on screen at the bottom of the night,
-/// before `sky::gives_off` divides the fill back out of it.
-///
-/// Past one in red and green and under it in blue, which clips to a
-/// white-gold core with its own colour at the edge. The same
-/// construction as `RUNE_CUT` and for the same reason: this canvas
-/// clips at one.
-pub const HEARTH_FIRE: Vec3 = glam::vec3(3.6, 1.65, 0.42);
 /// And the bed of coals under them, which is not the same thing.
 ///
 /// **A surface the fire lights and not a thing that is lit.** Coals

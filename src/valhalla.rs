@@ -9,7 +9,7 @@
 //! Norse settlement is both at once: a longhouse with smaller buildings
 //! round it. Spec 0055 carries the argument.
 
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use blitzkit::collision::Aabb;
 use glam::{vec3, vec4, Vec3, Vec4};
@@ -1179,8 +1179,6 @@ pub fn turfing(one: &Built) -> Vec<(Vec3, Vec3, f32, f32)> {
 pub const RING_WIDE: f32 = 2.2;
 pub const RING_HIGH: f32 = 0.34;
 pub const RING_STONES: usize = 11;
-/// Three flames in it, for the reason the trench has many: one is a cone.
-pub const RING_FLAMES: usize = 3;
 
 /// Where the fire in the lane is.
 ///
@@ -1226,6 +1224,143 @@ pub fn ring_stones(reaches: f32) -> Vec<(Vec3, f32)> {
         })
         .collect()
 }
+
+/// How much of a ring's width its bed of coals takes, and how thick
+/// that bed is.
+///
+/// **Written here rather than at each ring**, because the yard's and
+/// the lane's were 0.46 and 0.12 and 0.46 and 0.14, which is two
+/// places saying the same thing and disagreeing by two centimetres for
+/// no reason anybody could give.
+pub const RING_BED: f32 = 0.46;
+pub const RING_COALS: f32 = 0.14;
+
+/// How hard the fire in the yard burns, in kilowatts.
+///
+/// **Picked for the height, the way the trench's 330 was.** A fire you
+/// stand round wants to come up to about the chest of the man tending
+/// it, and at a bed a metre across this stands 1.07. The trench's own
+/// number would put four metres of flame in a yard.
+///
+/// The lane's firepit has its own, because the two fires are for
+/// different things: see `village::RING_KILOWATTS`. They share
+/// [`SOOT`], which is one question with one answer until something
+/// says otherwise.
+pub const RING_KILOWATTS: f32 = 240.0;
+
+/// What a fire in a ring of stones is made of: the bed it sits on,
+/// where it stands and how wide it burns, the wood on it, and the
+/// cinders under that.
+///
+/// **Taken as a middle and a width rather than off the yard**, because
+/// the lane's firepit is this same fire two tenths wider and the
+/// village already reaches into this module for `FLAME_WIDE`. Two
+/// copies of a campfire is two campfires to fix the next time Jake
+/// looks at one.
+///
+/// Everything here is in whichever frame the middle came in, since it
+/// is all local arithmetic: the yard's ring rides the globe with
+/// `valhalla::rides` and the lane's with `village::rides`, and neither
+/// of those is this function's business.
+pub fn ring_coals(middle: Vec3, wide: f32) -> Aabb {
+    let out = wide * RING_BED * 0.5;
+
+    Aabb::new(
+        vec3(middle.x - out, middle.y, middle.z - out),
+        vec3(middle.x + out, middle.y + RING_COALS, middle.z + out),
+    )
+}
+
+/// Where its flame stands, which is on top of the wood and not on the
+/// coals, and how wide it burns.
+pub fn ring_burns(middle: Vec3, wide: f32) -> (Vec3, f32) {
+    let bed = ring_coals(middle, wide);
+
+    (
+        vec3(middle.x, bed.max.y + LOG_THICK * 1.5, middle.z),
+        bed.size().x,
+    )
+}
+
+/// The wood on it: where the middle of each billet is, how long, how
+/// far round it is turned, and how hot it has got, which is the shape
+/// [`wood`] hands back for the trench so one draw serves both.
+///
+/// **Crossed and not laid in a row.** A trench is fed along its length
+/// and a campfire is built: three billets over each other at a third
+/// of a turn apart, each a little higher than the last, which is the
+/// thing anybody who has lit one outdoors has made with their hands.
+/// Laid parallel on a round bed they read as a pallet.
+pub fn ring_wood(middle: Vec3, wide: f32) -> Vec<(Vec3, f32, f32, f32)> {
+    let bed = ring_coals(middle, wide);
+    let long = bed.size().x * 0.94;
+
+    (0..RING_LOGS)
+        .map(|n| {
+            let mut hash = (n as u32 + 7).wrapping_mul(0x9e37_79b9);
+
+            hash ^= hash >> 15;
+            hash = hash.wrapping_mul(0x85eb_ca6b);
+            hash ^= hash >> 13;
+
+            let aside = (hash & 0x3ff) as f32 / 1023.0 - 0.5;
+            let along = ((hash >> 10) & 0x3ff) as f32 / 1023.0 - 0.5;
+            let heat = ((hash >> 20) & 0xff) as f32 / 255.0;
+            // a third of a turn each, which crosses them, and a nudge
+            // off it so the three are not a tidy asterisk
+            let turn = n as f32 / RING_LOGS as f32 * PI + along * 0.5;
+
+            (
+                vec3(
+                    middle.x + aside * LOG_THICK,
+                    bed.max.y + LOG_THICK * (0.5 + n as f32 * 0.55),
+                    middle.z + along * LOG_THICK,
+                ),
+                long * (0.86 + heat * 0.28),
+                turn,
+                0.45 + heat * 0.55,
+            )
+        })
+        .collect()
+}
+
+/// The cinders lying on its bed: where each is, how big, and a roll
+/// that decides whether it is still alight. Same shape as [`embers`].
+pub fn ring_cinders(middle: Vec3, wide: f32) -> Vec<(Vec3, f32, f32)> {
+    let bed = ring_coals(middle, wide);
+    let out = bed.size().x * 0.5 - COAL_WIDE;
+
+    (0..RING_CINDERS)
+        .map(|n| {
+            let mut hash = (n as u32 + 23).wrapping_mul(0x9e37_79b9);
+
+            hash ^= hash >> 15;
+            hash = hash.wrapping_mul(0x85eb_ca6b);
+            hash ^= hash >> 13;
+
+            // round and out rather than x and z, so they fill a disc
+            // and not the square the bed happens to be
+            let round = (hash & 0xffff) as f32 / 65535.0 * TAU;
+            let far = (((hash >> 16) & 0x3ff) as f32 / 1023.0).sqrt() * out;
+            let size = COAL_WIDE * (0.6 + ((hash >> 26) & 0x1f) as f32 / 31.0 * 0.7);
+
+            (
+                vec3(
+                    middle.x + round.cos() * far,
+                    bed.max.y + size * 0.2,
+                    middle.z + round.sin() * far,
+                ),
+                size,
+                ((hash >> 8) & 0xff) as f32 / 255.0,
+            )
+        })
+        .collect()
+}
+
+/// How many billets are crossed on a ring's fire, and how many cinders
+/// lie under it.
+pub const RING_LOGS: usize = 3;
+pub const RING_CINDERS: usize = 9;
 
 /// Glasir, the one gold tree, which stands in this yard. Spec 0299.
 ///
@@ -2275,17 +2410,6 @@ pub fn coals(reaches: f32) -> Aabb {
 
 /// A flame, turned rather than boxed.
 ///
-/// **Because a box the size of a flame is a crate.** Wide at the foot,
-/// pinched, and drawn to a point: the first build put three cubes in
-/// the trench and they read as three cubes.
-pub fn flame_mesh() -> blitzkit::mesh::MeshData {
-    crate::cellar::turned(10, 14, |v| {
-        let waist = (v * std::f32::consts::PI).sin().powf(0.7) * (1.0 - v * 0.55);
-
-        (v, waist.max(0.0))
-    })
-}
-
 /// How many lights the fire is and how high above the kerb they sit.
 ///
 /// **Three, because sixteen metres lit from a point in the middle is a
@@ -2293,15 +2417,6 @@ pub fn flame_mesh() -> blitzkit::mesh::MeshData {
 /// three read as one fire and the falloff between them is the length of
 /// the hall rather than three lamps in a row.
 pub const FIRES: usize = 3;
-/// How wide a flame stands at its foot before its own size is applied, and
-/// the smallest it comes out and how much bigger the largest is.
-///
-/// Here rather than at the one call that draws them, because what the
-/// spacing below has to know is how wide they are.
-pub const FLAME_WIDE: f32 = 0.46;
-pub const FLAME_SMALL: f32 = 0.7;
-pub const FLAME_GROWS: f32 = 0.75;
-
 /// How hard the trench burns, in kilowatts, and how much of its own
 /// light it takes back.
 ///
@@ -2649,32 +2764,6 @@ pub fn burns_long(reaches: f32) -> f32 {
     (coals(reaches).size().x - burns_wide(reaches)).max(0.0)
 }
 
-/// Where a flame sits across the trench and how big it is, which is not
-/// the same for any two of them.
-///
-/// **Because evenly spaced and all one size is a row of eggs.** Eleven
-/// identical teardrops a metre and a third apart read as candles in a
-/// line, which is what Jake would have said about them. A fire is one
-/// ragged thing: close enough together to run into each other, and no
-/// two the same.
-///
-/// Off the count rather than off a clock, so the fire is the same shape
-/// from one frame to the next and only its burning moves.
-pub fn flame_sits(which: usize) -> (f32, f32) {
-    let mut hash = (which as u32).wrapping_mul(0x9e37_79b9);
-
-    hash ^= hash >> 15;
-    hash = hash.wrapping_mul(0x85eb_ca6b);
-    hash ^= hash >> 13;
-
-    let aside = (hash & 0xffff) as f32 / 65535.0 - 0.5;
-    let size = ((hash >> 16) & 0xffff) as f32 / 65535.0;
-
-    (
-        aside * (FIRE_WIDE - RAIL_WIDE * 2.0 - 0.3),
-        FLAME_SMALL + size * FLAME_GROWS,
-    )
-}
 /// **Up at the flames and not down on the coals.** At a hand above the
 /// bed, the three lamps lit the bed itself harder than anything else in
 /// the room and it came out white: a sixteen metre lightbox. A fire
@@ -3546,6 +3635,123 @@ mod tests {
                 room
             );
         }
+    }
+
+    /// Spec 0359: everything a ring of stones holds is inside the
+    /// stones.
+    ///
+    /// **Asked of both rings and not only the yard's**, because the
+    /// lane's is the same four functions at a different width and the
+    /// whole point of writing them once is that one test covers both.
+    #[test]
+    fn a_ring_holds_everything_that_burns_in_it() {
+        for (what, middle, wide) in [
+            ("the yard", ring(REACHES), RING_WIDE),
+            (
+                "the lane",
+                crate::village::ring(REACHES),
+                crate::village::RING_WIDE,
+            ),
+        ] {
+            // the inside of the stones, which stand on the ring's own
+            // circle and are a stone's half-width thick either side
+            let inside = wide * 0.5 * 0.94 - 0.21;
+            let bed = ring_coals(middle, wide);
+
+            assert!(
+                bed.size().x * 0.5 <= inside,
+                "{}: a bed {:.2} across is wider than the {:.2} inside its stones",
+                what,
+                bed.size().x,
+                inside * 2.0
+            );
+
+            for (n, (at, size, _)) in ring_cinders(middle, wide).into_iter().enumerate() {
+                let out = ((at.x - middle.x).powi(2) + (at.z - middle.z).powi(2)).sqrt();
+
+                assert!(
+                    out + size * 0.5 <= bed.size().x * 0.5 + 1e-3,
+                    "{}: cinder {} reaches {:.2} and the bed stops at {:.2}",
+                    what,
+                    n,
+                    out + size * 0.5,
+                    bed.size().x * 0.5
+                );
+                assert!(
+                    at.y >= bed.max.y - 1e-3,
+                    "{}: cinder {} is sunk into the bed at {:.3}",
+                    what,
+                    n,
+                    at.y - bed.max.y
+                );
+            }
+
+            for (n, (at, long, turn, _)) in ring_wood(middle, wide).into_iter().enumerate() {
+                // the two ends of it, laid along the turn
+                for end in [-0.5f32, 0.5] {
+                    let tip = vec3(
+                        at.x + turn.cos() * long * end,
+                        at.y,
+                        at.z - turn.sin() * long * end,
+                    );
+                    let out = ((tip.x - middle.x).powi(2) + (tip.z - middle.z).powi(2)).sqrt();
+
+                    assert!(
+                        out + LOG_THICK * 0.5 <= inside,
+                        "{}: billet {} reaches {:.2} and the stones are at {:.2}",
+                        what,
+                        n,
+                        out + LOG_THICK * 0.5,
+                        inside
+                    );
+                }
+
+                assert!(
+                    at.y - LOG_THICK * 0.5 >= bed.max.y - 1e-3,
+                    "{}: billet {} is sunk into the bed",
+                    what,
+                    n
+                );
+            }
+        }
+    }
+
+    /// Spec 0359: each ring's fire is the size of the job it is for.
+    ///
+    /// **The lane's is held under its pot and the yard's is held to a
+    /// standing chest.** One number does not serve both: at the yard's
+    /// power the lane's fire swallowed the pot that hangs over it, and
+    /// at the lane's the yard would have a candle in a two metre ring
+    /// of stones.
+    #[test]
+    fn a_ring_fire_is_the_size_of_its_job() {
+        let (yard, across) = ring_burns(ring(REACHES), RING_WIDE);
+        let tall = blitzkit::renderer::flame::tall_of(across, 0.0, RING_KILOWATTS);
+        let stands = yard.y - ring(REACHES).y + tall;
+
+        assert!(
+            (1.0..1.6).contains(&stands),
+            "the yard's fire tops out at {:.2} over the ground, and a chest is 1.3",
+            stands
+        );
+
+        let lane = crate::village::ring(REACHES);
+        let (foot, across) = ring_burns(lane, crate::village::RING_WIDE);
+        let tall = blitzkit::renderer::flame::tall_of(across, 0.0, crate::village::RING_KILOWATTS);
+        let under = lane.y + crate::village::POT_UP - crate::village::POT_WIDE * 0.5;
+
+        assert!(
+            foot.y + tall <= under,
+            "the lane's fire tops out at {:.2} and the pot's underside is at {:.2}",
+            foot.y + tall,
+            under
+        );
+        // and it reaches the pot, or the tripod is over nothing
+        assert!(
+            foot.y + tall >= under - 0.4,
+            "the lane's fire stops {:.2} short of the pot",
+            under - foot.y - tall
+        );
     }
 
     /// Spec 0060: two can pass in the aisle, either side of the fire.

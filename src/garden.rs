@@ -4339,62 +4339,6 @@ mod tests {
         }
     }
 
-    /// Spec 0067: a fire is a hole in the picture at noon and a fire at
-    /// night, and the difference is the renderer having no exposure rather
-    /// than anything about the fire.
-    #[test]
-    fn a_fire_stops_clipping_to_white_when_the_sun_is_up() {
-        let noon = when(0.25);
-        let midnight = when(0.75);
-        let wants =
-            |since: f32| crate::aim::HEARTH_FIRE * firelight(since, crate::world::standing());
-
-        // **What is asked for is before the sun, not after it.** The first
-        // version of this asked the red to stay past one here, which is
-        // what makes a glow on screen, and that is the wrong side of the
-        // arithmetic: `gives_off` divides out the ambient and the noon sun
-        // then multiplies on top, so a want of a third still clips. Held
-        // to a third of what it asks for at night instead, which is a
-        // flame that is damped rather than out.
-        assert!(
-            wants(noon).x > wants(midnight).x * 0.08,
-            "a flame at noon asks for {:.2} in the red against {:.2} at night, which is out",
-            wants(noon).x,
-            wants(midnight).x
-        );
-        // **And well under it in the green, not merely under.**
-        // [`gives_off`] divides out the ambient and nothing else, so a
-        // surface the noon sun is also on lands several times what it
-        // asked for: at 0.58 in the green, which is under one and looked
-        // safe, the flame was still white on screen. Measured by rendering
-        // the common at noon rather than by arithmetic, because the share
-        // of sun on a flame depends on which way it is facing.
-        assert!(
-            wants(noon).y < 0.2,
-            "a flame at noon asks for {:.2} in the green, which the sun on top of it \
-             takes past one",
-            wants(noon).y
-        );
-        // and the red stays the brightest by a long way, which is what
-        // makes it orange rather than pale
-        assert!(wants(noon).x > wants(noon).y * 2.0);
-        assert!(
-            wants(midnight).y > 1.2,
-            "a flame at midnight asks for only {:.2} in the green",
-            wants(midnight).y
-        );
-
-        // and never brighter as the sun rises, at any hour of the morning
-        let mut was = wants(when(0.0)).x;
-
-        for n in 1..100 {
-            let now = wants(when(n as f32 * 0.0025)).x;
-
-            assert!(now <= was + 1e-4, "a flame got brighter as the sun rose");
-            was = now;
-        }
-    }
-
     /// Spec 0016: how far off a strike is sets everything about it, and it all
     /// moves together.
     ///

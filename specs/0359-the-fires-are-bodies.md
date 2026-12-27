@@ -120,6 +120,13 @@ would have stood out past the jambs. It is 0.46 now, with the breast standing
   from and the room shot does not. `tests::the_hall_trench_is_drawn`
 - Nothing in the trench has a circle for a section, which is all a lathe can
   make. `valhalla::tests::nothing_in_the_trench_is_turned`
+- Everything a ring of stones holds is inside the stones: the bed, the cinders
+  on it and the wood crossed over them.
+  `valhalla::tests::a_ring_holds_everything_that_burns_in_it`
+- The lane's fire stays under the pot that hangs over it, and the yard's comes
+  up to a standing chest. `valhalla::tests::a_ring_fire_is_the_size_of_its_job`
+- The yard's fire reads as a campfire and not as a flame out of the ground.
+  `tests::the_yard_fire_is_drawn`
 
 ## What this does not do
 
@@ -163,3 +170,37 @@ unsigns `aim.rs`.
 **A fire still lights nothing.** The lamp in the hearth is the game's, as it
 was: `cellar::FIRE_COLOUR` at `FIRE_LIT` times the flicker, placed beside the
 fire rather than read out of it.
+
+## 2026-12-26: the two yard fires
+
+Jake: *make the yard fire rings real fires too.* The lane's and the one
+outside the hall's door were three cone meshes each, written out twice with
+different numbers, and every fault he had already found in the trench was
+sitting in both of them. One function draws both now, `burn_a_ring`, taking a
+middle, a width, a power and the caller's own ride onto the globe, and it lays
+the same four things the trench lays: a dark bed, cinders on it, wood, and one
+marched flame on the wood.
+
+**The wood is crossed and not laid in a row.** A trench is fed along its
+length. A campfire is built: three billets over each other at a third of a
+turn apart, each a little higher than the last. Laid parallel on a round bed
+they read as a pallet.
+
+**The two fires are not the same size, because they are not for the same
+thing.** The yard's is one you stand round and it comes up to the chest of the
+man tending it, which at a bed a metre across is 240 kW. The lane's has a pot
+hanging over it at 1.15 with an underside at 0.76, and at the yard's power the
+first picture of it was a black mushroom: a cooking fire that had swallowed
+its own pot. At 110 kW the flame licks the pot, which is what the tripod is
+for. The soot is one number for both, since nothing has said the two differ.
+
+**Spec 0067's daylight damping came out with the cones.** It existed because a
+colour pushed past one in two channels is white, and at noon that was a hole
+in the lane. A marched fire is not a pushed colour, and photographed at noon
+under a fair sky it is an orange flame against a blue sky. `sky::firelight`,
+`aim::HEARTH_FIRE` and the test under them are gone, which unsigns `aim.rs`
+for the second time in this spec.
+
+**The cone mesh is gone too**, with `valhalla::flame_mesh`, `flame_sits`,
+`FLAME_WIDE`, `FLAME_SMALL`, `FLAME_GROWS` and both `RING_FLAMES`. Nothing in
+the building draws a flame as a mesh now.

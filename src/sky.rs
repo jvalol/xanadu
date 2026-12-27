@@ -405,35 +405,6 @@ pub fn burns(_up: f32) -> f32 {
     crate::aim::SUN_STRENGTH
 }
 
-/// How much of a flame's colour shows, against how light it is out.
-///
-/// **Multiplied into what a flame wants to be**, which [`gives_off`] then
-/// divides the ambient out of. That one makes a colour land on screen as
-/// written whatever the hour; this one says what it should be asking for in
-/// the first place.
-///
-/// `aim::HEARTH_FIRE` asks for 3.6 in red and 1.65 in green, and two
-/// channels past one is white. Against the dark that reads as a fire,
-/// because nothing near it is bright. At noon it is a white blob in a lane,
-/// which is what spec 0067 wrote down as out of scope and is the only hour
-/// nobody had taken a picture at.
-///
-/// So the want comes down as the sun goes up, until the red still clips and
-/// the green is well under it: a flame that is still alight and is orange
-/// again. Nothing about a fire actually dims at noon. What changes is that
-/// there is no exposure here to do it for us, and that a real fire at
-/// midday is pale and hard to pick out, which is the same picture by
-/// another route.
-///
-/// Spec 0067.
-pub fn firelight(since: f32, eye: Vec3) -> f32 {
-    const AT_NOON: f32 = 0.10;
-
-    let up = sun_up_at(since, eye).max(0.0);
-
-    1.0 - (1.0 - AT_NOON) * up.powf(0.6)
-}
-
 /// What fills the shade, which is the sky rather than the sun.
 ///
 /// Never nought: a storm at midnight is still a lid over the garden and a
