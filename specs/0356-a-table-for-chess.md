@@ -161,3 +161,38 @@ against what, is a separate question and a much larger one.
 **Nothing on the mantel**, and the partition is still blank plaster on
 the wing-hall side.
 
+
+## 2026-12-27: stippling in the ceiling
+
+Jake, off a clip taken standing in this room and looking up:
+*stippling in the ceiling*. Blocks of grey over the whole lid, worse
+the further up the room you looked, which is what a depth fight does
+and not what a texture does.
+
+Two exposed faces in one plane, which this building has now found
+eight times. The arcade's own lid is a quad laid at `room::TALL`
+over every piece of `Room::ceiling`, and `glass::floors` runs from
+`room::TALL` up and is drawn as a cube by `glass::draw`. Both faces at
+3.200 across the whole wing, and this room is the part of the wing you
+stand still in with your head back.
+
+The second paragraph of this spec already said which of the two should
+win: *the ceiling over this is the wing's own floor slab*. So the lid
+is not drawn where that slab is.
+
+**Two questions that had one answer everywhere but the wing.**
+`Room::ceiling` says what is over your head, which is what `lids`
+wants and through it whether a body is indoors; cutting it there would
+put the chess room out of doors. `Room::ceiling_drawn` says what has
+to be drawn. Each says its own, and the cut is taken over the slab's
+whole height rather than its own, because `minus` cuts in three
+directions and the drawing reads a piece for its plan.
+
+### Acceptance criteria
+
+- Nothing of the lid is drawn where the wing's own floor slab is the
+  ceiling. —
+  `room::tests::the_wings_floor_is_the_only_ceiling_drawn_under_it`
+- And the control, which is the same test's first half: the slab laps
+  the lid by more than a metre, so there is something there to cut. —
+  `room::tests::the_wings_floor_is_the_only_ceiling_drawn_under_it`

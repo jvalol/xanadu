@@ -20277,7 +20277,11 @@ impl Game for Arcade {
             // down there is a roof over a garden that has no building on it.
             // one quad per piece, and the pieces have the stairwell out of
             // them. Spec 0038, and `Room::ceiling` says why.
-            for piece in self.room.ceiling() {
+            // **`ceiling_drawn` and not `ceiling`**, which is what
+            // stippled the chess room: the wing's own floor slab is
+            // drawn at this height too, and `Room::ceiling_drawn` says
+            // why each question gets its own answer.
+            for piece in self.room.ceiling_drawn() {
                 let (middle, size) = (piece.center(), piece.size());
 
                 // turned over, because a plane faces up and from underneath

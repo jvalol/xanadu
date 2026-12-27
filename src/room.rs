@@ -2517,6 +2517,51 @@ impl Room {
         out
     }
 
+    /// The pieces of that ceiling worth drawing, which are the ones
+    /// with nothing of their own over them.
+    ///
+    /// **Two questions that had one answer everywhere but the wing.**
+    /// [`Room::ceiling`] says what is over your head, which is what
+    /// `lids` wants and through it whether a body is indoors.  This
+    /// says what has to be drawn, and where the wing's upper floor
+    /// stands, that slab is the ceiling: `glass::floors` runs from
+    /// `TALL` up, `glass::draw` lays every one of them as a cube, and
+    /// the lid's own quad sits at `TALL` exactly. Two exposed faces in
+    /// one plane over the whole wing, which is the fault this building
+    /// has now found eight times.
+    ///
+    /// Jake, 2026-12-27, off a clip in the chess room: *stippling in
+    /// the ceiling*. It was worse the further up the room you looked,
+    /// which is what a depth fight does, and spec 0356 had already
+    /// written down that the ceiling over that room is the wing's own
+    /// floor slab.
+    ///
+    /// The cut is taken over the slab's whole height and not its own,
+    /// since [`minus`] cuts in three directions: a slab that laps the
+    /// top ten millimetres of this box would otherwise leave the
+    /// bottom ten, and the drawing reads a piece for its plan and lays
+    /// the quad at `TALL` whatever the piece's height.
+    pub fn ceiling_drawn(&self) -> Vec<Aabb> {
+        let over = crate::glass::floors(self.reaches);
+
+        self.ceiling()
+            .into_iter()
+            .flat_map(|piece| {
+                over.iter().fold(vec![piece], |pieces, slab| {
+                    let full = Aabb::new(
+                        vec3(slab.min.x, piece.min.y - 1.0, slab.min.z),
+                        vec3(slab.max.x, piece.max.y + 1.0, slab.max.z),
+                    );
+
+                    pieces
+                        .into_iter()
+                        .flat_map(|one| minus(one, full))
+                        .collect()
+                })
+            })
+            .collect()
+    }
+
     /// The grid over the lid: the bars, and the tile sunk behind each square
     /// of them. Spec 0012.
     ///
@@ -4112,6 +4157,48 @@ mod tests {
     /// and the hall and the nook were stopped by nothing at all, so flying
     /// up in either went through the lid and out over the building.
     ///
+    /// Spec 0038, as amended 2026-12-27: nothing of the lid is drawn
+    /// where the wing's own floor slab is the ceiling.
+    ///
+    /// Its control is reading `ceiling` in place of `ceiling_drawn`,
+    /// which is also the second half of this test: the lap has to be
+    /// there to be cut, or a `glass::floors` that moved would leave
+    /// this passing over nothing.
+    #[test]
+    fn the_wings_floor_is_the_only_ceiling_drawn_under_it() {
+        let room = Room::of(some(12));
+        let over = crate::glass::floors(room.reaches);
+
+        let laps = |pieces: &[Aabb]| {
+            let mut most: f32 = 0.0;
+
+            for piece in pieces {
+                for slab in over.iter() {
+                    let across = piece.max.x.min(slab.max.x) - piece.min.x.max(slab.min.x);
+                    let along = piece.max.z.min(slab.max.z) - piece.min.z.max(slab.min.z);
+
+                    most = most.max(across.min(along));
+                }
+            }
+
+            most
+        };
+
+        assert!(
+            laps(&room.ceiling()) > 1.0,
+            "the wing's floor laps the lid by {:.3}, so there is nothing here to cut",
+            laps(&room.ceiling())
+        );
+
+        let left = laps(&room.ceiling_drawn());
+
+        assert!(
+            left <= 1e-3,
+            "the lid is still drawn {:.3} into the wing's own floor slab, which is two exposed faces in one plane",
+            left
+        );
+    }
+
     /// Read off `ceiling`, which is the one list of what is lidded, so a
     /// piece of roof added later cannot be left out of this. Its control
     /// is dropping the lids back out of `built`.
