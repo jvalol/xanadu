@@ -103,6 +103,10 @@ now asks each of them to be a part of a body rather than a unit shape.
   — `people::tests::the_cloak_leaves_the_belt_showing`
 - Its folds run down the cloth and close at the seam.
   — `people::tests::the_folds_run_down_the_cloak`
+- Below the shoulder it falls within twelve degrees of plumb.
+  — `people::tests::the_cloak_hangs_wider_as_it_falls`
+- Its hem is not a level ring, and its throat is.
+  — `people::tests::the_hem_is_not_a_level_ring`
 - It is shut round the neck, so there is no looking down into it.
   — `people::tests::the_cloak_gathers_at_the_throat`
 - The facing at its hem stands clear of the cloth, all the way round.
@@ -243,3 +247,41 @@ log. Nothing above fixes that. The cloak is still closed all the way round,
 because it is still a lathe, so it cannot be open down the front and there is
 no brooch. And the helm is a plain grey cap with a bar beside the face that
 reads as an ear flap from behind.
+
+## 2026-12-27: and then it was an umbrella
+
+Jake, on the clip after that: *they look like they're wearing umbrellas.*
+
+**A power curve is a canopy.** One power from the throat to the hem swells
+hardest at the top and flattens toward the bottom, which is the shape a
+parasol opens into: the cloth left the neck steeply and then ran out almost
+level, and the hem stood out in the air on a rim ten centimetres clear of the
+body all the way round. Everything the section above says about hanging
+rather than flaring was true of the first half of the fall and false of the
+second.
+
+Cloth does the opposite. It goes out fast to clear the shoulder and then
+hangs, within a few degrees of plumb the rest of the way. So the shape is a
+table of rows now, `CLOAK_SHAPE`, like `torso_profile`'s: a gather at the
+throat, a fast swell to the shoulder, and then three rows that give back two
+centimetres over the whole of the rest of the fall.
+`the_cloak_hangs_wider_as_it_falls` measures the angle off plumb from the
+shoulder down and holds it under twelve degrees, which is the one number
+that says canopy or cloth.
+
+**And the hem is not level.** An umbrella's edge is cut round and ends on one
+height the whole way round, and so did this: the folds scalloped the outline
+seen from the side and the bottom was still a flat ring. Cloth gathered into
+folds has more of itself in a crest than in a trough, so the crests hang
+lower and the hem goes up and down round the figure. The facing carries the
+same wave, for the same reason it carries the same folds.
+
+The throat does not wave, because it is gathered onto the neck and a wave
+there is a gap.
+
+**What this did not do.** The cloth over the shoulders is still a surface of
+revolution squashed front to back, so it is a smooth dome from the neck
+rather than cloth lying on two shoulders with a hollow between them. The
+mesh is a free surface now and could have that, and a shoulder line would be
+the next thing worth trying if the figures still read wrong. The cloak is
+still closed all the way round.

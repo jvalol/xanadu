@@ -233,21 +233,36 @@ pub fn carved_head(v: f32) -> (f32, f32) {
 /// village out in the field, while everybody up here wears this.
 /// Cloth over a shoulder falls away from the body as it goes down,
 /// so the throat is the narrow end now and the hem the wide one.
+///
+/// How wide at each end is `CLOAK_SHAPE`, which is the one account of
+/// it: a pair of constants beside these two was a second, and a second
+/// account of a number is a number that drifts.
 pub const CLOAK_FROM: f32 = 1.47;
 pub const CLOAK_TALL: f32 = 0.35;
-pub const CLOAK_WIDE: f32 = 0.74;
-pub const CLOAK_NECK: f32 = 0.16;
 
-/// How fast it widens out of the throat.
+/// How wide it is, hem to throat.
 ///
-/// **Under one, because a shoulder is not a slope.** A straight cone
-/// from 0.26 at the throat reaches only 0.38 by the time it is down at
-/// the shoulder joint, which is inside the arms, so the arms came out
-/// through the top of it. The cloth has to be over the shoulders a few
-/// centimetres below the neck and then fall gently, which is what a
-/// power below one does: `the_cloak_covers_the_shoulders` is the one
-/// that holds it.
-pub const CLOAK_SHOULDERS: f32 = 0.22;
+/// **A power curve made an umbrella out of it.** Jake, 2026-12-27:
+/// *they look like they're wearing umbrellas.* One power from the
+/// throat to the hem swells hardest at the top and flattens toward the
+/// bottom, so the cloth left the neck steeply and then ran out almost
+/// level: a canopy on a stick, with a rim standing out in the air. The
+/// fall of real cloth is the other shape. It goes out fast to clear
+/// the shoulder and then hangs, within a few degrees of plumb the rest
+/// of the way down, which is what the last four rows here are.
+///
+/// 0.6457 is where the arm hangs off, and there is no row at it: the
+/// shoulder is the thing the cloth has to clear rather than a place it
+/// turns, and `the_cloak_covers_the_shoulders` reads it off whatever
+/// the rows either side give.
+const CLOAK_SHAPE: [(f32, f32); 6] = [
+    (0.00, 0.700),
+    (0.45, 0.690),
+    (0.72, 0.680),
+    (0.86, 0.420),
+    (0.95, 0.235),
+    (1.00, 0.160),
+];
 
 /// The cloak's section: a cone, and the fall of the cloth gathered into
 /// folds down it.
@@ -266,12 +281,8 @@ pub const CLOAK_STEPS: u32 = 18;
 /// The cloak, hanging from the shoulders.
 pub fn cloak_profile(v: f32) -> (f32, f32) {
     let v = v.clamp(0.0, 1.0);
-    // nought at the throat and one at the hem, which is the way the
-    // cloth falls and the other way about from `v`
-    let drop = 1.0 - v;
-    let flare = CLOAK_NECK + (CLOAK_WIDE - CLOAK_NECK) * drop.powf(CLOAK_SHOULDERS);
 
-    ((v - 1.0) * CLOAK_TALL, flare)
+    ((v - 1.0) * CLOAK_TALL, through(&CLOAK_SHAPE, v))
 }
 
 /// How much wider than the round section the cloth stands at `u`, with
@@ -289,7 +300,27 @@ pub fn cloak_point(u: f32, v: f32) -> glam::Vec3 {
     let (along, waist) = cloak_profile(v);
     let out = waist * 0.5 * cloak_fold(u, v);
 
-    glam::vec3(round.cos() * out, along, round.sin() * out)
+    glam::vec3(
+        round.cos() * out,
+        along - cloak_hangs(u, v),
+        round.sin() * out,
+    )
+}
+
+/// How much lower than the level the cloth hangs at `u`.
+///
+/// **Because a level rim is a canopy's.** An umbrella's edge is cut
+/// round and it ends on one height all the way round, and so did this:
+/// the folds scalloped the outline from the side and the bottom was
+/// still a flat ring in the air. Cloth gathered into folds has more of
+/// itself in a crest than in a trough, so the crests hang lower, and
+/// the hem goes up and down round the figure.
+pub const CLOAK_HEM_WAVE: f32 = 0.028;
+
+pub fn cloak_hangs(u: f32, v: f32) -> f32 {
+    let round = -u * std::f32::consts::TAU;
+
+    (round * CLOAK_FOLDS).cos().max(0.0) * CLOAK_HEM_WAVE * (1.0 - v)
 }
 
 /// The facing at the cloak's hem, which is the coat's hem one garment
@@ -317,7 +348,7 @@ pub fn cloak_hem_point(u: f32, v: f32) -> glam::Vec3 {
 
     glam::vec3(
         round.cos() * out,
-        (v - 1.0) * CLOAK_HEM_TALL,
+        (v - 1.0) * CLOAK_HEM_TALL - cloak_hangs(u, 0.0),
         round.sin() * out,
     )
 }
@@ -2086,6 +2117,27 @@ mod tests {
             );
             last = wide;
         }
+
+        // **And below the shoulder it hangs rather than flares.** This
+        // is the umbrella: a canopy goes out hardest at the top and
+        // ends almost level, standing in the air. Cloth clears the
+        // shoulder and then falls within a few degrees of plumb, so
+        // from the arm down the half-width may gain a hand's breadth
+        // over the whole fall and no more.
+        let over = ARM_FROM;
+        let shoulder = cloak_profile(1.0 - (CLOAK_FROM - over) / CLOAK_TALL).1;
+        let falls = CLOAK_FROM - CLOAK_TALL;
+        let off_plumb = ((hem - shoulder) * 0.5).atan2(over - falls).to_degrees();
+
+        assert!(
+            off_plumb < 12.0,
+            "the cloth falls {:.1} degrees off plumb from the shoulder, \
+             going {:.3} to {:.3} over {:.3}",
+            off_plumb,
+            shoulder,
+            hem,
+            over - falls
+        );
     }
 
     /// Spec 0076: and it is over the shoulders, not between them.
@@ -2190,6 +2242,49 @@ mod tests {
     /// reason it has to be arithmetic: while a band is near enough the
     /// colour of the cloth under it, two faces in one plane do not read
     /// as a fault, they read as nothing at all.
+    /// Spec 0076: and the hem is not a level ring.
+    ///
+    /// **Because that is what an umbrella has.** Jake, 2026-12-27:
+    /// *they look like they're wearing umbrellas.* The folds scalloped
+    /// the outline seen from the side, and the bottom of it was still
+    /// a flat ring standing out in the air, which is a canopy's edge
+    /// and not a hem's. The crests carry more cloth, so they hang
+    /// lower.
+    #[test]
+    fn the_hem_is_not_a_level_ring() {
+        let (mut least, mut most) = (f32::MAX, f32::MIN);
+
+        for n in 0..CLOAK_SIDES {
+            let low = cloak_point(n as f32 / CLOAK_SIDES as f32, 0.0).y;
+
+            least = least.min(low);
+            most = most.max(low);
+        }
+
+        assert!(
+            most - least > 0.015,
+            "the hem goes round between {:.4} and {:.4}, which is level",
+            least,
+            most
+        );
+        // and the throat does not, since it is gathered onto the neck
+        let (mut high, mut low) = (f32::MIN, f32::MAX);
+
+        for n in 0..CLOAK_SIDES {
+            let up = cloak_point(n as f32 / CLOAK_SIDES as f32, 1.0).y;
+
+            high = high.max(up);
+            low = low.min(up);
+        }
+
+        assert!(
+            high - low < 1e-5,
+            "the throat goes round between {:.4} and {:.4}",
+            low,
+            high
+        );
+    }
+
     #[test]
     fn the_facing_stands_clear_of_the_cloak() {
         for n in 0..CLOAK_SIDES {
