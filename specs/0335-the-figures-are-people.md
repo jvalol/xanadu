@@ -304,8 +304,56 @@ Its licence has not been read yet. The measurements would be numbers in
 a comment rather than a file in the repo, but that is still a question
 to answer before leaning on it.
 
+## The dark column, 2026-12-27
+
+Jake, after three rounds on the garment: *the trousers are close
+enough to some coats that the whole body below the neck is one dark
+column.*
+
+**Two lists each spread by lightness are not a person spread by it.**
+The 2026-12-22 work above gave the coats a range from 0.084 to 0.333
+so a street would not read as a uniform, and it did that job. The
+trousers ran 0.098 to 0.217, which is wholly inside the coats' range,
+and the two were picked independently. So about half the pairings put
+a coat within a tenth of a stop of the trousers under it and the waist
+became the one place on a body with no line across it.
+
+**Pairing them was the obvious fix and it was not enough.** Picking
+the trousers against the coat rather than on their own, at half a stop
+apart, moved a villager's legs from 47 to 54 out of 255. That looked
+like nothing, and measuring the coat says why: the same coat reads 59
+at the shoulder and 35 at the hem. A step smaller than a garment's own
+shading is read as more of that garment, so the number to beat was
+never the coat's colour, it was the coat's range.
+
+So both halves. `aim::TROUSERS` is respread to 0.040 through 0.258,
+three dirty pairs well under every coat and two of undyed wool well
+over, with one in the middle. And `people::worn_apart` picks against
+the coat at `people::APART`, seven tenths, which every coat can now
+clear on one side or the other. The villager's legs read 67 against a
+coat that tops out at 59.
+
+**Picking the furthest each time would pass both tests and give seven
+kits for seven coats**, so `worn_apart` gathers every cloth that
+clears the step and lets the seed choose among those. That is what
+`the_trousers_are_still_a_crowd` holds, and it is the test that fails
+if anybody simplifies this to a max.
+
+**Lightness and not colour distance.** A rule on how far apart two
+colours are would let a teal coat over tan trousers through on the
+strength of the hue, and `aim::COATS` says in its own note why that is
+the wrong bar: at forty metres hue is gone and lightness is not. A
+body reading as one column is something you see from across a yard.
+
 ## Acceptance criteria
 
+- Every coat has trousers that stand at least `people::APART` off it
+  in lightness. —
+  `people::tests::every_coat_has_trousers_to_stand_against`
+- Nobody wears trousers within that of their own coat. —
+  `people::tests::nobody_wears_trousers_the_lightness_of_their_coat`
+- And the step does not collapse the crowd into one kit per coat. —
+  `people::tests::the_trousers_are_still_a_crowd`
 - The fingertips hang at 0.39 of the height. —
   `people::tests::a_hand_hangs_where_the_canon_puts_it`
 - A head is 0.66 of its height across and 0.85 through. —
@@ -369,6 +417,8 @@ to answer before leaning on it.
   `--pose "-14.875,0.00,0.65,1.55,-90.0,0.0,113.3" --picture-for 1.5 --record /tmp/xanadu.play`
 - The crowd no longer repeats every four. — `--go village`, and look up
   the street.
+- The waist is a line and not a shade, close to. —
+  `tests::the_villager_is_drawn_close`
 - The face reads as a face at arm's length: a nose between the brows, a
   mouth under it, and no bar poking off the side of the skull. — stand
   at the glass:

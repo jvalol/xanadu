@@ -540,6 +540,68 @@ pub fn worn(seed: usize, slot: Worn, kinds: usize) -> usize {
     n as usize % kinds
 }
 
+/// How light a cloth is, nought to one.
+///
+/// **Rec. 709, because the eye is not a thermometer.** Green carries
+/// about seven tenths of what a colour looks like and blue about a
+/// fourteenth, so the plain average calls the blue trousers and the
+/// olive coat the same brightness and they are two stops apart to
+/// look at.
+pub fn value(cloth: glam::Vec4) -> f32 {
+    0.2126 * cloth.x + 0.7152 * cloth.y + 0.0722 * cloth.z
+}
+
+/// How far apart in lightness two garments on one person have to be.
+///
+/// **A crowd spread by lightness is not a person spread by it.** The
+/// coats run 0.08 to 0.33 and the trousers 0.10 to 0.22, each picked
+/// on its own, so about half of the pairings put a coat within a
+/// tenth of the trousers under it. Jake, 2026-12-27: *the trousers
+/// are close enough to some coats that the whole body below the neck
+/// is one dark column.* The pairing was blind, and `aim::TROUSERS`
+/// was the wrong shape to pair with: see the note there.
+///
+/// **Seven tenths and not a tenth, because the coat is not one
+/// colour.** A coat measured 59 at the shoulder and 35 at the hem out
+/// of 255, so a step smaller than its own shading is read as more
+/// coat. Half a stop was tried and moved a villager's legs from 47 to
+/// 54, which is inside that range and looks like nothing.
+///
+/// **Lightness and not colour, because distance takes the hue
+/// first.** `aim::COATS` says so in its own note: at forty metres hue
+/// is gone and lightness is not, and a body reading as one column is
+/// a thing you see from across a yard. A rule that let a teal coat
+/// over tan trousers through on the strength of the hue would pass
+/// every pair that fails here at the range the fault was reported
+/// from.
+pub const APART: f32 = 1.7;
+
+/// Which of a set of cloths somebody wears next to one they already
+/// have on.
+///
+/// Every one that stands far enough off it, and then [`worn`] picks
+/// among those, so this is still a crowd and not two uniforms. With
+/// nothing far enough off, the furthest, which these lists never
+/// need: `every_coat_has_trousers_to_stand_against` is what holds
+/// that.
+pub fn worn_apart(seed: usize, slot: Worn, cloths: &[glam::Vec4], next_to: glam::Vec4) -> usize {
+    let off = |cloth: &glam::Vec4| {
+        let (one, other) = (value(*cloth), value(next_to));
+
+        one.max(other) / one.min(other).max(1e-4)
+    };
+    let apart: Vec<usize> = (0..cloths.len())
+        .filter(|n| off(&cloths[*n]) >= APART)
+        .collect();
+
+    match apart.is_empty() {
+        true => (0..cloths.len())
+            .max_by(|one, other| off(&cloths[*one]).total_cmp(&off(&cloths[*other])))
+            .unwrap_or(0),
+        false => apart[worn(seed, slot, apart.len())],
+    }
+}
+
 /// What colour somebody's hair is, whether or not they have any.
 ///
 /// **One answer for the hair, the beard and the brows.** A bald man's
@@ -2358,6 +2420,74 @@ mod tests {
     /// barely a top someone would wear, and the thing they shared is
     /// that a surface of revolution has no way in and no way out.
     /// Cloth reads as clothing at its edges.
+    #[test]
+    fn every_coat_has_trousers_to_stand_against() {
+        for (n, coat) in crate::aim::COATS.iter().enumerate() {
+            let best = crate::aim::TROUSERS
+                .iter()
+                .map(|cloth| {
+                    let (one, other) = (value(*cloth), value(*coat));
+
+                    one.max(other) / one.min(other)
+                })
+                .fold(0.0_f32, f32::max);
+
+            assert!(
+                best >= APART,
+                "coat {} at {:.3} has no trousers over {:.2} off it, the best being {:.2}",
+                n,
+                value(*coat),
+                APART,
+                best
+            );
+        }
+    }
+
+    #[test]
+    fn nobody_wears_trousers_the_lightness_of_their_coat() {
+        for seed in 0..400usize {
+            let coat = crate::aim::COATS[worn(seed, Worn::Coat, crate::aim::COATS.len())];
+            let trousers =
+                crate::aim::TROUSERS[worn_apart(seed, Worn::Trousers, &crate::aim::TROUSERS, coat)];
+            let (over, under) = (value(coat), value(trousers));
+            let off = over.max(under) / over.min(under);
+
+            assert!(
+                off >= APART,
+                "seed {} wears {:.3} over {:.3}, {:.2} apart and the waist is where that stops showing",
+                seed,
+                over,
+                under,
+                off
+            );
+        }
+    }
+
+    #[test]
+    fn the_trousers_are_still_a_crowd() {
+        // **Every coat its own pair is a uniform one step out.** Picking
+        // the furthest trousers each time would pass the two above and
+        // give seven kits for seven coats, so the seed picks among the
+        // ones that clear the step rather than the step picking for it.
+        let mut seen = [0usize; 6];
+
+        for seed in 0..400usize {
+            let coat = crate::aim::COATS[worn(seed, Worn::Coat, crate::aim::COATS.len())];
+
+            seen[worn_apart(seed, Worn::Trousers, &crate::aim::TROUSERS, coat)] += 1;
+        }
+
+        let worn_by_somebody = seen.iter().filter(|count| **count > 0).count();
+
+        assert!(
+            worn_by_somebody >= 5,
+            "only {} of the {} trousers are worn by anybody: {:?}",
+            worn_by_somebody,
+            seen.len(),
+            seen
+        );
+    }
+
     #[test]
     fn the_cloak_is_open_down_the_front() {
         // at the hem, where the section is round and an angle is an

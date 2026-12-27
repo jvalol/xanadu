@@ -10782,7 +10782,16 @@ impl Arcade {
             // whole kit.
             let coat = aim::COATS[people::worn(shade, people::Worn::Coat, aim::COATS.len())];
             let trousers =
-                aim::TROUSERS[people::worn(shade, people::Worn::Trousers, aim::TROUSERS.len())];
+                // **Against the coat and not on their own.** Spec
+                // 0076: two lists each spread by lightness still put
+                // half their pairings within a tenth of a stop, and
+                // then the body below the neck is one column.
+                aim::TROUSERS[people::worn_apart(
+                    shade,
+                    people::Worn::Trousers,
+                    &aim::TROUSERS,
+                    coat,
+                )];
             let skin = aim::HEADS[people::worn(shade, people::Worn::Skin, aim::HEADS.len())];
             // and the hair's colour, which the beard and the brows take
             // as well, since a brow is hair and so is a beard

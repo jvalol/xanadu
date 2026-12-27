@@ -2182,15 +2182,30 @@ pub const COATS: [Vec4; 7] = [
     vec4(0.175, 0.142, 0.105, 1.0),
 ];
 
-/// Darker than the coats, because trousers take the dirt and nobody
-/// wastes a good dye below the waist.
+/// **Spread past both ends of the coats, not tucked inside them.**
+/// These ran 0.098 to 0.217 in lightness while the coats run 0.084 to
+/// 0.333, so every pair of trousers sat inside the coats' own range
+/// and the waist was the one place on a body with no line across it.
+/// Jake, 2026-12-27: *the trousers are close enough to some coats
+/// that the whole body below the neck is one dark column.* The note
+/// here used to say darker than the coats, which four of the six
+/// were not.
+///
+/// **And the step has to beat the coat's own shading, not just the
+/// coat.** One coat measured 59 at the shoulder and 35 at the hem out
+/// of 255, so a pair of trousers landing anywhere between those is
+/// read as more of the same garment. Pairing them apart by half a
+/// stop moved a villager's legs from 47 to 54 and changed nothing you
+/// could see. Three dirty ones well under every coat, one mid, and
+/// two of undyed wool well over, so [`people::worn_apart`] always has
+/// a side with room in it.
 pub const TROUSERS: [Vec4; 6] = [
-    vec4(0.1, 0.105, 0.125, 1.0),
-    vec4(0.135, 0.125, 0.145, 1.0),
-    vec4(0.09, 0.1, 0.115, 1.0),
-    vec4(0.125, 0.11, 0.1, 1.0),
-    vec4(0.115, 0.095, 0.078, 1.0),
-    vec4(0.235, 0.215, 0.185, 1.0),
+    vec4(0.036, 0.04, 0.058, 1.0),
+    vec4(0.052, 0.05, 0.062, 1.0),
+    vec4(0.058, 0.068, 0.082, 1.0),
+    vec4(0.128, 0.112, 0.098, 1.0),
+    vec4(0.225, 0.195, 0.155, 1.0),
+    vec4(0.285, 0.255, 0.205, 1.0),
 ];
 
 /// What the ones at the top of the bridge wear over their shoulders.
