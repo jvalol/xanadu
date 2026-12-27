@@ -2185,6 +2185,8 @@ struct Arcade {
     carved_head: Option<MeshId>,
     cloak: Option<MeshId>,
     helm: Option<MeshId>,
+    helm_band: Option<MeshId>,
+    brooch: Option<MeshId>,
     horn: Option<MeshId>,
     /// What somebody on a round carries, per spec 0073.
     pail: Option<MeshId>,
@@ -3303,6 +3305,8 @@ impl Arcade {
             band: None,
             cloak: None,
             helm: None,
+            helm_band: None,
+            brooch: None,
             horn: None,
             pail: None,
             log: None,
@@ -10638,6 +10642,7 @@ impl Arcade {
         // three floors at right angles to each other and people on all of
         // them, so the body is built in its own terms and then turned.
         let (carved_head, cloak, helm, horn) = (self.carved_head, self.cloak, self.helm, self.horn);
+        let (helm_band, brooch) = (self.helm_band, self.brooch);
         let (hair, nose, beard, collar) = (self.hair, self.nose, self.beard, self.collar);
         // and what anybody on a round is carrying. Spec 0073.
         let (pail, log, sack) = (self.pail, self.log, self.sack);
@@ -11098,6 +11103,31 @@ impl Arcade {
                     );
                 }
 
+                // **And the thing that holds it on.** The two front
+                // edges come together at the throat now, per
+                // `people::cloak_gap`, and a seam with nothing over
+                // it is a seam. Laid on its side so the boss faces
+                // out of the chest rather than up out of the
+                // shoulders.
+                if let Some(brooch) = brooch {
+                    scene.push_material(
+                        brooch,
+                        &rides(
+                            Transform::at(
+                                up_to(people::CLOAK_FROM)
+                                    + faces
+                                        * (people::brooch_out() * built.girth * people::TORSO_DEEP),
+                            )
+                            .with_rotation(
+                                held * glam::Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
+                            )
+                            .with_scale(Vec3::splat(built.wide)),
+                        ),
+                        aim::STEEL,
+                        aim::NO_SHINE,
+                    );
+                }
+
                 if let Some(helm) = helm {
                     scene.push_material(
                         helm,
@@ -11111,6 +11141,22 @@ impl Arcade {
                         aim::HELM,
                         aim::NO_SHINE,
                     );
+
+                    if let Some(helm_band) = helm_band {
+                        scene.push_material(
+                            helm_band,
+                            &rides(
+                                Transform::at(up_to(
+                                    people::HEAD_FROM + people::HEAD_TALL * people::HELM_FROM,
+                                ))
+                                .with_rotation(held)
+                                .with_scale(skull),
+                            ),
+                            aim::BRASS,
+                            aim::NO_SHINE,
+                        );
+                    }
+
                     scene.push_material(
                         cube,
                         &rides(
@@ -11133,7 +11179,7 @@ impl Arcade {
                                 people::BAR_THICK * built.wide,
                             )),
                         ),
-                        aim::HELM,
+                        aim::BRASS,
                         aim::NO_SHINE,
                     );
                 }
@@ -17732,6 +17778,18 @@ impl Game for Arcade {
         )));
         self.helm =
             Some(renderer.add_mesh(&cellar::turned(people::CUT_SIDES, 10, people::helm_profile)));
+        // the brow band, which is a helm's other metal, and the brooch
+        // at the throat, which is what holds a cloak on. Spec 0055.
+        self.helm_band = Some(renderer.add_mesh(&cellar::turned(
+            people::CUT_SIDES,
+            2,
+            people::helm_band_profile,
+        )));
+        self.brooch = Some(renderer.add_mesh(&cellar::turned(
+            people::CUT_SIDES,
+            5,
+            people::brooch_profile,
+        )));
         self.horn = Some(renderer.add_mesh(&bridge::horn_mesh()));
         self.neck =
             Some(renderer.add_mesh(&cellar::turned(people::CUT_SIDES, 8, people::neck_profile)));

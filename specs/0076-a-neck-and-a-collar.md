@@ -112,6 +112,10 @@ now asks each of them to be a part of a body rather than a unit shape.
   — `people::tests::the_cloak_gathers_at_the_throat`
 - It is open down the front, by a hand's breadth and not by a seam.
   — `people::tests::the_cloak_is_open_down_the_front`
+- And it is pinned at the throat, so the opening is a V with a brooch at
+  its point. — `people::tests::the_cloak_is_pinned_at_the_throat`
+- A helm is a band, a dome and a nasal, and the nasal is a strip hanging
+  off the band. — `people::tests::a_helm_is_a_band_and_a_dome_and_a_nasal`
 - The cloth has two sides and a thickness between them.
   — `people::tests::the_cloth_has_two_sides`
 - An einherjar draws at two and a half metres, where the cloak is.
@@ -370,4 +374,40 @@ every centimetre it lost was the body's.
 be wider than the chest, on the rule that cloth falls away as it goes
 down. It does, over a shoulder; below the shoulder there is nothing
 left to clear and every millimetre of flare is paid for in silhouette.
+
+## 2026-12-27: the brooch and the band
+
+The last two things the section above left standing, taken together
+because they are one fault twice: a garment and a helm that each had
+the right outline and nothing on them.
+
+**The cloak's top edge cut straight across the collarbone.** The
+opening was one angle, `CLOAK_GAP`, from hem to throat, so the two
+front edges ran parallel all the way up and stopped level with the
+shoulders. A cloak does not open like that. It is held at the throat
+by one thing and everything below the pin opens because of it, which
+is a V and not a slot. `people::cloak_gap` runs the angle from 0.42
+at the hem to 0.055 at the throat, and `people::brooch_profile` is
+the boss that holds it: a round brooch 54 millimetres across standing
+17 proud of the cloth, over the seam the two edges leave. Not nought
+at the throat, because two cut faces in one plane is the fault this
+building keeps finding.
+
+**The helm's band was there and was invisible.** `helm_profile`
+stepped out six per cent for the bottom sixth of the dome, in the
+helm's own colour, so what it drew was a step in one grey surface.
+A band is a band because it is another metal. It is its own ring now,
+`people::helm_band_profile`, drawn brass, and the dome above it is a
+plain dome again.
+
+**And the nasal was a block.** 69 millimetres long against 55 wide
+and 35 thick on a head 0.23 tall: as square as it is long, landing
+beside the face rather than down it, which is the ear flap Jake read
+from behind. 92 long, 42 wide, 20 thick now, and brass like the band.
+That last part is what actually stopped it reading as a flap: a grey
+bar hanging off a brass rim is two things, and one piece of brass
+going round the brow and down the front is a helm.
+
+The brooch is steel rather than brass, because brass on the olive
+cloak was the cloak.
 

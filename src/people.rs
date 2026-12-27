@@ -385,6 +385,50 @@ pub fn cloak_fold(round: f32, v: f32) -> f32 {
 pub const CLOAK_GAP: f32 = 0.42;
 pub const CLOAK_CLOTH: f32 = 0.013;
 
+/// And how far it stands open at the throat, where it is pinned.
+///
+/// **Because the top edge cut straight across the collarbone.** The
+/// gap was the same 0.42 all the way up, so the two front edges ran
+/// parallel from hem to throat and stopped there, level, with the
+/// neck standing free in the slot between them. That is a poncho
+/// somebody has cut down the front, not a cloak: a cloak is held at
+/// the throat by one thing, and everything below the pin opens
+/// because of it.
+///
+/// Not nought. The two edges still have their cut faces and the
+/// brooch sits over the seam, and a gap of exactly nothing is two
+/// surfaces in one plane.
+pub const CLOAK_PINNED: f32 = 0.055;
+
+/// How far open it stands at a height up it, hem to throat.
+pub fn cloak_gap(v: f32) -> f32 {
+    CLOAK_GAP + (CLOAK_PINNED - CLOAK_GAP) * v.clamp(0.0, 1.0)
+}
+
+/// The brooch that holds it, which is the thing the pin is for.
+///
+/// A round boss, standing proud of the cloth at the throat over the
+/// seam where the two edges meet. Brass, so there is one warm point
+/// at the throat and one at the brow and nothing else on the figure
+/// is that colour.
+pub const BROOCH_WIDE: f32 = 0.054;
+pub const BROOCH_PROUD: f32 = 0.017;
+
+/// How far out of the body's middle the brooch sits: where the cloth
+/// is at the throat, down the front.
+pub fn brooch_out() -> f32 {
+    -cloak_cloth(CLOAK_AHEAD, 1.0, 1.0).z
+}
+
+pub fn brooch_profile(v: f32) -> (f32, f32) {
+    let v = v.clamp(0.0, 1.0);
+
+    (
+        v * BROOCH_PROUD,
+        BROOCH_WIDE * (1.0 - v * v).max(0.0).sqrt(),
+    )
+}
+
 /// Which way round the mesh the front of the body is.
 ///
 /// **Minus, and the first build of this had it plus.** The mesh's own
@@ -431,10 +475,11 @@ pub fn cloak_cloth(round: f32, v: f32, side: f32) -> glam::Vec3 {
 /// started at. So it closes, which a sheet that only goes one way does
 /// not, and a run of `u` either side of a cut crosses the thickness
 /// rather than jumping it.
-pub fn cloak_round(u: f32) -> (f32, f32) {
+pub fn cloak_round(u: f32, v: f32) -> (f32, f32) {
     use std::f32::consts::TAU;
 
-    let (from, to) = (CLOAK_AHEAD + CLOAK_GAP, CLOAK_AHEAD + TAU - CLOAK_GAP);
+    let gap = cloak_gap(v);
+    let (from, to) = (CLOAK_AHEAD + gap, CLOAK_AHEAD + TAU - gap);
     let arc = 0.5 - CLOAK_CUT;
 
     if u < arc {
@@ -450,7 +495,7 @@ pub fn cloak_round(u: f32) -> (f32, f32) {
 
 /// One point of the cloak's surface.
 pub fn cloak_point(u: f32, v: f32) -> glam::Vec3 {
-    let (round, side) = cloak_round(u.clamp(0.0, 1.0));
+    let (round, side) = cloak_round(u.clamp(0.0, 1.0), v);
 
     cloak_cloth(round, v, side)
 }
@@ -465,9 +510,44 @@ pub fn cloak_point(u: f32, v: f32) -> glam::Vec3 {
 /// `HEAD_WIDE`.
 pub const HELM_FROM: f32 = 0.52;
 pub const HELM_WIDE: f32 = 1.12;
-pub const BAR_LONG: f32 = 0.30;
-pub const BAR_WIDE: f32 = 0.055;
-pub const BAR_THICK: f32 = 0.035;
+
+/// **Long and narrow, because 0.30 by 0.055 by 0.035 is not a bar.**
+/// Jake's standing note on the figure, carried a week: *the helm is a
+/// plain grey cap whose nose bar reads as an ear flap from behind.*
+/// On a head 0.23 tall that was a block 69 millimetres long, 55 wide
+/// and 35 thick, which is as square as it is long and lands beside
+/// the face rather than down it. A nasal is a strip: a hand's length
+/// of iron, two fingers wide and as thin as it can be beaten.
+///
+/// **And the same metal as the band**, which is what stopped it
+/// reading as a flap. A grey bar hanging off a brass rim is two
+/// things, and from behind the one in front of the face is a plate
+/// over the ear. Brass band and brass nasal is one piece: a rim round
+/// the brow with a strip dropped off the front of it, which is how a
+/// helm of this kind is actually made.
+pub const BAR_LONG: f32 = 0.40;
+pub const BAR_WIDE: f32 = 0.042;
+pub const BAR_THICK: f32 = 0.020;
+
+/// The brow band, which is what makes a cap a helm.
+///
+/// **It was there and it was invisible.** `helm_profile` stepped out
+/// by six per cent for the bottom sixth of the dome, in the helm's
+/// own colour, so what it drew was a step in one grey surface and the
+/// thing read as a plain cap. A band is a band because it is another
+/// metal: this is its own ring, drawn brass, and the dome above it is
+/// a plain dome again.
+pub const BAND_TALL: f32 = 0.17;
+pub const BAND_PROUD: f32 = 1.07;
+
+pub fn helm_band_profile(v: f32) -> (f32, f32) {
+    let v = v.clamp(0.0, 1.0);
+
+    (
+        v * HEAD_TALL * (1.0 - HELM_FROM) * BAND_TALL,
+        HEAD_WIDE * HELM_WIDE * BAND_PROUD,
+    )
+}
 
 /// Where the hairline sits, as a fraction of the head's height up from the
 /// chin.
@@ -684,12 +764,11 @@ pub fn hair_profile(cut: usize, v: f32) -> (f32, f32) {
 pub fn helm_profile(v: f32) -> (f32, f32) {
     let v = v.clamp(0.0, 1.0);
     let tall = HEAD_TALL * (1.0 - HELM_FROM);
-    // a dome that stops short of a point, with a brow band round its
-    // foot standing a little proud of it
+    // a dome that stops short of a point. The band round its foot is
+    // `helm_band_profile`, which is its own ring in its own metal.
     let dome = (1.0 - v * v).max(0.0).powf(0.42);
-    let band = if v < 0.16 { 1.06 } else { 1.0 };
 
-    (v * tall, HEAD_WIDE * HELM_WIDE * dome * band)
+    (v * tall, HEAD_WIDE * HELM_WIDE * dome)
 }
 
 /// How many sides a turned part has.
@@ -2809,13 +2888,134 @@ mod tests {
         );
     }
 
+    /// Spec 0076: and it is pinned at the throat.
+    ///
+    /// **Because the top edge cut straight across the collarbone.**
+    /// The gap was one angle hem to throat, so the two front edges ran
+    /// parallel all the way up and stopped level with the shoulders,
+    /// and the neck stood free in the slot between them. A cloak opens
+    /// because of the one thing holding it, and the opening is a V
+    /// with the pin at its point.
+    #[test]
+    fn the_cloak_is_pinned_at_the_throat() {
+        let across = |v: f32| {
+            cloak_cloth(CLOAK_AHEAD + cloak_gap(v), v, 1.0).distance(cloak_cloth(
+                CLOAK_AHEAD - cloak_gap(v),
+                v,
+                1.0,
+            ))
+        };
+        let (hem, throat) = (across(0.0), across(1.0));
+
+        assert!(
+            throat < hem * 0.25,
+            "the front is {:.3} apart at the throat and {:.3} at the hem, \
+             which is a slot and not an opening",
+            throat,
+            hem
+        );
+        // and it opens all the way down rather than in one step
+        for n in 0..10 {
+            let (low, high) = (n as f32 / 10.0, (n + 1) as f32 / 10.0);
+
+            assert!(
+                across(low) > across(high),
+                "the front is {:.3} apart at {:.1} and {:.3} at {:.1}, so it \
+                 does not open as it falls",
+                across(low),
+                low,
+                across(high),
+                high
+            );
+        }
+        // and the brooch covers the seam it leaves
+        assert!(
+            BROOCH_WIDE > throat,
+            "a brooch {:.3} across does not cover a seam {:.3} wide",
+            BROOCH_WIDE,
+            throat
+        );
+        let boss = brooch_profile(1.0).0;
+
+        assert!(
+            boss > CLOAK_CLOTH,
+            "a boss {:.3} proud of cloth {:.3} thick is sunk in it",
+            boss,
+            CLOAK_CLOTH
+        );
+    }
+
+    /// Spec 0076: a helm is a band, a dome and a nasal.
+    ///
+    /// **The band was a step in one grey surface.** `helm_profile`
+    /// stood six per cent proud for the bottom sixth of the dome, in
+    /// the helm's own colour, so what it drew was a cap. The bar under
+    /// it was 69 millimetres long against 55 wide, which is a block
+    /// beside the face rather than a strip down it, and Jake read it
+    /// as an ear flap from behind.
+    #[test]
+    fn a_helm_is_a_band_and_a_dome_and_a_nasal() {
+        // the band stands proud of the dome everywhere it covers
+        for n in 0..=10 {
+            let v = n as f32 / 10.0;
+            let (up, ring) = helm_band_profile(v);
+            let dome = helm_profile(up / (HEAD_TALL * (1.0 - HELM_FROM))).1;
+
+            assert!(
+                ring > dome + 1e-4,
+                "the band is {:.4} across and the dome {:.4} at {:.4} up, so \
+                 the band is inside it",
+                ring,
+                dome,
+                up
+            );
+        }
+
+        // the box the draw actually makes of it
+        let bar = glam::vec3(BAR_WIDE, HEAD_TALL * BAR_LONG, BAR_THICK);
+        let long = bar.y;
+
+        assert!(
+            bar.y > bar.x * 2.0,
+            "a nasal {:.3} long and {:.3} wide is a block",
+            bar.y,
+            bar.x
+        );
+        assert!(
+            bar.x > bar.z * 1.8,
+            "a nasal {:.3} wide and {:.3} thick is a post and not a strip",
+            bar.x,
+            bar.z
+        );
+        // and it hangs off the band rather than floating under it
+        let (band_foot, _) = helm_band_profile(1.0);
+        let top = HEAD_TALL * (HELM_FROM - BAR_LONG * 0.5) + long * 0.5;
+
+        assert!(
+            top > HEAD_TALL * HELM_FROM - 1e-4 && top < HEAD_TALL * HELM_FROM + band_foot,
+            "the nasal's top is {:.4} up and the band runs {:.4} to {:.4}",
+            top,
+            HEAD_TALL * HELM_FROM,
+            HEAD_TALL * HELM_FROM + band_foot
+        );
+        // and it ends above the chin, since a nasal is not a chin strap
+        let foot = HEAD_TALL * (HELM_FROM - BAR_LONG);
+
+        assert!(
+            foot > HEAD_TALL * 0.08,
+            "the nasal ends {:.4} up a head {:.3} tall",
+            foot,
+            HEAD_TALL
+        );
+    }
+
     #[test]
     fn the_cloak_is_open_down_the_front() {
         // at the hem, where the section is round and an angle is an
         // angle
         let (one, other) = (
-            cloak_cloth(CLOAK_AHEAD + CLOAK_GAP, 0.0, 1.0),
-            cloak_cloth(CLOAK_AHEAD - CLOAK_GAP, 0.0, 1.0),
+            cloak_cloth(CLOAK_AHEAD + cloak_gap(0.0), 0.0, 1.0),
+            cloak_cloth(CLOAK_AHEAD - cloak_gap(0.0), 0.0, 1.0),
         );
         let across = one.distance(other);
 
@@ -2833,7 +3033,7 @@ mod tests {
 
         // and nothing of the cloth stands in it
         for n in 0..=400 {
-            let (round, _) = cloak_round(n as f32 / 400.0);
+            let (round, _) = cloak_round(n as f32 / 400.0, 0.0);
             let off = (round - CLOAK_AHEAD).rem_euclid(std::f32::consts::TAU);
             let off = off.min(std::f32::consts::TAU - off);
 
@@ -2890,7 +3090,7 @@ mod tests {
 
         // the lining is half the loop, and the two cuts the rest
         let lined = (0..1000)
-            .filter(|n| cloak_round(*n as f32 / 1000.0).1 < -0.999)
+            .filter(|n| cloak_round(*n as f32 / 1000.0, 0.0).1 < -0.999)
             .count();
 
         assert!(
@@ -2912,7 +3112,7 @@ mod tests {
         let (mut least, mut most) = (f32::MAX, f32::MIN);
 
         for n in 0..CLOAK_SIDES {
-            let out = cloak_fold(cloak_round(n as f32 / CLOAK_SIDES as f32).0, 0.0);
+            let out = cloak_fold(cloak_round(n as f32 / CLOAK_SIDES as f32, 0.0).0, 0.0);
 
             least = least.min(out);
             most = most.max(out);
@@ -2926,7 +3126,7 @@ mod tests {
         );
         // and they are gone at the throat, where the cloth is gathered
         let gathered = (0..CLOAK_SIDES)
-            .map(|n| cloak_fold(cloak_round(n as f32 / CLOAK_SIDES as f32).0, 1.0))
+            .map(|n| cloak_fold(cloak_round(n as f32 / CLOAK_SIDES as f32, 1.0).0, 1.0))
             .fold(0.0f32, |most, out| most.max((out - 1.0).abs()));
 
         assert!(
