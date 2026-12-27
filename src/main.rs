@@ -2050,6 +2050,9 @@ struct Arcade {
     nose: Option<MeshId>,
     beard: Option<MeshId>,
     collar: Option<MeshId>,
+    /// A plain band of cloth or leather: the belt, the hem and both
+    /// cuffs are this one mesh at four transforms. Spec 0076.
+    band: Option<MeshId>,
     thigh: Option<MeshId>,
     shin: Option<MeshId>,
     hoop: Option<MeshId>,
@@ -3280,6 +3283,7 @@ impl Arcade {
             nose: None,
             beard: None,
             collar: None,
+            band: None,
             cloak: None,
             helm: None,
             horn: None,
@@ -10863,6 +10867,48 @@ impl Arcade {
                 coat,
                 aim::NO_SHINE,
             );
+            // **A belt at the waist and a facing at the hem.** Jake, on
+            // a clip, 2026-12-26: *number one is their shirts or tunics
+            // or whatever they're supposed to be.* One colour over a
+            // smooth lathe from hem to collar has no edge on it
+            // anywhere, so it is not any garment in particular. These
+            // two lines are what make it one. Spec 0076.
+            if let Some(band) = self.band {
+                for (at, tall, proud, cloth) in [
+                    (
+                        people::BELT_AT,
+                        people::BELT_TALL,
+                        people::BELT_PROUD,
+                        people::BELT_COLOUR,
+                    ),
+                    (
+                        people::HEM_AT,
+                        people::HEM_TALL,
+                        people::HEM_PROUD,
+                        coat * people::TURNED_BACK,
+                    ),
+                ] {
+                    // the garment's own width where the band sits, so a
+                    // belt on a stout body is a stout belt and neither
+                    // of them has its own idea of how wide a person is
+                    let round = people::torso_profile(at).1 * proud;
+
+                    scene.push_material(
+                        band,
+                        &rides(
+                            Transform::at(up_to(people::TORSO_FROM + people::TORSO_TALL * at))
+                                .with_rotation(held)
+                                .with_scale(vec3(
+                                    broad.x * round,
+                                    built.tall * tall,
+                                    broad.z * round,
+                                )),
+                        ),
+                        cloth,
+                        aim::NO_SHINE,
+                    );
+                }
+            }
             // **A head scaled round and not tall.** Given the height
             // along with everything else, the tall people got long
             // faces and the short ones got wide ones, which is the
@@ -10904,6 +10950,16 @@ impl Arcade {
             // eight centimetres of it showed and the head sat on a peg.
             // Not on the carved ones, whose cloak already comes up round
             // the throat and would have this inside it.
+            //
+            // **And it stays in the coat's own colour**, which the hem
+            // and the cuffs do not. Dressed in the cloth turned back,
+            // on 2026-12-26, it came out as a notched grey band across
+            // both shoulders: an eighteen-sided cone standing nearly
+            // edge-on to the eye has facets that read as teeth, and
+            // the only thing that had been hiding them was the collar
+            // being the same grey as the chest under it. The control
+            // was drawing no collar at all, which took the teeth with
+            // it. Spec 0076.
             if let (false, Some(collar)) = (carved, collar) {
                 scene.push_material(
                     collar,
@@ -11365,6 +11421,44 @@ impl Arcade {
                     coat,
                     aim::NO_SHINE,
                 );
+                // **And a cuff where the sleeve ends.** The whole arm
+                // is the coat's colour down to the hand, so an arm
+                // hanging against the body has no line of its own and
+                // the figure reads as armless until it moves one. Spec
+                // 0076.
+                if let Some(band) = self.band {
+                    // the forearm's own width where the cuff sits.
+                    // `shin_profile` runs v from the wrist at nought to
+                    // the elbow at one and `CUFF_AT` is measured the
+                    // other way, down from the elbow, which is how the
+                    // arm itself is hung.
+                    let round =
+                        people::limb_wide((1.0 - people::CUFF_AT) * (1.0 - people::KNEE_AT))
+                            * people::ARM_THIN
+                            * built.wide
+                            * people::CUFF_PROUD;
+
+                    scene.push_material(
+                        band,
+                        &rides(
+                            Transform::at(
+                                elbow_at
+                                    + hangs(
+                                        arm_lower,
+                                        people::SHIN_TALL * people::ARM_SHORT * people::CUFF_AT,
+                                    ),
+                            )
+                            .with_rotation(arm_lower)
+                            .with_scale(vec3(
+                                round,
+                                built.tall * people::CUFF_TALL,
+                                round,
+                            )),
+                        ),
+                        coat * people::TURNED_BACK,
+                        aim::NO_SHINE,
+                    );
+                }
                 // a hand, which is the head's own egg squashed flat and
                 // long, and the same colour as the face
                 scene.push_material(
@@ -17292,6 +17386,8 @@ impl Game for Arcade {
             Some(renderer.add_mesh(&cellar::turned(people::SIDES, 8, people::beard_profile)));
         self.collar =
             Some(renderer.add_mesh(&cellar::turned(people::SIDES, 6, people::collar_profile)));
+        self.band =
+            Some(renderer.add_mesh(&cellar::turned(people::SIDES, 1, people::band_profile)));
         // **Two bones apiece now, per spec 0046.** One lathe standing on
         // its foot could only ever be slid, and a leg slid out from under
         // its hip is the thing Jake called stiff and disconnected. Both of
@@ -32228,6 +32324,45 @@ mod tests {
     /// forty metres, so the whole of what a body does while it is standing
     /// went in without a single reference moving: the lean could have been
     /// written and not applied and nothing here would have said so.
+    /// Spec 0076: a villager at two metres, where the garment is.
+    ///
+    /// **Because four changes to this body once went in without moving
+    /// a single reference picture**, which that spec records and which
+    /// happened again on 2026-12-26: a belt, a hem and two cuffs on
+    /// everybody in the building, and the suite did not notice. The
+    /// cook's own shot is 320 by 240 of a small dark figure and a band
+    /// a finger deep does not reach its threshold. This one is
+    /// seven hundred by a thousand and the figure fills it.
+    ///
+    /// The same cook at the same second, from a third of the distance.
+    #[test]
+    fn the_villager_is_drawn_close() {
+        let reaches = reaches();
+        let fire = village::ring(reaches);
+        let rounds = village::rounds(reaches);
+        let since = (0..40_000)
+            .map(|n| n as f32 * 0.05)
+            .find(|since| {
+                let doing = people::doing(&rounds[0], *since);
+
+                matches!(doing.stopped, Some((gesture::Errand::Stir, stood, _)) if stood > 2.5)
+                    && sky::weather(*since).name == "fair"
+                    && (0.2..0.45).contains(&sky::hour(*since))
+            })
+            .expect("a cook at the fire under a fair sky");
+
+        blitzkit::picture::drawn_looks_right(
+            &reference("villager"),
+            (700, 1000),
+            standing_when(
+                vec3(fire.x + 1.0, 0.0, fire.z + 3.4),
+                vec3(fire.x + 1.3, 1.05, fire.z + 1.4),
+                false,
+                Some(since),
+            ),
+        );
+    }
+
     #[test]
     fn the_village_cook_is_drawn() {
         let reaches = reaches();

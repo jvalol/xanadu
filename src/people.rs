@@ -818,6 +818,75 @@ pub fn collar_profile(v: f32) -> (f32, f32) {
     (v * COLLAR_TALL, foot + (rim - foot) * v.powf(0.7))
 }
 
+/// Where the belt sits on the torso, how deep it is, and how far proud
+/// of the cloth it stands.
+///
+/// **A tunic is a tunic because of where it is gathered.** Jake, on a
+/// clip, 2026-12-26: *the people look unnatural, for lots of reasons,
+/// but number one is their shirts or tunics or whatever they're
+/// supposed to be.* The garment was one colour over a smooth lathe
+/// from the hem to the collar with the sleeves in it, so there was no
+/// edge anywhere on it: not a tunic, not a coat, not a shirt, a shape
+/// with a head on top. A belt is the one line that says which.
+///
+/// At 0.40 of the torso, which is where `torso_profile` is narrowest
+/// and therefore where a waist already is. Put higher it is a bandeau
+/// and lower it is a hip belt, and both of those were drawn.
+pub const BELT_AT: f32 = 0.40;
+pub const BELT_TALL: f32 = 0.028;
+pub const BELT_PROUD: f32 = 1.08;
+
+/// And where the garment's hem is faced, which is the other edge.
+///
+/// **Because the coat ended in a cut and not a hem.** Seen from behind
+/// at eight metres the cloth stopped on a level line with two thin
+/// legs under it, which is a bell and not clothing. A facing a
+/// finger deep gives the bottom its own shadow, so the hem reads as
+/// cloth ending rather than as the mesh running out.
+pub const HEM_AT: f32 = 0.045;
+pub const HEM_TALL: f32 = 0.030;
+pub const HEM_PROUD: f32 = 1.045;
+
+/// And the cuff, which is the same answer on the sleeve.
+///
+/// **The arms wear the coat all the way to the hand.** Upper, elbow
+/// and forearm are all `coat`, so an arm hanging against the body is
+/// invisible: in the clip the near figure had no arms at all until it
+/// moved one. A cuff is the cheapest line that gives the sleeve an end
+/// and the arm its own edge, and a sleeve that stops at a cuff is what
+/// everybody in this building would be wearing.
+///
+/// Measured off the forearm's own length, from the wrist up.
+pub const CUFF_AT: f32 = 0.86;
+pub const CUFF_TALL: f32 = 0.055;
+pub const CUFF_PROUD: f32 = 1.22;
+
+/// A plain band of cloth or leather: diameter one, a unit tall,
+/// centred on its own middle, with the body's own facet count so a
+/// belt's corners sit on the torso's.
+///
+/// One mesh for the belt, the hem and both cuffs, because a band is a
+/// band and everything that differs between them is in the transform.
+/// `cellar::hoop_mesh` is this shape already and is turned with
+/// `STAVES`, which is a barrel's count and not a body's.
+pub fn band_profile(v: f32) -> (f32, f32) {
+    (v - 0.5, 1.0)
+}
+
+/// What a belt is made of.
+///
+/// **Leather, and its own colour rather than the coat's darkened.**
+/// A band at half the cloth's value is a shadow, which is what the
+/// first one looked like: the belt has to be a different material or
+/// it is a crease. Dark enough to sit under every coat in `aim::COATS`
+/// including the pale one at 0.35, and not so dark it vanishes against
+/// the near black one at 0.085.
+pub const BELT_COLOUR: glam::Vec4 = glam::vec4(0.105, 0.072, 0.048, 1.0);
+
+/// How much darker cloth is where it is turned back on itself, which
+/// is what a hem and a cuff are.
+pub const TURNED_BACK: f32 = 0.72;
+
 /// How long the neck's own mesh is, which is the gap it spans plus the
 /// `NECK_SUNK` it runs into each end of it.
 pub const NECK_LONG: f32 = NECK_TALL + NECK_SUNK * 2.0;
@@ -1839,6 +1908,96 @@ mod tests {
     }
 
     /// The collar dresses the bottom of the neck and not all of it.
+    /// Spec 0076: the belt sits where the body already has a waist.
+    ///
+    /// **A band put anywhere else is a costume.** The torso is
+    /// narrowest at 0.42 and a belt there is what gathers a tunic; the
+    /// two drawn higher and lower than that were a bandeau and a hip
+    /// belt, neither of which is what anybody in this building wears.
+    #[test]
+    fn the_belt_is_where_the_waist_is() {
+        let mut thinnest = (0.0, f32::MAX);
+
+        // over the garment and not over the whole lathe: the top
+        // tenth shuts to the neck and is narrower than any waist
+        for n in 0..=80 {
+            let v = HEM_AT + n as f32 / 80.0 * (0.85 - HEM_AT);
+            let wide = torso_profile(v).1;
+
+            if wide < thinnest.1 {
+                thinnest = (v, wide);
+            }
+        }
+
+        assert!(
+            (BELT_AT - thinnest.0).abs() < 0.07,
+            "the belt is at {:.2} and the waist is at {:.2}, which is {:.2} of a \
+             torso apart",
+            BELT_AT,
+            thinnest.0,
+            (BELT_AT - thinnest.0).abs()
+        );
+    }
+
+    /// Spec 0076: every band stands clear of the cloth it is on.
+    ///
+    /// **Two exposed faces in one plane is this building's oldest
+    /// fault**, found eight times, and a band drawn at exactly the
+    /// width of what it sits on is that fault by construction. It is
+    /// invisible while the band is the same colour as the cloth, which
+    /// is how the collar carried it for six weeks, so the test is
+    /// arithmetic rather than a picture.
+    #[test]
+    fn every_band_stands_clear_of_the_cloth() {
+        // the cuff's cloth is the forearm rather than the torso, and
+        // a sleeve is thin enough that the same band is a bigger share
+        // of it
+        for (what, proud, most) in [
+            ("the belt", BELT_PROUD, 1.15),
+            ("the hem", HEM_PROUD, 1.15),
+            ("the cuff", CUFF_PROUD, 1.35),
+        ] {
+            assert!(
+                proud > 1.01,
+                "{} stands {:.3} of its cloth's own width, which is in it",
+                what,
+                proud
+            );
+            // and not so proud it is a tyre: a hand's thickness over a
+            // 0.17 waist is about a tenth
+            assert!(
+                proud < most,
+                "{} stands {:.3} off the body, which is a ring round it",
+                what,
+                proud
+            );
+        }
+    }
+
+    /// Spec 0076: the cuff is on the forearm, short of the hand.
+    #[test]
+    fn the_cuff_stops_before_the_hand() {
+        let forearm = SHIN_TALL * ARM_SHORT;
+        let down = forearm * CUFF_AT;
+
+        assert!(
+            down + ARM_TALL * CUFF_TALL * 0.5 <= forearm,
+            "a cuff {:.3} down a forearm of {:.3} hangs off the end of it",
+            down,
+            forearm
+        );
+        // and it is on the lower half of it, or it is an elbow patch
+        let half = forearm * 0.5;
+
+        assert!(
+            down > half,
+            "a cuff {:.3} down a forearm is nearer the elbow than the wrist, \
+             whose half way is {:.3}",
+            down,
+            half
+        );
+    }
+
     #[test]
     fn the_collar_dresses_the_bottom_of_the_neck_and_not_all_of_it() {
         let rim = super::TORSO_FROM + super::TORSO_TALL * super::COLLAR_AT + super::COLLAR_TALL;

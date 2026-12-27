@@ -90,8 +90,65 @@ now asks each of them to be a part of a body rather than a unit shape.
 - And it runs into the shoulders below and the head above. — `people::tests::a_neck_reaches_the_shoulders_and_the_head`
 - The figure still draws close up. — `tests::the_figure_is_drawn_close`
 - Every profile in the file is a part of a body, in metres. — `people::tests::a_figure_is_not_nothing`
+- The belt sits where the body already has a waist. — `people::tests::the_belt_is_where_the_waist_is`
+- Every band stands clear of the cloth it is on, which is the coplanar fault by
+  construction otherwise. — `people::tests::every_band_stands_clear_of_the_cloth`
+- The cuff is on the forearm, short of the hand. — `people::tests::the_cuff_stops_before_the_hand`
+- A villager draws at two metres, where the garment is. — `tests::the_villager_is_drawn_close`
 
 ### Verified by hand
 
 - No pale disc on anybody's shoulders. — run the arcade, go into the hall of
   mirrors and stand at the glass.
+
+## 2026-12-26: the garment gets its edges
+
+Jake, on a clip: *the people look unnatural, for lots of reasons, but number
+one is their shirts or tunics or whatever they're supposed to be.*
+
+**There was no edge anywhere on it.** The coat is one colour over a smooth
+lathe from the hem to the collar, and the sleeves are the same colour as the
+body, so what a figure wore was a bell with a head on it. "Whatever they're
+supposed to be" is the exact complaint: the garment is not a tunic or a coat
+or a shirt, because nothing on it says which. A collar at the top was already
+there and is drawn in the coat's own colour, so it was not an edge either.
+
+Three bands now, all one mesh at three transforms:
+
+- **A belt** at 0.40 of the torso, which is where `torso_profile` is already
+  narrowest. Leather, with its own colour rather than the coat's darkened: a
+  band at half the cloth's value reads as a crease, and a belt has to be a
+  different material or it is a shadow.
+- **A facing at the hem.** From behind at eight metres the cloth stopped on a
+  level line with two thin legs under it, which is a bell. A finger's depth of
+  the cloth turned back gives the bottom its own shadow.
+- **A cuff** near the wrist. The whole arm is the coat's colour down to the
+  hand, so an arm hanging against the body has no line of its own: in the clip
+  the near figure had no arms at all until it moved one.
+
+Every band stands a little proud of what it sits on, which is not a detail.
+A band at exactly the width of its cloth is two exposed faces in one plane,
+this building's oldest fault, and it is invisible while the two are the same
+colour.
+
+**The collar stays in the coat's own colour, and that was tried the other
+way.** Dressed in the cloth turned back like the hem and the cuffs, it came
+out as a notched grey band across both shoulders: an eighteen-sided cone
+standing nearly edge-on to the eye has facets that read as teeth, and the only
+thing that had been hiding them was the collar being the same grey as the
+chest under it. Standing its foot proud of the torso changed nothing, which
+ruled out the coplanar fault; drawing no collar at all took the teeth with it,
+which named the cause. A neckline is worth having and this is not the way to
+get one.
+
+**And a picture that can see it.** The whole of this went in without moving
+a single reference picture, which is the second time this spec has recorded
+that about this body. The cook's own shot is 320 by 240 of a small dark
+figure, and a band a finger deep does not reach its threshold. The same cook
+at the same second from a third of the distance, at 700 by 1000, is
+`tests::the_villager_is_drawn_close`.
+
+**What is left and was not touched.** He said lots of reasons and named one.
+The arms still hang inside the torso's silhouette from behind, the trousers
+are close enough to some coats that the whole body below the neck is one dark
+column, and there is nothing on the cloth: no fold, no crease, no seam.
