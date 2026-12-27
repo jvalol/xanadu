@@ -270,11 +270,20 @@ pub const CLOAK_TALL: f32 = 0.35;
 /// `the_cloak_covers_the_shoulders` asks for and a twentieth more. The
 /// rest of the way down is nothing to cover, so there is nothing to
 /// pay for.
+///
+/// **0.65 of that, and then 0.60 once the arms came in.** The first
+/// cut was all the garment had to give on its own: what the cloth has
+/// to clear is the upper arm, and the arm was out at 0.195 because the
+/// chest was 0.45. With the chest at 0.36 and the arm at 0.172 the
+/// same rule gives 0.60, which is 4.3 head-widths against the 5.05 it
+/// started at. Every one of those centimetres is the body's and not
+/// the cloth's: this number is read off the arm under it and has never
+/// been picked.
 const CLOAK_SHAPE: [(f32, f32); 6] = [
-    (0.00, 0.650),
-    (0.45, 0.650),
-    (0.72, 0.645),
-    (0.86, 0.420),
+    (0.00, 0.600),
+    (0.45, 0.600),
+    (0.72, 0.595),
+    (0.86, 0.395),
     (0.95, 0.235),
     (1.00, 0.160),
 ];
@@ -1148,7 +1157,14 @@ pub const TURNED_BACK: f32 = 0.72;
 pub const NECK_LONG: f32 = NECK_TALL + NECK_SUNK * 2.0;
 
 /// How far from the middle a leg and an arm hang.
-pub const LEGS_APART: f32 = 0.1;
+///
+/// **0.094 and not 0.1, since the chest came in on 2026-12-27.** The
+/// coat's hem has to cover the tops of the legs or it is a wedge
+/// hanging between them, and the hem is what stops the arm coming in
+/// with the rest of the body. So the legs came in with it, as far as
+/// they can: a thigh is 0.158 across, so at 0.094 the inner edges are
+/// 0.015 apart and any closer they meet in the middle.
+pub const LEGS_APART: f32 = 0.094;
 /// **At the shoulder an arm is the body, and below it it is not.** The
 /// torso is 0.45 across where the arms hang and an arm is 0.055 of radius,
 /// so at 0.245 the arm's outer edge stood 0.075 past the widest part of the
@@ -1165,7 +1181,17 @@ pub const LEGS_APART: f32 = 0.1;
 /// the shoulder it had then, which went widest under the armpit; the
 /// torso has since been reshaped to go widest at the arms, and 0.245 is
 /// the old answer still being carried.
-pub const ARMS_APART: f32 = 0.195;
+///
+/// **And 0.172 once the chest came in.** The paragraph above has the
+/// arm 0.025 proud of a body 0.45 across, which was the part of the
+/// figure Jake kept reading as wrong: a deltoid does stand out that
+/// far, but on a chest 0.32 wide, not on one as wide as a whole pair
+/// of shoulders. The chest is 0.36 now, and this is what keeps the
+/// arm against it with 0.023 of itself showing rather than 0.003.
+/// How far in it could come was set by the coat's hem and not by the
+/// chest: below the elbow the arm has to clear the flare, which is
+/// why the hem and the legs moved too.
+pub const ARMS_APART: f32 = 0.172;
 
 /// How far out of plumb an arm hangs, in radians.
 ///
@@ -1418,11 +1444,16 @@ pub fn torso_profile(v: f32) -> (f32, f32) {
         // and the hand came down inside the coat: a stump at the hip.
         // 0.38 covers the tops of the legs, which stand out to 0.19, and
         // leaves the arm's own line outside it.
-        (0.03, 0.38),
-        (0.10, 0.38),
-        (0.22, 0.37),
-        (0.42, 0.35),
-        (0.70, 0.42),
+        // **And 0.35 once the chest came in.** 2026-12-27, below: the
+        // hem is the thing that stops the arm coming in with the rest
+        // of the body, so it came in too, and the legs under it with
+        // it. It covers the tops of them, which now stand out to
+        // 0.173, and still leaves the arm's line outside.
+        (0.03, 0.350),
+        (0.10, 0.350),
+        (0.22, 0.340),
+        (0.42, 0.29),
+        (0.70, 0.345),
         // **The widest part is where the arms are, which it was not.** It
         // went widest at 0.84 and narrowed from there to the neck, so the
         // body bulged under the armpit and the shoulder itself was narrow:
@@ -1434,8 +1465,19 @@ pub fn torso_profile(v: f32) -> (f32, f32) {
         // the opening has to come back in to 0.21 or the collar is a wide
         // dark ring with a head floating over it. Four shapes were drawn
         // and looked at; this is the one Jake picked.
-        (0.88, 0.45),
-        (0.94, 0.40),
+        //
+        // **0.36 and not the 0.45 he picked, since 2026-12-27.** The
+        // head is 0.156 across, so 0.45 is 2.9 head-widths, which is a
+        // whole person's shoulder width spent on the chest alone: the
+        // arms then hang outside that and the cloth outside them, and
+        // the mantle came out 5.05 heads across. Jake: *nobody wears a
+        // top that is nearly twice the width of their own shoulders.*
+        // A chest is 0.32 to 0.36 on a person and the arms are what
+        // make up the shoulder width, which is what these are now. The
+        // waist, the hem and the legs came in behind it, because each
+        // of them in turn was what stopped the arm following.
+        (0.88, 0.36),
+        (0.94, 0.325),
         // **And in to under the neck, over a slope rather than a step.**
         // Spec 0076. It went 0.40 at 0.98 and 0.21 at 1.00, which is a
         // flat shelf a fiftieth of the torso's height deep with a neck of
@@ -1446,7 +1488,7 @@ pub fn torso_profile(v: f32) -> (f32, f32) {
         // Shut to 0.10, which is narrower than the neck, so the neck
         // passes through and there is no rim to see. The widest point
         // stays at 0.92, because that is where the arms hang.
-        (0.97, 0.26),
+        (0.97, 0.24),
         // **And it shuts to under the neck.** Spec 0076. The top of a
         // lathe is a hole, and this one was 0.21 across with a neck of
         // 0.052 standing in it: what the pale disc on every shoulder in
@@ -1491,12 +1533,19 @@ pub fn limb_wide(v: f32) -> f32 {
         (0.05, 0.105),
         (0.26, 0.14),
         (0.52, 0.12),
-        (0.80, 0.175),
+        // **0.158 and not 0.175, since the chest came in on
+        // 2026-12-27.** This is the thigh just under the hip, and
+        // read as an arm it is the middle of the upper arm, which is
+        // the widest thing the mantle has to hang over. A 0.175 thigh
+        // is 17.5 centimetres on a body 1.73 tall, where a person is
+        // about 16, and the two legs at that width had 0.0125 of
+        // daylight between them.
+        (0.80, 0.158),
         // and the joint itself, which the hip and the shoulder both are.
         // Flat across the top, an arm hung level with the shoulders put a
         // square corner out over each of them and the figure wore
         // epaulettes.
-        (0.94, 0.168),
+        (0.94, 0.152),
         (1.00, 0.105),
     ];
 
@@ -3591,6 +3640,35 @@ mod tests {
                     true => "across",
                     false => "straight down",
                 }
+            );
+        }
+    }
+
+    /// Spec 0335: and the shoulder stands proud of the chest.
+    ///
+    /// **Because nothing held the arm from the other side.**
+    /// `an_arm_hangs_against_the_body` caps how far out a shoulder may
+    /// sit so that it touches, and that was the only thing with an
+    /// opinion: an arm fully buried in the chest passed it, which for
+    /// a year is what every figure here had. The torso was 0.45 across
+    /// at the arm and the arm reached 0.2275, so three millimetres of
+    /// it was outside the body.
+    #[test]
+    fn a_shoulder_stands_proud_of_the_chest() {
+        for seed in 0..400usize {
+            let build = built(seed);
+            let (out, _, round, y) = arm_at(0.0, &build);
+            let v = ((y - TORSO_FROM) / (TORSO_TALL * build.tall)).clamp(0.0, 1.0);
+            let chest = torso_profile(v).1 * 0.5 * build.girth;
+
+            // a centimetre and a half, which is a shoulder you can see
+            // at the distance the village is walked past at
+            assert!(
+                out + round > chest + 0.015,
+                "build {} reaches {:.4} out at the shoulder on a chest of {:.4}",
+                seed,
+                out + round,
+                chest
             );
         }
     }

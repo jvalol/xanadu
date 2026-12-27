@@ -423,6 +423,41 @@ coat, the depth or the waist. It asks whether the wrist is further
 from the middle than the shoulder it hangs from, which is what "out of
 plumb" means and is the first thing that stopped being true.
 
+## The chest, 2026-12-27
+
+Jake, asked whether to narrow it: *yes, narrow the chest.*
+
+The torso was 0.45 across where the arms hang. The head is 0.156, so
+that is 2.9 head-widths, and 2.9 heads is a whole person's shoulder
+width. It was being spent on the chest alone, and then the arms hung
+outside it and the mantle outside them, which is how the cloth came to
+be 5.05 heads across and read as a top twice the width of the
+shoulders. A chest is 0.32 to 0.36 on a person; what makes up the
+shoulders is the arms.
+
+So the chest is 0.36, and the arms are what the shoulder width is made
+of: 0.172 off the middle, reaching 0.205, which leaves 2.3 centimetres
+of each shoulder outside the body where there used to be 3
+millimetres. The mantle, whose width is read off the arm under it and
+never picked, falls out at 0.60.
+
+**Three things came in behind it, each because it was the next thing
+in the way.** Narrowing the chest alone moves nothing below it, and the
+arm cannot follow the chest in while it still has to clear the coat's
+hem at the hip. So the hem came in from 0.38 to 0.35; it has to cover
+the tops of the legs or it is a wedge hanging between them, so the legs
+came in from 0.10 to 0.094; and two thighs 0.175 across at 0.094 apart
+meet in the middle, so a thigh is 0.158, which is 15.8 centimetres on a
+body 1.73 tall and is about what a person measures. The waist went
+0.35 to 0.29 to keep a waist under a narrower chest.
+
+**And a test that holds the arm from the other side.**
+`an_arm_hangs_against_the_body` caps how far out a shoulder may sit, so
+that it touches. Nothing capped it the other way, which is why an arm
+with three millimetres of itself outside the body passed everything
+here for a year. `a_shoulder_stands_proud_of_the_chest` asks for a
+centimetre and a half.
+
 ## Acceptance criteria
 
 - Every coat has trousers that stand at least `people::APART` off it
@@ -440,6 +475,8 @@ plumb" means and is the first thing that stopped being true.
   `people::tests::an_arm_leans_away_from_the_body`
 - And the hand it ends in hangs clear of the thigh. —
   `people::tests::a_hand_hangs_clear_of_the_thigh`
+- A shoulder stands a centimetre and a half proud of the chest. —
+  `people::tests::a_shoulder_stands_proud_of_the_chest`
 - The fingertips hang at 0.39 of the height. —
   `people::tests::a_hand_hangs_where_the_canon_puts_it`
 - A head is 0.66 of its height across and 0.85 through. —

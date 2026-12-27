@@ -357,9 +357,14 @@ disappears inside the body, which is the fault of the morning. 0.45 is
 2.9 heads, which is a whole person's shoulder width being spent on the
 chest alone, and then the arms hang outside that and the cloth outside
 them. The chain is torso, arms, cloth, and the first link is the one
-with the slack in it. Not taken here, because it reshapes every figure
-in the building and the 0.45 is Jake's own pick from four shapes on
-2026-11-09.
+with the slack in it.
+
+Asked, Jake took it the same day: *yes, narrow the chest.* Spec 0335
+has the body. With the chest at 0.36 and the arm in to 0.172, the same
+rule gives this cloth 0.60 at the hem and 0.674 at the crest of a
+fold, which is 4.3 head-widths against the 5.05 it started at. The
+number has never been picked; it is read off the arm under it, and
+every centimetre it lost was the body's.
 
 **And below the shoulder the cloth now hangs plumb.** The hem used to
 be wider than the chest, on the rule that cloth falls away as it goes
