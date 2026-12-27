@@ -1947,7 +1947,21 @@ pub struct Doing {
 /// Shoulders are [`ARMS_APART`] either side of the middle, so two bodies
 /// touch at about half a metre. A little over that, so they pass rather
 /// than brush.
-pub const ROOM: f32 = 0.62;
+///
+/// **And a person is as wide as what they are wearing.** Jake,
+/// 2026-12-27, on a clip: *the people can walk into and through each
+/// other.* They were never closer than this, which is the whole of
+/// what [`apart`] promises, and they still came out as one person:
+/// 0.62 is two bare shoulders, and the steading wears a mantle 0.81
+/// across at the crest of a fold on the stoutest build. Two of those
+/// at 0.62 overlap by nineteen centimetres, and being the same cloth
+/// at the same angle they read as one garment with two heads.
+///
+/// So it is the widest thing anybody here wears, and a hand's breadth
+/// over it. `nobody_wears_anybody_else` measures that over every build
+/// rather than taking this on trust, which is what the paragraph above
+/// did for the year the shoulders changed four times.
+pub const ROOM: f32 = 0.9;
 
 /// Nobody standing inside anybody else.
 ///
@@ -3083,6 +3097,64 @@ mod tests {
     /// and 106 seconds, so two of them line up only now and then and the
     /// worst second is a long way from the first. Unguarded, the closest two
     /// villagers come is three centimetres, at 633 seconds in.
+    /// Spec 0067: and `ROOM` is as wide as what they are wearing.
+    ///
+    /// **The push held and they still came out as one person.** Jake,
+    /// 2026-12-27: *the people can walk into and through each other.*
+    /// `apart` was doing exactly what it promises and the promise was
+    /// the wrong size: 0.62 is two bare shoulders, written when a
+    /// shoulder was the widest part of anybody, and the steading has
+    /// worn a mantle since. Two of those overlapped by nineteen
+    /// centimetres of the same cloth at the same angle, which is one
+    /// garment with two heads in it.
+    #[test]
+    fn nobody_wears_anybody_else() {
+        // the crest of a fold, since that is the part that meets the
+        // other person's
+        let crest = (0..360)
+            .map(|n| cloak_fold(n as f32 * 0.01745, 0.0))
+            .fold(0.0f32, f32::max);
+        let mut widest = (0usize, 0.0f32, "");
+
+        for seed in 0..400usize {
+            let build = built(seed);
+
+            for (what, across) in [
+                ("cloak", cloak_profile(0.0).1 * crest * build.girth),
+                ("coat", widest_coat() * build.girth),
+                // the hands, which hang furthest out of anything on
+                // the body itself
+                (
+                    "hands",
+                    (ARMS_APART * build.girth
+                        + ARM_TALL * ARMS_OFF_PLUMB.sin() * build.girth
+                        + HAND_WIDE * 0.5 * build.wide)
+                        * 2.0,
+                ),
+            ] {
+                if across > widest.1 {
+                    widest = (seed, across, what);
+                }
+            }
+        }
+
+        // a hand's breadth between them, so they pass rather than brush
+        assert!(
+            ROOM > widest.1 + 0.08,
+            "build {} is {:.3} across its {} and they are kept {:.3} apart",
+            widest.0,
+            widest.1,
+            widest.2,
+            ROOM
+        );
+    }
+
+    fn widest_coat() -> f32 {
+        (0..=100)
+            .map(|n| torso_profile(n as f32 / 100.0).1)
+            .fold(0.0f32, f32::max)
+    }
+
     #[test]
     fn nobody_ever_stands_inside_anybody_else() {
         for (what, rounds, every) in [

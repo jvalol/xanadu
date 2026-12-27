@@ -229,6 +229,8 @@ largest single thing left reading as a machine.
 - And nothing bends the wrong way or too far. — `gesture::tests::nothing_bends_the_wrong_way_or_too_far`
 - Somebody at work looks like it, close enough to see. — `tests::the_village_cook_is_drawn`
 - Nobody ever stands inside anybody else. — `people::tests::nobody_ever_stands_inside_anybody_else`
+- And the room they are kept is as wide as what they are wearing. —
+  `people::tests::nobody_wears_anybody_else`
 - And being moved out of each other puts nobody in a wall. — `village::tests::being_moved_apart_never_puts_anybody_in_a_wall`
 
 ### Verified by hand
@@ -323,3 +325,22 @@ push that only knows about people. Ten minutes of every round, nudged, held
 against the same boxes the walk test uses: nobody lands anywhere solid. That
 is a measurement rather than a guarantee, and it is written here so the next
 person who moves a cabin knows to run it again.
+
+## 2026-12-27: the push held and they still merged
+
+Jake, on a clip: *the people can walk into and through each other.*
+
+They never were closer than `ROOM`, which is the whole of what `apart`
+promises, and the promise was the wrong size. 0.62 is two bare
+shoulders, written when a shoulder was the widest part of anybody. The
+steading has worn a mantle since, 0.81 across at the crest of a fold on
+the stoutest build, so two of them at 0.62 overlapped by nineteen
+centimetres. Being the same cloth at the same angle, what that reads as
+is one garment with two heads in it.
+
+0.9 now, which is the widest thing anybody wears and a hand's breadth
+over it. The number is measured over every build rather than argued
+from the shoulders, because the shoulders changed four times in the
+year this sentence stood: `nobody_wears_anybody_else` walks the cloak,
+the coat and the hands and asks that `ROOM` clears all three.
+
