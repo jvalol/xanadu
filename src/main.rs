@@ -2728,7 +2728,8 @@ struct Arcade {
     /// that standing in one does not swap you back and forth every frame.
     /// How fast you are going down, which until spec 0007 was never.
     falling: f32,
-    /// How high your eye is, which is not quite how high your feet are.
+    /// How far the eye is below your feet along your own up, which is
+    /// nought whenever you are not in the middle of a step.
     ///
     /// Your feet are exact, because that is what the room is measured against.
     /// Your eye follows them. Going down a stair at a walk you cross a tread in
@@ -2736,13 +2737,27 @@ struct Arcade {
     /// a second, and an eye nailed to them drops with them: the stair was not
     /// janky, the view was. Lagged, the feet still land on every tread and the
     /// head goes down the slope.
-    eye: f32,
+    ///
+    /// **A lag and not a height.** Jake, 2026-12-27, having strafed
+    /// across the steading and done nothing else: *something is
+    /// happening with vertical motion.* This held the eye's own height
+    /// along up, which the position then read only as the difference
+    /// between it and `at.dot(over)`, and on Valhalla's ball that
+    /// difference moves without anybody climbing anything. `over` turns
+    /// a degree and a half for every metre walked up there and `at` is
+    /// three thousand metres from the world's origin, so the dot swung
+    /// 0.73 of a metre over four metres of strafing, the eye chased it,
+    /// and the view rose and fell by most of a head's height. Nothing
+    /// but the difference was ever read, so the difference is what is
+    /// kept, and it is fed by the rise the body actually made this
+    /// frame rather than by a projection of where the body is.
+    eye_behind: f32,
     /// Where the first of the eye's two lags has got to. See [`EYE_LAGS`].
     ///
     /// Never read outside [`eased_eye`], and never set outside
     /// [`Arcade::plant_the_eye`], so that there is one way to put the eye
     /// somewhere rather than two places that have to agree.
-    eye_half: f32,
+    eye_behind_half: f32,
     /// How far the camera is behind your feet across your own up, and the
     /// midpoint of the two lags it comes back over. See [`TRAILS`].
     trailing: Vec3,
@@ -3139,8 +3154,8 @@ impl Arcade {
             rolling: Vec3::Y,
             filming: None,
             falling: 0.0,
-            eye: 0.0,
-            eye_half: 0.0,
+            eye_behind: 0.0,
+            eye_behind_half: 0.0,
             trailing: Vec3::ZERO,
             trailing_half: Vec3::ZERO,
             room,
@@ -4500,7 +4515,7 @@ impl Arcade {
 
             self.yaw = looking;
             self.at = at;
-            self.plant_the_eye(at.y);
+            self.plant_the_eye();
             self.falling = 0.0;
 
             // **And it does not take your hands off the keys.** This let go
@@ -4593,6 +4608,12 @@ impl Arcade {
             self.trailing += across;
             self.trailing_half += across;
         }
+        // **And the eye stays where it was while the body rises**, per
+        // `EYE_LAGS`. The rise this frame made, measured here where it
+        // is a difference between two places the body has been, and not
+        // later as a difference between two projections of where it is:
+        // see `Arcade::eye_behind`.
+        self.eye_behind += rose;
         self.at = at;
         self.falling = falling;
         self.carry_the_frame();
@@ -4675,16 +4696,18 @@ impl Arcade {
         // over it. That is the drift this function exists to stop, and the
         // eye belongs with the feet.
         // **Measured along your own up, per spec 0047**, which is `y` with
-        // your frame at nought and is every other room unchanged.
-        let feet = self.at.dot(self.over());
-        let behind = feet - self.eye;
+        // your frame at nought and is every other room unchanged. The
+        // rise went in above, where the body made it; what is left here
+        // is paying it back.
+        let behind = self.eye_behind;
 
         // and never further off than one step, per `EYE_TRAILS`
-        (self.eye_half, self.eye) = eased_eye(self.eye_half, self.eye, feet, dt);
+        (self.eye_behind_half, self.eye_behind) =
+            eased_eye(self.eye_behind_half, self.eye_behind, 0.0, dt);
         (self.trailing_half, self.trailing) = eased_trail(self.trailing_half, self.trailing, dt);
 
         if behind.abs() < 1e-4 && self.trailing.length_squared() < 1e-8 {
-            self.plant_the_eye(feet);
+            self.plant_the_eye();
         }
 
         went
@@ -4699,9 +4722,9 @@ impl Arcade {
     /// places put the eye somewhere outright: the start, the way through
     /// to Elysium, the walk home, and `--pose`. This is so that there is
     /// one of them and not four to keep in step.
-    fn plant_the_eye(&mut self, at: f32) {
-        self.eye = at;
-        self.eye_half = at;
+    fn plant_the_eye(&mut self) {
+        self.eye_behind = 0.0;
+        self.eye_behind_half = 0.0;
         self.trailing = Vec3::ZERO;
         self.trailing_half = Vec3::ZERO;
     }
@@ -5007,7 +5030,7 @@ impl Arcade {
         let stood = was_turned.inverse() * (self.at - from);
 
         self.at = to + turn * stood;
-        self.plant_the_eye(self.at.dot(self.over()));
+        self.plant_the_eye();
     }
 
     fn what_the_rooms_give(&mut self) {
@@ -14818,7 +14841,7 @@ impl Arcade {
         self.at = self.room.doorway();
         self.standing_in = 0;
         self.rolling = Vec3::Y;
-        self.plant_the_eye(self.at.y);
+        self.plant_the_eye();
         self.yaw = 0.0;
         self.pitch = 0.0;
         self.falling = 0.0;
@@ -15757,26 +15780,15 @@ impl Arcade {
         // and the roll under them
         self.eye_turn = None;
 
-        // **Put back the number the plate printed, which is a world `y`
-        // and not a height along your up.** Spec 0136. `looking_from`
-        // stands the camera at `at + over * d`, so the `y` it reports is
-        // `at.y + over.y * d` and the `d` that reproduces it is the one
-        // below. This read `pose.eye - EYE`, which is that inverse with
-        // `over` taken as plain Y, and the two are one number right up
-        // until your up stops being the world's: at the steading `over.y`
-        // is 0.936 and the dot carries 808 metres of the way round the
-        // ball, so a line pasted back put the eye 417 metres under the
-        // floor. Nothing caught it in play because `update` eases the eye
-        // to the feet and `EYE_TRAILS` clamps it there on the first
-        // frame, which is to say the game walked it back before anybody
-        // saw it and the plate was wrong on its own.
-        //
-        // `over.y` is the cosine of how far round you have come and only
-        // reaches nought a quarter of the world away, which is five
-        // kilometres past anywhere the building goes.
-        let over = self.over();
-
-        self.plant_the_eye((pose.eye - self.at.y) / over.y.max(1e-3) + self.at.dot(over) - EYE);
+        // **And the eye on the feet, which is what the fourth number
+        // says.** It used to be inverted back into a height along up,
+        // first as `pose.eye - EYE` and then, when the steading showed
+        // that putting the eye 417 metres under the floor, through
+        // `over`. Neither was ever seen, because `update` walked the eye
+        // back to the feet on the first frame either way. An arrival is
+        // somebody standing still, so the lag it arrives with is nought
+        // and the fourth number is a readout rather than a setting.
+        self.plant_the_eye();
         self.yaw = pose.yaw;
         self.pitch = pose.pitch;
         self.since = pose.since;
@@ -15838,7 +15850,7 @@ impl Arcade {
     fn looking_from(&self) -> Vec3 {
         let over = self.over();
 
-        self.at + over * (self.eye - self.at.dot(over) + EYE) - self.trailing
+        self.at + over * (EYE - self.eye_behind) - self.trailing
     }
 
     /// Whether the sky's own weather is on you where you are standing.
@@ -24561,7 +24573,7 @@ mod tests {
         // had put them: three of the thirteen room pictures moved by a
         // fraction of a pixel along every edge the day the debt arrived.
         // A posed camera owes nothing.
-        arcade.plant_the_eye(arcade.at.dot(arcade.over()));
+        arcade.plant_the_eye();
         arcade.yaw = yaw;
         arcade.pitch = pitch;
         // **And the roll of a body that walked here**, per `ROLLS_AT`,
@@ -25060,7 +25072,7 @@ mod tests {
             vec3(-18.5, 9.0, 1.5),
         ] {
             arcade.at = lost;
-            arcade.eye = lost.y;
+            arcade.plant_the_eye();
             arcade.yaw = 2.1;
             arcade.pitch = 0.9;
             arcade.falling = 7.0;
@@ -25069,7 +25081,7 @@ mod tests {
             arcade.back_to_the_door();
 
             assert_eq!(arcade.at, door, "lost at {:?}", lost);
-            assert_eq!(arcade.eye, door.y);
+            assert_eq!(arcade.eye_behind, 0.0);
             assert_eq!((arcade.yaw, arcade.pitch), (0.0, 0.0));
             assert_eq!((arcade.falling, arcade.climbs), (0.0, 0.0));
             assert!(arcade.inside.is_none());
@@ -25590,8 +25602,7 @@ mod tests {
         let at = top + one.cradle[cradle::ball_at(ball)].position;
         let stand = at + vec3(0.9, 0.0, 0.0);
 
-        one.at = vec3(stand.x, 0.0, stand.z);
-        one.eye = at.y - EYE;
+        one.at = vec3(stand.x, at.y - EYE, stand.z);
         // yaw nought faces -z and grows toward +x, so this looks back along
         // -x at the row
         one.yaw = -std::f32::consts::FRAC_PI_2;
@@ -25662,8 +25673,7 @@ mod tests {
         let top = bench.at + Vec3::Y * bench.size.y;
         let at = top + one.gyro.bodies[gyro::WHEEL].position;
 
-        one.at = vec3(at.x + 0.8, 0.0, at.z);
-        one.eye = at.y - EYE;
+        one.at = vec3(at.x + 0.8, at.y - EYE, at.z);
         one.yaw = -std::f32::consts::FRAC_PI_2;
         one.pitch = 0.0;
 
@@ -25807,8 +25817,7 @@ mod tests {
             .expect("the globe is on a bench");
         let at = bench.at + Vec3::Y * (bench.size.y + globe::HIGH);
 
-        one.at = vec3(at.x + 0.8, 0.0, at.z);
-        one.eye = at.y - EYE;
+        one.at = vec3(at.x + 0.8, at.y - EYE, at.z);
         one.yaw = -std::f32::consts::FRAC_PI_2;
         one.pitch = 0.0;
 
@@ -25869,8 +25878,7 @@ mod tests {
         let top = bench.at + Vec3::Y * bench.size.y;
         let at = top + one.wrecker.bodies[wrecker::BALL_AT].position;
 
-        one.at = vec3(at.x + 0.7, 0.0, at.z);
-        one.eye = at.y - EYE;
+        one.at = vec3(at.x + 0.7, at.y - EYE, at.z);
         one.yaw = -std::f32::consts::FRAC_PI_2;
         one.pitch = 0.0;
 
@@ -25940,8 +25948,7 @@ mod tests {
         let top = bench.at + Vec3::Y * bench.size.y;
         let at = top + one.metronome.bodies[metronome::SLIDER].position;
 
-        one.at = vec3(at.x + 0.7, 0.0, at.z);
-        one.eye = at.y - EYE;
+        one.at = vec3(at.x + 0.7, at.y - EYE, at.z);
         one.yaw = -std::f32::consts::FRAC_PI_2;
         one.pitch = 0.0;
 
@@ -26014,13 +26021,12 @@ mod tests {
         let middle = bench.at + Vec3::Y * (bench.size.y + kociemba::ACROSS * 0.5 + 0.01);
         let step = kociemba::cubie() + kociemba::GAP;
 
-        one.eye = middle.y - EYE;
         one.yaw = -std::f32::consts::FRAC_PI_2;
         one.pitch = 0.0;
 
         // dead level with the middle of the right face, where there is no
         // layer to roll
-        one.at = vec3(middle.x + 0.6, 0.0, middle.z);
+        one.at = vec3(middle.x + 0.6, middle.y - EYE, middle.z);
         one.seen = one.what_i_see();
 
         assert!(
@@ -26039,7 +26045,7 @@ mod tests {
 
         // and one column over, toward the hand that is on the arrows:
         // looking along -x your right is -z, so this is the back layer
-        one.at = vec3(middle.x + 0.6, 0.0, middle.z - step);
+        one.at = vec3(middle.x + 0.6, middle.y - EYE, middle.z - step);
         one.seen = one.what_i_see();
 
         let (rolled, _) = one.rolling().expect("a column rolls");
@@ -26096,8 +26102,7 @@ mod tests {
         let middle = bench.at + Vec3::Y * (bench.size.y + kociemba::ACROSS * 0.5 + 0.01);
 
         // stood off one side of it, looking along -x at the face that way
-        one.at = vec3(middle.x + 0.6, 0.0, middle.z);
-        one.eye = middle.y - EYE;
+        one.at = vec3(middle.x + 0.6, middle.y - EYE, middle.z);
         one.yaw = -std::f32::consts::FRAC_PI_2;
         one.pitch = 0.0;
 
@@ -26283,7 +26288,7 @@ mod tests {
         let start = vec3((from + to) * 0.5, 0.0, reaches - 1.0);
 
         arcade.at = world::placed(start);
-        arcade.eye = start.y;
+        arcade.plant_the_eye();
         arcade.what_the_rooms_give();
 
         // **Of the sun alone, since the sweep answers for other rooms
@@ -26907,7 +26912,7 @@ mod tests {
         let mut one = Arcade::new();
 
         one.at = one.room.doorway();
-        one.eye = one.at.y;
+        one.plant_the_eye();
         one.yaw = 0.0;
         one.walking = [true, false, false, false];
 
@@ -27049,7 +27054,7 @@ mod tests {
             let start = vec3(foot.x - 1.0, 0.1, foot.z);
 
             one.at = world::placed(start);
-            one.eye = start.y;
+            one.plant_the_eye();
             one.yaw = -std::f32::consts::FRAC_PI_2;
             one.walking = [true, false, false, false];
 
@@ -27172,7 +27177,7 @@ mod tests {
         let foot = bridge::foot(one.room.reaches);
 
         one.at = vec3(foot.x - 1.0, 0.1, foot.z);
-        one.eye = one.at.y;
+        one.plant_the_eye();
         one.yaw = -std::f32::consts::FRAC_PI_2 + askew;
         one.pitch = 0.0;
         one.shifted = true;
@@ -27209,7 +27214,7 @@ mod tests {
             let start = vec3(foot.x - 1.0, 0.1, foot.z);
 
             one.at = world::placed(start);
-            one.eye = start.y;
+            one.plant_the_eye();
             one.yaw = -std::f32::consts::FRAC_PI_2 + askew;
             one.pitch = 0.0;
             one.shifted = true;
@@ -27265,7 +27270,7 @@ mod tests {
             );
 
             one.at = world::placed(start);
-            one.eye = world::placed(start).y;
+            one.plant_the_eye();
             one.yaw = std::f32::consts::FRAC_PI_2 * if west { -1.0 } else { 1.0 };
             one.pitch = 0.0;
             one.walking = [true, false, false, false];
@@ -28153,7 +28158,7 @@ mod tests {
             // the block rather than over the pile.
             one.at = eye;
             one.at = eye - one.over() * EYE;
-            one.plant_the_eye(one.at.dot(one.over()));
+            one.plant_the_eye();
             one.yaw = std::f32::consts::PI;
             one.pitch = 0.0;
             one.seen = one.what_i_see();
@@ -28201,7 +28206,7 @@ mod tests {
         ));
 
         one.at = at;
-        one.plant_the_eye(at.dot(one.over()));
+        one.plant_the_eye();
         one.yaw = -std::f32::consts::FRAC_PI_2;
         one.pitch = 0.0;
         one.seen = one.what_i_see();
@@ -28249,7 +28254,7 @@ mod tests {
         let head = bridge::head(one.room.reaches, far);
 
         one.at = world::riding(head).0;
-        one.plant_the_eye(one.at.dot(one.over()));
+        one.plant_the_eye();
 
         assert!(
             bridge::laying(one.deck_reaches, bridge::reach(&one.trail)).is_some(),
@@ -28311,7 +28316,7 @@ mod tests {
         let feet = vec3(top.max.x + 2.0, head.y, mid.z);
 
         one.at = anchor + turn * (feet - head);
-        one.plant_the_eye(one.at.dot(one.over()));
+        one.plant_the_eye();
         one.yaw = -std::f32::consts::FRAC_PI_2;
         one.pitch = (mid.y - (feet.y + EYE)).atan2(feet.x - mid.x);
         one.seen = one.what_i_see();
@@ -28349,7 +28354,7 @@ mod tests {
         ));
 
         one.at = at;
-        one.plant_the_eye(at.dot(one.over()));
+        one.plant_the_eye();
         one.yaw = -std::f32::consts::FRAC_PI_2;
         one.seen = one.what_i_see();
         one.use_what_i_see();
@@ -28422,7 +28427,7 @@ mod tests {
         let middle = valhalla::at(reaches);
 
         one.at = landmark::posed(reaches, vec3(middle.x + 6.0, middle.y, middle.z - 8.0));
-        one.eye = one.at.dot(one.over());
+        one.plant_the_eye();
         one.yaw = std::f32::consts::FRAC_PI_2;
         one.pitch = 0.0;
         one.walking = [true, false, false, false];
@@ -28504,12 +28509,6 @@ mod tests {
         let core = valhalla::carried_core(reaches);
 
         one.at = landmark::posed(reaches, vec3(middle.x + 6.0, middle.y, middle.z - 8.0));
-        // **Read off where the feet landed and not off the plan.** This was
-        // the flat height plus an eye, which is the yard's own y and not the
-        // height the yard stands at: six hundred metres up that is a metre
-        // or two and nothing failed, and at twenty-six hundred it is the
-        // whole of the difference between the two frames.
-        one.eye = one.at.dot(one.over()) + EYE;
         one.yaw = -std::f32::consts::FRAC_PI_2;
         one.pitch = 0.0;
         one.walking = [true, false, false, false];
@@ -28602,7 +28601,6 @@ mod tests {
         let slab = valhalla::ground(reaches);
 
         one.at = landmark::posed(reaches, vec3(middle.x + 6.0, middle.y, middle.z - 8.0));
-        one.eye = middle.y + EYE;
         one.yaw = -std::f32::consts::FRAC_PI_2;
         one.pitch = 0.0;
         one.walking = [true, false, false, false];
@@ -28710,7 +28708,7 @@ mod tests {
             ),
         )
         .position;
-        one.eye = one.at.dot(one.over());
+        one.plant_the_eye();
         // **Straight east, which is the line the gateway is on.** It was
         // 100 degrees, which over a hundred metres drifts seventeen north
         // of the crown, and spec 0304's wall now stands round the
@@ -28784,7 +28782,7 @@ mod tests {
         let start = vec3(foot.x - 1.0, 0.1, foot.z);
 
         one.at = world::placed(start);
-        one.eye = start.y;
+        one.plant_the_eye();
         // yaw nought faces -z, and the climb runs toward -x
         one.yaw = -std::f32::consts::FRAC_PI_2 + askew;
         one.pitch = 0.0;
@@ -29350,7 +29348,7 @@ mod tests {
         let at = vec3(ball.x, glass::UP, ball.z + 2.0);
 
         game.at = at;
-        game.eye = at.y;
+        game.plant_the_eye();
         // yaw nought faces -z, which is from here towards the ball
         game.yaw = 0.0;
         game.pitch = 0.0;
@@ -29362,7 +29360,7 @@ mod tests {
         for _ in 0..240 {
             let (next, falling) = game.gone(wish, SPEED, 1.0 / 60.0);
             game.at = next;
-            game.eye = next.y;
+            game.plant_the_eye();
             game.falling = falling;
 
             if game.went_through {
@@ -29704,7 +29702,6 @@ mod tests {
         let mut game = at_the_door();
 
         game.at = vec3(-1.07, -0.74, -18.95);
-        game.eye = game.at.y + EYE;
         game.yaw = (-177.8_f32).to_radians();
         game.pitch = (-6.5_f32).to_radians();
 
@@ -30021,7 +30018,6 @@ mod tests {
 
         let mut asked = |game: &mut Arcade| {
             game.at = vec3(foot.x, 0.0, foot.z);
-            game.eye = EYE;
             game.update(0.0, &mut geometry, &mut text, &sound);
 
             (game.sees_outdoors, game.the_sky_reaches_me())
@@ -30283,7 +30279,7 @@ mod tests {
         let at = vec3(ball.x, glass::UP, ball.z + 2.0);
 
         game.at = at;
-        game.eye = at.y;
+        game.plant_the_eye();
         game.yaw = 0.0;
         game.pitch = 0.0;
 
@@ -30344,7 +30340,7 @@ mod tests {
         let at = vec3(ball.x, glass::UP, ball.z + 2.0);
 
         game.at = at;
-        game.eye = at.y;
+        game.plant_the_eye();
         game.yaw = 0.0;
         game.pitch = 0.0;
 
@@ -30376,7 +30372,7 @@ mod tests {
         let was = vec3(garden.center().x, 0.0, garden.center().z);
 
         game.at = was;
-        game.eye = was.y;
+        game.plant_the_eye();
         game.falling = 0.0;
         game.let_go();
         game.yaw = std::f32::consts::FRAC_PI_2;
@@ -30423,7 +30419,7 @@ mod tests {
         let at = vec3(ball.x, glass::UP, ball.z + 2.0);
 
         game.at = at;
-        game.eye = at.y;
+        game.plant_the_eye();
         game.yaw = 0.0;
         game.pitch = 0.0;
 
@@ -30434,7 +30430,7 @@ mod tests {
             let (next, falling) = game.gone(wish, SPEED, 1.0 / 60.0);
 
             game.at = next;
-            game.eye = next.y;
+            game.plant_the_eye();
             game.falling = falling;
 
             if game.went_through && moved_at.is_none() {
@@ -30483,7 +30479,7 @@ mod tests {
 
         game.layer = layers::ELYSIUM;
         game.at = at;
-        game.eye = at.y;
+        game.plant_the_eye();
         game.yaw = 0.0;
         game.pitch = 0.0;
 
@@ -30547,7 +30543,7 @@ mod tests {
         let at = vec3(ball.x, glass::UP, ball.z + radius + elysium::AT_IT * 0.8);
 
         game.at = at;
-        game.eye = at.y;
+        game.plant_the_eye();
         game.yaw = 0.0;
         game.pitch = 0.0;
 
@@ -30555,7 +30551,7 @@ mod tests {
         let (next, falling) = game.gone(wish, SPEED, 1.0 / 60.0);
 
         game.at = next;
-        game.eye = next.y;
+        game.plant_the_eye();
         game.falling = falling;
 
         assert!(
@@ -30587,7 +30583,7 @@ mod tests {
         let at = vec3(ball.x, glass::UP, ball.z + 2.0);
 
         game.at = at;
-        game.eye = at.y;
+        game.plant_the_eye();
         game.yaw = 0.0;
         game.pitch = 0.0;
 
@@ -30601,7 +30597,7 @@ mod tests {
 
             let (next, falling) = game.gone(wish, SPEED, 1.0 / 60.0);
             game.at = next;
-            game.eye = next.y;
+            game.plant_the_eye();
             game.falling = falling;
 
             if game.went_through {
@@ -30631,7 +30627,7 @@ mod tests {
         let at = vec3(ball.x, glass::UP, ball.z + 2.0);
 
         game.at = at;
-        game.eye = at.y;
+        game.plant_the_eye();
         game.yaw = 0.0;
         game.pitch = 0.0;
 
@@ -30645,7 +30641,7 @@ mod tests {
             let (next, falling) = game.gone(wish, SPEED, 1.0 / 60.0);
 
             game.at = next;
-            game.eye = next.y;
+            game.plant_the_eye();
             game.falling = falling;
 
             if game.went_through {
@@ -30675,7 +30671,7 @@ mod tests {
         let at = vec3(ball.x, glass::UP, ball.z + 2.0);
 
         game.at = at;
-        game.eye = at.y;
+        game.plant_the_eye();
         game.yaw = 0.0;
         game.pitch = 0.0;
 
@@ -30694,7 +30690,7 @@ mod tests {
             let (next, falling) = game.gone(wish, SPEED, 1.0 / 60.0);
 
             game.at = next;
-            game.eye = next.y;
+            game.plant_the_eye();
             game.falling = falling;
 
             if game.went_through {
@@ -31189,7 +31185,7 @@ mod tests {
             // world `y`, and once the eye stopped being level with it the
             // camera went off down the slope and the room's own lamps
             // stopped answering.
-            arcade.eye = arcade.at.dot(arcade.over());
+            arcade.plant_the_eye();
         };
 
         stand(&mut arcade, vec3(middle.x, 150.0, middle.z));
@@ -32184,17 +32180,16 @@ mod tests {
             let (most, least) = sky::fogged_most_and_least(since, deck);
             let at = |way: Vec3| world::middle() + way * (world::radius() + sky::deck_up(deck));
 
-            // the eye is `self.eye + EYE` off the ground and the arcade is
-            // not riding, so `over` is straight up and this stands the eye
+            // the eye is `EYE` off the ground and the arcade is not
+            // riding, so `over` is straight up and this stands the eye
             // exactly where the scan was asked
             let stood = |one: &mut Arcade, point: Vec3| {
                 // **So that `looking_from` lands on the point**, which is
                 // what this test is about: it wants the eye inside the
-                // deck and the deck is a shell round the world. Set the
-                // feet there and put the eye back down by `EYE`, and the
-                // two cancel whatever your up is. Spec 0136.
-                one.at = point;
-                one.eye = one.at.dot(one.over()) - EYE;
+                // deck and the deck is a shell round the world. The feet
+                // go `EYE` below it along whatever your up is, which is
+                // the same two cancelling. Spec 0136.
+                one.at = point - one.over() * EYE;
                 one.since = since;
                 one.sees_outdoors = true;
             };
@@ -33359,7 +33354,7 @@ mod tests {
         one.going = Going::Flying;
         one.at = world::placed(vec3(out, over, 0.0));
         one.carried = None;
-        one.eye = over;
+        one.plant_the_eye();
         one.yaw = yaw;
         one.pitch = 0.0;
         one
@@ -33655,7 +33650,7 @@ mod tests {
         one.eye_turn = held;
         one.stand(Pose {
             at: one.at,
-            eye: one.eye,
+            eye: one.looking_from().y,
             yaw: 0.0,
             pitch: 0.0,
             since: 0.0,
@@ -33917,18 +33912,19 @@ mod tests {
         let dt = 1.0 / 60.0;
         let mut one = Arcade::new();
 
-        // feet well above the eye, which is what a climb looks like a frame
-        // at a time. High enough that the frame cannot close the gap by
-        // falling instead.
+        // the eye four metres behind the feet, which is what a climb
+        // looks like a frame at a time. Far enough that the frame cannot
+        // close the gap by falling instead.
         one.at.y = 4.0;
-        one.eye = 0.0;
+        one.eye_behind = 4.0;
+        one.eye_behind_half = 4.0;
         one.aimed_and_moved(dt);
 
         assert!(
-            one.eye > 0.0,
-            "a frame of aiming left the eye at {:.3} with the feet at {:.3}",
-            one.eye,
-            one.at.y
+            one.eye_behind < 4.0,
+            "a frame of aiming left the eye {:.3} behind the feet, where it \
+             started 4",
+            one.eye_behind
         );
     }
 
@@ -34035,6 +34031,68 @@ mod tests {
              the body alone changes by {:.1}",
             worst,
             bare
+        );
+    }
+
+    /// Spec 0298: and the eye rides level across this ball.
+    ///
+    /// **Walked rather than reasoned, because what broke it was a
+    /// projection.** Jake, 2026-12-27, having strafed across the
+    /// steading and done nothing else: *something is happening with
+    /// vertical motion.* The eye's lag was held as a height along up,
+    /// `at.dot(over)`, and up on Valhalla's ball `over` turns under you
+    /// as you walk while `at` is three thousand metres from the world's
+    /// origin, so that number moved most of a metre over four metres of
+    /// level ground and the eye chased it. Every test over the eye drove
+    /// `eased_eye` with a staircase, which is the arithmetic and not the
+    /// place, so none of them could see it. This one walks.
+    #[test]
+    fn the_eye_rides_level_across_the_steading() {
+        let dt = 1.0 / 60.0;
+        let mut one = on_a_finished_bridge();
+        let reaches = one.room.reaches;
+        let middle = valhalla::at(reaches);
+
+        // the yard, where Jake was: on the ball and twenty-six hundred
+        // metres from the world's origin, which together are what broke
+        // this
+        one.at = landmark::posed(reaches, vec3(middle.x + 6.0, middle.y, middle.z - 8.0));
+        one.yaw = 0.0;
+        one.pitch = 0.0;
+        one.plant_the_eye();
+
+        // standing, until the body has found the ground under it and the
+        // roll has come round to the ball's own up
+        for _ in 0..180 {
+            one.aimed_and_moved(dt);
+        }
+
+        let (stood, settled) = (one.at, one.eye_behind);
+        let (mut worst, mut went) = (0.0f32, 0.0f32);
+
+        // and then left and right, four seconds of it, which is what he did
+        for frame in 0..240 {
+            one.walking = [false, false, frame % 120 < 60, frame % 120 >= 60];
+            one.aimed_and_moved(dt);
+
+            let over = one.over();
+            let off = one.looking_from() - (one.at + over * EYE);
+
+            worst = worst.max(off.length());
+            went = went.max(one.at.distance(stood));
+        }
+
+        assert!(
+            went > 2.0,
+            "the body only covered {:.2} metres, so this walked nowhere",
+            went
+        );
+        assert!(
+            worst < 0.02,
+            "strafing {:.1} metres across level ground stood the camera {:.3}              off the head it belongs on, and it was {:.4} behind before a step              was taken",
+            went,
+            worst,
+            settled
         );
     }
 
@@ -34782,7 +34840,7 @@ mod tests {
         // at the feet, which is where it rests, and which is a touch over
         // `at.y` because the ground is a ball and this stands eight metres
         // off the middle of it
-        one.eye = one.at.dot(one.over());
+        one.plant_the_eye();
         one.yaw = 225f32.to_radians();
         one.pitch = 25f32.to_radians();
         one.since = 931.4;
@@ -35005,7 +35063,6 @@ mod tests {
         let mut one = Arcade::new();
 
         one.at = vec3(-95.61, -0.02, -50.24);
-        one.eye = -0.02;
         one.yaw = 53.5f32.to_radians();
         one.pitch = 12.1f32.to_radians();
         one.since = 960.0;
@@ -35051,7 +35108,6 @@ mod tests {
         let mut again = Arcade::new();
 
         again.at = vec3(4.0, 0.0, 4.0);
-        again.eye = 0.0;
         again.stand(back);
 
         assert_eq!(
@@ -36400,7 +36456,7 @@ mod tests {
 
             one.going = if godly { Going::Godly } else { Going::Flying };
             one.at = world::placed(vec3(-30.0, 8.0, 40.0));
-            one.eye = one.at.y;
+            one.plant_the_eye();
             one.falling = 0.0;
             one.pitch = -FLOWN_PITCH_LIMIT;
             one.walking = [true, false, false, false];
@@ -36447,7 +36503,6 @@ mod tests {
 
         for out in [10.0f32, 60.0, 140.0] {
             one.at = world::placed(vec3(-24.0, EYE, out));
-            one.eye = EYE;
 
             assert_eq!(
                 one.my_room(),

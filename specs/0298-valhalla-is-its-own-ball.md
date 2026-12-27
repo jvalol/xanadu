@@ -358,6 +358,8 @@ his fall began.
   alone. — `valhalla::tests::this_ball_holds_you_up_over_its_own_ground_and_not_out_over_the_bridge`
 - You cannot walk off the edge of the
   world. — `valhalla::tests::you_cannot_walk_off_the_edge_of_the_world`
+- The eye rides level across it, so walking the yard is not a rise and a
+  fall. — `tests::the_eye_rides_level_across_the_steading`
 - A walk in a frame is a walk in that frame and not along the world's
   own up. — `world::tests::a_walk_in_the_frame_is_not_a_walk_along_y`
 - The sill runs under the doorway and lies flat there —
@@ -383,3 +385,43 @@ little down and a tighter ball falls away under it sooner. The cost is on
 the other side of `set_into`: a rigid building is bedded twice as deep as
 it was at a hundred and sixty, which for the hall is forty-five
 centimetres at its middle.
+
+## 2026-12-27: something is happening with vertical motion
+
+Jake, having strafed across the yard and done nothing else.
+
+The eye lags the feet by design, so a stair is climbed by the body and
+not by the view: spec 0054. What it lagged was a height, `self.eye`,
+and the only thing the camera ever read was the difference between that
+height and `at.dot(over)`.
+
+On this ball that difference moves without anybody climbing anything.
+`over` turns a degree and a half for every metre walked up here, and
+`at` is twenty-six hundred metres from the world's origin, so the dot
+carries most of that distance round with it: four metres of strafing
+swung it 0.73 of a metre. The eye chased that and the view rose and
+fell by most of a head's height, which from inside is the ground
+breathing.
+
+It is the same fault as the one `stand` found in the pose's fourth
+number, where the same dot put the eye 417 metres under the floor. A
+projection of an absolute position onto a rotating axis is not a
+height, and three places had treated it as one.
+
+So the lag is kept as the lag: `Arcade::eye_behind`, how far the eye is
+below the feet, fed by the rise the body actually made that frame,
+which is a difference between two places the body has been rather than
+between two projections of where it is. The flat world is untouched,
+since there `over` is `Y` and the two readings agree exactly.
+
+Everything that set the eye to a height now sets the feet and lets the
+camera sit `EYE` over them, which is one way of saying where somebody
+is standing rather than two that have to agree. The pose's fourth
+number is a readout and no longer a setting.
+
+`the_eye_rides_level_across_the_steading` walks the yard the way he
+did. The control is feeding the lag from the dot again, which stands
+the camera 0.42 off the head where the fix holds it under 0.02. Every
+other test over this eye drove `eased_eye` with a staircase, which is
+the arithmetic and not the place, so none of them could have seen it.
+
