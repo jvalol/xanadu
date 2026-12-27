@@ -255,10 +255,25 @@ pub const CLOAK_TALL: f32 = 0.35;
 /// shoulder is the thing the cloth has to clear rather than a place it
 /// turns, and `the_cloak_covers_the_shoulders` reads it off whatever
 /// the rows either side give.
+///
+/// **And it is as narrow as the arms under it allow.** Jake,
+/// 2026-12-27, off a clip: *nobody wears a top that is nearly twice
+/// the width of their own shoulders, it looks ridiculous.* It was
+/// 0.70 at the hem and 0.787 at the crest of a fold, against arms
+/// spanning 0.50 and a head 0.15 across: five and a quarter heads
+/// wide on a body three heads across the shoulders. Every
+/// centimetre of it was being spent twice, once to clear the arm and
+/// again on a flare below the arm that has nothing to clear.
+///
+/// So the hem is the shoulder's own width and the cloth hangs plumb
+/// from there, and the shoulder's width is what
+/// `the_cloak_covers_the_shoulders` asks for and a twentieth more. The
+/// rest of the way down is nothing to cover, so there is nothing to
+/// pay for.
 const CLOAK_SHAPE: [(f32, f32); 6] = [
-    (0.00, 0.700),
-    (0.45, 0.690),
-    (0.72, 0.680),
+    (0.00, 0.650),
+    (0.45, 0.650),
+    (0.72, 0.645),
     (0.86, 0.420),
     (0.95, 0.235),
     (1.00, 0.160),
@@ -2399,38 +2414,50 @@ mod tests {
         }
     }
 
+    /// **At every height the cloth hangs over, and not one.** This
+    /// used to ask the cloth at the shoulder line to clear the arm at
+    /// its thickest, which is ten centimetres lower, and it was the
+    /// widest thing in the garment: the mantle paid for a bulge that
+    /// sits under a part of the cloth nine centimetres wider than the
+    /// part being measured. Jake, 2026-12-27: *nobody wears a top
+    /// that is nearly twice the width of their own shoulders.* A test
+    /// written to the worst case anywhere is a garment cut to it.
     #[test]
     fn the_cloak_covers_the_shoulders() {
-        // the arm at its thickest anywhere down the bone, which is what
-        // has to be under the cloth
-        let thickest = (0..=40)
-            .map(|n| limb_wide(n as f32 / 40.0))
-            .fold(0.0f32, f32::max);
-        // where the cloth is at the height the arm hangs from
-        let up = (CLOAK_FROM - ARM_FROM) / CLOAK_TALL;
-        let v = 1.0 - up;
-
         for seed in 0..400 {
             let build = built(seed);
-            // the trough of a fold and not the crest, since an arm
-            // showing through the narrow part of the cloth is an arm
-            // showing through
-            let dip = (0..180)
-                .map(|n| cloak_fold(n as f32 * 0.0349, v))
-                .fold(f32::MAX, f32::min);
-            let cloth = cloak_profile(v).1 * dip * build.girth;
-            let arms = (ARMS_APART + thickest * ARM_THIN * 0.5) * build.wide * 2.0;
 
-            // a twentieth clear and not a hair, because this is a
-            // number on a boundary otherwise and a number on a boundary
-            // passes and fails as anything near it moves
-            assert!(
-                cloth > arms * 1.05,
-                "build {} has shoulders {:.3} across under {:.3} of cloth",
-                seed,
-                arms,
-                cloth
-            );
+            for n in 0..=20 {
+                let f = n as f32 / 20.0;
+                let (out, _, round, y) = arm_at(f, &build);
+                let v = 1.0 - (CLOAK_FROM - y) / CLOAK_TALL;
+
+                // past the hem there is no cloth to be under
+                if !(0.0..=1.0).contains(&v) {
+                    continue;
+                }
+
+                // the trough of a fold and not the crest, since an arm
+                // showing through the narrow part of the cloth is an
+                // arm showing through
+                let dip = (0..180)
+                    .map(|m| cloak_fold(m as f32 * 0.0349, v))
+                    .fold(f32::MAX, f32::min);
+                let cloth = cloak_profile(v).1 * 0.5 * dip * build.girth;
+
+                // a twentieth clear and not a hair, because this is a
+                // number on a boundary otherwise and a number on a
+                // boundary passes and fails as anything near it moves
+                assert!(
+                    cloth > (out + round) * 1.05,
+                    "build {} reaches {:.4} out at {:.2} down the arm, under \
+                     {:.4} of cloth",
+                    seed,
+                    out + round,
+                    f,
+                    cloth
+                );
+            }
         }
     }
 

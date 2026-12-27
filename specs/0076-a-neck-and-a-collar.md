@@ -97,7 +97,8 @@ now asks each of them to be a part of a body rather than a unit shape.
 - A villager draws at two metres, where the garment is. — `tests::the_villager_is_drawn_close`
 - The cloak is narrow at the throat and wide at the hem, all the way down.
   — `people::tests::the_cloak_hangs_wider_as_it_falls`
-- It is over the shoulders on every build, not between them.
+- It is over the shoulders on every build, not between them, at every
+  height the cloth hangs over.
   — `people::tests::the_cloak_covers_the_shoulders`
 - It stops above the belt, so the body under it is still a body.
   — `people::tests::the_cloak_leaves_the_belt_showing`
@@ -329,3 +330,39 @@ where it goes over. And the folds are no longer an even rosette: eight of one
 depth at one spacing is a pie crust, so a slower crease of three is laid over
 them, which closes at the seam and lines up with eight only once the whole
 way round.
+
+## 2026-12-27: a top twice the width of the shoulders
+
+Jake, off a clip: *nobody wears a top that is nearly twice the width of
+their own shoulders, it looks ridiculous.*
+
+He is reading the ratio right. The cloth was 0.70 across at the hem and
+0.787 at the crest of a fold, which is 5.05 head-widths, over arms
+spanning 0.455 at the shoulder, which is 2.92. A person's shoulders are
+about three heads and a cape over them about three and a half.
+
+**A third of the excess was a test written to the worst case
+anywhere.** `the_cloak_covers_the_shoulders` asked the cloth at the
+shoulder line to clear the arm at its thickest point, which is ten
+centimetres lower, at the middle of the upper arm. The cloth there is
+wider than the cloth being measured, so the garment was cut to a bulge
+that sits under a different part of it. It asks at every height now,
+walking the same `arm_at` the arm tests use, and the hem comes in from
+0.70 to 0.65.
+
+**The rest of the excess is not the garment's.** What the cloth has to
+clear is the upper arm at 0.521 across, and the arm is where it is
+because the torso is 0.45 at the shoulder: an arm any further in
+disappears inside the body, which is the fault of the morning. 0.45 is
+2.9 heads, which is a whole person's shoulder width being spent on the
+chest alone, and then the arms hang outside that and the cloth outside
+them. The chain is torso, arms, cloth, and the first link is the one
+with the slack in it. Not taken here, because it reshapes every figure
+in the building and the 0.45 is Jake's own pick from four shapes on
+2026-11-09.
+
+**And below the shoulder the cloth now hangs plumb.** The hem used to
+be wider than the chest, on the rule that cloth falls away as it goes
+down. It does, over a shoulder; below the shoulder there is nothing
+left to clear and every millimetre of flare is paid for in silhouette.
+
