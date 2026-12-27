@@ -391,6 +391,38 @@ rendered beside this one. It is not taken, because that number is
 Jake's own pick from four shapes he was shown on 2026-11-09 and the
 note beside it says so.
 
+## The lean went the wrong way, 2026-12-27
+
+Jake, on a clip the same hour the section above was written: *the arms
+go through the torso and thighs.*
+
+**Out of plumb was tipping every arm across its own chest.** A
+right-handed turn about the way somebody faces carries their right arm
+inward, not outward, so the six and a half degrees meant to open
+daylight at the wrist closed it instead: the shoulder at 0.195 of the
+middle, the elbow at 0.165 and the wrist at 0.142, against a coat hem
+reaching 0.19 and a thigh reaching 0.153. The hand is 0.085 across, so
+half of it was inside the trousers. One sign.
+
+**And three tests held the wrong answer in place.** The clearances
+here were all written as a second account of where an arm is — the
+same trigonometry, by hand, in the test — and that copy took its sign
+from the sentence in the doc comment rather than from the rotation in
+the code. So the tests agreed with the prose, the prose agreed with
+the intent, and the only thing that disagreed was the building. A test
+that models the thing it is testing tests the model.
+
+So there is one answer now. `people::arm_turn` is the whole rotation,
+the draw calls it, and the tests call it rather than deriving it
+again; `arm_at` places real points along the bones it returns. With
+the sign the other way round, four of the six arm tests fail, where
+before the fix only the two newest did.
+
+**The one line that would have caught it** asks nothing about the
+coat, the depth or the waist. It asks whether the wrist is further
+from the middle than the shoulder it hangs from, which is what "out of
+plumb" means and is the first thing that stopped being true.
+
 ## Acceptance criteria
 
 - Every coat has trousers that stand at least `people::APART` off it
@@ -404,6 +436,10 @@ note beside it says so.
   down. — `people::tests::an_arm_hangs_behind_the_chest`
 - And there is daylight between the two below the elbow. —
   `people::tests::an_arm_clears_the_waist_below_the_elbow`
+- An arm leans away from the body rather than across it. —
+  `people::tests::an_arm_leans_away_from_the_body`
+- And the hand it ends in hangs clear of the thigh. —
+  `people::tests::a_hand_hangs_clear_of_the_thigh`
 - The fingertips hang at 0.39 of the height. —
   `people::tests::a_hand_hangs_where_the_canon_puts_it`
 - A head is 0.66 of its height across and 0.85 through. —

@@ -10860,10 +10860,6 @@ impl Arcade {
             // `side` either way, because an axis the whole closure already
             // shares cannot drift from one of them again.
             let swung = |angle: f32| glam::Quat::from_axis_angle(side, angle) * turn;
-            // **An arm hangs off a leaning torso and a leg does not.** The
-            // two were one closure, which is a body whose arms stay where
-            // its shoulders were.
-            let reached = |angle: f32| glam::Quat::from_axis_angle(side, angle) * held;
             let hangs = |by: glam::Quat, far: f32| by * vec3(0.0, -far * built.tall, 0.0);
 
             scene.push_material(
@@ -11396,10 +11392,17 @@ impl Arcade {
                 // the waist. Spec 0335: plumb, the whole limb lay
                 // flush along the coat and the figure read as
                 // armless from behind.
-                let leaned = |angle: f32| {
-                    glam::Quat::from_axis_angle(ahead, people::ARMS_OFF_PLUMB * out)
-                        * reached(angle)
-                };
+                //
+                // `people::arm_turn` and not the two turns written
+                // out here, which is how the lean came to be tipping
+                // every arm across its own chest with a test that
+                // said otherwise.
+                //
+                // **It is handed `held` and not `turn`**, because an
+                // arm hangs off a leaning torso and a leg does not:
+                // the two were one closure once, which is a body
+                // whose arms stay where its shoulders were.
+                let leaned = |angle: f32| people::arm_turn(side, ahead, held, angle, out);
                 let arm_upper = leaned(shoulder);
                 // **Both off the girth and not the width.** Where a
                 // shoulder sits is a fact about the chest it hangs

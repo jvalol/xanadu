@@ -1175,7 +1175,47 @@ pub const ARMS_APART: f32 = 0.195;
 /// hangs. It puts a centimetre and a half between the elbow and the
 /// waist and nearly four at the wrist, and leaves the shoulder
 /// touching.
+///
+/// **Which way is out is [`arm_turn`]'s to say and nobody else's.**
+/// This tipped the arm the wrong way for a day: a positive turn about
+/// the walker's own forward carries the right arm across the chest,
+/// not away from it, so the wrist came in to 0.142 where the thigh
+/// reaches 0.153 and the coat's hem 0.19. Jake, 2026-12-27: *the arms
+/// go through the torso and thighs.* The test that was meant to hold
+/// the clearance wrote the sign out a second time, in its own model of
+/// where an arm is, and got it the same way round as the doc rather
+/// than the same way round as the code, so it agreed with the comment
+/// while the picture disagreed with both.
 pub const ARMS_OFF_PLUMB: f32 = 0.113;
+
+/// Which way an arm hangs: swung by `angle`, then tipped
+/// [`ARMS_OFF_PLUMB`] away from the body on whichever side `out` says.
+///
+/// **One answer to where an arm is.** The draw used to build this
+/// itself and the tests built their own copy of it, which is two
+/// accounts of one rotation and they came apart on the sign. Anything
+/// that wants to know where an arm points asks here.
+///
+/// `side` is the walker's own right, `ahead` the way they face, and
+/// `held` the turn of the torso the arm hangs off. The lean is about
+/// `ahead` rather than `side`, so it is spent as the arm swings
+/// forward: a limb that has swung a right angle is pointing along the
+/// axis it would be tipped about, and the clearance it buys at rest is
+/// gone. That is on purpose, because an arm held out in front has the
+/// whole of the body behind it and needs none.
+pub fn arm_turn(
+    side: glam::Vec3,
+    ahead: glam::Vec3,
+    held: glam::Quat,
+    angle: f32,
+    out: f32,
+) -> glam::Quat {
+    // negated, because a right-handed turn about the way somebody
+    // faces takes their right arm across them rather than away
+    glam::Quat::from_axis_angle(ahead, -ARMS_OFF_PLUMB * out)
+        * glam::Quat::from_axis_angle(side, angle)
+        * held
+}
 
 /// How far behind the middle of the body a shoulder joint sits.
 ///
@@ -3473,15 +3513,84 @@ mod tests {
     /// `1 - KNEE_AT + v * KNEE_AT` with `v` falling from one at the
     /// joint, and the shin's `v * (1 - KNEE_AT)` picks up where it
     /// left off, so the two agree on one expression.
+    /// **Turned by `arm_turn` and not by this writing the turn out
+    /// again.** The first of these did write it out, with the lean's
+    /// sign the way the doc described it rather than the way the code
+    /// computed it, and passed on a figure whose arms were going
+    /// through its own thighs. A test that builds its own model of
+    /// the thing it is testing tests the model.
     fn arm_at(f: f32, build: &Build) -> (f32, f32, f32, f32) {
-        let (sin, cos) = ARMS_OFF_PLUMB.sin_cos();
+        // the walker's own right, the way they face, and no swing:
+        // an arm at rest, which is what every clearance here is about
+        let (side, ahead) = (glam::Vec3::X, -glam::Vec3::Z);
+        let turn = arm_turn(side, ahead, glam::Quat::IDENTITY, 0.0, 1.0);
+        let at = glam::vec3(
+            ARMS_APART * build.girth,
+            ARM_FROM,
+            ARMS_BEHIND * build.girth,
+        ) + turn * glam::vec3(0.0, -ARM_TALL * f * build.tall, 0.0);
 
         (
-            (ARMS_APART + ARM_TALL * f * sin) * build.girth,
-            ARMS_BEHIND * build.girth,
+            at.x,
+            at.z,
             limb_wide(1.0 - f) * ARM_THIN * 0.5 * build.wide,
-            ARM_FROM - ARM_TALL * f * cos * build.tall,
+            at.y,
         )
+    }
+
+    /// Spec 0335: an arm leans away from the body, not across it.
+    ///
+    /// **The one line that would have caught the sign.** Everything
+    /// else here asks whether an arm clears the body at some height,
+    /// and every one of them passed while the arms hung inside the
+    /// coat, because they were all reading the same wrong model. This
+    /// asks the question the constant's own name asks: is the wrist
+    /// further out than the shoulder it hangs from.
+    #[test]
+    fn an_arm_leans_away_from_the_body() {
+        for seed in 0..400usize {
+            let build = built(seed);
+            let (shoulder, ..) = arm_at(0.0, &build);
+            let (wrist, ..) = arm_at(1.0, &build);
+
+            assert!(
+                wrist > shoulder + 0.03,
+                "build {} hangs its shoulder {:.4} out and its wrist {:.4}, so the \
+                 arm leans {} the body",
+                seed,
+                shoulder,
+                wrist,
+                match wrist < shoulder {
+                    true => "across",
+                    false => "straight down",
+                }
+            );
+        }
+    }
+
+    /// Spec 0335: and the hand it ends in is clear of the thigh.
+    ///
+    /// **An arm that leans the wrong way ends in somebody's leg.** The
+    /// wrist came in to 0.142 of the middle with a hand 0.085 across,
+    /// so its inner edge was at 0.0995 and the thigh's outer at 0.153:
+    /// four and a half centimetres of hand inside the trousers, which
+    /// is half of it. Jake, 2026-12-27, off a clip.
+    #[test]
+    fn a_hand_hangs_clear_of_the_thigh() {
+        for seed in 0..400usize {
+            let build = built(seed);
+            let (out, ..) = arm_at(1.0, &build);
+            let hand = out - HAND_WIDE * 0.5 * build.wide;
+            let thigh = (LEGS_APART + thigh_profile(1.0).1 * 0.5) * build.wide;
+
+            assert!(
+                hand > thigh,
+                "build {} brings its hand in to {:.4} and its thigh out to {:.4}",
+                seed,
+                hand,
+                thigh
+            );
+        }
     }
 
     /// Spec 0335: an arm stands clear of the body behind it.
