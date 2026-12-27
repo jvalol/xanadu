@@ -2068,6 +2068,8 @@ struct Arcade {
     /// Spec 0356.
     lathe: Option<MeshId>,
     chequer: Option<TextureId>,
+    men: Option<[MeshId; 6]>,
+    foot_arm: Option<MeshId>,
     hay: Option<MeshId>,
     /// And what you are carrying out of it, which grows as you walk the
     /// diagonal and is the guest the desk cannot house.
@@ -3252,6 +3254,8 @@ impl Arcade {
             cinders: Vec::new(),
             lathe: None,
             chequer: None,
+            men: None,
+            foot_arm: None,
             hay: None,
             gate: 0.0,
             trail,
@@ -12531,6 +12535,33 @@ impl Arcade {
                         None => scene.push_plain(cube, &laid, aim::BOOKCASE),
                     }
                 }
+                // **Four arms and not the two boxes it collides
+                // with.** One arm turned round the post four times:
+                // see `chess::foot_arm`. The two pieces that carry
+                // the collider are drawn once between them, by the
+                // first of the pair, so the cross is not laid twice.
+                chess::Of::Foot => {
+                    if one.size.x < one.size.z {
+                        continue;
+                    }
+
+                    let Some(arm) = self.foot_arm else {
+                        continue;
+                    };
+
+                    for quarter in 0..4 {
+                        scene.push_textured(
+                            arm,
+                            self.board(one.at),
+                            &Transform::at(vec3(one.at.x, one.at.y - one.size.y * 0.5, one.at.z))
+                                .with_rotation(glam::Quat::from_rotation_y(
+                                    quarter as f32 * std::f32::consts::FRAC_PI_2,
+                                )),
+                            aim::BOOKCASE,
+                            aim::MATTE,
+                        );
+                    }
+                }
                 chess::Of::Turned => {
                     // **A lathe stands on its foot.** `cellar::turned`
                     // runs its profile from nought at the bottom to one
@@ -12550,6 +12581,47 @@ impl Arcade {
                         ),
                         None => scene.push_plain(cube, &stands, aim::BOOKCASE),
                     }
+                }
+            }
+        }
+
+        self.draw_the_men(scene, cube, reaches);
+    }
+
+    /// The men on the board. Spec 0356 as amended 2026-12-27.
+    fn draw_the_men(&self, scene: &mut Scene, cube: MeshId, reaches: f32) {
+        let Some(men) = self.men else {
+            return;
+        };
+
+        for stood in chess::men(reaches) {
+            let paint = match stood.white {
+                true => chess::MAN_PALE,
+                false => chess::MAN_DARK,
+            };
+            // **The wheel stands a man on his own foot**, as it does
+            // the pedestal: the profiles run from nought at the base,
+            // so this places the square's face and not a middle.
+            let stands =
+                Transform::at(stood.at).with_rotation(glam::Quat::from_rotation_y(stood.turn));
+
+            scene.push_plain(men[stood.man as usize], &stands, paint);
+
+            // and the one thing on a chessman that no wheel makes
+            if stood.man == chess::Man::King {
+                for size in [
+                    vec3(chess::CROSS_LONG, chess::CROSS_THICK, chess::CROSS_THICK),
+                    vec3(chess::CROSS_THICK, chess::CROSS_UP, chess::CROSS_THICK),
+                ] {
+                    scene.push_plain(
+                        cube,
+                        &Transform::at(
+                            stood.at + Vec3::Y * (chess::CROSS_FROM + chess::CROSS_UP * 0.5),
+                        )
+                        .with_rotation(glam::Quat::from_rotation_y(stood.turn))
+                        .with_scale(size),
+                        paint,
+                    );
                 }
             }
         }
@@ -17466,6 +17538,29 @@ impl Game for Arcade {
             .collect();
         self.lathe = Some(renderer.add_mesh(&cellar::turned(chess::SIDES, 18, chess::turning)));
         self.chequer = Some(renderer.add_texture(&chess::chequer()));
+        // **The men, at true size and not scaled off one turning.**
+        // Spec 0356 as amended: six shapes, and a pawn is not a king
+        // shrunk. The five that come off the wheel are their own
+        // profiles in metres; the knight is a swept section, because a
+        // lathe knight is a pawn in a hat.
+        self.men = Some([
+            renderer.add_mesh(&cellar::turned(chess::SIDES, 22, chess::pawn_profile)),
+            renderer.add_mesh(&cellar::turned(chess::SIDES, 22, chess::rook_profile)),
+            renderer.add_mesh(&{
+                let mut mesh =
+                    blitzkit::mesh::MeshData::surface(chess::SIDES, 26, chess::knight_point);
+                mesh.compute_normals();
+                mesh
+            }),
+            renderer.add_mesh(&cellar::turned(chess::SIDES, 26, chess::bishop_profile)),
+            renderer.add_mesh(&cellar::turned(chess::SIDES, 28, chess::queen_profile)),
+            renderer.add_mesh(&cellar::turned(chess::SIDES, 28, chess::king_profile)),
+        ]);
+        self.foot_arm = Some(renderer.add_mesh(&{
+            let mut mesh = blitzkit::mesh::MeshData::surface(chess::SIDES, 16, chess::foot_arm);
+            mesh.compute_normals();
+            mesh
+        }));
         self.hay = Some(renderer.add_mesh(&barn::hay_mesh()));
 
         // **Enough steps to have a skin.** A turned mesh with too few draws
@@ -33212,6 +33307,30 @@ mod tests {
         let (at, looking_at) = rooms::pose(reaches(), "cellar");
 
         looks_right("cellar", at, looking_at);
+    }
+
+    /// Spec 0356 as amended 2026-12-27: the men on the board.
+    ///
+    /// **Close and off the corner.** The room's own picture is from the
+    /// doorway, where a set three centimetres high is a texture: what
+    /// this holds is six shapes you can tell apart, which is the whole
+    /// of what the men are for.
+    #[test]
+    fn the_men_are_drawn() {
+        let board = chess::at(reaches());
+
+        // **Its own size and not `looks_right`'s.** The room pictures
+        // are 320 by 240, which is a board you can see and a set you
+        // cannot: at that size the six shapes are nine pixels each and
+        // the test holds nothing it is for.
+        blitzkit::picture::drawn_looks_right(
+            &reference("chess-men"),
+            (800, 600),
+            standing(
+                vec3(board.x + 0.34, 0.0, board.z + 0.48),
+                vec3(board.x - 0.02, chess::UP + 0.030, board.z - 0.08),
+            ),
+        );
     }
 
     /// Spec 0027: the space behind the wall, which is the one run this

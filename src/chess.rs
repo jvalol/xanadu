@@ -20,7 +20,7 @@
 //! proud, and the face that would have argued is buried.
 
 use blitzkit::collision::Aabb;
-use glam::{vec3, Vec3};
+use glam::{vec3, vec4, Vec3, Vec4};
 
 /// How high the table's top stands, and how thick it is.
 pub const UP: f32 = 0.74;
@@ -73,6 +73,8 @@ pub enum Of {
     Board,
     /// Off the wheel: the pedestal and the chairs' front legs.
     Turned,
+    /// One arm of the cross foot, which is swept rather than sawn.
+    Foot,
     /// The fireplace's own stone: the jambs, the breast and the hearth.
     Stone,
     /// The back of the firebox, which is the one dark thing in the room.
@@ -328,15 +330,21 @@ pub fn table(reaches: f32) -> Vec<Piece> {
             vec3(COLUMN, under - FOOT_UP, COLUMN),
             Of::Turned,
         ),
+        // **The cross foot is two boxes to walk into and four arms to
+        // look at.** What stops a shin is a pair of slabs and what is
+        // drawn is `foot_arm`, four times round: a collider shaped
+        // like the thing it stands for would be four swept solids
+        // where two boxes do, and the toe a body can walk its foot
+        // over is not worth the arithmetic.
         piece(
             vec3(at.x, FOOT_UP * 0.5, at.z),
             vec3(FOOT_LONG, FOOT_UP, FOOT_WIDE),
-            Of::Wood,
+            Of::Foot,
         ),
         piece(
             vec3(at.x, FOOT_UP * 0.5, at.z),
             vec3(FOOT_WIDE, FOOT_UP, FOOT_LONG),
-            Of::Wood,
+            Of::Foot,
         ),
     ]
 }
@@ -588,6 +596,74 @@ pub fn solid(reaches: f32) -> Vec<Aabb> {
         .collect()
 }
 
+/// The cross foot, swept rather than sawn.
+///
+/// **Two boxes was what spec 0356 shipped and said so**: *the cross
+/// foot is a plain cross, two boxes, unshaped, where the rest of the
+/// table is turned.* It reads as what it is, a pedestal standing on a
+/// plank, with the one unworked thing in the room directly under the
+/// one most worked.
+///
+/// Four arms sweeping out of the post and down to the floor. Each is
+/// its own surface: a section that is full at the post and narrows
+/// and lowers all the way out, coming to nothing at the toe, so the
+/// foot meets the boards rather than stopping above them. The sole is
+/// flat along its whole length, the way the body's own foot is.
+///
+/// One arm drawn four times, because four arms of one cross are one
+/// shape turned.
+fn foot_arm_at(v: f32) -> (f32, f32) {
+    const SWEEP: [(f32, f32, f32); 7] = [
+        (0.000, 0.115, 0.0900),
+        (0.250, 0.105, 0.0880),
+        (0.550, 0.082, 0.0720),
+        (0.800, 0.062, 0.0500),
+        (0.930, 0.055, 0.0380),
+        (0.975, 0.048, 0.0300),
+        (1.000, 0.000, 0.0000),
+    ];
+
+    let mut wide = SWEEP[SWEEP.len() - 1].1;
+    let mut tall = SWEEP[SWEEP.len() - 1].2;
+
+    for pair in SWEEP.windows(2) {
+        let (from, was_wide, was_tall) = pair[0];
+        let (to, is_wide, is_tall) = pair[1];
+
+        if v <= to {
+            let how_far = ((v - from) / (to - from).max(1e-6)).clamp(0.0, 1.0);
+
+            wide = was_wide + (is_wide - was_wide) * how_far;
+            tall = was_tall + (is_tall - was_tall) * how_far;
+            break;
+        }
+    }
+
+    (wide, tall)
+}
+
+/// How square the arm's section is: a sole with a rounded top, not an
+/// egg.
+pub const FOOT_SQUARE: f32 = 3.4;
+
+/// One point of an arm's surface. It runs out along `+z` from the
+/// post, and its sole is at nought.
+pub fn foot_arm(u: f32, v: f32) -> Vec3 {
+    let (wide, tall) = foot_arm_at(v);
+    let round = u * std::f32::consts::TAU;
+    let how = FOOT_SQUARE.max(2.0);
+    let (across, through) = (
+        round.cos().abs().powf(2.0 / how) * round.cos().signum(),
+        round.sin().abs().powf(2.0 / how) * round.sin().signum(),
+    );
+
+    vec3(
+        across * wide * 0.5,
+        tall * (1.0 + through) * 0.5,
+        v * FOOT_LONG * 0.5,
+    )
+}
+
 /// How many sides the turned work has.
 ///
 /// Sixteen. The pedestal is nineteen centimetres across and stands in a
@@ -612,6 +688,398 @@ pub fn turning(v: f32) -> (f32, f32) {
 
     (v, (0.42 + belly * 0.52 + collar).min(1.0))
 }
+
+/// The men.
+///
+/// **A set and not a board with nothing on it.** Spec 0356 shipped the
+/// furniture and said so: *no game. The board has no men on it.* Jake,
+/// then: *the game itself we can get to later.* This is the men, which
+/// is the half of "later" that is a thing to look at rather than a
+/// thing to play.
+///
+/// How big: a square is 0.07, which is a tournament board's, and a set
+/// is cut to its board. The king stands at 1.4 squares and the pawn at
+/// 0.7, which is the proportion every Staunton set has had since 1849.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Man {
+    Pawn,
+    Rook,
+    Knight,
+    Bishop,
+    Queen,
+    King,
+}
+
+/// One man, where he stands and which way he is turned.
+#[derive(Clone, Copy, Debug)]
+pub struct Stands {
+    pub man: Man,
+    pub white: bool,
+    pub at: Vec3,
+    pub turn: f32,
+}
+
+/// How wide one square is.
+pub const SQUARE: f32 = BOARD / SQUARES as f32;
+
+/// Where the middle of a square is, by file from white's left and rank
+/// from white's own back one, standing on the board's face.
+///
+/// **One account of where a square is.** The chequer picture and the
+/// men are two readings of one eight by eight grid, and two readings
+/// drift: this is what both go through, and
+/// `tests::the_men_stand_on_the_squares_the_picture_draws` is what
+/// holds them together.
+pub fn square(reaches: f32, file: u32, rank: u32) -> Vec3 {
+    let at = at(reaches);
+    let corner = BOARD * 0.5 - SQUARE * 0.5;
+
+    vec3(
+        at.x - corner + file as f32 * SQUARE,
+        UP + BOARD_PROUD,
+        at.z - corner + rank as f32 * SQUARE,
+    )
+}
+
+/// Whether a square is one of the pale ones.
+///
+/// Read off the same rule the picture is drawn by, rather than said
+/// twice.
+pub fn square_is_pale(file: u32, rank: u32) -> bool {
+    (file + rank).is_multiple_of(2)
+}
+
+/// Which of the two middle files the queen stands on, read off the
+/// chequer: she is on her own colour, which means the pale one of the
+/// two at the first rank.
+///
+/// **Read and not written down**, because the chequer is the one
+/// account of which squares are pale and a second account of it is
+/// the fault this building keeps finding. Change the picture and the
+/// set follows it.
+fn queens_file() -> u32 {
+    match square_is_pale(3, 0) {
+        true => 3,
+        false => 4,
+    }
+}
+
+/// The back rank, with the queen at three and the king at four, which
+/// is the order on a board whose a file is the queen's side.
+const BACK: [Man; 8] = [
+    Man::Rook,
+    Man::Knight,
+    Man::Bishop,
+    Man::Queen,
+    Man::King,
+    Man::Bishop,
+    Man::Knight,
+    Man::Rook,
+];
+
+/// Every man on the board, set up for a game nobody has started.
+///
+/// **The opening position and not a game half played.** The two chairs
+/// are drawn up at the board rather than pushed back, per spec 0356,
+/// because they are waiting for the people: a board set for a game
+/// that has not begun is the same sentence, and a board in the middle
+/// of one says the people have gone.
+pub fn men(reaches: f32) -> Vec<Stands> {
+    let mut all = Vec::with_capacity(32);
+
+    for (white, back, pawns) in [(true, 0, 1), (false, 7, 6)] {
+        // a knight looks at the other side
+        let turn = match white {
+            true => 0.0,
+            false => std::f32::consts::PI,
+        };
+
+        for file in 0..SQUARES {
+            // **Both colours read the rank the same way**, which is
+            // what puts the two queens on one file facing each other
+            // and the two kings on the next.
+            //
+            // Which of the middle two files is hers is the board's to
+            // say and not the set's, so it is read off the chequer by
+            // `queens_file` rather than written down here. Put her on
+            // the other and she is on the king's square and the king
+            // on hers, which is the one mistake in a set-up that
+            // everybody who plays sees at once.
+            let whose = match file {
+                3 | 4 => match file == queens_file() {
+                    true => 3,
+                    false => 4,
+                },
+                _ => file,
+            } as usize;
+
+            all.push(Stands {
+                man: BACK[whose],
+                white,
+                at: square(reaches, file, back),
+                turn,
+            });
+            all.push(Stands {
+                man: Man::Pawn,
+                white,
+                at: square(reaches, file, pawns),
+                turn,
+            });
+        }
+    }
+
+    all
+}
+
+/// Read a chessman's profile off a table of `(how far up, how wide)`,
+/// both in metres, with `v` running evenly across the rows.
+///
+/// **Evenly across the rows and not by height**, which is what
+/// `people::through` does and is wrong here: two rows at one height
+/// are a flat face, and a rook's top, a base's underside and the
+/// hollow in a castle are all that. Read by height the second of the
+/// pair is unreachable.
+fn shaped(table: &[(f32, f32)], v: f32) -> (f32, f32) {
+    let last = table.len() - 1;
+    let at = (v.clamp(0.0, 1.0) * last as f32).min(last as f32 - 1e-6);
+    let n = at.floor() as usize;
+    let how_far = at - n as f32;
+    let (from_up, from_wide) = table[n];
+    let (to_up, to_wide) = table[n + 1];
+
+    (
+        from_up + (to_up - from_up) * how_far,
+        from_wide + (to_wide - from_wide) * how_far,
+    )
+}
+
+/// A pawn: a ball on a collar on a stem.
+pub fn pawn_profile(v: f32) -> (f32, f32) {
+    shaped(
+        &[
+            (0.0000, 0.0000),
+            (0.0000, 0.0260),
+            (0.0050, 0.0260),
+            (0.0085, 0.0205),
+            (0.0115, 0.0180),
+            (0.0230, 0.0130),
+            (0.0265, 0.0190),
+            (0.0290, 0.0175),
+            (0.0320, 0.0200),
+            (0.0375, 0.0205),
+            (0.0440, 0.0130),
+            (0.0480, 0.0000),
+        ],
+        v,
+    )
+}
+
+/// A rook: a straight shaft and a castle top with the middle sunk out
+/// of it.
+pub fn rook_profile(v: f32) -> (f32, f32) {
+    shaped(
+        &[
+            (0.0000, 0.0000),
+            (0.0000, 0.0300),
+            (0.0060, 0.0300),
+            (0.0100, 0.0235),
+            (0.0135, 0.0215),
+            (0.0370, 0.0205),
+            (0.0395, 0.0265),
+            (0.0430, 0.0275),
+            (0.0550, 0.0275),
+            (0.0550, 0.0195),
+            (0.0480, 0.0185),
+            (0.0480, 0.0000),
+        ],
+        v,
+    )
+}
+
+/// A bishop: a tall mitre coming to a point, with a collar under it.
+pub fn bishop_profile(v: f32) -> (f32, f32) {
+    shaped(
+        &[
+            (0.0000, 0.0000),
+            (0.0000, 0.0290),
+            (0.0055, 0.0290),
+            (0.0095, 0.0225),
+            (0.0130, 0.0195),
+            (0.0290, 0.0135),
+            (0.0330, 0.0215),
+            (0.0365, 0.0190),
+            (0.0420, 0.0225),
+            (0.0500, 0.0205),
+            (0.0580, 0.0140),
+            (0.0618, 0.0085),
+            (0.0630, 0.0105),
+            (0.0656, 0.0085),
+            (0.0680, 0.0000),
+        ],
+        v,
+    )
+}
+
+/// A queen: a long stem, a coronet flaring off it, and a ball above.
+pub fn queen_profile(v: f32) -> (f32, f32) {
+    shaped(
+        &[
+            (0.0000, 0.0000),
+            (0.0000, 0.0330),
+            (0.0065, 0.0330),
+            (0.0110, 0.0260),
+            (0.0150, 0.0225),
+            (0.0400, 0.0145),
+            (0.0450, 0.0230),
+            (0.0490, 0.0205),
+            (0.0600, 0.0330),
+            (0.0640, 0.0310),
+            (0.0640, 0.0230),
+            (0.0690, 0.0190),
+            (0.0760, 0.0175),
+            (0.0820, 0.0105),
+            (0.0850, 0.0000),
+        ],
+        v,
+    )
+}
+
+/// A king: the queen's turning, taller, under a crown and a cross.
+///
+/// The cross is [`CROSS_LONG`] and is not on this profile, because a
+/// cross is the one thing on a chessman that no wheel makes.
+pub fn king_profile(v: f32) -> (f32, f32) {
+    shaped(
+        &[
+            (0.0000, 0.0000),
+            (0.0000, 0.0350),
+            (0.0070, 0.0350),
+            (0.0115, 0.0275),
+            (0.0160, 0.0240),
+            (0.0460, 0.0150),
+            (0.0515, 0.0245),
+            (0.0555, 0.0220),
+            (0.0680, 0.0330),
+            (0.0720, 0.0310),
+            (0.0720, 0.0235),
+            (0.0775, 0.0200),
+            (0.0830, 0.0160),
+            (0.0860, 0.0000),
+        ],
+        v,
+    )
+}
+
+/// A knight, which is the one man no wheel makes.
+///
+/// **A swept section and not a lathe.** Every other man here is a
+/// solid of revolution and a knight is a horse's head: a lathe knight
+/// is a pawn in a hat, which is the one thing a chess set cannot have.
+/// The section is still a ring, but its middle walks forward as it
+/// rises and it goes from round at the base to long and narrow at the
+/// muzzle, which from above is what a muzzle is.
+///
+/// Horizontal slices, so the neck must lean rather than lie down: a
+/// section through anything near level comes out as a smear. At this
+/// size the neck is about sixty degrees and that is well inside it.
+///
+/// How tall he stands is the last row of his own spine and is not
+/// written a second time here, which is what two lists of one thing
+/// would be.
+///
+/// [`knight_at`] gives how far up, how far forward of the man's own
+/// square, how wide across and how long fore and aft.
+fn knight_at(v: f32) -> (f32, f32, f32, f32) {
+    const SPINE: [(f32, f32, f32, f32); 14] = [
+        (0.0000, 0.0000, 0.0000, 0.0000),
+        (0.0000, 0.0000, 0.0300, 0.0300),
+        (0.0060, 0.0000, 0.0300, 0.0300),
+        (0.0100, 0.0000, 0.0240, 0.0245),
+        (0.0145, -0.0010, 0.0215, 0.0240),
+        (0.0235, -0.0015, 0.0195, 0.0255),
+        (0.0320, -0.0005, 0.0185, 0.0300),
+        (0.0390, 0.0025, 0.0180, 0.0345),
+        (0.0450, 0.0065, 0.0175, 0.0380),
+        (0.0500, 0.0080, 0.0170, 0.0370),
+        (0.0545, 0.0060, 0.0160, 0.0310),
+        (0.0585, 0.0010, 0.0130, 0.0230),
+        (0.0615, -0.0045, 0.0095, 0.0150),
+        (0.0640, -0.0070, 0.0000, 0.0000),
+    ];
+
+    let last = SPINE.len() - 1;
+    let at = (v.clamp(0.0, 1.0) * last as f32).min(last as f32 - 1e-6);
+    let n = at.floor() as usize;
+    let how_far = at - n as f32;
+    let (a, b) = (SPINE[n], SPINE[n + 1]);
+    let tween = |from: f32, to: f32| from + (to - from) * how_far;
+
+    (
+        tween(a.0, b.0),
+        tween(a.1, b.1),
+        tween(a.2, b.2),
+        tween(a.3, b.3),
+    )
+}
+
+/// One point of a knight's surface. Ahead is `+z`, which a white man
+/// is turned by nought and a black one by half a turn.
+pub fn knight_point(u: f32, v: f32) -> Vec3 {
+    let (up, fore, wide, long) = knight_at(v);
+    let round = -u * std::f32::consts::TAU;
+
+    vec3(
+        round.cos() * wide * 0.5,
+        up,
+        fore + round.sin() * long * 0.5,
+    )
+}
+
+/// The cross on top of the king: how long its arms are, how thick, and
+/// where it sits.
+pub const CROSS_LONG: f32 = 0.0130;
+pub const CROSS_UP: f32 = 0.0155;
+pub const CROSS_THICK: f32 = 0.0040;
+pub const CROSS_FROM: f32 = 0.0845;
+
+/// How tall each man stands, the king's cross counted.
+///
+/// Only the tests ask for it, as with `people::ARM_REACH`: nothing
+/// drawn needs to know how tall a man is, since each mesh carries
+/// its own height, and a `pub fn` nobody calls is dead code the gate
+/// will not have.
+///
+/// **The highest the profile reaches and not where it ends.** A
+/// rook's turning comes back down into the hollow in its top, so the
+/// last row of that table is seven millimetres under the crown.
+#[cfg(test)]
+pub fn tall(man: Man) -> f32 {
+    let highest = |profile: fn(f32) -> (f32, f32)| {
+        (0..=200)
+            .map(|n| profile(n as f32 / 200.0).0)
+            .fold(0.0f32, f32::max)
+    };
+
+    match man {
+        Man::Pawn => highest(pawn_profile),
+        Man::Rook => highest(rook_profile),
+        Man::Knight => knight_at(1.0).0,
+        Man::Bishop => highest(bishop_profile),
+        Man::Queen => highest(queen_profile),
+        Man::King => CROSS_FROM + CROSS_UP + CROSS_LONG * 0.5,
+    }
+}
+
+/// The men's two woods.
+///
+/// **Not the board's two.** Boxwood and walnut are what the squares
+/// are and a set out of the same shop is the same two woods, which is
+/// a set you cannot read: a walnut man on a walnut square is one
+/// shape. These stand off the squares in both directions, pale over
+/// pale and the dark nearer ebony than walnut, which is what every
+/// real set does and for this reason.
+pub const MAN_PALE: Vec4 = vec4(0.84, 0.76, 0.58, 1.0);
+pub const MAN_DARK: Vec4 = vec4(0.130, 0.095, 0.072, 1.0);
 
 /// The chequer, as a picture: eight by eight, and nothing else.
 ///
@@ -709,6 +1177,233 @@ mod tests {
             board.max.x,
             top.min.x,
             top.max.x
+        );
+    }
+
+    /// Spec 0356: thirty-two men, each standing on his own square.
+    #[test]
+    fn the_men_stand_on_their_own_squares() {
+        let all = men(REACHES);
+        let face = UP + BOARD_PROUD;
+
+        assert_eq!(all.len(), 32, "a set is thirty-two men");
+        assert_eq!(
+            all.iter().filter(|one| one.white).count(),
+            16,
+            "half of them are white"
+        );
+
+        let mut taken: Vec<(u32, u32)> = Vec::new();
+
+        for one in &all {
+            assert!(
+                (one.at.y - face).abs() < 1e-5,
+                "a man stands at {:.4} and the board's face is {:.4}",
+                one.at.y,
+                face
+            );
+
+            // which square he is on, read back off where he is
+            let at = at(REACHES);
+            let file = ((one.at.x - (at.x - BOARD * 0.5)) / SQUARE).floor();
+            let rank = ((one.at.z - (at.z - BOARD * 0.5)) / SQUARE).floor();
+
+            assert!(
+                (0.0..SQUARES as f32).contains(&file) && (0.0..SQUARES as f32).contains(&rank),
+                "a man stands off the board at file {} rank {}",
+                file,
+                rank
+            );
+
+            let square = (file as u32, rank as u32);
+
+            assert!(
+                !taken.contains(&square),
+                "two men stand on file {} rank {}",
+                square.0,
+                square.1
+            );
+            taken.push(square);
+        }
+
+        // and only on the two ranks each side
+        for (_, rank) in &taken {
+            assert!(
+                *rank < 2 || *rank > 5,
+                "a man stands on rank {}, which nobody has moved to",
+                rank
+            );
+        }
+    }
+
+    /// Spec 0356: the queen stands on her own colour.
+    ///
+    /// **Which is what decides which way the files run.** The set does
+    /// not get to say where the a file is; the chequer does. Read the
+    /// back rank the other way round and the queen is on the king's
+    /// square, which is the one mistake in a set-up that everybody
+    /// who plays sees at once.
+    #[test]
+    fn the_queens_stand_on_their_own_colour() {
+        let at = at(REACHES);
+        let whose = |one: &Stands| {
+            (
+                ((one.at.x - (at.x - BOARD * 0.5)) / SQUARE).floor() as u32,
+                ((one.at.z - (at.z - BOARD * 0.5)) / SQUARE).floor() as u32,
+            )
+        };
+        let all = men(REACHES);
+        let one_of = |man: Man, white: bool| {
+            all.iter()
+                .find(|one| one.man == man && one.white == white)
+                .map(whose)
+                .expect("the set has both of these")
+        };
+
+        let (white_queen, black_queen) = (one_of(Man::Queen, true), one_of(Man::Queen, false));
+        let (white_king, black_king) = (one_of(Man::King, true), one_of(Man::King, false));
+
+        assert!(
+            square_is_pale(white_queen.0, white_queen.1),
+            "the white queen stands on file {} rank {}, which is dark",
+            white_queen.0,
+            white_queen.1
+        );
+        assert!(
+            !square_is_pale(black_queen.0, black_queen.1),
+            "the black queen stands on file {} rank {}, which is pale",
+            black_queen.0,
+            black_queen.1
+        );
+        assert_eq!(
+            white_queen.0, black_queen.0,
+            "the two queens are on files {} and {} and should face each other",
+            white_queen.0, black_queen.0
+        );
+        assert_eq!(
+            white_king.0, black_king.0,
+            "and so should the two kings, on {} and {}",
+            white_king.0, black_king.0
+        );
+        assert!(
+            white_king.0.abs_diff(white_queen.0) == 1,
+            "the king stands on file {} and the queen on {}",
+            white_king.0,
+            white_queen.0
+        );
+    }
+
+    /// Spec 0356: six shapes, in the proportion a set is cut to, and
+    /// none of them over his own square.
+    #[test]
+    fn a_set_is_six_shapes_cut_to_its_board() {
+        let order = [
+            Man::Pawn,
+            Man::Rook,
+            Man::Knight,
+            Man::Bishop,
+            Man::Queen,
+            Man::King,
+        ];
+
+        for pair in order.windows(2) {
+            assert!(
+                tall(pair[1]) > tall(pair[0]) + 0.003,
+                "a {:?} stands {:.4} and a {:?} {:.4}, which is the same man twice",
+                pair[0],
+                tall(pair[0]),
+                pair[1],
+                tall(pair[1])
+            );
+        }
+
+        assert!(
+            tall(Man::King) > SQUARE * 1.3,
+            "a king {:.4} tall on a square of {:.3} is a draughtsman",
+            tall(Man::King),
+            SQUARE
+        );
+        assert!(
+            tall(Man::Pawn) < SQUARE * 0.8,
+            "a pawn {:.4} tall on a square of {:.3} is a bishop",
+            tall(Man::Pawn),
+            SQUARE
+        );
+
+        // and nobody hangs over the square he stands on
+        let half = SQUARE * 0.5;
+        let widest = |profile: fn(f32) -> (f32, f32)| {
+            (0..=200)
+                .map(|n| profile(n as f32 / 200.0).1)
+                .fold(0.0f32, f32::max)
+        };
+
+        for (what, wide) in [
+            ("a pawn", widest(pawn_profile)),
+            ("a rook", widest(rook_profile)),
+            ("a bishop", widest(bishop_profile)),
+            ("a queen", widest(queen_profile)),
+            ("a king", widest(king_profile)),
+        ] {
+            assert!(
+                wide * 0.5 < half,
+                "{} is {:.4} across on a square of {:.3}",
+                what,
+                wide,
+                SQUARE
+            );
+        }
+
+        // the knight's nose reaches further than his base does
+        for n in 0..=200 {
+            let at = knight_point(0.25, n as f32 / 200.0);
+            let behind = knight_point(0.75, n as f32 / 200.0);
+
+            for reach in [at.z.abs(), behind.z.abs(), at.x.abs()] {
+                assert!(
+                    reach < half,
+                    "a knight reaches {:.4} on a square of {:.3}",
+                    reach,
+                    SQUARE
+                );
+            }
+        }
+    }
+
+    /// Spec 0356: and the knight is not a lathe.
+    ///
+    /// **A lathe knight is a pawn in a hat.** Five of the six come off
+    /// the wheel and the sixth cannot: a horse's head is longer than
+    /// it is wide and its middle is not over its own foot.
+    #[test]
+    fn a_knight_is_not_a_lathe() {
+        let section = |v: f32| {
+            let (_, _, wide, long) = knight_at(v);
+
+            (wide, long)
+        };
+        let middle = |v: f32| knight_at(v).1;
+
+        let (wide, long) = section(0.65);
+
+        assert!(
+            long > wide * 1.8,
+            "the head is {:.4} across and {:.4} fore and aft, which is round",
+            wide,
+            long
+        );
+        assert!(
+            middle(0.65) > middle(0.1) + 0.004,
+            "the head sits {:.4} forward of a foot at {:.4}, so it stands upright",
+            middle(0.65),
+            middle(0.1)
+        );
+        assert!(
+            middle(1.0) < middle(0.65) - 0.008,
+            "the crown is at {:.4} against a muzzle at {:.4}, so nothing is \
+             pulled back behind the face",
+            middle(1.0),
+            middle(0.65)
         );
     }
 
