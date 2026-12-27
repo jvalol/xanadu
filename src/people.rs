@@ -1354,12 +1354,64 @@ pub const ARM_REACH: f32 = ARM_TALL + HAND_LONG;
 
 /// A foot, which is most of what says which way somebody is facing when you
 /// are behind them, and in the imaginarium you usually are.
-pub const FOOT_LONG: f32 = 0.24;
-pub const FOOT_WIDE: f32 = 0.09;
-pub const FOOT_TALL: f32 = 0.05;
+///
+/// **A shape and not a plank.** Jake, twice, at a metre: *the legs look
+/// like logs.* The leg above it was a turned cylinder and the thing it
+/// ended in was one box, 0.24 by 0.09 by 0.05, flat on top and the same
+/// thickness from heel to toe, with five centimetres of it behind the
+/// ankle. Nothing at the bottom of the leg said which end of it was the
+/// end, which is what a foot is for. [`foot_point`] is a foot sitting
+/// on its own sole: a heel behind the ankle, the instep standing where
+/// the shin comes down, and the whole thing falling away to a toe.
+pub const FOOT_BACK: f32 = 0.065;
+pub const FOOT_FORE: f32 = 0.185;
+pub const FOOT_LONG: f32 = FOOT_BACK + FOOT_FORE;
 
-/// How much of it is in front of the ankle.
-pub const FOOT_AHEAD: f32 = 0.07;
+/// How square the section is, which is a sole with a rounded top on it
+/// rather than an egg.
+pub const FOOT_SQUARE: f32 = 2.8;
+
+/// How long a foot is, how wide, and how high the top of it stands, at
+/// a fraction of the way from the back of the heel to the end of the
+/// toe. The sole is at nought all the way along.
+pub fn foot_profile(v: f32) -> (f32, f32, f32) {
+    const WIDE: [(f32, f32); 6] = [
+        (0.00, 0.000),
+        (0.07, 0.060),
+        (0.30, 0.072),
+        (0.68, 0.090),
+        (0.93, 0.070),
+        (1.00, 0.000),
+    ];
+    // the instep: highest just forward of the heel, where the shin
+    // comes down into it, and falling away over the toes
+    const TALL: [(f32, f32); 6] = [
+        (0.00, 0.000),
+        (0.05, 0.068),
+        (0.26, 0.078),
+        (0.58, 0.052),
+        (0.88, 0.030),
+        (1.00, 0.000),
+    ];
+
+    (
+        -FOOT_BACK + v * FOOT_LONG,
+        through(&WIDE, v),
+        through(&TALL, v),
+    )
+}
+
+/// Where the foot's surface is, round the section and along its length.
+///
+/// The origin is the ankle, which is `FOOT_BACK` forward of the heel,
+/// and the sole is at nought so a foot set on the ground stands on it.
+/// Ahead is `-z`, the way it is on every other part of a body here.
+pub fn foot_point(u: f32, v: f32) -> glam::Vec3 {
+    let (along, wide, tall) = foot_profile(v);
+    let (across, through) = cornered(u * std::f32::consts::TAU, FOOT_SQUARE);
+
+    glam::vec3(across * wide * 0.5, tall * (1.0 + through) * 0.5, -along)
+}
 
 /// A hand, which is the head's own egg squashed into a paddle.
 ///
@@ -1614,11 +1666,11 @@ pub fn limb_wide(v: f32) -> f32 {
         // to nothing had nothing to meet, and now there is a foot under it:
         // a point above a flat sole reads as a tile lying beside a leg
         // rather than as the end of one.
-        (0.00, 0.075),
-        (0.03, 0.095),
-        (0.05, 0.105),
-        (0.26, 0.14),
-        (0.52, 0.12),
+        (0.00, 0.062),
+        (0.04, 0.070),
+        (0.11, 0.090),
+        (0.30, 0.145),
+        (0.52, 0.118),
         // **0.158 and not 0.175, since the chest came in on
         // 2026-12-27.** This is the thigh just under the hip, and
         // read as an arm it is the middle of the upper arm, which is
@@ -1637,6 +1689,15 @@ pub fn limb_wide(v: f32) -> f32 {
 
     through(&SHAPE, v)
 }
+
+/// How much deeper a leg is front to back than it is across.
+///
+/// **Because a lathe is round and a leg is not.** Jake, twice, on a
+/// figure at a metre: *the legs look like logs*, and a log is what a
+/// turned profile makes. A thigh and a calf are both deeper than they
+/// are wide, which is most of what says leg rather than table leg from
+/// the side.
+pub const LEGS_DEEP: f32 = 1.3;
 
 /// A thigh, hanging from the hip. Spec 0046.
 ///
@@ -4218,6 +4279,146 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Spec 0046: a leg is not a log.
+    ///
+    /// **Twice from Jake at a metre**, 2026-12-20 and again 2026-12-27:
+    /// *the legs look like logs.* A log is what a turned profile makes
+    /// unless the profile says otherwise, and this one barely did: the
+    /// ankle narrowed over the bottom twentieth of the leg, which
+    /// `lidded` then rounded off into the dome that sat on the plank
+    /// the foot was.
+    ///
+    /// Three things are a leg and not a trunk, and this holds all
+    /// three: the ankle is far narrower than the calf, the narrowing
+    /// takes a stretch you can see rather than a chamfer, and the whole
+    /// limb is deeper than it is across.
+    #[test]
+    fn a_leg_is_not_a_log() {
+        let along = |v: f32| shin_profile(v);
+        let (mut calf, mut at) = (0.0f32, 0.0f32);
+
+        for n in 0..=100 {
+            let v = n as f32 / 100.0;
+
+            if along(v).1 > calf {
+                (calf, at) = (along(v).1, v);
+            }
+        }
+
+        let ankle = along(0.0).1;
+
+        assert!(
+            ankle < calf * 0.5,
+            "the ankle is {:.3} against a calf of {:.3}, which is a pipe",
+            ankle,
+            calf
+        );
+        // halfway between the two, a third of the way up the shin or
+        // higher: a chamfer at the very bottom is not an ankle
+        let half = (ankle + calf) * 0.5;
+        let where_half = (0..=100)
+            .map(|n| n as f32 / 100.0)
+            .find(|v| along(*v).1 >= half)
+            .expect("the shin reaches its own middle width somewhere");
+
+        assert!(
+            where_half > 0.25,
+            "the shin is already half way to its calf {:.0} per cent up, so \
+             the ankle is a chamfer and not an ankle",
+            where_half * 100.0
+        );
+        assert!(
+            at > 0.35 && at < 0.85,
+            "the calf is widest {:.0} per cent up the shin",
+            at * 100.0
+        );
+        // and the section it is cut in, since a round one is a lathe's
+        // and a leg's is not
+        let (across, through) = (calf * 0.5, calf * 0.5 * LEGS_DEEP);
+
+        assert!(
+            through > across * 1.15,
+            "the calf is {:.3} across and {:.3} through, which is turned",
+            across,
+            through
+        );
+    }
+
+    /// Spec 0046: and the foot under it is a foot.
+    ///
+    /// **What was there was one box**, flat on top and the same
+    /// thickness from heel to toe. Nothing at the bottom of the leg
+    /// said which end of it was the end.
+    #[test]
+    fn a_foot_stands_on_its_sole_and_falls_away_to_a_toe() {
+        let (mut lowest, mut highest) = (f32::MAX, f32::MIN);
+
+        for n in 0..=40 {
+            for m in 0..=40 {
+                let at = foot_point(n as f32 / 40.0, m as f32 / 40.0);
+
+                lowest = lowest.min(at.y);
+                highest = highest.max(at.y);
+            }
+        }
+
+        assert!(
+            lowest.abs() < 1e-5,
+            "the sole is {:.4} off the ground all the way along",
+            lowest
+        );
+
+        // the ankle, where the shin comes down, and the two ends
+        let ankle = FOOT_BACK / FOOT_LONG;
+        let (_, wide, instep) = foot_profile(ankle);
+        let toe = foot_profile(0.88).2;
+        let heel = foot_profile(0.05).2;
+
+        assert!(
+            (instep - highest).abs() < 0.01,
+            "the foot is highest at {:.3} and the instep is {:.3}, so the \
+             top of it is not where the leg comes down",
+            highest,
+            instep
+        );
+        assert!(
+            toe < instep * 0.55,
+            "the toe stands {:.3} against an instep of {:.3}, which is a plank",
+            toe,
+            instep
+        );
+        assert!(
+            heel > toe * 1.5,
+            "the heel stands {:.3} and the toe {:.3}",
+            heel,
+            toe
+        );
+        assert!(
+            FOOT_LONG > wide * 2.5,
+            "a foot {:.3} long and {:.3} wide is not a foot",
+            FOOT_LONG,
+            wide
+        );
+
+        // and the shin comes down inside it rather than resting on it
+        let shin = shin_profile(0.0).1 * 0.5;
+
+        assert!(
+            shin * 2.0 < wide,
+            "the ankle is {:.3} across and the foot is {:.3} where it meets \
+             it, so the leg stands on the foot rather than in it",
+            shin * 2.0,
+            wide
+        );
+        assert!(
+            instep > shin * LEGS_DEEP,
+            "the instep is {:.3} high and the shin comes down {:.3} deep, so \
+             the end of the leg shows below the foot's top",
+            instep,
+            shin * LEGS_DEEP
+        );
     }
 
     /// Spec 0046: a planted foot does not move.

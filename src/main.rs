@@ -2055,6 +2055,7 @@ struct Arcade {
     band: Option<MeshId>,
     thigh: Option<MeshId>,
     shin: Option<MeshId>,
+    foot: Option<MeshId>,
     hoop: Option<MeshId>,
     bottle: Option<MeshId>,
     peg: Option<MeshId>,
@@ -3234,6 +3235,7 @@ impl Arcade {
             head: None,
             thigh: None,
             shin: None,
+            foot: None,
             view: mandel::View::default(),
             mandel: None,
             sharp: None,
@@ -10623,9 +10625,9 @@ impl Arcade {
     }
 
     fn draw_the_people(&self, scene: &mut Scene) {
-        let (Some(body), Some(head), Some(thigh), Some(shin), Some(cube)) =
-            (self.body, self.head, self.thigh, self.shin, self.cube)
-        else {
+        let (Some(body), Some(head), Some(thigh), Some(shin), Some(foot), Some(cube)) = (
+            self.body, self.head, self.thigh, self.shin, self.foot, self.cube,
+        ) else {
             return;
         };
 
@@ -11345,9 +11347,21 @@ impl Arcade {
                 let knee_at = hip_at + hangs(upper, people::THIGH_TALL);
                 let lower = swung(hip - knee);
 
+                // **And deeper than it is across**, per
+                // `people::LEGS_DEEP`: the lathe is round and a leg is
+                // not, which is what reads as a log from the side. The
+                // depth is in the limb's own frame, so it swings with
+                // the bone rather than staying fore and aft of the
+                // world.
+                let legged = thick * vec3(1.0, 1.0, people::LEGS_DEEP);
+
                 scene.push_material(
                     thigh,
-                    &rides(Transform::at(hip_at).with_rotation(upper).with_scale(thick)),
+                    &rides(
+                        Transform::at(hip_at)
+                            .with_rotation(upper)
+                            .with_scale(legged),
+                    ),
                     trousers,
                     aim::NO_SHINE,
                 );
@@ -11356,7 +11370,7 @@ impl Arcade {
                     &rides(
                         Transform::at(knee_at)
                             .with_rotation(lower)
-                            .with_scale(thick),
+                            .with_scale(legged),
                     ),
                     trousers,
                     aim::NO_SHINE,
@@ -11373,8 +11387,8 @@ impl Arcade {
                 scene.push_material(
                     head,
                     &rides(Transform::at(knee_at).with_rotation(lower).with_scale(
-                        Vec3::splat(people::limb_wide(people::KNEE_AT) / people::HEAD_WIDE)
-                            * vec3(built.wide, built.wide, built.wide),
+                        Vec3::splat(people::limb_wide(1.0 - people::KNEE_AT) / people::HEAD_WIDE)
+                            * vec3(built.wide, built.wide, built.wide * people::LEGS_DEEP),
                     )),
                     trousers,
                     aim::NO_SHINE,
@@ -11394,19 +11408,15 @@ impl Arcade {
                 };
 
                 scene.push_material(
-                    cube,
+                    foot,
                     &rides(
                         Transform::at(
                             at + side * (people::LEGS_APART * out * built.wide)
-                                + ahead * (fore + people::FOOT_AHEAD)
-                                + over * (off_floor + people::FOOT_TALL * 0.5),
+                                + ahead * fore
+                                + over * off_floor,
                         )
                         .with_rotation(turn)
-                        .with_scale(vec3(
-                            people::FOOT_WIDE * built.wide,
-                            people::FOOT_TALL,
-                            people::FOOT_LONG * built.tall,
-                        )),
+                        .with_scale(vec3(built.wide, built.wide, built.tall)),
                     ),
                     trousers,
                     aim::NO_SHINE,
@@ -17458,6 +17468,14 @@ impl Game for Arcade {
             Some(renderer.add_mesh(&cellar::turned(people::SIDES, 8, people::thigh_profile)));
         self.shin =
             Some(renderer.add_mesh(&cellar::turned(people::SIDES, 8, people::shin_profile)));
+        // **A foot and not the cube that stood in for one.** Its own
+        // surface, because a foot is not a solid of revolution: see
+        // `people::foot_point`. Spec 0046.
+        self.foot = Some(renderer.add_mesh(&blitzkit::mesh::MeshData::surface(
+            people::SIDES,
+            14,
+            people::foot_point,
+        )));
         self.bag = Some(renderer.add_mesh(&cellar::bag_mesh()));
         self.baluster = Some(renderer.add_mesh(&glass::baluster_mesh()));
         self.plate = Some(renderer.add_mesh(&cabin::plate_mesh()));

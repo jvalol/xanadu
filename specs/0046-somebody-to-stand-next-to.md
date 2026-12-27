@@ -184,6 +184,12 @@ starts and this is where the spec stops.
   the rise is big enough to
   see. — `people::tests::the_hips_rise_twice_a_stride`
 - The legs swap rather than hold still. — `people::tests::the_legs_swap`
+- A leg is not a log: the ankle is far narrower than the calf, the
+  narrowing takes a stretch you can see, and the limb is deeper than it is
+  across. — `people::tests::a_leg_is_not_a_log`
+- And the foot under it stands on its own sole, is highest where the shin
+  comes down, and falls away to a
+  toe. — `people::tests::a_foot_stands_on_its_sole_and_falls_away_to_a_toe`
 - Every part of a figure has a
   surface. — `people::tests::a_figure_is_not_nothing`
 - Somebody walking in the corridor paces off the ground they cover rather
@@ -242,3 +248,44 @@ different one.
 **Standing still well.** This is about the walk. A figure at rest is the same
 figure with the phase held, and whether that reads is a separate question
 nobody has asked yet.
+
+## 2026-12-27: the legs look like logs
+
+Jake, twice at a metre, 2026-12-20 and again today after the week's
+other work on the figures.
+
+A log is what a turned profile makes unless the profile says otherwise,
+and this one barely did. The ankle was 0.075 against a calf of 0.140,
+which is just over half, and it got there over the bottom twentieth of
+the leg: a chamfer rather than an ankle, and `lidded` rounded even that
+into the dome the leg ended in. Under the dome was the foot, which was
+one box 0.24 by 0.09 by 0.05, flat on top and the same thickness from
+heel to toe. Nothing at the bottom of the leg said which end of it was
+the end.
+
+Three changes, and the third is the one that does most of the work:
+
+- **The ankle is 0.062 against a calf of 0.145**, and the shin is only
+  half way to its calf a third of the way up. The calf moved up with
+  it, to 0.30 of the leg's own length where it was 0.26.
+- **A foot**, `people::foot_point`: its own surface, since a foot is
+  not a solid of revolution. The sole is flat on the ground all the way
+  along, the instep stands highest just forward of the heel where the
+  shin comes down into it, and the whole thing falls away to a toe at
+  under half that height. The shin's end is inside it rather than
+  resting on it.
+- **The leg is 1.3 as deep as it is across**, in the limb's own frame
+  so it swings with the bone. A thigh and a calf are both deeper than
+  they are wide, and a round section is the single thing that most
+  makes a limb read as turned. It is a scale on the draw and not a new
+  mesh, since the arms share the lathe and an arm is rounder.
+
+The knee's ball was also being sized from `limb_wide(KNEE_AT)` where
+the knee is at `1.0 - KNEE_AT` in that table: close enough to pass
+unnoticed and the wrong question, so the ball and the joint it fills
+now read the same number.
+
+What this does not do is bend the knee in stance. Through half the
+cycle a walking leg is dead straight and that is right; what was wrong
+was the shape of the straight leg.
+
