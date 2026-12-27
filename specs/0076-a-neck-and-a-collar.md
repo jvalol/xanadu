@@ -95,6 +95,20 @@ now asks each of them to be a part of a body rather than a unit shape.
   construction otherwise. — `people::tests::every_band_stands_clear_of_the_cloth`
 - The cuff is on the forearm, short of the hand. — `people::tests::the_cuff_stops_before_the_hand`
 - A villager draws at two metres, where the garment is. — `tests::the_villager_is_drawn_close`
+- The cloak is narrow at the throat and wide at the hem, all the way down.
+  — `people::tests::the_cloak_hangs_wider_as_it_falls`
+- It is over the shoulders on every build, not between them.
+  — `people::tests::the_cloak_covers_the_shoulders`
+- It stops above the belt, so the body under it is still a body.
+  — `people::tests::the_cloak_leaves_the_belt_showing`
+- Its folds run down the cloth and close at the seam.
+  — `people::tests::the_folds_run_down_the_cloak`
+- It is shut round the neck, so there is no looking down into it.
+  — `people::tests::the_cloak_gathers_at_the_throat`
+- The facing at its hem stands clear of the cloth, all the way round.
+  — `people::tests::the_facing_stands_clear_of_the_cloak`
+- An einherjar draws at two and a half metres, where the cloak is.
+  — `tests::the_einherjar_is_drawn_close`
 
 ### Verified by hand
 
@@ -152,3 +166,80 @@ at the same second from a third of the distance, at 700 by 1000, is
 The arms still hang inside the torso's silhouette from behind, the trousers
 are close enough to some coats that the whole body below the neck is one dark
 column, and there is nothing on the cloth: no fold, no crease, no seam.
+
+## 2026-12-27: the wrong people were dressed
+
+Jake, on the next clip: *these people look the same as before.*
+
+**They did, and he was looking at a different set of people.** There are two
+kinds of figure in this world. The village out in the field is `Look::Guest`,
+which is the coat and the collar, and that is what the section above put a
+belt, a hem and cuffs on. Everybody in Valhalla's steading is
+`Look::Einherjar`, which is `carved`, and a carved figure wears a cloak over
+the top of all of it. His clip was in the steading. The belt was there; it
+was under the cloak.
+
+**And the cloak was an inverted funnel.** It was 0.68 across at the throat,
+where the neck is 0.116, narrowing to 0.47 at the hem. Widest where the body
+is narrowest and narrowing as it falls, which is a lampshade. From behind it
+read as a sandwich board hung on somebody, and it covered the figure from the
+jaw to the hip, so the one thing on screen was a flat slab in one colour.
+That is "their shirts or tunics or whatever they're supposed to be", a second
+time and on the garment that actually fills the frame.
+
+So:
+
+- **It hangs.** 0.16 at the throat and 0.74 at the hem, which is the way
+  cloth falls off a shoulder. The swell out of the throat is a power below
+  one, because a shoulder is not a slope: a straight cone from the throat
+  reaches only 0.38 by the time it is down at the shoulder joint, twelve
+  centimetres below, and the arms come out through the top of it. That
+  clearance is held over four hundred builds, because the cloak takes `girth`
+  and the arms take `wide` and `STOUTER` is what sets those two apart.
+- **The folds run down it.** The old ones were a ripple in the profile, and
+  a profile is a function of height alone, so every fold was a hoop round the
+  cloak and the only thing they changed was the taper. The comment over them
+  said they were there so it was not a traffic cone. A cone with rings on it
+  is still a cone. The fold is a function of the angle now, deepest at the
+  hem where the cloth has the most slack and gone at the throat where it is
+  gathered, which is what scallops the hem.
+- **It is a mesh of its own and not `cellar::turned`.** A lathe gives a
+  circular section and this one is not circular. It needs more sides than
+  `CUT_SIDES` for the folds to show, and the cuts a carved thing is meant to
+  show are the eight fold crests now, which are deeper than nine regular
+  facets ever were.
+- **It stops above the belt.** At the chest rather than the hip, so the belt,
+  the hem and the cuffs from the section above are all on screen under it.
+- **And it is shut round the neck**, which is this spec's own fault one
+  garment out. At 0.30 across over a neck of 0.116 the throat was a hole, and
+  from anywhere above the shoulder line you looked down into the cloak and saw
+  the lit inside of its own far wall: a pale horseshoe standing round the
+  neck, which is the same pale disc spec 0076 is named for. Gathered onto the
+  neck it is shut, and the swell that has to clear the shoulders starts from
+  there.
+- **And it has a facing at the hem**, which is the same argument as the belt
+  and the hem one garment over. At the throat first, and that was wrong: the
+  swell out of the throat is steep by design, so three centimetres below it
+  the cloth is already 0.50 across against 0.16 at the neck, and a band there
+  came out as a pale yoke over both shoulders. A straight cylinder cannot sit
+  on a cone that is turning that fast. At the hem the cloth changes by a
+  centimetre over the same three. The facing carries the folds, because a
+  plain ring under a scalloped hem stands out at every trough and vanishes at
+  every crest.
+
+**And a picture that can see it.** Three changes to this body in a row went
+in without moving a reference picture, and this one would have been the
+fourth: `steading` has these figures in it and does not see a garment on
+them, and the cook's close shot is the village, which wears the coat and not
+the cloak. `tests::the_einherjar_is_drawn_close` is one of the steading's
+own at two and a half metres, pinned to a second and to a figure rather than
+to a landmark, since what it is for is what somebody is wearing.
+
+**What is left and was not touched.** The grey column that crosses the near
+figure in his clip is its own forward-swung leg, a metre from the lens: it is
+straight, which is correct at that point in a stride, and it has no knee
+break or ankle to say which end is which, so at that distance it reads as a
+log. Nothing above fixes that. The cloak is still closed all the way round,
+because it is still a lathe, so it cannot be open down the front and there is
+no brooch. And the helm is a plain grey cap with a bar beside the face that
+reads as an ear flap from behind.

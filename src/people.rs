@@ -210,37 +210,116 @@ pub fn carved_head(v: f32) -> (f32, f32) {
     )
 }
 
-/// How far the cloak hangs down the figure and how wide it ends.
+/// How far the cloak hangs down the figure, and how wide at each end.
 ///
 /// **The one change that buys the most at a distance.** A coloured
 /// cylinder thirty metres off is nothing. A cloak is immediately
 /// somebody, because the outline stops being a person's and becomes a
 /// shape nobody mistakes for furniture.
-/// **Wider at the neck than the shoulders are.** `torso_profile` tops
-/// out at 0.435 and the first cloak started at 0.29, so it hung inside
-/// the shoulders and read as a bib on a string rather than as cloth
-/// over the top of somebody.
 /// **A mantle over the shoulders, not a cloak to the calf.** A full
 /// cloak is open down the front and this is a lathe, which cannot be:
 /// closed all the way round and hanging to mid calf it swallowed the
 /// arms and the legs and came out a barrel with a head on it. Cut to
-/// the waist, the same closed cone reads as cloth over the shoulders
+/// the chest, the same closed cone reads as cloth over the shoulders
 /// and leaves the figure underneath it a figure.
-pub const CLOAK_FROM: f32 = 1.50;
-pub const CLOAK_TALL: f32 = 0.46;
-pub const CLOAK_WIDE: f32 = 0.68;
-pub const CLOAK_NECK: f32 = 0.47;
+///
+/// **And it hangs, which until 2026-12-26 it did not.** It was 0.68
+/// across at the throat and 0.47 at the hem: widest where the neck is
+/// 0.116 and narrowing to the waist, which is a lampshade and not a
+/// garment. Jake had the cloth named first on his list of what made
+/// these people unnatural, and then on the next clip said they looked
+/// the same as before. They did: the clip was in the steading and the
+/// coat that had just been given a belt and a hem is worn by the
+/// village out in the field, while everybody up here wears this.
+/// Cloth over a shoulder falls away from the body as it goes down,
+/// so the throat is the narrow end now and the hem the wide one.
+pub const CLOAK_FROM: f32 = 1.47;
+pub const CLOAK_TALL: f32 = 0.35;
+pub const CLOAK_WIDE: f32 = 0.74;
+pub const CLOAK_NECK: f32 = 0.16;
 
-/// The cloak, hanging from the shoulders: a cone with the fall of the
-/// cloth broken into a few folds so it is not a traffic cone.
+/// How fast it widens out of the throat.
+///
+/// **Under one, because a shoulder is not a slope.** A straight cone
+/// from 0.26 at the throat reaches only 0.38 by the time it is down at
+/// the shoulder joint, which is inside the arms, so the arms came out
+/// through the top of it. The cloth has to be over the shoulders a few
+/// centimetres below the neck and then fall gently, which is what a
+/// power below one does: `the_cloak_covers_the_shoulders` is the one
+/// that holds it.
+pub const CLOAK_SHOULDERS: f32 = 0.22;
+
+/// The cloak's section: a cone, and the fall of the cloth gathered into
+/// folds down it.
+///
+/// **Folds round it and not along it.** The old ones were a ripple in
+/// the profile, which varies with height alone, so every fold was a
+/// hoop round the cloak rather than a crease down it and the only
+/// thing it changed was the taper. Cloth hangs in vertical folds, and
+/// those are what break a cone's silhouette: at the hem the outline is
+/// scalloped, which no traffic cone is.
+pub const CLOAK_FOLDS: f32 = 8.0;
+pub const CLOAK_FOLD_DEEP: f32 = 0.11;
+pub const CLOAK_SIDES: u32 = 32;
+pub const CLOAK_STEPS: u32 = 18;
+
+/// The cloak, hanging from the shoulders.
 pub fn cloak_profile(v: f32) -> (f32, f32) {
     let v = v.clamp(0.0, 1.0);
-    let flare = CLOAK_NECK + (CLOAK_WIDE - CLOAK_NECK) * v.powf(1.35);
-    // folds, which are what says cloth: a few shallow ones down the
-    // hang, deepest at the hem where the cloth has the most slack
-    let folds = 1.0 + (v * 2.1).sin() * 0.055;
+    // nought at the throat and one at the hem, which is the way the
+    // cloth falls and the other way about from `v`
+    let drop = 1.0 - v;
+    let flare = CLOAK_NECK + (CLOAK_WIDE - CLOAK_NECK) * drop.powf(CLOAK_SHOULDERS);
 
-    ((v - 1.0) * CLOAK_TALL, flare * folds)
+    ((v - 1.0) * CLOAK_TALL, flare)
+}
+
+/// How much wider than the round section the cloth stands at `u`, with
+/// the folds in it: deepest at the hem where the cloth has the most
+/// slack, and gone at the throat where it is gathered.
+pub fn cloak_fold(u: f32, v: f32) -> f32 {
+    let round = -u * std::f32::consts::TAU;
+
+    1.0 + (round * CLOAK_FOLDS).cos() * CLOAK_FOLD_DEEP * (1.0 - v)
+}
+
+/// One point of the cloak's surface.
+pub fn cloak_point(u: f32, v: f32) -> glam::Vec3 {
+    let round = -u * std::f32::consts::TAU;
+    let (along, waist) = cloak_profile(v);
+    let out = waist * 0.5 * cloak_fold(u, v);
+
+    glam::vec3(round.cos() * out, along, round.sin() * out)
+}
+
+/// The facing at the cloak's hem, which is the coat's hem one garment
+/// over: a finger of the cloth turned back, so the bottom has its own
+/// shadow and the cloth reads as cut and sewn rather than poured.
+///
+/// **At the hem and not the throat, which was tried first.** The swell
+/// out of the throat is steep by design, so three centimetres below it
+/// the cloth is already 0.50 across against 0.16 at the neck: a band
+/// there came out as a pale yoke standing over both shoulders, and a
+/// straight cylinder cannot sit on a cone that is turning that fast
+/// anyway. At the hem the cloth changes by a centimetre over the same
+/// three, which is a surface a band can lie on.
+///
+/// **And it carries the folds.** A plain ring under a scalloped hem
+/// stands out at every trough and vanishes at every crest, so the
+/// facing is cut from the same fold as the cloth over it.
+pub const CLOAK_HEM_TALL: f32 = 0.035;
+pub const CLOAK_HEM_PROUD: f32 = 1.05;
+
+pub fn cloak_hem_point(u: f32, v: f32) -> glam::Vec3 {
+    let round = -u * std::f32::consts::TAU;
+    // the cloth at the hem, which is the widest the facing has to clear
+    let out = cloak_profile(0.0).1 * 0.5 * cloak_fold(u, 0.0) * CLOAK_HEM_PROUD;
+
+    glam::vec3(
+        round.cos() * out,
+        (v - 1.0) * CLOAK_HEM_TALL,
+        round.sin() * out,
+    )
 }
 
 /// A helm: a cap over the crown with a straight bar down the nose.
@@ -1975,6 +2054,223 @@ mod tests {
     }
 
     /// Spec 0076: the cuff is on the forearm, short of the hand.
+    /// Spec 0076: cloth over a shoulder falls away from the body.
+    ///
+    /// **Because for six weeks it did the opposite.** The cloak was
+    /// 0.68 across at the throat, where the neck is 0.116, and narrowed
+    /// to 0.47 at the hem: an inverted funnel, which is a lampshade
+    /// worn on the shoulders and is what Jake was looking at when he
+    /// said these people looked unnatural.
+    #[test]
+    fn the_cloak_hangs_wider_as_it_falls() {
+        let (throat, hem) = (cloak_profile(1.0).1, cloak_profile(0.0).1);
+
+        assert!(
+            hem > throat * 2.0,
+            "a cloak {:.3} at the throat and {:.3} at the hem barely flares",
+            throat,
+            hem
+        );
+
+        // and all the way down, so there is no waist in it
+        let mut last = throat;
+
+        for n in (0..=40).rev() {
+            let wide = cloak_profile(n as f32 / 40.0).1;
+
+            assert!(
+                wide >= last - 1e-5,
+                "the cloth narrows from {:.4} to {:.4} on its way down",
+                last,
+                wide
+            );
+            last = wide;
+        }
+    }
+
+    /// Spec 0076: and it is over the shoulders, not between them.
+    ///
+    /// **Over every build and not the average one.** The cloak takes
+    /// `girth` and the arms take `wide`, and `STOUTER` is what sets
+    /// those two apart, so a slight person with a broad chest and a
+    /// stout one with narrow shoulders are different questions. The
+    /// straight cone this replaced reached 0.38 at the shoulder joint
+    /// against arms spanning 0.50, so they came out through the top of
+    /// it on every build there is.
+    /// Spec 0076: and it is shut round the neck.
+    ///
+    /// **Because a lathe has a hole in the top of it.** This is the
+    /// fault the whole spec is named for, one garment out: the throat
+    /// stood 0.30 across over a neck of 0.116, so from anywhere above
+    /// the shoulder line you looked down into the cloak and saw the lit
+    /// inside of its own far wall, which came out as a pale horseshoe
+    /// standing round the neck. The cloth gathers onto the neck
+    /// instead, and the swell that has to clear the shoulders starts
+    /// from there.
+    #[test]
+    fn the_cloak_gathers_at_the_throat() {
+        for seed in 0..400 {
+            let build = built(seed);
+            let throat = cloak_profile(1.0).1 * build.girth;
+            let neck = NECK_WIDE * build.wide;
+
+            assert!(
+                throat > neck,
+                "build {} wears a throat {:.4} across on a neck of {:.4}",
+                seed,
+                throat,
+                neck
+            );
+            assert!(
+                throat < neck * 1.75,
+                "build {} wears a throat {:.4} across on a neck of {:.4}, \
+                 which is a hole you can see down",
+                seed,
+                throat,
+                neck
+            );
+        }
+    }
+
+    #[test]
+    fn the_cloak_covers_the_shoulders() {
+        // the arm at its thickest anywhere down the bone, which is what
+        // has to be under the cloth
+        let thickest = (0..=40)
+            .map(|n| limb_wide(n as f32 / 40.0))
+            .fold(0.0f32, f32::max);
+        // where the cloth is at the height the arm hangs from
+        let up = (CLOAK_FROM - ARM_FROM) / CLOAK_TALL;
+        let v = 1.0 - up;
+
+        for seed in 0..400 {
+            let build = built(seed);
+            // the trough of a fold and not the crest, since an arm
+            // showing through the narrow part of the cloth is an arm
+            // showing through
+            let cloth = cloak_profile(v).1 * cloak_fold(0.5 / CLOAK_FOLDS, v) * build.girth;
+            let arms = (ARMS_APART + thickest * ARM_THIN * 0.5) * build.wide * 2.0;
+
+            // a twentieth clear and not a hair, because this is a
+            // number on a boundary otherwise and a number on a boundary
+            // passes and fails as anything near it moves
+            assert!(
+                cloth > arms * 1.05,
+                "build {} has shoulders {:.3} across under {:.3} of cloth",
+                seed,
+                arms,
+                cloth
+            );
+        }
+    }
+
+    /// Spec 0076: and it stops above the belt.
+    ///
+    /// **So that the body under it is still a body.** A closed lathe
+    /// hanging to the hip covers the whole torso, and then the figure
+    /// is a cone with a head and two legs: the belt, the hem and the
+    /// cuffs that spec 0076 put on the garment in the first place are
+    /// all under it and none of them is worth drawing.
+    #[test]
+    fn the_cloak_leaves_the_belt_showing() {
+        let hem = CLOAK_FROM - CLOAK_TALL;
+        let belt = TORSO_FROM + TORSO_TALL * BELT_AT + BELT_TALL * 0.5;
+
+        assert!(
+            hem > belt,
+            "the cloak ends at {:.3} and the belt tops out at {:.3}",
+            hem,
+            belt
+        );
+    }
+
+    /// Spec 0076: and the facing at its hem stands clear of it.
+    ///
+    /// **The same rule as the coat's belt and hem**, and the same
+    /// reason it has to be arithmetic: while a band is near enough the
+    /// colour of the cloth under it, two faces in one plane do not read
+    /// as a fault, they read as nothing at all.
+    #[test]
+    fn the_facing_stands_clear_of_the_cloak() {
+        for n in 0..CLOAK_SIDES {
+            let u = n as f32 / CLOAK_SIDES as f32;
+            let point = cloak_hem_point(u, 0.0);
+            let facing = (point.x * point.x + point.z * point.z).sqrt() * 2.0;
+            // the cloth at the facing's top edge, which is the nearest
+            // the cloak comes to it
+            let top = CLOAK_HEM_TALL / CLOAK_TALL;
+            let cloth = cloak_profile(top).1 * cloak_fold(u, top);
+
+            assert!(
+                facing > cloth * 1.01,
+                "a facing {:.4} across sits on cloth {:.4} across at {:.3} round",
+                facing,
+                cloth,
+                u
+            );
+            assert!(
+                facing < cloth * 1.12,
+                "a facing {:.4} on cloth {:.4} is a skirt and not a facing",
+                facing,
+                cloth
+            );
+        }
+
+        // and it is the last of the cloak rather than hanging below it
+        let (deep, fall) = (CLOAK_HEM_TALL, CLOAK_TALL);
+
+        assert!(
+            deep < fall * 0.2,
+            "a facing {:.3} deep on a cloak {:.3} tall is most of the cloak",
+            deep,
+            fall
+        );
+    }
+
+    /// Spec 0076: the folds run down the cloth, not round it.
+    ///
+    /// **Which is what the old ones did not.** They were a ripple in
+    /// the profile, and a profile is a function of height alone, so
+    /// every fold was a hoop round the cloak. The comment over them
+    /// said they were there so it was not a traffic cone, and a cone
+    /// with rings on it is still a cone.
+    #[test]
+    fn the_folds_run_down_the_cloak() {
+        let (mut least, mut most) = (f32::MAX, f32::MIN);
+
+        for n in 0..CLOAK_SIDES {
+            let out = cloak_fold(n as f32 / CLOAK_SIDES as f32, 0.0);
+
+            least = least.min(out);
+            most = most.max(out);
+        }
+
+        assert!(
+            most - least > 0.1,
+            "the hem goes round from {:.4} to {:.4}, which is a circle",
+            least,
+            most
+        );
+        // and they are gone at the throat, where the cloth is gathered
+        let gathered = (0..CLOAK_SIDES)
+            .map(|n| cloak_fold(n as f32 / CLOAK_SIDES as f32, 1.0))
+            .fold(0.0f32, |most, out| most.max((out - 1.0).abs()));
+
+        assert!(
+            gathered < 1e-5,
+            "the throat is {:.4} out of round",
+            gathered
+        );
+        // and the seam closes, which it only does on a whole number of
+        // folds
+        assert!(
+            (cloak_fold(0.0, 0.0) - cloak_fold(1.0, 0.0)).abs() < 1e-5,
+            "the cloth does not meet itself: {:.4} against {:.4}",
+            cloak_fold(0.0, 0.0),
+            cloak_fold(1.0, 0.0)
+        );
+    }
+
     #[test]
     fn the_cuff_stops_before_the_hand() {
         let forearm = SHIN_TALL * ARM_SHORT;

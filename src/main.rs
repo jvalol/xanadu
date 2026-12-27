@@ -2183,6 +2183,8 @@ struct Arcade {
     /// helm with a nose bar, and the horn.
     carved_head: Option<MeshId>,
     cloak: Option<MeshId>,
+    /// And the facing turned back at its hem.
+    cloak_hem: Option<MeshId>,
     helm: Option<MeshId>,
     horn: Option<MeshId>,
     /// What somebody on a round carries, per spec 0073.
@@ -3285,6 +3287,7 @@ impl Arcade {
             collar: None,
             band: None,
             cloak: None,
+            cloak_hem: None,
             helm: None,
             horn: None,
             pail: None,
@@ -11043,6 +11046,9 @@ impl Arcade {
                 // of what makes the ones at the top of the climb read as
                 // somebody rather than as guests who came outside. Spec
                 // 0055.
+                let cloth =
+                    aim::CLOAKS[people::worn(shade, people::Worn::Cloak, aim::CLOAKS.len())];
+
                 if let Some(cloak) = cloak {
                     scene.push_material(
                         cloak,
@@ -11051,7 +11057,25 @@ impl Arcade {
                                 .with_rotation(held)
                                 .with_scale(broad),
                         ),
-                        aim::CLOAKS[people::worn(shade, people::Worn::Cloak, aim::CLOAKS.len())],
+                        cloth,
+                        aim::NO_SHINE,
+                    );
+                }
+
+                // **And a facing at its hem**, which is the coat's hem
+                // one garment over: an edge, so the cloth reads as cut
+                // and sewn rather than poured. Spec 0076.
+                if let Some(facing) = self.cloak_hem {
+                    scene.push_material(
+                        facing,
+                        &rides(
+                            Transform::at(up_to(
+                                people::CLOAK_FROM - people::CLOAK_TALL + people::CLOAK_HEM_TALL,
+                            ))
+                            .with_rotation(held)
+                            .with_scale(broad),
+                        ),
+                        cloth * people::TURNED_BACK,
                         aim::NO_SHINE,
                     );
                 }
@@ -17631,10 +17655,23 @@ impl Game for Arcade {
         self.sky_peak = peak;
         self.carved_head =
             Some(renderer.add_mesh(&cellar::turned(people::CUT_SIDES, 14, people::carved_head)));
-        self.cloak = Some(renderer.add_mesh(&cellar::turned(
-            people::CUT_SIDES,
-            18,
-            people::cloak_profile,
+        // **Not `cellar::turned`, and not `CUT_SIDES`.** A lathe gives a
+        // circular section, and cloth hanging off a shoulder does not
+        // have one: it gathers into folds down the fall, which is what
+        // scallops the hem and is the whole of what says cloth rather
+        // than cone. `people::cloak_point` puts the folds in, and they
+        // need more sides than nine to show. The cuts a carved thing is
+        // meant to show are the eight fold crests now, which are deeper
+        // than nine regular facets ever were. Spec 0076.
+        self.cloak = Some(renderer.add_mesh(&blitzkit::mesh::MeshData::surface(
+            people::CLOAK_SIDES,
+            people::CLOAK_STEPS,
+            people::cloak_point,
+        )));
+        self.cloak_hem = Some(renderer.add_mesh(&blitzkit::mesh::MeshData::surface(
+            people::CLOAK_SIDES,
+            1,
+            people::cloak_hem_point,
         )));
         self.helm =
             Some(renderer.add_mesh(&cellar::turned(people::CUT_SIDES, 10, people::helm_profile)));
@@ -32335,6 +32372,55 @@ mod tests {
     /// seven hundred by a thousand and the figure fills it.
     ///
     /// The same cook at the same second, from a third of the distance.
+    /// Spec 0076: the cloak, at the distance the steading is walked at.
+    ///
+    /// **Because three changes to this body in a row moved no picture
+    /// at all.** `steading` has these figures in it and does not see a
+    /// garment on them; the cook's own shot is the village, which
+    /// wears the coat and not the cloak. This is one of the steading's
+    /// own, two and a half metres off, which is where Jake was
+    /// standing in the clip that asked for all of it.
+    ///
+    /// Pinned to a second and to a figure rather than to a landmark,
+    /// because the whole point of this one is what somebody is
+    /// wearing. `people::apart` is what the drawing does with the
+    /// three rounds before it stands anybody, so this does it too, or
+    /// the camera looks at where the figure would have been.
+    #[test]
+    fn the_einherjar_is_drawn_close() {
+        let reaches = reaches();
+        let since: f32 = 3.0;
+        let mut doings: Vec<people::Doing> = valhalla::rounds(reaches)
+            .iter()
+            .enumerate()
+            // the same offset per round that the drawing uses, so this
+            // is the second of the three and not a fourth person
+            .map(|(n, round)| people::doing(round, since + n as f32 * 4.3))
+            .collect();
+        let mut where_they_are: Vec<Vec3> = doings.iter().map(|doing| doing.at).collect();
+
+        people::apart(&mut where_they_are);
+
+        for (doing, at) in doings.iter_mut().zip(where_they_are) {
+            doing.at = at;
+        }
+
+        let (at, facing) = (doings[1].at, doings[1].facing);
+        let away = vec3(facing.sin(), 0.0, facing.cos()) * 2.4;
+
+        blitzkit::picture::drawn_looks_right(
+            &reference("einherjar"),
+            (700, 1000),
+            standing_when(
+                vec3(at.x + away.x, at.y, at.z + away.z),
+                vec3(at.x, at.y + 1.15, at.z),
+                // the steading is only there at the end of the trail
+                true,
+                Some(since),
+            ),
+        );
+    }
+
     #[test]
     fn the_villager_is_drawn_close() {
         let reaches = reaches();
