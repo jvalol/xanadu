@@ -345,6 +345,52 @@ strength of the hue, and `aim::COATS` says in its own note why that is
 the wrong bar: at forty metres hue is gone and lightness is not. A
 body reading as one column is something you see from across a yard.
 
+## No arms from behind, 2026-12-27
+
+Jake, carried from the first round and still true: *the arms hang
+inside the torso's silhouette from behind*, so a figure standing still
+has none until it moves one.
+
+**Across was never the fault.** The arm does stand two and a half
+centimetres proud of the coat at the shoulder and five or six further
+down, and that looked like enough to rule out. What settled it was
+painting the arms magenta and shooting a walking villager from
+directly behind: two thin crescents hugging the silhouette, with the
+coat drawn over everything else. The torso is `TORSO_DEEP` as deep as
+it is wide, so its section is an ellipse, and at the arm's own
+distance from the middle the coat still reaches 6.2 centimetres back
+against the arm's 5.4. The arm was inside the body, not beside it.
+
+**So the shoulder sits behind the chest, which is where a shoulder
+joint is.** Four centimetres, about a quarter of the torso's depth up
+there. From behind the whole cylinder now stands clear of the back,
+and from in front the chest is in front of it, which is also what a
+person looks like.
+
+**And the arm hangs six and a half degrees out of plumb**, so the
+shoulder keeps the contact `an_arm_hangs_against_the_body` holds it to
+and the forearm clears the waist. Plumb, the limb lay flush along the
+coat the whole way down with nothing between the two. What separates
+an arm from a body is daylight, which is the background and is as
+different from the cloth as anything in the frame can be.
+
+**Both off the girth, and this is what the tests found.** `STOUTER`
+exists so a broad chest is not a zoom, and the shoulders were placed
+by `wide` while the body was scaled by `girth`: on the stoutest builds
+the arm ended up back inside the coat, which is the fault being fixed.
+Where a shoulder sits is a fact about the chest it hangs off, so both
+numbers take `girth`. The arm's own thickness stays on `wide`, since a
+broad chest is not a thick arm.
+
+**What is not changed, and is the next lever if he wants one.** The
+torso is 0.45 at its widest, which the file's own note on `TORSO_DEEP`
+puts beside a real chest of 0.32: 0.45 is about what a person measures
+across including their arms, and this body then hangs arms outside it.
+Narrowing it to 0.40 doubles the sliver of arm that shows and was
+rendered beside this one. It is not taken, because that number is
+Jake's own pick from four shapes he was shown on 2026-11-09 and the
+note beside it says so.
+
 ## Acceptance criteria
 
 - Every coat has trousers that stand at least `people::APART` off it
@@ -354,6 +400,10 @@ body reading as one column is something you see from across a yard.
   `people::tests::nobody_wears_trousers_the_lightness_of_their_coat`
 - And the step does not collapse the crowd into one kit per coat. —
   `people::tests::the_trousers_are_still_a_crowd`
+- An arm stands further back than the coat behind it, all the way
+  down. — `people::tests::an_arm_hangs_behind_the_chest`
+- And there is daylight between the two below the elbow. —
+  `people::tests::an_arm_clears_the_waist_below_the_elbow`
 - The fingertips hang at 0.39 of the height. —
   `people::tests::a_hand_hangs_where_the_canon_puts_it`
 - A head is 0.66 of its height across and 0.85 through. —

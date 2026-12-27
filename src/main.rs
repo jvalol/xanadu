@@ -11391,13 +11391,31 @@ impl Arcade {
                     people::ARM_SHORT * built.tall,
                     people::ARM_THIN * built.wide,
                 );
-                let arm_upper = reached(shoulder);
-                let shoulder_at =
-                    up_to(people::ARM_FROM) + side * (people::ARMS_APART * out * built.wide);
+                // **And hanging a little out of plumb**, so the
+                // shoulder keeps its contact and the forearm clears
+                // the waist. Spec 0335: plumb, the whole limb lay
+                // flush along the coat and the figure read as
+                // armless from behind.
+                let leaned = |angle: f32| {
+                    glam::Quat::from_axis_angle(ahead, people::ARMS_OFF_PLUMB * out)
+                        * reached(angle)
+                };
+                let arm_upper = leaned(shoulder);
+                // **Both off the girth and not the width.** Where a
+                // shoulder sits is a fact about the chest it hangs
+                // off, and the chest has `people::STOUTER` of its own
+                // on top of the build's width: on the stoutest, arms
+                // placed by `wide` against a body scaled by `girth`
+                // ended up back inside it, which is the fault this
+                // was fixing. The arm's own thickness stays on
+                // `wide`, since a broad chest is not a thick arm.
+                let shoulder_at = up_to(people::ARM_FROM)
+                    + side * (people::ARMS_APART * out * built.girth)
+                    - ahead * (people::ARMS_BEHIND * built.girth);
                 let elbow_at =
                     shoulder_at + hangs(arm_upper, people::THIGH_TALL * people::ARM_SHORT);
                 // and an elbow goes the other way
-                let arm_lower = reached(shoulder + elbow);
+                let arm_lower = leaned(shoulder + elbow);
                 let wrist = elbow_at + hangs(arm_lower, people::SHIN_TALL * people::ARM_SHORT);
 
                 scene.push_material(

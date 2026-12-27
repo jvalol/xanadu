@@ -1151,6 +1151,50 @@ pub const LEGS_APART: f32 = 0.1;
 /// torso has since been reshaped to go widest at the arms, and 0.245 is
 /// the old answer still being carried.
 pub const ARMS_APART: f32 = 0.195;
+
+/// How far out of plumb an arm hangs, in radians.
+///
+/// **An arm that hangs straight down is inside the coat.** The
+/// shoulder sits against the body on purpose, which is right at the
+/// deltoid, and `an_arm_hangs_against_the_body` holds it there. Below
+/// that the arm was plumb while the torso came in to the waist, so
+/// the whole limb lay flush along the coat: it stands two and a half
+/// centimetres proud at the widest and there is nothing between the
+/// two. Jake, 2026-12-27: *the arms hang inside the torso's
+/// silhouette from behind*, which is a figure with no arms until it
+/// moves one.
+///
+/// **And colour cannot fix it.** A sleeve is the coat, so the sliver
+/// that does show is the same cloth at the same angle: the coat's own
+/// shading runs 35 to 59 out of 255 down its back and any step small
+/// enough to still read as one garment is lost inside that. What
+/// separates an arm from a body is daylight, which is the background
+/// and is as different as anything in the frame can be.
+///
+/// Six and a half degrees, which is where an arm at rest actually
+/// hangs. It puts a centimetre and a half between the elbow and the
+/// waist and nearly four at the wrist, and leaves the shoulder
+/// touching.
+pub const ARMS_OFF_PLUMB: f32 = 0.113;
+
+/// How far behind the middle of the body a shoulder joint sits.
+///
+/// **The arm was inside the coat, not beside it.** Out of plumb is a
+/// fact about width and the fault is a fact about depth: the torso is
+/// `TORSO_DEEP` as deep as it is wide, so at the arm's own distance
+/// from the middle its back surface is 6.2 centimetres behind the
+/// midline while the arm's is 5.4, and the coat covered the whole
+/// limb bar the outer sliver. Painting the arms magenta is what
+/// showed it: two narrow crescents hugging the silhouette with the
+/// coat drawn over everything else.
+///
+/// Four centimetres, which is about a quarter of the torso's depth at
+/// the shoulder, and is where a shoulder joint is on a body. The arm
+/// hangs behind the chest rather than in the middle of it, so from
+/// behind the whole cylinder stands clear of the back and from in
+/// front the chest is in front of it, which is also what a person
+/// looks like.
+pub const ARMS_BEHIND: f32 = 0.040;
 /// **Where the body is widest and not where it stops.** Spec 0075. It was
 /// 1.42, which is `TORSO_FROM + TORSO_TALL`, the very top of the lathe,
 /// and the profile there has already come in to 0.21 to let a neck
@@ -3406,6 +3450,100 @@ mod tests {
                 widest,
                 along.abs()
             );
+        }
+    }
+
+    /// How far back the body reaches at a given distance out from its
+    /// middle, which is the ellipse `TORSO_DEEP` makes of its section.
+    fn torso_back(x: f32, wide: f32) -> f32 {
+        let (across, through) = (wide * 0.5, wide * 0.5 * TORSO_DEEP);
+
+        match x.abs() < across {
+            true => through * (1.0 - (x / across).powi(2)).sqrt(),
+            false => 0.0,
+        }
+    }
+
+    /// Where the arm is at a fraction `f` of its length down from the
+    /// shoulder: out from the middle, back from it, how thick, and
+    /// how high off the floor.
+    ///
+    /// The same two bones the draw hangs, which both come off
+    /// `limb_wide(1.0 - f)`: the thigh's profile reads
+    /// `1 - KNEE_AT + v * KNEE_AT` with `v` falling from one at the
+    /// joint, and the shin's `v * (1 - KNEE_AT)` picks up where it
+    /// left off, so the two agree on one expression.
+    fn arm_at(f: f32, build: &Build) -> (f32, f32, f32, f32) {
+        let (sin, cos) = ARMS_OFF_PLUMB.sin_cos();
+
+        (
+            (ARMS_APART + ARM_TALL * f * sin) * build.girth,
+            ARMS_BEHIND * build.girth,
+            limb_wide(1.0 - f) * ARM_THIN * 0.5 * build.wide,
+            ARM_FROM - ARM_TALL * f * cos * build.tall,
+        )
+    }
+
+    /// Spec 0335: an arm stands clear of the body behind it.
+    ///
+    /// **Out of plumb was not the fault and nearly fixed the wrong
+    /// thing.** The arm did stand two and a half centimetres proud of
+    /// the coat across, which looked like enough until the arms were
+    /// painted magenta and shot from behind: two thin crescents
+    /// hugging the silhouette, with the coat drawn over all the rest.
+    /// The torso is `TORSO_DEEP` as deep as it is wide, so at the
+    /// arm's own distance from the middle the coat still reaches
+    /// further back than the arm did, and from behind there was
+    /// nothing to see.
+    #[test]
+    fn an_arm_hangs_behind_the_chest() {
+        for seed in 0..400usize {
+            let build = built(seed);
+
+            // from a tenth of the way down, the shoulder itself being
+            // the one part meant to be buried: that is the deltoid,
+            // and `an_arm_hangs_against_the_body` holds it there
+            for n in 1..=10 {
+                let f = n as f32 / 10.0;
+                let (out, back, round, y) = arm_at(f, &build);
+                let v = ((y - TORSO_FROM) / (TORSO_TALL * build.tall)).clamp(0.0, 1.0);
+                let coat = torso_back(out, torso_profile(v).1 * build.girth);
+
+                assert!(
+                    back + round > coat + 0.01,
+                    "build {} has its arm reaching {:.4} back at {:.1} down it and \
+                     the coat {:.4}, so there is nothing of it to see from behind",
+                    seed,
+                    back + round,
+                    f,
+                    coat
+                );
+            }
+        }
+    }
+
+    /// Spec 0335: and there is daylight between the two below the elbow.
+    #[test]
+    fn an_arm_clears_the_waist_below_the_elbow() {
+        for seed in 0..400usize {
+            let build = built(seed);
+
+            for n in 6..=10 {
+                let f = n as f32 / 10.0;
+                let (out, _, round, y) = arm_at(f, &build);
+                let v = ((y - TORSO_FROM) / (TORSO_TALL * build.tall)).clamp(0.0, 1.0);
+                let body = torso_profile(v).1 * 0.5 * build.girth;
+
+                assert!(
+                    out - round > body,
+                    "build {} has its arm starting {:.4} out at {:.1} down it and \
+                     the body reaching {:.4}, so the two are one shape",
+                    seed,
+                    out - round,
+                    f,
+                    body
+                );
+            }
         }
     }
 
