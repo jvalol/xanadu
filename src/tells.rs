@@ -277,29 +277,35 @@ pub fn mirror_case_says(open: bool, behind: bool) -> (&'static str, &'static str
 /// game has beside the board, so what is written here is only the
 /// part notation cannot say: whose turn it is, that the set is
 /// waiting for you, and that the game is over.
-pub const CHESS_YOURS: &str = "[COPY - Jake] Your move. Look at one of your men and press enter.";
+pub const CHESS_YOURS: &str = "Your move.";
 
 /// With a man in your hand. The squares it can go to are marked on
 /// the board, so this says what to do rather than what is possible.
-pub const CHESS_LIFTED: &str =
-    "[COPY - Jake] Enter on a marked square to play it, or on the man to put it back.";
+pub const CHESS_LIFTED: &str = "Press enter to make your move.";
 
-/// While the other side is working out its reply. It runs on its own
-/// thread, so you can walk off and come back to find it has moved.
-pub const CHESS_THINKING: &str = "[COPY - Jake] Thinking it over.";
+/// While the other side is working out its reply.
+///
+/// **Not on a thread, though this said so.** It thinks one root move
+/// a frame and keeps a whole depth or throws it away, per spec 0360,
+/// because `bands` is the only module here allowed to spawn anything
+/// and the reason is that `thread::scope` panics the moment it
+/// spawns under wasm. The first draft of the opponent was threaded,
+/// the gate refused it, and this comment outlived the design it
+/// described by a day.
+pub const CHESS_THINKING: &str = "Thinking it over.";
 
 /// Your move, with your king attacked.
-pub const CHESS_CHECK: &str = "[COPY - Jake] Check. Your move, and it has to answer that.";
+pub const CHESS_CHECK: &str = "Check. Your move.";
 
 /// After the last move of a game, whichever way it went. The result
 /// itself is said in notation beside it.
-pub const CHESS_AGAIN: &str = "[COPY - Jake] R sets the men up again.";
+pub const CHESS_AGAIN: &str = "R resets the pieces.";
 
 /// What a finished game is called, which is a chess word rather than
 /// a sentence and is kept beside the sentences anyway.
-pub const CHESS_MATE: &str = "[COPY - Jake] Checkmate.";
-pub const CHESS_STALEMATE: &str = "[COPY - Jake] Stalemate.";
-pub const CHESS_DRAWN: &str = "[COPY - Jake] A draw.";
+pub const CHESS_MATE: &str = "Checkmate.";
+pub const CHESS_STALEMATE: &str = "Stalemate.";
+pub const CHESS_DRAWN: &str = "A draw.";
 
 /// The last move played, then whatever is to be said about the
 /// position after it. The move is notation and the rest is above.
