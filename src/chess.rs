@@ -1155,6 +1155,143 @@ pub fn knight_point(u: f32, v: f32) -> Vec3 {
 
 /// The cross on top of the king: how long its arms are, how thick, and
 /// where it sits.
+/// The rook's battlement, and the queen's coronet. Spec 0365.
+///
+/// **The two things besides the cross that no wheel makes.** A
+/// lathe turns a shape round its axis, so everything it makes is
+/// the same all the way round, and the three parts of a chess set
+/// that are not are the king's cross, the notches in a rook and the
+/// points of a queen's crown. Without them the rook is a cylinder
+/// with a hollow in it and the queen is a ball on a stem, which is
+/// what they were.
+///
+/// **They stand on the rim rather than being cut out of it**, which
+/// is the same shape the other way about and is the one this engine
+/// can draw: there is no subtracting a box from a mesh here. So the
+/// lathe's rim is the floor of the battlement and these are what
+/// sits on it. `tests::the_battlement_keeps_inside_the_rim` holds
+/// the two together, since the rim is a number in a profile and
+/// this is a number beside it.
+///
+/// **Proud on both faces and never flush.** A merlon is a
+/// millimetre wider than the wall it stands on, both inside and
+/// out, because two faces in one plane that are both on show
+/// speckle as you move, and this building has done that seven
+/// times. Buried or proud, never level.
+pub const MERLONS: usize = 6;
+pub const MERLON_FROM: f32 = 0.0550;
+pub const MERLON_AT: f32 = 0.0225;
+pub const MERLON_UP: f32 = 0.0120;
+pub const MERLON_WIDE: f32 = 0.0150;
+pub const MERLON_DEEP: f32 = 0.0070;
+
+/// More of them and narrower, which is the difference between a
+/// castle and a crown. Spec 0365.
+pub const POINTS: usize = 10;
+pub const POINT_FROM: f32 = 0.0640;
+pub const POINT_AT: f32 = 0.0270;
+pub const POINT_UP: f32 = 0.0150;
+pub const POINT_WIDE: f32 = 0.0045;
+pub const POINT_DEEP: f32 = 0.0072;
+
+/// Where each of them stands: the middle of the block, how far
+/// round the piece it is turned, and how big it is. Spec 0365.
+///
+/// **One account of it, read by the room and by the diagram.** The
+/// wing draws these as boxes and `glyph` has to widen the right
+/// bars of the flat drawing by the same amount, which is the same
+/// fact asked twice. Anything else is the two lists that drift.
+pub fn crown(piece: Piece) -> Vec<(Vec3, f32, Vec3)> {
+    let (count, from, at, up, wide, deep) = match piece {
+        Piece::Rook => (
+            MERLONS,
+            MERLON_FROM,
+            MERLON_AT,
+            MERLON_UP,
+            MERLON_WIDE,
+            MERLON_DEEP,
+        ),
+        Piece::Queen => (
+            POINTS, POINT_FROM, POINT_AT, POINT_UP, POINT_WIDE, POINT_DEEP,
+        ),
+        _ => return Vec::new(),
+    };
+
+    (0..count)
+        .map(|n| {
+            let turn = n as f32 / count as f32 * std::f32::consts::TAU;
+
+            (
+                vec3(turn.sin() * at, from + up * 0.5, turn.cos() * at),
+                turn,
+                vec3(wide, up, deep),
+            )
+        })
+        .collect()
+}
+
+/// What a flat drawing shows of them: a quad each, in the same
+/// (up, tall, across, wide) that [`glyph`] returns. Spec 0365.
+///
+/// **The gaps are the whole point.** A silhouette is a stack of
+/// bars, so widening the top bar by the width of a battlement
+/// draws a goblet, which is what the first cut of this did. A rook
+/// in a diagram is a wall with slots in it and has been for two
+/// hundred years, so each block the side of the piece shows gets
+/// its own quad.
+///
+/// **Three and five, and not six and ten.** The room draws the
+/// real ring; this draws what reads at thirty pixels. A rook's
+/// three merlons and a queen's five points are the drawing
+/// convention, and crowding the real count in would be a grey
+/// smear. The heights and the width are the room's own numbers, so
+/// a block that moves there moves here.
+pub fn crown_glyph(piece: Piece) -> Vec<(f32, f32, f32, f32)> {
+    let (from_up, up, half, blocks, gap, point) = match piece {
+        Piece::Rook => (
+            MERLON_FROM,
+            MERLON_UP,
+            MERLON_AT + MERLON_DEEP * 0.5,
+            3,
+            0.5,
+            false,
+        ),
+        Piece::Queen => (
+            POINT_FROM,
+            POINT_UP,
+            POINT_AT + POINT_DEEP * 0.5,
+            5,
+            1.0,
+            true,
+        ),
+        _ => return Vec::new(),
+    };
+
+    // the blocks fill the width with a gap between each pair, so
+    // the ends land on the edges
+    let wide = half * 2.0 / (blocks as f32 + (blocks - 1) as f32 * gap);
+    let step = wide * (1.0 + gap);
+
+    (0..blocks)
+        .flat_map(|n| {
+            let across = -half + n as f32 * step + wide * 0.5;
+
+            // **The queen's taper, in two steps.** A quad cannot
+            // come to a point, so a point is a block with a
+            // narrower block on it, which at thirty pixels is the
+            // difference between a crown and a second rook: they
+            // were the same drawing until this went in.
+            match point {
+                true => vec![
+                    (from_up + up * 0.25, up * 0.5, across, wide),
+                    (from_up + up * 0.75, up * 0.5, across, wide * 0.5),
+                ],
+                false => vec![(from_up + up * 0.5, up, across, wide)],
+            }
+        })
+        .collect()
+}
+
 pub const CROSS_LONG: f32 = 0.0130;
 pub const CROSS_UP: f32 = 0.0155;
 pub const CROSS_THICK: f32 = 0.0040;
@@ -1334,6 +1471,108 @@ pub fn chequer() -> blitzkit::texture::TextureData {
 
 #[cfg(test)]
 mod tests {
+
+    /// Spec 0365: a merlon sits on the rim rather than past it.
+    ///
+    /// **Corners and not faces**, which is the whole of the fault
+    /// this holds. A box across a circle is a chord, so its
+    /// corners reach further from the axis than its middle, and
+    /// placing the face level with the rim put a ring of points
+    /// round the rook that read as a flower. The check is the
+    /// corner.
+    ///
+    /// And not flush either: a face in the same plane as the one
+    /// behind it speckles as you walk, which this building has
+    /// done seven times.
+    #[test]
+    fn the_battlement_keeps_inside_the_rim() {
+        for (piece, profile) in [
+            (Piece::Rook, rook_profile as fn(f32) -> (f32, f32)),
+            (Piece::Queen, queen_profile as fn(f32) -> (f32, f32)),
+        ] {
+            let (from_up, _, half) = match piece {
+                Piece::Rook => (MERLON_FROM, MERLON_UP, MERLON_WIDE * 0.5),
+                _ => (POINT_FROM, POINT_UP, POINT_WIDE * 0.5),
+            };
+            let (at, deep) = match piece {
+                Piece::Rook => (MERLON_AT, MERLON_DEEP),
+                _ => (POINT_AT, POINT_DEEP),
+            };
+
+            // what the turning is at the height the block stands on
+            let mut rim = 0.0f32;
+
+            for n in 0..=4000 {
+                let (up, wide) = profile(n as f32 / 4000.0);
+
+                if (up - from_up).abs() < 5e-4 {
+                    rim = rim.max(wide);
+                }
+            }
+
+            assert!(rim > 0.0, "{:?} has no turning at {}", piece, from_up);
+
+            let corner = (half * half + (at + deep * 0.5).powi(2)).sqrt();
+
+            assert!(
+                corner < rim,
+                "{:?}: a block's corner reaches {:.4} and the rim is {:.4}, so \
+                 the ring of them is a flower",
+                piece,
+                corner,
+                rim
+            );
+            assert!(
+                rim - corner > 1e-4,
+                "{:?}: a block's corner is flush with the rim at {:.4}, which \
+                 speckles",
+                piece,
+                corner
+            );
+        }
+    }
+
+    /// Spec 0365: the flat drawing shows the gaps, not a wide bar.
+    ///
+    /// **Air between the blocks is what makes it a rook.** The
+    /// first cut widened the top band of the silhouette by the
+    /// battlement's width, which draws a goblet. This holds that
+    /// the top of the drawing is several quads with space between
+    /// them, and that the queen's are not the rook's.
+    #[test]
+    fn a_crowned_piece_is_drawn_with_gaps_in_its_top() {
+        let rook = crown_glyph(Piece::Rook);
+        let queen = crown_glyph(Piece::Queen);
+
+        assert_eq!(rook.len(), 3, "a rook wants three merlons drawn");
+        assert_eq!(queen.len(), 10, "a queen wants five points, in two steps");
+
+        // the gap between the first two merlons is real air
+        let (_, _, one, wide_one) = rook[0];
+        let (_, _, two, _) = rook[1];
+
+        assert!(
+            two - one > wide_one,
+            "the merlons touch: {:.4} apart and {:.4} wide",
+            two - one,
+            wide_one
+        );
+
+        // and the two pieces are not the same drawing
+        assert_ne!(
+            rook.len(),
+            queen.len(),
+            "the queen and the rook are drawn alike"
+        );
+
+        for piece in [Piece::Pawn, Piece::Knight, Piece::Bishop, Piece::King] {
+            assert!(
+                crown_glyph(piece).is_empty(),
+                "{:?} has no battlement and no coronet",
+                piece
+            );
+        }
+    }
     use super::*;
     use blitzkit::renderer::flame::tall_of;
 
@@ -2388,6 +2627,26 @@ mod sight {
             "the knight's glyph is centred, so it is not its side view"
         );
 
+        // **Even about the middle, rather than every quad centred
+        // on it**, which is what this asked until spec 0365. A
+        // turned piece is the same on both sides, and that is true
+        // of a rook's three merlons and a queen's five points as a
+        // set, while no one of them sits on the axis.
+        let even = |piece: Piece| {
+            let drawn = glyph(piece, BARS);
+
+            drawn.iter().all(|(up, tall, along, wide)| {
+                drawn
+                    .iter()
+                    .any(|(other_up, other_tall, other, other_wide)| {
+                        (up - other_up).abs() < 1e-5
+                            && (tall - other_tall).abs() < 1e-5
+                            && (wide - other_wide).abs() < 1e-5
+                            && (along + other).abs() < 1e-5
+                    })
+            })
+        };
+
         for piece in [
             Piece::Pawn,
             Piece::Rook,
@@ -2396,11 +2655,18 @@ mod sight {
             Piece::King,
         ] {
             assert!(
-                off_middle(piece) < 1e-5,
-                "a {:?} came off a wheel and its glyph is not centred",
+                even(piece),
+                "a {:?} came off a wheel and its glyph is not even about the middle",
                 piece
             );
         }
+
+        // the control, so this is not a test that passes on
+        // anything: the knight is not even about the middle
+        assert!(
+            !even(Piece::Knight),
+            "the knight's glyph is even about the middle, so this proves nothing"
+        );
     }
 }
 
@@ -2541,6 +2807,10 @@ pub fn glyph(piece: Piece, bars: usize) -> Vec<(f32, f32, f32, f32)> {
         tallest = tallest.max(CROSS_FROM + CROSS_UP);
     }
 
+    for (up, tall, _, _) in crown_glyph(piece) {
+        tallest = tallest.max(up + tall * 0.5);
+    }
+
     let band = tallest / bars as f32;
     let mut out = Vec::with_capacity(bars);
 
@@ -2580,6 +2850,10 @@ pub fn glyph(piece: Piece, bars: usize) -> Vec<(f32, f32, f32, f32)> {
             out.push(((low + high) * 0.5, band, (least + most) * 0.5, most - least));
         }
     }
+
+    // and the battlement or the coronet, which are not bars of a
+    // silhouette but blocks with air between them
+    out.extend(crown_glyph(piece));
 
     out
 }

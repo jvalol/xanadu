@@ -12822,7 +12822,21 @@ impl Arcade {
 
             scene.push_material(pieces[piece as usize], &stands, paint, chess::WAX);
 
-            // and the one thing on a chess piece that no wheel makes
+            // and the parts of a piece that no wheel makes: the
+            // rook's battlement and the queen's coronet, which
+            // chess::crown places because the flat drawing has to
+            // widen its bars by the same numbers
+            for (middle, round, size) in chess::crown(piece) {
+                scene.push_material(
+                    cube,
+                    &Transform::at(at + middle)
+                        .with_rotation(glam::Quat::from_rotation_y(turn + round))
+                        .with_scale(size),
+                    paint,
+                    chess::WAX,
+                );
+            }
+
             if piece == chess::Piece::King {
                 for size in [
                     vec3(chess::CROSS_LONG, chess::CROSS_THICK, chess::CROSS_THICK),
