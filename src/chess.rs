@@ -719,25 +719,86 @@ pub const SQUARE: f32 = BOARD / SQUARES as f32;
 /// **One account of where a square is.** The chequer picture and the
 /// men are two readings of one eight by eight grid, and two readings
 /// drift: this is what both go through, and
-/// `tests::the_men_stand_on_the_squares_the_picture_draws` is what
-/// holds them together.
+/// `sight::the_men_stand_on_the_squares_the_picture_draws` is what
+/// holds them together. That name was cited here from spec 0356 and
+/// the test under it did not exist until spec 0362, which is how the
+/// board came to be the mirror image of a chess board with the gate
+/// green: `check-specs` reads the specs and not the doc comments.
+///
+/// **The a file runs the other way from the rank.** White stands at
+/// the board's least z and looks up it, so his left hand points at
+/// the greater x and the a file is there; the file counts down in x
+/// as it counts up in letters. It ran the other way until Jake looked
+/// at the table and the panel together: *the positions on the 3d
+/// table and the 2d one are mirrored.* A diagram draws the a file on
+/// the left because that is where it is, and the table was the one
+/// in the wrong.
 pub fn square(reaches: f32, file: u32, rank: u32) -> Vec3 {
     let at = at(reaches);
     let corner = BOARD * 0.5 - SQUARE * 0.5;
 
     vec3(
-        at.x - corner + file as f32 * SQUARE,
+        at.x + corner - file as f32 * SQUARE,
         UP + BOARD_PROUD,
         at.z - corner + rank as f32 * SQUARE,
     )
 }
 
+/// Which square a place on the board is, which is `square` read
+/// backwards.
+///
+/// **Written here beside it and not worked out where it is wanted.**
+/// Three tests recovered a square from a man's position by dividing
+/// through from the board's least corner, which is the inverse of
+/// the file running up in x, and the day the file ran the other way
+/// they all read every man mirrored. Two of them went on passing.
+#[cfg(test)]
+pub fn square_of(reaches: f32, spot: Vec3) -> (u32, u32) {
+    let at = at(reaches);
+    let least = (at.x - BOARD * 0.5, at.z - BOARD * 0.5);
+
+    (
+        (SQUARES as f32 - (spot.x - least.0) / SQUARE)
+            .floor()
+            .max(0.0) as u32,
+        ((spot.z - least.1) / SQUARE).floor().max(0.0) as u32,
+    )
+}
+
+/// A file's letter, for saying which square went wrong.
+#[cfg(test)]
+pub fn wrote_file(file: u32) -> char {
+    (b'a' + file.min(SQUARES - 1) as u8) as char
+}
+
+/// Which block of the chequer picture a square is drawn by, counted
+/// in blocks from the picture's own origin.
+///
+/// **Measured rather than reasoned out.** A cube's picture runs
+/// nought to one on every face and nothing in the code says which
+/// way round that is on the top one, so the two corner blocks were
+/// painted red and green and the table was looked at: block (0, 0)
+/// sits at the board's least x and least z. Least z is white's back
+/// rank, so the row is the rank; least x is now the h file, so the
+/// column counts back from it.
+pub fn texel_of(file: u32, rank: u32) -> (u32, u32) {
+    (SQUARES - 1 - file, rank)
+}
+
 /// Whether a square is one of the pale ones.
 ///
 /// Read off the same rule the picture is drawn by, rather than said
-/// twice.
+/// twice: `chequer` paints by this and nothing else.
+///
+/// **Odd and not even, which puts a1 dark and h1 pale.** White on the
+/// right, as every board is made and every diagram is printed. It was
+/// even, so a1 came out pale and the whole chequer was the negative
+/// of a chess board; and because the queen is found by reading this
+/// at her own two files, she stood on e1 with her king on d1, which
+/// is the one mistake in a set-up that anybody who plays sees from
+/// the door.
 pub fn square_is_pale(file: u32, rank: u32) -> bool {
-    (file + rank).is_multiple_of(2)
+    !(file + rank).is_multiple_of(2)
 }
 
 /// Which of the two middle files the queen stands on, read off the
@@ -1134,17 +1195,29 @@ const DARK: [u8; 3] = [72, 44, 30];
 
 pub fn chequer() -> blitzkit::texture::TextureData {
     let wide = SQUARES * SQUARE_PX;
-    let mut pixels = Vec::with_capacity((wide * wide * 4) as usize);
+    let mut pixels = vec![0u8; (wide * wide * 4) as usize];
 
-    for y in 0..wide {
-        for x in 0..wide {
-            let dark = ((x / SQUARE_PX) + (y / SQUARE_PX)) % 2 == 1;
-            let shade = match dark {
-                true => DARK,
-                false => PALE,
+    // **Painted square by square and not texel by texel**, so the
+    // parity is asked of `square_is_pale` once for each square of the
+    // board rather than worked out again in picture coordinates. The
+    // two said the same thing by arithmetic that happened to agree,
+    // which is how the picture came out the negative of a board and
+    // nothing noticed.
+    for rank in 0..SQUARES {
+        for file in 0..SQUARES {
+            let (column, row) = texel_of(file, rank);
+            let shade = match square_is_pale(file, rank) {
+                true => PALE,
+                false => DARK,
             };
 
-            pixels.extend_from_slice(&[shade[0], shade[1], shade[2], 255]);
+            for y in row * SQUARE_PX..(row + 1) * SQUARE_PX {
+                for x in column * SQUARE_PX..(column + 1) * SQUARE_PX {
+                    let at = ((y * wide + x) * 4) as usize;
+
+                    pixels[at..at + 4].copy_from_slice(&[shade[0], shade[1], shade[2], 255]);
+                }
+            }
         }
     }
 
@@ -1284,13 +1357,7 @@ mod tests {
     /// who plays sees at once.
     #[test]
     fn the_queens_stand_on_their_own_colour() {
-        let at = at(REACHES);
-        let whose = |one: &Stands| {
-            (
-                ((one.at.x - (at.x - BOARD * 0.5)) / SQUARE).floor() as u32,
-                ((one.at.z - (at.z - BOARD * 0.5)) / SQUARE).floor() as u32,
-            )
-        };
+        let whose = |one: &Stands| square_of(REACHES, one.at);
         let all = men(REACHES);
         let one_of = |man: Man, white: bool| {
             all.iter()
@@ -2007,6 +2074,107 @@ mod sight {
             square_i_see(REACHES, eye, -Vec3::Z, |_, _| true),
             None,
             "the board answered to a look away from it"
+        );
+    }
+
+    /// Spec 0362: the men stand on the squares the picture draws.
+    ///
+    /// **The test the doc comment on `square` has cited since spec
+    /// 0356 and nobody had written.** `check-specs` reads the specs
+    /// and not the doc comments, so a cited test that does not exist
+    /// goes on being cited; this is what let the picture be the
+    /// negative of a board for a week with the gate green.
+    ///
+    /// It reads the picture where the square actually is, in the
+    /// world, rather than through `texel_of`, so a flip in one of
+    /// them and not the other is a failure and not a pair of
+    /// agreeing mistakes.
+    #[test]
+    fn the_men_stand_on_the_squares_the_picture_draws() {
+        let picture = chequer();
+        let picture = &picture.levels[0].pixels;
+        let wide = SQUARES * SQUARE_PX;
+        let middle = at(REACHES);
+        let least = (middle.x - BOARD * 0.5, middle.z - BOARD * 0.5);
+        // a1 dark and h1 pale, which is how a board is made
+        assert!(!square_is_pale(0, 0), "a1 is pale, so white is on the left");
+        assert!(square_is_pale(7, 0), "h1 is dark, so white is on the left");
+
+        for rank in 0..SQUARES {
+            for file in 0..SQUARES {
+                let spot = square(REACHES, file, rank);
+                // where the picture's own origin is was measured by
+                // painting two blocks of it and looking at the table
+                let column = ((spot.x - least.0) / BOARD * SQUARES as f32).floor() as u32;
+                let row = ((spot.z - least.1) / BOARD * SQUARES as f32).floor() as u32;
+
+                assert!(
+                    column < SQUARES && row < SQUARES,
+                    "{}{} is off the picture at block {column} {row}",
+                    wrote_file(file),
+                    rank + 1
+                );
+
+                let at = (((row * SQUARE_PX + SQUARE_PX / 2) * wide
+                    + column * SQUARE_PX
+                    + SQUARE_PX / 2)
+                    * 4) as usize;
+                let painted = [picture[at], picture[at + 1], picture[at + 2]];
+                let wanted = match square_is_pale(file, rank) {
+                    true => PALE,
+                    false => DARK,
+                };
+
+                assert_eq!(
+                    painted,
+                    wanted,
+                    "{}{} should be {} and the picture draws it {}",
+                    wrote_file(file),
+                    rank + 1,
+                    match square_is_pale(file, rank) {
+                        true => "pale",
+                        false => "dark",
+                    },
+                    match painted == PALE {
+                        true => "pale",
+                        false => "dark",
+                    }
+                );
+            }
+        }
+    }
+
+    /// Spec 0362: the queen stands on d1 and her king on e1.
+    ///
+    /// **Which is the thing anybody who plays sees from the door**,
+    /// and is why it is worth a test of its own rather than being
+    /// left to the colours above. She is found by reading the
+    /// chequer at her own two files, so the board coming out the
+    /// negative of a board swapped her with her king and every other
+    /// test went on passing.
+    #[test]
+    fn the_queen_is_on_her_own_file() {
+        let back: Vec<(u8, Man)> = opening()
+            .iter()
+            .filter(|one| one.white && one.rank == 0)
+            .map(|one| (one.file, one.man))
+            .collect();
+
+        for (file, man) in [(3u8, Man::Queen), (4, Man::King)] {
+            assert!(
+                back.contains(&(file, man)),
+                "white's {:?} is not on {}1, and the rank is {:?}",
+                man,
+                wrote_file(file as u32),
+                back
+            );
+        }
+
+        // and she is on her own colour, which is the reason it is
+        // that file and not the other
+        assert!(
+            square_is_pale(3, 0),
+            "d1 is dark, so the white queen is off her colour"
         );
     }
 
