@@ -14906,10 +14906,8 @@ impl Arcade {
     ) {
         use blitzkit::geometry::quad::Quad;
 
-        const BARS: usize = 28;
-
-        let how_big = across * 0.80 / chess::TALLEST;
-        let bars = chess::glyph(piece, BARS);
+        let how_big = chess::glyph_scale(across);
+        let bars = chess::glyph(piece, chess::BARS);
         // **How high the piece reaches, not the quads added up.**
         // That sum was the same thing while every quad was one band
         // of a silhouette and they stacked with no overlap. Spec
@@ -14931,7 +14929,7 @@ impl Arcade {
             true => 1.0,
             false => -1.0,
         };
-        let line = (across * 0.055).max(1.0);
+        let line = chess::DIAGRAM_LINE;
 
         for (up, tall, along, wide) in bars {
             let at = glam::vec2(spot.x + along * how_big * hand, foot - up * how_big);
@@ -14940,7 +14938,7 @@ impl Arcade {
             geometry.push_quad(&Quad::colored(at, size + Vec2::splat(line * 2.0), edge));
         }
 
-        for (up, tall, along, wide) in chess::glyph(piece, BARS) {
+        for (up, tall, along, wide) in chess::glyph(piece, chess::BARS) {
             let at = glam::vec2(spot.x + along * how_big * hand, foot - up * how_big);
 
             geometry.push_quad(&Quad::colored(

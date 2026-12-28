@@ -1327,12 +1327,14 @@ pub fn crown(piece: Piece) -> Vec<(Vec3, Quat, Vec3)> {
 /// hundred years, so each block the side of the piece shows gets
 /// its own quad.
 ///
-/// **Three and five, and not six and ten.** The room draws the
-/// real ring; this draws what reads at thirty pixels. A rook's
-/// three merlons and a queen's five points are the drawing
-/// convention, and crowding the real count in would be a grey
-/// smear. The heights and the width are the room's own numbers, so
-/// a block that moves there moves here.
+/// **Three and five, and not the room's six of each.** The room
+/// draws the real ring; this draws the convention, which is what a
+/// printed diagram has shown at every size for two hundred years.
+/// It was also what read at thirty points, and spec 0368 took the
+/// panel to forty-one, so the resolution half of the argument has
+/// gone and the convention half has not. The heights and the width
+/// are the room's own numbers, so a block that moves there moves
+/// here.
 pub fn crown_glyph(piece: Piece) -> Vec<(f32, f32, f32, f32)> {
     // the knight is drawn from the side, so its two ears are one
     // shape behind the other and the drawing shows one of them,
@@ -1356,12 +1358,23 @@ pub fn crown_glyph(piece: Piece) -> Vec<(f32, f32, f32, f32)> {
     // two quads with air either side of the upright, at the
     // drawing's proportions rather than the room's, the same licence
     // the three merlons and five points below already take.
+    //
+    // **The upright is drawn a quarter taller than it is, and the
+    // arms sit at a third of it.** Spec 0368. What says cross rather
+    // than cap is the pale pip standing over the bar, and that pip
+    // is what [`DIAGRAM_LINE`] used to eat whole. Lowering the arms
+    // alone cannot buy it: the bar is already a millimetre off the
+    // shoulder the cross grows out of, and the two merge into a flat
+    // cap before the pip is worth anything. So the upright grows
+    // instead, which the king has the room for: he reaches 0.100 of
+    // [`TALLEST`]'s 0.105 and this takes him to 0.104.
     if piece == Piece::King {
         let thick = CROSS_THICK * 1.8;
+        let up = CROSS_UP * 1.25;
 
         return vec![
-            (CROSS_FROM + CROSS_UP * 0.5, CROSS_UP, 0.0, thick),
-            (CROSS_FROM + CROSS_UP * 0.42, thick, 0.0, CROSS_LONG * 3.0),
+            (CROSS_FROM + up * 0.5, up, 0.0, thick),
+            (CROSS_FROM + up * 0.30, thick, 0.0, CROSS_LONG * 3.0),
         ];
     }
 
@@ -1599,8 +1612,6 @@ mod tests {
     /// is what dropped the queen off the bottom of her square.
     #[test]
     fn a_drawing_is_as_high_as_its_piece() {
-        const BARS: usize = 28;
-
         for piece in [
             Piece::Pawn,
             Piece::Rook,
@@ -1784,6 +1795,53 @@ mod tests {
                 along
             );
         }
+    }
+
+    /// Spec 0368: the pale pip over the king's arms survives the
+    /// line drawn round him.
+    ///
+    /// **Which is the whole of whether he is a cross or a cap**, and
+    /// the thing that was false for three rounds without anything
+    /// saying so. The line round a piece used to be `across * 0.055`,
+    /// a twentieth of a square at every size, so the panel could not
+    /// be made sharper by growing it: the clear above the arms grew
+    /// at exactly the rate the line that filled it did. Jake asked
+    /// why not, and the answer was that nothing made the line a
+    /// proportion in the first place.
+    ///
+    /// So this asks in points, at the panel the room actually draws,
+    /// and it is the one test here that would fail against the old
+    /// rule. It is also why the arms sit at 0.36 of the upright
+    /// rather than 0.42: the margin at 0.42 was under a point, which
+    /// is a test on its own boundary.
+    #[test]
+    fn the_king_keeps_a_pip_over_his_arms() {
+        let across = panel_square((1200.0, 948.0), 4, 0).1.x;
+        let how_big = glyph_scale(across);
+
+        let king = crown_glyph(Piece::King);
+        let (upright_up, upright_tall, _, _) = king[0];
+        let (arms_up, arms_tall, _, _) = king[1];
+
+        let pip = (upright_up + upright_tall * 0.5 - (arms_up + arms_tall * 0.5)) * how_big;
+
+        assert!(
+            pip > DIAGRAM_LINE * 2.0,
+            "the pip over the king's arms is {:.2} points and the line round \
+             him is {:.2}, so the line eats it",
+            pip,
+            DIAGRAM_LINE
+        );
+
+        // **And the control: the rule this replaced.** A twentieth
+        // of a square was 2.85 points against a pip of 2.6, so the
+        // old line swallowed the pip whole however big the panel
+        // was made.
+        assert!(
+            pip < across * 0.055 * 2.0,
+            "a line of a twentieth of a square would have left the pip \
+             standing, so this proves nothing"
+        );
     }
     use super::*;
     use blitzkit::renderer::flame::tall_of;
@@ -2763,8 +2821,6 @@ mod sight {
     /// than turned like the rest.
     #[test]
     fn every_piece_has_an_outline_of_its_own() {
-        const BARS: usize = 28;
-
         let all = [
             Piece::Pawn,
             Piece::Rook,
@@ -2883,16 +2939,71 @@ mod sight {
 }
 
 /// How big the board in the corner is, how far in it sits, and how
-/// wide its border is, all in pixels. Spec 0361.
+/// wide its border is, all in points. Spec 0361.
 ///
 /// **On the left and vertically middling.** The minimap owns the
 /// bottom right, the frame-cost readout the bottom left and the help
 /// plate the top, and the table itself fills the middle of the frame
 /// when you are standing at it. The one side left is the one this
 /// takes.
-pub const PANEL: f32 = 304.0;
+///
+/// **Four hundred and twenty rather than three hundred and four.**
+/// Spec 0368. Jake, of the drawn king: *certainly we can make the 2d
+/// board higher resolution.* At 304 a square was 37 points and a
+/// piece 30, which is a sixth of what the same piece gets on the
+/// table, and the king's cross was four points of it. Nothing about
+/// the panel's size was ever measured: 304 was the first number that
+/// fitted beside the minimap. This is as wide as it goes without
+/// reaching the middle of the frame, where the table is.
+pub const PANEL: f32 = 420.0;
 pub const PANEL_IN: f32 = 26.0;
 pub const PANEL_EDGE: f32 = 3.0;
+
+/// How finely a profile is read into bars for the panel. Spec 0361.
+///
+/// **The panel's own resolution**, and the number that decides
+/// whether a bigger panel is a sharper drawing or the same drawing
+/// with fatter bands. A piece is drawn eight tenths of a square
+/// high, so at [`PANEL`] this is a band of about seven tenths of a
+/// point, which is under one pixel of an ordinary monitor and under
+/// two of a retina one.
+///
+/// Here rather than at the one place that draws, because the tests
+/// that ask what the panel draws were each carrying their own copy
+/// of it. Three lists of one number.
+pub const BARS: usize = 48;
+
+/// How many points one metre of a piece is, on a panel whose
+/// squares are `across`. Spec 0368.
+///
+/// **Eight tenths of a square**, so the tallest piece stands with a
+/// tenth of air over his head and a tenth under his foot, and every
+/// other piece is shorter than him by as much as he is on the table.
+///
+/// Here rather than where it is drawn, because the test that asks
+/// whether the king's cross survives the line round it has to ask
+/// in points, and a second copy of this is a second opinion about
+/// how big a drawn piece is.
+pub fn glyph_scale(across: f32) -> f32 {
+    across * 0.80 / TALLEST
+}
+
+/// How wide the line round a drawn piece is, in points. Spec 0368.
+///
+/// **A line and not a share of a square**, which is the whole of
+/// why the panel did not get sharper as it grew. This was
+/// `across * 0.055`, so at any size the outline was a twentieth of
+/// a square: the king's cross is four points of a thirty-point
+/// piece and his outline was two of them, which fills the notch
+/// that makes a cross a cross before anybody can see it. Growing
+/// the panel grew both and changed nothing, which is what was said
+/// here and was wrong.
+///
+/// What the line is for is standing a near-black piece off a dark
+/// square, and that is a job for a line you can see rather than for
+/// a proportion. One and a quarter points is two and a half pixels
+/// of Jake's screen.
+pub const DIAGRAM_LINE: f32 = 1.25;
 
 /// Where the panel sits: its middle and its size, in pixels, from the
 /// window's top left with y running down.
