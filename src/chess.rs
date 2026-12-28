@@ -20,7 +20,7 @@
 //! proud, and the face that would have argued is buried.
 
 use blitzkit::collision::Aabb;
-use glam::{vec2, vec3, vec4, Vec2, Vec3, Vec4};
+use glam::{vec2, vec3, vec4, Quat, Vec2, Vec3, Vec4};
 
 /// How high the table's top stands, and how thick it is.
 pub const UP: f32 = 0.74;
@@ -1005,10 +1005,10 @@ pub fn rook_profile(v: f32) -> (f32, f32) {
             (0.0370, 0.0205),
             (0.0395, 0.0265),
             (0.0430, 0.0275),
-            (0.0550, 0.0275),
-            (0.0550, 0.0195),
-            (0.0480, 0.0185),
-            (0.0480, 0.0000),
+            (0.0505, 0.0275),
+            (0.0505, 0.0135),
+            (0.0462, 0.0128),
+            (0.0462, 0.0000),
         ],
         v,
     )
@@ -1030,9 +1030,9 @@ pub fn bishop_profile(v: f32) -> (f32, f32) {
             (0.0500, 0.0205),
             (0.0580, 0.0140),
             (0.0618, 0.0085),
-            (0.0630, 0.0105),
-            (0.0656, 0.0085),
-            (0.0680, 0.0000),
+            (0.0632, 0.0108),
+            (0.0662, 0.0085),
+            (0.0690, 0.0000),
         ],
         v,
     )
@@ -1108,21 +1108,23 @@ pub fn king_profile(v: f32) -> (f32, f32) {
 /// [`knight_at`] gives how far up, how far forward of the piece's own
 /// square, how wide across and how long fore and aft.
 fn knight_at(v: f32) -> (f32, f32, f32, f32) {
-    const SPINE: [(f32, f32, f32, f32); 14] = [
+    const SPINE: [(f32, f32, f32, f32); 16] = [
         (0.0000, 0.0000, 0.0000, 0.0000),
         (0.0000, 0.0000, 0.0300, 0.0300),
-        (0.0060, 0.0000, 0.0300, 0.0300),
-        (0.0100, 0.0000, 0.0240, 0.0245),
-        (0.0145, -0.0010, 0.0215, 0.0240),
-        (0.0235, -0.0015, 0.0195, 0.0255),
-        (0.0320, -0.0005, 0.0185, 0.0300),
-        (0.0390, 0.0025, 0.0180, 0.0345),
-        (0.0450, 0.0065, 0.0175, 0.0380),
-        (0.0500, 0.0080, 0.0170, 0.0370),
-        (0.0545, 0.0060, 0.0160, 0.0310),
-        (0.0585, 0.0010, 0.0130, 0.0230),
-        (0.0615, -0.0045, 0.0095, 0.0150),
-        (0.0640, -0.0070, 0.0000, 0.0000),
+        (0.0055, 0.0000, 0.0300, 0.0300),
+        (0.0090, 0.0000, 0.0245, 0.0250),
+        (0.0130, -0.0015, 0.0215, 0.0240),
+        (0.0195, -0.0020, 0.0195, 0.0250),
+        (0.0265, 0.0000, 0.0190, 0.0290),
+        (0.0325, 0.0030, 0.0185, 0.0335),
+        (0.0375, 0.0070, 0.0190, 0.0395),
+        (0.0420, 0.0105, 0.0180, 0.0425),
+        (0.0455, 0.0100, 0.0165, 0.0385),
+        (0.0490, 0.0060, 0.0150, 0.0300),
+        (0.0520, 0.0015, 0.0135, 0.0225),
+        (0.0550, -0.0025, 0.0115, 0.0150),
+        (0.0575, -0.0045, 0.0080, 0.0095),
+        (0.0595, -0.0055, 0.0000, 0.0000),
     ];
 
     let last = SPINE.len() - 1;
@@ -1179,20 +1181,56 @@ pub fn knight_point(u: f32, v: f32) -> Vec3 {
 /// speckle as you move, and this building has done that seven
 /// times. Buried or proud, never level.
 pub const MERLONS: usize = 6;
-pub const MERLON_FROM: f32 = 0.0550;
-pub const MERLON_AT: f32 = 0.0225;
-pub const MERLON_UP: f32 = 0.0120;
-pub const MERLON_WIDE: f32 = 0.0150;
-pub const MERLON_DEEP: f32 = 0.0070;
+pub const MERLON_FROM: f32 = 0.0505;
+pub const MERLON_AT: f32 = 0.0205;
+pub const MERLON_UP: f32 = 0.0095;
+pub const MERLON_WIDE: f32 = 0.0130;
+pub const MERLON_DEEP: f32 = 0.0110;
+
+/// How high a drawing reaches. Spec 0366.
+///
+/// **Not its quads added up**, which was the same number while
+/// every quad was one band of a silhouette and they stacked with
+/// no overlap. Spec 0365 put the battlement, the coronet and the
+/// ears in as quads of their own on top of the bands, so adding
+/// the heights counts the top of a piece twice over and the
+/// queen's five points ten times. The panel stood its drawings on
+/// that sum and hers fell off the bottom of her square.
+///
+/// Here rather than in the panel because the panel is not the
+/// only thing that wants it.
+pub fn glyph_tall(drawn: &[(f32, f32, f32, f32)]) -> f32 {
+    drawn
+        .iter()
+        .map(|(up, tall, _, _)| up + tall * 0.5)
+        .fold(0.0f32, f32::max)
+}
+
+/// A knight's ears. Spec 0366.
+///
+/// **What made it a thumb.** Its section is an ellipse swept up the
+/// spine, so the shape can have a muzzle and a jaw, since those are
+/// a long section at a height, and cannot have an ear, since an ear
+/// is two of something at one height. Jake, looking at the set: *the
+/// knight just looks like a thumb.* Two boxes on the poll is the
+/// same answer as the king's cross.
+pub const EARS_AT: f32 = 0.0062;
+pub const EARS_FROM: f32 = 0.0530;
+pub const EARS_BACK: f32 = -0.0030;
+pub const EAR_UP: f32 = 0.0120;
+pub const EAR_WIDE: f32 = 0.0050;
+pub const EAR_DEEP: f32 = 0.0040;
+pub const EAR_LEAN: f32 = 0.314;
+pub const EAR_SPLAY: f32 = 0.244;
 
 /// More of them and narrower, which is the difference between a
 /// castle and a crown. Spec 0365.
-pub const POINTS: usize = 10;
+pub const POINTS: usize = 8;
 pub const POINT_FROM: f32 = 0.0640;
 pub const POINT_AT: f32 = 0.0270;
-pub const POINT_UP: f32 = 0.0150;
-pub const POINT_WIDE: f32 = 0.0045;
-pub const POINT_DEEP: f32 = 0.0072;
+pub const POINT_UP: f32 = 0.0105;
+pub const POINT_WIDE: f32 = 0.0050;
+pub const POINT_DEEP: f32 = 0.0068;
 
 /// Where each of them stands: the middle of the block, how far
 /// round the piece it is turned, and how big it is. Spec 0365.
@@ -1201,7 +1239,29 @@ pub const POINT_DEEP: f32 = 0.0072;
 /// wing draws these as boxes and `glyph` has to widen the right
 /// bars of the flat drawing by the same amount, which is the same
 /// fact asked twice. Anything else is the two lists that drift.
-pub fn crown(piece: Piece) -> Vec<(Vec3, f32, Vec3)> {
+pub fn crown(piece: Piece) -> Vec<(Vec3, Quat, Vec3)> {
+    if piece == Piece::Knight {
+        // leaned back off the poll and splayed out, which is the
+        // one of these that is not a ring round an axis
+        let lean = Quat::from_rotation_x(-EAR_LEAN);
+        let middle = EAR_UP * 0.5;
+
+        return [1.0f32, -1.0]
+            .iter()
+            .map(|hand| {
+                (
+                    vec3(
+                        EARS_AT * hand,
+                        EARS_FROM + middle * EAR_LEAN.cos(),
+                        EARS_BACK - middle * EAR_LEAN.sin(),
+                    ),
+                    Quat::from_rotation_z(-EAR_SPLAY * hand) * lean,
+                    vec3(EAR_WIDE, EAR_UP, EAR_DEEP),
+                )
+            })
+            .collect();
+    }
+
     let (count, from, at, up, wide, deep) = match piece {
         Piece::Rook => (
             MERLONS,
@@ -1223,7 +1283,7 @@ pub fn crown(piece: Piece) -> Vec<(Vec3, f32, Vec3)> {
 
             (
                 vec3(turn.sin() * at, from + up * 0.5, turn.cos() * at),
-                turn,
+                Quat::from_rotation_y(turn),
                 vec3(wide, up, deep),
             )
         })
@@ -1247,6 +1307,20 @@ pub fn crown(piece: Piece) -> Vec<(Vec3, f32, Vec3)> {
 /// smear. The heights and the width are the room's own numbers, so
 /// a block that moves there moves here.
 pub fn crown_glyph(piece: Piece) -> Vec<(f32, f32, f32, f32)> {
+    // the knight is drawn from the side, so its two ears are one
+    // shape behind the other and the drawing shows one of them,
+    // leaning back off the top of the head
+    if piece == Piece::Knight {
+        let back = EARS_BACK - EAR_UP * EAR_LEAN.sin() * 0.5;
+        let reach = EAR_DEEP * 0.5 + EAR_UP * EAR_LEAN.sin() * 0.5;
+        let up = EAR_UP * EAR_LEAN.cos();
+
+        return vec![
+            (EARS_FROM + up * 0.25, up * 0.5, back, reach * 2.0),
+            (EARS_FROM + up * 0.75, up * 0.5, back - reach * 0.4, reach),
+        ];
+    }
+
     let (from_up, up, half, blocks, gap, point) = match piece {
         Piece::Rook => (
             MERLON_FROM,
@@ -1323,6 +1397,7 @@ pub fn tall(piece: Piece) -> f32 {
         Piece::Queen => highest(queen_profile),
         Piece::King => CROSS_FROM + CROSS_UP,
     }
+    .max(glyph_tall(&crown_glyph(piece)))
 }
 
 /// The pieces's two woods.
@@ -1472,6 +1547,53 @@ pub fn chequer() -> blitzkit::texture::TextureData {
 #[cfg(test)]
 mod tests {
 
+    /// Spec 0366: a drawing is as high as the piece it draws.
+    ///
+    /// **The bug was a sum**, and the control is that same sum:
+    /// for anything with a battlement, a coronet or an ear the
+    /// quads added up come to more than the piece is high, which
+    /// is what dropped the queen off the bottom of her square.
+    #[test]
+    fn a_drawing_is_as_high_as_its_piece() {
+        const BARS: usize = 28;
+
+        for piece in [
+            Piece::Pawn,
+            Piece::Rook,
+            Piece::Knight,
+            Piece::Bishop,
+            Piece::Queen,
+            Piece::King,
+        ] {
+            let drawn = glyph(piece, BARS);
+            let high = glyph_tall(&drawn);
+
+            assert!(
+                (high - tall(piece)).abs() < 1e-4,
+                "{:?} is {:.4} high and its drawing reaches {:.4}",
+                piece,
+                tall(piece),
+                high
+            );
+        }
+
+        // the control: the old sum is wrong, and only for the
+        // pieces that grew a quad of their own
+        for piece in [Piece::Rook, Piece::Knight, Piece::Queen] {
+            let drawn = glyph(piece, BARS);
+            let summed: f32 = drawn.iter().map(|(_, tall, _, _)| tall).sum();
+
+            assert!(
+                summed > glyph_tall(&drawn) + 1e-4,
+                "{:?}: the quads add up to {:.4} and the piece is {:.4}, so \
+                 the sum this replaced was not wrong and this proves nothing",
+                piece,
+                summed,
+                glyph_tall(&drawn)
+            );
+        }
+    }
+
     /// Spec 0365: a merlon sits on the rim rather than past it.
     ///
     /// **Corners and not faces**, which is the whole of the fault
@@ -1546,6 +1668,11 @@ mod tests {
 
         assert_eq!(rook.len(), 3, "a rook wants three merlons drawn");
         assert_eq!(queen.len(), 10, "a queen wants five points, in two steps");
+        assert_eq!(
+            crown_glyph(Piece::Knight).len(),
+            2,
+            "a knight wants an ear, in two steps"
+        );
 
         // the gap between the first two merlons is real air
         let (_, _, one, wide_one) = rook[0];
@@ -1565,11 +1692,24 @@ mod tests {
             "the queen and the rook are drawn alike"
         );
 
-        for piece in [Piece::Pawn, Piece::Knight, Piece::Bishop, Piece::King] {
+        for piece in [Piece::Pawn, Piece::Bishop, Piece::King] {
             assert!(
                 crown_glyph(piece).is_empty(),
-                "{:?} has no battlement and no coronet",
+                "{:?} has no battlement, no coronet and no ears",
                 piece
+            );
+        }
+
+        // **The knight's ear is behind the middle of the piece.**
+        // It is the one of these that is not a ring round an axis
+        // and the one piece drawn from the side, so what holds it
+        // is where it sits rather than how many there are: an ear
+        // that came out level with the muzzle would be a horn.
+        for (_, _, along, _) in crown_glyph(Piece::Knight) {
+            assert!(
+                along < 0.0,
+                "the knight's ear is at {:.4}, which is forward of its own neck",
+                along
             );
         }
     }

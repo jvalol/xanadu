@@ -31,16 +31,17 @@ tall, and a ring of those is the teeth of a cog.
 millimetres round a rim of a hundred and forty-eight left gaps the
 same width as the blocks, which is still a cog. A real rook is a
 wall with four or five slots cut in it, so the wall has to be what
-you see and the gaps the exception. Six at nineteen gives six
-slots of six.
+you see and the gaps the exception. Six of them, with the gaps
+well under half the step. (Spec 0366 settled the sizes, after
+Jake called the first set of them too prominent.)
 
 **A flower.** A box across a circle is a chord, so a merlon's
 corners reach further from the axis than its middle does. With its
 face level with the rim, every corner stood proud and the ring
 read as a star. The face sits back far enough that the corners
-clear the rim too, and the inside overhangs the cup by half a
-millimetre rather than meeting its wall, because two faces in one
-plane that are both on show speckle as you move.
+clear the rim too, and the inside sits inside the cup's wall
+rather than meeting it, because two faces in one plane that are
+both on show speckle as you move.
 
 ## And the flat board
 

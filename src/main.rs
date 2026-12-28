@@ -12827,10 +12827,12 @@ impl Arcade {
             // chess::crown places because the flat drawing has to
             // widen its bars by the same numbers
             for (middle, round, size) in chess::crown(piece) {
+                let turned = glam::Quat::from_rotation_y(turn);
+
                 scene.push_material(
                     cube,
-                    &Transform::at(at + middle)
-                        .with_rotation(glam::Quat::from_rotation_y(turn + round))
+                    &Transform::at(at + turned * middle)
+                        .with_rotation(turned * round)
                         .with_scale(size),
                     paint,
                     chess::WAX,
@@ -14908,7 +14910,16 @@ impl Arcade {
 
         let how_big = across * 0.80 / chess::TALLEST;
         let bars = chess::glyph(piece, BARS);
-        let tall: f32 = bars.iter().map(|(_, tall, _, _)| tall).sum();
+        // **How high the piece reaches, not the quads added up.**
+        // That sum was the same thing while every quad was one band
+        // of a silhouette and they stacked with no overlap. Spec
+        // 0365 put the battlement and the coronet in as quads of
+        // their own at the top, and the queen's five points are ten
+        // of them, so her total came out half again too big and the
+        // foot it works out dropped her off the bottom of her
+        // square. Jake saw it at once: the 2d map queen isn't
+        // aligned.
+        let tall = chess::glyph_tall(&bars);
         let foot = spot.y + across * 0.5 - (across - tall * how_big) * 0.5;
         let (fill, edge) = match white {
             true => (chess::DIAGRAM_PALE, chess::DIAGRAM_DARK),
