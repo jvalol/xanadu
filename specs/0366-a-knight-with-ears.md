@@ -33,10 +33,15 @@ top of a piece, not the piece's hat.
 ## The rook's wall was too thin to carry them
 
 Its hollow was twenty millimetres across in a rim of
-twenty-seven, so the wall was eight and six blocks standing on it
-read as beads laid round a ring rather than as part of it. The
-hollow is a saucer now and the wall is fourteen, which is what a
-rook's is.
+twenty-seven, so the wall carrying them was three and a half, and
+six blocks standing on it read as beads laid round a ring rather
+than as part of it. The hollow is a saucer now and the wall is
+seven, which is what a rook's is.
+
+(The blocks were not on that wall at all, which spec 0367 found:
+they stood at twice their radius, in a ring half again wider than
+the piece. This made the wall they should have been on the right
+width, and nothing else.)
 
 ## The knight was a thumb
 
@@ -90,3 +95,7 @@ mesh.
 above, which is what a ring of small blocks is. Making them read
 as a crown from up there means leaning them out, and leaning them
 out is the opposite of what Jake asked for.
+
+(Spec 0367 answered it the other way, once the ring was in the
+right place: a turned collar under the blocks, which is continuous
+because a wheel makes it.)

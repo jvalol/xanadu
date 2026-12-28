@@ -1038,7 +1038,13 @@ pub fn bishop_profile(v: f32) -> (f32, f32) {
     )
 }
 
-/// A queen: a long stem, a coronet flaring off it, and a ball above.
+/// A queen: a long stem, a collar flaring off it with the coronet
+/// standing on it, and a finial above.
+///
+/// **The collar is a straight wall and not a shoulder.** Spec 0367.
+/// A tooth on a sloped shoulder is a tooth standing on nothing you
+/// can see, which is how the first coronet read; seven and a half
+/// millimetres of upright under them is what makes them one thing.
 pub fn queen_profile(v: f32) -> (f32, f32) {
     shaped(
         &[
@@ -1050,9 +1056,10 @@ pub fn queen_profile(v: f32) -> (f32, f32) {
             (0.0400, 0.0145),
             (0.0450, 0.0230),
             (0.0490, 0.0205),
-            (0.0600, 0.0330),
-            (0.0640, 0.0310),
-            (0.0640, 0.0230),
+            (0.0580, 0.0330),
+            (0.0655, 0.0330),
+            (0.0655, 0.0250),
+            (0.0630, 0.0245),
             (0.0690, 0.0190),
             (0.0760, 0.0175),
             (0.0820, 0.0105),
@@ -1180,12 +1187,23 @@ pub fn knight_point(u: f32, v: f32) -> Vec3 {
 /// out, because two faces in one plane that are both on show
 /// speckle as you move, and this building has done that seven
 /// times. Buried or proud, never level.
+///
+/// **How far round is a radius and the profile gives a diameter.**
+/// `cellar::turned` halves the second column of a profile table, so
+/// a rook whose rim reads 0.0275 is thirteen and a half millimetres
+/// from its axis. These were read off that table and used as they
+/// stood, which stood six blocks in a ring fifty-three millimetres
+/// across round a rim twenty-seven millimetres across: a flower
+/// hanging off the piece rather than a battlement on it. Jake, of
+/// the queen's, which had it worse: *they should at least be
+/// connected.* The test below compared the corner against the same
+/// doubled rim and so agreed with the fault.
 pub const MERLONS: usize = 6;
 pub const MERLON_FROM: f32 = 0.0505;
-pub const MERLON_AT: f32 = 0.0205;
-pub const MERLON_UP: f32 = 0.0095;
-pub const MERLON_WIDE: f32 = 0.0130;
-pub const MERLON_DEEP: f32 = 0.0110;
+pub const MERLON_AT: f32 = 0.0103;
+pub const MERLON_UP: f32 = 0.0075;
+pub const MERLON_WIDE: f32 = 0.0055;
+pub const MERLON_DEEP: f32 = 0.0057;
 
 /// How high a drawing reaches. Spec 0366.
 ///
@@ -1225,12 +1243,21 @@ pub const EAR_SPLAY: f32 = 0.244;
 
 /// More of them and narrower, which is the difference between a
 /// castle and a crown. Spec 0365.
-pub const POINTS: usize = 8;
-pub const POINT_FROM: f32 = 0.0640;
-pub const POINT_AT: f32 = 0.0270;
-pub const POINT_UP: f32 = 0.0105;
-pub const POINT_WIDE: f32 = 0.0050;
-pub const POINT_DEEP: f32 = 0.0068;
+///
+/// **Six teeth on a collar, and not eight pips over a shoulder.**
+/// Spec 0367. They stood at twice their radius, so the ring was
+/// sixty millimetres across on a queen thirty-three millimetres
+/// wide and nothing joined them; and five millimetres of tooth with
+/// twenty-one of air between is a pip either way. The profile now
+/// carries a straight collar for them to grow out of, which is the
+/// one part of a crown a wheel can make, and each tooth is nearly
+/// twice the width of the gap beside it.
+pub const POINTS: usize = 6;
+pub const POINT_FROM: f32 = 0.0655;
+pub const POINT_AT: f32 = 0.0130;
+pub const POINT_UP: f32 = 0.0085;
+pub const POINT_WIDE: f32 = 0.0105;
+pub const POINT_DEEP: f32 = 0.0040;
 
 /// Where each of them stands: the middle of the block, how far
 /// round the piece it is turned, and how big it is. Spec 0365.
@@ -1318,6 +1345,23 @@ pub fn crown_glyph(piece: Piece) -> Vec<(f32, f32, f32, f32)> {
         return vec![
             (EARS_FROM + up * 0.25, up * 0.5, back, reach * 2.0),
             (EARS_FROM + up * 0.75, up * 0.5, back - reach * 0.4, reach),
+        ];
+    }
+
+    // **The king's cross, drawn fatter than it is.** Spec 0367. It
+    // was folded into the bands of the silhouette, which is honest
+    // and illegible: four millimetres of upright is one pixel at
+    // thirty across, so the king's top read as a taper with a nick
+    // in it and Jake could not tell him from the bishop. Here it is
+    // two quads with air either side of the upright, at the
+    // drawing's proportions rather than the room's, the same licence
+    // the three merlons and five points below already take.
+    if piece == Piece::King {
+        let thick = CROSS_THICK * 1.8;
+
+        return vec![
+            (CROSS_FROM + CROSS_UP * 0.5, CROSS_UP, 0.0, thick),
+            (CROSS_FROM + CROSS_UP * 0.42, thick, 0.0, CROSS_LONG * 3.0),
         ];
     }
 
@@ -1636,6 +1680,10 @@ mod tests {
 
             let corner = (half * half + (at + deep * 0.5).powi(2)).sqrt();
 
+            // **The profile's second number is a diameter**, since
+            // `cellar::turned` halves it, so the rim is half of it.
+            let rim = rim * 0.5;
+
             assert!(
                 corner < rim,
                 "{:?}: a block's corner reaches {:.4} and the rim is {:.4}, so \
@@ -1660,7 +1708,8 @@ mod tests {
     /// first cut widened the top band of the silhouette by the
     /// battlement's width, which draws a goblet. This holds that
     /// the top of the drawing is several quads with space between
-    /// them, and that the queen's are not the rook's.
+    /// them, and that the queen's are not the rook's, and that the
+    /// king's cross is a cross.
     #[test]
     fn a_crowned_piece_is_drawn_with_gaps_in_its_top() {
         let rook = crown_glyph(Piece::Rook);
@@ -1672,6 +1721,11 @@ mod tests {
             crown_glyph(Piece::Knight).len(),
             2,
             "a knight wants an ear, in two steps"
+        );
+        assert_eq!(
+            crown_glyph(Piece::King).len(),
+            2,
+            "a king wants an upright and a pair of arms"
         );
 
         // the gap between the first two merlons is real air
@@ -1692,13 +1746,31 @@ mod tests {
             "the queen and the rook are drawn alike"
         );
 
-        for piece in [Piece::Pawn, Piece::Bishop, Piece::King] {
+        for piece in [Piece::Pawn, Piece::Bishop] {
             assert!(
                 crown_glyph(piece).is_empty(),
                 "{:?} has no battlement, no coronet and no ears",
                 piece
             );
         }
+
+        // **The king's upright stands clear on both sides.** Spec
+        // 0367. The arms are the wide quad and the upright the
+        // narrow one, and the whole point of drawing them rather
+        // than folding them into the silhouette is that the air
+        // either side of the upright is what reads as a cross. A
+        // cross whose upright is as wide as its arms is a post.
+        let king = crown_glyph(Piece::King);
+        let (_, _, _, upright) = king[0];
+        let (_, _, _, arms) = king[1];
+
+        assert!(
+            arms > upright * 1.5,
+            "the king's arms are {:.4} and his upright {:.4}, which draws a \
+             post rather than a cross",
+            arms,
+            upright
+        );
 
         // **The knight's ear is behind the middle of the piece.**
         // It is the one of these that is not a ring round an axis
@@ -2941,12 +3013,8 @@ pub fn glyph(piece: Piece, bars: usize) -> Vec<(f32, f32, f32, f32)> {
         tallest = tallest.max(reach(n as f32 / SAMPLES as f32).0);
     }
 
-    // the king wears the one thing no wheel makes, and its top is
-    // the upright's top rather than anything to do with the arms
-    if piece == Piece::King {
-        tallest = tallest.max(CROSS_FROM + CROSS_UP);
-    }
-
+    // the king's cross, the battlement and the coronet all reach
+    // past the turning, and all three arrive as quads of their own
     for (up, tall, _, _) in crown_glyph(piece) {
         tallest = tallest.max(up + tall * 0.5);
     }
@@ -2968,31 +3036,13 @@ pub fn glyph(piece: Piece, bars: usize) -> Vec<(f32, f32, f32, f32)> {
             }
         }
 
-        // and the cross, which is two boxes and the only part of a
-        // piece this building does not turn
-        if piece == Piece::King {
-            for (from_up, to_up, half) in [
-                (CROSS_FROM, CROSS_FROM + CROSS_UP, CROSS_THICK * 0.5),
-                (
-                    CROSS_FROM + CROSS_UP * 0.5 - CROSS_THICK * 0.5,
-                    CROSS_FROM + CROSS_UP * 0.5 + CROSS_THICK * 0.5,
-                    CROSS_LONG * 0.5,
-                ),
-            ] {
-                if from_up < high && to_up > low {
-                    least = least.min(-half);
-                    most = most.max(half);
-                }
-            }
-        }
-
         if most > least {
             out.push(((low + high) * 0.5, band, (least + most) * 0.5, most - least));
         }
     }
 
-    // and the battlement or the coronet, which are not bars of a
-    // silhouette but blocks with air between them
+    // and the cross, the battlement or the coronet, which are not
+    // bars of a silhouette but blocks with air between them
     out.extend(crown_glyph(piece));
 
     out

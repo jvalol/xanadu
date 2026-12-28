@@ -33,7 +33,10 @@ same width as the blocks, which is still a cog. A real rook is a
 wall with four or five slots cut in it, so the wall has to be what
 you see and the gaps the exception. Six of them, with the gaps
 well under half the step. (Spec 0366 settled the sizes, after
-Jake called the first set of them too prominent.)
+Jake called the first set of them too prominent. Spec 0367 found
+that every millimetre in this section was read off a table of
+diameters as though it were a radius, so the ring it describes was
+never where the piece was.)
 
 **A flower.** A box across a circle is a chord, so a merlon's
 corners reach further from the axis than its middle does. With its
@@ -52,9 +55,9 @@ drawing. **The gaps are what makes it a rook**, and have been in
 every diagram for two hundred years.
 
 So the blocks are their own quads with air between them, three for
-a rook and five for a queen. The room draws the real ring of six
-and ten; this draws what reads at thirty pixels across, and
-crowding the real count in would be a grey smear.
+a rook and five for a queen. The room draws the real ring, six of
+each since 0367; this draws what reads at thirty pixels across,
+and crowding the real count in would be a grey smear.
 
 The queen's points then came out as a second rook, because five
 blocks in a row with small gaps is a battlement whatever you call
