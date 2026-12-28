@@ -710,15 +710,6 @@ pub enum Man {
     King,
 }
 
-/// One man, where he stands and which way he is turned.
-#[derive(Clone, Copy, Debug)]
-pub struct Stands {
-    pub man: Man,
-    pub white: bool,
-    pub at: Vec3,
-    pub turn: f32,
-}
-
 /// How wide one square is.
 pub const SQUARE: f32 = BOARD / SQUARES as f32;
 
@@ -777,6 +768,21 @@ const BACK: [Man; 8] = [
     Man::Rook,
 ];
 
+/// One man in the opening position, by the square he starts on.
+///
+/// **The set-up without the table in it**, so `board::Board::start`
+/// can read the same account the room lays out rather than writing a
+/// second one. Which of the two middle files is the queen's is
+/// decided by the chequer here, and a board that worked it out again
+/// would be a second account of the squares' own colours.
+#[derive(Clone, Copy, Debug)]
+pub struct Opens {
+    pub man: Man,
+    pub white: bool,
+    pub file: u8,
+    pub rank: u8,
+}
+
 /// Every man on the board, set up for a game nobody has started.
 ///
 /// **The opening position and not a game half played.** The two chairs
@@ -784,16 +790,10 @@ const BACK: [Man; 8] = [
 /// because they are waiting for the people: a board set for a game
 /// that has not begun is the same sentence, and a board in the middle
 /// of one says the people have gone.
-pub fn men(reaches: f32) -> Vec<Stands> {
+pub fn opening() -> Vec<Opens> {
     let mut all = Vec::with_capacity(32);
 
-    for (white, back, pawns) in [(true, 0, 1), (false, 7, 6)] {
-        // a knight looks at the other side
-        let turn = match white {
-            true => 0.0,
-            false => std::f32::consts::PI,
-        };
-
+    for (white, back, pawns) in [(true, 0u8, 1u8), (false, 7, 6)] {
         for file in 0..SQUARES {
             // **Both colours read the rank the same way**, which is
             // what puts the two queens on one file facing each other
@@ -813,22 +813,61 @@ pub fn men(reaches: f32) -> Vec<Stands> {
                 _ => file,
             } as usize;
 
-            all.push(Stands {
+            all.push(Opens {
                 man: BACK[whose],
                 white,
-                at: square(reaches, file, back),
-                turn,
+                file: file as u8,
+                rank: back,
             });
-            all.push(Stands {
+            all.push(Opens {
                 man: Man::Pawn,
                 white,
-                at: square(reaches, file, pawns),
-                turn,
+                file: file as u8,
+                rank: pawns,
             });
         }
     }
 
     all
+}
+
+/// One man, where he stands and which way he is turned.
+///
+/// **Only the tests build these now**, since spec 0360: what stands
+/// on the table is whatever the game has, and the room reads that.
+/// What is left here is the opening position laid out in world
+/// coordinates, which is how `the_men_stand_on_their_own_squares`
+/// and `the_queens_stand_on_their_own_colour` read a square back off
+/// a man and so check `square` against the set rather than against
+/// itself.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug)]
+pub struct Stands {
+    pub man: Man,
+    pub white: bool,
+    pub at: Vec3,
+}
+
+/// The opening position as it stands on the table.
+#[cfg(test)]
+pub fn men(reaches: f32) -> Vec<Stands> {
+    opening()
+        .into_iter()
+        .map(|one| Stands {
+            man: one.man,
+            white: one.white,
+            at: square(reaches, one.file as u32, one.rank as u32),
+        })
+        .collect()
+}
+
+/// Which way a man of one colour is turned, so that a knight looks at
+/// the other side.
+pub fn facing(white: bool) -> f32 {
+    match white {
+        true => 0.0,
+        false => std::f32::consts::PI,
+    }
 }
 
 /// Read a chessman's profile off a table of `(how far up, how wide)`,
@@ -1780,6 +1819,177 @@ mod tests {
         assert!(
             !lamps(REACHES).is_empty(),
             "the room has no lamps of its own and the wing's were taken off it"
+        );
+    }
+}
+
+/// How far from the eye a square can be and still be yours to point
+/// at. Spec 0360.
+///
+/// **Longer than `room::PART_REACH`, because a board is leant over.**
+/// That one is a metre, which is right for a thing on a bench you
+/// stand in front of. Here you stand at the table's edge and the far
+/// rank is a metre and a quarter from your eye on the diagonal, so a
+/// metre leaves the two ranks you are playing against out of reach
+/// and a king that cannot be taken.
+pub const REACH: f32 = 1.6;
+
+/// How far a lifted man rises off its square.
+///
+/// **It hangs rather than riding your sight**, per spec 0360: a man
+/// carried on the crosshair is a man between you and the board.
+pub const LIFT: f32 = 0.045;
+
+/// The tallest a man stands, which is what the sight boxes are.
+///
+/// One number for all six, since what this is for is a box to point
+/// at and a box cut to each man would let a ray in over a pawn's
+/// head and answer with the rank behind it.
+pub const TALLEST: f32 = 0.090;
+
+/// The mark on a square a lifted man may go to: how far across, and
+/// how far over the board it floats.
+pub const MARK_ACROSS: f32 = SQUARE * 0.34;
+pub const MARK_RING: f32 = SQUARE * 0.92;
+pub const MARK_THICK: f32 = SQUARE * 0.10;
+pub const MARK_UP: f32 = 0.0035;
+
+/// Which square the sight is on, as file and rank, if it is on one.
+///
+/// **One ray and one answer**, per spec 0360. A man stands on a
+/// square, so pointing at the man is pointing at the square, which is
+/// what makes taking a man the same gesture as moving to an empty
+/// one. `standing` says which squares have a man on them: those get a
+/// box the height of the tallest man and the rest get the board's own
+/// face, so a king's crown answers with the king's square rather than
+/// with the square two ranks behind it that the face alone would
+/// give.
+pub fn square_i_see(
+    reaches: f32,
+    from: Vec3,
+    way: Vec3,
+    standing: impl Fn(u8, u8) -> bool,
+) -> Option<(u8, u8)> {
+    let top = UP + BOARD_PROUD;
+    let mut nearest: Option<(f32, (u8, u8))> = None;
+
+    for rank in 0..SQUARES as u8 {
+        for file in 0..SQUARES as u8 {
+            let middle = square(reaches, file as u32, rank as u32);
+            let tall = match standing(file, rank) {
+                true => TALLEST,
+                false => MARK_UP * 2.0,
+            };
+            let box_ = Aabb::from_center_size(
+                vec3(middle.x, top + tall * 0.5, middle.z),
+                vec3(SQUARE, tall, SQUARE),
+            );
+
+            if let Some(far) = crate::room::slab(from, way, &box_) {
+                if far <= REACH && nearest.is_none_or(|(near, _)| far < near) {
+                    nearest = Some((far, (file, rank)));
+                }
+            }
+        }
+    }
+
+    nearest.map(|(_, square)| square)
+}
+
+/// The colour of a mark on a square a lifted man may go to.
+///
+/// **Past one, so it reads on both colours of square.** A mark that
+/// takes the room's light is a mark that disappears on the dark
+/// squares, which are the ones half the moves go to.
+pub const MARK: Vec4 = vec4(1.30, 1.05, 0.42, 1.0);
+
+/// How many men off the board stand in one row beside it, and how far
+/// apart they are.
+const OFF_ROW: usize = 8;
+const OFF_APART: f32 = 0.062;
+const OFF_BACK: f32 = 0.325;
+const OFF_ROWS_APART: f32 = 0.068;
+
+/// Where the nth man a side has taken stands.
+///
+/// **On the table beside the board, on the taker's own side**, which
+/// is where they go on a real one and which says the score without
+/// anything being written down. Two rows of eight in the margin the
+/// board leaves, since sixteen in one row is wider than the table.
+pub fn taken_at(reaches: f32, took_white: bool, nth: usize) -> Vec3 {
+    let at = at(reaches);
+    let side = match took_white {
+        true => -1.0,
+        false => 1.0,
+    };
+    let row = nth / OFF_ROW;
+    let along = nth % OFF_ROW;
+    let from = -(OFF_ROW as f32 - 1.0) * 0.5 * OFF_APART;
+
+    vec3(
+        at.x + (from + along as f32 * OFF_APART) * side,
+        UP,
+        at.z + side * (OFF_BACK + row as f32 * OFF_ROWS_APART),
+    )
+}
+
+#[cfg(test)]
+mod sight {
+    use super::*;
+
+    const REACHES: f32 = 9.5;
+
+    /// Spec 0360: the sight answers with the square a man stands on
+    /// rather than with the square behind it.
+    ///
+    /// **Which is the whole reason the boxes are there.** A ray cast
+    /// at the board's own face goes through a king and lands two
+    /// ranks further up, so a set with no boxes over the men lets you
+    /// point at a king and take hold of the empty square behind it.
+    /// The control is the same look with nothing standing anywhere,
+    /// which does land on that further square.
+    #[test]
+    fn the_sight_reads_a_man_as_its_own_square() {
+        let board = at(REACHES);
+        // an eye at white's edge, looking down the board at the far
+        // king, the way you stand to play
+        let eye = vec3(board.x, UP + 0.65, board.z - 0.62);
+        let king = (4u8, 7u8);
+        let target = square(REACHES, king.0 as u32, king.1 as u32) + Vec3::Y * TALLEST * 0.6;
+        let way = (target - eye).normalize();
+
+        assert_eq!(
+            square_i_see(REACHES, eye, way, |file, rank| (file, rank) == king),
+            Some(king),
+            "the sight went through the king"
+        );
+
+        // the control: with nothing standing there the same look
+        // lands on the board's own face, further off
+        let bare = square_i_see(REACHES, eye, way, |_, _| false);
+
+        assert!(
+            bare != Some(king),
+            "with the board bare the same ray still answered {:?}, so the boxes over the men are doing nothing",
+            bare
+        );
+
+        // and a look at an empty square near you finds that square
+        let near = (3u8, 1u8);
+        let at_it = square(REACHES, near.0 as u32, near.1 as u32);
+        let down = (at_it - eye).normalize();
+
+        assert_eq!(
+            square_i_see(REACHES, eye, down, |_, _| false),
+            Some(near),
+            "an empty square under the sight was not found"
+        );
+
+        // and a look away from the table finds nothing at all
+        assert_eq!(
+            square_i_see(REACHES, eye, -Vec3::Z, |_, _| true),
+            None,
+            "the board answered to a look away from it"
         );
     }
 }

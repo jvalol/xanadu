@@ -1248,6 +1248,14 @@ pub enum Seen {
     /// wherever the deck has got to, and which blocks are there at all
     /// is what the trail has not been given.
     Waiting(crate::trail::Asked),
+    /// A square of the chess board, as `rank * 8 + file`. Spec 0360.
+    ///
+    /// **A square and not a man**, though a man is usually what you
+    /// are pointing at: a man stands on a square, and taking one is
+    /// moving to the square it is on. One case means the two halves
+    /// of a move are one gesture, which is what they are on a real
+    /// board.
+    Square(u8),
     /// The gantry at the head of the work. Spec 0314.
     ///
     /// **Out in the field with the watchman, and for his reason.** It

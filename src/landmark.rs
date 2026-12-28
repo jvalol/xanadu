@@ -171,11 +171,16 @@ pub fn all(reaches: f32, far: f32) -> Vec<Landmark> {
     // line you are behind a chair, and a chair back fills the lower half
     // of the frame; from the corner the table, both chairs and the
     // pedestal under it are all in it.
+    //
+    // **White's corner and not black's**, since spec 0360: you play
+    // white and white moves first, so arriving at the far end is
+    // arriving to look at somebody else's game. The same corner view,
+    // the other end of the table. White is the board's `-z` side.
     let board = chess::at(reaches);
 
     out.push(Landmark {
         slug: "chess",
-        at: vec3(board.x + 1.7, 0.0, board.z + 1.7),
+        at: vec3(board.x + 1.7, 0.0, board.z - 1.7),
         looking: vec3(board.x, chess::UP, board.z),
         at_the_end: false,
     });

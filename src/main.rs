@@ -9,6 +9,7 @@ mod barn;
 mod base;
 mod beacon;
 mod behind;
+mod board;
 mod bolt;
 mod bridge;
 mod brook;
@@ -2824,6 +2825,14 @@ struct Arcade {
     going: Going,
     /// Whether every collider is outlined over the scene, per spec 0013 and
     /// spec 0046 of the engine. Off until somebody asks.
+    /// The game on the chess table, per spec 0360.
+    chess: board::Game,
+    /// The man in your hand, by the square it came off.
+    lifted: Option<u8>,
+    /// A man on its way, and when it set off.
+    sliding: Option<(board::Move, f32)>,
+    /// The opponent, thinking a root move each frame.
+    pondering: Option<board::Pondering>,
     showing_solid: bool,
     /// And whether every mesh is traced over it, per spec 0153 of the
     /// engine. The other half of the same question: one shows what you can
@@ -3564,6 +3573,10 @@ impl Arcade {
             shown_knobs: (0..display::count()).map(display::knob_rests).collect(),
             going: going(),
             riding: riding(),
+            chess: board::Game::new(),
+            lifted: None,
+            sliding: None,
+            pondering: None,
             showing_solid: false,
             showing_edges: false,
             showing_cost: showing_cost(),
@@ -3632,6 +3645,9 @@ impl Arcade {
         }
 
         match self.seen {
+            // a man on the chess board, or a square to put one on.
+            // Spec 0360.
+            Some(room::Seen::Square(square)) => self.i_touch_a_square(square),
             // a ball on the cradle: lifted out of the row and let go, which
             // is the demonstration everybody knows. Spec 0098. Pressing it
             // at the bench still lifts the end one, so the toy answers the
@@ -4087,7 +4103,8 @@ impl Arcade {
         // and the moving parts, which stand in front of the benches they
         // are on and have to be asked about first. Spec 0098 and 0099.
         if let Some(part) = self
-            .ball_i_see()
+            .square_i_see()
+            .or_else(|| self.ball_i_see())
             .or_else(|| self.rotor_i_see())
             .or_else(|| self.globe_i_see())
             .or_else(|| self.wrecker_ball_i_see())
@@ -4118,6 +4135,17 @@ impl Arcade {
                 cradle::settle(&mut self.cradle);
             }
             Some(room::Seen::Rotor) => self.gyro.stop(),
+            // the set put back, which is a new game. Spec 0360, and
+            // spec 0101's verb rather than a key of its own: what R
+            // does everywhere here is put back what you are looking
+            // at, and a board half played is a board somebody left
+            // changed.
+            Some(room::Seen::Square(_)) => {
+                self.chess = board::Game::new();
+                self.lifted = None;
+                self.sliding = None;
+                self.pondering = None;
+            }
             // **Home and not merely still**, which is what makes this a
             // second verb rather than Return again: a globe nobody has
             // touched shows the Atlantic, and one somebody spun and
@@ -4208,6 +4236,122 @@ impl Arcade {
     fn cubie_i_see(&self) -> Option<room::Seen> {
         self.cube_hit()
             .map(|(middle, at)| room::Seen::Cubie(kociemba::face_at(middle, at) as usize))
+    }
+
+    /// How long a man takes to travel from one square to the next.
+    ///
+    /// **Travels rather than appears.** A man that is on one square
+    /// and then on another has been edited; a man that lifts, goes
+    /// over and sets down has been moved, and on a board you are not
+    /// touching that difference is the whole of whether a set is
+    /// being played with.
+    const SLIDES_IN: f32 = 0.34;
+
+    /// How high a travelling man arcs over the board.
+    const ARCS: f32 = 0.055;
+
+    /// A hand on a square: lifts a man, puts it back, or plays it.
+    /// Spec 0360.
+    ///
+    /// **Three things on one key**, because the square you are
+    /// pointing at says which: one of your own men is a lift, the
+    /// man already lifted is putting it back down, and anywhere a
+    /// lifted man may legally go is a move. Anything else is
+    /// nothing, which is what an illegal move should be: the set
+    /// refuses and says so by not moving, the way a hand refuses.
+    fn i_touch_a_square(&mut self, square: u8) {
+        // not while a man is in the air, and not while it is black's
+        // turn: a board you can move both sides of is not a game
+        if self.sliding.is_some() || self.pondering.is_some() {
+            return;
+        }
+
+        if self.chess.how().over() || !self.chess.board.white_to_play {
+            return;
+        }
+
+        if self.lifted == Some(square) {
+            self.lifted = None;
+            return;
+        }
+
+        if let Some(from) = self.lifted {
+            // **The queen, with nothing asked.** Spec 0360: the
+            // alternative is a chooser hanging over a chess board,
+            // which is a menu, and underpromotion decides about one
+            // game in five hundred.
+            let playing = self.chess.moves_from(from).into_iter().find(|one| {
+                one.to == square
+                    && one.promotes != Some(chess::Man::Rook)
+                    && one.promotes != Some(chess::Man::Bishop)
+                    && one.promotes != Some(chess::Man::Knight)
+            });
+
+            if let Some(one) = playing {
+                self.lifted = None;
+                self.sliding = Some((one, self.since));
+                return;
+            }
+        }
+
+        // and otherwise it is a man of yours being picked up, if it
+        // is a man of yours and if it has anywhere to go
+        if self.chess.board.man_at(square) == Some((chess::Man::King, true))
+            || matches!(self.chess.board.man_at(square), Some((_, true)))
+        {
+            self.lifted = match self.chess.moves_from(square).is_empty() {
+                true => None,
+                false => Some(square),
+            };
+        }
+    }
+
+    /// The board, between frames: a man landing, and the opponent
+    /// answering. Spec 0360.
+    fn the_board_moved(&mut self) {
+        if let Some((one, set_off)) = self.sliding {
+            if self.since - set_off >= Self::SLIDES_IN {
+                self.chess.play(one);
+                self.sliding = None;
+
+                // **The opponent is set thinking here and nowhere
+                // else**, so there is one place a game can start a
+                // search from and it is the moment a man lands.
+                if !self.chess.board.white_to_play && !self.chess.how().over() {
+                    self.pondering = Some(board::Pondering::over(self.chess.board));
+                }
+            }
+        }
+
+        // **One root move a frame**, per spec 0360: a browser has one
+        // thread, `bands` is the only place in this building allowed
+        // to spawn one, and a whole search inside a frame would stop
+        // the building every move. No move at all is a game over,
+        // which `how` is already saying.
+        if let Some(thinking) = self.pondering.as_mut() {
+            if let Some(found) = thinking.think(board::SLICE) {
+                self.pondering = None;
+                self.sliding = found.map(|one| (one, self.since));
+            }
+        }
+    }
+
+    /// Which square of the chess board the sight is on. Spec 0360.
+    ///
+    /// **Which squares have a man on them comes from the game**, not
+    /// from the opening position: a board whose boxes stood where the
+    /// men started would let you point through a king that had moved
+    /// and would answer with air where one now stands.
+    fn square_i_see(&self) -> Option<room::Seen> {
+        let board = &self.chess.board;
+
+        chess::square_i_see(
+            self.room.reaches,
+            self.looking_from(),
+            self.facing(),
+            |file, rank| board.man_at(board::at(file, rank)).is_some(),
+        )
+        .map(|(file, rank)| room::Seen::Square(board::at(file, rank)))
     }
 
     /// The puzzle's middle and where the sight lands on it, which is the
@@ -12589,40 +12733,178 @@ impl Arcade {
     }
 
     /// The men on the board. Spec 0356 as amended 2026-12-27.
+    /// The men as the game has them, per spec 0360.
+    ///
+    /// **Read off the game and not off the opening**, which is the
+    /// whole of what makes the set a game rather than a still life.
+    /// A lifted man hangs over its square, a travelling one arcs to
+    /// the next, and the ones that have come off stand on the table
+    /// beside the board.
     fn draw_the_men(&self, scene: &mut Scene, cube: MeshId, reaches: f32) {
         let Some(men) = self.men else {
             return;
         };
 
-        for stood in chess::men(reaches) {
-            let paint = match stood.white {
+        let board = &self.chess.board;
+        let going = self.sliding.map(|(one, set_off)| {
+            // **Eased at both ends**, because a man that starts and
+            // stops at full speed is a man being dragged. This is the
+            // smoothstep the rest of the building uses.
+            let how_far = ((self.since - set_off) / Self::SLIDES_IN).clamp(0.0, 1.0);
+
+            (one, how_far * how_far * (3.0 - 2.0 * how_far), how_far)
+        });
+
+        let stand = |scene: &mut Scene, man: chess::Man, white: bool, at: Vec3, turn: f32| {
+            let paint = match white {
                 true => chess::MAN_PALE,
                 false => chess::MAN_DARK,
             };
             // **The wheel stands a man on his own foot**, as it does
             // the pedestal: the profiles run from nought at the base,
             // so this places the square's face and not a middle.
-            let stands =
-                Transform::at(stood.at).with_rotation(glam::Quat::from_rotation_y(stood.turn));
+            let stands = Transform::at(at).with_rotation(glam::Quat::from_rotation_y(turn));
 
-            scene.push_plain(men[stood.man as usize], &stands, paint);
+            scene.push_plain(men[man as usize], &stands, paint);
 
             // and the one thing on a chessman that no wheel makes
-            if stood.man == chess::Man::King {
+            if man == chess::Man::King {
                 for size in [
                     vec3(chess::CROSS_LONG, chess::CROSS_THICK, chess::CROSS_THICK),
                     vec3(chess::CROSS_THICK, chess::CROSS_UP, chess::CROSS_THICK),
                 ] {
                     scene.push_plain(
                         cube,
-                        &Transform::at(
-                            stood.at + Vec3::Y * (chess::CROSS_FROM + chess::CROSS_UP * 0.5),
-                        )
-                        .with_rotation(glam::Quat::from_rotation_y(stood.turn))
-                        .with_scale(size),
+                        &Transform::at(at + Vec3::Y * (chess::CROSS_FROM + chess::CROSS_UP * 0.5))
+                            .with_rotation(glam::Quat::from_rotation_y(turn))
+                            .with_scale(size),
                         paint,
                     );
                 }
+            }
+        };
+
+        let where_square = |square: u8| {
+            chess::square(
+                reaches,
+                board::file_of(square) as u32,
+                board::rank_of(square) as u32,
+            )
+        };
+
+        for square in 0..64u8 {
+            let Some((man, white)) = board.man_at(square) else {
+                continue;
+            };
+
+            let home = where_square(square);
+
+            // the man on its way, which is drawn along the arc and
+            // not on either end of it
+            let at = match going {
+                Some((one, eased, _)) if one.from == square => {
+                    let to = where_square(one.to);
+
+                    home.lerp(to, eased)
+                        + Vec3::Y * (Self::ARCS * (eased * std::f32::consts::PI).sin())
+                }
+                // and the one in your hand, which hangs over its own
+                // square rather than riding your sight
+                _ => match self.lifted == Some(square) {
+                    true => home + Vec3::Y * chess::LIFT,
+                    false => home,
+                },
+            };
+
+            stand(scene, man, white, at, chess::facing(white));
+        }
+
+        // the men off the board, on the table at the end of whoever
+        // took them
+        let mut off = [0usize; 2];
+
+        for (man, white) in self.chess.taken.iter().copied() {
+            // a white man off the board was taken by black
+            let whose = !white;
+            let nth = &mut off[usize::from(whose)];
+
+            stand(
+                scene,
+                man,
+                white,
+                chess::taken_at(reaches, whose, *nth),
+                chess::facing(whose),
+            );
+
+            *nth += 1;
+        }
+
+        self.mark_the_squares(scene, cube, reaches);
+    }
+
+    /// Where a lifted man may go, marked on the board. Spec 0360.
+    ///
+    /// **A flat square on an empty one and a ring round a man**,
+    /// which is the difference between going somewhere and taking
+    /// something, and is how it is drawn in every book of chess
+    /// diagrams. Without them you are guessing at the rules, and a
+    /// set that refuses without saying why is a set you stop
+    /// trusting.
+    fn mark_the_squares(&self, scene: &mut Scene, cube: MeshId, reaches: f32) {
+        let Some(from) = self.lifted else {
+            return;
+        };
+
+        let up = chess::UP + chess::BOARD_PROUD + chess::MARK_UP;
+
+        for one in self.chess.moves_from(from) {
+            let at = chess::square(
+                reaches,
+                board::file_of(one.to) as u32,
+                board::rank_of(one.to) as u32,
+            );
+            let middle = vec3(at.x, up, at.z);
+
+            match self.chess.board.man_at(one.to).is_some() {
+                // a ring, which is four bars round the square
+                true => {
+                    for (along, size) in [
+                        (
+                            vec3(0.0, 0.0, 1.0),
+                            vec3(chess::MARK_RING, 1.0, chess::MARK_THICK),
+                        ),
+                        (
+                            vec3(1.0, 0.0, 0.0),
+                            vec3(chess::MARK_THICK, 1.0, chess::MARK_RING),
+                        ),
+                    ] {
+                        for side in [-1.0f32, 1.0] {
+                            scene.push_plain(
+                                cube,
+                                &Transform::at(
+                                    middle
+                                        + along
+                                            * (side * (chess::MARK_RING - chess::MARK_THICK) * 0.5),
+                                )
+                                .with_scale(vec3(
+                                    size.x,
+                                    chess::MARK_UP,
+                                    size.z,
+                                )),
+                                chess::MARK,
+                            );
+                        }
+                    }
+                }
+                false => scene.push_plain(
+                    cube,
+                    &Transform::at(middle).with_scale(vec3(
+                        chess::MARK_ACROSS,
+                        chess::MARK_UP,
+                        chess::MARK_ACROSS,
+                    )),
+                    chess::MARK,
+                ),
             }
         }
     }
@@ -19000,6 +19282,7 @@ impl Game for Arcade {
             self.owed -= cradle::STEP;
         }
         self.the_doors_moved(dt);
+        self.the_board_moved();
         self.metronome.advance(dt);
         self.wrecker.advance(dt);
 
@@ -19417,6 +19700,41 @@ impl Game for Arcade {
                     Some(match next {
                         Some(next) => tells::cube_hint(keys, &next),
                         None => tells::cube_scramble(keys),
+                    }),
+                )
+            }
+            // a square of the chess board. Spec 0360. The name is
+            // the square in notation, since that is what you are
+            // checking you have your sight on; the line under it is
+            // whose move it is and what to do about it.
+            (None, Some(room::Seen::Square(square))) => {
+                let last = self.chess.wrote.last().map(String::as_str);
+                let how = self.chess.how();
+                let line = match how {
+                    board::How::Mate { .. } => tells::CHESS_MATE,
+                    board::How::Stalemate => tells::CHESS_STALEMATE,
+                    board::How::Drawn(_) => tells::CHESS_DRAWN,
+                    board::How::Playing { checked } => match self.pondering.is_some()
+                        || self.sliding.is_some()
+                        || !self.chess.board.white_to_play
+                    {
+                        true => tells::CHESS_THINKING,
+                        false => match (checked, self.lifted.is_some()) {
+                            (_, true) => tells::CHESS_LIFTED,
+                            (true, false) => tells::CHESS_CHECK,
+                            (false, false) => tells::CHESS_YOURS,
+                        },
+                    },
+                };
+
+                (
+                    Some(match how.result() {
+                        Some(result) => String::from(result),
+                        None => board::wrote_square(square),
+                    }),
+                    Some(match how.over() {
+                        true => format!("{line} {}", tells::CHESS_AGAIN),
+                        false => tells::chess_after(last, line),
                     }),
                 )
             }
@@ -25911,8 +26229,134 @@ mod tests {
         );
     }
 
+    /// Stands the camera where it can see the board and points it at
+    /// a square, which is what every test of the chess room needs
+    /// first. Spec 0360.
+    fn at_the_board(square: u8) -> Arcade {
+        let mut one = Arcade::new();
+        let reaches = one.room.reaches;
+        let board = chess::at(reaches);
+
+        // at white's near edge, a pace back, the way you stand to play
+        one.at = vec3(board.x, 0.0, board.z - 0.62);
+
+        let target = chess::square(
+            reaches,
+            board::file_of(square) as u32,
+            board::rank_of(square) as u32,
+        ) + Vec3::Y * 0.02;
+        let way = (target - one.looking_from()).normalize();
+
+        one.yaw = way.x.atan2(-way.z);
+        one.pitch = way.y.asin();
+        one.seen = one.what_i_see();
+        one
+    }
+
+    /// Spec 0360: a man lifted and put down is on the square you
+    /// pointed at, and the board agrees.
+    ///
+    /// **Driven through the hand and not through `Game`**, which is
+    /// the only part this adds to what `board`'s own tests already
+    /// hold: that the sight finds the square, that Return on your own
+    /// man lifts it, and that Return on a marked square plays it.
+    #[test]
+    fn a_man_goes_where_you_put_it() {
+        let from = board::at(4, 1);
+        let to = board::at(4, 3);
+        let mut one = at_the_board(from);
+
+        assert_eq!(
+            one.seen,
+            Some(room::Seen::Square(from)),
+            "pointing at the king's pawn finds {:?}",
+            one.seen
+        );
+
+        one.use_what_i_see();
+
+        assert_eq!(one.lifted, Some(from), "the pawn did not come up");
+
+        // and the squares it may go to are the two ahead of it
+        let marked: Vec<u8> = one.chess.moves_from(from).iter().map(|m| m.to).collect();
+
+        assert_eq!(
+            marked.len(),
+            2,
+            "a king's pawn has two moves, not {marked:?}"
+        );
+
+        // now point two squares on and play it
+        let mut one = Arcade {
+            lifted: Some(from),
+            ..at_the_board(to)
+        };
+
+        assert_eq!(one.seen, Some(room::Seen::Square(to)));
+
+        one.use_what_i_see();
+
+        assert!(one.lifted.is_none(), "the man is still in your hand");
+        assert!(one.sliding.is_some(), "the man is not on its way");
+
+        // it is still on its old square until it lands, which is what
+        // makes it a move and not an edit
+        assert_eq!(
+            one.chess.board.man_at(to),
+            None,
+            "the pawn arrived before it set off"
+        );
+
+        one.since += Arcade::SLIDES_IN + 0.01;
+        one.the_board_moved();
+
+        assert_eq!(
+            one.chess.board.man_at(to),
+            Some((chess::Man::Pawn, true)),
+            "the pawn did not land"
+        );
+        assert_eq!(one.chess.wrote.last().map(String::as_str), Some("e4"));
+        assert!(
+            one.pondering.is_some(),
+            "nobody was set thinking about a reply"
+        );
+
+        // and the other side answers, which is the one part of this
+        // that only happens if the thinking, the slicing and the
+        // landing are all wired to each other. A frame a call, the
+        // way the building runs it.
+        for _ in 0..4000 {
+            if one.pondering.is_none() {
+                break;
+            }
+
+            one.the_board_moved();
+        }
+
+        assert!(one.sliding.is_some(), "the other side never answered e4");
+
+        one.since += Arcade::SLIDES_IN + 0.01;
+        one.the_board_moved();
+
+        assert_eq!(one.chess.wrote.len(), 2, "black did not play");
+        assert!(
+            one.chess.board.white_to_play,
+            "it is still not your move after black's reply"
+        );
+
+        // the control: the same press on one of the other side's men
+        // does nothing at all, because a board you can move both
+        // sides of is not a game
+        let theirs = board::at(4, 6);
+        let mut one = at_the_board(theirs);
+
+        one.use_what_i_see();
+
+        assert!(one.lifted.is_none(), "a black man came up for white's hand");
+    }
+
     /// Spec 0101: R puts back whatever the sight is on, and keeps the door
-    /// for when it is on nothing.
+    /// for when it is on nothing."""
     ///
     /// **Four toys and the thing that is not a toy**, because the value of
     /// one key is that it means one thing everywhere, and the way that

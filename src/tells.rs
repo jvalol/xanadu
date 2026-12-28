@@ -270,6 +270,46 @@ pub fn mirror_case_says(open: bool, behind: bool) -> (&'static str, &'static str
     }
 }
 
+/// The chess board, per spec 0360.
+///
+/// **Five lines and a formatter, because the rest is notation.**
+/// Chess has its own account of itself and a move list is what a real
+/// game has beside the board, so what is written here is only the
+/// part notation cannot say: whose turn it is, that the set is
+/// waiting for you, and that the game is over.
+pub const CHESS_YOURS: &str = "[COPY - Jake] Your move. Look at one of your men and press enter.";
+
+/// With a man in your hand. The squares it can go to are marked on
+/// the board, so this says what to do rather than what is possible.
+pub const CHESS_LIFTED: &str =
+    "[COPY - Jake] Enter on a marked square to play it, or on the man to put it back.";
+
+/// While the other side is working out its reply. It runs on its own
+/// thread, so you can walk off and come back to find it has moved.
+pub const CHESS_THINKING: &str = "[COPY - Jake] Thinking it over.";
+
+/// Your move, with your king attacked.
+pub const CHESS_CHECK: &str = "[COPY - Jake] Check. Your move, and it has to answer that.";
+
+/// After the last move of a game, whichever way it went. The result
+/// itself is said in notation beside it.
+pub const CHESS_AGAIN: &str = "[COPY - Jake] R sets the men up again.";
+
+/// What a finished game is called, which is a chess word rather than
+/// a sentence and is kept beside the sentences anyway.
+pub const CHESS_MATE: &str = "[COPY - Jake] Checkmate.";
+pub const CHESS_STALEMATE: &str = "[COPY - Jake] Stalemate.";
+pub const CHESS_DRAWN: &str = "[COPY - Jake] A draw.";
+
+/// The last move played, then whatever is to be said about the
+/// position after it. The move is notation and the rest is above.
+pub fn chess_after(last: Option<&str>, line: &str) -> String {
+    match last {
+        Some(last) => format!("{last}. {line}"),
+        None => String::from(line),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     /// Spec 0216: what the arcade says is in a file that is signed.
