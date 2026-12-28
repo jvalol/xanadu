@@ -787,21 +787,44 @@ const LIKES: [[i32; 64]; 6] = [
 /// **So this is the strength knob and not a tidiness one.** A depth
 /// is kept or thrown away whole, and the search stops at the first
 /// root subtree that will not fit in a slice, so the slice decides
-/// how deep it gets. Timed over three positions at this value: the
-/// worst single frame is 20 milliseconds and the average is under
-/// one, since most root subtrees at a shallow depth are nothing. A
-/// reply takes 55 to 145 frames, which is one to two seconds and
-/// reads as somebody thinking.
-pub const SLICE: u64 = 25_000;
+/// how deep it gets.
+///
+/// **Two hundred thousand, measured and not guessed.** Spec 0363.
+/// Jake asked what raising it was worth, so each value played
+/// sixteen games against the one below it, from eight openings with
+/// the colours both ways round. Twenty-five thousand reached depth
+/// five; fifty thousand reached six and scored 56% against it; two
+/// hundred thousand scored 69% against fifty and lost none of the
+/// sixteen. Four hundred thousand was not better than two hundred
+/// in the same test, so this is where the knob stops paying.
+///
+/// **What it costs is one frame, twice a move.** The worst single
+/// slice is near 110 milliseconds here against 17 at the old value,
+/// and a reply is about 200 milliseconds over two or three slices.
+/// That lands while you are standing still at a table having just
+/// pressed enter, which is the one moment in this building where a
+/// long frame has nothing moving to stutter.
+///
+/// **The ceiling is the design and not the number.** A root
+/// subtree has to fit in one slice or the whole depth goes, so the
+/// frame cost and the search depth are the same number and cannot
+/// be set apart. Pausing inside a subtree and picking it up next
+/// frame would untie them, and wants the search carrying its own
+/// stack rather than the call stack's.
+pub const SLICE: u64 = 200_000;
 
 /// What the whole of one reply may spend, over as many frames as it
-/// takes. A backstop rather than the usual limit: what normally ends
-/// a search is a root subtree too big for a slice.
+/// takes. A backstop and nothing else: what ends a search is a root
+/// subtree too big for a slice.
 ///
-/// Picked by timing three positions at two values. At 120,000 the
-/// opponent played a pointless rook's pawn in an ending it should
-/// have been pushing a passed pawn in; at this it pushes the pawn.
-pub const BUDGET: u64 = 500_000;
+/// **Raised to two million because at five hundred thousand it had
+/// become a second wall by accident.** Spec 0363: with the slice at
+/// two hundred thousand a reply was spending 472,036 nodes, which
+/// is near enough the old backstop to trip over it in a position
+/// slightly richer than the ones measured. Held at five hundred
+/// thousand, two million and eight million, the node count does not
+/// move at all, so nothing here is paying for the headroom.
+pub const BUDGET: u64 = 2_000_000;
 
 /// Past anything a position can be worth, so a mate beats every
 /// ordinary move and no ordinary move can be mistaken for one.
@@ -1623,6 +1646,63 @@ mod tests {
             "{} is not a legal opening move",
             opened.long()
         );
+    }
+
+    /// Spec 0363: the backstop is a backstop and not a second wall.
+    ///
+    /// **Which is the whole claim behind raising the slice.** The
+    /// search is meant to end because a root subtree will not fit in
+    /// one slice, and `BUDGET` is only there for a position that
+    /// finds some other way to run for ever. With the slice at
+    /// 25,000 those two numbers were four frames' work apart, so the
+    /// backstop was quietly deciding some replies; raising the slice
+    /// without raising it would have made that the usual case.
+    ///
+    /// Node counts, so there is nothing to flap: a timing test on a
+    /// machine that is also building something is a coin toss.
+    #[test]
+    fn a_reply_stops_on_the_slice_and_not_the_backstop() {
+        let positions = [
+            Board::start(),
+            read("r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq -"),
+            read("8/5ppp/8/3k4/3P4/8/5PPP/4K3 w - -"),
+            read("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"),
+        ];
+
+        for board in positions {
+            let mut thinking = Pondering::over(board);
+            let (mut slices, mut worst) = (0u32, 0u64);
+
+            let found = loop {
+                let before = thinking.spent;
+
+                if let Some(found) = thinking.think(SLICE) {
+                    break found;
+                }
+
+                worst = worst.max(thinking.spent - before);
+                slices += 1;
+
+                assert!(
+                    slices < 400,
+                    "a reply has taken {slices} slices and {} nodes",
+                    thinking.spent
+                );
+            };
+
+            assert!(found.is_some(), "a reply came back with no move");
+            assert!(
+                thinking.spent < BUDGET,
+                "a reply spent {} of a {BUDGET} backstop, so the backstop is the wall",
+                thinking.spent
+            );
+            assert!(
+                worst <= SLICE,
+                "one slice spent {} of a {} allowance",
+                worst,
+                SLICE
+            );
+        }
     }
 
     /// Spec 0360: the moves are written the way a chess player writes
