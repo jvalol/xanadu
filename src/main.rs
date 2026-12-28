@@ -14904,10 +14904,10 @@ impl Arcade {
         spot: Vec2,
         across: f32,
     ) {
-        use blitzkit::geometry::quad::Quad;
+        use blitzkit::geometry::quad::{Corners, Quad};
 
         let how_big = chess::glyph_scale(across);
-        let bars = chess::glyph(piece, chess::BARS);
+        let rungs = chess::silhouette(piece, chess::BARS);
         // **How high the piece reaches, not the quads added up.**
         // That sum was the same thing while every quad was one band
         // of a silhouette and they stacked with no overlap. Spec
@@ -14917,7 +14917,7 @@ impl Arcade {
         // foot it works out dropped her off the bottom of her
         // square. Jake saw it at once: the 2d map queen isn't
         // aligned.
-        let tall = chess::glyph_tall(&bars);
+        let tall = chess::drawn_tall(piece, chess::BARS);
         let foot = spot.y + across * 0.5 - (across - tall * how_big) * 0.5;
         let (fill, edge) = match white {
             true => (chess::DIAGRAM_PALE, chess::DIAGRAM_DARK),
@@ -14931,21 +14931,94 @@ impl Arcade {
         };
         let line = chess::DIAGRAM_LINE;
 
-        for (up, tall, along, wide) in bars {
-            let at = glam::vec2(spot.x + along * how_big * hand, foot - up * how_big);
-            let size = glam::vec2(wide * how_big, tall * how_big);
+        let at =
+            |along: f32, up: f32| glam::vec2(spot.x + along * how_big * hand, foot - up * how_big);
 
-            geometry.push_quad(&Quad::colored(at, size + Vec2::splat(line * 2.0), edge));
+        // **The silhouette is a strip of four-cornered shapes.**
+        // Engine spec 0167, xanadu spec 0369. It was a stack of
+        // rectangles, which is a staircase at any resolution,
+        // because a rectangle's only edge is horizontal or vertical.
+        // A band between two rungs is a trapezoid and the sloping
+        // sides of the piece are the shape rather than an
+        // approximation of it.
+        //
+        // **The line round it is stroked along the edge and not
+        // grown sideways.** Growing each band sideways was the first
+        // cut and it is right only where the edge is steep: on the
+        // knight's muzzle, which slopes a few degrees off level, a
+        // sideways push of a point and a quarter moved the edge
+        // along itself and hardly at all across itself, so his
+        // outline came out as a row of dots with the muzzle bare
+        // between them.
+        //
+        // So the boundary is walked as one closed polygon, up the
+        // right side and down the left, and each segment gets a
+        // quad a line wide laid on its outward side. Taken round
+        // that way the outward normal is the same turn of the
+        // direction at every segment, which is what makes it one
+        // rule rather than four cases.
+        let mut round: Vec<(f32, f32)> = rungs.iter().map(|(up, _, to)| (*to, *up)).collect();
+
+        round.extend(rungs.iter().rev().map(|(up, from, _)| (*from, *up)));
+
+        for n in 0..round.len() {
+            let (ax, ay) = round[n];
+            let (bx, by) = round[(n + 1) % round.len()];
+            let (dx, dy) = (bx - ax, by - ay);
+            let length = (dx * dx + dy * dy).sqrt();
+
+            if length < 1e-9 {
+                continue;
+            }
+
+            // out is the direction turned a quarter, which this
+            // winding puts on the outside; the ends are run on by
+            // half a line so the turn between two segments is
+            // covered rather than left as a notch
+            let (ux, uy) = (dx / length, dy / length);
+            let (ox, oy) = (uy * line / how_big, -ux * line / how_big);
+            let run = line * 0.5 / how_big;
+
+            geometry.push_corners(&Corners::colored(
+                [
+                    at(ax - ux * run + ox, ay - uy * run + oy),
+                    at(bx + ux * run + ox, by + uy * run + oy),
+                    at(bx + ux * run, by + uy * run),
+                    at(ax - ux * run, ay - uy * run),
+                ],
+                edge,
+            ));
         }
 
-        for (up, tall, along, wide) in chess::glyph(piece, chess::BARS) {
-            let at = glam::vec2(spot.x + along * how_big * hand, foot - up * how_big);
+        for pair in rungs.windows(2) {
+            let (low, low_from, low_to) = pair[0];
+            let (high, high_from, high_to) = pair[1];
 
-            geometry.push_quad(&Quad::colored(
-                at,
-                glam::vec2(wide * how_big, tall * how_big + line),
+            geometry.push_corners(&Corners::colored(
+                [
+                    at(high_from, high),
+                    at(high_to, high),
+                    at(low_to, low),
+                    at(low_from, low),
+                ],
                 fill,
             ));
+        }
+
+        // and the cross, the battlement or the coronet, which are
+        // blocks with air between them rather than bands of a
+        // silhouette, so they stay rectangles and are grown both ways
+        for pass in [true, false] {
+            for (up, tall, along, wide) in chess::crown_glyph(piece) {
+                let middle = at(along, up);
+                let size = glam::vec2(wide * how_big, tall * how_big);
+                let (size, color) = match pass {
+                    true => (size + Vec2::splat(line * 2.0), edge),
+                    false => (size, fill),
+                };
+
+                geometry.push_quad(&Quad::colored(middle, size, color));
+            }
         }
     }
 

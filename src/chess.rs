@@ -1620,8 +1620,7 @@ mod tests {
             Piece::Queen,
             Piece::King,
         ] {
-            let drawn = glyph(piece, BARS);
-            let high = glyph_tall(&drawn);
+            let high = drawn_tall(piece, BARS);
 
             assert!(
                 (high - tall(piece)).abs() < 1e-4,
@@ -1632,19 +1631,28 @@ mod tests {
             );
         }
 
-        // the control: the old sum is wrong, and only for the
-        // pieces that grew a quad of their own
-        for piece in [Piece::Rook, Piece::Knight, Piece::Queen] {
-            let drawn = glyph(piece, BARS);
-            let summed: f32 = drawn.iter().map(|(_, tall, _, _)| tall).sum();
+        // **The control: the turning alone is short.** For three of
+        // them the silhouette stops below the top of the piece, so
+        // a drawing stood on its last rung sits in the wrong place.
+        // This is the same fault spec 0366 found as a sum and 0368
+        // would have found again as a strip.
+        //
+        // **The queen is not one of them, since 0367.** Her coronet
+        // stands on a collar partway up her and her finial is above
+        // it, so her teeth no longer reach past her own turning. She
+        // was in this list and it failed here, which is the control
+        // doing its job on the list rather than on the code.
+        for piece in [Piece::Rook, Piece::Knight, Piece::King] {
+            let turning = silhouette_tall(&silhouette(piece, BARS));
 
             assert!(
-                summed > glyph_tall(&drawn) + 1e-4,
-                "{:?}: the quads add up to {:.4} and the piece is {:.4}, so \
-                 the sum this replaced was not wrong and this proves nothing",
+                turning < drawn_tall(piece, BARS) - 1e-4,
+                "{:?}: the turning reaches {:.4} and the whole piece {:.4}, \
+                 so reading the silhouette alone was not wrong and this \
+                 proves nothing",
                 piece,
-                summed,
-                glyph_tall(&drawn)
+                turning,
+                drawn_tall(piece, BARS)
             );
         }
     }
@@ -2830,21 +2838,21 @@ mod sight {
             Piece::King,
         ];
         let widths = |piece: Piece| -> Vec<i32> {
-            glyph(piece, BARS)
+            silhouette(piece, BARS)
                 .iter()
-                .map(|(_, _, _, wide)| (wide / TALLEST * 400.0) as i32)
+                .map(|(_, from, to)| ((to - from) / TALLEST * 400.0) as i32)
                 .collect()
         };
 
         for piece in all {
-            let bars = glyph(piece, BARS);
+            let rungs = silhouette(piece, BARS);
 
             assert!(
-                bars.len() > BARS / 2,
-                "a {:?} is {} bars of {}, so most of it is missing",
+                rungs.len() > BARS / 2,
+                "a {:?} is {} rungs of {}, so most of it is missing",
                 piece,
-                bars.len(),
-                BARS
+                rungs.len(),
+                BARS + 1
             );
         }
 
@@ -2860,51 +2868,47 @@ mod sight {
         }
 
         // a king stands over a pawn on the panel as it does on the
-        // table, which is what a glyph in metres is for: the bars
-        // are a piece's own height cut into bands, so counting them
-        // says nothing and measuring the top one says it all
-        let tall = |piece: Piece| {
-            glyph(piece, BARS)
-                .last()
-                .map(|(up, tall, _, _)| up + tall * 0.5)
-                .unwrap_or(0.0)
-        };
-
+        // table, which is what a drawing in metres is for: the
+        // rungs are a piece's own height cut into bands, so counting
+        // them says nothing and measuring the top one says it all
         assert!(
-            tall(Piece::King) > tall(Piece::Pawn) * 1.5,
+            drawn_tall(Piece::King, BARS) > drawn_tall(Piece::Pawn, BARS) * 1.5,
             "a king stands {:.3} and a pawn {:.3}",
-            tall(Piece::King),
-            tall(Piece::Pawn)
+            drawn_tall(Piece::King, BARS),
+            drawn_tall(Piece::Pawn, BARS)
         );
         assert!(
-            tall(Piece::King) <= TALLEST + 1e-4,
+            drawn_tall(Piece::King, BARS) <= TALLEST + 1e-4,
             "a king is {:.3} and the panel scales every piece by {TALLEST:.3}",
-            tall(Piece::King)
+            drawn_tall(Piece::King, BARS)
         );
 
         // and the knight is the one drawn from the side
         let off_middle = |piece: Piece| {
-            glyph(piece, BARS)
+            silhouette(piece, BARS)
                 .iter()
-                .map(|(_, _, along, _)| along.abs())
+                .map(|(_, from, to)| ((from + to) * 0.5).abs())
                 .fold(0.0f32, f32::max)
         };
 
         assert!(
             off_middle(Piece::Knight) > 0.002,
-            "the knight's glyph is centred, so it is not its side view"
+            "the knight's drawing is centred, so it is not its side view"
         );
 
-        // **Even about the middle, rather than every quad centred
-        // on it**, which is what this asked until spec 0365. A
-        // turned piece is the same on both sides, and that is true
-        // of a rook's three merlons and a queen's five points as a
-        // set, while no one of them sits on the axis.
+        // **Even about the middle, the crown included.** A turned
+        // piece is the same on both sides, which is one line for
+        // the silhouette and a real claim for what stands on it: a
+        // rook's three merlons and a queen's five points are even
+        // as a set while no one of them sits on the axis. Spec
+        // 0365 is where that distinction came from.
         let even = |piece: Piece| {
-            let drawn = glyph(piece, BARS);
-
-            drawn.iter().all(|(up, tall, along, wide)| {
-                drawn
+            let rungs = silhouette(piece, BARS)
+                .iter()
+                .all(|(_, from, to)| (from + to).abs() < 1e-5);
+            let blocks = crown_glyph(piece);
+            let paired = blocks.iter().all(|(up, tall, along, wide)| {
+                blocks
                     .iter()
                     .any(|(other_up, other_tall, other, other_wide)| {
                         (up - other_up).abs() < 1e-5
@@ -2912,7 +2916,9 @@ mod sight {
                             && (wide - other_wide).abs() < 1e-5
                             && (along + other).abs() < 1e-5
                     })
-            })
+            });
+
+            rungs && paired
         };
 
         for piece in [
@@ -2924,7 +2930,7 @@ mod sight {
         ] {
             assert!(
                 even(piece),
-                "a {:?} came off a wheel and its glyph is not even about the middle",
+                "a {:?} came off a wheel and its drawing is not even about the middle",
                 piece
             );
         }
@@ -2933,7 +2939,7 @@ mod sight {
         // anything: the knight is not even about the middle
         assert!(
             !even(Piece::Knight),
-            "the knight's glyph is even about the middle, so this proves nothing"
+            "the knight's drawing is even about the middle, so this proves nothing"
         );
     }
 }
@@ -3076,7 +3082,7 @@ pub const PANEL_MARK: Vec4 = vec4(0.95, 0.78, 0.22, 0.85);
 pub const PANEL_HELD: Vec4 = vec4(0.95, 0.78, 0.22, 0.45);
 pub const PANEL_CURSOR: Vec4 = vec4(1.00, 0.98, 0.90, 1.0);
 
-/// A piece's outline, as bars across it. Spec 0361.
+/// A piece's outline, as rungs up it. Spec 0361, rebuilt by 0369.
 ///
 /// **The piece's own profile and not a letter or a picture of one.**
 /// The six shapes are already written down as the tables the lathe
@@ -3086,14 +3092,29 @@ pub const PANEL_CURSOR: Vec4 = vec4(1.00, 0.98, 0.90, 1.0);
 /// panel is the piece on the table, by construction, and nothing has
 /// to be kept in step with anything.
 ///
-/// Binned by height rather than read row by row, because a profile
-/// is read evenly across its rows and two rows at one height are a
-/// flat face: a rook's hollow top and a base's underside are both
-/// that, and row by row they come back as bars of no height.
+/// **Rungs rather than bars.** This returned a stack of rectangles
+/// until spec 0368, one a band, each as wide as the widest the
+/// profile got inside that band. A stack of rectangles is a
+/// staircase whatever its height: at 28 bands a bishop had 28 steps
+/// and at 480 he would have 480. Jake: *retro blocky is cool but I
+/// think this is a case for far higher detail.* Spec 0369. Engine spec 0167 put
+/// a four-cornered shape in the 2D half, so the band between two
+/// rungs is a trapezoid and the sloping sides are the shape.
 ///
-/// Each bar is `(how far up its middle is, how tall, how far across
-/// its middle is, how wide)`, in metres, from the piece's own foot.
-pub fn glyph(piece: Piece, bars: usize) -> Vec<(f32, f32, f32, f32)> {
+/// Each rung is `(how far up it is, where the piece's left edge is,
+/// where its right edge is)`, in metres, from the piece's own foot,
+/// and there are `bands + 1` of them evenly spaced from the foot to
+/// the top of the turning.
+///
+/// **The span is read over a window round the rung and not at it.**
+/// A profile is read evenly along its rows rather than evenly up its
+/// height, so no sample lands on a given height and two rows at one
+/// height are a flat face: a rook's hollow top and a base's
+/// underside are both that. The window is one band wide, which is
+/// the same robustness the bins had, and a flat face comes out as
+/// two rungs a band apart with very different spans, which draws as
+/// a step because it is one.
+pub fn silhouette(piece: Piece, bands: usize) -> Vec<(f32, f32, f32)> {
     const SAMPLES: usize = 480;
 
     let reach = |v: f32| -> (f32, f32, f32) {
@@ -3118,43 +3139,46 @@ pub fn glyph(piece: Piece, bars: usize) -> Vec<(f32, f32, f32, f32)> {
         }
     };
 
-    let mut tallest = 0.0f32;
+    let read: Vec<(f32, f32, f32)> = (0..=SAMPLES)
+        .map(|n| reach(n as f32 / SAMPLES as f32))
+        .collect();
+    let turned = read.iter().map(|(up, _, _)| *up).fold(0.0f32, f32::max);
+    let band = turned / bands as f32;
+    let mut out = Vec::with_capacity(bands + 1);
 
-    for n in 0..=SAMPLES {
-        tallest = tallest.max(reach(n as f32 / SAMPLES as f32).0);
-    }
-
-    // the king's cross, the battlement and the coronet all reach
-    // past the turning, and all three arrive as quads of their own
-    for (up, tall, _, _) in crown_glyph(piece) {
-        tallest = tallest.max(up + tall * 0.5);
-    }
-
-    let band = tallest / bars as f32;
-    let mut out = Vec::with_capacity(bars);
-
-    for bar in 0..bars {
-        let (low, high) = (bar as f32 * band, (bar + 1) as f32 * band);
+    for rung in 0..=bands {
+        let at = rung as f32 * band;
         let (mut least, mut most) = (f32::INFINITY, f32::NEG_INFINITY);
 
-        for n in 0..=SAMPLES {
-            let v = n as f32 / SAMPLES as f32;
-            let (up, from, to) = reach(v);
-
-            if up >= low - 1e-6 && up <= high + 1e-6 {
-                least = least.min(from);
-                most = most.max(to);
+        for (up, from, to) in &read {
+            if (up - at).abs() <= band * 0.5 + 1e-6 {
+                least = least.min(*from);
+                most = most.max(*to);
             }
         }
 
         if most > least {
-            out.push(((low + high) * 0.5, band, (least + most) * 0.5, most - least));
+            out.push((at, least, most));
         }
     }
 
-    // and the cross, the battlement or the coronet, which are not
-    // bars of a silhouette but blocks with air between them
-    out.extend(crown_glyph(piece));
-
     out
+}
+
+/// How high the turned part of a drawing reaches, which is its last
+/// rung.
+pub fn silhouette_tall(drawn: &[(f32, f32, f32)]) -> f32 {
+    drawn.iter().map(|(up, _, _)| *up).fold(0.0f32, f32::max)
+}
+
+/// How high the whole drawing reaches: the turning and whatever
+/// stands on it.
+///
+/// **One answer and not two.** The panel stands a piece in its
+/// square by this, and the crown quads reach past the turning for
+/// three of the six, so a reader of either half alone gets the
+/// wrong foot. Spec 0366 is what that looks like: the queen fell off
+/// the bottom of her square.
+pub fn drawn_tall(piece: Piece, bands: usize) -> f32 {
+    silhouette_tall(&silhouette(piece, bands)).max(glyph_tall(&crown_glyph(piece)))
 }
