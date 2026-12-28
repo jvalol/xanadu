@@ -69,18 +69,18 @@ and a chair back fills the lower half of the frame.
 - A body can get round all four sides. `chess::tests::you_can_walk_round_the_table`
 - The two chairs are square to the board and face each other.
   `chess::tests::the_two_chairs_are_at_the_board`
-- Thirty-two men, sixteen each, one to a square and only on the two ranks
-  each side. `chess::tests::the_men_stand_on_their_own_squares`
+- Thirty-two pieces, sixteen each, one to a square and only on the two ranks
+  each side. `chess::tests::the_pieces_stand_on_their_own_squares`
 - The queens stand on their own colour, facing each other down one file.
   `chess::tests::the_queens_stand_on_their_own_colour`
 - Six shapes in a set's own proportion, none of them over his own square.
   `chess::tests::a_set_is_six_shapes_cut_to_its_board`
 - And the knight is not a lathe. `chess::tests::a_knight_is_not_a_lathe`
-- The set draws, close and off the corner. `tests::the_men_are_drawn`
+- The set draws, close and off the corner. `tests::the_pieces_are_drawn`
 
 ## What this did not do, when it was written
 
-**No game.** The board has no men on it and no rules behind it. Jake: *the game
+**No game.** The board has no pieces on it and no rules behind it. Jake: *the game
 itself we can get to later.*
 
 **No room.** This is furniture standing on the wing's floor. The walls are the
@@ -92,12 +92,12 @@ anybody wants to sit down.
 **The cross foot is a plain cross.** Two boxes, unshaped, where the rest of the
 table is turned.
 
-## 2026-12-27: the men, and the foot under them
+## 2026-12-27: the pieces, and the foot under them
 
 Jake: *let's get back to chess.* Two of the three things the section
 above left undone.
 
-### Thirty-two men
+### Thirty-two pieces
 
 A square is 0.07, which is a tournament board's, and a set is cut to
 its board: the king stands at 1.4 squares and the pawn at 0.7, which
@@ -113,7 +113,7 @@ at the base to long and narrow at the muzzle, which from above is
 what a muzzle is. The slices are horizontal, so the neck has to lean
 rather than lie down; at sixty degrees it is well inside that.
 
-**The king's cross is two boxes.** It is the one thing on a chessman
+**The king's cross is two boxes.** It is the one thing on a chess piece
 that no wheel makes, and a cross of two boxes is a cross rather than a
 box standing in for one.
 
@@ -131,9 +131,9 @@ waiting for the people. A board set for a game that has not begun is
 the same sentence; a board in the middle of one says the people have
 gone.
 
-**The men's two woods are not the board's two woods.** Boxwood and
+**The pieces's two woods are not the board's two woods.** Boxwood and
 walnut is what the squares are, and a set out of the same shop is a
-set you cannot read: a walnut man on a walnut square is one shape.
+set you cannot read: a walnut piece on a walnut square is one shape.
 These stand off the squares in both directions, the pale over pale and
 the dark nearer ebony than walnut, which is what every real set does
 and for this reason.
@@ -154,7 +154,7 @@ first of the pair, so the cross is not laid twice.
 
 ## What this still does not do
 
-**No rules.** The men stand where a set stands at the start and
+**No rules.** The pieces stand where a set stands at the start and
 nothing moves them. Whether this room ever holds a game you can play,
 against what, is a separate question and a much larger one.
 

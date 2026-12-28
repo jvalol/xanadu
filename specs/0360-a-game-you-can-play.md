@@ -7,7 +7,7 @@
 
 Jake: *chess should be playable.*
 
-Spec 0356 built the table, then the men, and wrote down both times
+Spec 0356 built the table, then the pieces, and wrote down both times
 that there were no rules behind them: *whether this room ever holds a
 game you can play, against what, is a separate question and a much
 larger one.* This is that question, answered.
@@ -16,10 +16,10 @@ larger one.* This is that question, answered.
 
 Chess, played by hand, against the building.
 
-You are white. Look at one of your men and press Return and it lifts
+You are white. Look at one of your pieces and press Return and it lifts
 off its square. The squares it can go to are marked. Look at one and
-press Return and the man travels there and sets down. Black answers.
-Taken men stand off the edge of the board on the side of whoever took
+press Return and the piece travels there and sets down. Black answers.
+Taken pieces stand off the edge of the board on the side of whoever took
 them.
 
 Nothing else is added to the room. No clock, no board flip, no undo,
@@ -34,11 +34,11 @@ way, and a chess set worked some other way would be the only thing
 here that is not. There is no second key and no menu.
 
 **One ray and one answer.** `chess::square_i_see` returns the square
-under the sight, whether a man is standing on it or not: a man is on
-a square and pointing at the man is pointing at the square. That is
+under the sight, whether a piece is standing on it or not: a piece is on
+a square and pointing at the piece is pointing at the square. That is
 what makes taking a piece the same gesture as moving to an empty one,
 which is what it is on a real board. The ray is cast at a box the
-height of the tallest man over each occupied square, and at the
+height of the tallest piece over each occupied square, and at the
 board's own plane everywhere else, so pointing at a king's crown
 answers with the king's square rather than with the square two ranks
 behind it that the plane alone would give.
@@ -101,7 +101,7 @@ too big to fit in one.
 **It is not strong and does not pretend to be.** Alpha-beta over a
 material and piece-square evaluation, ordered captures first, with a
 quiescence search on takes so it does not hang a queen to the
-horizon, to a fixed node budget. It will take a hanging man and find
+horizon, to a fixed node budget. It will take a hanging piece and find
 a mate in one, and it will not see a three-move combination. What it
 is for is that the board answers.
 
@@ -127,7 +127,7 @@ already lives.
 
 ## You play white, and you arrive on white's side
 
-The men were built with white on the board's `-z` side, which is the
+The pieces were built with white on the board's `-z` side, which is the
 side the `chess` landmark did not stand you on: it was written to
 show the table off and put you at the corner opposite. White moves
 first, so `--go chess` now stands you off white's near corner
@@ -150,23 +150,23 @@ instead. The same corner view, the other end of the table.
 - A game can be drawn without either side being mated. —
   `board::tests::three_ways_to_draw_a_game`
 - The opponent plays a legal move from any position it is given, and
-  takes a man that is handed to it. —
+  takes a piece that is handed to it. —
   `board::tests::the_opponent_takes_what_is_left_hanging`
 - The moves are written the way a player writes them, including the
-  two that need a man told apart from its twin. —
+  two that need a piece told apart from its twin. —
   `board::tests::a_move_is_written_the_way_it_is_spoken`
 - The set on the table and the position in the rules start the same
   game, which is the queen's file read once rather than twice. —
   `board::tests::the_board_and_the_set_open_the_same_way`
-- The sight answers with the square a man stands on rather than the
+- The sight answers with the square a piece stands on rather than the
   square behind it. —
-  `chess::sight::the_sight_reads_a_man_as_its_own_square`
-- A man lifted and put down is on the square you pointed at, and the
-  board agrees. — `tests::a_man_goes_where_you_put_it`
+  `chess::sight::the_sight_reads_a_piece_as_its_own_square`
+- A piece lifted and put down is on the square you pointed at, and the
+  board agrees. — `tests::a_piece_goes_where_you_put_it`
 - The opponent answers a move played by hand, which is the
   thinking, the slicing and the landing all wired to each other. —
-  `tests::a_man_goes_where_you_put_it`
-- The room draws it. — `tests::the_men_are_drawn`
+  `tests::a_piece_goes_where_you_put_it`
+- The room draws it. — `tests::the_pieces_are_drawn`
 
 ## What this does not do
 
@@ -176,9 +176,9 @@ chess program has and a chess set does not.
 **You cannot play black**, because the building plays whichever side
 you are not and it is not asked.
 
-**The men do not know they are being watched.** A lifted man hangs
-over its square rather than riding your sight, because a man carried
-on the crosshair is a man between you and the board.
+**The pieces do not know they are being watched.** A lifted piece hangs
+over its square rather than riding your sight, because a piece carried
+on the crosshair is a piece between you and the board.
 
 **No move list on show.** What is said under the sight is the last
 move and the state, and the game keeps the whole list but nothing

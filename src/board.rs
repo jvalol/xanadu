@@ -6,20 +6,20 @@
 //! the move it happens, and after that every refusal reads as the
 //! program's fault rather than yours. So castling has all five of its
 //! conditions, en passant is legal on the one move it is legal on, a
-//! pinned man does not move, and the whole tree is counted against
+//! pinned piece does not move, and the whole tree is counted against
 //! numbers somebody else worked out: see `tests::perft_from_the_start`
 //! and its neighbours.
 //!
 //! **Separate from `chess`, which is the room.** That file is the
-//! table, the chairs, the fire and the shapes the men are turned to.
+//! table, the chairs, the fire and the shapes the pieces are turned to.
 //! This one would not change if the table were round.
 
-use crate::chess::Man;
+use crate::chess::Piece;
 
-/// Where a man is, as `rank * 8 + file`, with file 0 the a file and
+/// Where a piece is, as `rank * 8 + file`, with file 0 the a file and
 /// rank 0 white's own back rank.
 ///
-/// The same two numbers `chess::square` lays a man out by, so a square
+/// The same two numbers `chess::square` lays a piece out by, so a square
 /// here and a square on the table are one number read twice rather
 /// than two accounts of one board.
 pub type At = u8;
@@ -49,7 +49,7 @@ pub fn rank_of(at: At) -> u8 {
 pub struct Move {
     pub from: At,
     pub to: At,
-    pub promotes: Option<Man>,
+    pub promotes: Option<Piece>,
 }
 
 impl Move {
@@ -77,10 +77,10 @@ impl Move {
             square(self.from),
             square(self.to),
             match self.promotes {
-                Some(Man::Queen) => "q",
-                Some(Man::Rook) => "r",
-                Some(Man::Bishop) => "b",
-                Some(Man::Knight) => "n",
+                Some(Piece::Queen) => "q",
+                Some(Piece::Rook) => "r",
+                Some(Piece::Bishop) => "b",
+                Some(Piece::Knight) => "n",
                 _ => "",
             }
         )
@@ -101,7 +101,7 @@ const FAR_BLACK: usize = 3;
 /// How a game ended, or that it has not.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum How {
-    /// Still being played, and whether the man to move is in check.
+    /// Still being played, and whether the piece to move is in check.
     Playing {
         checked: bool,
     },
@@ -112,7 +112,7 @@ pub enum How {
     Stalemate,
     /// Drawn some other way: nothing has happened for fifty moves,
     /// the same position has stood three times, or neither side has
-    /// the men to mate with.
+    /// the pieces to mate with.
     Drawn(Why),
 }
 
@@ -150,12 +150,12 @@ impl How {
 /// makes five million of them.
 #[derive(Clone, Copy)]
 pub struct Board {
-    men: [Option<(Man, bool)>; 64],
+    pieces: [Option<(Piece, bool)>; 64],
     pub white_to_play: bool,
     castles: [bool; 4],
     /// The square a pawn that has just come two may be taken on.
     passing: Option<At>,
-    /// Half-moves since a pawn moved or a man came off, for the fifty.
+    /// Half-moves since a pawn moved or a piece came off, for the fifty.
     pub still: u32,
 }
 
@@ -168,21 +168,21 @@ impl Default for Board {
 impl Board {
     /// The opening position.
     ///
-    /// **Read off `chess::men`** rather than written out again, so the
+    /// **Read off `chess::pieces`** rather than written out again, so the
     /// set on the table and the position in the rules cannot start the
     /// game disagreeing about which of the middle files is the queen's.
     /// That one is decided by the chequer, in `chess::queens_file`, and
     /// a second account of it here would be a second account of the
     /// board's own colours.
     pub fn start() -> Self {
-        let mut men = [None; 64];
+        let mut pieces = [None; 64];
 
         for stands in crate::chess::opening() {
-            men[at(stands.file, stands.rank) as usize] = Some((stands.man, stands.white));
+            pieces[at(stands.file, stands.rank) as usize] = Some((stands.piece, stands.white));
         }
 
         Board {
-            men,
+            pieces,
             white_to_play: true,
             castles: [true; 4],
             passing: None,
@@ -190,8 +190,8 @@ impl Board {
         }
     }
 
-    pub fn man_at(&self, at: At) -> Option<(Man, bool)> {
-        self.men[at as usize]
+    pub fn piece_at(&self, at: At) -> Option<(Piece, bool)> {
+        self.pieces[at as usize]
     }
 
     /// Where one side's king is standing, if it is on the board at all.
@@ -200,7 +200,7 @@ impl Board {
     /// position with no king is a position somebody mistyped, which
     /// should come back as no legal moves rather than as a panic.
     pub fn king(&self, white: bool) -> Option<At> {
-        (0..64).find(|&square| self.men[square as usize] == Some((Man::King, white)))
+        (0..64).find(|&square| self.pieces[square as usize] == Some((Piece::King, white)))
     }
 
     /// Everything the side to move may actually play.
@@ -242,7 +242,7 @@ impl Board {
             return How::Drawn(Why::Fifty);
         }
 
-        if self.too_few_men() {
+        if self.too_few_pieces() {
             return How::Drawn(Why::TooFewMen);
         }
 
@@ -251,13 +251,13 @@ impl Board {
 
     /// Whether what is left on the board can mate at all: a lone king
     /// against a lone king, or against one bishop or one knight.
-    fn too_few_men(&self) -> bool {
+    fn too_few_pieces(&self) -> bool {
         let mut minor = 0;
 
         for square in 0..64u8 {
-            match self.men[square as usize] {
-                None | Some((Man::King, _)) => {}
-                Some((Man::Bishop, _)) | Some((Man::Knight, _)) => minor += 1,
+            match self.pieces[square as usize] {
+                None | Some((Piece::King, _)) => {}
+                Some((Piece::Bishop, _)) | Some((Piece::Knight, _)) => minor += 1,
                 _ => return false,
             }
         }
@@ -267,11 +267,11 @@ impl Board {
 
     /// Plays a move, which is assumed to be one `moves` gave.
     pub fn play(&mut self, one: Move) {
-        let taking = self.men[one.to as usize].is_some()
-            || matches!(self.men[one.from as usize], Some((Man::Pawn, _)))
+        let taking = self.pieces[one.to as usize].is_some()
+            || matches!(self.pieces[one.from as usize], Some((Piece::Pawn, _)))
                 && Some(one.to) == self.passing;
 
-        let pawn = matches!(self.men[one.from as usize], Some((Man::Pawn, _)));
+        let pawn = matches!(self.pieces[one.from as usize], Some((Piece::Pawn, _)));
 
         self.lay(one);
         self.white_to_play = !self.white_to_play;
@@ -282,52 +282,56 @@ impl Board {
         };
     }
 
-    /// Whether that move takes a man or moves a pawn, which is what
+    /// Whether that move takes a piece or moves a pawn, which is what
     /// clears both the fifty's count and the threefold's record.
     pub fn resets(&self, one: Move) -> bool {
-        self.men[one.to as usize].is_some()
-            || matches!(self.men[one.from as usize], Some((Man::Pawn, _)))
+        self.pieces[one.to as usize].is_some()
+            || matches!(self.pieces[one.from as usize], Some((Piece::Pawn, _)))
     }
 
-    /// Moves the men and keeps the rights, without changing whose turn
+    /// Moves the pieces and keeps the rights, without changing whose turn
     /// it is or counting anything. The half of `play` that `moves`
     /// needs in order to ask whether a king is left in check.
     fn lay(&mut self, one: Move) {
-        let (man, white) = match self.men[one.from as usize] {
+        let (piece, white) = match self.pieces[one.from as usize] {
             Some(what) => what,
             None => return,
         };
 
         // the taken pawn of an en passant, which is not on the square
         // the taker lands on
-        if man == Man::Pawn && Some(one.to) == self.passing && self.men[one.to as usize].is_none() {
+        if piece == Piece::Pawn
+            && Some(one.to) == self.passing
+            && self.pieces[one.to as usize].is_none()
+        {
             let behind = at(file_of(one.to), rank_of(one.from));
-            self.men[behind as usize] = None;
+            self.pieces[behind as usize] = None;
         }
 
         // the rook of a castle, which goes over the king and stands
         // beside it
-        if man == Man::King && file_of(one.to).abs_diff(file_of(one.from)) == 2 {
+        if piece == Piece::King && file_of(one.to).abs_diff(file_of(one.from)) == 2 {
             let rank = rank_of(one.from);
             let (rook, lands) = match file_of(one.to) > file_of(one.from) {
                 true => (at(7, rank), at(5, rank)),
                 false => (at(0, rank), at(3, rank)),
             };
 
-            self.men[lands as usize] = self.men[rook as usize];
-            self.men[rook as usize] = None;
+            self.pieces[lands as usize] = self.pieces[rook as usize];
+            self.pieces[rook as usize] = None;
         }
 
-        self.passing = match man == Man::Pawn && rank_of(one.to).abs_diff(rank_of(one.from)) == 2 {
-            true => Some(at(
-                file_of(one.from),
-                (rank_of(one.from) + rank_of(one.to)) / 2,
-            )),
-            false => None,
-        };
+        self.passing =
+            match piece == Piece::Pawn && rank_of(one.to).abs_diff(rank_of(one.from)) == 2 {
+                true => Some(at(
+                    file_of(one.from),
+                    (rank_of(one.from) + rank_of(one.to)) / 2,
+                )),
+                false => None,
+            };
 
-        self.men[one.from as usize] = None;
-        self.men[one.to as usize] = Some((one.promotes.unwrap_or(man), white));
+        self.pieces[one.from as usize] = None;
+        self.pieces[one.to as usize] = Some((one.promotes.unwrap_or(piece), white));
 
         // **The rights go when either end of a castle moves or is
         // taken**, which is four questions and not two: a rook that
@@ -355,10 +359,10 @@ impl Board {
     /// in order to answer whether a king is in check.
     pub fn hit(&self, square: At, by_white: bool) -> bool {
         let (file, rank) = (file_of(square) as i8, rank_of(square) as i8);
-        let look = |df: i8, dr: i8| -> Option<(Man, bool)> {
+        let look = |df: i8, dr: i8| -> Option<(Piece, bool)> {
             let (f, r) = (file + df, rank + dr);
             match (0..8).contains(&f) && (0..8).contains(&r) {
-                true => self.men[at(f as u8, r as u8) as usize],
+                true => self.pieces[at(f as u8, r as u8) as usize],
                 false => None,
             }
         };
@@ -371,7 +375,7 @@ impl Board {
         };
 
         for side in [-1i8, 1] {
-            if look(side, back) == Some((Man::Pawn, by_white)) {
+            if look(side, back) == Some((Piece::Pawn, by_white)) {
                 return true;
             }
         }
@@ -386,7 +390,7 @@ impl Board {
             (-2, 1),
             (-1, 2),
         ] {
-            if look(df, dr) == Some((Man::Knight, by_white)) {
+            if look(df, dr) == Some((Piece::Knight, by_white)) {
                 return true;
             }
         }
@@ -401,7 +405,7 @@ impl Board {
             (0, 1),
             (0, -1),
         ] {
-            if look(df, dr) == Some((Man::King, by_white)) {
+            if look(df, dr) == Some((Piece::King, by_white)) {
                 return true;
             }
         }
@@ -409,13 +413,13 @@ impl Board {
         let straight = [(1i8, 0i8), (-1, 0), (0, 1), (0, -1)];
         let slant = [(1i8, 1i8), (1, -1), (-1, -1), (-1, 1)];
 
-        for (ways, long) in [(straight, Man::Rook), (slant, Man::Bishop)] {
+        for (ways, long) in [(straight, Piece::Rook), (slant, Piece::Bishop)] {
             for (df, dr) in ways {
                 for step in 1..8i8 {
                     match look(df * step, dr * step) {
                         None => continue,
-                        Some((man, white)) => {
-                            if white == by_white && (man == long || man == Man::Queen) {
+                        Some((piece, white)) => {
+                            if white == by_white && (piece == long || piece == Piece::Queen) {
                                 return true;
                             }
                             break;
@@ -428,13 +432,13 @@ impl Board {
         false
     }
 
-    /// Every move the men could make if a king in check were allowed.
+    /// Every move the pieces could make if a king in check were allowed.
     fn pseudo(&self) -> Vec<Move> {
         let mine = self.white_to_play;
         let mut out = Vec::with_capacity(48);
 
         for from in 0..64u8 {
-            let (man, white) = match self.men[from as usize] {
+            let (piece, white) = match self.pieces[from as usize] {
                 Some(what) => what,
                 None => continue,
             };
@@ -452,8 +456,8 @@ impl Board {
                 }
             };
 
-            match man {
-                Man::Pawn => {
+            match piece {
+                Piece::Pawn => {
                     let ahead = match mine {
                         true => 1i8,
                         false => -1,
@@ -468,12 +472,12 @@ impl Board {
                     };
 
                     if let Some(one) = step(0, ahead) {
-                        if self.men[one as usize].is_none() {
+                        if self.pieces[one as usize].is_none() {
                             self.promoting(&mut out, from, one, rank_of(one) == last);
 
                             if rank == home {
                                 if let Some(two) = step(0, ahead * 2) {
-                                    if self.men[two as usize].is_none() {
+                                    if self.pieces[two as usize].is_none() {
                                         out.push(Move::new(from, two));
                                     }
                                 }
@@ -483,7 +487,7 @@ impl Board {
 
                     for side in [-1i8, 1] {
                         if let Some(one) = step(side, ahead) {
-                            let takes = match self.men[one as usize] {
+                            let takes = match self.pieces[one as usize] {
                                 Some((_, theirs)) => theirs != mine,
                                 None => Some(one) == self.passing,
                             };
@@ -494,7 +498,7 @@ impl Board {
                         }
                     }
                 }
-                Man::Knight => {
+                Piece::Knight => {
                     for (df, dr) in [
                         (1i8, 2i8),
                         (2, 1),
@@ -506,13 +510,13 @@ impl Board {
                         (-1, 2),
                     ] {
                         if let Some(one) = step(df, dr) {
-                            if self.men[one as usize].map(|(_, t)| t) != Some(mine) {
+                            if self.pieces[one as usize].map(|(_, t)| t) != Some(mine) {
                                 out.push(Move::new(from, one));
                             }
                         }
                     }
                 }
-                Man::King => {
+                Piece::King => {
                     for (df, dr) in [
                         (1i8, 1i8),
                         (1, -1),
@@ -524,7 +528,7 @@ impl Board {
                         (0, -1),
                     ] {
                         if let Some(one) = step(df, dr) {
-                            if self.men[one as usize].map(|(_, t)| t) != Some(mine) {
+                            if self.pieces[one as usize].map(|(_, t)| t) != Some(mine) {
                                 out.push(Move::new(from, one));
                             }
                         }
@@ -534,8 +538,8 @@ impl Board {
                 }
                 long => {
                     let ways: &[(i8, i8)] = match long {
-                        Man::Rook => &[(1, 0), (-1, 0), (0, 1), (0, -1)],
-                        Man::Bishop => &[(1, 1), (1, -1), (-1, -1), (-1, 1)],
+                        Piece::Rook => &[(1, 0), (-1, 0), (0, 1), (0, -1)],
+                        Piece::Bishop => &[(1, 1), (1, -1), (-1, -1), (-1, 1)],
                         _ => &[
                             (1, 0),
                             (-1, 0),
@@ -555,7 +559,7 @@ impl Board {
                                 None => break,
                             };
 
-                            match self.men[one as usize] {
+                            match self.pieces[one as usize] {
                                 None => out.push(Move::new(from, one)),
                                 Some((_, theirs)) => {
                                     if theirs != mine {
@@ -579,7 +583,7 @@ impl Board {
         match last {
             false => out.push(Move::new(from, to)),
             true => {
-                for into in [Man::Queen, Man::Rook, Man::Bishop, Man::Knight] {
+                for into in [Piece::Queen, Piece::Rook, Piece::Bishop, Piece::Knight] {
                     out.push(Move {
                         from,
                         to,
@@ -603,7 +607,7 @@ impl Board {
         };
         let home = at(4, rank);
 
-        if self.men[home as usize] != Some((Man::King, mine)) || self.hit(home, !mine) {
+        if self.pieces[home as usize] != Some((Piece::King, mine)) || self.hit(home, !mine) {
             return;
         }
 
@@ -630,14 +634,14 @@ impl Board {
             ),
         ] {
             if !self.castles[slot]
-                || self.men[at(rook_file, rank) as usize] != Some((Man::Rook, mine))
+                || self.pieces[at(rook_file, rank) as usize] != Some((Piece::Rook, mine))
             {
                 continue;
             }
 
             if empty
                 .iter()
-                .any(|file| self.men[at(*file, rank) as usize].is_some())
+                .any(|file| self.pieces[at(*file, rank) as usize].is_some())
             {
                 continue;
             }
@@ -654,18 +658,18 @@ impl Board {
     ///
     /// **Whose turn, the rights and the passing square are all in
     /// it**, because the threefold rule is about positions and two
-    /// boards with the same men on them but a different side to move
+    /// boards with the same pieces on them but a different side to move
     /// are two positions.
     pub fn key(&self) -> u64 {
         use std::hash::{Hash, Hasher};
 
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
 
-        for square in self.men.iter() {
+        for square in self.pieces.iter() {
             match square {
                 None => 0u8.hash(&mut hasher),
-                Some((man, white)) => {
-                    (*man as u8 + 1).hash(&mut hasher);
+                Some((piece, white)) => {
+                    (*piece as u8 + 1).hash(&mut hasher);
                     white.hash(&mut hasher);
                 }
             }
@@ -678,7 +682,7 @@ impl Board {
     }
 }
 
-/// What a man is worth, in hundredths of a pawn, and what the search
+/// What a piece is worth, in hundredths of a pawn, and what the search
 /// is really made of.
 ///
 /// **Rounded off a dozen programs that agree with each other.** A
@@ -688,19 +692,19 @@ impl Board {
 /// that does not.
 const WORTH: [i32; 6] = [100, 500, 310, 330, 900, 0];
 
-impl Man {
+impl Piece {
     fn worth(self) -> i32 {
         WORTH[self as usize]
     }
 }
 
-/// Where a man would rather stand, in hundredths of a pawn, read from
+/// Where a piece would rather stand, in hundredths of a pawn, read from
 /// white's side and turned over for black.
 ///
 /// **The whole of what this opponent knows about chess beyond
 /// counting.** Without it the search plays the first legal move of
 /// equal value, which from the opening means a rook's pawn and a
-/// knight on the rim; with it the men come out and the pawns take the
+/// knight on the rim; with it the pieces come out and the pawns take the
 /// middle, which is enough to look like somebody playing.
 const LIKES: [[i32; 64]; 6] = [
     // pawn: forward is worth something and the middle is worth more
@@ -760,7 +764,7 @@ const LIKES: [[i32; 64]; 6] = [
         -20, -10, -10, -5, -5, -10, -10, -20,
     ],
     // king: in the corner behind its own pawns, which is the one
-    // thing this table has to say while there are still men on
+    // thing this table has to say while there are still pieces on
     [
         20, 30, 10, 0, 0, 10, 30, 20, //
         20, 20, 0, 0, 0, 0, 20, 20, //
@@ -836,7 +840,7 @@ impl Board {
         let mut score = 0;
 
         for square in 0..64usize {
-            if let Some((man, white)) = self.men[square] {
+            if let Some((piece, white)) = self.pieces[square] {
                 // **The table is read from white's side**, so black
                 // reads the square turned over: rank 1 for white is
                 // rank 6 for black, and a1 is h8.
@@ -844,7 +848,7 @@ impl Board {
                     true => square,
                     false => (7 - square / 8) * 8 + square % 8,
                 };
-                let worth = man.worth() + LIKES[man as usize][seat];
+                let worth = piece.worth() + LIKES[piece as usize][seat];
 
                 score += match white {
                     true => worth,
@@ -957,7 +961,7 @@ impl Board {
         floor
     }
 
-    /// Searches on past the leaf while men are still coming off.
+    /// Searches on past the leaf while pieces are still coming off.
     ///
     /// **Without this the opponent hangs a queen every game.** A
     /// search that stops counting after its last move reads "I take
@@ -976,7 +980,7 @@ impl Board {
         floor = floor.max(standing);
 
         for one in self.ordered() {
-            if self.men[one.to as usize].is_none() && one.promotes.is_none() {
+            if self.pieces[one.to as usize].is_none() && one.promotes.is_none() {
                 continue;
             }
 
@@ -997,17 +1001,17 @@ impl Board {
 
     /// The legal moves with the ones worth looking at first in front.
     ///
-    /// **Taking a big man with a small one first**, which is the
+    /// **Taking a big piece with a small one first**, which is the
     /// ordering every program uses and which is most of what makes
     /// alpha-beta worth having: a search that finds the best move
     /// first can throw away the rest of the list without looking.
     fn ordered(&self) -> Vec<Move> {
         let mut moves = self.moves();
 
-        moves.sort_by_key(|one| match self.men[one.to as usize] {
+        moves.sort_by_key(|one| match self.pieces[one.to as usize] {
             Some((taken, _)) => {
-                let mine = self.men[one.from as usize]
-                    .map(|(man, _)| man.worth())
+                let mine = self.pieces[one.from as usize]
+                    .map(|(piece, _)| piece.worth())
                     .unwrap_or(0);
                 -(taken.worth() * 16 - mine)
             }
@@ -1027,7 +1031,7 @@ impl Board {
     /// called depends on what else could have gone to that square,
     /// and after the move nothing could.
     pub fn wrote(&self, one: Move) -> String {
-        let (man, _) = match self.men[one.from as usize] {
+        let (piece, _) = match self.pieces[one.from as usize] {
             Some(what) => what,
             None => return one.long(),
         };
@@ -1043,17 +1047,17 @@ impl Board {
             _ => "",
         };
 
-        if man == Man::King && file_of(one.to).abs_diff(file_of(one.from)) == 2 {
+        if piece == Piece::King && file_of(one.to).abs_diff(file_of(one.from)) == 2 {
             return match file_of(one.to) > file_of(one.from) {
                 true => format!("O-O{tail}"),
                 false => format!("O-O-O{tail}"),
             };
         }
 
-        let takes = self.men[one.to as usize].is_some()
-            || (man == Man::Pawn && file_of(one.to) != file_of(one.from));
+        let takes = self.pieces[one.to as usize].is_some()
+            || (piece == Piece::Pawn && file_of(one.to) != file_of(one.from));
 
-        if man == Man::Pawn {
+        if piece == Piece::Pawn {
             let head = match takes {
                 true => format!("{}x", file(one.from)),
                 false => String::new(),
@@ -1070,7 +1074,7 @@ impl Board {
             );
         }
 
-        // **Which other man of this kind could have gone there**, and
+        // **Which other piece of this kind could have gone there**, and
         // then as little as tells them apart: the file, else the
         // rank, else both.
         let also: Vec<Move> = self
@@ -1079,7 +1083,7 @@ impl Board {
             .filter(|other| {
                 other.to == one.to
                     && other.from != one.from
-                    && self.men[other.from as usize] == Some((man, self.white_to_play))
+                    && self.pieces[other.from as usize] == Some((piece, self.white_to_play))
             })
             .collect();
 
@@ -1102,7 +1106,7 @@ impl Board {
 
         format!(
             "{}{told}{}{}{}{tail}",
-            letter(man),
+            letter(piece),
             match takes {
                 true => "x",
                 false => "",
@@ -1113,16 +1117,16 @@ impl Board {
     }
 }
 
-/// The letter a man is written with. A knight is an N, because the
+/// The letter a piece is written with. A knight is an N, because the
 /// king already has the K.
-pub fn letter(man: Man) -> &'static str {
-    match man {
-        Man::Pawn => "",
-        Man::Rook => "R",
-        Man::Knight => "N",
-        Man::Bishop => "B",
-        Man::Queen => "Q",
-        Man::King => "K",
+pub fn letter(piece: Piece) -> &'static str {
+    match piece {
+        Piece::Pawn => "",
+        Piece::Rook => "R",
+        Piece::Knight => "N",
+        Piece::Bishop => "B",
+        Piece::Queen => "Q",
+        Piece::King => "K",
     }
 }
 
@@ -1141,8 +1145,8 @@ pub struct Game {
     stood: Vec<u64>,
     /// The moves so far, as they would be written down.
     pub wrote: Vec<String>,
-    /// The men off the board, in the order they came off.
-    pub taken: Vec<(Man, bool)>,
+    /// The pieces off the board, in the order they came off.
+    pub taken: Vec<(Piece, bool)>,
 }
 
 impl Game {
@@ -1173,15 +1177,15 @@ impl Game {
 
     /// Plays a move and writes it down.
     pub fn play(&mut self, one: Move) {
-        let taken = match self.board.man_at(one.to) {
+        let taken = match self.board.piece_at(one.to) {
             Some(what) => Some(what),
             // the pawn an en passant takes, which is not on the
             // square the taker lands on
-            None => match self.board.man_at(one.from) {
-                Some((Man::Pawn, white)) if file_of(one.to) != file_of(one.from) => self
+            None => match self.board.piece_at(one.from) {
+                Some((Piece::Pawn, white)) if file_of(one.to) != file_of(one.from) => self
                     .board
-                    .man_at(at(file_of(one.to), rank_of(one.from)))
-                    .or(Some((Man::Pawn, !white))),
+                    .piece_at(at(file_of(one.to), rank_of(one.from)))
+                    .or(Some((Piece::Pawn, !white))),
                 _ => None,
             },
         };
@@ -1204,7 +1208,7 @@ impl Game {
     }
 
     /// Every move the side to move may play from a given square, for
-    /// the marks on the board while a man is lifted.
+    /// the marks on the board while a piece is lifted.
     pub fn moves_from(&self, from: At) -> Vec<Move> {
         self.board
             .moves()
@@ -1350,7 +1354,7 @@ mod tests {
     /// have already counted the move tree of, which is the only way
     /// to know these rules are chess rather than self-consistent.
     fn read(fen: &str) -> Board {
-        let mut men = [None; 64];
+        let mut pieces = [None; 64];
         let mut parts = fen.split_whitespace();
         let laid = parts.next().expect("a position to read");
         let (mut file, mut rank) = (0u8, 7u8);
@@ -1363,17 +1367,17 @@ mod tests {
                 }
                 '1'..='8' => file += letter as u8 - b'0',
                 _ => {
-                    let man = match letter.to_ascii_lowercase() {
-                        'p' => Man::Pawn,
-                        'r' => Man::Rook,
-                        'n' => Man::Knight,
-                        'b' => Man::Bishop,
-                        'q' => Man::Queen,
-                        'k' => Man::King,
-                        _ => panic!("{} is not a man", letter),
+                    let piece = match letter.to_ascii_lowercase() {
+                        'p' => Piece::Pawn,
+                        'r' => Piece::Rook,
+                        'n' => Piece::Knight,
+                        'b' => Piece::Bishop,
+                        'q' => Piece::Queen,
+                        'k' => Piece::King,
+                        _ => panic!("{} is not a piece", letter),
                     };
 
-                    men[at(file, rank) as usize] = Some((man, letter.is_uppercase()));
+                    pieces[at(file, rank) as usize] = Some((piece, letter.is_uppercase()));
                     file += 1;
                 }
             }
@@ -1384,7 +1388,7 @@ mod tests {
         let passing = parts.next().unwrap_or("-");
 
         Board {
-            men,
+            pieces,
             white_to_play: turn == "w",
             castles: [
                 rights.contains('K'),
@@ -1455,7 +1459,7 @@ mod tests {
     ///
     /// The five are the positions chess programmers pass round for
     /// exactly this, and each one breaks a different rule. The
-    /// second is thick with castles and pinned men; the third is the
+    /// second is thick with castles and pinned pieces; the third is the
     /// one where taking en passant can uncover a check along the
     /// rank, which is the rule almost every first attempt gets
     /// wrong; the fourth is full of promotions.
@@ -1609,7 +1613,7 @@ mod tests {
     }
 
     /// Spec 0360: the opponent plays a legal move from any position
-    /// it is given, and takes a man that is left hanging.
+    /// it is given, and takes a piece that is left hanging.
     #[test]
     fn the_opponent_takes_what_is_left_hanging() {
         // a queen for nothing, from a position where nothing else is
@@ -1736,7 +1740,7 @@ mod tests {
             queens.wrote(Move {
                 from: at(6, 6),
                 to: at(6, 7),
-                promotes: Some(Man::Queen),
+                promotes: Some(Piece::Queen),
             }),
             "g8=Q+"
         );
@@ -1754,10 +1758,10 @@ mod tests {
 
         for one in crate::chess::opening() {
             assert_eq!(
-                board.man_at(at(one.file, one.rank)),
-                Some((one.man, one.white)),
+                board.piece_at(at(one.file, one.rank)),
+                Some((one.piece, one.white)),
                 "the set has a {:?} on file {} rank {} and the rules do not",
-                one.man,
+                one.piece,
                 one.file,
                 one.rank
             );

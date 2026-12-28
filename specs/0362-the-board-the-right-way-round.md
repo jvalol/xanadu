@@ -16,7 +16,7 @@ the whole argument for the panel over again.
 ## What was wrong
 
 Three faults with one root, and the root is that nothing held the
-picture of the board to the rule the men are laid out by.
+picture of the board to the rule the pieces are laid out by.
 
 **The files ran the wrong way.** `chess::square` counted the a file
 up in x. White stands at the board's least z and looks up it, so his
@@ -38,13 +38,13 @@ set-up that anybody who plays sees from the door.
 ## Why nothing caught it
 
 The doc comment on `chess::square` has named a test that holds the
-picture to the men since spec 0356. Nobody ever wrote it, and the
+picture to the pieces since spec 0356. Nobody ever wrote it, and the
 name it gave was in a module that does not exist.
 
 `check-specs` reads the specs and checks that every test a spec names
 exists. It does not read doc comments, so a test cited in one is
 cited for ever and never missed. Everything else about the board
-passed the whole time: the men were on distinct squares, the queen
+passed the whole time: the pieces were on distinct squares, the queen
 was on her own colour, the picture agreed with the rule. Each of
 those was true of a board that was the mirror image of a chess board.
 
@@ -65,18 +65,18 @@ wrong.
   red and green and looking at the table, rather than reasoned out
   from a cube's texture coordinates.
 - `chess::square_of` is `square` read backwards, written beside it.
-  Three tests had been recovering a square from a man's position by
+  Three tests had been recovering a square from a piece's position by
   dividing through from the board's least corner, which is that
   inverse spelled out three times; the day the files moved, all three
-  read every man mirrored and two of them went on passing.
+  read every piece mirrored and two of them went on passing.
 
 ## Acceptance criteria
 
-- Every square the men stand on is the colour the picture draws it,
+- Every square the pieces stand on is the colour the picture draws it,
   read where the square actually is in the world. —
-  `chess::sight::the_men_stand_on_the_squares_the_picture_draws`
+  `chess::sight::the_pieces_stand_on_the_squares_the_picture_draws`
 - a1 is dark and h1 is pale. —
-  `chess::sight::the_men_stand_on_the_squares_the_picture_draws`
+  `chess::sight::the_pieces_stand_on_the_squares_the_picture_draws`
 - White's queen is on d1 and her king on e1. —
   `chess::sight::the_queen_is_on_her_own_file`
 - The queens still stand on their own colour. —

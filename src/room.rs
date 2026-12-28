@@ -1238,7 +1238,7 @@ pub enum Seen {
     /// **The one person in this building you can look at and have
     /// answer.** Everyone else here is somebody passing. He is the gate,
     /// and looking at him is how he asks, because spec 0003's rule is
-    /// that a room offers what you are looking at and a man nobody has
+    /// that a room offers what you are looking at and a piece nobody has
     /// looked at has not spoken to you.
     Watchman,
     /// A block in the stack on the landing, by the room it waits for.
@@ -1250,8 +1250,8 @@ pub enum Seen {
     Waiting(crate::trail::Asked),
     /// A square of the chess board, as `rank * 8 + file`. Spec 0360.
     ///
-    /// **A square and not a man**, though a man is usually what you
-    /// are pointing at: a man stands on a square, and taking one is
+    /// **A square and not a piece**, though a piece is usually what you
+    /// are pointing at: a piece stands on a square, and taking one is
     /// moving to the square it is on. One case means the two halves
     /// of a move are one gesture, which is what they are on a real
     /// board.

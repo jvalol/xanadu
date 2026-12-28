@@ -279,7 +279,7 @@ pub fn mirror_case_says(open: bool, behind: bool) -> (&'static str, &'static str
 /// waiting for you, and that the game is over.
 pub const CHESS_YOURS: &str = "Your move.";
 
-/// With a man in your hand. The squares it can go to are marked on
+/// With a piece in your hand. The squares it can go to are marked on
 /// the board, so this says what to do rather than what is possible.
 pub const CHESS_LIFTED: &str = "Press enter to make your move.";
 

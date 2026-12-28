@@ -25,7 +25,7 @@ opponent reaches is the depth whose largest root subtree still fits.
 
 Each value played sixteen games against the one below it, from eight
 openings with the colours both ways round, until a real result:
-checkmate, stalemate, the fifty-move rule, threefold or too few men.
+checkmate, stalemate, the fifty-move rule, threefold or too few pieces.
 None of the games was cut short by the harness, so the draws are
 draws.
 

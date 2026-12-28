@@ -81,16 +81,21 @@ pub enum Of {
     Soot,
 }
 
-/// One piece of it.
+/// One part of it: a box, and what it is made of.
+///
+/// **`Part` and not `Part`**, which it was until the set needed the
+/// word. A piece is a chess piece now, and `room::PART_REACH` is
+/// already the building's name for a thing near enough to point at,
+/// so the room's carpentry takes that one.
 #[derive(Clone, Copy, Debug)]
-pub struct Piece {
+pub struct Part {
     pub at: Vec3,
     pub size: Vec3,
     pub of: Of,
 }
 
-fn piece(at: Vec3, size: Vec3, of: Of) -> Piece {
-    Piece { at, size, of }
+fn part(at: Vec3, size: Vec3, of: Of) -> Part {
+    Part { at, size, of }
 }
 
 /// How deep the room is, off the wing's south wall.
@@ -310,22 +315,22 @@ pub fn at(reaches: f32) -> Vec3 {
 }
 
 /// The table: the top, the board in it, the pedestal and the cross foot.
-pub fn table(reaches: f32) -> Vec<Piece> {
+pub fn table(reaches: f32) -> Vec<Part> {
     let at = at(reaches);
     let under = UP - TOP_THICK;
 
     vec![
-        piece(
+        part(
             vec3(at.x, UP - TOP_THICK * 0.5, at.z),
             vec3(TOP, TOP_THICK, TOP),
             Of::Wood,
         ),
-        piece(
+        part(
             vec3(at.x, UP + BOARD_PROUD - BOARD_THICK * 0.5, at.z),
             vec3(BOARD, BOARD_THICK, BOARD),
             Of::Board,
         ),
-        piece(
+        part(
             vec3(at.x, (FOOT_UP + under) * 0.5, at.z),
             vec3(COLUMN, under - FOOT_UP, COLUMN),
             Of::Turned,
@@ -336,12 +341,12 @@ pub fn table(reaches: f32) -> Vec<Piece> {
         // like the thing it stands for would be four swept solids
         // where two boxes do, and the toe a body can walk its foot
         // over is not worth the arithmetic.
-        piece(
+        part(
             vec3(at.x, FOOT_UP * 0.5, at.z),
             vec3(FOOT_LONG, FOOT_UP, FOOT_WIDE),
             Of::Foot,
         ),
-        piece(
+        part(
             vec3(at.x, FOOT_UP * 0.5, at.z),
             vec3(FOOT_WIDE, FOOT_UP, FOOT_LONG),
             Of::Foot,
@@ -354,11 +359,11 @@ pub fn table(reaches: f32) -> Vec<Piece> {
 /// **One account of what a chair is**, since spec 0358 wanted two more
 /// of them at the fire and a second copy would have been a second
 /// chair.
-pub fn chair(at: Vec3, back: f32) -> Vec<Piece> {
+pub fn chair(at: Vec3, back: f32) -> Vec<Part> {
     let behind = at.z + back * (SEAT * 0.5 - STILE * 0.5);
     let front = at.z - back * (SEAT * 0.5 - STILE * 0.5);
     let seat = SEAT_UP - SEAT_THICK;
-    let mut out = vec![piece(
+    let mut out = vec![part(
         vec3(at.x, SEAT_UP - SEAT_THICK * 0.5, at.z),
         vec3(SEAT, SEAT_THICK, SEAT),
         Of::Wood,
@@ -370,12 +375,12 @@ pub fn chair(at: Vec3, back: f32) -> Vec<Piece> {
         // the front legs are turned and the back two are the stiles of
         // the back, carried down to the floor in one piece, which is how
         // a chair is made and what keeps the back on
-        out.push(piece(
+        out.push(part(
             vec3(x, seat * 0.5, front),
             vec3(STILE, seat, STILE),
             Of::Turned,
         ));
-        out.push(piece(
+        out.push(part(
             vec3(x, BACK_UP * 0.5, behind),
             vec3(STILE, BACK_UP, STILE),
             Of::Wood,
@@ -384,7 +389,7 @@ pub fn chair(at: Vec3, back: f32) -> Vec<Piece> {
 
     // the top rail, and the one across the small of the back
     for up in [BACK_UP - RAIL_UP * 0.5, SEAT_UP + RAIL_UP * 1.4] {
-        out.push(piece(
+        out.push(part(
             vec3(at.x, up, behind),
             vec3(SEAT - STILE, RAIL_UP, STILE * 0.6),
             Of::Wood,
@@ -395,7 +400,7 @@ pub fn chair(at: Vec3, back: f32) -> Vec<Piece> {
 }
 
 /// The two chairs at the board, one each side of it and facing it.
-pub fn chairs(reaches: f32) -> Vec<Piece> {
+pub fn chairs(reaches: f32) -> Vec<Part> {
     let at = at(reaches);
 
     [-1.0f32, 1.0]
@@ -469,7 +474,7 @@ pub fn fireside(reaches: f32) -> Vec3 {
 
 /// The fireplace: two jambs, the breast over the opening, the mantel on
 /// the front of it, the firebox behind and the fire in it.
-pub fn fire(reaches: f32) -> Vec<Piece> {
+pub fn fire(reaches: f32) -> Vec<Part> {
     let at = fireside(reaches);
     let tall = crate::room::TALL;
     let jamb = (BREAST_WIDE - OPENING) * 0.5;
@@ -477,19 +482,19 @@ pub fn fire(reaches: f32) -> Vec<Piece> {
 
     let mut pieces = vec![
         // the breast over the opening, up to the ceiling
-        piece(
+        part(
             vec3(out, (OPENING_UP + tall) * 0.5, at.z),
             vec3(BREAST_OUT, tall - OPENING_UP, BREAST_WIDE),
             Of::Stone,
         ),
         // the back of the firebox
-        piece(
+        part(
             vec3(at.x + FIREBOX_IN * 0.5, OPENING_UP * 0.5, at.z),
             vec3(FIREBOX_IN, OPENING_UP, OPENING),
             Of::Soot,
         ),
         // the mantel, proud of the breast and over it at both ends
-        piece(
+        part(
             vec3(
                 at.x + (BREAST_OUT + MANTEL_OUT) * 0.5,
                 MANTEL_UP + MANTEL_THICK * 0.5,
@@ -503,7 +508,7 @@ pub fn fire(reaches: f32) -> Vec<Piece> {
             Of::Wood,
         ),
         // the slab on the floor, which runs out past the breast
-        piece(
+        part(
             vec3(
                 at.x + (BREAST_OUT + HEARTH_OUT) * 0.5,
                 HEARTH_THICK * 0.5,
@@ -516,7 +521,7 @@ pub fn fire(reaches: f32) -> Vec<Piece> {
 
     // the two jambs either side of the opening
     for side in [-1.0f32, 1.0] {
-        pieces.push(piece(
+        pieces.push(part(
             vec3(out, OPENING_UP * 0.5, at.z + side * (OPENING + jamb) * 0.5),
             vec3(BREAST_OUT, OPENING_UP, jamb),
             Of::Stone,
@@ -564,7 +569,7 @@ pub fn burns(reaches: f32) -> Vec3 {
 /// turning, and everything in this room is square to the building; two
 /// either side of a hearth is what a fire with two chairs at it looks
 /// like anyway.
-pub fn fireside_chairs(reaches: f32) -> Vec<Piece> {
+pub fn fireside_chairs(reaches: f32) -> Vec<Part> {
     let at = fireside(reaches);
     let out = at.x + BREAST_OUT + HEARTH_OUT * 0.5 + SEAT * 0.5 + FIRESIDE_OUT;
 
@@ -689,11 +694,11 @@ pub fn turning(v: f32) -> (f32, f32) {
     (v, (0.42 + belly * 0.52 + collar).min(1.0))
 }
 
-/// The men.
+/// The pieces.
 ///
 /// **A set and not a board with nothing on it.** Spec 0356 shipped the
-/// furniture and said so: *no game. The board has no men on it.* Jake,
-/// then: *the game itself we can get to later.* This is the men, which
+/// furniture and said so: *no game. The board has no pieces on it.* Jake,
+/// then: *the game itself we can get to later.* This is the pieces, which
 /// is the half of "later" that is a thing to look at rather than a
 /// thing to play.
 ///
@@ -701,7 +706,7 @@ pub fn turning(v: f32) -> (f32, f32) {
 /// is cut to its board. The king stands at 1.4 squares and the pawn at
 /// 0.7, which is the proportion every Staunton set has had since 1849.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Man {
+pub enum Piece {
     Pawn,
     Rook,
     Knight,
@@ -717,16 +722,16 @@ pub const SQUARE: f32 = BOARD / SQUARES as f32;
 /// from white's own back one, standing on the board's face.
 ///
 /// **One account of where a square is.** The chequer picture and the
-/// men are two readings of one eight by eight grid, and two readings
+/// pieces are two readings of one eight by eight grid, and two readings
 /// drift: this is what both go through, and
-/// `sight::the_men_stand_on_the_squares_the_picture_draws` is what
+/// `sight::the_pieces_stand_on_the_squares_the_picture_draws` is what
 /// holds them together. That name was cited here from spec 0356 and
 /// the test under it did not exist until spec 0362, which is how the
 /// board came to be the mirror image of a chess board with the gate
 /// green: `check-specs` reads the specs and not the doc comments.
 ///
 /// **The a file runs the other way from the rank.** White stands at
-/// the board's least z and looks up it, so his left hand points at
+/// the board's least z and looks up it, so white's left hand points at
 /// the greater x and the a file is there; the file counts down in x
 /// as it counts up in letters. It ran the other way until Jake looked
 /// at the table and the panel together: *the positions on the 3d
@@ -748,10 +753,10 @@ pub fn square(reaches: f32, file: u32, rank: u32) -> Vec3 {
 /// backwards.
 ///
 /// **Written here beside it and not worked out where it is wanted.**
-/// Three tests recovered a square from a man's position by dividing
+/// Three tests recovered a square from a piece's position by dividing
 /// through from the board's least corner, which is the inverse of
 /// the file running up in x, and the day the file ran the other way
-/// they all read every man mirrored. Two of them went on passing.
+/// they all read every piece mirrored. Two of them went on passing.
 #[cfg(test)]
 pub fn square_of(reaches: f32, spot: Vec3) -> (u32, u32) {
     let at = at(reaches);
@@ -818,18 +823,18 @@ fn queens_file() -> u32 {
 
 /// The back rank, with the queen at three and the king at four, which
 /// is the order on a board whose a file is the queen's side.
-const BACK: [Man; 8] = [
-    Man::Rook,
-    Man::Knight,
-    Man::Bishop,
-    Man::Queen,
-    Man::King,
-    Man::Bishop,
-    Man::Knight,
-    Man::Rook,
+const BACK: [Piece; 8] = [
+    Piece::Rook,
+    Piece::Knight,
+    Piece::Bishop,
+    Piece::Queen,
+    Piece::King,
+    Piece::Bishop,
+    Piece::Knight,
+    Piece::Rook,
 ];
 
-/// One man in the opening position, by the square he starts on.
+/// One piece in the opening position, by the square it starts on.
 ///
 /// **The set-up without the table in it**, so `board::Board::start`
 /// can read the same account the room lays out rather than writing a
@@ -838,13 +843,13 @@ const BACK: [Man; 8] = [
 /// would be a second account of the squares' own colours.
 #[derive(Clone, Copy, Debug)]
 pub struct Opens {
-    pub man: Man,
+    pub piece: Piece,
     pub white: bool,
     pub file: u8,
     pub rank: u8,
 }
 
-/// Every man on the board, set up for a game nobody has started.
+/// Every piece on the board, set up for a game nobody has started.
 ///
 /// **The opening position and not a game half played.** The two chairs
 /// are drawn up at the board rather than pushed back, per spec 0356,
@@ -875,13 +880,13 @@ pub fn opening() -> Vec<Opens> {
             } as usize;
 
             all.push(Opens {
-                man: BACK[whose],
+                piece: BACK[whose],
                 white,
                 file: file as u8,
                 rank: back,
             });
             all.push(Opens {
-                man: Man::Pawn,
+                piece: Piece::Pawn,
                 white,
                 file: file as u8,
                 rank: pawns,
@@ -892,37 +897,37 @@ pub fn opening() -> Vec<Opens> {
     all
 }
 
-/// One man, where he stands and which way he is turned.
+/// One piece, where it stands and which way it is turned.
 ///
 /// **Only the tests build these now**, since spec 0360: what stands
 /// on the table is whatever the game has, and the room reads that.
 /// What is left here is the opening position laid out in world
-/// coordinates, which is how `the_men_stand_on_their_own_squares`
+/// coordinates, which is how `the_pieces_stand_on_their_own_squares`
 /// and `the_queens_stand_on_their_own_colour` read a square back off
-/// a man and so check `square` against the set rather than against
+/// a piece and so check `square` against the set rather than against
 /// itself.
 #[cfg(test)]
 #[derive(Clone, Copy, Debug)]
 pub struct Stands {
-    pub man: Man,
+    pub piece: Piece,
     pub white: bool,
     pub at: Vec3,
 }
 
 /// The opening position as it stands on the table.
 #[cfg(test)]
-pub fn men(reaches: f32) -> Vec<Stands> {
+pub fn pieces(reaches: f32) -> Vec<Stands> {
     opening()
         .into_iter()
         .map(|one| Stands {
-            man: one.man,
+            piece: one.piece,
             white: one.white,
             at: square(reaches, one.file as u32, one.rank as u32),
         })
         .collect()
 }
 
-/// Which way a man of one colour is turned, so that a knight looks at
+/// Which way a piece of one colour is turned, so that a knight looks at
 /// the other side.
 pub fn facing(white: bool) -> f32 {
     match white {
@@ -931,7 +936,7 @@ pub fn facing(white: bool) -> f32 {
     }
 }
 
-/// Read a chessman's profile off a table of `(how far up, how wide)`,
+/// Read a chess piece's profile off a table of `(how far up, how wide)`,
 /// both in metres, with `v` running evenly across the rows.
 ///
 /// **Evenly across the rows and not by height**, which is what
@@ -1047,7 +1052,7 @@ pub fn queen_profile(v: f32) -> (f32, f32) {
 /// A king: the queen's turning, taller, under a crown and a cross.
 ///
 /// The cross is [`CROSS_LONG`] and is not on this profile, because a
-/// cross is the one thing on a chessman that no wheel makes.
+/// cross is the one thing on a chess piece that no wheel makes.
 pub fn king_profile(v: f32) -> (f32, f32) {
     shaped(
         &[
@@ -1070,9 +1075,9 @@ pub fn king_profile(v: f32) -> (f32, f32) {
     )
 }
 
-/// A knight, which is the one man no wheel makes.
+/// A knight, which is the one piece no wheel makes.
 ///
-/// **A swept section and not a lathe.** Every other man here is a
+/// **A swept section and not a lathe.** Every other piece here is a
 /// solid of revolution and a knight is a horse's head: a lathe knight
 /// is a pawn in a hat, which is the one thing a chess set cannot have.
 /// The section is still a ring, but its middle walks forward as it
@@ -1083,11 +1088,11 @@ pub fn king_profile(v: f32) -> (f32, f32) {
 /// section through anything near level comes out as a smear. At this
 /// size the neck is about sixty degrees and that is well inside it.
 ///
-/// How tall he stands is the last row of his own spine and is not
+/// How tall it stands is the last row of its own spine and is not
 /// written a second time here, which is what two lists of one thing
 /// would be.
 ///
-/// [`knight_at`] gives how far up, how far forward of the man's own
+/// [`knight_at`] gives how far up, how far forward of the piece's own
 /// square, how wide across and how long fore and aft.
 fn knight_at(v: f32) -> (f32, f32, f32, f32) {
     const SPINE: [(f32, f32, f32, f32); 14] = [
@@ -1122,7 +1127,7 @@ fn knight_at(v: f32) -> (f32, f32, f32, f32) {
     )
 }
 
-/// One point of a knight's surface. Ahead is `+z`, which a white man
+/// One point of a knight's surface. Ahead is `+z`, which a white piece
 /// is turned by nought and a black one by half a turn.
 pub fn knight_point(u: f32, v: f32) -> Vec3 {
     let (up, fore, wide, long) = knight_at(v);
@@ -1142,10 +1147,10 @@ pub const CROSS_UP: f32 = 0.0155;
 pub const CROSS_THICK: f32 = 0.0040;
 pub const CROSS_FROM: f32 = 0.0845;
 
-/// How tall each man stands, the king's cross counted.
+/// How tall each piece stands, the king's cross counted.
 ///
 /// Only the tests ask for it, as with `people::ARM_REACH`: nothing
-/// drawn needs to know how tall a man is, since each mesh carries
+/// drawn needs to know how tall a piece is, since each mesh carries
 /// its own height, and a `pub fn` nobody calls is dead code the gate
 /// will not have.
 ///
@@ -1153,33 +1158,33 @@ pub const CROSS_FROM: f32 = 0.0845;
 /// rook's turning comes back down into the hollow in its top, so the
 /// last row of that table is seven millimetres under the crown.
 #[cfg(test)]
-pub fn tall(man: Man) -> f32 {
+pub fn tall(piece: Piece) -> f32 {
     let highest = |profile: fn(f32) -> (f32, f32)| {
         (0..=200)
             .map(|n| profile(n as f32 / 200.0).0)
             .fold(0.0f32, f32::max)
     };
 
-    match man {
-        Man::Pawn => highest(pawn_profile),
-        Man::Rook => highest(rook_profile),
-        Man::Knight => knight_at(1.0).0,
-        Man::Bishop => highest(bishop_profile),
-        Man::Queen => highest(queen_profile),
-        Man::King => CROSS_FROM + CROSS_UP,
+    match piece {
+        Piece::Pawn => highest(pawn_profile),
+        Piece::Rook => highest(rook_profile),
+        Piece::Knight => knight_at(1.0).0,
+        Piece::Bishop => highest(bishop_profile),
+        Piece::Queen => highest(queen_profile),
+        Piece::King => CROSS_FROM + CROSS_UP,
     }
 }
 
-/// The men's two woods.
+/// The pieces's two woods.
 ///
 /// **Not the board's two.** Boxwood and walnut are what the squares
 /// are and a set out of the same shop is the same two woods, which is
-/// a set you cannot read: a walnut man on a walnut square is one
+/// a set you cannot read: a walnut piece on a walnut square is one
 /// shape. These stand off the squares in both directions, pale over
 /// pale and the dark nearer ebony than walnut, which is what every
 /// real set does and for this reason.
-pub const MAN_PALE: Vec4 = vec4(0.84, 0.76, 0.58, 1.0);
-pub const MAN_DARK: Vec4 = vec4(0.130, 0.095, 0.072, 1.0);
+pub const PIECE_PALE: Vec4 = vec4(0.84, 0.76, 0.58, 1.0);
+pub const PIECE_DARK: Vec4 = vec4(0.130, 0.095, 0.072, 1.0);
 
 /// The chequer, as a picture: eight by eight, and nothing else.
 ///
@@ -1243,7 +1248,7 @@ mod tests {
     /// climbs to it, so most of what is near here is over your head.
     const OVERHEAD: f32 = 1.9;
 
-    fn whole(pieces: Vec<Piece>) -> Aabb {
+    fn whole(pieces: Vec<Part>) -> Aabb {
         pieces
             .into_iter()
             .map(|one| Aabb::from_center_size(one.at, one.size))
@@ -1292,13 +1297,13 @@ mod tests {
         );
     }
 
-    /// Spec 0356: thirty-two men, each standing on his own square.
+    /// Spec 0356: thirty-two pieces, each standing on its own square.
     #[test]
-    fn the_men_stand_on_their_own_squares() {
-        let all = men(REACHES);
+    fn the_pieces_stand_on_their_own_squares() {
+        let all = pieces(REACHES);
         let face = UP + BOARD_PROUD;
 
-        assert_eq!(all.len(), 32, "a set is thirty-two men");
+        assert_eq!(all.len(), 32, "a set is thirty-two pieces");
         assert_eq!(
             all.iter().filter(|one| one.white).count(),
             16,
@@ -1310,19 +1315,19 @@ mod tests {
         for one in &all {
             assert!(
                 (one.at.y - face).abs() < 1e-5,
-                "a man stands at {:.4} and the board's face is {:.4}",
+                "a piece stands at {:.4} and the board's face is {:.4}",
                 one.at.y,
                 face
             );
 
-            // which square he is on, read back off where he is
+            // which square it is on, read back off where it is
             let at = at(REACHES);
             let file = ((one.at.x - (at.x - BOARD * 0.5)) / SQUARE).floor();
             let rank = ((one.at.z - (at.z - BOARD * 0.5)) / SQUARE).floor();
 
             assert!(
                 (0.0..SQUARES as f32).contains(&file) && (0.0..SQUARES as f32).contains(&rank),
-                "a man stands off the board at file {} rank {}",
+                "a piece stands off the board at file {} rank {}",
                 file,
                 rank
             );
@@ -1331,7 +1336,7 @@ mod tests {
 
             assert!(
                 !taken.contains(&square),
-                "two men stand on file {} rank {}",
+                "two pieces stand on file {} rank {}",
                 square.0,
                 square.1
             );
@@ -1342,7 +1347,7 @@ mod tests {
         for (_, rank) in &taken {
             assert!(
                 *rank < 2 || *rank > 5,
-                "a man stands on rank {}, which nobody has moved to",
+                "a piece stands on rank {}, which nobody has moved to",
                 rank
             );
         }
@@ -1358,16 +1363,16 @@ mod tests {
     #[test]
     fn the_queens_stand_on_their_own_colour() {
         let whose = |one: &Stands| square_of(REACHES, one.at);
-        let all = men(REACHES);
-        let one_of = |man: Man, white: bool| {
+        let all = pieces(REACHES);
+        let one_of = |piece: Piece, white: bool| {
             all.iter()
-                .find(|one| one.man == man && one.white == white)
+                .find(|one| one.piece == piece && one.white == white)
                 .map(whose)
                 .expect("the set has both of these")
         };
 
-        let (white_queen, black_queen) = (one_of(Man::Queen, true), one_of(Man::Queen, false));
-        let (white_king, black_king) = (one_of(Man::King, true), one_of(Man::King, false));
+        let (white_queen, black_queen) = (one_of(Piece::Queen, true), one_of(Piece::Queen, false));
+        let (white_king, black_king) = (one_of(Piece::King, true), one_of(Piece::King, false));
 
         assert!(
             square_is_pale(white_queen.0, white_queen.1),
@@ -1400,22 +1405,22 @@ mod tests {
     }
 
     /// Spec 0356: six shapes, in the proportion a set is cut to, and
-    /// none of them over his own square.
+    /// none of them over its own square.
     #[test]
     fn a_set_is_six_shapes_cut_to_its_board() {
         let order = [
-            Man::Pawn,
-            Man::Rook,
-            Man::Knight,
-            Man::Bishop,
-            Man::Queen,
-            Man::King,
+            Piece::Pawn,
+            Piece::Rook,
+            Piece::Knight,
+            Piece::Bishop,
+            Piece::Queen,
+            Piece::King,
         ];
 
         for pair in order.windows(2) {
             assert!(
                 tall(pair[1]) > tall(pair[0]) + 0.003,
-                "a {:?} stands {:.4} and a {:?} {:.4}, which is the same man twice",
+                "a {:?} stands {:.4} and a {:?} {:.4}, which is the same piece twice",
                 pair[0],
                 tall(pair[0]),
                 pair[1],
@@ -1424,19 +1429,19 @@ mod tests {
         }
 
         assert!(
-            tall(Man::King) > SQUARE * 1.3,
+            tall(Piece::King) > SQUARE * 1.3,
             "a king {:.4} tall on a square of {:.3} is a draughtsman",
-            tall(Man::King),
+            tall(Piece::King),
             SQUARE
         );
         assert!(
-            tall(Man::Pawn) < SQUARE * 0.8,
+            tall(Piece::Pawn) < SQUARE * 0.8,
             "a pawn {:.4} tall on a square of {:.3} is a bishop",
-            tall(Man::Pawn),
+            tall(Piece::Pawn),
             SQUARE
         );
 
-        // and nobody hangs over the square he stands on
+        // and nothing hangs over the square it stands on
         let half = SQUARE * 0.5;
         let widest = |profile: fn(f32) -> (f32, f32)| {
             (0..=200)
@@ -1460,7 +1465,7 @@ mod tests {
             );
         }
 
-        // the knight's nose reaches further than his base does
+        // the knight's nose reaches further than its base does
         for n in 0..=200 {
             let at = knight_point(0.25, n as f32 / 200.0);
             let behind = knight_point(0.75, n as f32 / 200.0);
@@ -1901,37 +1906,37 @@ mod tests {
 /// and a king that cannot be taken.
 pub const REACH: f32 = 1.6;
 
-/// How far a lifted man rises off its square.
+/// How far a lifted piece rises off its square.
 ///
-/// **It hangs rather than riding your sight**, per spec 0360: a man
-/// carried on the crosshair is a man between you and the board.
+/// **It hangs rather than riding your sight**, per spec 0360: a piece
+/// carried on the crosshair is a piece between you and the board.
 pub const LIFT: f32 = 0.045;
 
-/// The tallest a man stands, which is what the panel scales every
+/// The tallest a piece stands, which is what the panel scales every
 /// glyph by so a king is a king's height beside a pawn.
 ///
-/// A hundred and five: the king stands a hundred over his cross, and
+/// A hundred and five: the king stands a hundred over the cross, and
 /// a little over that so nothing is flush with the edge of a square.
 pub const TALLEST: f32 = 0.105;
 
-/// How tall the box you point a man out by is. Spec 0360.
+/// How tall the box you point a piece out by is. Spec 0360.
 ///
 /// **Not [`TALLEST`], though it was for an hour.** The two look like
 /// one number and are two questions. What the panel wants is how
-/// tall the tallest man is; what this wants is how much of a man you
-/// have to be looking at to have named him, and those stop agreeing
+/// tall the tallest piece is; what this wants is how much of a piece you
+/// have to be looking at to have named it, and those stop agreeing
 /// the moment either moves. Raising the glyph scale to take in the
 /// king's cross raised these with it, and the taller boxes on the
 /// near rank started swallowing the rank behind them: the sight on
 /// white's king's pawn came back as his king.
 ///
-/// One for all six rather than each man's own, because a box cut to
-/// a pawn lets a ray in over his head on the way to a square that is
-/// behind him, and a square behind a man is not the square you are
+/// One for all six rather than each piece's own, because a box cut to
+/// a pawn lets a ray in over its head on the way to a square that is
+/// behind it, and a square behind a piece is not the square you are
 /// pointing at from across a table.
 pub const SIGHT_TALL: f32 = 0.075;
 
-/// The mark on a square a lifted man may go to: how far across, and
+/// The mark on a square a lifted piece may go to: how far across, and
 /// how far over the board it floats.
 pub const MARK_ACROSS: f32 = SQUARE * 0.34;
 pub const MARK_RING: f32 = SQUARE * 0.92;
@@ -1940,11 +1945,11 @@ pub const MARK_UP: f32 = 0.0035;
 
 /// Which square the sight is on, as file and rank, if it is on one.
 ///
-/// **One ray and one answer**, per spec 0360. A man stands on a
-/// square, so pointing at the man is pointing at the square, which is
-/// what makes taking a man the same gesture as moving to an empty
-/// one. `standing` says which squares have a man on them: those get a
-/// box the height of the tallest man and the rest get the board's own
+/// **One ray and one answer**, per spec 0360. A piece stands on a
+/// square, so pointing at the piece is pointing at the square, which is
+/// what makes taking a piece the same gesture as moving to an empty
+/// one. `standing` says which squares have a piece on them: those get a
+/// box the height of the tallest piece and the rest get the board's own
 /// face, so a king's crown answers with the king's square rather than
 /// with the square two ranks behind it that the face alone would
 /// give.
@@ -1980,21 +1985,21 @@ pub fn square_i_see(
     nearest.map(|(_, square)| square)
 }
 
-/// The colour of a mark on a square a lifted man may go to.
+/// The colour of a mark on a square a lifted piece may go to.
 ///
 /// **Past one, so it reads on both colours of square.** A mark that
 /// takes the room's light is a mark that disappears on the dark
 /// squares, which are the ones half the moves go to.
 pub const MARK: Vec4 = vec4(1.30, 1.05, 0.42, 1.0);
 
-/// How many men off the board stand in one row beside it, and how far
+/// How many pieces off the board stand in one row beside it, and how far
 /// apart they are.
 const OFF_ROW: usize = 8;
 const OFF_APART: f32 = 0.062;
 const OFF_BACK: f32 = 0.325;
 const OFF_ROWS_APART: f32 = 0.068;
 
-/// Where the nth man a side has taken stands.
+/// Where the nth piece a side has taken stands.
 ///
 /// **On the table beside the board, on the taker's own side**, which
 /// is where they go on a real one and which says the score without
@@ -2023,17 +2028,17 @@ mod sight {
 
     const REACHES: f32 = 9.5;
 
-    /// Spec 0360: the sight answers with the square a man stands on
+    /// Spec 0360: the sight answers with the square a piece stands on
     /// rather than with the square behind it.
     ///
     /// **Which is the whole reason the boxes are there.** A ray cast
     /// at the board's own face goes through a king and lands two
-    /// ranks further up, so a set with no boxes over the men lets you
+    /// ranks further up, so a set with no boxes over the pieces lets you
     /// point at a king and take hold of the empty square behind it.
     /// The control is the same look with nothing standing anywhere,
     /// which does land on that further square.
     #[test]
-    fn the_sight_reads_a_man_as_its_own_square() {
+    fn the_sight_reads_a_piece_as_its_own_square() {
         let board = at(REACHES);
         // an eye at white's edge, looking down the board at the far
         // king, the way you stand to play
@@ -2054,7 +2059,7 @@ mod sight {
 
         assert!(
             bare != Some(king),
-            "with the board bare the same ray still answered {:?}, so the boxes over the men are doing nothing",
+            "with the board bare the same ray still answered {:?}, so the boxes over the pieces are doing nothing",
             bare
         );
 
@@ -2077,7 +2082,7 @@ mod sight {
         );
     }
 
-    /// Spec 0362: the men stand on the squares the picture draws.
+    /// Spec 0362: the pieces stand on the squares the picture draws.
     ///
     /// **The test the doc comment on `square` has cited since spec
     /// 0356 and nobody had written.** `check-specs` reads the specs
@@ -2090,7 +2095,7 @@ mod sight {
     /// them and not the other is a failure and not a pair of
     /// agreeing mistakes.
     #[test]
-    fn the_men_stand_on_the_squares_the_picture_draws() {
+    fn the_pieces_stand_on_the_squares_the_picture_draws() {
         let picture = chequer();
         let picture = &picture.levels[0].pixels;
         let wide = SQUARES * SQUARE_PX;
@@ -2154,17 +2159,17 @@ mod sight {
     /// test went on passing.
     #[test]
     fn the_queen_is_on_her_own_file() {
-        let back: Vec<(u8, Man)> = opening()
+        let back: Vec<(u8, Piece)> = opening()
             .iter()
             .filter(|one| one.white && one.rank == 0)
-            .map(|one| (one.file, one.man))
+            .map(|one| (one.file, one.piece))
             .collect();
 
-        for (file, man) in [(3u8, Man::Queen), (4, Man::King)] {
+        for (file, piece) in [(3u8, Piece::Queen), (4, Piece::King)] {
             assert!(
-                back.contains(&(file, man)),
+                back.contains(&(file, piece)),
                 "white's {:?} is not on {}1, and the rank is {:?}",
-                man,
+                piece,
                 wrote_file(file as u32),
                 back
             );
@@ -2178,7 +2183,7 @@ mod sight {
         );
     }
 
-    /// Spec 0361: every man on the panel is his own shape.
+    /// Spec 0361: every piece on the panel is its own shape.
     ///
     /// **Which is the whole of whether the panel can be read.** Six
     /// blobs of different heights is a board you cannot play from,
@@ -2187,92 +2192,98 @@ mod sight {
     /// in height.
     ///
     /// Its control is the last part: the knight's widest bar is off
-    /// the middle, which no man that came off a wheel can manage,
+    /// the middle, which no piece that came off a wheel can manage,
     /// and is how you know that one is drawn from the side rather
     /// than turned like the rest.
     #[test]
-    fn every_man_has_an_outline_of_his_own() {
+    fn every_piece_has_an_outline_of_its_own() {
         const BARS: usize = 28;
 
         let all = [
-            Man::Pawn,
-            Man::Rook,
-            Man::Knight,
-            Man::Bishop,
-            Man::Queen,
-            Man::King,
+            Piece::Pawn,
+            Piece::Rook,
+            Piece::Knight,
+            Piece::Bishop,
+            Piece::Queen,
+            Piece::King,
         ];
-        let widths = |man: Man| -> Vec<i32> {
-            glyph(man, BARS)
+        let widths = |piece: Piece| -> Vec<i32> {
+            glyph(piece, BARS)
                 .iter()
                 .map(|(_, _, _, wide)| (wide / TALLEST * 400.0) as i32)
                 .collect()
         };
 
-        for man in all {
-            let bars = glyph(man, BARS);
+        for piece in all {
+            let bars = glyph(piece, BARS);
 
             assert!(
                 bars.len() > BARS / 2,
-                "a {:?} is {} bars of {}, so most of him is missing",
-                man,
+                "a {:?} is {} bars of {}, so most of it is missing",
+                piece,
                 bars.len(),
                 BARS
             );
         }
 
-        for (n, man) in all.iter().enumerate() {
+        for (n, piece) in all.iter().enumerate() {
             for other in all.iter().skip(n + 1) {
                 assert!(
-                    widths(*man) != widths(*other),
+                    widths(*piece) != widths(*other),
                     "a {:?} and a {:?} are drawn the same shape",
-                    man,
+                    piece,
                     other
                 );
             }
         }
 
-        // a king stands over a pawn on the panel as he does on the
+        // a king stands over a pawn on the panel as it does on the
         // table, which is what a glyph in metres is for: the bars
-        // are a man's own height cut into bands, so counting them
+        // are a piece's own height cut into bands, so counting them
         // says nothing and measuring the top one says it all
-        let tall = |man: Man| {
-            glyph(man, BARS)
+        let tall = |piece: Piece| {
+            glyph(piece, BARS)
                 .last()
                 .map(|(up, tall, _, _)| up + tall * 0.5)
                 .unwrap_or(0.0)
         };
 
         assert!(
-            tall(Man::King) > tall(Man::Pawn) * 1.5,
+            tall(Piece::King) > tall(Piece::Pawn) * 1.5,
             "a king stands {:.3} and a pawn {:.3}",
-            tall(Man::King),
-            tall(Man::Pawn)
+            tall(Piece::King),
+            tall(Piece::Pawn)
         );
         assert!(
-            tall(Man::King) <= TALLEST + 1e-4,
-            "a king is {:.3} and the panel scales every man by {TALLEST:.3}",
-            tall(Man::King)
+            tall(Piece::King) <= TALLEST + 1e-4,
+            "a king is {:.3} and the panel scales every piece by {TALLEST:.3}",
+            tall(Piece::King)
         );
 
         // and the knight is the one drawn from the side
-        let off_middle = |man: Man| {
-            glyph(man, BARS)
+        let off_middle = |piece: Piece| {
+            glyph(piece, BARS)
                 .iter()
                 .map(|(_, _, along, _)| along.abs())
                 .fold(0.0f32, f32::max)
         };
 
         assert!(
-            off_middle(Man::Knight) > 0.002,
-            "the knight's glyph is centred, so it is not his side view"
+            off_middle(Piece::Knight) > 0.002,
+            "the knight's glyph is centred, so it is not its side view"
         );
 
-        for man in [Man::Pawn, Man::Rook, Man::Bishop, Man::Queen, Man::King] {
+        for piece in [
+            Piece::Pawn,
+            Piece::Rook,
+            Piece::Bishop,
+            Piece::Queen,
+            Piece::King,
+        ] {
             assert!(
-                off_middle(man) < 1e-5,
-                "a {:?} came off a wheel and his glyph is not centred",
-                man
+                off_middle(piece) < 1e-5,
+                "a {:?} came off a wheel and its glyph is not centred",
+                piece
             );
         }
     }
@@ -2345,30 +2356,30 @@ pub fn square_shade(file: u8, rank: u8) -> Vec4 {
     }
 }
 
-/// What the men are drawn in on the panel, and the line round them.
+/// What the pieces are drawn in on the panel, and the line round them.
 ///
 /// **Near white and near black, not the woods they are turned from.**
-/// A walnut man on a walnut square is one shape, which is the reason
+/// A walnut piece on a walnut square is one shape, which is the reason
 /// the set's two colours stand off the board's two; on a flat panel
 /// with no light on it the same argument bites harder, and every
 /// book of diagrams ever printed answers it the same way.
 pub const DIAGRAM_PALE: Vec4 = vec4(0.94, 0.92, 0.86, 1.0);
 pub const DIAGRAM_DARK: Vec4 = vec4(0.045, 0.035, 0.030, 1.0);
 
-/// The mark on the panel for a square a lifted man may go to, the
+/// The mark on the panel for a square a lifted piece may go to, the
 /// square it came off, and the square the arrows are on.
 pub const PANEL_MARK: Vec4 = vec4(0.95, 0.78, 0.22, 0.85);
 pub const PANEL_HELD: Vec4 = vec4(0.95, 0.78, 0.22, 0.45);
 pub const PANEL_CURSOR: Vec4 = vec4(1.00, 0.98, 0.90, 1.0);
 
-/// A man's outline, as bars across it. Spec 0361.
+/// A piece's outline, as bars across it. Spec 0361.
 ///
-/// **The man's own profile and not a letter or a picture of one.**
+/// **The piece's own profile and not a letter or a picture of one.**
 /// The six shapes are already written down as the tables the lathe
-/// reads, and a turned man's silhouette is that table mirrored; the
+/// reads, and a turned piece's silhouette is that table mirrored; the
 /// knight's is its swept section seen from the side, which is the
 /// view a book of diagrams draws it in anyway. So the glyph on the
-/// panel is the man on the table, by construction, and nothing has
+/// panel is the piece on the table, by construction, and nothing has
 /// to be kept in step with anything.
 ///
 /// Binned by height rather than read row by row, because a profile
@@ -2377,24 +2388,24 @@ pub const PANEL_CURSOR: Vec4 = vec4(1.00, 0.98, 0.90, 1.0);
 /// that, and row by row they come back as bars of no height.
 ///
 /// Each bar is `(how far up its middle is, how tall, how far across
-/// its middle is, how wide)`, in metres, from the man's own foot.
-pub fn glyph(man: Man, bars: usize) -> Vec<(f32, f32, f32, f32)> {
+/// its middle is, how wide)`, in metres, from the piece's own foot.
+pub fn glyph(piece: Piece, bars: usize) -> Vec<(f32, f32, f32, f32)> {
     const SAMPLES: usize = 480;
 
     let reach = |v: f32| -> (f32, f32, f32) {
-        match man {
-            // the one man with a front, drawn from the side
-            Man::Knight => {
+        match piece {
+            // the one piece with a front, drawn from the side
+            Piece::Knight => {
                 let (up, fore, _, long) = knight_at(v);
 
                 (up, fore - long * 0.5, fore + long * 0.5)
             }
             turned => {
                 let (up, wide) = match turned {
-                    Man::Pawn => pawn_profile(v),
-                    Man::Rook => rook_profile(v),
-                    Man::Bishop => bishop_profile(v),
-                    Man::Queen => queen_profile(v),
+                    Piece::Pawn => pawn_profile(v),
+                    Piece::Rook => rook_profile(v),
+                    Piece::Bishop => bishop_profile(v),
+                    Piece::Queen => queen_profile(v),
                     _ => king_profile(v),
                 };
 
@@ -2411,7 +2422,7 @@ pub fn glyph(man: Man, bars: usize) -> Vec<(f32, f32, f32, f32)> {
 
     // the king wears the one thing no wheel makes, and its top is
     // the upright's top rather than anything to do with the arms
-    if man == Man::King {
+    if piece == Piece::King {
         tallest = tallest.max(CROSS_FROM + CROSS_UP);
     }
 
@@ -2433,8 +2444,8 @@ pub fn glyph(man: Man, bars: usize) -> Vec<(f32, f32, f32, f32)> {
         }
 
         // and the cross, which is two boxes and the only part of a
-        // man this building does not turn
-        if man == Man::King {
+        // piece this building does not turn
+        if piece == Piece::King {
             for (from_up, to_up, half) in [
                 (CROSS_FROM, CROSS_FROM + CROSS_UP, CROSS_THICK * 0.5),
                 (
