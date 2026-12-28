@@ -131,6 +131,15 @@ pub(crate) const EYE: f32 = 1.55;
 /// five unlabelled numbers in a tuple is not a type.
 type Shade = (f32, Vec3, Vec3, f32, f32);
 
+/// A lamp that throws a shadow, and what it throws it by: where it
+/// is, its colour, how lit and how far. Spec 0364.
+///
+/// **A name rather than the tuple written out**, because it grew a
+/// colour the day the chess room's pendant joined the gallery's two:
+/// the gallery's three numbers were written into the push loop as
+/// constants while there was only ever one kind of caster.
+type Caster = (Vec3, Vec3, f32, f32);
+
 /// How long the eye takes to catch the feet up, in seconds.
 ///
 /// Short enough that it is not a thing you notice on the level, where there is
@@ -12659,7 +12668,7 @@ impl Arcade {
         scene.push_fitting(
             cube,
             &Transform::at(shade).with_scale(study::PENDANT_SHADE),
-            aim::fitting(study::SCONCE_COLOUR, study::PENDANT_LIT),
+            aim::fitting(chess::SHADE, study::PENDANT_LIT),
         );
 
         let hung = room::TALL - chess::HUNG - study::PENDANT_SHADE.y * 0.5;
@@ -12811,7 +12820,7 @@ impl Arcade {
             // so this places the square's face and not a middle.
             let stands = Transform::at(at).with_rotation(glam::Quat::from_rotation_y(turn));
 
-            scene.push_plain(pieces[piece as usize], &stands, paint);
+            scene.push_material(pieces[piece as usize], &stands, paint, chess::WAX);
 
             // and the one thing on a chess piece that no wheel makes
             if piece == chess::Piece::King {
@@ -13192,7 +13201,7 @@ impl Arcade {
     /// A pure read of `self`: nothing in here touches the scene or the
     /// camera and nothing assigns. The eye is handed in rather than read
     /// off `looking_from`, because the camera is already standing there.
-    fn lamps(&self, eye: Vec3) -> (Vec<Shade>, Vec<Vec3>) {
+    fn lamps(&self, eye: Vec3) -> (Vec<Shade>, Vec<Caster>) {
         // **One world's lamps, per spec 0134, and this was the leak.** The
         // list below is the arcade's and it was built whatever layer you
         // were on. That cost nothing while spec 0133's place was six
@@ -13227,8 +13236,24 @@ impl Arcade {
         // one over the way through that the run leaves dark, and the pendants
         // over the open floor. `room::nook_lamps` is the one list, so what the
         // room is lit by is a question with one answer.
+        // **Less the one over the chess board**, which is this
+        // building's one casting lamp and is pushed below with the
+        // gallery's two rather than here. Spec 0364. It is picked
+        // back out of the one list by asking `chess::board_lamp`
+        // where it is, so there is still only one account of what
+        // lights that room.
+        //
+        // **Only while you are in there**, which the first cut of
+        // this got wrong: it took the lamp out of the shades
+        // whatever room you were in and put it back as a caster only
+        // in the chess room, so from anywhere else the board lamp
+        // lit nothing at all. `the_glass_room_is_drawn` caught it,
+        // a quarter of its pixels darker.
+        let here = chess::standing_in(self.room.reaches, eye);
+        let board_lamp = chess::board_lamp(self.room.reaches).0;
         let mut shades: Vec<Shade> = room::nook_lamps(self.room.reaches)
             .into_iter()
+            .filter(|(at, _, _)| !here || at.distance_squared(board_lamp) > 1e-6)
             .map(|(at, lit, range)| {
                 (
                     eye.distance_squared(at),
@@ -13274,9 +13299,39 @@ impl Arcade {
         let lit: Vec<Vec3> = room::gallery_lamps(self.room.reaches);
         let middles = [1, display::count() - 2];
 
-        let casters: Vec<Vec3> = middles
-            .iter()
-            .filter_map(|n| lit.get(*n).copied())
+        // **And the lamp over the chess board, while you are in
+        // that room.** Spec 0364: a piece standing on a square it
+        // throws no shadow on is a piece pasted onto a picture of a
+        // board, and that room is the one place in this building
+        // built around looking down at something small.
+        //
+        // **It is in front of the gallery's and not beside them**,
+        // because the engine casts two and this would be the third.
+        // `worth_a_shadow` does not settle it: standing at the
+        // board, the gallery's two are still down the room and
+        // still worth a map by that test, so first in the list is
+        // what decides it and the chess lamp has to be first.
+        //
+        // **By the room you are in and not by distance**, which is
+        // the rule the gallery's own two were picked by for the
+        // reason written above: a shadow that changes which lamp
+        // threw it as you walk is the worst thing a room can do.
+        // Here the swap is at the chess room's own threshold, with
+        // the gallery behind you and out of sight, which is the one
+        // place it costs nothing.
+        let casters: Vec<Caster> = here
+            .then(|| {
+                let (at, lit, range) = chess::board_lamp(self.room.reaches);
+
+                (at, study::SCONCE_COLOUR, lit, range)
+            })
+            .into_iter()
+            .chain(
+                middles
+                    .iter()
+                    .filter_map(|n| lit.get(*n).copied())
+                    .map(|at| (at, aim::GALLERY_LAMP, aim::GALLERY_LIT, aim::GALLERY_RANGE)),
+            )
             .collect();
 
         for (n, at) in lit.iter().enumerate() {
@@ -24091,27 +24146,13 @@ impl Game for Arcade {
         // outgrows its cap is never a lamp a room is built around. They
         // take the same cull as the rest: a shadow map for a room you
         // cannot see is a shadow map of a room nobody is in.
-        for at in casters {
-            if !worth_a_shadow(eye, at, aim::GALLERY_RANGE, &seen) {
-                shades.push((
-                    eye.distance_squared(at),
-                    at,
-                    aim::GALLERY_LAMP,
-                    aim::GALLERY_LIT,
-                    aim::GALLERY_RANGE,
-                ));
+        for (at, colour, lit, range) in casters {
+            if !worth_a_shadow(eye, at, range, &seen) {
+                shades.push((eye.distance_squared(at), at, colour, lit, range));
                 continue;
             }
 
-            scene.push_light(
-                blitzkit::lighting::PointLight::new(
-                    at,
-                    aim::GALLERY_LAMP,
-                    aim::GALLERY_LIT,
-                    aim::GALLERY_RANGE,
-                )
-                .casting(),
-            );
+            scene.push_light(blitzkit::lighting::PointLight::new(at, colour, lit, range).casting());
         }
 
         for (_, at, colour, lit, range) in shades {
@@ -26610,6 +26651,79 @@ mod tests {
         assert!(
             one.lifted.is_none(),
             "a black piece came up for white's hand"
+        );
+    }
+
+    /// Spec 0364: the lamp over the chess board throws a shadow, and
+    /// only from inside that room.
+    ///
+    /// **Three things at once, because they are one decision.** It
+    /// has to be a caster at all, it has to be in front of the
+    /// gallery's two since the engine casts two, and it has to stop
+    /// being one when you leave, so the gallery gets its pair back.
+    ///
+    /// The control is the second half: from the gallery, the same
+    /// call answers with the gallery's own two and nothing of the
+    /// chess room's, so a list that simply always held it would
+    /// fail here.
+    #[test]
+    fn the_board_lamp_casts_only_where_the_board_is() {
+        let game = at_the_board(board::at(4, 1));
+        let reaches = game.room.reaches;
+        let lamp = chess::board_lamp(reaches).0;
+        let (shades, casters) = game.lamps(game.looking_from());
+
+        assert_eq!(
+            casters.first().map(|(at, _, _, _)| *at),
+            Some(lamp),
+            "the board's lamp is not the first caster, so the engine's \
+             cap of two drops it: the casters are {:?}",
+            casters.iter().map(|(at, _, _, _)| *at).collect::<Vec<_>>()
+        );
+
+        // and it is not in the plain list as well, or the room is
+        // lit twice over by one lamp
+        assert!(
+            !shades
+                .iter()
+                .any(|(_, at, _, _, _)| at.distance_squared(lamp) < 1e-6),
+            "the board's lamp is a caster and a shade both"
+        );
+
+        // but it is still in the room's one list of what lights it
+        assert!(
+            room::nook_lamps(reaches)
+                .iter()
+                .any(|(at, _, _)| at.distance_squared(lamp) < 1e-6),
+            "the board's lamp has fallen out of the list of what lights that room"
+        );
+
+        // the control: stand in the gallery and it is nobody's
+        let elsewhere = room::gallery_lamps(reaches)[1] - Vec3::Y;
+        let (_, theirs) = game.lamps(elsewhere);
+
+        assert!(
+            !theirs.iter().any(|(at, _, _, _)| *at == lamp),
+            "the board's lamp casts from the gallery, where no board is"
+        );
+        assert!(
+            !theirs.is_empty(),
+            "and nothing casts from the gallery, so this proves nothing"
+        );
+
+        // and the control that cost a gate run: a storey up. The
+        // glass room's camera stands directly over this table, and
+        // a plan test says yes to it.
+        let above = rooms::pose(reaches, "glass").0;
+        let (_, upstairs) = game.lamps(above);
+
+        assert!(
+            above.y > room::TALL,
+            "the glass room's camera is not upstairs, so this proves nothing"
+        );
+        assert!(
+            !upstairs.iter().any(|(at, _, _, _)| *at == lamp),
+            "the board's lamp casts from the storey above it"
         );
     }
 

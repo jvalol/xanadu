@@ -230,19 +230,32 @@ pub fn clear_of(reaches: f32, slab: Aabb) -> Aabb {
 /// is not in this list because it wanders, and a wandering lamp needs
 /// the clock.
 pub fn lamps(reaches: f32) -> Vec<(Vec3, f32, f32)> {
-    use crate::study::{pendant_lamp, PENDANT_LIT, PENDANT_RANGE, SCONCE_LIT, SCONCE_RANGE};
-
-    let board = at(reaches);
+    use crate::study::{SCONCE_LIT, SCONCE_RANGE};
 
     sconces(reaches)
         .into_iter()
         .map(|(at, _)| (at, SCONCE_LIT, SCONCE_RANGE))
-        .chain(std::iter::once((
-            pendant_lamp(vec3(board.x, HUNG, board.z)),
-            PENDANT_LIT,
-            PENDANT_RANGE,
-        )))
+        .chain(std::iter::once(board_lamp(reaches)))
         .collect()
+}
+
+/// The one over the board, on its own, because it is the one lamp in
+/// this building that throws a shadow. Spec 0364.
+///
+/// **Named here so there is one of it.** It is in `lamps` like the
+/// rest, since what lights the room is a question with one answer,
+/// and the drawing picks it back out of that list by asking here
+/// rather than by knowing where it hangs.
+pub fn board_lamp(reaches: f32) -> (Vec3, f32, f32) {
+    use crate::study::{pendant_lamp, PENDANT_LIT, PENDANT_RANGE};
+
+    let board = at(reaches);
+
+    (
+        pendant_lamp(vec3(board.x, HUNG, board.z)),
+        PENDANT_LIT,
+        PENDANT_RANGE,
+    )
 }
 
 /// Whether a point is in this room, asked of the two lists that light
@@ -1186,12 +1199,66 @@ pub fn tall(piece: Piece) -> f32 {
 pub const PIECE_PALE: Vec4 = vec4(0.84, 0.76, 0.58, 1.0);
 pub const PIECE_DARK: Vec4 = vec4(0.130, 0.095, 0.072, 1.0);
 
+/// Whether you are standing in this room, which is `holds` plus the
+/// storey. Spec 0364.
+///
+/// **`holds` is a plan and not a volume**, which is right for the
+/// job it was written for in spec 0358: it filters the wing's
+/// ceiling pendants, and those are all on one storey, so height
+/// never came into it. Asked instead whether an eye is in this
+/// room it answers yes to every eye above it as well, and the
+/// glass room's own camera stands at 3.5 directly over the chess
+/// table. That turned the board's lamp into a caster one storey up
+/// and pushed one of the gallery's out of the engine's cap of two,
+/// which `the_glass_room_is_drawn` caught with a quarter of its
+/// pixels moved: the ceiling, the columns and three plinths all
+/// lit by a different lamp.
+pub fn standing_in(reaches: f32, at: Vec3) -> bool {
+    holds(reaches, at) && at.y < crate::room::TALL
+}
+
+/// What the shade over the board gives off. Spec 0364.
+///
+/// **The study's own warmth, biased hard enough to survive the
+/// clamp.** `aim::fitting` multiplies a lamp's colour by about a
+/// third again, so `study::SCONCE_COLOUR` at (1.0, 0.82, 0.56) comes
+/// out (1.34, 1.10, 0.75) and the first two channels clip: the shade
+/// over the board rendered as a flat white hexagon, the brightest
+/// thing in a room whose other light is a fire. The garden's lantern
+/// already solved this and says so in its own comment, that the
+/// warmth has to survive the clamp rather than be put in before it.
+///
+/// So the blue is cut rather than the red raised. The light it
+/// throws is `study::SCONCE_COLOUR` still and is not touched here:
+/// this is the shade you look at, not the lamp inside it.
+pub const SHADE: Vec3 = vec3(1.0, 0.60, 0.26);
+
+/// The wax on them. Spec 0364.
+///
+/// **Because a turned thing with no highlight is a turned thing you
+/// cannot see is turned.** The pieces went in on `push_plain`, which
+/// is `NO_SHINE`, so every one of them was pure diffuse: the beads,
+/// the collars and the swell of a bishop all shaded as one smooth
+/// fall of light and the set read as chalk. A lathe's whole point is
+/// that the highlight runs round the curve, and a rounded thing is
+/// the one shape where losing the specular loses the form.
+///
+/// Broader than `aim::MATTE`, since shininess is a power and a
+/// smaller number is a wider highlight: wax on close-grained wood
+/// gives a soft sheen a couple of centimetres across and not a
+/// pinpoint, which `aim::DULL` at 900 would be.
+pub const WAX: f32 = 40.0;
+
 /// The chequer, as a picture: eight by eight, and nothing else.
 ///
 /// **No border in it.** The board is sunk into a top that is half a
 /// metre wider than it, so the frame round the squares is the table.
 pub const SQUARES: u32 = 8;
-pub const SQUARE_PX: u32 = 32;
+/// Sixty-four and not thirty-two, which is what it was while every
+/// square was one flat colour. Spec 0364: a square is a piece of
+/// veneer with grain in it now, and grain at thirty-two texels to a
+/// square is four lines and a stripe.
+pub const SQUARE_PX: u32 = 64;
 
 /// Boxwood and walnut, which is what a board is made of when the table
 /// under it is the study's own wood.
@@ -1201,6 +1268,13 @@ const DARK: [u8; 3] = [72, 44, 30];
 pub fn chequer() -> blitzkit::texture::TextureData {
     let wide = SQUARES * SQUARE_PX;
     let mut pixels = vec![0u8; (wide * wide * 4) as usize];
+    let mut rng = 0x5EED_0C45u32;
+    let mut next = move || {
+        rng ^= rng << 13;
+        rng ^= rng >> 17;
+        rng ^= rng << 5;
+        rng
+    };
 
     // **Painted square by square and not texel by texel**, so the
     // parity is asked of `square_is_pale` once for each square of the
@@ -1216,11 +1290,40 @@ pub fn chequer() -> blitzkit::texture::TextureData {
                 false => DARK,
             };
 
+            // **A square is its own piece of veneer.** Spec 0364.
+            // One tone for the whole of it, decided before any texel
+            // is laid, which is `carpet::boards`' rule and is the
+            // difference between a board made of wood and a board
+            // the colour of wood. Narrow on the dark squares, since
+            // the same swing on walnut reads as dirt.
+            let swing = match square_is_pale(file, rank) {
+                true => 13,
+                false => 7,
+            };
+            let tone = (next() % swing) as i32 - swing as i32 / 2;
+            // and the grain, which runs down the board the way a
+            // board is cut rather than turning at every square: one
+            // offset per column, held the whole way down, so it
+            // comes out as lines and not as noise.
+            //
+            // **Smoothed over three columns**, because a fresh
+            // number per column is a texel-wide stripe and reads as
+            // corduroy rather than as wood. Averaging three gives
+            // bands a few texels across, which is what grain is.
+            let rough: Vec<i32> = (0..SQUARE_PX + 2)
+                .map(|_| (next() % 9) as i32 - 4)
+                .collect();
+            let lines: Vec<i32> = (0..SQUARE_PX as usize)
+                .map(|n| (rough[n] + rough[n + 1] + rough[n + 2]) / 3)
+                .collect();
+
             for y in row * SQUARE_PX..(row + 1) * SQUARE_PX {
                 for x in column * SQUARE_PX..(column + 1) * SQUARE_PX {
                     let at = ((y * wide + x) * 4) as usize;
+                    let grain = lines[(x - column * SQUARE_PX) as usize];
+                    let of = |n: usize| (shade[n] as i32 + tone + grain).clamp(0, 255) as u8;
 
-                    pixels[at..at + 4].copy_from_slice(&[shade[0], shade[1], shade[2], 255]);
+                    pixels[at..at + 4].copy_from_slice(&[of(0), of(1), of(2), 255]);
                 }
             }
         }
@@ -2125,24 +2228,36 @@ mod sight {
                     + SQUARE_PX / 2)
                     * 4) as usize;
                 let painted = [picture[at], picture[at + 1], picture[at + 2]];
-                let wanted = match square_is_pale(file, rank) {
-                    true => PALE,
-                    false => DARK,
+                let pale = square_is_pale(file, rank);
+                let (wanted, other) = match pale {
+                    true => (PALE, DARK),
+                    false => (DARK, PALE),
+                };
+                // **Nearer of the two and not equal to one**, since
+                // spec 0364 gave every square its own tone and a
+                // grain on top of it. What is being held is which
+                // of the two woods a square is cut from, and that
+                // survives any amount of grain: the two are a
+                // hundred and twenty apart in every channel and the
+                // grain moves a texel by at most a dozen.
+                let off = |shade: [u8; 3]| -> i32 {
+                    (0..3)
+                        .map(|n| (painted[n] as i32 - shade[n] as i32).abs())
+                        .sum()
                 };
 
-                assert_eq!(
-                    painted,
-                    wanted,
+                assert!(
+                    off(wanted) < off(other),
                     "{}{} should be {} and the picture draws it {}",
                     wrote_file(file),
                     rank + 1,
-                    match square_is_pale(file, rank) {
+                    match pale {
                         true => "pale",
                         false => "dark",
                     },
-                    match painted == PALE {
-                        true => "pale",
-                        false => "dark",
+                    match pale {
+                        true => "dark",
+                        false => "pale",
                     }
                 );
             }
