@@ -20,7 +20,7 @@
 //! proud, and the face that would have argued is buried.
 
 use blitzkit::collision::Aabb;
-use glam::{vec3, vec4, Vec3, Vec4};
+use glam::{vec2, vec3, vec4, Vec2, Vec3, Vec4};
 
 /// How high the table's top stands, and how thick it is.
 pub const UP: f32 = 0.74;
@@ -1105,7 +1105,7 @@ pub fn tall(man: Man) -> f32 {
         Man::Knight => knight_at(1.0).0,
         Man::Bishop => highest(bishop_profile),
         Man::Queen => highest(queen_profile),
-        Man::King => CROSS_FROM + CROSS_UP + CROSS_LONG * 0.5,
+        Man::King => CROSS_FROM + CROSS_UP,
     }
 }
 
@@ -1840,12 +1840,29 @@ pub const REACH: f32 = 1.6;
 /// carried on the crosshair is a man between you and the board.
 pub const LIFT: f32 = 0.045;
 
-/// The tallest a man stands, which is what the sight boxes are.
+/// The tallest a man stands, which is what the panel scales every
+/// glyph by so a king is a king's height beside a pawn.
 ///
-/// One number for all six, since what this is for is a box to point
-/// at and a box cut to each man would let a ray in over a pawn's
-/// head and answer with the rank behind it.
-pub const TALLEST: f32 = 0.090;
+/// A hundred and five: the king stands a hundred over his cross, and
+/// a little over that so nothing is flush with the edge of a square.
+pub const TALLEST: f32 = 0.105;
+
+/// How tall the box you point a man out by is. Spec 0360.
+///
+/// **Not [`TALLEST`], though it was for an hour.** The two look like
+/// one number and are two questions. What the panel wants is how
+/// tall the tallest man is; what this wants is how much of a man you
+/// have to be looking at to have named him, and those stop agreeing
+/// the moment either moves. Raising the glyph scale to take in the
+/// king's cross raised these with it, and the taller boxes on the
+/// near rank started swallowing the rank behind them: the sight on
+/// white's king's pawn came back as his king.
+///
+/// One for all six rather than each man's own, because a box cut to
+/// a pawn lets a ray in over his head on the way to a square that is
+/// behind him, and a square behind a man is not the square you are
+/// pointing at from across a table.
+pub const SIGHT_TALL: f32 = 0.075;
 
 /// The mark on a square a lifted man may go to: how far across, and
 /// how far over the board it floats.
@@ -1877,7 +1894,7 @@ pub fn square_i_see(
         for file in 0..SQUARES as u8 {
             let middle = square(reaches, file as u32, rank as u32);
             let tall = match standing(file, rank) {
-                true => TALLEST,
+                true => SIGHT_TALL,
                 false => MARK_UP * 2.0,
             };
             let box_ = Aabb::from_center_size(
@@ -1955,7 +1972,7 @@ mod sight {
         // king, the way you stand to play
         let eye = vec3(board.x, UP + 0.65, board.z - 0.62);
         let king = (4u8, 7u8);
-        let target = square(REACHES, king.0 as u32, king.1 as u32) + Vec3::Y * TALLEST * 0.6;
+        let target = square(REACHES, king.0 as u32, king.1 as u32) + Vec3::Y * SIGHT_TALL * 0.6;
         let way = (target - eye).normalize();
 
         assert_eq!(
@@ -1992,4 +2009,283 @@ mod sight {
             "the board answered to a look away from it"
         );
     }
+
+    /// Spec 0361: every man on the panel is his own shape.
+    ///
+    /// **Which is the whole of whether the panel can be read.** Six
+    /// blobs of different heights is a board you cannot play from,
+    /// and the glyphs come off the lathe's own tables, so what this
+    /// guards is that those tables differ in outline and not only
+    /// in height.
+    ///
+    /// Its control is the last part: the knight's widest bar is off
+    /// the middle, which no man that came off a wheel can manage,
+    /// and is how you know that one is drawn from the side rather
+    /// than turned like the rest.
+    #[test]
+    fn every_man_has_an_outline_of_his_own() {
+        const BARS: usize = 28;
+
+        let all = [
+            Man::Pawn,
+            Man::Rook,
+            Man::Knight,
+            Man::Bishop,
+            Man::Queen,
+            Man::King,
+        ];
+        let widths = |man: Man| -> Vec<i32> {
+            glyph(man, BARS)
+                .iter()
+                .map(|(_, _, _, wide)| (wide / TALLEST * 400.0) as i32)
+                .collect()
+        };
+
+        for man in all {
+            let bars = glyph(man, BARS);
+
+            assert!(
+                bars.len() > BARS / 2,
+                "a {:?} is {} bars of {}, so most of him is missing",
+                man,
+                bars.len(),
+                BARS
+            );
+        }
+
+        for (n, man) in all.iter().enumerate() {
+            for other in all.iter().skip(n + 1) {
+                assert!(
+                    widths(*man) != widths(*other),
+                    "a {:?} and a {:?} are drawn the same shape",
+                    man,
+                    other
+                );
+            }
+        }
+
+        // a king stands over a pawn on the panel as he does on the
+        // table, which is what a glyph in metres is for: the bars
+        // are a man's own height cut into bands, so counting them
+        // says nothing and measuring the top one says it all
+        let tall = |man: Man| {
+            glyph(man, BARS)
+                .last()
+                .map(|(up, tall, _, _)| up + tall * 0.5)
+                .unwrap_or(0.0)
+        };
+
+        assert!(
+            tall(Man::King) > tall(Man::Pawn) * 1.5,
+            "a king stands {:.3} and a pawn {:.3}",
+            tall(Man::King),
+            tall(Man::Pawn)
+        );
+        assert!(
+            tall(Man::King) <= TALLEST + 1e-4,
+            "a king is {:.3} and the panel scales every man by {TALLEST:.3}",
+            tall(Man::King)
+        );
+
+        // and the knight is the one drawn from the side
+        let off_middle = |man: Man| {
+            glyph(man, BARS)
+                .iter()
+                .map(|(_, _, along, _)| along.abs())
+                .fold(0.0f32, f32::max)
+        };
+
+        assert!(
+            off_middle(Man::Knight) > 0.002,
+            "the knight's glyph is centred, so it is not his side view"
+        );
+
+        for man in [Man::Pawn, Man::Rook, Man::Bishop, Man::Queen, Man::King] {
+            assert!(
+                off_middle(man) < 1e-5,
+                "a {:?} came off a wheel and his glyph is not centred",
+                man
+            );
+        }
+    }
+}
+
+/// How big the board in the corner is, how far in it sits, and how
+/// wide its border is, all in pixels. Spec 0361.
+///
+/// **On the left and vertically middling.** The minimap owns the
+/// bottom right, the frame-cost readout the bottom left and the help
+/// plate the top, and the table itself fills the middle of the frame
+/// when you are standing at it. The one side left is the one this
+/// takes.
+pub const PANEL: f32 = 304.0;
+pub const PANEL_IN: f32 = 26.0;
+pub const PANEL_EDGE: f32 = 3.0;
+
+/// Where the panel sits: its middle and its size, in pixels, from the
+/// window's top left with y running down.
+pub fn panel(window: (f32, f32)) -> (Vec2, Vec2) {
+    (
+        vec2(PANEL_IN + PANEL * 0.5, window.1 * 0.5),
+        Vec2::splat(PANEL),
+    )
+}
+
+/// Where a square sits on the panel: its middle and its size.
+///
+/// **White at the bottom**, which is the way a board is drawn and
+/// the way you are standing at this one.
+pub fn panel_square(window: (f32, f32), file: u8, rank: u8) -> (Vec2, Vec2) {
+    let (middle, size) = panel(window);
+    let inside = size.x - PANEL_EDGE * 2.0;
+    let across = inside / SQUARES as f32;
+    let corner = middle - Vec2::splat(inside * 0.5);
+
+    (
+        corner
+            + vec2(
+                (file as f32 + 0.5) * across,
+                (SQUARES as f32 - 1.0 - rank as f32 + 0.5) * across,
+            ),
+        Vec2::splat(across),
+    )
+}
+
+/// One of the board's two shades as a colour rather than as pixels.
+///
+/// **Read off the same two bytes the chequer is made of**, through
+/// the transfer the texture is uploaded with, so the board in the
+/// corner is the board on the table and not a second opinion about
+/// what colour it is.
+fn shade(of: [u8; 3]) -> Vec4 {
+    let straighten = |byte: u8| {
+        let part = byte as f32 / 255.0;
+
+        match part <= 0.04045 {
+            true => part / 12.92,
+            false => ((part + 0.055) / 1.055).powf(2.4),
+        }
+    };
+
+    vec4(straighten(of[0]), straighten(of[1]), straighten(of[2]), 1.0)
+}
+
+pub fn square_shade(file: u8, rank: u8) -> Vec4 {
+    match square_is_pale(file as u32, rank as u32) {
+        true => shade(PALE),
+        false => shade(DARK),
+    }
+}
+
+/// What the men are drawn in on the panel, and the line round them.
+///
+/// **Near white and near black, not the woods they are turned from.**
+/// A walnut man on a walnut square is one shape, which is the reason
+/// the set's two colours stand off the board's two; on a flat panel
+/// with no light on it the same argument bites harder, and every
+/// book of diagrams ever printed answers it the same way.
+pub const DIAGRAM_PALE: Vec4 = vec4(0.94, 0.92, 0.86, 1.0);
+pub const DIAGRAM_DARK: Vec4 = vec4(0.045, 0.035, 0.030, 1.0);
+
+/// The mark on the panel for a square a lifted man may go to, the
+/// square it came off, and the square the arrows are on.
+pub const PANEL_MARK: Vec4 = vec4(0.95, 0.78, 0.22, 0.85);
+pub const PANEL_HELD: Vec4 = vec4(0.95, 0.78, 0.22, 0.45);
+pub const PANEL_CURSOR: Vec4 = vec4(1.00, 0.98, 0.90, 1.0);
+
+/// A man's outline, as bars across it. Spec 0361.
+///
+/// **The man's own profile and not a letter or a picture of one.**
+/// The six shapes are already written down as the tables the lathe
+/// reads, and a turned man's silhouette is that table mirrored; the
+/// knight's is its swept section seen from the side, which is the
+/// view a book of diagrams draws it in anyway. So the glyph on the
+/// panel is the man on the table, by construction, and nothing has
+/// to be kept in step with anything.
+///
+/// Binned by height rather than read row by row, because a profile
+/// is read evenly across its rows and two rows at one height are a
+/// flat face: a rook's hollow top and a base's underside are both
+/// that, and row by row they come back as bars of no height.
+///
+/// Each bar is `(how far up its middle is, how tall, how far across
+/// its middle is, how wide)`, in metres, from the man's own foot.
+pub fn glyph(man: Man, bars: usize) -> Vec<(f32, f32, f32, f32)> {
+    const SAMPLES: usize = 480;
+
+    let reach = |v: f32| -> (f32, f32, f32) {
+        match man {
+            // the one man with a front, drawn from the side
+            Man::Knight => {
+                let (up, fore, _, long) = knight_at(v);
+
+                (up, fore - long * 0.5, fore + long * 0.5)
+            }
+            turned => {
+                let (up, wide) = match turned {
+                    Man::Pawn => pawn_profile(v),
+                    Man::Rook => rook_profile(v),
+                    Man::Bishop => bishop_profile(v),
+                    Man::Queen => queen_profile(v),
+                    _ => king_profile(v),
+                };
+
+                (up, -wide * 0.5, wide * 0.5)
+            }
+        }
+    };
+
+    let mut tallest = 0.0f32;
+
+    for n in 0..=SAMPLES {
+        tallest = tallest.max(reach(n as f32 / SAMPLES as f32).0);
+    }
+
+    // the king wears the one thing no wheel makes, and its top is
+    // the upright's top rather than anything to do with the arms
+    if man == Man::King {
+        tallest = tallest.max(CROSS_FROM + CROSS_UP);
+    }
+
+    let band = tallest / bars as f32;
+    let mut out = Vec::with_capacity(bars);
+
+    for bar in 0..bars {
+        let (low, high) = (bar as f32 * band, (bar + 1) as f32 * band);
+        let (mut least, mut most) = (f32::INFINITY, f32::NEG_INFINITY);
+
+        for n in 0..=SAMPLES {
+            let v = n as f32 / SAMPLES as f32;
+            let (up, from, to) = reach(v);
+
+            if up >= low - 1e-6 && up <= high + 1e-6 {
+                least = least.min(from);
+                most = most.max(to);
+            }
+        }
+
+        // and the cross, which is two boxes and the only part of a
+        // man this building does not turn
+        if man == Man::King {
+            for (from_up, to_up, half) in [
+                (CROSS_FROM, CROSS_FROM + CROSS_UP, CROSS_THICK * 0.5),
+                (
+                    CROSS_FROM + CROSS_UP * 0.5 - CROSS_THICK * 0.5,
+                    CROSS_FROM + CROSS_UP * 0.5 + CROSS_THICK * 0.5,
+                    CROSS_LONG * 0.5,
+                ),
+            ] {
+                if from_up < high && to_up > low {
+                    least = least.min(-half);
+                    most = most.max(half);
+                }
+            }
+        }
+
+        if most > least {
+            out.push(((low + high) * 0.5, band, (least + most) * 0.5, most - least));
+        }
+    }
+
+    out
 }

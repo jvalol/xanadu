@@ -2829,6 +2829,13 @@ struct Arcade {
     chess: board::Game,
     /// The man in your hand, by the square it came off.
     lifted: Option<u8>,
+    /// Which square the arrows are on, which is what Return acts on.
+    /// Spec 0361.
+    cursor: u8,
+    /// Whether the board in the corner was up last frame, so the
+    /// arrows can start where the sight was rather than wherever
+    /// they were left.
+    was_at_the_board: bool,
     /// A man on its way, and when it set off.
     sliding: Option<(board::Move, f32)>,
     /// The opponent, thinking a root move each frame.
@@ -3575,6 +3582,8 @@ impl Arcade {
             riding: riding(),
             chess: board::Game::new(),
             lifted: None,
+            cursor: board::at(4, 1),
+            was_at_the_board: false,
             sliding: None,
             pondering: None,
             showing_solid: false,
@@ -3647,7 +3656,13 @@ impl Arcade {
         match self.seen {
             // a man on the chess board, or a square to put one on.
             // Spec 0360.
-            Some(room::Seen::Square(square)) => self.i_touch_a_square(square),
+            // **The square the arrows are on and not the one the
+            // crosshair is.** Spec 0361: a square is seven
+            // centimetres and the far rank is a metre off, so
+            // aiming at one is fine motor work with a mouse. The
+            // sight says you are at the board; the arrows say
+            // where.
+            Some(room::Seen::Square(_)) => self.i_touch_a_square(self.cursor),
             // a ball on the cradle: lifted out of the row and let go, which
             // is the demonstration everybody knows. Spec 0098. Pressing it
             // at the bench still lifts the end one, so the toy answers the
@@ -3811,6 +3826,37 @@ impl Arcade {
         let Some(which) = arrow_at(input.key) else {
             return false;
         };
+
+        // **The board takes the arrows.** Spec 0361. Looking at it
+        // is what says you are playing, the way looking at the cube
+        // is; which square is then the arrows' to say, one at a
+        // time, because a square is seven centimetres across and a
+        // crosshair on the far rank is a few pixels of travel.
+        if let Some(room::Seen::Square(_)) = self.seen {
+            self.looking[which] = false;
+            self.leaning[which] = false;
+
+            if held && !input.repeat {
+                let (file, rank) = (
+                    board::file_of(self.cursor) as i8,
+                    board::rank_of(self.cursor) as i8,
+                );
+                // up the screen is up the board, because you are
+                // standing at white's end and the panel is drawn
+                // the way you are looking at it
+                let (df, dr) = match input.key {
+                    KeyboardKey::Left => (-1, 0),
+                    KeyboardKey::Right => (1, 0),
+                    KeyboardKey::Up => (0, 1),
+                    _ => (0, -1),
+                };
+
+                self.cursor =
+                    board::at((file + df).clamp(0, 7) as u8, (rank + dr).clamp(0, 7) as u8);
+            }
+
+            return true;
+        }
 
         // **A facelet takes the arrows itself.** Spec 0105. Left and right
         // turn the face you have your hand on, a quarter each way, which
@@ -14648,6 +14694,183 @@ impl Arcade {
     ///
     /// Whether there is a map at all is [`Arcade::the_map`]'s question, for
     /// the reason given there.
+    /// The board in the corner, which is the one you actually play
+    /// on. Spec 0361.
+    ///
+    /// **Because a board seen from a chair is a board you cannot
+    /// read.** Jake, having played it: *it's a little hard to play,
+    /// maybe the mechanism should be a 2d board overlay, similar to
+    /// the minimap but playable.* He is right twice over. A square
+    /// is seven centimetres and the far rank is a metre off, so
+    /// pointing at one is fine motor work; and a board at an angle
+    /// is a board whose far half is three pixels tall, which is why
+    /// every book of chess is printed from above.
+    ///
+    /// **It does not replace the set, it reads it.** Everything
+    /// here comes off the same game the men on the table come off,
+    /// so the panel cannot be out of step with the room: the men
+    /// still lift, still travel, still stand off the edge when they
+    /// are taken, and the marks on the board are the same list
+    /// drawn twice.
+    fn draw_the_board(&self, geometry: &mut Geometry) {
+        use blitzkit::geometry::quad::Quad;
+
+        if !matches!(self.seen, Some(room::Seen::Square(_))) {
+            return;
+        }
+
+        let (middle, size) = chess::panel(self.window);
+
+        geometry.push_quad(&Quad::colored(middle, size, aim::MAP_EDGE));
+
+        let going = self.sliding.map(|(one, _)| one);
+
+        for rank in 0..8u8 {
+            for file in 0..8u8 {
+                let (spot, across) = chess::panel_square(self.window, file, rank);
+                let square = board::at(file, rank);
+
+                geometry.push_quad(&Quad::colored(
+                    spot,
+                    across,
+                    chess::square_shade(file, rank),
+                ));
+
+                if self.lifted == Some(square) {
+                    geometry.push_quad(&Quad::colored(spot, across, chess::PANEL_HELD));
+                }
+
+                // the man, unless he is the one in the air: a
+                // travelling man is on the table and the panel says
+                // where he came from until he lands
+                let Some((man, white)) = self.chess.board.man_at(square) else {
+                    continue;
+                };
+
+                if going.map(|one| one.from) == Some(square) {
+                    continue;
+                }
+
+                self.draw_a_glyph(geometry, man, white, spot, across.x);
+            }
+        }
+
+        // where the man in your hand may go, which is the list the
+        // table marks too
+        if let Some(from) = self.lifted {
+            for one in self.chess.moves_from(from) {
+                let (spot, across) = chess::panel_square(
+                    self.window,
+                    board::file_of(one.to),
+                    board::rank_of(one.to),
+                );
+                let takes = self.chess.board.man_at(one.to).is_some();
+
+                match takes {
+                    // a ring round a man, a dot on bare ground,
+                    // which is how a book of diagrams says it
+                    true => {
+                        for (along, long) in [(Vec2::X, across.x), (Vec2::Y, across.y)] {
+                            for side in [-1.0f32, 1.0] {
+                                let thick = across.x * 0.10;
+                                let out = (across.x - thick) * 0.5 * side;
+
+                                geometry.push_quad(&Quad::colored(
+                                    spot + along.perp() * out,
+                                    match along.x > 0.0 {
+                                        true => glam::vec2(long, thick),
+                                        false => glam::vec2(thick, long),
+                                    },
+                                    chess::PANEL_MARK,
+                                ));
+                            }
+                        }
+                    }
+                    false => {
+                        geometry.push_quad(&Quad::colored(spot, across * 0.30, chess::PANEL_MARK))
+                    }
+                }
+            }
+        }
+
+        // and the square the arrows are on, which is the one thing
+        // here that is not about the game
+        let (spot, across) = chess::panel_square(
+            self.window,
+            board::file_of(self.cursor),
+            board::rank_of(self.cursor),
+        );
+        let thick = (across.x * 0.09).max(2.0);
+
+        for (along, long) in [(Vec2::X, across.x), (Vec2::Y, across.y)] {
+            for side in [-1.0f32, 1.0] {
+                geometry.push_quad(&Quad::colored(
+                    spot + along.perp() * ((across.x - thick) * 0.5 * side),
+                    match along.x > 0.0 {
+                        true => glam::vec2(long, thick),
+                        false => glam::vec2(thick, long),
+                    },
+                    chess::PANEL_CURSOR,
+                ));
+            }
+        }
+    }
+
+    /// One man on the panel: his own outline, drawn as bars, with a
+    /// line round it in the other colour.
+    ///
+    /// **The line is what makes him readable on both shades.** A
+    /// dark man on a dark square is one shape, which is the argument
+    /// the set's two woods already answer on the table; on a flat
+    /// panel with no light on it a near-black man still needs the
+    /// pale edge, and a printed diagram has drawn it that way for
+    /// two hundred years.
+    fn draw_a_glyph(
+        &self,
+        geometry: &mut Geometry,
+        man: chess::Man,
+        white: bool,
+        spot: Vec2,
+        across: f32,
+    ) {
+        use blitzkit::geometry::quad::Quad;
+
+        const BARS: usize = 28;
+
+        let how_big = across * 0.80 / chess::TALLEST;
+        let bars = chess::glyph(man, BARS);
+        let tall: f32 = bars.iter().map(|(_, tall, _, _)| tall).sum();
+        let foot = spot.y + across * 0.5 - (across - tall * how_big) * 0.5;
+        let (fill, edge) = match white {
+            true => (chess::DIAGRAM_PALE, chess::DIAGRAM_DARK),
+            false => (chess::DIAGRAM_DARK, chess::DIAGRAM_PALE),
+        };
+        // a knight looks at the other side, the way he does on the
+        // table
+        let hand = match white {
+            true => 1.0,
+            false => -1.0,
+        };
+        let line = (across * 0.055).max(1.0);
+
+        for (up, tall, along, wide) in bars {
+            let at = glam::vec2(spot.x + along * how_big * hand, foot - up * how_big);
+            let size = glam::vec2(wide * how_big, tall * how_big);
+
+            geometry.push_quad(&Quad::colored(at, size + Vec2::splat(line * 2.0), edge));
+        }
+
+        for (up, tall, along, wide) in chess::glyph(man, BARS) {
+            let at = glam::vec2(spot.x + along * how_big * hand, foot - up * how_big);
+
+            geometry.push_quad(&Quad::colored(
+                at,
+                glam::vec2(wide * how_big, tall * how_big + line),
+                fill,
+            ));
+        }
+    }
+
     fn draw_the_map(&self, geometry: &mut Geometry) {
         use blitzkit::geometry::quad::Quad;
 
@@ -19654,6 +19877,19 @@ impl Game for Arcade {
         let playing = self.playing.now().map(|name| name.to_string());
         self.seen = self.what_i_see();
 
+        // **The arrows start where the crosshair was.** Spec 0361:
+        // a rough look at the board gets you near the square you
+        // meant and the arrows do the last step or two, which is
+        // the whole of why this is not mouse work. After that the
+        // sight is only saying that you are still at the board.
+        let at_the_board = matches!(self.seen, Some(room::Seen::Square(_)));
+
+        if let (false, Some(room::Seen::Square(square))) = (self.was_at_the_board, self.seen) {
+            self.cursor = square;
+        }
+
+        self.was_at_the_board = at_the_board;
+
         // the gate at the top of the bridge, per spec 0058. He asks when
         // you look at him and press Return, you write back, and the
         // leaves swing when what you wrote is one of his. Nothing shuts
@@ -19707,7 +19943,7 @@ impl Game for Arcade {
             // the square in notation, since that is what you are
             // checking you have your sight on; the line under it is
             // whose move it is and what to do about it.
-            (None, Some(room::Seen::Square(square))) => {
+            (None, Some(room::Seen::Square(_))) => {
                 let last = self.chess.wrote.last().map(String::as_str);
                 let how = self.chess.how();
                 let line = match how {
@@ -19730,7 +19966,10 @@ impl Game for Arcade {
                 (
                     Some(match how.result() {
                         Some(result) => String::from(result),
-                        None => board::wrote_square(square),
+                        // **The square the arrows are on and not
+                        // the one the crosshair is**, since that is
+                        // the one Return acts on. Spec 0361.
+                        None => board::wrote_square(self.cursor),
                     }),
                     Some(match how.over() {
                         true => format!("{line} {}", tells::CHESS_AGAIN),
@@ -20065,6 +20304,7 @@ impl Game for Arcade {
 
         // and the map in the corner, per spec 0132.
         self.draw_the_map(geometry);
+        self.draw_the_board(geometry);
 
         // the sight, per spec 0003. Not while a game is up, since there is
         // nothing in this room to point at then.
@@ -26250,6 +26490,7 @@ mod tests {
         one.yaw = way.x.atan2(-way.z);
         one.pitch = way.y.asin();
         one.seen = one.what_i_see();
+        one.cursor = square;
         one
     }
 
@@ -26266,10 +26507,14 @@ mod tests {
         let to = board::at(4, 3);
         let mut one = at_the_board(from);
 
-        assert_eq!(
-            one.seen,
-            Some(room::Seen::Square(from)),
-            "pointing at the king's pawn finds {:?}",
+        // the sight says you are at the board; which square is the
+        // arrows' to say, which is spec 0361 and is why this does
+        // not care which one the ray landed on. What the ray is
+        // worth on its own is
+        // `chess::sight::the_sight_reads_a_man_as_its_own_square`.
+        assert!(
+            matches!(one.seen, Some(room::Seen::Square(_))),
+            "standing at the board the sight found {:?}",
             one.seen
         );
 
@@ -26286,13 +26531,23 @@ mod tests {
             "a king's pawn has two moves, not {marked:?}"
         );
 
-        // now point two squares on and play it
+        // now walk the arrows two squares on and play it
         let mut one = Arcade {
             lifted: Some(from),
-            ..at_the_board(to)
+            ..at_the_board(from)
         };
 
-        assert_eq!(one.seen, Some(room::Seen::Square(to)));
+        for _ in 0..2 {
+            assert!(
+                one.work_a_toy(
+                    &KeyboardInput::new(KeyboardKey::Up, KeyboardKeyState::Pressed, false),
+                    true
+                ),
+                "the board did not want the up arrow"
+            );
+        }
+
+        assert_eq!(one.cursor, to, "two ups did not walk two ranks");
 
         one.use_what_i_see();
 
@@ -26355,8 +26610,65 @@ mod tests {
         assert!(one.lifted.is_none(), "a black man came up for white's hand");
     }
 
+    /// Spec 0361: the arrows walk the board rather than your head,
+    /// and only while you are looking at it.
+    ///
+    /// **Which is the rule the whole room is built on.** Spec 0003:
+    /// a room offers what you are looking at, and the arrows work
+    /// the toy the sight is on and walk you when it is on nothing.
+    /// The control is the second half: turned away, the same key
+    /// turns you and leaves the cursor where it was.
+    #[test]
+    fn the_arrows_walk_the_board_rather_than_your_head() {
+        let mut one = at_the_board(board::at(4, 1));
+        let press = |key| KeyboardInput::new(key, KeyboardKeyState::Pressed, false);
+
+        assert!(
+            one.work_a_toy(&press(KeyboardKey::Right), true),
+            "the board did not want the right arrow"
+        );
+        assert_eq!(one.cursor, board::at(5, 1), "right did not go a file over");
+
+        let yaw = one.yaw;
+        one.aimed_and_moved(1.0 / 60.0);
+
+        assert!(
+            (one.yaw - yaw).abs() < 1e-4,
+            "an arrow at the board turned you by {:.3}",
+            one.yaw - yaw
+        );
+
+        // the edges hold, because a board has eight files
+        for _ in 0..9 {
+            one.work_a_toy(&press(KeyboardKey::Right), true);
+        }
+
+        assert_eq!(
+            one.cursor,
+            board::at(7, 1),
+            "the cursor walked off the h file"
+        );
+
+        // and the control: turned away, the arrows are yours again
+        one.yaw = 0.0;
+        one.seen = one.what_i_see();
+
+        assert!(
+            !matches!(one.seen, Some(room::Seen::Square(_))),
+            "turned away the sight still found the board"
+        );
+
+        let was = one.cursor;
+
+        assert!(
+            !one.work_a_toy(&press(KeyboardKey::Left), true),
+            "the board took an arrow with nobody looking at it"
+        );
+        assert_eq!(one.cursor, was, "the cursor moved with nobody at the board");
+    }
+
     /// Spec 0101: R puts back whatever the sight is on, and keeps the door
-    /// for when it is on nothing."""
+    /// for when it is on nothing.""""""
     ///
     /// **Four toys and the thing that is not a toy**, because the value of
     /// one key is that it means one thing everywhere, and the way that
