@@ -247,6 +247,10 @@ fn eased_eye(half: f32, eye: f32, feet: f32, dt: f32) -> (f32, f32) {
     )
 }
 
+/// How long the lean over the chess board takes to catch the wheel up,
+/// in seconds. Spec 0373.
+const STUDY_LAGS: f32 = 0.12;
+
 /// How fast the view rolls from one up to another, in degrees a second.
 ///
 /// **Because the hand-off at the crown is twenty degrees in one frame.**
@@ -2847,6 +2851,10 @@ struct Arcade {
     was_at_the_board: bool,
     /// A piece on its way, and when it set off.
     sliding: Option<(board::Move, f32)>,
+    /// How far in over the board the wheel has asked the eye to go,
+    /// nought to one, and how far it has got. Spec 0373.
+    studying_to: f32,
+    studying: f32,
     /// The opponent, thinking a root move each frame.
     pondering: Option<board::Pondering>,
     showing_solid: bool,
@@ -3594,6 +3602,8 @@ impl Arcade {
             cursor: board::at(4, 1),
             was_at_the_board: false,
             sliding: None,
+            studying_to: 0.0,
+            studying: 0.0,
             pondering: None,
             showing_solid: false,
             showing_edges: false,
@@ -4920,6 +4930,34 @@ impl Arcade {
         }
 
         went
+    }
+
+    /// Walks `studying` towards what the wheel asked for, and lets go
+    /// of the whole thing from far enough away. Spec 0373.
+    ///
+    /// **Eased, because a wheel is not.** A trackpad arrives smooth
+    /// and a mouse arrives in notches of a sixteenth of the way, so
+    /// read straight the same gesture is a glide on one and a series
+    /// of jumps on the other.
+    ///
+    /// **And let go by distance as well as by hand.** Walking drops
+    /// it, but `--pose`, the tour and the walk home all move the body
+    /// without a key, and a leaned-in eye orbiting a board two rooms
+    /// away is a camera nobody can account for.
+    fn ease_the_study(&mut self, dt: f32) {
+        if self.at.distance(chess::at(self.room.reaches)) > chess::STUDY_LETS_GO {
+            (self.studying_to, self.studying) = (0.0, 0.0);
+
+            return;
+        }
+
+        let by = (dt / STUDY_LAGS).min(1.0);
+
+        self.studying += (self.studying_to - self.studying) * by;
+
+        if self.studying_to <= 0.0 && self.studying < 1e-3 {
+            self.studying = 0.0;
+        }
     }
 
     /// Puts the eye at a height and leaves nothing of where it was.
@@ -16633,8 +16671,33 @@ impl Arcade {
     /// is what it has always been.
     fn looking_from(&self) -> Vec3 {
         let over = self.over();
+        let stood = self.at + over * (EYE - self.eye_behind) - self.trailing;
 
-        self.at + over * (EYE - self.eye_behind) - self.trailing
+        self.studied(stood).0
+    }
+
+    /// The eye and the look while leaning over the chess board, which
+    /// at nought is the two it was given. Spec 0373.
+    ///
+    /// **One account, read by both.** `looking_from` and `facing` are
+    /// where the camera is and what it looks along, and everything
+    /// else in this building asks them rather than the mouse: the
+    /// sight, the lamps, the ear. Leaning in here rather than in
+    /// `draw` is what keeps the panel up, since the sight is cast
+    /// from the leaned-in eye and so still lands on the board.
+    fn studied(&self, stood: Vec3) -> (Vec3, Vec3) {
+        let facing = self.facing_from_the_mouse();
+
+        if self.studying <= 0.0 {
+            return (stood, facing);
+        }
+
+        chess::studied(
+            chess::studying_at(self.room.reaches),
+            stood,
+            facing,
+            self.studying,
+        )
     }
 
     /// Whether the sky's own weather is on you where you are standing.
@@ -16852,6 +16915,19 @@ impl Arcade {
     }
 
     fn facing(&self) -> Vec3 {
+        if self.studying <= 0.0 {
+            return self.facing_from_the_mouse();
+        }
+
+        let over = self.over();
+
+        self.studied(self.at + over * (EYE - self.eye_behind) - self.trailing)
+            .1
+    }
+
+    /// What the mouse alone says you are looking along, before spec
+    /// 0373's lean turns it onto the board.
+    fn facing_from_the_mouse(&self) -> Vec3 {
         // **The eye's own frame where the eye is holding one**, per spec
         // 0351, which is the same vector this builds and carries a roll
         // besides. `aimed_from` is this line read backwards.
@@ -19473,6 +19549,8 @@ impl Game for Arcade {
         self.has_run = true;
 
         self.since += dt;
+
+        self.ease_the_study(dt);
 
         // and where you stood when the strike flashed, per spec 0348. The
         // bolt is placed from it rather than from where you are now, so it
@@ -24349,10 +24427,14 @@ impl Game for Arcade {
         }
 
         match input.key {
-            KeyboardKey::W => self.walking[0] = held,
-            KeyboardKey::S => self.walking[1] = held,
-            KeyboardKey::A => self.walking[2] = held,
-            KeyboardKey::D => self.walking[3] = held,
+            // **And a hand on any of them is done looking.** Spec
+            // 0373: leaning over the board has no key to leave by,
+            // because wanting to walk is the whole of what leaving
+            // means and the wheel is the other way out.
+            KeyboardKey::W => (self.walking[0], self.studying_to) = (held, 0.0),
+            KeyboardKey::S => (self.walking[1], self.studying_to) = (held, 0.0),
+            KeyboardKey::A => (self.walking[2], self.studying_to) = (held, 0.0),
+            KeyboardKey::D => (self.walking[3], self.studying_to) = (held, 0.0),
             KeyboardKey::Return if held => {
                 self.use_what_i_see();
             }
@@ -24555,6 +24637,22 @@ impl Game for Arcade {
         } else {
             self.wants_lock = true;
         }
+    }
+
+    /// Spec 0373: the wheel leans you in over the chess board.
+    ///
+    /// **Only from the board, and always back out of it.** Starting
+    /// it asks that the sight be on a square, so the gesture does
+    /// nothing anywhere else in the building; coming back out does
+    /// not, or a scroll that overshot would strand you.
+    fn mouse_wheel(&mut self, delta: Vec2) {
+        let at_the_board = matches!(self.seen, Some(room::Seen::Square(_)));
+
+        if !at_the_board && self.studying_to <= 0.0 {
+            return;
+        }
+
+        self.studying_to = (self.studying_to + delta.y * chess::STUDY_RATE).clamp(0.0, 1.0);
     }
 
     fn mouse_motion(&mut self, delta: Vec2) {
@@ -26742,6 +26840,104 @@ mod tests {
         assert!(
             one.lifted.is_none(),
             "a black piece came up for white's hand"
+        );
+    }
+
+    /// Spec 0373: the wheel leans you in over the board.
+    ///
+    /// **Four things, because they are one gesture.** It starts only
+    /// from the board, it ends in an orbit of it, the sight is still
+    /// on a square from in there, and a hand on W gives the view
+    /// back. Any of the four on its own is a camera you can get
+    /// stuck in or one that never moves.
+    #[test]
+    fn the_wheel_leans_you_in_over_the_board() {
+        let mut one = at_the_board(board::at(4, 1));
+        let (stood, looked) = (one.looking_from(), one.facing());
+
+        // at nought it is the view you had, to the bit, which is
+        // what lets this live in `looking_from` rather than behind
+        // a branch at every call of it
+        assert_eq!(one.looking_from(), stood, "a view at rest moved");
+        assert_eq!(one.facing(), looked, "a look at rest turned");
+
+        blitzkit::Game::mouse_wheel(&mut one, glam::vec2(0.0, 16.0 * 8.0));
+
+        assert!(
+            one.studying_to >= 1.0,
+            "eight notches got {:.2} of the way in",
+            one.studying_to
+        );
+
+        for _ in 0..240 {
+            one.ease_the_study(1.0 / 60.0);
+        }
+
+        assert!(one.studying > 0.99, "the ease stalled at {}", one.studying);
+
+        let middle = chess::studying_at(one.room.reaches);
+        let near = one.looking_from().distance(middle);
+
+        assert!(
+            (near - chess::STUDY_NEAR).abs() < 1e-4,
+            "leaned all the way in the eye is {:.4} from the board",
+            near
+        );
+        assert!(
+            one.facing().dot((middle - one.looking_from()).normalize()) > 0.9999,
+            "leaned all the way in the look is not on the board"
+        );
+
+        // and the panel stays, which is the half of this he asked
+        // for by name: the sight is cast from the leaned-in eye and
+        // so still lands on a square
+        one.seen = one.what_i_see();
+
+        assert!(
+            matches!(one.seen, Some(room::Seen::Square(_))),
+            "leaned in, the sight found {:?} and the panel went out",
+            one.seen
+        );
+
+        // a hand on W is done looking
+        one.process_keyboard(KeyboardInput {
+            key: KeyboardKey::W,
+            state: KeyboardKeyState::Pressed,
+            repeat: false,
+        });
+
+        assert_eq!(one.studying_to, 0.0, "walking did not let go of the view");
+
+        for _ in 0..240 {
+            one.ease_the_study(1.0 / 60.0);
+        }
+
+        assert_eq!(one.studying, 0.0, "it never came all the way back");
+        assert_eq!(one.looking_from(), stood, "the eye did not come home");
+    }
+
+    /// Spec 0373: and nowhere else in the building.
+    ///
+    /// **The control.** `mouse_wheel` is the one gesture this had
+    /// left, so a reading of it that ignored the sight would have
+    /// every room in the building orbiting a chess board in another
+    /// wing.
+    #[test]
+    fn the_wheel_does_nothing_away_from_the_board() {
+        let mut one = Arcade::new();
+
+        one.seen = one.what_i_see();
+
+        assert!(
+            !matches!(one.seen, Some(room::Seen::Square(_))),
+            "this test starts at the board, so it proves nothing"
+        );
+
+        blitzkit::Game::mouse_wheel(&mut one, glam::vec2(0.0, 16.0 * 8.0));
+
+        assert_eq!(
+            one.studying_to, 0.0,
+            "the wheel leaned somebody in from outside the room"
         );
     }
 

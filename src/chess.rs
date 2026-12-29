@@ -2546,6 +2546,65 @@ mod tests {
         }
     }
 
+    /// Spec 0373: at nought the lean is where you already were.
+    ///
+    /// **To the bit, which is the whole design.** This lives inside
+    /// `looking_from` and `facing` rather than behind a branch at
+    /// each of their thirty-odd callers, so every frame in the
+    /// building runs through it. A lean that was nearly nothing at
+    /// nought would be a building that swam.
+    #[test]
+    fn leaning_in_at_nought_is_where_you_stood() {
+        let middle = studying_at(1.0);
+
+        for n in 0..24 {
+            let turn = n as f32 / 24.0 * std::f32::consts::TAU;
+            let eye = middle + vec3(turn.cos() * 0.7, 0.8, turn.sin() * 0.7);
+            let facing = vec3(turn.sin(), -0.4, turn.cos()).normalize();
+
+            assert_eq!(
+                studied(middle, eye, facing, 0.0),
+                (eye, facing),
+                "the lean moved an eye that had not asked"
+            );
+        }
+    }
+
+    /// Spec 0373: and all the way in it is an orbit of the board.
+    ///
+    /// **Including from under it.** The mouse can point anywhere,
+    /// and an orbit read straight from a look that goes upward puts
+    /// the eye inside the table, where there is nothing to see and
+    /// no way out but the wheel.
+    #[test]
+    fn leaning_all_the_way_in_is_an_orbit_above_the_table() {
+        let middle = studying_at(1.0);
+        let eye = middle + vec3(0.0, 0.8, -0.6);
+
+        for n in 0..32 {
+            let turn = n as f32 / 32.0 * std::f32::consts::TAU;
+            // every pitch, the ones that look up included
+            let facing = vec3(turn.cos() * 0.6, turn.sin(), -0.8).normalize();
+            let (from, look) = studied(middle, eye, facing, 1.0);
+
+            assert!(
+                from.y >= UP + STUDY_FLOOR - 1e-6,
+                "the lean put the eye {:.4} up, which is inside the table",
+                from.y
+            );
+            assert!(
+                look.dot((middle - from).normalize()) > 0.9999,
+                "the lean looks {:.4} off the board",
+                look.dot((middle - from).normalize())
+            );
+            assert!(
+                from.distance(middle) <= STUDY_NEAR + 1e-6,
+                "the lean stopped {:.4} out, further than it is meant to go",
+                from.distance(middle)
+            );
+        }
+    }
+
     /// Spec 0372: the mitre is cut across.
     ///
     /// **A quarter of the way round is the slit's own side**, which
@@ -3190,6 +3249,86 @@ pub const MARK_UP: f32 = 0.0035;
 ///
 /// **One ray and one answer**, per spec 0360. A piece stands on a
 /// square, so pointing at the piece is pointing at the square, which is
+/// Leaning in over the set. Spec 0373.
+///
+/// **The one thing a chair cannot give you.** Jake, with the board
+/// and the panel in one frame: *there should be some way to get 3d
+/// view in all its glory, zoom in and rotate while keeping the
+/// overlay.* A piece is three centimetres and a seat is half a
+/// metre away, so the set that six specs went into is a thumbnail
+/// from the only place you are allowed to stand.
+///
+/// **No mode and no new key.** The wheel is the gesture, and it is
+/// the one gesture the building had not spent. Scrolling in slides
+/// the eye off your own head and onto an orbit about the board, and
+/// scrolling back out puts it where it was: at nought this returns
+/// what it was given, so there is nothing to enter and nothing to
+/// leave. Walking lets go of it, because a hand on W means you are
+/// done looking.
+///
+/// **Both halves move together.** The eye travels to the orbit and
+/// the look turns onto the middle over the same number, so a view
+/// part way in is a view and not a lurch. By the end the mouse is
+/// turning you round the board rather than turning your head, which
+/// is the rotate half of what he asked for, and the panel stays up
+/// because the sight is still on the board, which is the overlay
+/// half.
+pub const STUDY_NEAR: f32 = 0.19;
+
+/// How far over the board's face the orbit looks, so the view
+/// centres on the pieces rather than on the wood.
+pub const STUDY_OVER: f32 = 0.030;
+
+/// How far above the table the eye may not sink below, since an
+/// orbit taken from under the board is an orbit inside it.
+pub const STUDY_FLOOR: f32 = 0.020;
+
+/// How much of the way in one pixel of wheel travel is worth. A
+/// mouse's notch is sixteen pixels, so a little over four of them
+/// goes the whole way.
+pub const STUDY_RATE: f32 = 0.0150;
+
+/// How far from the board the body may be and still be studying it.
+pub const STUDY_LETS_GO: f32 = 2.0;
+
+/// What the orbit is about: the middle of the board, a little over
+/// its face.
+pub fn studying_at(reaches: f32) -> Vec3 {
+    let middle = at(reaches);
+
+    vec3(middle.x, UP + STUDY_OVER, middle.z)
+}
+
+/// Where the eye is and what it looks along, `how_far` of the way in
+/// from standing to leaning over the set.
+///
+/// At nought this is the eye and the facing it was given, to the
+/// bit, which is what lets the whole thing be one number with no
+/// state behind it.
+pub fn studied(middle: Vec3, eye: Vec3, facing: Vec3, how_far: f32) -> (Vec3, Vec3) {
+    let part = how_far.clamp(0.0, 1.0);
+
+    // **Handed straight back at nought**, since a lerp of nought
+    // still renormalises and comes back a bit or two off. This is
+    // read every frame from inside `looking_from`, so a view at rest
+    // has to be the view it was given and not a rounding of it.
+    if part <= 0.0 {
+        return (eye, facing);
+    }
+
+    let mut from = eye.lerp(middle - facing * STUDY_NEAR, part);
+
+    // **Above the table whatever the mouse says.** Looking up from
+    // the orbit puts the eye below the board, and the view from in
+    // there is the inside of the table with no way out but the
+    // wheel. Held up, the same look is a grazing one across the set.
+    from.y = from.y.max(UP + STUDY_FLOOR);
+
+    let onto = (middle - from).normalize_or_zero();
+
+    (from, facing.lerp(onto, part).normalize_or_zero())
+}
+
 /// what makes taking a piece the same gesture as moving to an empty
 /// one. `standing` says which squares have a piece on them: those get a
 /// box the height of the tallest piece and the rest get the board's own
