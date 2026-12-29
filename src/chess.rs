@@ -1308,6 +1308,13 @@ pub fn knight_mesh() -> blitzkit::mesh::MeshData {
 
     mesh.extend(&blitzkit::mesh::MeshData::surface(SIDES, 14, knight_muzzle));
     mesh.extend(&blitzkit::mesh::MeshData::surface(SIDES, 18, knight_mane));
+
+    for hand in [1.0f32, -1.0] {
+        mesh.extend(&blitzkit::mesh::MeshData::surface(SIDES, 12, |u, v| {
+            knight_ear(hand, u, v)
+        }));
+    }
+
     mesh.compute_normals();
 
     mesh
@@ -1375,22 +1382,74 @@ pub fn glyph_tall(drawn: &[(f32, f32, f32, f32)]) -> f32 {
         .fold(0.0f32, f32::max)
 }
 
-/// A knight's ears. Spec 0366.
+/// A knight's ears. Spec 0366, and swept rather than boxed since
+/// spec 0371.
 ///
 /// **What made it a thumb.** Its section is an ellipse swept up the
 /// spine, so the shape can have a muzzle and a jaw, since those are
 /// a long section at a height, and cannot have an ear, since an ear
 /// is two of something at one height. Jake, looking at the set: *the
-/// knight just looks like a thumb.* Two boxes on the poll is the
-/// same answer as the king's cross.
+/// knight just looks like a thumb.* Two boxes on the poll was the
+/// same answer as the king's cross, and it worked at the distance
+/// the room is seen from.
+///
+/// **Then they were two boxes.** Jake, a day later: *the ears do
+/// read as rectangle slabs.* They do, because that is what they
+/// were. An ear is the one thing on this piece that is a spike:
+/// widest a third of the way up and a point at the top, which no
+/// cube is at any size.
+///
+/// **Rings that stay level, and a centre that walks.** The boxes
+/// leaned and splayed by two rotations, and a turned ring is no
+/// longer level once you turn it, which puts a ring's own top and
+/// bottom at different heights and leaves [`silhouette`] reading a
+/// height that is not the height. So the lean and the splay are
+/// slopes here rather than angles: the ring stays in its plane and
+/// its middle walks back and out as it rises. Every part of this
+/// knight is now read exactly where it is drawn.
 pub const EARS_AT: f32 = 0.0062;
 pub const EARS_FROM: f32 = 0.0530;
 pub const EARS_BACK: f32 = -0.0030;
-pub const EAR_UP: f32 = 0.0120;
-pub const EAR_WIDE: f32 = 0.0050;
-pub const EAR_DEEP: f32 = 0.0040;
-pub const EAR_LEAN: f32 = 0.314;
-pub const EAR_SPLAY: f32 = 0.244;
+
+/// How far back and out the ear walks for each millimetre it rises,
+/// which is what the two rotations were.
+pub const EAR_LEAN: f32 = 0.325;
+pub const EAR_SPLAY: f32 = 0.249;
+
+/// How long fore and aft an ear's section is, against how wide. An
+/// ear is flatter than it is broad, and the way round matters: a
+/// horse's ear is a cup facing forward.
+pub const EAR_DEEP_OF_WIDE: f32 = 0.84;
+
+/// How wide the ear is at each step up its own height.
+const EAR: [(f32, f32); 7] = [
+    (0.0000, 0.0000),
+    (0.0014, 0.0056),
+    (0.0036, 0.0060),
+    (0.0064, 0.0050),
+    (0.0092, 0.0034),
+    (0.0114, 0.0017),
+    (0.0125, 0.0000),
+];
+
+/// One point of an ear's surface, `hand` being `1.0` for the one on
+/// the piece's right and `-1.0` for the other.
+///
+/// **A rotation and not a mirror**, so both ears wind the same way
+/// and neither is drawn inside out. The two differ by the sign of
+/// the splay and of where they sit, which are a slope and an offset.
+///
+/// Its foot is a point inside the crest, so no end wants a cap.
+pub fn knight_ear(hand: f32, u: f32, v: f32) -> Vec3 {
+    let (up, wide) = shaped(&EAR, v);
+    let round = -u * std::f32::consts::TAU;
+
+    vec3(
+        (EARS_AT + up * EAR_SPLAY) * hand + round.cos() * wide * 0.5,
+        EARS_FROM + up,
+        EARS_BACK - up * EAR_LEAN + round.sin() * wide * EAR_DEEP_OF_WIDE * 0.5,
+    )
+}
 
 /// More of them and narrower, which is the difference between a
 /// castle and a crown. Spec 0365.
@@ -1418,28 +1477,9 @@ pub const POINT_DEEP: f32 = 0.0040;
 /// bars of the flat drawing by the same amount, which is the same
 /// fact asked twice. Anything else is the two lists that drift.
 pub fn crown(piece: Piece) -> Vec<(Vec3, Quat, Vec3)> {
-    if piece == Piece::Knight {
-        // leaned back off the poll and splayed out, which is the
-        // one of these that is not a ring round an axis
-        let lean = Quat::from_rotation_x(-EAR_LEAN);
-        let middle = EAR_UP * 0.5;
-
-        return [1.0f32, -1.0]
-            .iter()
-            .map(|hand| {
-                (
-                    vec3(
-                        EARS_AT * hand,
-                        EARS_FROM + middle * EAR_LEAN.cos(),
-                        EARS_BACK - middle * EAR_LEAN.sin(),
-                    ),
-                    Quat::from_rotation_z(-EAR_SPLAY * hand) * lean,
-                    vec3(EAR_WIDE, EAR_UP, EAR_DEEP),
-                )
-            })
-            .collect();
-    }
-
+    // **And no longer the knight's ears.** They were two boxes here
+    // until spec 0371 made them swept and put them in the knight's
+    // own mesh, which is where everything a box cannot be belongs.
     let (count, from, at, up, wide, deep) = match piece {
         Piece::Rook => (
             MERLONS,
@@ -1487,19 +1527,10 @@ pub fn crown(piece: Piece) -> Vec<(Vec3, Quat, Vec3)> {
 /// are the room's own numbers, so a block that moves there moves
 /// here.
 pub fn crown_glyph(piece: Piece) -> Vec<(f32, f32, f32, f32)> {
-    // the knight is drawn from the side, so its two ears are one
-    // shape behind the other and the drawing shows one of them,
-    // leaning back off the top of the head
-    if piece == Piece::Knight {
-        let back = EARS_BACK - EAR_UP * EAR_LEAN.sin() * 0.5;
-        let reach = EAR_DEEP * 0.5 + EAR_UP * EAR_LEAN.sin() * 0.5;
-        let up = EAR_UP * EAR_LEAN.cos();
-
-        return vec![
-            (EARS_FROM + up * 0.25, up * 0.5, back, reach * 2.0),
-            (EARS_FROM + up * 0.75, up * 0.5, back - reach * 0.4, reach),
-        ];
-    }
+    // **And nothing of the knight.** Its ears were two quads here,
+    // standing in for two boxes, until spec 0371 swept them: they
+    // are part of its mesh now, so `silhouette` reads them where it
+    // reads its muzzle and its mane and this has nothing to add.
 
     // **The king's cross, drawn fatter than it is.** Spec 0367. It
     // was folded into the bands of the silhouette, which is honest
@@ -1600,7 +1631,11 @@ pub fn tall(piece: Piece) -> f32 {
     match piece {
         Piece::Pawn => highest(pawn_profile),
         Piece::Rook => highest(rook_profile),
-        Piece::Knight => knight_at(1.0).0,
+        // **Its ear and not its crest, since spec 0371.** The ears
+        // were boxes and `glyph_tall` below took them in; now they
+        // are swept into the mesh, so the highest of the knight's
+        // four parts is this one's own last row.
+        Piece::Knight => knight_at(1.0).0.max(knight_ear(1.0, 0.0, 1.0).y),
         Piece::Bishop => highest(bishop_profile),
         Piece::Queen => highest(queen_profile),
         Piece::King => CROSS_FROM + CROSS_UP,
@@ -1793,7 +1828,12 @@ mod tests {
         // it, so her teeth no longer reach past her own turning. She
         // was in this list and it failed here, which is the control
         // doing its job on the list rather than on the code.
-        for piece in [Piece::Rook, Piece::Knight, Piece::King] {
+        //
+        // **Nor the knight, since 0371.** Its ears were the two
+        // blocks that reached past its silhouette and they are
+        // swept into the mesh now, so the silhouette is the whole
+        // of it and there is nothing left over to find.
+        for piece in [Piece::Rook, Piece::King] {
             let turning = silhouette_tall(&silhouette(piece, BARS));
 
             assert!(
@@ -1887,10 +1927,10 @@ mod tests {
 
         assert_eq!(rook.len(), 3, "a rook wants three merlons drawn");
         assert_eq!(queen.len(), 10, "a queen wants five points, in two steps");
-        assert_eq!(
-            crown_glyph(Piece::Knight).len(),
-            2,
-            "a knight wants an ear, in two steps"
+        assert!(
+            crown_glyph(Piece::Knight).is_empty(),
+            "a knight's ears are swept into its own mesh since spec 0371, so \
+             nothing here stands in for them"
         );
         assert_eq!(
             crown_glyph(Piece::King).len(),
@@ -2240,11 +2280,11 @@ mod tests {
         // since spec 0370 the nose is not even part of the same
         // sweep: a muzzle or a mane that hangs over the square would
         // have gone unread had this kept asking the body alone
-        for part in [
-            knight_point as fn(f32, f32) -> Vec3,
-            knight_muzzle,
-            knight_mane,
-        ] {
+        let ear = |u, v| knight_ear(1.0, u, v);
+        let knight: [&dyn Fn(f32, f32) -> Vec3; 4] =
+            [&knight_point, &knight_muzzle, &knight_mane, &ear];
+
+        for part in knight {
             for n in 0..=200 {
                 let at = part(0.25, n as f32 / 200.0);
                 let behind = part(0.75, n as f32 / 200.0);
@@ -2283,11 +2323,11 @@ mod tests {
         let window = 0.0012;
         let (mut across, mut hind, mut fore) = (0.0f32, f32::INFINITY, f32::NEG_INFINITY);
 
-        for part in [
-            knight_point as fn(f32, f32) -> Vec3,
-            knight_muzzle,
-            knight_mane,
-        ] {
+        let ear = |u, v| knight_ear(1.0, u, v);
+        let knight: [&dyn Fn(f32, f32) -> Vec3; 4] =
+            [&knight_point, &knight_muzzle, &knight_mane, &ear];
+
+        for part in knight {
             for n in 0..=STEPS {
                 let v = n as f32 / STEPS as f32;
                 let side = part(0.0, v);
@@ -2426,6 +2466,86 @@ mod tests {
                 up,
                 front,
                 back
+            );
+        }
+    }
+
+    /// Spec 0371: an ear is a spike.
+    ///
+    /// **Jake, of the two boxes 0366 put there:** *the ears do read
+    /// as rectangle slabs.* A box is the same width all the way up
+    /// and an ear is not: it is widest low down and a point at the
+    /// top, which is the whole of what tells the two apart at any
+    /// size.
+    #[test]
+    fn an_ear_is_a_spike_and_not_a_slab() {
+        // a quarter of the way round is one side of the section and
+        // three quarters the other, so this is its width
+        let across = |v: f32| knight_ear(1.0, 0.0, v).x - knight_ear(1.0, 0.5, v).x;
+        let (mut where_widest, mut widest) = (0.0f32, 0.0f32);
+
+        for n in 0..=40 {
+            let v = n as f32 / 40.0;
+
+            if across(v) > widest {
+                where_widest = v;
+                widest = across(v);
+            }
+        }
+
+        assert!(
+            where_widest < 0.4,
+            "an ear is widest {:.2} of the way up, so it is a wedge standing \
+             on its narrow end",
+            where_widest
+        );
+        assert!(
+            across(0.85) < widest / 3.0,
+            "an ear is {:.4} across near its top against {:.4} at its widest, \
+             so it is a slab",
+            across(0.85),
+            widest
+        );
+        assert!(
+            across(1.0) < 1e-5,
+            "an ear ends {:.4} across rather than at a point, so its top is \
+             a hole you can see in through",
+            across(1.0)
+        );
+    }
+
+    /// Spec 0371: and it grows out of the crest.
+    ///
+    /// **Its foot is a point inside the head.** A sweep whose first
+    /// ring has any size at all leaves a hole, and one that starts
+    /// outside the piece is an ear standing beside the head rather
+    /// than on it.
+    #[test]
+    fn an_ear_grows_out_of_the_crest() {
+        for hand in [1.0f32, -1.0] {
+            let foot = knight_ear(hand, 0.0, 0.0);
+
+            assert!(
+                (foot - knight_ear(hand, 0.5, 0.0)).length() < 1e-5,
+                "an ear's foot is a ring rather than a point, so there is a \
+                 hole where it meets the head"
+            );
+
+            let mut inside = false;
+
+            for n in 0..=800 {
+                let (up, fore, wide, long) = knight_at(n as f32 / 800.0);
+
+                inside = inside
+                    || ((up - foot.y).abs() < 0.0004
+                        && foot.x.abs() < wide * 0.5
+                        && (foot.z - fore).abs() < long * 0.5);
+            }
+
+            assert!(
+                inside,
+                "an ear's foot at {:.4} {:.4} {:.4} is outside the crest",
+                foot.x, foot.y, foot.z
             );
         }
     }
@@ -3500,7 +3620,7 @@ pub fn silhouette(piece: Piece, bands: usize) -> Vec<(f32, f32, f32)> {
     // the way round a section is its hindmost point and three
     // quarters its foremost, so this asks the same functions the
     // mesh is built from.
-    let span = |point: fn(f32, f32) -> Vec3, v: f32| -> (f32, f32, f32) {
+    let span = |point: &dyn Fn(f32, f32) -> Vec3, v: f32| -> (f32, f32, f32) {
         let (hind, fore) = (point(0.25, v), point(0.75, v));
 
         (fore.y, hind.z, fore.z)
@@ -3514,9 +3634,10 @@ pub fn silhouette(piece: Piece, bands: usize) -> Vec<(f32, f32, f32)> {
                 let v = n as f32 / SAMPLES as f32;
 
                 [
-                    span(knight_point, v),
-                    span(knight_muzzle, v),
-                    span(knight_mane, v),
+                    span(&knight_point, v),
+                    span(&knight_muzzle, v),
+                    span(&knight_mane, v),
+                    span(&|u, v| knight_ear(1.0, u, v), v),
                 ]
             })
             .collect(),
