@@ -1337,8 +1337,16 @@ pub const GRAVEL: Vec4 = vec4(0.78, 0.76, 0.70, 1.0);
 /// keys look around". Told what to press and then what it does, a line reads
 /// as instructions; told the other way round it reads as a description of a
 /// machine.
+///
+/// **And it works what you are looking at, not the toy.** Spec 0376.
+/// Jake, having taken the word off the card: *yeah change HELP too.*
+/// Chess is a game and the gallery is exhibits, and one word over all of
+/// them is a word that fits none. This line is the one place in the
+/// building that cannot be specific, since it is drawn before you have
+/// walked up to anything, so it names no kind at all rather than the
+/// wrong one.
 pub const HELP: &str =
-    "Use WASD and the mouse to get about. Hold Shift to run, Space to jump. Press the arrow keys to look around, or to work the toy you are looking at. Press Escape to quit.";
+    "[COPY - Jake] Use WASD and the mouse to get about. Hold Shift to run, Space to jump. Press the arrow keys to look around, or to work what you are looking at. Press Escape to quit.";
 pub const SYSTEM_HELP: &str =
     "Use WASD and the mouse to get about. Hold Shift to run. Press L to switch modes. Press Escape to quit.";
 pub const WINK: &str = "If you know, you know. If you don't, play with one.";

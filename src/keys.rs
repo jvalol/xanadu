@@ -89,6 +89,11 @@ pub enum Needs {
     TheBoardsView,
     /// The arrows to be the dive's, in the mandelbrot exhibit. Spec 0376.
     TheDive,
+    /// Anything at all in hand that changes the keys, for the row that
+    /// offers the card of them. Spec 0376: with nothing in hand there is
+    /// no card, so a row offering it would offer a key that does
+    /// nothing.
+    AnyToy,
 }
 
 /// The one toy you have hold of that changes what the keys mean.
@@ -134,6 +139,7 @@ impl Needs {
             Self::TheBoard => here.changed == Some(Changes::Board),
             Self::TheBoardsView => here.changed == Some(Changes::BoardsView),
             Self::TheDive => here.changed == Some(Changes::Dive),
+            Self::AnyToy => here.changed.is_some(),
         }
     }
 }
@@ -159,6 +165,11 @@ pub struct Bound {
     pub group: Group,
     /// What has to be true where you stand for this to be shown.
     pub needs: Needs,
+    /// What this row says instead of `does` when something is in hand
+    /// that changes the keys. Spec 0376, and one row uses it: the key
+    /// that shows a toy's own card can name that toy, and a row naming
+    /// a thing reads better than a row naming the kind of thing.
+    pub per_toy: Option<fn(Changes) -> &'static str>,
 }
 
 /// The heading over each group.
@@ -174,6 +185,21 @@ pub fn heading(group: Group) -> &'static str {
         Group::About => "Getting about",
         Group::Looking => "Looking at the building itself",
         Group::Toy => naming(Changes::Board),
+    }
+}
+
+/// What a row offering the card says, which names the thing rather than
+/// the kind of thing. Spec 0376.
+///
+/// **Because a row that fits every toy fits none of them.** Jake:
+/// *"show the keys for what you are using" could easily be "show the
+/// keys to play chess" or "show the keys to navigate mandelbrot" [...]
+/// in general, user facing language should be specific.* The row is only
+/// offered with something in hand, so there is always a name to use.
+pub fn showing(changed: Changes) -> &'static str {
+    match changed {
+        Changes::Board | Changes::BoardsView => "[COPY - Jake] show the keys to play chess",
+        Changes::Dive => "[COPY - Jake] show the keys to navigate the mandelbrot set",
     }
 }
 
@@ -196,6 +222,7 @@ pub const BOUND: &[Bound] = &[
         does: "walk",
         group: About,
         needs: Needs::Nothing,
+        per_toy: None,
     },
     Bound {
         shown: "Shift",
@@ -203,6 +230,7 @@ pub const BOUND: &[Bound] = &[
         does: "run",
         group: About,
         needs: Needs::Nothing,
+        per_toy: None,
     },
     Bound {
         shown: "Space",
@@ -210,6 +238,7 @@ pub const BOUND: &[Bound] = &[
         does: "jump",
         group: About,
         needs: Needs::Nothing,
+        per_toy: None,
     },
     Bound {
         shown: "arrow keys",
@@ -217,6 +246,7 @@ pub const BOUND: &[Bound] = &[
         does: "look around, or work the toy you are looking at",
         group: About,
         needs: Needs::Nothing,
+        per_toy: None,
     },
     Bound {
         shown: "Return",
@@ -224,6 +254,7 @@ pub const BOUND: &[Bound] = &[
         does: "use what you are looking at",
         group: About,
         needs: Needs::Nothing,
+        per_toy: None,
     },
     Bound {
         shown: "R",
@@ -231,6 +262,7 @@ pub const BOUND: &[Bound] = &[
         does: "put back what you are looking at, or go back to the door while flying",
         group: About,
         needs: Needs::Nothing,
+        per_toy: None,
     },
     Bound {
         shown: "L",
@@ -238,6 +270,7 @@ pub const BOUND: &[Bound] = &[
         does: "swing the solar system out, and line it up again",
         group: About,
         needs: Needs::TheOrrery,
+        per_toy: None,
     },
     Bound {
         shown: "H",
@@ -245,13 +278,15 @@ pub const BOUND: &[Bound] = &[
         does: "show this list",
         group: About,
         needs: Needs::Nothing,
+        per_toy: None,
     },
     Bound {
         shown: "K",
         keys: &[K::K],
-        does: "[COPY - Jake] show the keys for what you are using",
+        does: "",
         group: About,
-        needs: Needs::Nothing,
+        needs: Needs::AnyToy,
+        per_toy: Some(showing),
     },
     // **One row and not two, though Shift gives these two jobs.** A key
     // may be in one row only, which `tests::each_key_is_named_once`
@@ -264,6 +299,7 @@ pub const BOUND: &[Bound] = &[
         does: "make this writing bigger or smaller, or with Shift held, move faster or slower",
         group: About,
         needs: Needs::Nothing,
+        per_toy: None,
     },
     Bound {
         shown: "Escape",
@@ -271,6 +307,7 @@ pub const BOUND: &[Bound] = &[
         does: "quit",
         group: About,
         needs: Needs::Nothing,
+        per_toy: None,
     },
     Bound {
         shown: "O",
@@ -278,6 +315,7 @@ pub const BOUND: &[Bound] = &[
         does: "outline everything solid over what is drawn",
         group: Looking,
         needs: Needs::Nothing,
+        per_toy: None,
     },
     Bound {
         shown: "F",
@@ -285,6 +323,7 @@ pub const BOUND: &[Bound] = &[
         does: "show what a frame costs, and which pass of it is the dear one",
         group: Looking,
         needs: Needs::Nothing,
+        per_toy: None,
     },
     Bound {
         shown: "P",
@@ -292,6 +331,7 @@ pub const BOUND: &[Bound] = &[
         does: "look for drawn faces sharing a plane, and outline what it finds",
         group: Looking,
         needs: Needs::Nothing,
+        per_toy: None,
     },
     Bound {
         shown: "E",
@@ -300,6 +340,7 @@ pub const BOUND: &[Bound] = &[
                triangles rather than the surface on them",
         group: Looking,
         needs: Needs::Nothing,
+        per_toy: None,
     },
     Bound {
         shown: "T",
@@ -308,6 +349,7 @@ pub const BOUND: &[Bound] = &[
                 or thinner with Shift",
         group: Looking,
         needs: Needs::Nothing,
+        per_toy: None,
     },
     Bound {
         shown: "B",
@@ -316,6 +358,7 @@ pub const BOUND: &[Bound] = &[
                 or dimmer with Shift",
         group: Looking,
         needs: Needs::Nothing,
+        per_toy: None,
     },
     Bound {
         shown: "M",
@@ -323,6 +366,7 @@ pub const BOUND: &[Bound] = &[
         does: "show or hide the map in the corner",
         group: Looking,
         needs: Needs::TheMap,
+        per_toy: None,
     },
     Bound {
         shown: "N",
@@ -330,6 +374,7 @@ pub const BOUND: &[Bound] = &[
         does: "say where you are standing, on the screen and in the log",
         group: Looking,
         needs: Needs::Nothing,
+        per_toy: None,
     },
     Bound {
         shown: "C",
@@ -337,6 +382,7 @@ pub const BOUND: &[Bound] = &[
         does: "mark the start of a clip, and press it again to mark the end",
         group: Looking,
         needs: Needs::Nothing,
+        per_toy: None,
     },
     Bound {
         shown: "G",
@@ -344,6 +390,7 @@ pub const BOUND: &[Bound] = &[
         does: "walk, fly, and fly through things",
         group: Looking,
         needs: Needs::Nothing,
+        per_toy: None,
     },
     // **The toys that change the promise.** Spec 0376. A row here is
     // offered only where it applies and takes the general row's place
@@ -358,6 +405,7 @@ pub const BOUND: &[Bound] = &[
         does: "[COPY - Jake] step from square to square",
         group: AtAToy,
         needs: Needs::TheBoard,
+        per_toy: None,
     },
     Bound {
         shown: "Return",
@@ -365,6 +413,7 @@ pub const BOUND: &[Bound] = &[
         does: "[COPY - Jake] lift the piece you are on, then set it down",
         group: AtAToy,
         needs: Needs::TheBoard,
+        per_toy: None,
     },
     Bound {
         shown: "V",
@@ -372,6 +421,7 @@ pub const BOUND: &[Bound] = &[
         does: "[COPY - Jake] see up close",
         group: AtAToy,
         needs: Needs::TheBoard,
+        per_toy: None,
     },
     Bound {
         shown: "the mouse",
@@ -379,6 +429,7 @@ pub const BOUND: &[Bound] = &[
         does: "[COPY - Jake] turn round the set",
         group: AtAToy,
         needs: Needs::TheBoardsView,
+        per_toy: None,
     },
     Bound {
         shown: "WASD",
@@ -386,6 +437,7 @@ pub const BOUND: &[Bound] = &[
         does: "[COPY - Jake] slide across the board",
         group: AtAToy,
         needs: Needs::TheBoardsView,
+        per_toy: None,
     },
     Bound {
         shown: "Shift",
@@ -393,6 +445,7 @@ pub const BOUND: &[Bound] = &[
         does: "[COPY - Jake] slide faster",
         group: AtAToy,
         needs: Needs::TheBoardsView,
+        per_toy: None,
     },
     Bound {
         shown: "the wheel",
@@ -400,6 +453,7 @@ pub const BOUND: &[Bound] = &[
         does: "[COPY - Jake] come closer, or further off",
         group: AtAToy,
         needs: Needs::TheBoardsView,
+        per_toy: None,
     },
     Bound {
         shown: "arrow keys",
@@ -407,6 +461,7 @@ pub const BOUND: &[Bound] = &[
         does: "[COPY - Jake] step from square to square",
         group: AtAToy,
         needs: Needs::TheBoardsView,
+        per_toy: None,
     },
     Bound {
         shown: "Return",
@@ -414,6 +469,7 @@ pub const BOUND: &[Bound] = &[
         does: "[COPY - Jake] lift the piece you are on, then set it down",
         group: AtAToy,
         needs: Needs::TheBoardsView,
+        per_toy: None,
     },
     Bound {
         shown: "V",
@@ -421,6 +477,7 @@ pub const BOUND: &[Bound] = &[
         does: "[COPY - Jake] stand up again",
         group: AtAToy,
         needs: Needs::TheBoardsView,
+        per_toy: None,
     },
     Bound {
         shown: "arrow keys",
@@ -428,6 +485,7 @@ pub const BOUND: &[Bound] = &[
         does: "[COPY - Jake] swim about the set",
         group: AtAToy,
         needs: Needs::TheDive,
+        per_toy: None,
     },
     Bound {
         shown: "Shift",
@@ -435,6 +493,7 @@ pub const BOUND: &[Bound] = &[
         does: "[COPY - Jake] with the arrows, dive in or climb back out",
         group: AtAToy,
         needs: Needs::TheDive,
+        per_toy: None,
     },
     Bound {
         shown: "Return",
@@ -442,6 +501,7 @@ pub const BOUND: &[Bound] = &[
         does: "[COPY - Jake] leave the dive",
         group: AtAToy,
         needs: Needs::TheDive,
+        per_toy: None,
     },
     Bound {
         shown: "R",
@@ -449,6 +509,7 @@ pub const BOUND: &[Bound] = &[
         does: "[COPY - Jake] put the set back where it started",
         group: AtAToy,
         needs: Needs::TheDive,
+        per_toy: None,
     },
 ];
 
@@ -473,6 +534,17 @@ pub struct Said {
     /// three rows now), so the name cannot be what it counts.
     #[allow(dead_code)]
     pub keys: &'static [KeyboardKey],
+}
+
+impl Bound {
+    /// What this row says where you are standing: its own words, or the
+    /// ones for the toy in hand where it has a set of those. Spec 0376.
+    pub fn says(&self, here: Here) -> &'static str {
+        match (self.per_toy, here.changed) {
+            (Some(per_toy), Some(changed)) => per_toy(changed),
+            _ => self.does,
+        }
+    }
 }
 
 /// The gap between the widest key and the column of what they do.
@@ -545,7 +617,7 @@ pub fn here_lines(here: Here) -> Vec<Said> {
         let pad = " ".repeat(widest + GAP - bound.shown.chars().count());
 
         out.push(Said {
-            words: format!("{}{}{}", bound.shown, pad, bound.does),
+            words: format!("{}{}{}", bound.shown, pad, bound.says(here)),
             under: true,
             keys: bound.keys,
         });
@@ -604,7 +676,7 @@ pub fn lines(here: Here) -> Vec<Said> {
             let pad = " ".repeat(widest + GAP - bound.shown.chars().count());
 
             out.push(Said {
-                words: format!("{}{}{}", bound.shown, pad, bound.does),
+                words: format!("{}{}{}", bound.shown, pad, bound.says(here)),
                 under: true,
                 keys: bound.keys,
             });
@@ -813,7 +885,6 @@ mod tests {
             "N",
             "C",
             "G",
-            "K",
         ];
 
         let said = |here: Here| -> Vec<String> {
@@ -898,9 +969,13 @@ mod tests {
     fn what_each_key_does_starts_in_one_column() {
         let said = lines(everywhere());
         let rows: Vec<&Said> = said.iter().filter(|line| line.under).collect();
-        // every row that is not a toy's own, since `everywhere` has no
-        // toy: spec 0376 made the table longer than any one list of it
-        let offered = BOUND.iter().filter(|bound| bound.group != AtAToy).count();
+        // every row `everywhere` is actually offered, since it holds no
+        // toy: spec 0376 made the table longer than any one list of it,
+        // in the toy's own group and in the row that offers that group
+        let offered = BOUND
+            .iter()
+            .filter(|bound| bound.group != AtAToy && bound.needs.met(everywhere()))
+            .count();
 
         assert_eq!(rows.len(), offered, "a row went missing from the list");
 
@@ -934,7 +1009,11 @@ mod tests {
     fn each_key_is_named_once() {
         for bound in BOUND {
             assert!(!bound.shown.is_empty(), "a row has no name");
-            assert!(!bound.does.is_empty(), "{} says nothing", bound.shown);
+            assert!(
+                !bound.does.is_empty() || bound.per_toy.is_some(),
+                "{} says nothing",
+                bound.shown
+            );
         }
     }
 

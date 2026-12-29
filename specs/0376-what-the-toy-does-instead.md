@@ -33,12 +33,23 @@ games. the gallery is exhibits, statues and a painting showing structures
 created by math. etc. they aren't all toys.* He is right: the category is
 a thing the code needs and the reader does not. `keys::naming` is what the
 screen reads and it names the thing in front of you, *Playing chess* or
-*Exploring the mandelbrot set*, and K's row says what it shows without
-reaching for a word to cover all of them.
+*Exploring the mandelbrot set*.
 
-`aim::HELP` itself still says *the toy you are looking at*, which is the
-same word in the same job and is Jake's own signed copy, so it stays until
-he says otherwise.
+**And K's row names it too.** The first fix gave K *show the keys for what
+you are using*, which dodges the category by saying nothing. Jake: *"show
+the keys for what you are using" could easily be "show the keys to play
+chess" or "show the keys to navigate mandelbrot" or "show the keys to play
+with the sierpinski triangle" etc. in general, user facing language should
+be specific.* So `Bound` carries `per_toy`, a second set of words a row can
+say when something is in hand, and one row uses it. The row is offered only
+with a toy in hand, which it has to be anyway: with nothing in hand there is
+no card, and a row offering a key that does nothing is the thing
+`keys::Needs` was written to stop.
+
+**`aim::HELP` loses the word as well**, on Jake's *yeah change HELP too*. It
+is the one line in the building that cannot be specific, since it is drawn
+before you have walked up to anything, so it names no kind at all rather
+than the wrong one: *to work what you are looking at*.
 
 ## What is built
 
