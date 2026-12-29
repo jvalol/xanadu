@@ -18202,12 +18202,7 @@ impl Game for Arcade {
         self.pieces = Some([
             renderer.add_mesh(&cellar::turned(chess::SIDES, 22, chess::pawn_profile)),
             renderer.add_mesh(&cellar::turned(chess::SIDES, 22, chess::rook_profile)),
-            renderer.add_mesh(&{
-                let mut mesh =
-                    blitzkit::mesh::MeshData::surface(chess::SIDES, 26, chess::knight_point);
-                mesh.compute_normals();
-                mesh
-            }),
+            renderer.add_mesh(&chess::knight_mesh()),
             renderer.add_mesh(&cellar::turned(chess::SIDES, 26, chess::bishop_profile)),
             renderer.add_mesh(&cellar::turned(chess::SIDES, 28, chess::queen_profile)),
             renderer.add_mesh(&cellar::turned(chess::SIDES, 28, chess::king_profile)),
