@@ -83,10 +83,15 @@ against the first by a test rather than merged into it.
 
 ## Out of scope
 
-**The tesseract's own card.** Inside it the arrows walk you between cells
-and Enter at the plinth is the way out, which is another changed promise and
-another spec. It is the sixth thing on the row and it is a door rather than
-a shape you hold, so none of the rows here reach it.
+**The tesseract's own card.** Inside it a wall is a door and Enter at the
+plinth is the way out, which is another changed promise and another spec.
+It is the sixth thing on the row and it is a door rather than a shape you
+hold, so none of the rows here reach it.
+
+This paragraph said *the arrows walk you between cells*, which is wrong:
+the arrows look around in there exactly as they do everywhere, and walking
+at a wall is WASD. Corrected on the day, in spec 0378, which is the card
+itself.
 
 ## Acceptance
 

@@ -1357,8 +1357,23 @@ pub const WINK: &str = "If you know, you know. If you don't, play with one.";
 /// there is nothing to look at but the room. It also said nothing at all
 /// about the one fact a person needs, which is that the walls are the way
 /// out.
+///
+/// **And it names no key.** Spec 0378. It named WASD, the mouse and
+/// Escape in a sentence with three facts about the room threaded through
+/// it, which is the shape spec 0376 took apart twice for the chess board:
+/// a sentence naming keys is one the reader has to unpick into keys. What
+/// is left is the three facts, and the clause *so walk at the one you
+/// want* is a row on the card now.
 pub const TESSERACT_HELP: &str =
-    "Use WASD and the mouse to get about. Each wall shows what stands in the room through it, so walk at the one you want. The four squares in your hand are those four walls, with the one in front of you on top. The floor is the room you came from. Press Escape to quit.";
+    "Each wall shows what stands in the room through it. The four squares in your hand are those four walls, with the one in front of you on top. The floor is the room you came from.";
+
+// **And no line at the plinth, since spec 0378.** `TESSERACT_LEAVING` read
+// "Press Enter to leave." within reach of it, and its reason for existing
+// was that inside the tesseract `what_i_see` gives nothing, so the sight
+// carries no prompt, which is the half of the building that would have said
+// it anywhere else. The card over the corner is that half now, and a room
+// naming Enter in two places in one frame is the fault spec 0376 found in
+// the dive's plaque and spec 0377 on the plinth plates.
 
 /// What it says once the far cell has been stood in.
 ///
@@ -1366,20 +1381,6 @@ pub const TESSERACT_HELP: &str =
 /// which is most of why it read as somewhere to wander rather than somewhere
 /// to be. Spec 0021: reach the cell opposite the one you came in by, then get
 /// back to the plinth, which you cannot do by turning round.
-/// What it says when you are standing where the way out is.
-///
-/// **Saying where it is was never saying how to use it.** `standing_in`
-/// has told you the way out is in ana since the room was built, and in ana
-/// it says it is here, and a person standing an arm's length from the
-/// plinth with that on screen still has nothing to press. Inside the
-/// tesseract `what_i_see` gives nothing, so the sight carries no prompt
-/// either, which is the half of the building that would have said it
-/// anywhere else. Jake: *it should be more clear how to get out.*
-///
-/// Only within reach of it, so it is an answer to where you are standing
-/// rather than a line the room repeats at you.
-pub const TESSERACT_LEAVING: &str = "Press Enter to leave.";
-
 pub const TESSERACT_DONE: &str =
     "You have stood in kata, as far from ana as this room goes. Walk back three rooms, and not the way you came.";
 /// What the solar system owns up to, under its help line.
@@ -3334,6 +3335,39 @@ mod tests {
     /// Both blocks, laid out two different ways. The one that was hardest to
     /// read was the centred pair under the sight, and the first plate written
     /// for this only went under the corner.
+    /// Spec 0378: the room's own standing line leaves the keys to the
+    /// card and keeps the three facts a person walking in needs.
+    ///
+    /// **Both halves, because either one alone is easy to pass.** A line
+    /// cut to nothing names no key, and a line that kept every word names
+    /// four.
+    #[test]
+    fn the_tesseracts_line_leaves_the_keys_to_the_card() {
+        for key in [
+            "WASD", "Escape", "Enter", "arrow", "Shift", "Space", "mouse",
+        ] {
+            assert!(
+                !super::TESSERACT_HELP.contains(key),
+                "the room's line still names {}: {:?}",
+                key,
+                super::TESSERACT_HELP
+            );
+        }
+
+        for fact in [
+            "Each wall shows",
+            "four squares in your hand",
+            "The floor is",
+        ] {
+            assert!(
+                super::TESSERACT_HELP.contains(fact),
+                "the room's line lost {:?}: {:?}",
+                fact,
+                super::TESSERACT_HELP
+            );
+        }
+    }
+
     #[test]
     fn every_line_of_text_sits_on_its_plate() {
         let help = [HELP, SYSTEM_HELP, WINK, SYSTEM_NOTE];

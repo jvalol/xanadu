@@ -14889,8 +14889,13 @@ impl Arcade {
             // **In order, because you have hold of one of them.**
             // Leaning over the board is the board with another set of
             // keys on it, and the dive is a different toy entirely.
-            // Spec 0376.
-            changed: if self.studying_to > 0.0 {
+            // Spec 0376. The tesseract is first because it is a place
+            // rather than a thing: inside it nothing of the building is
+            // drawn and the sight finds nothing, so none of the rest can
+            // be true at the same time. Spec 0378.
+            changed: if self.inside.is_some() {
+                Some(keys::Changes::Tesseract)
+            } else if self.studying_to > 0.0 {
                 Some(keys::Changes::BoardsView)
             } else if self.in_the_dive() {
                 Some(keys::Changes::Dive)
@@ -20545,14 +20550,12 @@ impl Game for Arcade {
                 out.push(aim::TESSERACT_DONE);
             }
 
-            // and, within reach of the plinth, what to do with it. The rest
-            // of the building puts what to press under the sight, and the
-            // sight says nothing in here, so this is the only place it can
-            // be said.
-            if tesseract::at_the_plinth(inside.frame.cell(), self.at) {
-                out.push(aim::TESSERACT_LEAVING);
-            }
-
+            // **And nothing about the way out, since spec 0378.** A line
+            // appeared within reach of the plinth saying to press Enter,
+            // because the sight says nothing in here and that was the only
+            // place it could be said. The card over the corner is that
+            // place now, and it says it the whole time you are in here
+            // rather than once you have walked up to it.
             out
         } else if winking {
             vec![self.saying(), aim::WINK]
@@ -27509,6 +27512,69 @@ mod tests {
         assert_eq!(one.spin.holding(), Some(shape), "it is not in your hands");
 
         (one, shape)
+    }
+
+    /// Spec 0378: inside the tesseract the card says how to get through a
+    /// wall and how to get out.
+    ///
+    /// **And the general rows for those two keys are gone while it is
+    /// up.** WASD walks everywhere and walks through walls in here, and
+    /// Enter uses what you are looking at everywhere and leaves in here,
+    /// where the sight finds nothing at all to use.
+    #[test]
+    fn the_tesseract_cards_the_way_out() {
+        let mut one = Arcade::new();
+
+        // the sixth display in the gallery, which is a door
+        one.seen = Some(room::Seen::Display(display::tesseract()));
+        one.use_what_i_see();
+
+        assert!(one.inside.is_some(), "the door did not let you in");
+
+        let card = keys::here_lines(one.stood_where())
+            .iter()
+            .map(|said| said.words.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        assert!(
+            card.contains("Inside the tesseract"),
+            "the card does not name where you are: {:?}",
+            card
+        );
+        assert!(
+            card.contains("walk at a wall to go through it"),
+            "the card does not say a wall is a door: {:?}",
+            card
+        );
+        assert!(
+            card.contains("leave, at the plinth"),
+            "the card does not say how to get out: {:?}",
+            card
+        );
+
+        // and the whole list, where the two general rows those take over
+        // have to be gone rather than four lines further down
+        let all = keys::lines(one.stood_where())
+            .iter()
+            .map(|said| said.words.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        assert!(
+            !all.contains("use what you are looking at"),
+            "Enter is answered twice inside the tesseract: {:?}",
+            all
+        );
+
+        // and the control: out of it there is no card at all
+        one.come_out();
+
+        assert!(one.inside.is_none(), "the plinth did not let you out");
+        assert!(
+            keys::here_lines(one.stood_where()).is_empty(),
+            "the tesseract's card followed somebody out of it"
+        );
     }
 
     /// Spec 0377: a shape in your hands cards what it does instead, and

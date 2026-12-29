@@ -98,6 +98,8 @@ pub enum Needs {
     TheDive,
     /// A shape off a plinth to be in your hands. Spec 0377.
     TheShape,
+    /// To be inside the tesseract. Spec 0378.
+    TheTesseract,
     /// Anything at all in hand that changes the keys, for the row that
     /// offers the card of them. Spec 0376: with nothing in hand there is
     /// no card, so a row offering it would offer a key that does
@@ -128,6 +130,14 @@ pub enum Changes {
     /// clause saying what Shift does to this one. Answers rather than the
     /// shape's index, for the reason written over [`Here`].
     Shape(&'static str, crate::display::Knob),
+    /// Inside the tesseract, which is spec 0378.
+    ///
+    /// **The room and not a thing standing in it**, which is not a
+    /// change of mind about `Group::Toy`'s *the toy and not the room it
+    /// stands in*. The chess room has a fire and two chairs in it and
+    /// neither changes a key; a cell of the tesseract has four walls, a
+    /// floor and a plinth, and every one of those is the puzzle.
+    Tesseract,
 }
 
 /// What is true where you are standing, which is all the list needs of the
@@ -159,6 +169,7 @@ impl Needs {
             Self::TheBoardsView => here.changed == Some(Changes::BoardsView),
             Self::TheDive => here.changed == Some(Changes::Dive),
             Self::TheShape => matches!(here.changed, Some(Changes::Shape(..))),
+            Self::TheTesseract => here.changed == Some(Changes::Tesseract),
             Self::AnyToy => here.changed.is_some(),
         }
     }
@@ -221,6 +232,7 @@ pub fn showing(changed: Changes) -> String {
         Changes::Board | Changes::BoardsView => String::from("show the keys to play chess"),
         Changes::Dive => String::from("show the keys to navigate the mandelbrot set"),
         Changes::Shape(called, _) => format!("show the keys to turn the {}", called),
+        Changes::Tesseract => String::from("show the keys inside the tesseract"),
     }
 }
 
@@ -231,6 +243,7 @@ pub fn naming(changed: Changes) -> String {
         Changes::Board | Changes::BoardsView => String::from("Playing chess"),
         Changes::Dive => String::from("Exploring the mandelbrot set"),
         Changes::Shape(called, _) => format!("Turning the {}", called),
+        Changes::Tesseract => String::from("Inside the tesseract"),
     }
 }
 
@@ -253,7 +266,9 @@ pub fn turning(changed: Changes) -> String {
         // draw. True wherever it is read rather than empty, since a row
         // that says nothing is a gap in the list and a row that says this
         // much is only short
-        Changes::Board | Changes::BoardsView | Changes::Dive => String::from("turn it"),
+        Changes::Board | Changes::BoardsView | Changes::Dive | Changes::Tesseract => {
+            String::from("turn it")
+        }
     }
 }
 
@@ -593,6 +608,31 @@ pub const BOUND: &[Bound] = &[
         needs: Needs::TheShape,
         per_toy: None,
     },
+    // **And the eight rooms of the tesseract.** Spec 0378. A wall is a
+    // door in here and nowhere else in the building, and Enter has
+    // nothing to use because the sight finds nothing inside: those are
+    // the two the room owes you. The arrows look around in here as they
+    // do everywhere, so they keep their general row.
+    Bound {
+        shown: "WASD",
+        keys: &[K::W, K::S, K::A, K::D],
+        does: "walk at a wall to go through it",
+        group: AtAToy,
+        needs: Needs::TheTesseract,
+        per_toy: None,
+    },
+    // offered the whole time you are in here rather than within reach of
+    // the plinth, and it says where leaving happens instead of appearing
+    // once you are there. That is how R and the general Enter row have
+    // been conditional since spec 0116: in their own words.
+    Bound {
+        shown: "Enter",
+        keys: &[K::Return],
+        does: "leave, at the plinth",
+        group: AtAToy,
+        needs: Needs::TheTesseract,
+        per_toy: None,
+    },
 ];
 
 /// A line of the list: the words, and whether it sits under a heading or is
@@ -775,7 +815,7 @@ mod tests {
     /// Every toy you can have in hand, and none. One of each knob among
     /// the shapes, since what a shape's arrow row says is the knob's and
     /// not the shape's. Spec 0377.
-    const TOYS: [Option<Changes>; 7] = [
+    const TOYS: [Option<Changes>; 8] = [
         None,
         Some(Changes::Board),
         Some(Changes::BoardsView),
@@ -789,6 +829,7 @@ mod tests {
             "Hilbert curve",
             crate::display::Knob::Thickness,
         )),
+        Some(Changes::Tesseract),
     ];
 
     /// Standing where everything this list offers is worth offering, which
