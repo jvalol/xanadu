@@ -1038,6 +1038,82 @@ pub fn bishop_profile(v: f32) -> (f32, f32) {
     )
 }
 
+/// The slit across a bishop's mitre. Spec 0372.
+///
+/// **A dent and not a cut**, which is this building's answer to
+/// every hole it has wanted: a merlon stands on the rim rather than
+/// being taken out of it, and a slit is the same shape the other way
+/// about. There is nothing here that subtracts one solid from
+/// another, and adding a saw would be a week's work for one piece.
+///
+/// **So the lathe's radius is pulled in along a line.** A plane
+/// tilted across the mitre meets the turned surface in a curve, and
+/// the dent is deepest on that curve and gone a kerf's width either
+/// side of it, which is the mark a saw leaves. It is cut off before
+/// it comes round the front, so it is a bite out of one side rather
+/// than a groove all the way round, and at the piece's widest it is
+/// still half its depth, which is what puts the nick in the outline
+/// that says bishop at a glance.
+///
+/// **It faces the player it belongs to.** Everything else on this
+/// board faces the opponent, the knight included, because that is
+/// how a set is laid out. A slit nobody can see is a slit nobody
+/// asked for, and from a chair you see the near rank's backs.
+pub const SLIT_AT: f32 = 0.0505;
+
+/// How far the cut rises for each millimetre it travels toward the
+/// slit's own side.
+pub const SLIT_RISE: f32 = 0.45;
+
+/// How wide the saw's mark is, measured up the piece.
+pub const SLIT_WIDE: f32 = 0.0050;
+
+/// How far in it bites at its deepest.
+pub const SLIT_DEEP: f32 = 0.0030;
+
+/// Where round the piece the mark has died out, as a distance in
+/// front of the axis. Past this there is no dent at all.
+pub const SLIT_ENDS: f32 = 0.0030;
+
+/// How many sides the bishop is turned to, which is more than the
+/// rest of the set because the slit has to be several steps across
+/// and a mitre of sixteen would show it as one flat.
+pub const BISHOP_SIDES: u32 = 48;
+
+/// How many steps up the bishop, which is more than the rest for the
+/// same reason: the mark is five millimetres of the piece's height.
+pub const BISHOP_STEPS: u32 = 80;
+
+/// One point of a bishop's surface, the slit included.
+pub fn bishop_point(u: f32, v: f32) -> Vec3 {
+    let (up, wide) = bishop_profile(v);
+    let round = -u * std::f32::consts::TAU;
+    let along = round.sin() * wide * 0.5;
+
+    // how far this point sits from the cut, measured up the piece,
+    // and how much of the mark is left this far round
+    let gap = (up - (SLIT_AT - along * SLIT_RISE)).abs();
+    // **Smoothed across, not a V.** A sharp apex lands between two
+    // samples at one angle and on one at the next, which draws the
+    // cut ragged. The building's own smoothstep flattens its floor,
+    // which is a kerf's shape anyway.
+    let edge = (1.0 - gap / (SLIT_WIDE * 0.5)).clamp(0.0, 1.0);
+    let across = edge * edge * (3.0 - 2.0 * edge);
+    let reach = ((SLIT_ENDS - along) / (SLIT_ENDS * 2.0)).clamp(0.0, 1.0);
+    let out = wide * 0.5 - SLIT_DEEP * across * reach;
+
+    vec3(round.cos() * out, up, round.sin() * out)
+}
+
+/// A bishop, turned and then marked.
+pub fn bishop_mesh() -> blitzkit::mesh::MeshData {
+    let mut mesh = blitzkit::mesh::MeshData::surface(BISHOP_SIDES, BISHOP_STEPS, bishop_point);
+
+    mesh.compute_normals();
+
+    mesh
+}
+
 /// A queen: a long stem, a collar flaring off it with the coronet
 /// standing on it, and a finial above.
 ///
@@ -2467,6 +2543,114 @@ mod tests {
                 front,
                 back
             );
+        }
+    }
+
+    /// Spec 0372: the mitre is cut across.
+    ///
+    /// **A quarter of the way round is the slit's own side**, which
+    /// is the one facing the player the piece belongs to.
+    #[test]
+    fn a_bishop_is_cut_across_its_mitre() {
+        let (mut deepest, mut at) = (0.0f32, 0.0f32);
+
+        for n in 0..=2000 {
+            let v = n as f32 / 2000.0;
+            let (up, wide) = bishop_profile(v);
+            let dent = wide * 0.5 + bishop_point(0.25, v).z;
+
+            if dent > deepest {
+                deepest = dent;
+                at = up;
+            }
+        }
+
+        assert!(
+            deepest > 0.0025,
+            "the mitre is cut {:.4} deep, which is a shadow and not a slit",
+            deepest
+        );
+        assert!(
+            (0.0450..0.0600).contains(&at),
+            "the cut is deepest {:.4} up, which is not across the mitre",
+            at
+        );
+    }
+
+    /// Spec 0372: and it does not come round the front.
+    ///
+    /// **Because a saw enters from one side.** A plane through a
+    /// turned piece meets it in a curve that goes all the way round,
+    /// which would be a collar rather than a slit.
+    #[test]
+    fn the_cut_does_not_come_round_the_front() {
+        for n in 0..=2000 {
+            let v = n as f32 / 2000.0;
+            let (_, wide) = bishop_profile(v);
+            let front = bishop_point(0.75, v).z;
+
+            assert!(
+                (front - wide * 0.5).abs() < 1e-6,
+                "the bishop's front is pulled in {:.5} at {:.4} up, so the \
+                 cut has come round the piece",
+                wide * 0.5 - front,
+                bishop_profile(v).0
+            );
+        }
+    }
+
+    /// Spec 0372: and it nicks the outline.
+    ///
+    /// **Which is what says bishop at a glance.** A groove on a face
+    /// you are not looking at is a shadow; the mark the eye reads is
+    /// the one that breaks the shape's edge, so the cut is still
+    /// half its depth where the piece is widest.
+    #[test]
+    fn the_cut_shows_in_the_bishops_outline() {
+        let mut most = 0.0f32;
+
+        for n in 0..=2000 {
+            let v = n as f32 / 2000.0;
+            let (_, wide) = bishop_profile(v);
+
+            most = most.max(wide * 0.5 - bishop_point(0.0, v).x);
+        }
+
+        assert!(
+            most > 0.0010,
+            "the cut is {:.4} deep where the piece is widest, so it leaves \
+             no nick in the outline",
+            most
+        );
+    }
+
+    /// Spec 0372: and it bites rather than severing.
+    ///
+    /// **There is no subtracting here**, so nothing stops the dent
+    /// being deeper than the radius and turning the surface inside
+    /// out. This reads the mesh's own steps.
+    #[test]
+    fn the_cut_never_eats_through_the_mitre() {
+        for m in 0..BISHOP_SIDES {
+            for n in 0..=BISHOP_STEPS {
+                let (u, v) = (
+                    m as f32 / BISHOP_SIDES as f32,
+                    n as f32 / BISHOP_STEPS as f32,
+                );
+                let point = bishop_point(u, v);
+                let out = point.x.hypot(point.z);
+                let (up, wide) = bishop_profile(v);
+                let dent = wide * 0.5 - out;
+
+                assert!(
+                    dent < 1e-6 || out > dent,
+                    "the cut takes {:.4} off a radius of {:.4} at {:.4} up, \
+                     so it is through the mitre rather than into it",
+                    dent,
+                    wide * 0.5,
+                    up
+                );
+            }
         }
     }
 

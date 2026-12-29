@@ -18203,7 +18203,7 @@ impl Game for Arcade {
             renderer.add_mesh(&cellar::turned(chess::SIDES, 22, chess::pawn_profile)),
             renderer.add_mesh(&cellar::turned(chess::SIDES, 22, chess::rook_profile)),
             renderer.add_mesh(&chess::knight_mesh()),
-            renderer.add_mesh(&cellar::turned(chess::SIDES, 26, chess::bishop_profile)),
+            renderer.add_mesh(&chess::bishop_mesh()),
             renderer.add_mesh(&cellar::turned(chess::SIDES, 28, chess::queen_profile)),
             renderer.add_mesh(&cellar::turned(chess::SIDES, 28, chess::king_profile)),
         ]);
