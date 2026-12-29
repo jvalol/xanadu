@@ -22,9 +22,23 @@ screen, without being asked.
 the list: *is it this room or this object, game, or puzzle? I think it
 should be specific to what is targeted, not the entire room.* The chess room
 has a fire and two chairs in it and neither changes a key. The board does.
-The word is `aim::HELP`'s own, which has said *to work the toy you are
-looking at* since it was written, so there is one word for this and the card
-uses it.
+The word in the code is `aim::HELP`'s own, which has said *to work the toy
+you are looking at* since it was written, so there is one word for this
+rather than a second invented for it.
+
+**And no string says it.** Jake, reading that word in a row on screen:
+*it's stronger conceptually in code as a short word that covers the ideas,
+but user facing is going to be confusing. chess is a game. the arcade is
+games. the gallery is exhibits, statues and a painting showing structures
+created by math. etc. they aren't all toys.* He is right: the category is
+a thing the code needs and the reader does not. `keys::naming` is what the
+screen reads and it names the thing in front of you, *Playing chess* or
+*Exploring the mandelbrot set*, and K's row says what it shows without
+reaching for a word to cover all of them.
+
+`aim::HELP` itself still says *the toy you are looking at*, which is the
+same word in the same job and is Jake's own signed copy, so it stays until
+he says otherwise.
 
 ## What is built
 

@@ -42,6 +42,16 @@ pub enum Group {
     /// has a fire and two chairs in it and neither changes a key; what
     /// changes them is the board, which `aim::HELP` has called a toy
     /// since it was written.
+    ///
+    /// **A word for the code and not for the screen.** Jake, on seeing it
+    /// written out in a row: *it's stronger conceptually in code as a
+    /// short word that covers the ideas, but user facing is going to be
+    /// confusing. chess is a game. the arcade is games. the gallery is
+    /// exhibits, statues and a painting showing structures created by
+    /// math. etc. they aren't all toys.* So the group is `Toy` and no
+    /// string says so. `naming` is what the screen reads, and it names
+    /// the thing rather than the category: *Playing chess*, *Exploring
+    /// the mandelbrot set*.
     Toy,
 }
 
@@ -239,7 +249,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "K",
         keys: &[K::K],
-        does: "[COPY - Jake] show the keys the toy in front of you has of its own",
+        does: "[COPY - Jake] show the keys for what you are using",
         group: About,
         needs: Needs::Nothing,
     },
