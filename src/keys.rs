@@ -171,7 +171,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "V",
         keys: &[K::V],
-        does: "[COPY - Jake] take the board's view, and hand it back",
+        does: "take the board's view, and hand it back",
         group: About,
         needs: Needs::TheBoard,
     },
