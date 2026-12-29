@@ -1256,6 +1256,15 @@ pub enum Seen {
     /// of a move are one gesture, which is what they are on a real
     /// board.
     Square(u8),
+    /// The four-dimensional cube on the plinth in ana, which is the way
+    /// out of spec 0021's eight rooms. Spec 0378.
+    ///
+    /// **The one thing inside the tesseract the sight finds.** The other
+    /// seven plinths hold shapes, and what each of those is is already
+    /// said in the corner by `tesseract::on_the_plinth`; a second saying
+    /// of it under the crosshair would be the doubling the card was
+    /// written to end. This one has something to press.
+    WayOut,
     /// The gantry at the head of the work. Spec 0314.
     ///
     /// **Out in the field with the watchman, and for his reason.** It

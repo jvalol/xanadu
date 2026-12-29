@@ -3675,11 +3675,13 @@ impl Arcade {
             return;
         }
 
-        // inside the tesseract the only thing to work is the plinth you came
-        // in by, and only in the cell it stands in. Spec 0021: a way out you
-        // could use from any of the eight would be a maze with eight exits.
-        if let Some(inside) = self.inside.as_ref() {
-            if tesseract::at_the_plinth(inside.frame.cell(), self.at) {
+        // inside the tesseract the only thing to work is the four-cube on
+        // the plinth you came in by, and only in the cell it stands in.
+        // Spec 0021: a way out you could use from any of the eight would be
+        // a maze with eight exits, which is the rule `the_way_out_i_see`
+        // carries now that the sight is what offers it. Spec 0378.
+        if self.inside.is_some() {
+            if self.seen == Some(room::Seen::WayOut) {
                 self.come_out();
             }
 
@@ -3765,6 +3767,11 @@ impl Arcade {
             // 0058 opened a field here for his riddle and spec 0063 took it
             // out: he keeps the threshold and opens the gate as you come up
             // to it, so looking at him names him and that is all.
+            // the way out answers above this, where it is the only thing
+            // the sight can be on, so reaching here means the sight found
+            // it with nobody inside: impossible, and nothing to do about
+            // it but leave the room alone. Spec 0378.
+            Some(room::Seen::WayOut) => (),
             Some(room::Seen::Watchman) => (),
             // a waiting block, which is material and not a machine: it
             // is read, not worked. Spec 0333. The thing you press up
@@ -4107,7 +4114,7 @@ impl Arcade {
 
     fn what_i_see(&self) -> Option<room::Seen> {
         if self.inside.is_some() {
-            return None;
+            return self.the_way_out_i_see();
         }
 
         // **Nothing in spec 0133's place is worked by hand**, and every
@@ -4506,6 +4513,33 @@ impl Arcade {
     }
 
     /// Whether the sight is on the globe. Spec 0102.
+    /// The four-cube on the plinth in ana, which is the way out. Spec 0378.
+    ///
+    /// **The sight and not how near you are standing.** `at_the_plinth`
+    /// was both the test for leaving and the test for saying so, and Jake
+    /// read what that comes to off his own screen: *in the space where it
+    /// does do something, the text is visible even when you aren't looking
+    /// at the plinth.* Spec 0003's rule is that a room offers what you are
+    /// looking at, and this is the one thing in here with anything to
+    /// offer, so it is sighted like everything else and the plate under
+    /// the crosshair says its name.
+    ///
+    /// The cell as well, which is the rule `at_the_plinth` carried and
+    /// keeps: every room in here is the same room, and a way out you could
+    /// use from any of them would be a maze with eight exits.
+    fn the_way_out_i_see(&self) -> Option<room::Seen> {
+        let inside = self.inside.as_ref()?;
+
+        if inside.frame.cell() != tesseract::home() {
+            return None;
+        }
+
+        let box_ =
+            Aabb::from_center_size(tesseract::shape_at(), Vec3::splat(tesseract::SHAPE_ACROSS));
+
+        room::slab(self.looking_from(), self.facing(), &box_).map(|_| room::Seen::WayOut)
+    }
+
     fn globe_i_see(&self) -> Option<room::Seen> {
         let bench = self
             .room
@@ -15342,7 +15376,10 @@ impl Arcade {
 
         let wide = aim::cells_key_wide(&lines);
         let tall = lines.len() as f32 * aim::CELLS_LEGEND_STEP + aim::CELLS_LEGEND_GAP;
-        let from = glam::vec2(aim::CELLS_IN, self.window.1 - aim::CELLS_UP - tall);
+        let from = glam::vec2(
+            self.window.0 - aim::CELLS_IN - wide,
+            self.window.1 - aim::CELLS_UP - tall,
+        );
 
         geometry.push_quad(&Quad::colored(
             from + glam::vec2(wide, tall) * 0.5,
@@ -20470,6 +20507,12 @@ impl Game for Arcade {
                 ))),
                 Some(self.display_says(n)),
             ),
+            // the way out of spec 0021's eight rooms, which is the one
+            // thing in there the sight finds. Spec 0378.
+            (None, Some(room::Seen::WayOut)) => (
+                Some(String::from(tells::WAY_OUT)),
+                Some(String::from(tells::WAY_OUT_TAKE)),
+            ),
             (None, Some(room::Seen::Bench(n))) => {
                 let name = self.room.benches[n].name;
                 (Some(name.to_string()), Some(self.about(name)))
@@ -20606,7 +20649,10 @@ impl Game for Arcade {
             false => Vec::new(),
         };
         let all = match self.showing_keys {
-            true => keys::lines(here),
+            // and without the toy's group where the card above is already
+            // drawing it, since the two are separate toggles and both can
+            // be up. Spec 0378.
+            true => keys::lines(here, !card.is_empty()),
             false => Vec::new(),
         };
 
@@ -26491,8 +26537,15 @@ mod tests {
             "the room answered on the second frame instead of the first"
         );
 
-        // the way out is the plinth you came in by
-        arcade.seen = Some(room::Seen::Display(display::tesseract()));
+        // the way out is the four-cube on the plinth you came in by, which
+        // is a thing you look at since spec 0378 rather than a place you
+        // stand, so the sight is read here rather than posted
+        arcade.seen = arcade.what_i_see();
+        assert_eq!(
+            arcade.seen,
+            Some(room::Seen::WayOut),
+            "arriving did not leave the way out in the sight"
+        );
         arcade.use_what_i_see();
         arcade.what_the_rooms_give();
         assert_eq!(
@@ -27514,13 +27567,73 @@ mod tests {
         (one, shape)
     }
 
-    /// Spec 0378: inside the tesseract the card says how to get through a
-    /// wall and how to get out.
+    /// Spec 0378: Enter leaves while you are looking at the way out, and
+    /// does nothing while you are not.
     ///
-    /// **And the general rows for those two keys are gone while it is
-    /// up.** WASD walks everywhere and walks through walls in here, and
-    /// Enter uses what you are looking at everywhere and leaves in here,
-    /// where the sight finds nothing at all to use.
+    /// **Jake's fault, both halves of it.** *Pressing enter here does
+    /// nothing and isn\'t intended to*, in a room that was telling him to
+    /// press it, and *in the space where it does do something, the text is
+    /// visible even when you aren\'t looking at the plinth.* One rule fixes
+    /// both: what offers the way out is the sight.
+    #[test]
+    fn enter_leaves_only_while_the_way_out_is_in_the_sight() {
+        let mut one = Arcade::new();
+
+        one.go_inside();
+        one.seen = one.what_i_see();
+        one.use_what_i_see();
+
+        assert!(one.inside.is_none(), "looking at it, Enter did not leave");
+
+        // turned away in the same cell, which is where the first build
+        // still said to press it
+        one.go_inside();
+        one.yaw = 0.0;
+        one.seen = one.what_i_see();
+        one.use_what_i_see();
+
+        assert!(
+            one.inside.is_some(),
+            "Enter left the room with your back to the way out"
+        );
+
+        // and in another cell, where what stands on the plinth is a shape
+        // rather than a door
+        if let Some(inside) = one.inside.as_mut() {
+            inside.frame = inside.frame.step(tesseract::Step::Ahead);
+
+            assert_ne!(
+                inside.frame.cell(),
+                tesseract::home(),
+                "a step ahead left you in the room you started in"
+            );
+        }
+
+        one.at = tesseract::arriving();
+        one.yaw = std::f32::consts::PI;
+        one.seen = one.what_i_see();
+
+        assert_eq!(
+            one.seen, None,
+            "the way out is in the sight in a room it does not stand in"
+        );
+
+        one.use_what_i_see();
+
+        assert!(
+            one.inside.is_some(),
+            "Enter left the tesseract from a room with no way out in it"
+        );
+    }
+
+    /// Spec 0378: inside the tesseract the card says that a wall is a door,
+    /// and says nothing about a key that does nothing in there.
+    ///
+    /// **The second half is Jake's**, standing in north with the first
+    /// build up: *pressing enter here does nothing and isn\'t intended to.*
+    /// What offers the way out is the sight, so the card carries the one
+    /// key whose meaning changes wherever you stand in here and leaves
+    /// Enter its own general row.
     #[test]
     fn the_tesseract_cards_the_way_out() {
         let mut one = Arcade::new();
@@ -27548,23 +27661,49 @@ mod tests {
             card
         );
         assert!(
-            card.contains("leave, at the plinth"),
-            "the card does not say how to get out: {:?}",
+            !card.contains("Enter"),
+            "the card offers a key that does nothing in seven of the eight \
+             rooms: {:?}",
             card
         );
 
-        // and the whole list, where the two general rows those take over
-        // have to be gone rather than four lines further down
-        let all = keys::lines(one.stood_where())
+        // and the whole list, where the general row WASD takes over has to
+        // be gone rather than four lines further down, and Enter's has to
+        // still be there, since the way out is a thing you look at
+        let all = keys::lines(one.stood_where(), false)
             .iter()
             .map(|said| said.words.as_str())
             .collect::<Vec<_>>()
             .join("\n");
 
         assert!(
-            !all.contains("use what you are looking at"),
-            "Enter is answered twice inside the tesseract: {:?}",
+            !all.contains("WASD         walk\n"),
+            "WASD is answered twice inside the tesseract: {:?}",
             all
+        );
+        assert!(
+            all.contains("use what you are looking at"),
+            "Enter lost its row inside the tesseract, where the way out is \
+             a thing you look at: {:?}",
+            all
+        );
+
+        // and with the card up the full list does not say the card again
+        let carded = keys::lines(one.stood_where(), true)
+            .iter()
+            .map(|said| said.words.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        assert!(
+            !carded.contains("Inside the tesseract"),
+            "the card is drawn twice when both toggles are up: {:?}",
+            carded
+        );
+        assert!(
+            !carded.contains("walk at a wall"),
+            "the card is drawn twice when both toggles are up: {:?}",
+            carded
         );
 
         // and the control: out of it there is no card at all
@@ -31882,33 +32021,34 @@ mod tests {
     /// prompt either, which is the half of the building that would have
     /// said it anywhere else.
     ///
-    /// What this holds is the premise the new line hangs on, which is that
-    /// arriving puts you in reach. The control is the other seven cells:
-    /// the way out is not under your hand in any of them, so the line is
-    /// an answer about where you are standing rather than something the
-    /// room repeats at you.
+    /// What this holds is the premise the plate hangs on, which is that
+    /// arriving leaves the way out under your sight. Spec 0378 moved it
+    /// from being within reach to being looked at, so this walks the same
+    /// two halves the old one did: it is there when you arrive, and
+    /// turning your back puts it away.
     #[test]
-    fn you_arrive_within_reach_of_the_way_out() {
+    fn you_arrive_looking_at_the_way_out() {
         let mut game = Arcade::new();
         game.go_inside();
+        game.seen = game.what_i_see();
 
-        assert!(
-            tesseract::at_the_plinth(game.inside.expect("inside").frame.cell(), game.at),
-            "you arrive at {:?}, which is not within reach of the way out",
-            game.at
+        assert_eq!(
+            game.seen,
+            Some(room::Seen::WayOut),
+            "you arrive at {:?} facing {:?}, with the way out nowhere in the sight",
+            game.at,
+            game.facing()
         );
 
-        for cell in tesseract::cells() {
-            if cell == tesseract::home() {
-                continue;
-            }
+        // turned away, which is the half that says this is the sight and
+        // not the room repeating itself at you
+        game.yaw = 0.0;
+        game.seen = game.what_i_see();
 
-            assert!(
-                !tesseract::at_the_plinth(cell, game.at),
-                "the way out is under your hand in {:?} as well",
-                cell
-            );
-        }
+        assert_eq!(
+            game.seen, None,
+            "the way out is in the sight with your back to it"
+        );
     }
 
     /// Spec 0133: Elysium has a sky where you arrive in it.

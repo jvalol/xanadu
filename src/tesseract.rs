@@ -1694,15 +1694,14 @@ pub fn shape_at() -> Vec3 {
     vec3(0.0, PLINTH_TALL + SHAPE_ACROSS * 0.62, 0.0)
 }
 
-/// Whether somebody standing here can reach the plinth.
-///
-/// The cell as well as the distance. Every room in here is the same room, and
-/// a way out you could use from any of them would be a maze with eight exits.
-pub fn at_the_plinth(cell: Cell, at: Vec3) -> bool {
-    let (stands, _) = plinth();
-
-    cell == home() && (at - vec3(stands.x, at.y, stands.z)).length() < PLINTH_REACH
-}
+// **And no test for being within reach of it, since spec 0378.**
+// `at_the_plinth` took a cell and a position and said whether the way out
+// was under your hand. It was both the rule for leaving and the rule for
+// saying so, and Jake read what that comes to: *in the space where it does
+// do something, the text is visible even when you aren't looking at the
+// plinth.* What offers it is the sight now, like everything else in this
+// building, and `Arcade::the_way_out_i_see` carries the cell half of the
+// rule. `PLINTH_REACH` stays, since `arriving` is laid out off it.
 
 /// Where somebody arriving in the tesseract is put down.
 ///

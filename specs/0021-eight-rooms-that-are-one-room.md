@@ -407,10 +407,21 @@ from it still had nothing telling them what to press. Inside the tesseract
 `what_i_see` gives nothing, so the sight carries no prompt either, which is
 the half of the building that would have said it anywhere else.
 
-So there is a line within reach of the plinth and nowhere else, which makes
+So there was a line within reach of the plinth and nowhere else, which made
 it an answer about where you are standing rather than something the room
-repeats at you. Arriving puts you in reach, so it is on screen the moment
-you are in that cell.
+repeats at you.
+
+**And that was still working around the sentence above it.** Spec 0378.
+Jake, from inside the room: *in the space where it does do something, the
+text is visible even when you aren't looking at the plinth. It would read
+better when looking at the tesseract inside the tesseract if it said
+something like "The way out".* The paragraph above names the fault and then
+answers a different one: what was missing is not a line, it is the sight.
+So `what_i_see` gives something in here now, the four-dimensional cube on
+the plinth in ana, and it carries a name and what to press the way every
+other thing in this building does. Arriving leaves it in the sight, so it is
+on screen the moment you are in that cell, and turning your back puts it
+away.
 
 **It drew as a grey patch first, and the arithmetic is worth keeping.** The
 shade was given 1.45, which is past one and should burn. It does not, here:
@@ -871,8 +882,11 @@ And the map:
 - A cell that has been stood in is lit on the shape in your hand, and the
   same bar is the frame's own dark before it has been.
   — `tests::the_shape_fills_in_as_it_is_walked`
-- Arriving puts the way out under your hand, and in no other cell is it.
-  — `tests::you_arrive_within_reach_of_the_way_out`
+- Arriving leaves the way out in the sight, and turning your back puts it
+  away. — `tests::you_arrive_looking_at_the_way_out`
+- Enter leaves while it is in the sight, and does nothing while it is not,
+  nor in a cell it does not stand in.
+  — `tests::enter_leaves_only_while_the_way_out_is_in_the_sight`
 - The cross lays the four walls you can walk at out flat, up for the one in
   front of you, and the two nobody can walk at are not on it. The squares are
   square, they face the holder rather than each standing at its own angle,

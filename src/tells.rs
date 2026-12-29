@@ -216,6 +216,17 @@ pub fn window_dived(keys: &str, deep: f64) -> String {
     }
 }
 
+/// The four-cube on the plinth in ana, under the sight. Spec 0378.
+///
+/// **Its name and not its shape.** Jake, looking at it from inside the
+/// room it is the way out of: *it would read better when looking at the
+/// tesseract inside the tesseract if it said something like "The way
+/// out".* A four-dimensional cube inside a four-dimensional cube is a
+/// joke the room has already made; what a person standing in front of
+/// this one needs is the door.
+pub const WAY_OUT: &str = "The way out";
+pub const WAY_OUT_TAKE: &str = "Click or press enter to leave";
+
 /// The watchman, who keeps the threshold and lets you through.
 pub const WATCHMAN: &str = "The watchman";
 

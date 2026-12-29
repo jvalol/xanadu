@@ -609,26 +609,24 @@ pub const BOUND: &[Bound] = &[
         per_toy: None,
     },
     // **And the eight rooms of the tesseract.** Spec 0378. A wall is a
-    // door in here and nowhere else in the building, and Enter has
-    // nothing to use because the sight finds nothing inside: those are
-    // the two the room owes you. The arrows look around in here as they
-    // do everywhere, so they keep their general row.
+    // door in here and nowhere else in the building, which is the one
+    // thing the room owes you that no other line says.
+    //
+    // **One row and not two.** The first build gave Enter a row reading
+    // "leave, at the plinth", offered the whole time you were in there on
+    // the grounds that it named its own condition the way R does. Jake,
+    // standing in north: *this is wrong, pressing enter here does nothing
+    // and isn't intended to.* He is right, and the difference from R is
+    // that "what you are looking at" is answered wherever you stand while
+    // "at the plinth" is a place you may not be. The way out is sighted
+    // now, so Enter's own general row is the true one in there.
+    //
+    // The arrows look around in here as they do everywhere, so they keep
+    // their general row too.
     Bound {
         shown: "WASD",
         keys: &[K::W, K::S, K::A, K::D],
         does: "walk at a wall to go through it",
-        group: AtAToy,
-        needs: Needs::TheTesseract,
-        per_toy: None,
-    },
-    // offered the whole time you are in here rather than within reach of
-    // the plinth, and it says where leaving happens instead of appearing
-    // once you are there. That is how R and the general Enter row have
-    // been conditional since spec 0116: in their own words.
-    Bound {
-        shown: "Enter",
-        keys: &[K::Return],
-        does: "leave, at the plinth",
         group: AtAToy,
         needs: Needs::TheTesseract,
         per_toy: None,
@@ -748,7 +746,17 @@ pub fn here_lines(here: Here) -> Vec<Said> {
     out
 }
 
-pub fn lines(here: Here) -> Vec<Said> {
+/// Every key there is, in three groups, with the toy's own first.
+///
+/// **`carded` says the toy's group is already on screen.** Spec 0378.
+/// The card and this list are two toggles and both can be up, and when
+/// they were, the toy's rows were drawn twice: once by `here_lines` and
+/// again at the head of this. Jake, with the full help open inside the
+/// tesseract, had two *Inside the tesseract* headings a few lines apart,
+/// in two different column widths. The takeover stays either way, since
+/// what it is for is the general row saying a key means something it does
+/// not; it is the repeat that goes.
+pub fn lines(here: Here, carded: bool) -> Vec<Said> {
     let widest = BOUND
         .iter()
         .map(|bound| bound.shown.chars().count())
@@ -765,6 +773,10 @@ pub fn lines(here: Here) -> Vec<Said> {
         .collect();
 
     for group in [AtAToy, About, Looking] {
+        if group == AtAToy && carded {
+            continue;
+        }
+
         let rows: Vec<&Bound> = BOUND
             .iter()
             .filter(|bound| bound.group == group && bound.needs.met(here))
@@ -1030,7 +1042,7 @@ mod tests {
         ];
 
         let said = |here: Here| -> Vec<String> {
-            lines(here)
+            lines(here, false)
                 .into_iter()
                 .filter(|line| line.under)
                 .map(|line| line.words)
@@ -1084,7 +1096,7 @@ mod tests {
     #[test]
     fn no_heading_stands_over_nothing() {
         for here in [Here::default(), everywhere()] {
-            let said = lines(here);
+            let said = lines(here, false);
 
             for (n, line) in said.iter().enumerate() {
                 if line.under || line.words.is_empty() {
@@ -1109,7 +1121,7 @@ mod tests {
     /// screenshot somebody happens to look at.
     #[test]
     fn what_each_key_does_starts_in_one_column() {
-        let said = lines(everywhere());
+        let said = lines(everywhere(), false);
         let rows: Vec<&Said> = said.iter().filter(|line| line.under).collect();
         // every row `everywhere` is actually offered, since it holds no
         // toy: spec 0376 made the table longer than any one list of it,
@@ -1176,7 +1188,7 @@ mod tests {
             };
             let mut seen: Vec<String> = Vec::new();
 
-            for said in lines(here) {
+            for said in lines(here, false) {
                 for key in said.keys {
                     let key = format!("{:?}", key);
 

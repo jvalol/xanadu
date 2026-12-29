@@ -2559,7 +2559,21 @@ pub const BEHIND_COLUMN: Vec4 = vec4(0.045, 0.045, 0.055, 1.0);
 /// status, and Jake read it as hard to understand what it means. The fill is
 /// the axis now, the same four hues the walls use, and status is a ring round
 /// the box, which a legend under the grid names.
-/// Where the key sits: in from the left edge, and up from the bottom.
+/// Where the key sits: in from the right edge, and up from the bottom.
+///
+/// **Right and not left, since spec 0378.** The corner's plate grows down
+/// the left as it is given more to say, and with the full list behind H
+/// open it reaches the bottom of a window: Jake, inside the tesseract with
+/// H up, *opening the full help interferes with the text in the lower left
+/// pane.* Bottom right is where this building has put a map since spec
+/// 0115, and the one that lives there is `minimap`, which `Arcade::the_map`
+/// already gives up inside the tesseract. So the two cannot be on screen
+/// together and the corner is free.
+///
+/// `CELLS_IN` is `minimap::IN`, written again rather than borrowed: what a
+/// panel is inset from an edge and what another panel in another room is
+/// inset from the same edge are two questions whose answers happen to
+/// agree.
 pub const CELLS_IN: f32 = 22.0;
 pub const CELLS_UP: f32 = 96.0;
 
