@@ -198,8 +198,8 @@ pub fn heading(group: Group) -> &'static str {
 /// offered with something in hand, so there is always a name to use.
 pub fn showing(changed: Changes) -> &'static str {
     match changed {
-        Changes::Board | Changes::BoardsView => "[COPY - Jake] show the keys to play chess",
-        Changes::Dive => "[COPY - Jake] show the keys to navigate the mandelbrot set",
+        Changes::Board | Changes::BoardsView => "show the keys to play chess",
+        Changes::Dive => "show the keys to navigate the mandelbrot set",
     }
 }
 
@@ -207,8 +207,8 @@ pub fn showing(changed: Changes) -> &'static str {
 /// over its own keys. Spec 0376.
 pub fn naming(changed: Changes) -> &'static str {
     match changed {
-        Changes::Board | Changes::BoardsView => "[COPY - Jake] Playing chess",
-        Changes::Dive => "[COPY - Jake] Exploring the mandelbrot set",
+        Changes::Board | Changes::BoardsView => "Playing chess",
+        Changes::Dive => "Exploring the mandelbrot set",
     }
 }
 
@@ -402,7 +402,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "arrow keys",
         keys: &[K::Up, K::Down, K::Left, K::Right],
-        does: "[COPY - Jake] step from square to square",
+        does: "step from square to square",
         group: AtAToy,
         needs: Needs::TheBoard,
         per_toy: None,
@@ -410,7 +410,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "Return",
         keys: &[K::Return],
-        does: "[COPY - Jake] lift the piece you are on, then set it down",
+        does: "lift the piece you are on, then set it down",
         group: AtAToy,
         needs: Needs::TheBoard,
         per_toy: None,
@@ -418,7 +418,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "V",
         keys: &[K::V],
-        does: "[COPY - Jake] see up close",
+        does: "see up close",
         group: AtAToy,
         needs: Needs::TheBoard,
         per_toy: None,
@@ -426,7 +426,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "the mouse",
         keys: &[],
-        does: "[COPY - Jake] turn round the set",
+        does: "turn round the set",
         group: AtAToy,
         needs: Needs::TheBoardsView,
         per_toy: None,
@@ -434,7 +434,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "WASD",
         keys: &[K::W, K::S, K::A, K::D],
-        does: "[COPY - Jake] slide across the board",
+        does: "slide across the board",
         group: AtAToy,
         needs: Needs::TheBoardsView,
         per_toy: None,
@@ -442,7 +442,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "Shift",
         keys: &[K::LShift, K::RShift],
-        does: "[COPY - Jake] slide faster",
+        does: "slide faster",
         group: AtAToy,
         needs: Needs::TheBoardsView,
         per_toy: None,
@@ -450,7 +450,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "the wheel",
         keys: &[],
-        does: "[COPY - Jake] come closer, or further off",
+        does: "come closer, or further off",
         group: AtAToy,
         needs: Needs::TheBoardsView,
         per_toy: None,
@@ -458,7 +458,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "arrow keys",
         keys: &[K::Up, K::Down, K::Left, K::Right],
-        does: "[COPY - Jake] step from square to square",
+        does: "step from square to square",
         group: AtAToy,
         needs: Needs::TheBoardsView,
         per_toy: None,
@@ -466,7 +466,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "Return",
         keys: &[K::Return],
-        does: "[COPY - Jake] lift the piece you are on, then set it down",
+        does: "lift the piece you are on, then set it down",
         group: AtAToy,
         needs: Needs::TheBoardsView,
         per_toy: None,
@@ -474,7 +474,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "V",
         keys: &[K::V],
-        does: "[COPY - Jake] stand up again",
+        does: "stand up again",
         group: AtAToy,
         needs: Needs::TheBoardsView,
         per_toy: None,
@@ -482,7 +482,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "arrow keys",
         keys: &[K::Up, K::Down, K::Left, K::Right],
-        does: "[COPY - Jake] swim about the set",
+        does: "swim about the set",
         group: AtAToy,
         needs: Needs::TheDive,
         per_toy: None,
@@ -490,7 +490,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "Shift",
         keys: &[K::LShift, K::RShift],
-        does: "[COPY - Jake] with the arrows, dive in or climb back out",
+        does: "with the arrows, dive in or climb back out",
         group: AtAToy,
         needs: Needs::TheDive,
         per_toy: None,
@@ -498,7 +498,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "Return",
         keys: &[K::Return],
-        does: "[COPY - Jake] leave the dive",
+        does: "leave the dive",
         group: AtAToy,
         needs: Needs::TheDive,
         per_toy: None,
@@ -506,7 +506,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "R",
         keys: &[K::R],
-        does: "[COPY - Jake] put the set back where it started",
+        does: "put the set back where it started",
         group: AtAToy,
         needs: Needs::TheDive,
         per_toy: None,
