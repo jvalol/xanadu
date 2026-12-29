@@ -490,7 +490,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "Shift",
         keys: &[K::LShift, K::RShift],
-        does: "[COPY - Jake] with up or down, dive in or climb back out",
+        does: "press up or down to go deeper or come back up",
         group: AtAToy,
         needs: Needs::TheDive,
         per_toy: None,
