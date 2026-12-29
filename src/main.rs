@@ -14897,9 +14897,73 @@ impl Arcade {
             } else if self.playing_the_board() {
                 Some(keys::Changes::Board)
             } else {
-                None
+                self.shape_in_hand()
             },
         }
+    }
+
+    /// The shape off its plinth that is in your hands, if one is. Spec 0377.
+    ///
+    /// **The hold rather than the sight, though the two cannot part.**
+    /// `keys::Needs` wants a row hung on where you stand and not on what
+    /// the crosshair has crossed, and the hold is that: Enter lets go of
+    /// whatever the sight has since wandered onto. What keeps it honest is
+    /// that `update` lets go the moment the sight leaves the shape, since
+    /// while you hold one the mouse turns it rather than the view, so there
+    /// is no looking away with one still in your hands. The plate reads the
+    /// sight and this reads the hold and the two agree by construction.
+    ///
+    /// The tesseract is the sixth on the row and has no knob, so
+    /// `knob_kind` is what says which five of the six this can be rather
+    /// than a second list of them.
+    /// What the plate beside a shape says under its name.
+    ///
+    /// **What the keys actually do, which it did not say.** Spec 0093. It
+    /// read "to turn it" whether or not you were holding it and said
+    /// nothing about the arrows, the shift pair or the knob, so the one
+    /// plate in this room that did say its keys was the panel, and Jake
+    /// read the difference off the screen. The sixth is the way into spec
+    /// 0021's room rather than a thing you take hold of, which is spec
+    /// 0090.
+    ///
+    /// **And then only where the knob stands.** Spec 0377 moved the keys
+    /// onto the card over the corner, so what is left here is the one
+    /// thing only this plate knows, the same turn the window's plaque took
+    /// in spec 0376.
+    ///
+    /// **Its own method so that it can be read without a frame.** The rest
+    /// of what goes under the sight is a match inside `update`, which wants
+    /// a `Geometry` and a `TextRenderer` to be called at all. This is the
+    /// arm the spec changes, so this is the arm that comes out.
+    fn display_says(&self, n: usize) -> String {
+        if n == display::tesseract() {
+            return String::from(tells::DISPLAY_ENTER);
+        }
+
+        if self.spin.holding() != Some(n) {
+            return String::from(tells::DISPLAY_TAKE_HOLD);
+        }
+
+        // every shape you can take hold of has a knob, and the one without
+        // is the tesseract, which Return takes you inside of rather than
+        // holding, so it never reaches here. An empty one would read as a
+        // gap in the line rather than panic, which is the right way round
+        // for something that cannot happen.
+        match (display::knob_kind(n), display::knob_runs(n)) {
+            (Some(kind), Some((_, most))) => {
+                tells::display_held(kind, self.knobs.get(n).copied().unwrap_or(0), most)
+            }
+            _ => String::new(),
+        }
+    }
+
+    fn shape_in_hand(&self) -> Option<keys::Changes> {
+        let n = self.spin.holding()?;
+
+        Some(keys::Changes::Shape(
+            tells::shape_called(self.room.displays.get(n)?.name),
+            display::knob_kind(n)?,
+        ))
     }
 
     /// The map in the corner: the storey you are on, centred on you, with a
@@ -20392,31 +20456,14 @@ impl Game for Arcade {
             // spec 0004 gave a shape something to press, so it says what the
             // button would do, as a cabinet does
             (None, Some(room::Seen::Display(n))) => (
-                Some(self.room.displays[n].name.to_string()),
-                // **What the keys actually do, which it did not say.**
-                // Spec 0093. It read "to turn it" whether or not you were
-                // holding it and said nothing about the arrows, the shift
-                // pair or the knob, so the one plate in this room that
-                // does say its keys was the panel, and Jake read the
-                // difference off the screen. The sixth is the way into
-                // spec 0021's room rather than a thing you take hold of,
-                // which is spec 0090.
-                Some(if n == display::tesseract() {
-                    String::from(tells::DISPLAY_ENTER)
-                } else if self.spin.holding() == Some(n) {
-                    // every shape you can take hold of has a knob, and the
-                    // one without is the tesseract, which Return takes you
-                    // inside of rather than holding, so it never reaches
-                    // here. An empty one would read as a gap in the line
-                    // rather than panic, which is the right way round for
-                    // something that cannot happen.
-                    let knob = display::knob_says(n, self.knobs.get(n).copied().unwrap_or(0))
-                        .unwrap_or_default();
-
-                    tells::display_holding(&knob)
-                } else {
-                    String::from(tells::DISPLAY_TAKE_HOLD)
-                }),
+                // **What a reader calls it.** Spec 0377: this read
+                // `klein`, which is the string the row's layout is keyed
+                // on, in the same frame as a card headed *Turning the
+                // Klein bottle*.
+                Some(String::from(tells::shape_called(
+                    self.room.displays[n].name,
+                ))),
+                Some(self.display_says(n)),
             ),
             (None, Some(room::Seen::Bench(n))) => {
                 let name = self.room.benches[n].name;
@@ -27427,8 +27474,132 @@ mod tests {
         assert_eq!(one.cursor, was, "the cursor moved with nobody at the board");
     }
 
+    /// Standing across the walkway from the named shape, with it in your
+    /// hands, and which one on the row that turned out to be. Spec 0377.
+    ///
+    /// **Across the walkway and not down the room**, since spec 0022's
+    /// exhibits went down the gallery's sides: standing at a shape's own x
+    /// is standing against the wall it is on. The same approach
+    /// `an_arrow_turns_the_shape_in_your_hands_and_not_you` takes, and the
+    /// assertion that the camera found it is the point of writing it out:
+    /// a test that takes hold of a shape it is not looking at proves
+    /// nothing about a building where looking away lets go.
+    fn holding_a_shape(called: &str) -> (Arcade, usize) {
+        let mut one = Arcade::new();
+        let shape = one
+            .room
+            .displays
+            .iter()
+            .position(|display| display.name == called)
+            .unwrap_or_else(|| panic!("{} is not on the row", called));
+        let stands = one.room.displays[shape].at;
+
+        one.at = vec3(stands.x - display::side(shape) * 1.2, 0.0, stands.z);
+        one.yaw = display::side(shape) * std::f32::consts::FRAC_PI_2;
+        one.seen = one.what_i_see();
+
+        assert_eq!(
+            one.seen,
+            Some(room::Seen::Display(shape)),
+            "the camera is not looking at the shape this test is about"
+        );
+
+        one.use_what_i_see();
+
+        assert_eq!(one.spin.holding(), Some(shape), "it is not in your hands");
+
+        (one, shape)
+    }
+
+    /// Spec 0377: a shape in your hands cards what it does instead, and
+    /// names itself in the heading.
+    ///
+    /// **Two shapes, because what the arrows say is the knob's.** The
+    /// Hilbert curve is wound thicker and the Klein bottle is seen
+    /// through, and a card that said one of those for both would pass a
+    /// test that only ever held one shape.
+    #[test]
+    fn the_gallery_cards_the_shape_in_your_hands() {
+        let carded = |one: &Arcade| -> String {
+            keys::here_lines(one.stood_where())
+                .iter()
+                .map(|said| said.words.as_str())
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+
+        let (mut one, _) = holding_a_shape(display::HILBERT);
+        let said = carded(&one);
+
+        assert!(
+            said.contains("Turning the Hilbert curve"),
+            "the card does not name what is in your hands: {:?}",
+            said
+        );
+        assert!(
+            said.contains("wind the tube thicker or thinner"),
+            "the tube's own knob is not on the card: {:?}",
+            said
+        );
+        assert!(
+            said.contains("let go of it") && said.contains("turn it"),
+            "the card does not say how to turn it or put it down: {:?}",
+            said
+        );
+
+        // the other knob, which is the reason the row is `per_toy` at all
+        let other = carded(&holding_a_shape(display::KLEIN).0);
+
+        assert!(
+            other.contains("Turning the Klein bottle")
+                && other.contains("see through it, and make it solid again"),
+            "the klein bottle reads as the tube: {:?}",
+            other
+        );
+        assert!(
+            !other.contains("wind the tube"),
+            "one shape's knob is on another's card: {:?}",
+            other
+        );
+
+        // and the control: let go and the card goes with it
+        one.use_what_i_see();
+
+        assert_eq!(one.spin.holding(), None, "it is still in your hands");
+        assert!(
+            keys::here_lines(one.stood_where()).is_empty(),
+            "the card stayed up with nothing in your hands: {:?}",
+            carded(&one)
+        );
+    }
+
+    /// Spec 0377: the plate beside a shape says where its knob stands and
+    /// leaves the keys to the card.
+    #[test]
+    fn the_plate_beside_a_shape_says_its_knob_and_no_keys() {
+        let (mut one, hilbert) = holding_a_shape(display::HILBERT);
+
+        one.knobs[hilbert] = 3;
+
+        let said = one.display_says(hilbert);
+
+        // the whole line, since the keys this used to name can only be
+        // gone if there is nothing else on it. A sweep for the word Enter
+        // would pass over a plate that had grown a second sentence
+        assert_eq!(said, "Thickness 3 of 4.");
+
+        // let go and it says how to take hold again, which is the one key
+        // the plate keeps: the card is not up until you have it
+        one.use_what_i_see();
+
+        assert_eq!(one.display_says(hilbert), tells::DISPLAY_TAKE_HOLD);
+
+        // and the sixth, which is a door rather than a thing you hold
+        assert_eq!(one.display_says(display::tesseract()), tells::DISPLAY_ENTER);
+    }
+
     /// Spec 0101: R puts back whatever the sight is on, and keeps the door
-    /// for when it is on nothing.""""""
+    /// for when it is on nothing.
     ///
     /// **Four toys and the thing that is not a toy**, because the value of
     /// one key is that it means one thing everywhere, and the way that

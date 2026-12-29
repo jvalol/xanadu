@@ -52,6 +52,13 @@ pub enum Group {
     /// string says so. `naming` is what the screen reads, and it names
     /// the thing rather than the category: *Playing chess*, *Exploring
     /// the mandelbrot set*.
+    ///
+    /// **And a toy need not take every key it changes.** Spec 0377. A
+    /// shape off its plinth takes the mouse, the arrows and Enter and
+    /// leaves Shift where it was, since the gallery is a room you are
+    /// still walking about in and Shift still runs there. What Shift does
+    /// to the shape goes in the arrows' own row, the way `+ and -` has
+    /// carried two jobs in one row since spec 0269.
     Toy,
 }
 
@@ -89,6 +96,8 @@ pub enum Needs {
     TheBoardsView,
     /// The arrows to be the dive's, in the mandelbrot exhibit. Spec 0376.
     TheDive,
+    /// A shape off a plinth to be in your hands. Spec 0377.
+    TheShape,
     /// Anything at all in hand that changes the keys, for the row that
     /// offers the card of them. Spec 0376: with nothing in hand there is
     /// no card, so a row offering it would offer a key that does
@@ -113,15 +122,25 @@ pub enum Changes {
     BoardsView,
     /// In the mandelbrot's dive.
     Dive,
+    /// Holding one of the shapes off its plinth, which is spec 0377. It
+    /// carries the two answers its rows need: what the thing is called,
+    /// for the heading and for K's row, and which knob it has, for the
+    /// clause saying what Shift does to this one. Answers rather than the
+    /// shape's index, for the reason written over [`Here`].
+    Shape(&'static str, crate::display::Knob),
 }
 
 /// What is true where you are standing, which is all the list needs of the
 /// building to know which rows to offer. Spec 0116.
 ///
-/// **Two bools and not a borrow of `Arcade`.** Both of these are questions
+/// **Answers and not a borrow of `Arcade`.** Every field here is a question
 /// the drawing already asks and answers, so this is the answers handed over
 /// rather than a second way of working them out: see `Arcade::stood_where`,
-/// which reads `behind::inside` and `Arcade::the_map` and nothing else.
+/// which reads `behind::inside`, `Arcade::the_map` and the four things that
+/// can be in hand, and works nothing out of its own. That is why
+/// `Changes::Shape` carries a name and a kind of knob rather than which one
+/// of the six it is: an index would be the question again rather than the
+/// answer to it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Here {
     pub orrery: bool,
@@ -139,6 +158,7 @@ impl Needs {
             Self::TheBoard => here.changed == Some(Changes::Board),
             Self::TheBoardsView => here.changed == Some(Changes::BoardsView),
             Self::TheDive => here.changed == Some(Changes::Dive),
+            Self::TheShape => matches!(here.changed, Some(Changes::Shape(..))),
             Self::AnyToy => here.changed.is_some(),
         }
     }
@@ -169,7 +189,7 @@ pub struct Bound {
     /// that changes the keys. Spec 0376, and one row uses it: the key
     /// that shows a toy's own card can name that toy, and a row naming
     /// a thing reads better than a row naming the kind of thing.
-    pub per_toy: Option<fn(Changes) -> &'static str>,
+    pub per_toy: Option<fn(Changes) -> String>,
 }
 
 /// The heading over each group.
@@ -180,10 +200,10 @@ pub struct Bound {
 /// information. something like "Playing Chess" but for mandelbrot
 /// obviously it would be different, they're not playing.* `naming` is
 /// where a toy says what you are doing with it.
-pub fn heading(group: Group) -> &'static str {
+pub fn heading(group: Group) -> String {
     match group {
-        Group::About => "Getting about",
-        Group::Looking => "Looking at the building itself",
+        Group::About => String::from("Getting about"),
+        Group::Looking => String::from("Looking at the building itself"),
         Group::Toy => naming(Changes::Board),
     }
 }
@@ -196,19 +216,53 @@ pub fn heading(group: Group) -> &'static str {
 /// keys to play chess" or "show the keys to navigate mandelbrot" [...]
 /// in general, user facing language should be specific.* The row is only
 /// offered with something in hand, so there is always a name to use.
-pub fn showing(changed: Changes) -> &'static str {
+pub fn showing(changed: Changes) -> String {
     match changed {
-        Changes::Board | Changes::BoardsView => "show the keys to play chess",
-        Changes::Dive => "show the keys to navigate the mandelbrot set",
+        Changes::Board | Changes::BoardsView => String::from("show the keys to play chess"),
+        Changes::Dive => String::from("show the keys to navigate the mandelbrot set"),
+        Changes::Shape(called, _) => format!("show the keys to turn the {}", called),
     }
 }
 
 /// What a toy calls what you are doing with it, which is the heading
 /// over its own keys. Spec 0376.
-pub fn naming(changed: Changes) -> &'static str {
+pub fn naming(changed: Changes) -> String {
     match changed {
-        Changes::Board | Changes::BoardsView => "Playing chess",
-        Changes::Dive => "Exploring the mandelbrot set",
+        Changes::Board | Changes::BoardsView => String::from("Playing chess"),
+        Changes::Dive => String::from("Exploring the mandelbrot set"),
+        Changes::Shape(called, _) => format!("Turning the {}", called),
+    }
+}
+
+/// What the arrows do with a shape in your hands, which depends on the
+/// knob it has. Spec 0377.
+///
+/// **Two jobs in one row, like `+ and -`.** A key may be in one row only,
+/// which `tests::each_key_is_named_once` holds and which is there so a
+/// reader looking a key up finds one answer. Shift keeps its own row in the
+/// gallery, because the gallery is a room you walk about in with a shape at
+/// arm's length rather than a view you stand still in, and Shift still runs
+/// there.
+pub fn turning(changed: Changes) -> String {
+    match changed {
+        Changes::Shape(_, knob) => format!(
+            "turn it, or with Shift held, press up or down to {}",
+            winding(knob)
+        ),
+        // offered with a shape in hand and nowhere else, so these never
+        // draw. True wherever it is read rather than empty, since a row
+        // that says nothing is a gap in the list and a row that says this
+        // much is only short
+        Changes::Board | Changes::BoardsView | Changes::Dive => String::from("turn it"),
+    }
+}
+
+/// What Shift and the up or down pair do to this shape's knob.
+fn winding(knob: crate::display::Knob) -> &'static str {
+    match knob {
+        crate::display::Knob::SeeThrough => "see through it, and make it solid again",
+        crate::display::Knob::Depth => "cut it deeper, or back out again",
+        crate::display::Knob::Thickness => "wind the tube thicker or thinner",
     }
 }
 
@@ -511,6 +565,34 @@ pub const BOUND: &[Bound] = &[
         needs: Needs::TheDive,
         per_toy: None,
     },
+    // **And a shape off its plinth.** Spec 0377. The mouse is the one
+    // worth having on screen: everywhere else in the building it looks
+    // around, and with a shape in your hands it turns the shape and the
+    // view stops dead.
+    Bound {
+        shown: "the mouse",
+        keys: &[],
+        does: "turn it",
+        group: AtAToy,
+        needs: Needs::TheShape,
+        per_toy: None,
+    },
+    Bound {
+        shown: "arrow keys",
+        keys: &[K::Up, K::Down, K::Left, K::Right],
+        does: "turn it",
+        group: AtAToy,
+        needs: Needs::TheShape,
+        per_toy: Some(turning),
+    },
+    Bound {
+        shown: "Enter",
+        keys: &[K::Return],
+        does: "let go of it",
+        group: AtAToy,
+        needs: Needs::TheShape,
+        per_toy: None,
+    },
 ];
 
 /// A line of the list: the words, and whether it sits under a heading or is
@@ -539,10 +621,10 @@ pub struct Said {
 impl Bound {
     /// What this row says where you are standing: its own words, or the
     /// ones for the toy in hand where it has a set of those. Spec 0376.
-    pub fn says(&self, here: Here) -> &'static str {
+    pub fn says(&self, here: Here) -> String {
         match (self.per_toy, here.changed) {
             (Some(per_toy), Some(changed)) => per_toy(changed),
-            _ => self.does,
+            _ => String::from(self.does),
         }
     }
 }
@@ -605,7 +687,7 @@ pub fn here_lines(here: Here) -> Vec<Said> {
         },
         Said {
             words: match here.changed {
-                Some(changed) => naming(changed).to_owned(),
+                Some(changed) => naming(changed),
                 None => String::new(),
             },
             under: false,
@@ -665,8 +747,8 @@ pub fn lines(here: Here) -> Vec<Said> {
         });
         out.push(Said {
             words: match (group, here.changed) {
-                (AtAToy, Some(changed)) => naming(changed).to_owned(),
-                _ => heading(group).to_owned(),
+                (AtAToy, Some(changed)) => naming(changed),
+                _ => heading(group),
             },
             under: false,
             keys: &[],
@@ -689,6 +771,25 @@ pub fn lines(here: Here) -> Vec<Said> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every toy you can have in hand, and none. One of each knob among
+    /// the shapes, since what a shape's arrow row says is the knob's and
+    /// not the shape's. Spec 0377.
+    const TOYS: [Option<Changes>; 7] = [
+        None,
+        Some(Changes::Board),
+        Some(Changes::BoardsView),
+        Some(Changes::Dive),
+        Some(Changes::Shape(
+            "Klein bottle",
+            crate::display::Knob::SeeThrough,
+        )),
+        Some(Changes::Shape("Menger sponge", crate::display::Knob::Depth)),
+        Some(Changes::Shape(
+            "Hilbert curve",
+            crate::display::Knob::Thickness,
+        )),
+    ];
 
     /// Standing where everything this list offers is worth offering, which
     /// is nowhere: the orrery is in a sealed room and the map is of the
@@ -900,9 +1001,9 @@ mod tests {
         // room can answer a key its own way. Spec 0376.
         let mut anywhere = said(everywhere());
 
-        for changed in [Changes::Board, Changes::BoardsView, Changes::Dive] {
+        for changed in TOYS.iter().flatten() {
             anywhere.extend(said(Here {
-                changed: Some(changed),
+                changed: Some(*changed),
                 ..everywhere()
             }));
         }
@@ -1026,14 +1127,7 @@ mod tests {
     /// up together.
     #[test]
     fn a_key_has_one_answer_wherever_you_stand() {
-        let rooms = [
-            None,
-            Some(Changes::Board),
-            Some(Changes::BoardsView),
-            Some(Changes::Dive),
-        ];
-
-        for (bits, changed) in (0..4u8).flat_map(|bits| rooms.iter().map(move |r| (bits, *r))) {
+        for (bits, changed) in (0..4u8).flat_map(|bits| TOYS.iter().map(move |r| (bits, *r))) {
             let here = Here {
                 orrery: bits & 1 != 0,
                 map: bits & 2 != 0,
@@ -1053,6 +1147,31 @@ mod tests {
                     );
                     seen.push(key);
                 }
+            }
+        }
+    }
+
+    /// **And every row that is up says something.** Spec 0377. `per_toy`
+    /// replaces a row's words outright, so a row with one set of words for
+    /// a toy it is offered at and nothing for the rest is a gap in the
+    /// list wherever the match falls through. `each_key_is_named_once`
+    /// cannot see it: it reads the table, and the table says the row has a
+    /// `per_toy` and is therefore allowed an empty `does`.
+    #[test]
+    fn every_row_offered_says_something() {
+        for changed in TOYS {
+            let here = Here {
+                changed,
+                ..everywhere()
+            };
+
+            for bound in BOUND.iter().filter(|bound| bound.needs.met(here)) {
+                assert!(
+                    !bound.says(here).trim().is_empty(),
+                    "{} says nothing at {:?}",
+                    bound.shown,
+                    changed
+                );
             }
         }
     }

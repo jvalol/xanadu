@@ -1718,6 +1718,54 @@ pub fn arriving() -> Vec3 {
 
 #[cfg(test)]
 mod tests {
+    /// Spec 0377: the plinth in here and the plate out in the gallery call
+    /// a shape one thing.
+    ///
+    /// **A second account held against the first rather than merged into
+    /// it.** `tells::shape_called` is the one place a shape is named, and
+    /// these four lines are not names: two of them carry a clause after the
+    /// colon that is the whole reason the line exists. Building them from
+    /// the name would change nothing on screen and would unsign fourteen
+    /// hundred lines of a signed file to do it. So the test is the join,
+    /// which is the shape `./check-listings` already has for a readme.
+    #[test]
+    fn the_plinths_and_the_gallery_call_a_shape_one_thing() {
+        let both = [
+            (super::Thing::Klein, crate::display::KLEIN),
+            (super::Thing::Sierpinski, crate::display::SIERPINSKI),
+            (super::Thing::Menger, crate::display::MENGER),
+            (super::Thing::Hilbert, crate::display::HILBERT),
+        ];
+
+        for (thing, shape) in both {
+            let cell = super::cells()
+                .iter()
+                .copied()
+                .find(|cell| super::thing(*cell) == thing)
+                .expect("every thing is in a cell");
+            let said = super::on_the_plinth(cell).expect("these four have a line");
+            let called = crate::tells::shape_called(shape);
+
+            assert!(
+                said.contains(called),
+                "the plinth says {:?} and the gallery calls it {:?}",
+                said,
+                called
+            );
+        }
+
+        // and that the reading above is looking at anything: a teapot is
+        // what it looks like, so its plinth says nothing, and a test that
+        // let a missing line pass would pass for all five
+        let teapot = super::cells()
+            .iter()
+            .copied()
+            .find(|cell| super::thing(*cell) == super::Thing::Teapot)
+            .expect("the teapot is in a cell");
+
+        assert_eq!(super::on_the_plinth(teapot), None);
+    }
+
     use super::*;
 
     /// Spec 0089: turning it in the fourth never makes it outgrow its place

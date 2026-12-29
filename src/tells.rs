@@ -23,8 +23,8 @@
 //! Elsewhere by choice: `says.rs` is what `--help` prints, `keys.rs` is
 //! the list behind H, `aim.rs` is the help plate, and `tesseract.rs` is
 //! what the hypercube tells you when you are lost in it. All four are
-//! signed. `display::knob_says` and `kociemba::says` read a state this
-//! file would have to be handed whole, and stay with it.
+//! signed. `kociemba::says` reads a state this file would have to be
+//! handed whole, and stays with it.
 //!
 //! `mandel::says` was on that list until 2026-12-22 and should not have
 //! been. What its two lines need is a count and a ceiling, not a
@@ -33,6 +33,11 @@
 //! by a marker and nothing behind it, since that file is outside
 //! `.copy-files`. The branch that picks which of the two to show is
 //! still in `mandel.rs`, where the state is.
+//!
+//! `display::knob_says` was the third name on that list and went the same
+//! way on 2026-12-29, spec 0377, for the same reason twice over: what the
+//! line needs is a knob, a ceiling and which of three readings to use, and
+//! `display.rs` is outside `.copy-files` too.
 
 /// The weight, going and still.
 ///
@@ -227,14 +232,56 @@ pub const GANTRY: &str = "The gantry";
 /// in this room that did say its keys was the panel, and Jake read the
 /// difference off the screen. The sixth is the way into spec 0021's room
 /// rather than a thing you take hold of, which is spec 0090.
+///
+/// **And once it is in your hands, the plate is a plate.** Spec 0377, the
+/// same turn the window's plaque took in 0376. What it said while you held
+/// one was the arrows, the shift pair and Enter in a sentence, which the
+/// card over the corner now says in rows, so the plate says the one thing
+/// only it knows.
 pub const DISPLAY_ENTER: &str = "Click or press enter to enter it";
 pub const DISPLAY_TAKE_HOLD: &str = "Click or press enter to take hold";
 
-pub fn display_holding(knob: &str) -> String {
-    format!(
-        "Use arrow keys to rotate it. Hold Shift and press up or down: {}. Press Enter to let go",
-        knob
-    )
+/// Where a shape's knob stands, in that knob's own words. Spec 0377.
+pub fn display_held(kind: crate::display::Knob, knob: i32, most: i32) -> String {
+    match kind {
+        crate::display::Knob::SeeThrough => String::from(match knob > 0 {
+            true => "Drawn see-through.",
+            false => "Drawn solid.",
+        }),
+        crate::display::Knob::Depth => format!("Depth {} of {}.", knob, most),
+        crate::display::Knob::Thickness => format!("Thickness {} of {}.", knob, most),
+    }
+}
+
+/// What each shape on its plinth is called, said once for the three places
+/// that name one. Spec 0377.
+///
+/// **The tesseract's names.** Its plinths have called these the Klein
+/// bottle, the Sierpinski tetrahedron, the Menger sponge and the Hilbert
+/// curve since spec 0021, while the plate out here read `klein`, which is
+/// the string the row's layout is keyed on rather than a name for a reader.
+/// Jake: *I would say go with the names used in the tesseract, but yeah
+/// name them in one place.* The plate's title, the card's heading and K's
+/// row all read this, so the three cannot disagree, and
+/// `tesseract::tests::the_plinths_and_the_gallery_call_a_shape_one_thing`
+/// holds the four sentences in there against it.
+///
+/// A tetrahedron and not a triangle. `blitzkit_shapes::sierpinski` builds
+/// four copies of a tetrahedron, each half the size, and says so in its own
+/// module doc.
+pub fn shape_called(shape: &'static str) -> &'static str {
+    match shape {
+        crate::display::TEAPOT => "teapot",
+        crate::display::KLEIN => "Klein bottle",
+        crate::display::SIERPINSKI => "Sierpinski tetrahedron",
+        crate::display::MENGER => "Menger sponge",
+        crate::display::HILBERT => "Hilbert curve",
+        crate::display::TESSERACT => "tesseract",
+        // a shape added to the row without a name here draws the string the
+        // layout is keyed on, which is what the plate drew for all six until
+        // spec 0377 and is a name a reader can at least see is wrong
+        other => other,
+    }
 }
 
 /// The two doors you can work.
@@ -375,6 +422,46 @@ mod tests {
             super::mirror_case_says(true, false),
             super::mirror_case_says(true, true)
         );
+    }
+
+    /// Spec 0377: the plate says where the knob stands, in that knob's own
+    /// words, and the three are not each other's.
+    ///
+    /// **Because the words are the whole of the distinction.** A depth and
+    /// a thickness are different questions about a shape and spec 0093 was
+    /// written because the plate called both of them depth. The numbers
+    /// come straight off the caller, so what can go wrong here is a reading
+    /// that says the wrong thing about the right number.
+    #[test]
+    fn a_knob_says_what_kind_of_knob_it_is() {
+        use crate::display::Knob;
+
+        assert_eq!(super::display_held(Knob::Depth, 2, 4), "Depth 2 of 4.");
+        assert_eq!(
+            super::display_held(Knob::Thickness, 2, 4),
+            "Thickness 2 of 4."
+        );
+
+        // the pair with no number to say, where the knob is which of two
+        // ways it is drawn
+        assert_eq!(
+            super::display_held(Knob::SeeThrough, 1, 1),
+            "Drawn see-through."
+        );
+        assert_eq!(super::display_held(Knob::SeeThrough, 0, 1), "Drawn solid.");
+
+        for kind in [Knob::SeeThrough, Knob::Depth, Knob::Thickness] {
+            let said = super::display_held(kind, 1, 4);
+
+            assert!(
+                !said.to_lowercase().contains("enter")
+                    && !said.to_lowercase().contains("arrow")
+                    && !said.to_lowercase().contains("shift"),
+                "{:?} names a key, which the card over the corner says now: {:?}",
+                kind,
+                said
+            );
+        }
     }
 
     #[test]

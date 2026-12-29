@@ -290,23 +290,42 @@ pub fn knob_rests(n: usize) -> i32 {
 /// anything left to see through.
 pub const HILBERT_STEP: f32 = 0.015;
 
-/// What a shape's knob is called and where it stands, for its plate.
-/// Spec 0093.
+/// Which of the three knobs a shape has. Spec 0093 for the distinction and
+/// spec 0377 for its being asked here.
 ///
 /// **The shape's own word for it.** A depth and a thickness are not the
 /// same thing, and a plate saying depth over a tube that has none is the
-/// fault this spec was written to fix.
-pub fn knob_says(n: usize, knob: i32) -> Option<String> {
-    let (_, most) = knob_runs(n)?;
+/// fault spec 0093 was written to fix. What is drawn from it is the plate's
+/// reading, `tells::display_held`, and the clause in the card's row that
+/// says what Shift does to this one, `keys::turning`. Both used to match on
+/// the shape themselves and both got the same three-way split slightly
+/// differently.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Knob {
+    /// Solid, or drawn see-through: the teapot and the Klein bottle, whose
+    /// insides are the thing worth seeing.
+    SeeThrough,
+    /// How many times the shape has been cut into copies of itself.
+    Depth,
+    /// How fat the tube is drawn, which is what closes the holes in it.
+    Thickness,
+}
 
-    // **No marker of its own.** This is half a sentence and is never drawn
-    // on its own, so the one the plate carries covers the whole line. A
-    // marker here would put two in one line of copy.
-    Some(match shape(n) {
-        TEAPOT | KLEIN => String::from(if knob > 0 { "see-through" } else { "solid" }),
-        HILBERT => format!("thickness {} of {}", knob, most),
-        _ => format!("depth {} of {}", knob, most),
-    })
+/// Which knob this one has, or nothing where it has none.
+///
+/// **Its own question and not a second reading of [`knob_runs`]**, though
+/// the two split the row nearly the same way. The Sierpinski tetrahedron
+/// and the Menger sponge are both cut to a depth and their runs stop at
+/// five and at three, so a kind read off a run would be a kind read off a
+/// number that moves for its own reasons. Two questions whose answers
+/// happen to agree each say their own.
+pub fn knob_kind(n: usize) -> Option<Knob> {
+    match shape(n) {
+        TEAPOT | KLEIN => Some(Knob::SeeThrough),
+        SIERPINSKI | MENGER => Some(Knob::Depth),
+        HILBERT => Some(Knob::Thickness),
+        _ => None,
+    }
 }
 
 /// Whether this one is drawn see-through at that knob.
