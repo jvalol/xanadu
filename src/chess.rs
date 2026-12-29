@@ -1251,14 +1251,14 @@ const SPINE: [(f32, f32, f32, f32); 16] = [
     (0.0195, -0.0020, 0.0195, 0.0250),
     (0.0265, -0.0020, 0.0190, 0.0250),
     (0.0325, -0.0025, 0.0185, 0.0235),
-    (0.0375, -0.0015, 0.0185, 0.0225),
-    (0.0420, 0.0015, 0.0170, 0.0230),
-    (0.0465, 0.0035, 0.0160, 0.0245),
-    (0.0505, 0.0020, 0.0150, 0.0235),
-    (0.0535, 0.0000, 0.0135, 0.0200),
-    (0.0560, -0.0025, 0.0120, 0.0150),
-    (0.0580, -0.0045, 0.0080, 0.0095),
-    (0.0595, -0.0055, 0.0000, 0.0000),
+    (0.0375, -0.0030, 0.0185, 0.0210),
+    (0.0420, -0.0020, 0.0172, 0.0196),
+    (0.0465, -0.0015, 0.0162, 0.0186),
+    (0.0505, -0.0022, 0.0150, 0.0176),
+    (0.0535, -0.0040, 0.0135, 0.0160),
+    (0.0560, -0.0062, 0.0120, 0.0130),
+    (0.0580, -0.0080, 0.0080, 0.0085),
+    (0.0595, -0.0090, 0.0000, 0.0000),
 ];
 
 /// The muzzle, in the same four columns, running from inside the
@@ -1285,15 +1285,21 @@ const SPINE: [(f32, f32, f32, f32); 16] = [
 /// piece stands in the middle of a square seventy across, so nothing
 /// may reach thirty-five from its middle, and a knight already spent
 /// most of that. What this spec adds is the air behind the nose.
-const MUZZLE: [(f32, f32, f32, f32); 8] = [
-    (0.0490, 0.0005, 0.0000, 0.0000),
-    (0.0470, 0.0040, 0.0150, 0.0215),
-    (0.0440, 0.0100, 0.0150, 0.0205),
-    (0.0405, 0.0160, 0.0145, 0.0185),
-    (0.0365, 0.0210, 0.0135, 0.0165),
-    (0.0325, 0.0245, 0.0125, 0.0140),
-    (0.0295, 0.0262, 0.0110, 0.0105),
-    (0.0285, 0.0268, 0.0000, 0.0000),
+const MUZZLE: [(f32, f32, f32, f32); 14] = [
+    (0.0558, -0.0045, 0.0000, 0.0000),
+    (0.0545, -0.0030, 0.0048, 0.0050),
+    (0.0530, -0.0012, 0.0072, 0.0082),
+    (0.0515, 0.0006, 0.0086, 0.0108),
+    (0.0500, 0.0023, 0.0096, 0.0126),
+    (0.0485, 0.0041, 0.0100, 0.0140),
+    (0.0470, 0.0058, 0.0102, 0.0148),
+    (0.0440, 0.0094, 0.0102, 0.0152),
+    (0.0400, 0.0140, 0.0100, 0.0152),
+    (0.0360, 0.0183, 0.0096, 0.0148),
+    (0.0330, 0.0212, 0.0090, 0.0138),
+    (0.0310, 0.0214, 0.0080, 0.0110),
+    (0.0290, 0.0216, 0.0056, 0.0062),
+    (0.0283, 0.0216, 0.0000, 0.0000),
 ];
 
 /// Where up the neck the mane starts and stops, as the body's own
@@ -1308,6 +1314,17 @@ const MUZZLE: [(f32, f32, f32, f32); 8] = [
 /// **Buried, and never flush.** Two faces in one plane that are both
 /// on show speckle as you move, and this building has found that
 /// seven times. Two millimetres of the crest are inside the neck.
+/// How many sides the knight's neck and muzzle are drawn with.
+///
+/// **Three times the rest of the set, since spec 0374.** Sixteen is
+/// plenty for a lathe, where every facet is the same facet. A
+/// muzzle is a stack of ellipses running down and forward, and its
+/// nose bridge is the front corner of each of them: at sixteen
+/// sides that corner is two and a half millimetres across and the
+/// bridge draws as a blade with a highlight down it. The bishop's
+/// mitre went to forty-eight for the same reason in spec 0372.
+pub const KNIGHT_SIDES: u32 = 48;
+
 pub const MANE_FOOT: f32 = 0.33;
 pub const MANE_POLL: f32 = 0.80;
 pub const MANE_BURY: f32 = 0.0020;
@@ -1345,9 +1362,36 @@ pub fn knight_point(u: f32, v: f32) -> Vec3 {
     swept_point(&SPINE, u, v)
 }
 
+/// How flat the top of the muzzle is: one is the ellipse the rest
+/// of the piece is drawn with, and lower is squarer. Spec 0375.
+pub const NOSE_FLAT: f32 = 0.62;
+
 /// One point of the knight's muzzle.
+///
+/// **The nose bridge is a face and not an arc.** Jake, looking at
+/// a black knight head on: *the muzzle looks like it doesn't have
+/// a top.* From the front the muzzle's outline is inside the
+/// skull's, so the only thing that can say it is there is how the
+/// light sits on it, and an elliptical section hands the light one
+/// smooth gradient from the brow to the chin. A horse's nasal bone
+/// is flat and its cheeks fall away either side of it.
+///
+/// So the half of the ring that faces the nose is squared off:
+/// raising the sine to a power under one pushes it out towards one
+/// over most of the turn, which is a flat chord across the front
+/// with a roll at each end of it. The half that goes into the head
+/// keeps the arc, since a jaw is round and nothing can see it
+/// anyway.
 pub fn knight_muzzle(u: f32, v: f32) -> Vec3 {
-    swept_point(&MUZZLE, u, v)
+    let (up, fore, wide, long) = swept(&MUZZLE, v);
+    let round = -u * std::f32::consts::TAU;
+    let along = round.sin();
+    let flattened = match along > 0.0 {
+        true => along.powf(NOSE_FLAT),
+        false => along,
+    };
+
+    vec3(round.cos() * wide * 0.5, up, fore + flattened * long * 0.5)
 }
 
 /// One point of the knight's mane, which is a crest on the back of
@@ -1380,9 +1424,13 @@ pub fn knight_mane(u: f32, v: f32) -> Vec3 {
 /// their own normals where they meet and the muzzle reads as leaving
 /// the skull rather than growing out of it.
 pub fn knight_mesh() -> blitzkit::mesh::MeshData {
-    let mut mesh = blitzkit::mesh::MeshData::surface(SIDES, 26, knight_point);
+    let mut mesh = blitzkit::mesh::MeshData::surface(KNIGHT_SIDES, 30, knight_point);
 
-    mesh.extend(&blitzkit::mesh::MeshData::surface(SIDES, 14, knight_muzzle));
+    mesh.extend(&blitzkit::mesh::MeshData::surface(
+        KNIGHT_SIDES,
+        30,
+        knight_muzzle,
+    ));
     mesh.extend(&blitzkit::mesh::MeshData::surface(SIDES, 18, knight_mane));
 
     for hand in [1.0f32, -1.0] {
@@ -2546,6 +2594,76 @@ mod tests {
         }
     }
 
+    /// Spec 0374: a muzzle grows out of the face.
+    ///
+    /// **Jake, leaning in on a knight from across the board:** *the
+    /// muzzle look like a baby carrot and needs work.* Two things
+    /// made it one. It was as wide as the skull, so where it came
+    /// out the two surfaces grazed each other and left a seam down
+    /// the whole side rather than a snout; and it started proud of
+    /// the brow, so the crease ran from the top of the head. Narrow
+    /// and begun inside, it emerges the way the ears do.
+    #[test]
+    fn a_muzzle_grows_out_of_the_face() {
+        for n in 1..=200 {
+            let v = n as f32 / 200.0;
+            let (up, _, wide, _) = swept(&MUZZLE, v);
+
+            if wide <= 0.0 {
+                continue;
+            }
+
+            // the head at that height, read off the body's own table
+            let mut skull = 0.0f32;
+
+            for m in 0..=2000 {
+                let (at, _, across, _) = knight_at(m as f32 / 2000.0);
+
+                if (at - up).abs() < 0.0002 {
+                    skull = skull.max(across);
+                }
+            }
+
+            assert!(
+                skull - wide > 0.0025,
+                "at {:.4} up the muzzle is {:.4} across in a head {:.4} \
+                 across, so it comes out along the sides rather than out \
+                 of the face",
+                up,
+                wide,
+                skull
+            );
+        }
+    }
+
+    /// Spec 0374: and it starts inside the head.
+    ///
+    /// **The crease is where two surfaces cross**, so where it
+    /// starts is where the muzzle first reaches past the skull. Begun
+    /// proud of the brow it runs the length of the head and the
+    /// snout reads as a thing stuck on.
+    #[test]
+    fn a_muzzle_starts_behind_the_brow() {
+        let (up, fore, _, long) = MUZZLE[1];
+        let mut skull = f32::MIN;
+
+        for m in 0..=2000 {
+            let (at, ahead, _, deep) = knight_at(m as f32 / 2000.0);
+
+            if (at - up).abs() < 0.0002 {
+                skull = skull.max(ahead + deep * 0.5);
+            }
+        }
+
+        assert!(
+            fore + long * 0.5 < skull,
+            "the muzzle's first ring reaches {:.4} where the head reaches \
+             {:.4}, so the crease starts at the brow",
+            fore + long * 0.5,
+            skull
+        );
+    }
+
     /// Spec 0373: at nought the lean is where you already were.
     ///
     /// **To the bit, which is the whole design.** This lives inside
@@ -2555,7 +2673,7 @@ mod tests {
     /// nought would be a building that swam.
     #[test]
     fn leaning_in_at_nought_is_where_you_stood() {
-        let middle = studying_at(1.0);
+        let middle = studying_at(1.0, Vec2::ZERO);
 
         for n in 0..24 {
             let turn = n as f32 / 24.0 * std::f32::consts::TAU;
@@ -2563,7 +2681,7 @@ mod tests {
             let facing = vec3(turn.sin(), -0.4, turn.cos()).normalize();
 
             assert_eq!(
-                studied(middle, eye, facing, 0.0),
+                studied(middle, eye, facing, STUDY_NEAR, 0.0),
                 (eye, facing),
                 "the lean moved an eye that had not asked"
             );
@@ -2578,14 +2696,14 @@ mod tests {
     /// no way out but the wheel.
     #[test]
     fn leaning_all_the_way_in_is_an_orbit_above_the_table() {
-        let middle = studying_at(1.0);
+        let middle = studying_at(1.0, Vec2::ZERO);
         let eye = middle + vec3(0.0, 0.8, -0.6);
 
         for n in 0..32 {
             let turn = n as f32 / 32.0 * std::f32::consts::TAU;
             // every pitch, the ones that look up included
             let facing = vec3(turn.cos() * 0.6, turn.sin(), -0.8).normalize();
-            let (from, look) = studied(middle, eye, facing, 1.0);
+            let (from, look) = studied(middle, eye, facing, STUDY_NEAR, 1.0);
 
             assert!(
                 from.y >= UP + STUDY_FLOOR - 1e-6,
@@ -3283,20 +3401,52 @@ pub const STUDY_OVER: f32 = 0.030;
 /// orbit taken from under the board is an orbit inside it.
 pub const STUDY_FLOOR: f32 = 0.020;
 
-/// How much of the way in one pixel of wheel travel is worth. A
-/// mouse's notch is sixteen pixels, so a little over four of them
-/// goes the whole way.
-pub const STUDY_RATE: f32 = 0.0150;
+/// How near and how far the orbit may be taken, and what one
+/// pixel of wheel travel is worth. Spec 0375.
+///
+/// **The wheel is the zoom and nothing else now.** It was the way
+/// in and the way out as well, which is spec 0373's whole design,
+/// and Jake found the conflation the moment he had the other two
+/// axes: *there should be full rotational and positional control
+/// of the board when i take control of it. That means an extra
+/// degree of freedom somehow because i still need to be able to
+/// reengage the room.* The key is that degree of freedom and the
+/// wheel is free to do one thing.
+///
+/// Nearest is a hand's width off the board, which fills the view
+/// with four squares. Furthest is a little past where you stood,
+/// so scrolling out is never a way of getting stuck far away.
+pub const STUDY_NEAREST: f32 = 0.085;
+pub const STUDY_FURTHEST: f32 = 0.520;
+pub const STUDY_ZOOMS: f32 = 0.0016;
 
 /// How far from the board the body may be and still be studying it.
 pub const STUDY_LETS_GO: f32 = 2.0;
 
-/// What the orbit is about: the middle of the board, a little over
-/// its face.
-pub fn studying_at(reaches: f32) -> Vec3 {
-    let middle = at(reaches);
+/// How far off the board's own middle the view may be slid, which is
+/// a little inside the board's half width so the thing you slid to
+/// is still on the board.
+pub const STUDY_PANS: f32 = 0.22;
 
-    vec3(middle.x, UP + STUDY_OVER, middle.z)
+/// How fast it slides, in metres a second, walking and running. A
+/// square is seventy millimetres, so walking crosses two a second.
+pub const STUDY_PANS_AT: f32 = 0.150;
+pub const STUDY_PANS_FAST: f32 = 0.450;
+
+/// A slide, held to what the board can carry.
+///
+/// **Squared off rather than a radius**, because a board is.
+pub fn study_panned(pan: Vec2) -> Vec2 {
+    pan.clamp(Vec2::splat(-STUDY_PANS), Vec2::splat(STUDY_PANS))
+}
+
+/// What the orbit is about: a point over the board's face, the
+/// middle of it until the slide moves it.
+pub fn studying_at(reaches: f32, pan: Vec2) -> Vec3 {
+    let middle = at(reaches);
+    let pan = study_panned(pan);
+
+    vec3(middle.x + pan.x, UP + STUDY_OVER, middle.z + pan.y)
 }
 
 /// Where the eye is and what it looks along, `how_far` of the way in
@@ -3305,7 +3455,7 @@ pub fn studying_at(reaches: f32) -> Vec3 {
 /// At nought this is the eye and the facing it was given, to the
 /// bit, which is what lets the whole thing be one number with no
 /// state behind it.
-pub fn studied(middle: Vec3, eye: Vec3, facing: Vec3, how_far: f32) -> (Vec3, Vec3) {
+pub fn studied(middle: Vec3, eye: Vec3, facing: Vec3, near: f32, how_far: f32) -> (Vec3, Vec3) {
     let part = how_far.clamp(0.0, 1.0);
 
     // **Handed straight back at nought**, since a lerp of nought
@@ -3316,7 +3466,10 @@ pub fn studied(middle: Vec3, eye: Vec3, facing: Vec3, how_far: f32) -> (Vec3, Ve
         return (eye, facing);
     }
 
-    let mut from = eye.lerp(middle - facing * STUDY_NEAR, part);
+    let mut from = eye.lerp(
+        middle - facing * near.clamp(STUDY_NEAREST, STUDY_FURTHEST),
+        part,
+    );
 
     // **Above the table whatever the mouse says.** Looking up from
     // the orbit puts the eye below the board, and the view from in

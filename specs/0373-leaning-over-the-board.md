@@ -61,7 +61,8 @@ glide on one and a series of jumps on the other.
   `chess::tests::leaning_all_the_way_in_is_an_orbit_above_the_table`
 - The wheel takes you in from the board, the sight still finds a square from
   in there, and W brings the eye home. —
-  `tests::the_wheel_leans_you_in_over_the_board`
+  `tests::v_takes_the_board_and_hands_it_back` (the wheel was the way in
+  until spec 0375 gave the mode a key, which renamed this)
 - And the wheel does nothing anywhere else. —
   `tests::the_wheel_does_nothing_away_from_the_board`
 

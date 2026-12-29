@@ -54,6 +54,8 @@ pub enum Needs {
     TheOrrery,
     /// The map in the corner to have anything on it.
     TheMap,
+    /// The sight to be on a square of the chess board. Spec 0375.
+    TheBoard,
 }
 
 /// What is true where you are standing, which is all the list needs of the
@@ -67,6 +69,7 @@ pub enum Needs {
 pub struct Here {
     pub orrery: bool,
     pub map: bool,
+    pub board: bool,
 }
 
 impl Needs {
@@ -76,6 +79,7 @@ impl Needs {
             Self::Nothing => true,
             Self::TheOrrery => here.orrery,
             Self::TheMap => here.map,
+            Self::TheBoard => here.board,
         }
     }
 }
@@ -163,6 +167,13 @@ pub const BOUND: &[Bound] = &[
         does: "swing the solar system out, and line it up again",
         group: About,
         needs: Needs::TheOrrery,
+    },
+    Bound {
+        shown: "V",
+        keys: &[K::V],
+        does: "[COPY - Jake] take the board's view, and hand it back",
+        group: About,
+        needs: Needs::TheBoard,
     },
     Bound {
         shown: "H",
@@ -365,6 +376,7 @@ mod tests {
         Here {
             orrery: true,
             map: true,
+            board: true,
         }
     }
 

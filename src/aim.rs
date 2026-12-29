@@ -1339,6 +1339,18 @@ pub const GRAVEL: Vec4 = vec4(0.78, 0.76, 0.70, 1.0);
 /// machine.
 pub const HELP: &str =
     "Use WASD and the mouse to get about. Hold Shift to run, Space to jump. Press the arrow keys to look around, or to work the toy you are looking at. Press Escape to quit.";
+/// The chess room, where the arrows play the board and V takes
+/// its view. Specs 0373 and 0375.
+///
+/// Two lines, for the same reason there are two above: a line
+/// about a room should be true in the room you are in, and the
+/// board's view is a mode with five gestures of its own that the
+/// rest of the building does not have. Jake, asking for them:
+/// *the key presses to do all this should be on display in the hud
+/// or anywhere else that makes sense while engaging the chess
+/// board.*
+pub const CHESS_HELP: &str = "[COPY - Jake] Use the arrow keys to move about the board, Return to play the square they are on, V to take its view. WASD and the mouse to get about the room.";
+pub const CHESS_STUDY_HELP: &str = "[COPY - Jake] Move the mouse to turn round the set, WASD to slide across it, Shift to go faster, the wheel to come closer or further off. Arrow keys and Return to play, V to stand up again.";
 pub const SYSTEM_HELP: &str =
     "Use WASD and the mouse to get about. Hold Shift to run. Press L to switch modes. Press Escape to quit.";
 pub const WINK: &str = "If you know, you know. If you don't, play with one.";
@@ -3328,7 +3340,14 @@ mod tests {
     /// for this only went under the corner.
     #[test]
     fn every_line_of_text_sits_on_its_plate() {
-        let help = [HELP, SYSTEM_HELP, WINK, SYSTEM_NOTE];
+        let help = [
+            HELP,
+            SYSTEM_HELP,
+            CHESS_HELP,
+            CHESS_STUDY_HELP,
+            WINK,
+            SYSTEM_NOTE,
+        ];
         let window = (1600.0f32, 1200.0f32);
 
         for many in 1..=help.len() {

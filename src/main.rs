@@ -2855,6 +2855,12 @@ struct Arcade {
     /// nought to one, and how far it has got. Spec 0373.
     studying_to: f32,
     studying: f32,
+    /// How far the view has been slid off the board's own middle
+    /// while leaning over it. Spec 0375.
+    studying_pan: Vec2,
+    /// How far off the board the orbit is taken, which the wheel
+    /// changes. Spec 0375.
+    studying_near: f32,
     /// The opponent, thinking a root move each frame.
     pondering: Option<board::Pondering>,
     showing_solid: bool,
@@ -3604,6 +3610,8 @@ impl Arcade {
             sliding: None,
             studying_to: 0.0,
             studying: 0.0,
+            studying_pan: Vec2::ZERO,
+            studying_near: chess::STUDY_NEAR,
             pondering: None,
             showing_solid: false,
             showing_edges: false,
@@ -4604,6 +4612,17 @@ impl Arcade {
             }
         }
 
+        // **And leaning over the chess board they slide the view
+        // rather than the body.** Spec 0375. Taken here rather than
+        // ahead of the arrows, because the arrows still walk the
+        // board's cursor from in there and this is the one function
+        // that reads the held keys.
+        if self.studying > 0.0 {
+            self.slide_the_study(wish, dt);
+
+            wish = Vec3::ZERO;
+        }
+
         let pace = self.pace();
 
         // the arrows turn and tilt you. Yaw nought faces -z and grows toward
@@ -4957,7 +4976,50 @@ impl Arcade {
 
         if self.studying_to <= 0.0 && self.studying < 1e-3 {
             self.studying = 0.0;
+            self.studying_pan = Vec2::ZERO;
+            self.studying_near = chess::STUDY_NEAR;
         }
+    }
+
+    /// Takes the board's view, or hands it back. Spec 0375.
+    ///
+    /// **Only from the board, and back from anywhere.** Taking it
+    /// asks the sight, which is the same thing the panel asks, so
+    /// the key is live exactly where the thing it works on is. The
+    /// way out is not: a view that could only be handed back from
+    /// somewhere would be a view you could be stuck in.
+    fn take_or_leave_the_board(&mut self) {
+        if self.studying_to > 0.0 {
+            self.studying_to = 0.0;
+
+            return;
+        }
+
+        if matches!(self.seen, Some(room::Seen::Square(_))) {
+            self.studying_to = 1.0;
+            self.studying_near = chess::STUDY_NEAR;
+        }
+    }
+
+    /// Slides the leaned-in view across the board. Spec 0375.
+    ///
+    /// **Along the board and not along the look**, which points down
+    /// at it: a slide that followed the look would drive the view
+    /// into the table. `wish` is already built out of your own ahead
+    /// and right, so this is that flattened.
+    fn slide_the_study(&mut self, wish: Vec3, dt: f32) {
+        let flat = glam::vec2(wish.x, wish.z);
+
+        if flat.length_squared() < 1e-6 {
+            return;
+        }
+
+        let pace = match self.running() {
+            true => chess::STUDY_PANS_FAST,
+            false => chess::STUDY_PANS_AT,
+        };
+
+        self.studying_pan = chess::study_panned(self.studying_pan + flat.normalize() * pace * dt);
     }
 
     /// Puts the eye at a height and leaves nothing of where it was.
@@ -5356,6 +5418,15 @@ impl Arcade {
             aim::TESSERACT_HELP
         } else if self.in_the_system() {
             aim::SYSTEM_HELP
+        } else if self.studying > 0.0 {
+            // **Spec 0375, and the reason is written over
+            // `aim::HELP`:** a line about a room should be true in
+            // the room you are in. Leaning over the board is a mode
+            // with four of its own gestures in it, and Jake asked
+            // for them to be on the screen while they are possible.
+            aim::CHESS_STUDY_HELP
+        } else if matches!(self.seen, Some(room::Seen::Square(_))) {
+            aim::CHESS_HELP
         } else {
             aim::HELP
         }
@@ -14791,6 +14862,7 @@ impl Arcade {
         keys::Here {
             orrery: self.behind_the_wall(),
             map: self.the_map().is_some(),
+            board: matches!(self.seen, Some(room::Seen::Square(_))) || self.studying_to > 0.0,
         }
     }
 
@@ -16693,9 +16765,10 @@ impl Arcade {
         }
 
         chess::studied(
-            chess::studying_at(self.room.reaches),
+            chess::studying_at(self.room.reaches, self.studying_pan),
             stood,
             facing,
+            self.studying_near,
             self.studying,
         )
     }
@@ -24427,14 +24500,22 @@ impl Game for Arcade {
         }
 
         match input.key {
-            // **And a hand on any of them is done looking.** Spec
-            // 0373: leaning over the board has no key to leave by,
-            // because wanting to walk is the whole of what leaving
-            // means and the wheel is the other way out.
-            KeyboardKey::W => (self.walking[0], self.studying_to) = (held, 0.0),
-            KeyboardKey::S => (self.walking[1], self.studying_to) = (held, 0.0),
-            KeyboardKey::A => (self.walking[2], self.studying_to) = (held, 0.0),
-            KeyboardKey::D => (self.walking[3], self.studying_to) = (held, 0.0),
+            // **And they slide the view while you are leaning over
+            // the board.** Spec 0375: 0373 had them stand you back
+            // up, which made the lean a thing you fell out of the
+            // moment you reached for anything. Jake: *being able to
+            // translate, not just rotate and zoom should work. It
+            // might need to be its own play mode.*
+            KeyboardKey::W => self.walking[0] = held,
+            KeyboardKey::S => self.walking[1] = held,
+            KeyboardKey::A => self.walking[2] = held,
+            KeyboardKey::D => self.walking[3] = held,
+            // **And V is the door, since spec 0375.** It is a mode,
+            // so it needs a way in and a way out that is not one of
+            // the three axes inside it. Jake: *I still need to be
+            // able to reengage the room outside the chessboard and
+            // go back to walking the world.*
+            KeyboardKey::V if held => self.take_or_leave_the_board(),
             KeyboardKey::Return if held => {
                 self.use_what_i_see();
             }
@@ -24645,14 +24726,18 @@ impl Game for Arcade {
     /// it asks that the sight be on a square, so the gesture does
     /// nothing anywhere else in the building; coming back out does
     /// not, or a scroll that overshot would strand you.
+    /// The wheel takes the board's view in and out. Spec 0375.
+    ///
+    /// **Nothing anywhere else.** The building has no other use for
+    /// a wheel and a view that crept when you brushed one would be
+    /// a fault with no name.
     fn mouse_wheel(&mut self, delta: Vec2) {
-        let at_the_board = matches!(self.seen, Some(room::Seen::Square(_)));
-
-        if !at_the_board && self.studying_to <= 0.0 {
+        if self.studying_to <= 0.0 {
             return;
         }
 
-        self.studying_to = (self.studying_to + delta.y * chess::STUDY_RATE).clamp(0.0, 1.0);
+        self.studying_near = (self.studying_near - delta.y * chess::STUDY_ZOOMS)
+            .clamp(chess::STUDY_NEAREST, chess::STUDY_FURTHEST);
     }
 
     fn mouse_motion(&mut self, delta: Vec2) {
@@ -26843,15 +26928,24 @@ mod tests {
         );
     }
 
-    /// Spec 0373: the wheel leans you in over the board.
+    /// Presses a key once, for the tests below.
+    fn pressed(one: &mut Arcade, key: KeyboardKey) {
+        one.process_keyboard(KeyboardInput {
+            key,
+            state: KeyboardKeyState::Pressed,
+            repeat: false,
+        });
+    }
+
+    /// Spec 0375: V takes the board's view and hands it back.
     ///
-    /// **Four things, because they are one gesture.** It starts only
-    /// from the board, it ends in an orbit of it, the sight is still
-    /// on a square from in there, and a hand on W gives the view
-    /// back. Any of the four on its own is a camera you can get
-    /// stuck in or one that never moves.
+    /// **Four things, because they are one gesture.** It starts
+    /// only from the board, it ends in an orbit of it, the sight is
+    /// still on a square from in there, and the same key gives the
+    /// view back. Any of the four on its own is a camera you can
+    /// get stuck in or one that never moves.
     #[test]
-    fn the_wheel_leans_you_in_over_the_board() {
+    fn v_takes_the_board_and_hands_it_back() {
         let mut one = at_the_board(board::at(4, 1));
         let (stood, looked) = (one.looking_from(), one.facing());
 
@@ -26861,11 +26955,11 @@ mod tests {
         assert_eq!(one.looking_from(), stood, "a view at rest moved");
         assert_eq!(one.facing(), looked, "a look at rest turned");
 
-        blitzkit::Game::mouse_wheel(&mut one, glam::vec2(0.0, 16.0 * 8.0));
+        pressed(&mut one, KeyboardKey::V);
 
         assert!(
             one.studying_to >= 1.0,
-            "eight notches got {:.2} of the way in",
+            "V at the board got {:.2} of the way in",
             one.studying_to
         );
 
@@ -26875,7 +26969,7 @@ mod tests {
 
         assert!(one.studying > 0.99, "the ease stalled at {}", one.studying);
 
-        let middle = chess::studying_at(one.room.reaches);
+        let middle = chess::studying_at(one.room.reaches, one.studying_pan);
         let near = one.looking_from().distance(middle);
 
         assert!(
@@ -26899,14 +26993,12 @@ mod tests {
             one.seen
         );
 
-        // a hand on W is done looking
-        one.process_keyboard(KeyboardInput {
-            key: KeyboardKey::W,
-            state: KeyboardKeyState::Pressed,
-            repeat: false,
-        });
+        // and the same key is the way back out, which since spec
+        // 0375 is the only one: W slides the view rather than
+        // standing you up, and since 0375 the wheel zooms
+        pressed(&mut one, KeyboardKey::V);
 
-        assert_eq!(one.studying_to, 0.0, "walking did not let go of the view");
+        assert_eq!(one.studying_to, 0.0, "V again did not let go");
 
         for _ in 0..240 {
             one.ease_the_study(1.0 / 60.0);
@@ -26914,6 +27006,112 @@ mod tests {
 
         assert_eq!(one.studying, 0.0, "it never came all the way back");
         assert_eq!(one.looking_from(), stood, "the eye did not come home");
+    }
+
+    /// Spec 0375: and WASD slides it across the board from in there.
+    ///
+    /// **Three things.** The keys move the view and not the body,
+    /// they stop at the board's edge, and letting go of the lean
+    /// forgets where they had got to.
+    #[test]
+    fn walking_slides_the_leaned_in_view() {
+        let mut one = at_the_board(board::at(4, 1));
+
+        pressed(&mut one, KeyboardKey::V);
+
+        for _ in 0..240 {
+            one.ease_the_study(1.0 / 60.0);
+        }
+
+        let (stood, looked) = (one.at, one.looking_from());
+
+        one.process_keyboard(KeyboardInput {
+            key: KeyboardKey::W,
+            state: KeyboardKeyState::Pressed,
+            repeat: false,
+        });
+
+        for _ in 0..30 {
+            one.aimed_and_moved(1.0 / 60.0);
+        }
+
+        assert_eq!(one.at, stood, "sliding the view walked the body");
+        assert!(
+            one.studying_pan.length() > 0.02,
+            "half a second of W slid the view {:.4}",
+            one.studying_pan.length()
+        );
+        assert!(
+            one.looking_from().distance(looked) > 0.02,
+            "the view did not move with it"
+        );
+
+        // and it stops at the board's edge rather than wandering
+        // off into the room
+        for _ in 0..2000 {
+            one.aimed_and_moved(1.0 / 60.0);
+        }
+
+        assert!(
+            one.studying_pan.length() <= chess::STUDY_PANS * 2.0f32.sqrt() + 1e-5,
+            "the view slid {:.4} off the board",
+            one.studying_pan.length()
+        );
+
+        // and standing up forgets it
+        pressed(&mut one, KeyboardKey::V);
+
+        for _ in 0..240 {
+            one.ease_the_study(1.0 / 60.0);
+        }
+
+        assert_eq!(
+            one.studying_pan,
+            Vec2::ZERO,
+            "the slide was still there after standing up"
+        );
+    }
+
+    /// Spec 0375: the corner says what the room can do.
+    ///
+    /// **Jake:** *when those actions are possible they should have
+    /// text on screen to explain.* Three lines, each true where it
+    /// shows: the building's own, the board's, and the one for
+    /// leaning over it.
+    #[test]
+    fn the_chess_room_says_what_it_can_do() {
+        let mut one = at_the_board(board::at(4, 1));
+
+        assert_eq!(
+            one.saying(),
+            aim::CHESS_HELP,
+            "at the board the corner says the building's own line"
+        );
+
+        pressed(&mut one, KeyboardKey::V);
+
+        for _ in 0..240 {
+            one.ease_the_study(1.0 / 60.0);
+        }
+
+        one.seen = one.what_i_see();
+
+        assert_eq!(
+            one.saying(),
+            aim::CHESS_STUDY_HELP,
+            "leaned in the corner does not say how to get about"
+        );
+
+        // and the control: out of the room it is the building's own
+        let mut elsewhere = Arcade::new();
+
+        elsewhere.seen = elsewhere.what_i_see();
+
+        assert_eq!(
+            elsewhere.saying(),
+            aim::HELP,
+            "the chess room's line followed somebody out of it"
+        );
     }
 
     /// Spec 0373: and nowhere else in the building.
@@ -26933,11 +27131,76 @@ mod tests {
             "this test starts at the board, so it proves nothing"
         );
 
+        pressed(&mut one, KeyboardKey::V);
+
+        assert_eq!(
+            one.studying_to, 0.0,
+            "V took the board from outside the room"
+        );
+
         blitzkit::Game::mouse_wheel(&mut one, glam::vec2(0.0, 16.0 * 8.0));
 
         assert_eq!(
             one.studying_to, 0.0,
             "the wheel leaned somebody in from outside the room"
+        );
+    }
+
+    /// Spec 0375: and the wheel takes the view in and out.
+    ///
+    /// **Three things.** It moves the eye, it stops at both ends,
+    /// and a hand that let the board go leaves the distance where
+    /// it started rather than where it was left.
+    #[test]
+    fn the_wheel_takes_the_board_s_view_in_and_out() {
+        let mut one = at_the_board(board::at(4, 1));
+
+        pressed(&mut one, KeyboardKey::V);
+
+        for _ in 0..240 {
+            one.ease_the_study(1.0 / 60.0);
+        }
+
+        let middle = chess::studying_at(one.room.reaches, one.studying_pan);
+        let was = one.looking_from().distance(middle);
+
+        blitzkit::Game::mouse_wheel(&mut one, glam::vec2(0.0, 16.0 * 2.0));
+
+        assert!(
+            one.looking_from().distance(middle) < was - 0.01,
+            "two notches in moved the eye from {:.4} to {:.4}",
+            was,
+            one.looking_from().distance(middle)
+        );
+
+        // and it stops, both ways
+        blitzkit::Game::mouse_wheel(&mut one, glam::vec2(0.0, 16.0 * 60.0));
+
+        assert_eq!(
+            one.studying_near,
+            chess::STUDY_NEAREST,
+            "the wheel went past the near end"
+        );
+
+        blitzkit::Game::mouse_wheel(&mut one, glam::vec2(0.0, -16.0 * 120.0));
+
+        assert_eq!(
+            one.studying_near,
+            chess::STUDY_FURTHEST,
+            "the wheel went past the far end"
+        );
+
+        // and handing the board back forgets where it got to
+        pressed(&mut one, KeyboardKey::V);
+
+        for _ in 0..240 {
+            one.ease_the_study(1.0 / 60.0);
+        }
+
+        assert_eq!(
+            one.studying_near,
+            chess::STUDY_NEAR,
+            "the distance was still where the wheel left it"
         );
     }
 
