@@ -1349,8 +1349,8 @@ pub const HELP: &str =
 /// *the key presses to do all this should be on display in the hud
 /// or anywhere else that makes sense while engaging the chess
 /// board.*
-pub const CHESS_HELP: &str = "[COPY - Jake] Use the arrow keys to move about the board, Return to play the square they are on, V to take its view. WASD and the mouse to get about the room.";
-pub const CHESS_STUDY_HELP: &str = "[COPY - Jake] Move the mouse to turn round the set, WASD to slide across it, Shift to go faster, the wheel to come closer or further off. Arrow keys and Return to play, V to stand up again.";
+pub const CHESS_HELP: &str = "Use the arrow keys to move, Enter to select a piece and then the square to move to. Press V to take its view. WASD and the mouse to move around the room.";
+pub const CHESS_STUDY_HELP: &str = "Move the mouse to turn round the set, WASD to slide across it, Shift to go faster, the wheel to come closer or further off. Arrow keys and Return to play, V to stand up again.";
 pub const SYSTEM_HELP: &str =
     "Use WASD and the mouse to get about. Hold Shift to run. Press L to switch modes. Press Escape to quit.";
 pub const WINK: &str = "If you know, you know. If you don't, play with one.";
