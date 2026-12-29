@@ -116,18 +116,46 @@ places saying what the arrows do is how they come to disagree.
 
 ## Out of scope
 
-**The mandelbrot's rows are written and unseen.** Four rows go up in the
-dive. They are read off the dispatch rather than off a screenshot of the
-exhibit, and the next person to stand in it should read them.
+**The shapes on their plinths still list their own keys.** `display_holding`
+says the arrows, the shift pair and Enter on the plate beside each one, the
+same way the window's plaque did. They have no rows on the card yet, so
+nothing is said twice; the day they get rows is the day that plate goes the
+same way the window's did.
 
 **A card for the tesseract and the system**, both of which have a help line
 of their own and neither of which Jake named.
+
+## What standing in it found
+
+The rows for the dive were written off the dispatch and not off the screen,
+which is a thing this spec said out loud and should have made nobody
+comfortable. Standing in it on the 29th of December found three faults in
+one frame, none of which a test would have caught.
+
+**The plaque was saying it already.** `tells::WINDOW_HELD_KEYS` listed the
+arrows, the shift pair and Enter on a plate at the bottom of the same
+screen, from spec 0039. So the dive told you the keys twice at once, which
+is the fault this spec is written against, committed by this spec. The
+plaque is a plaque again and says only how far in you are, which is the
+thing only it knows.
+
+**One row was wrong.** It said Shift worked *with the arrows*, and
+`aimed_and_moved` reads only `up` while Shift is held, so left and right do
+nothing there. The plaque's own wording was the accurate one and has been
+taken for the row.
+
+**Enter and Return were both on screen naming one key.** The plaque said
+Enter, the card said Return, `tells.rs` said Enter throughout. Jake: *prefer
+enter over return*. Every row that named that key says Enter now.
 
 ## Acceptance
 
 - The board in the corner clears the writing above it, at every plate
   height and in a window too short for both —
   `chess::tests::the_board_in_the_corner_hangs_under_the_writing`
+- The plaque says how far in you are, carries no keys, and keeps no join
+  where its keys were, and still says how to take hold when you have let
+  go — `mandel::tests::the_plaque_says_how_far_in_and_nothing_about_keys`
 - The card says what the board does and nothing of the leaned-in set, and
   then the other way about once you lean in, and nothing at all out in the
   field, and K puts it away —

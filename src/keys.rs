@@ -249,7 +249,7 @@ pub const BOUND: &[Bound] = &[
         per_toy: None,
     },
     Bound {
-        shown: "Return",
+        shown: "Enter",
         keys: &[K::Return],
         does: "use what you are looking at",
         group: About,
@@ -408,7 +408,7 @@ pub const BOUND: &[Bound] = &[
         per_toy: None,
     },
     Bound {
-        shown: "Return",
+        shown: "Enter",
         keys: &[K::Return],
         does: "lift the piece you are on, then set it down",
         group: AtAToy,
@@ -464,7 +464,7 @@ pub const BOUND: &[Bound] = &[
         per_toy: None,
     },
     Bound {
-        shown: "Return",
+        shown: "Enter",
         keys: &[K::Return],
         does: "lift the piece you are on, then set it down",
         group: AtAToy,
@@ -490,13 +490,13 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "Shift",
         keys: &[K::LShift, K::RShift],
-        does: "with the arrows, dive in or climb back out",
+        does: "[COPY - Jake] with up or down, dive in or climb back out",
         group: AtAToy,
         needs: Needs::TheDive,
         per_toy: None,
     },
     Bound {
-        shown: "Return",
+        shown: "Enter",
         keys: &[K::Return],
         does: "leave the dive",
         group: AtAToy,
@@ -871,7 +871,7 @@ mod tests {
             "Shift",
             "Space",
             "arrow keys",
-            "Return",
+            "Enter",
             "R",
             "H",
             "+ and -",

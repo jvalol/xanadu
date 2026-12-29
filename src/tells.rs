@@ -188,15 +188,27 @@ pub fn cube_scramble(keys: &str) -> String {
 /// `check-voice` never reads, so it was guarded by a marker and nothing
 /// after that. Jake, asked to sign `mandel.rs` itself: *move them to
 /// tells.rs instead.*
+/// **And once you are holding it, the plaque is a plaque.** Spec 0376.
+/// The card over the corner lists what the arrows and Shift do while
+/// you are in the dive, so this listing them too put the keys on
+/// screen twice in one frame, in two wordings, with Enter in one and
+/// Return in the other. Jake, looking at the pair: *you're right, it
+/// should go back to being a plaque.* What is left is the thing only
+/// the plaque knows, which is how far in you are.
 pub const WINDOW_KEYS: &str = "Enter to take hold of it";
-pub const WINDOW_HELD_KEYS: &str = "Arrows to move, shift with up or down to zoom. Enter to let go";
 
 pub fn window_diving(keys: &str, deep: f64, of: f64) -> String {
-    format!("{}. {:.0} of {:.0} times in.", keys, deep, of)
+    match keys.is_empty() {
+        true => format!("{:.0} of {:.0} times in.", deep, of),
+        false => format!("{}. {:.0} of {:.0} times in.", keys, deep, of),
+    }
 }
 
 pub fn window_dived(keys: &str, deep: f64) -> String {
-    format!("{}. {:.0} times in. The bridge has its piece.", keys, deep)
+    match keys.is_empty() {
+        true => format!("{:.0} times in. The bridge has its piece.", deep),
+        false => format!("{}. {:.0} times in. The bridge has its piece.", keys, deep),
+    }
 }
 
 /// The watchman, who keeps the threshold and lets you through.

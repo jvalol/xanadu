@@ -338,8 +338,11 @@ pub const NAME: &str = "A Window";
 /// and is outside `.copy-files`, so copy left in it is guarded by a
 /// marker until the marker is struck and by nothing afterwards.
 pub fn says(view: View, held: bool) -> String {
+    // nothing once you are holding it: the card over the corner says
+    // what the keys do, and this said it again in other words. Spec
+    // 0376.
     let keys = match held {
-        true => crate::tells::WINDOW_HELD_KEYS,
+        true => "",
         false => crate::tells::WINDOW_KEYS,
     };
     let deep = view.deep();
@@ -1267,6 +1270,44 @@ mod tests {
             seen.len() > 100,
             "a line across the middle passes through {} colours, which is a staircase",
             seen.len()
+        );
+    }
+
+    /// Spec 0376: the plaque says how far in you are and leaves the
+    /// keys to the card.
+    ///
+    /// **Because the words were built by joining two halves**, and
+    /// taking one half out of a join leaves the join behind: a plaque
+    /// reading ". 1 of 1000 times in." is what the obvious edit here
+    /// produces and it is not a thing anybody would read twice before
+    /// shipping.
+    #[test]
+    fn the_plaque_says_how_far_in_and_nothing_about_keys() {
+        let held = says(View::default(), true);
+
+        assert!(
+            !held.starts_with('.') && !held.starts_with(' '),
+            "the plaque kept the join where its keys were: {:?}",
+            held
+        );
+        assert!(
+            !held.contains("Enter") && !held.contains("Arrows"),
+            "the plaque still lists keys: {:?}",
+            held
+        );
+        assert!(
+            held.contains("times in"),
+            "the plaque stopped saying how far in you are: {:?}",
+            held
+        );
+
+        // and the control: let go of it and it says how to take hold
+        let loose = says(View::default(), false);
+
+        assert!(
+            loose.contains("Enter"),
+            "nothing says how to take hold of it: {:?}",
+            loose
         );
     }
 }
