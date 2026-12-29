@@ -76,7 +76,7 @@ words, which is the ask and not the approval.
   up. — `tests::the_wheel_takes_the_board_s_view_in_and_out`
 - The corner carries the board's line at the board, the mode's line while
   holding it, and the building's own anywhere else. —
-  `tests::the_chess_room_says_what_it_can_do`
+  `tests::the_chess_room_cards_what_it_does_differently (spec 0376 replaced the two lines this named with a card, and took the test with them)`
 - Both new lines fit on their plate. —
   `aim::tests::every_line_of_text_sits_on_its_plate`
 - The key the building answers to is in H's list. —

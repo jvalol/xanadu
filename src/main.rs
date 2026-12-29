@@ -2965,6 +2965,11 @@ struct Arcade {
     /// the corner already says how to walk, and the rest is for somebody who
     /// has wondered whether there is more.
     showing_keys: bool,
+    /// Whether the card of what this room does differently is up, per
+    /// spec 0376. On, unlike the list behind H: the card is the answer to
+    /// a question you did not know to ask, which is what a changed
+    /// promise is.
+    showing_here: bool,
     /// Whether the readout of where you are standing is up, per spec 0045.
     showing_place: bool,
     /// When a clip was opened and where you stood, if one is open. Spec
@@ -3617,6 +3622,7 @@ impl Arcade {
             showing_edges: false,
             showing_cost: showing_cost(),
             showing_keys: false,
+            showing_here: true,
             says_size: text_size(),
             pace_rung: PACE_AS_BUILT,
             deck_reaches,
@@ -4655,7 +4661,7 @@ impl Arcade {
         // can see what they are doing. Walking off while holding it would
         // otherwise leave the arrows diving a wall behind you, which is the
         // stranding this was meant to stop rather than move.
-        let diving = self.diving && self.seen == Some(room::Seen::Mandel);
+        let diving = self.in_the_dive();
         let (turn, tilt) = if turning_a_shape {
             self.moving_the_view = false;
             let across = self.forward().cross(Vec3::Y);
@@ -4995,7 +5001,7 @@ impl Arcade {
             return;
         }
 
-        if matches!(self.seen, Some(room::Seen::Square(_))) {
+        if self.playing_the_board() {
             self.studying_to = 1.0;
             self.studying_near = chess::STUDY_NEAR;
         }
@@ -5418,16 +5424,13 @@ impl Arcade {
             aim::TESSERACT_HELP
         } else if self.in_the_system() {
             aim::SYSTEM_HELP
-        } else if self.studying > 0.0 {
-            // **Spec 0375, and the reason is written over
-            // `aim::HELP`:** a line about a room should be true in
-            // the room you are in. Leaning over the board is a mode
-            // with four of its own gestures in it, and Jake asked
-            // for them to be on the screen while they are possible.
-            aim::CHESS_STUDY_HELP
-        } else if matches!(self.seen, Some(room::Seen::Square(_))) {
-            aim::CHESS_HELP
         } else {
+            // **And no line of its own for the chess board, which had
+            // two.** Spec 0376. A sentence saying four keys do four
+            // things is a sentence somebody has to unpick into four
+            // keys; the card over the plate is already that list, and
+            // two places telling you what the arrows do is how they
+            // come to disagree.
             aim::HELP
         }
     }
@@ -14858,11 +14861,43 @@ impl Arcade {
     /// itself at all, and the map asks [`Arcade::the_map`]; this asks the
     /// same two and nothing else, so a room that stops drawing stops being
     /// offered in the same frame.
+    /// Whether the board in the corner is up, which is the one thing
+    /// that says you are playing chess rather than standing near a
+    /// table. Spec 0376.
+    ///
+    /// **Named once because three things ask it.** The panel draws on
+    /// it, V engages on it, and the card of what the room does instead
+    /// is listed on it. Jake found the second and third disagreeing
+    /// with the first from one step back: the card was on the feet and
+    /// the panel on the sight, so the keys were offered in a room with
+    /// no board on screen to use them on.
+    fn playing_the_board(&self) -> bool {
+        matches!(self.seen, Some(room::Seen::Square(_)))
+    }
+
+    /// Whether the arrows are the mandelbrot's, which wants the dive
+    /// taken and the set still in front of you: spec 0112's stranding,
+    /// and spec 0376 for the card that says so.
+    fn in_the_dive(&self) -> bool {
+        self.diving && self.seen == Some(room::Seen::Mandel)
+    }
+
     fn stood_where(&self) -> keys::Here {
         keys::Here {
             orrery: self.behind_the_wall(),
             map: self.the_map().is_some(),
-            board: matches!(self.seen, Some(room::Seen::Square(_))) || self.studying_to > 0.0,
+            // **In order, because you are in one of them.** Leaning
+            // over the board is a room inside the chess room, and the
+            // dive is somewhere else entirely. Spec 0376.
+            changed: if self.studying_to > 0.0 {
+                Some(keys::Changes::BoardsView)
+            } else if self.in_the_dive() {
+                Some(keys::Changes::Dive)
+            } else if self.playing_the_board() {
+                Some(keys::Changes::Board)
+            } else {
+                None
+            },
         }
     }
 
@@ -14893,14 +14928,14 @@ impl Arcade {
     /// still lift, still travel, still stand off the edge when they
     /// are taken, and the marks on the board are the same list
     /// drawn twice.
-    fn draw_the_board(&self, geometry: &mut Geometry) {
+    fn draw_the_board(&self, geometry: &mut Geometry, under: f32) {
         use blitzkit::geometry::quad::Quad;
 
-        if !matches!(self.seen, Some(room::Seen::Square(_))) {
+        if !self.playing_the_board() {
             return;
         }
 
-        let (middle, size) = chess::panel(self.window);
+        let (middle, size) = chess::panel(self.window, under);
 
         geometry.push_quad(&Quad::colored(middle, size, aim::MAP_EDGE));
 
@@ -14908,7 +14943,7 @@ impl Arcade {
 
         for rank in 0..8u8 {
             for file in 0..8u8 {
-                let (spot, across) = chess::panel_square(self.window, file, rank);
+                let (spot, across) = chess::panel_square(self.window, under, file, rank);
                 let square = board::at(file, rank);
 
                 geometry.push_quad(&Quad::colored(
@@ -14942,6 +14977,7 @@ impl Arcade {
             for one in self.chess.moves_from(from) {
                 let (spot, across) = chess::panel_square(
                     self.window,
+                    under,
                     board::file_of(one.to),
                     board::rank_of(one.to),
                 );
@@ -14978,6 +15014,7 @@ impl Arcade {
         // here that is not about the game
         let (spot, across) = chess::panel_square(
             self.window,
+            under,
             board::file_of(self.cursor),
             board::rank_of(self.cursor),
         );
@@ -20505,19 +20542,34 @@ impl Game for Arcade {
         // list somewhere else is a second place to look for one answer.
         // Wrapped the same way as the lines above for the same reason: the
         // plate is measured off what is in `lines`.
-        if self.showing_keys {
-            for said in keys::lines(self.stood_where()) {
-                // a row sits in under its heading, and wraps in what is
-                // left of the line rather than in the whole of it
-                let inset = if said.under { aim::SAYS_INSET } else { 0.0 };
-                let room = (room - inset).max(self.says_size * 8.0);
+        //
+        // **The room's own card above it, and up without being asked.**
+        // Spec 0376. The card says what this room does instead, which is
+        // nothing at all in most of the building; where it says something
+        // it is because the keys have just stopped meaning what the line
+        // above says they mean, and that is not a thing to find out by
+        // guessing there is a list.
+        let here = self.stood_where();
+        let card = match self.showing_here {
+            true => keys::here_lines(here),
+            false => Vec::new(),
+        };
+        let all = match self.showing_keys {
+            true => keys::lines(here),
+            false => Vec::new(),
+        };
 
-                lines.extend(
-                    blitzkit::text::wrapped_in(&said.words, self.says_size, room, aim::SAYS_FACE)
-                        .split('\n')
-                        .map(|line| (String::from(line), inset)),
-                );
-            }
+        for said in card.into_iter().chain(all) {
+            // a row sits in under its heading, and wraps in what is
+            // left of the line rather than in the whole of it
+            let inset = if said.under { aim::SAYS_INSET } else { 0.0 };
+            let room = (room - inset).max(self.says_size * 8.0);
+
+            lines.extend(
+                blitzkit::text::wrapped_in(&said.words, self.says_size, room, aim::SAYS_FACE)
+                    .split('\n')
+                    .map(|line| (String::from(line), inset)),
+            );
         }
 
         // and where you are standing, under the help and on the same plate.
@@ -20580,7 +20632,15 @@ impl Game for Arcade {
         self.draw_the_cloud(geometry);
         self.draw_the_fold(geometry);
 
-        plate(geometry, aim::plate_round(&laid, false));
+        let round = aim::plate_round(&laid, false);
+        // where the plate's bottom is, so what hangs below it can hang
+        // below it rather than through it. Spec 0376.
+        let under = round
+            .as_ref()
+            .map(|plate| plate.at.y + plate.size.y * 0.5)
+            .unwrap_or(0.0);
+
+        plate(geometry, round);
 
         for (at_, words, size, face) in laid {
             text.push_render_text(RenderText {
@@ -20601,7 +20661,7 @@ impl Game for Arcade {
 
         // and the map in the corner, per spec 0132.
         self.draw_the_map(geometry);
-        self.draw_the_board(geometry);
+        self.draw_the_board(geometry, under);
 
         // the sight, per spec 0003. Not while a game is up, since there is
         // nothing in this room to point at then.
@@ -24700,6 +24760,11 @@ impl Game for Arcade {
             KeyboardKey::H if held && !input.repeat => {
                 self.showing_keys = !self.showing_keys;
             }
+            // and the room's own card, which is up to begin with and so
+            // wants a way down rather than a way up. Spec 0376.
+            KeyboardKey::K if held && !input.repeat => {
+                self.showing_here = !self.showing_here;
+            }
             KeyboardKey::Escape => self.quitting = held,
             _ => (),
         }
@@ -27072,20 +27137,40 @@ mod tests {
         );
     }
 
-    /// Spec 0375: the corner says what the room can do.
+    /// Spec 0376: the corner cards what this room does differently.
     ///
-    /// **Jake:** *when those actions are possible they should have
-    /// text on screen to explain.* Three lines, each true where it
-    /// shows: the building's own, the board's, and the one for
-    /// leaning over it.
+    /// **Jake:** *a user who navigated to chess knows enough about the
+    /// world in which it lives, but chess and the mandelbrot exhibit
+    /// change the user interface promise.* So: nothing extra in the
+    /// building at large, the board's own keys at the board, and the
+    /// leaned-in set while you hold it.
     #[test]
-    fn the_chess_room_says_what_it_can_do() {
+    fn the_chess_room_cards_what_it_does_differently() {
         let mut one = at_the_board(board::at(4, 1));
 
-        assert_eq!(
-            one.saying(),
-            aim::CHESS_HELP,
-            "at the board the corner says the building's own line"
+        one.seen = one.what_i_see();
+
+        let card = keys::here_lines(one.stood_where());
+        let said = card
+            .iter()
+            .map(|said| said.words.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        assert!(
+            said.contains("step from square to square"),
+            "the board's own arrows are not on the card: {:?}",
+            said
+        );
+        assert!(
+            said.contains("see up close"),
+            "V is not on the card: {:?}",
+            said
+        );
+        assert!(
+            !said.contains("stand up again"),
+            "the leaned-in keys are up before anybody leaned in: {:?}",
+            said
         );
 
         pressed(&mut one, KeyboardKey::V);
@@ -27094,32 +27179,38 @@ mod tests {
             one.ease_the_study(1.0 / 60.0);
         }
 
-        one.seen = one.what_i_see();
+        let said = keys::here_lines(one.stood_where())
+            .iter()
+            .map(|said| said.words.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
 
-        assert_eq!(
-            one.saying(),
-            aim::CHESS_STUDY_HELP,
-            "leaned in the corner does not say how to get about"
+        assert!(
+            said.contains("stand up again") && said.contains("come closer"),
+            "the leaned-in keys are not on the card: {:?}",
+            said
+        );
+        assert!(
+            !said.contains("see up close"),
+            "both answers for V are up at once: {:?}",
+            said
         );
 
-        // and the control: out of the room it is the building's own
+        // and the control: out of the room there is no card at all
         let mut elsewhere = Arcade::new();
 
         elsewhere.seen = elsewhere.what_i_see();
 
-        assert_eq!(
-            elsewhere.saying(),
-            aim::HELP,
-            "the chess room's line followed somebody out of it"
+        assert!(
+            keys::here_lines(elsewhere.stood_where()).is_empty(),
+            "the chess room's card followed somebody out of it"
         );
-    }
 
-    /// Spec 0373: and nowhere else in the building.
-    ///
-    /// **The control.** `mouse_wheel` is the one gesture this had
-    /// left, so a reading of it that ignored the sight would have
-    /// every room in the building orbiting a chess board in another
-    /// wing.
+        // and K puts it away
+        pressed(&mut one, KeyboardKey::K);
+
+        assert!(!one.showing_here, "K did not put the card away");
+    }
     #[test]
     fn the_wheel_does_nothing_away_from_the_board() {
         let mut one = Arcade::new();

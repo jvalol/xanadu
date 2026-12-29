@@ -28,6 +28,14 @@ pub enum Group {
     /// spec 0048's planes, spec 0045's pose and spec 0087's flight: five
     /// keys that were each added for one afternoon's hunt and then stayed.
     Looking,
+    /// What the room you are in does instead. Spec 0376. Jake, having
+    /// walked into the chess room: *a user who navigated to chess knows
+    /// enough about the world in which it lives, but chess and the
+    /// mandelbrot exhibit change the user interface promise.* Everywhere
+    /// else the arrows look around; at the board they walk a square and in
+    /// the dive they swim. A row here says so, and takes the general row's
+    /// place while you are there.
+    Here,
 }
 
 /// What has to be true where you are standing for a key to be worth
@@ -54,8 +62,34 @@ pub enum Needs {
     TheOrrery,
     /// The map in the corner to have anything on it.
     TheMap,
-    /// The sight to be on a square of the chess board. Spec 0375.
+    /// To be standing at the chess board. Spec 0375, and spec 0376 for
+    /// moving it off the sight and onto the feet: a row that came and went
+    /// as you glanced along the rank was the flicker this file warns about
+    /// two paragraphs up, and I wrote it anyway.
     TheBoard,
+    /// To be holding the board's view, where the keys change again.
+    /// Spec 0376.
+    TheBoardsView,
+    /// The arrows to be the dive's, in the mandelbrot exhibit. Spec 0376.
+    TheDive,
+}
+
+/// The one room you are in that changes what the keys mean. Spec 0376.
+///
+/// **One field and not a bool each, because you are in one room.** Three
+/// bools can say you are at the chess board and in the mandelbrot dive at
+/// once, which is not a place, and the first thing the test that walks
+/// every combination found was that impossible place with the arrows
+/// answered twice in it. A state nothing can reach is still a state
+/// somebody has to rule out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Changes {
+    /// Standing at the chess board.
+    Board,
+    /// Holding the board's view, leaning over it.
+    BoardsView,
+    /// In the mandelbrot's dive.
+    Dive,
 }
 
 /// What is true where you are standing, which is all the list needs of the
@@ -69,7 +103,7 @@ pub enum Needs {
 pub struct Here {
     pub orrery: bool,
     pub map: bool,
-    pub board: bool,
+    pub changed: Option<Changes>,
 }
 
 impl Needs {
@@ -79,7 +113,9 @@ impl Needs {
             Self::Nothing => true,
             Self::TheOrrery => here.orrery,
             Self::TheMap => here.map,
-            Self::TheBoard => here.board,
+            Self::TheBoard => here.changed == Some(Changes::Board),
+            Self::TheBoardsView => here.changed == Some(Changes::BoardsView),
+            Self::TheDive => here.changed == Some(Changes::Dive),
         }
     }
 }
@@ -108,14 +144,31 @@ pub struct Bound {
 }
 
 /// The heading over each group.
+///
+/// **The room's group has no heading of its own**, because a heading that
+/// fits every room says nothing about the one you are in. Jake, reading
+/// the first one: *"Here, instead" conveys no meaningful information.
+/// something like "Playing Chess" but for mandelbrot obviously it would
+/// be different, they're not playing.* `naming` is where a room says what
+/// you are doing in it.
 pub fn heading(group: Group) -> &'static str {
     match group {
         Group::About => "Getting about",
         Group::Looking => "Looking at the building itself",
+        Group::Here => naming(Changes::Board),
     }
 }
 
-use Group::{About, Looking};
+/// What a room calls what you are doing in it, which is the heading over
+/// its own keys. Spec 0376.
+pub fn naming(changed: Changes) -> &'static str {
+    match changed {
+        Changes::Board | Changes::BoardsView => "[COPY - Jake] Playing chess",
+        Changes::Dive => "[COPY - Jake] Exploring the mandelbrot set",
+    }
+}
+
+use Group::{About, Here as InHere, Looking};
 use KeyboardKey as K;
 
 pub const BOUND: &[Bound] = &[
@@ -169,16 +222,16 @@ pub const BOUND: &[Bound] = &[
         needs: Needs::TheOrrery,
     },
     Bound {
-        shown: "V",
-        keys: &[K::V],
-        does: "take the board's view, and hand it back",
-        group: About,
-        needs: Needs::TheBoard,
-    },
-    Bound {
         shown: "H",
         keys: &[K::H],
         does: "show this list",
+        group: About,
+        needs: Needs::Nothing,
+    },
+    Bound {
+        shown: "K",
+        keys: &[K::K],
+        does: "[COPY - Jake] put away what this room does instead, and bring it back",
         group: About,
         needs: Needs::Nothing,
     },
@@ -274,6 +327,111 @@ pub const BOUND: &[Bound] = &[
         group: Looking,
         needs: Needs::Nothing,
     },
+    // **The rooms that change the promise.** Spec 0376. A row here is
+    // offered only where it applies and takes the general row's place
+    // while it is, which `lines` does and `tests::a_key_has_one_answer_
+    // wherever_you_stand` holds. The arrows are the case: they look
+    // around everywhere, walk a board at the board, and swim in the
+    // dive, and a list that said all three at once would say none of
+    // them.
+    Bound {
+        shown: "arrow keys",
+        keys: &[K::Up, K::Down, K::Left, K::Right],
+        does: "[COPY - Jake] step from square to square",
+        group: InHere,
+        needs: Needs::TheBoard,
+    },
+    Bound {
+        shown: "Return",
+        keys: &[K::Return],
+        does: "[COPY - Jake] lift the piece you are on, then set it down",
+        group: InHere,
+        needs: Needs::TheBoard,
+    },
+    Bound {
+        shown: "V",
+        keys: &[K::V],
+        does: "[COPY - Jake] see up close",
+        group: InHere,
+        needs: Needs::TheBoard,
+    },
+    Bound {
+        shown: "the mouse",
+        keys: &[],
+        does: "[COPY - Jake] turn round the set",
+        group: InHere,
+        needs: Needs::TheBoardsView,
+    },
+    Bound {
+        shown: "WASD",
+        keys: &[K::W, K::S, K::A, K::D],
+        does: "[COPY - Jake] slide across the board",
+        group: InHere,
+        needs: Needs::TheBoardsView,
+    },
+    Bound {
+        shown: "Shift",
+        keys: &[K::LShift, K::RShift],
+        does: "[COPY - Jake] slide faster",
+        group: InHere,
+        needs: Needs::TheBoardsView,
+    },
+    Bound {
+        shown: "the wheel",
+        keys: &[],
+        does: "[COPY - Jake] come closer, or further off",
+        group: InHere,
+        needs: Needs::TheBoardsView,
+    },
+    Bound {
+        shown: "arrow keys",
+        keys: &[K::Up, K::Down, K::Left, K::Right],
+        does: "[COPY - Jake] step from square to square",
+        group: InHere,
+        needs: Needs::TheBoardsView,
+    },
+    Bound {
+        shown: "Return",
+        keys: &[K::Return],
+        does: "[COPY - Jake] lift the piece you are on, then set it down",
+        group: InHere,
+        needs: Needs::TheBoardsView,
+    },
+    Bound {
+        shown: "V",
+        keys: &[K::V],
+        does: "[COPY - Jake] stand up again",
+        group: InHere,
+        needs: Needs::TheBoardsView,
+    },
+    Bound {
+        shown: "arrow keys",
+        keys: &[K::Up, K::Down, K::Left, K::Right],
+        does: "[COPY - Jake] swim about the set",
+        group: InHere,
+        needs: Needs::TheDive,
+    },
+    Bound {
+        shown: "Shift",
+        keys: &[K::LShift, K::RShift],
+        does: "[COPY - Jake] with the arrows, dive in or climb back out",
+        group: InHere,
+        needs: Needs::TheDive,
+    },
+    Bound {
+        shown: "Return",
+        keys: &[K::Return],
+        does: "[COPY - Jake] leave the dive",
+        group: InHere,
+        needs: Needs::TheDive,
+    },
+    Bound {
+        shown: "R",
+        keys: &[K::R],
+        does: "[COPY - Jake] put the set back where it started",
+        group: InHere,
+        needs: Needs::TheDive,
+    },
 ];
 
 /// A line of the list: the words, and whether it sits under a heading or is
@@ -290,6 +448,13 @@ pub const BOUND: &[Bound] = &[
 pub struct Said {
     pub words: String,
     pub under: bool,
+    /// Which keys this row is, or nothing for a heading or a blank. Read
+    /// by `tests::a_key_has_one_answer_wherever_you_stand` and by nothing
+    /// that draws. Spec 0376: that test has to count keys over the list
+    /// as it comes out, and two rows can share a name ("arrow keys" is
+    /// three rows now), so the name cannot be what it counts.
+    #[allow(dead_code)]
+    pub keys: &'static [KeyboardKey],
 }
 
 /// The gap between the widest key and the column of what they do.
@@ -319,6 +484,58 @@ pub const GAP: usize = 3;
 /// under a reader walking from one room to the next. The widest name is
 /// the arrow keys', which is offered everywhere, so there is nothing to
 /// gain by measuring the rows that are left.
+/// The short list on its own: what this room does differently, and
+/// nothing else. Spec 0376.
+///
+/// **A card and not the whole list.** `lines` is the answer to "what can
+/// I press", which is a question somebody asks once. This is the answer
+/// to "what just changed", which the building owes you the moment you
+/// walk up to something that changed it, so it is up by default and the
+/// other is not.
+pub fn here_lines(here: Here) -> Vec<Said> {
+    let rows: Vec<&Bound> = BOUND
+        .iter()
+        .filter(|bound| bound.group == InHere && bound.needs.met(here))
+        .collect();
+
+    if rows.is_empty() {
+        return Vec::new();
+    }
+
+    let widest = rows
+        .iter()
+        .map(|bound| bound.shown.chars().count())
+        .max()
+        .unwrap_or(0);
+    let mut out = vec![
+        Said {
+            words: String::new(),
+            under: false,
+            keys: &[],
+        },
+        Said {
+            words: match here.changed {
+                Some(changed) => naming(changed).to_owned(),
+                None => String::new(),
+            },
+            under: false,
+            keys: &[],
+        },
+    ];
+
+    for bound in rows {
+        let pad = " ".repeat(widest + GAP - bound.shown.chars().count());
+
+        out.push(Said {
+            words: format!("{}{}{}", bound.shown, pad, bound.does),
+            under: true,
+            keys: bound.keys,
+        });
+    }
+
+    out
+}
+
 pub fn lines(here: Here) -> Vec<Said> {
     let widest = BOUND
         .iter()
@@ -327,10 +544,19 @@ pub fn lines(here: Here) -> Vec<Said> {
         .unwrap_or(0);
     let mut out = Vec::new();
 
-    for group in [About, Looking] {
+    // what the room has taken over, so the general list does not answer
+    // the same key a second way a line further down. Spec 0376.
+    let taken: Vec<&KeyboardKey> = BOUND
+        .iter()
+        .filter(|bound| bound.group == InHere && bound.needs.met(here))
+        .flat_map(|bound| bound.keys.iter())
+        .collect();
+
+    for group in [InHere, About, Looking] {
         let rows: Vec<&Bound> = BOUND
             .iter()
             .filter(|bound| bound.group == group && bound.needs.met(here))
+            .filter(|bound| group == InHere || !bound.keys.iter().any(|key| taken.contains(&key)))
             .collect();
 
         // a heading over nothing is worse than no heading. Neither group
@@ -345,10 +571,15 @@ pub fn lines(here: Here) -> Vec<Said> {
         out.push(Said {
             words: String::new(),
             under: false,
+            keys: &[],
         });
         out.push(Said {
-            words: heading(group).to_owned(),
+            words: match (group, here.changed) {
+                (InHere, Some(changed)) => naming(changed).to_owned(),
+                _ => heading(group).to_owned(),
+            },
             under: false,
+            keys: &[],
         });
 
         for bound in rows {
@@ -357,6 +588,7 @@ pub fn lines(here: Here) -> Vec<Said> {
             out.push(Said {
                 words: format!("{}{}{}", bound.shown, pad, bound.does),
                 under: true,
+                keys: bound.keys,
             });
         }
     }
@@ -376,7 +608,7 @@ mod tests {
         Here {
             orrery: true,
             map: true,
-            board: true,
+            changed: None,
         }
     }
 
@@ -563,6 +795,7 @@ mod tests {
             "N",
             "C",
             "G",
+            "K",
         ];
 
         let said = |here: Here| -> Vec<String> {
@@ -574,7 +807,16 @@ mod tests {
         };
 
         let out_there = said(Here::default());
-        let anywhere = said(everywhere());
+        // every row somewhere, which is more than one place now that a
+        // room can answer a key its own way. Spec 0376.
+        let mut anywhere = said(everywhere());
+
+        for changed in [Changes::Board, Changes::BoardsView, Changes::Dive] {
+            anywhere.extend(said(Here {
+                changed: Some(changed),
+                ..everywhere()
+            }));
+        }
 
         assert_eq!(
             out_there.len(),
@@ -638,8 +880,11 @@ mod tests {
     fn what_each_key_does_starts_in_one_column() {
         let said = lines(everywhere());
         let rows: Vec<&Said> = said.iter().filter(|line| line.under).collect();
+        // every row that is not a room's own, since `everywhere` is in no
+        // room: spec 0376 made the table longer than any one list of it
+        let offered = BOUND.iter().filter(|bound| bound.group != InHere).count();
 
-        assert_eq!(rows.len(), BOUND.len(), "a row went missing from the list");
+        assert_eq!(rows.len(), offered, "a row went missing from the list");
 
         let mut at: Option<usize> = None;
 
@@ -669,18 +914,48 @@ mod tests {
     /// Every row says something, and no key is in two rows.
     #[test]
     fn each_key_is_named_once() {
-        let mut seen: Vec<String> = Vec::new();
-
         for bound in BOUND {
             assert!(!bound.shown.is_empty(), "a row has no name");
             assert!(!bound.does.is_empty(), "{} says nothing", bound.shown);
-            assert!(!bound.keys.is_empty(), "{} is no key at all", bound.shown);
+        }
+    }
 
-            for key in bound.keys {
-                let key = format!("{:?}", key);
+    /// **A key has one answer where you are standing, and not one answer
+    /// altogether.** Spec 0376. The arrows are three rows now: they look
+    /// around, they walk a board, and they swim a dive. What would be
+    /// wrong is two of those on screen at once, which is what this walks
+    /// every place you can stand to rule out. The old test held the
+    /// table instead of the list, and a table cannot say which rows are
+    /// up together.
+    #[test]
+    fn a_key_has_one_answer_wherever_you_stand() {
+        let rooms = [
+            None,
+            Some(Changes::Board),
+            Some(Changes::BoardsView),
+            Some(Changes::Dive),
+        ];
 
-                assert!(!seen.contains(&key), "{:?} is in two rows", key);
-                seen.push(key);
+        for (bits, changed) in (0..4u8).flat_map(|bits| rooms.iter().map(move |r| (bits, *r))) {
+            let here = Here {
+                orrery: bits & 1 != 0,
+                map: bits & 2 != 0,
+                changed,
+            };
+            let mut seen: Vec<String> = Vec::new();
+
+            for said in lines(here) {
+                for key in said.keys {
+                    let key = format!("{:?}", key);
+
+                    assert!(
+                        !seen.contains(&key),
+                        "{:?} is answered twice at {:?}",
+                        key,
+                        here
+                    );
+                    seen.push(key);
+                }
             }
         }
     }

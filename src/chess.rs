@@ -2135,11 +2135,51 @@ mod tests {
     /// So this asks in points, at the panel the room actually draws,
     /// and it is the one test here that would fail against the old
     /// rule. It is also why the arms sit at 0.36 of the upright
+    /// Spec 0376: the board in the corner hangs under the writing and
+    /// not through it.
+    ///
+    /// **Jake:** *the hud interferes though with the miniboard, can't
+    /// really read either there.* Two things over one patch of screen
+    /// and neither legible. Walked over plates from one line to a tall
+    /// card, and then over a window too short for both, where the board
+    /// goes to the floor rather than off the bottom.
+    #[test]
+    fn the_board_in_the_corner_hangs_under_the_writing() {
+        let window = (1600.0, 1200.0);
+
+        for under in [0.0f32, 60.0, 200.0, 470.0, 620.0] {
+            let (middle, size) = panel(window, under);
+            let top = middle.y - size.y * 0.5;
+
+            assert!(
+                top >= under,
+                "a plate down to {} leaves the board's top at {}",
+                under,
+                top
+            );
+            assert!(
+                middle.y + size.y * 0.5 <= window.1,
+                "a plate down to {} puts the board off the bottom",
+                under
+            );
+        }
+
+        // and the control: a window with no room for both puts it on
+        // the floor rather than past it
+        let short = (1600.0, 500.0);
+        let (middle, size) = panel(short, 400.0);
+
+        assert!(
+            middle.y + size.y * 0.5 <= short.1,
+            "a short window puts the board off the bottom"
+        );
+    }
+
     /// rather than 0.42: the margin at 0.42 was under a point, which
     /// is a test on its own boundary.
     #[test]
     fn the_king_keeps_a_pip_over_his_arms() {
-        let across = panel_square((1200.0, 948.0), 4, 0).1.x;
+        let across = panel_square((1200.0, 948.0), 0.0, 4, 0).1.x;
         let how_big = glyph_scale(across);
 
         let king = crown_glyph(Piece::King);
@@ -3421,6 +3461,15 @@ pub const STUDY_FURTHEST: f32 = 0.520;
 pub const STUDY_ZOOMS: f32 = 0.0016;
 
 /// How far from the board the body may be and still be studying it.
+///
+/// **And not what says the room's keys are worth listing.** Spec 0376
+/// tried that, on the grounds that a row hung on the sight flickers.
+/// Jake, looking at the card from a step back: *here i'm not yet engaging
+/// the board. the 2d board isn't showing so the text to interact with it
+/// shouldn't either.* The panel is the visible cause, so a card that
+/// comes and goes with it is a card agreeing with the screen rather than
+/// one flickering at nothing. `Arcade::playing_the_board` is the account
+/// both read.
 pub const STUDY_LETS_GO: f32 = 2.0;
 
 /// How far off the board's own middle the view may be slid, which is
@@ -3986,9 +4035,25 @@ pub const DIAGRAM_LINE: f32 = 1.25;
 
 /// Where the panel sits: its middle and its size, in pixels, from the
 /// window's top left with y running down.
-pub fn panel(window: (f32, f32)) -> (Vec2, Vec2) {
+pub fn panel(window: (f32, f32), under: f32) -> (Vec2, Vec2) {
+    // **Under the corner's plate, and not through it.** Spec 0376. The
+    // board sat halfway down the window, which cleared the one line of
+    // help it was written beside; a card of eight rows reaches further
+    // down than that and Jake read neither: *the hud interferes though
+    // with the miniboard, can't really read either there.* The plate's
+    // own bottom is handed in rather than guessed at a height, because
+    // what is on it changes with the room and with the writing's size.
+    //
+    // Clamped at the bottom so a window too short for both puts the
+    // board on the floor of it rather than off the screen.
+    let half = PANEL * 0.5;
+    let lowest = (window.1 - half - PANEL_IN).max(half + PANEL_IN);
+
     (
-        vec2(PANEL_IN + PANEL * 0.5, window.1 * 0.5),
+        vec2(
+            PANEL_IN + half,
+            (window.1 * 0.5).max(under + PANEL_IN + half).min(lowest),
+        ),
         Vec2::splat(PANEL),
     )
 }
@@ -3997,8 +4062,8 @@ pub fn panel(window: (f32, f32)) -> (Vec2, Vec2) {
 ///
 /// **White at the bottom**, which is the way a board is drawn and
 /// the way you are standing at this one.
-pub fn panel_square(window: (f32, f32), file: u8, rank: u8) -> (Vec2, Vec2) {
-    let (middle, size) = panel(window);
+pub fn panel_square(window: (f32, f32), under: f32, file: u8, rank: u8) -> (Vec2, Vec2) {
+    let (middle, size) = panel(window, under);
     let inside = size.x - PANEL_EDGE * 2.0;
     let across = inside / SQUARES as f32;
     let corner = middle - Vec2::splat(inside * 0.5);
