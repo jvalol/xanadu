@@ -1346,7 +1346,7 @@ pub const GRAVEL: Vec4 = vec4(0.78, 0.76, 0.70, 1.0);
 /// walked up to anything, so it names no kind at all rather than the
 /// wrong one.
 pub const HELP: &str =
-    "[COPY - Jake] Use WASD and the mouse to get about. Hold Shift to run, Space to jump. Press the arrow keys to look around, or to work what you are looking at. Press Escape to quit.";
+    "Use WASD and the mouse to get about. Hold Shift to run, Space to jump. Press the arrow keys to look around, or to work what you are looking at. Press Escape to quit.";
 pub const SYSTEM_HELP: &str =
     "Use WASD and the mouse to get about. Hold Shift to run. Press L to switch modes. Press Escape to quit.";
 pub const WINK: &str = "If you know, you know. If you don't, play with one.";
