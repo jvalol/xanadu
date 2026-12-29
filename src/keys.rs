@@ -231,7 +231,7 @@ pub const BOUND: &[Bound] = &[
     Bound {
         shown: "K",
         keys: &[K::K],
-        does: "[COPY - Jake] put away what this room does instead, and bring it back",
+        does: "[COPY - Jake] show the keys this room has of its own",
         group: About,
         needs: Needs::Nothing,
     },
