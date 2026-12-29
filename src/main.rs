@@ -2965,10 +2965,10 @@ struct Arcade {
     /// the corner already says how to walk, and the rest is for somebody who
     /// has wondered whether there is more.
     showing_keys: bool,
-    /// Whether the card of what this room does differently is up, per
-    /// spec 0376. On, unlike the list behind H: the card is the answer to
-    /// a question you did not know to ask, which is what a changed
-    /// promise is.
+    /// Whether the card of what the toy in front of you does
+    /// differently is up, per spec 0376. On, unlike the list behind H:
+    /// the card is the answer to a question you did not know to ask,
+    /// which is what a changed promise is.
     showing_here: bool,
     /// Whether the readout of where you are standing is up, per spec 0045.
     showing_place: bool,
@@ -14862,15 +14862,15 @@ impl Arcade {
     /// same two and nothing else, so a room that stops drawing stops being
     /// offered in the same frame.
     /// Whether the board in the corner is up, which is the one thing
-    /// that says you are playing chess rather than standing near a
+    /// that says you have hold of the board rather than standing near a
     /// table. Spec 0376.
     ///
     /// **Named once because three things ask it.** The panel draws on
     /// it, V engages on it, and the card of what the room does instead
     /// is listed on it. Jake found the second and third disagreeing
     /// with the first from one step back: the card was on the feet and
-    /// the panel on the sight, so the keys were offered in a room with
-    /// no board on screen to use them on.
+    /// the panel on the sight, so the board's keys were offered with no
+    /// board on screen to use them on.
     fn playing_the_board(&self) -> bool {
         matches!(self.seen, Some(room::Seen::Square(_)))
     }
@@ -14886,9 +14886,10 @@ impl Arcade {
         keys::Here {
             orrery: self.behind_the_wall(),
             map: self.the_map().is_some(),
-            // **In order, because you are in one of them.** Leaning
-            // over the board is a room inside the chess room, and the
-            // dive is somewhere else entirely. Spec 0376.
+            // **In order, because you have hold of one of them.**
+            // Leaning over the board is the board with another set of
+            // keys on it, and the dive is a different toy entirely.
+            // Spec 0376.
             changed: if self.studying_to > 0.0 {
                 Some(keys::Changes::BoardsView)
             } else if self.in_the_dive() {
@@ -20543,12 +20544,12 @@ impl Game for Arcade {
         // Wrapped the same way as the lines above for the same reason: the
         // plate is measured off what is in `lines`.
         //
-        // **The room's own card above it, and up without being asked.**
-        // Spec 0376. The card says what this room does instead, which is
-        // nothing at all in most of the building; where it says something
-        // it is because the keys have just stopped meaning what the line
-        // above says they mean, and that is not a thing to find out by
-        // guessing there is a list.
+        // **The toy's own card above it, and up without being asked.**
+        // Spec 0376. The card says what the thing in front of you does
+        // instead, which is nothing at all for most of the building;
+        // where it says something it is because the keys have just
+        // stopped meaning what the line above says they mean, and that
+        // is not a thing to find out by guessing there is a list.
         let here = self.stood_where();
         let card = match self.showing_here {
             true => keys::here_lines(here),
@@ -24760,7 +24761,7 @@ impl Game for Arcade {
             KeyboardKey::H if held && !input.repeat => {
                 self.showing_keys = !self.showing_keys;
             }
-            // and the room's own card, which is up to begin with and so
+            // and the toy's own card, which is up to begin with and so
             // wants a way down rather than a way up. Spec 0376.
             KeyboardKey::K if held && !input.repeat => {
                 self.showing_here = !self.showing_here;
@@ -27137,12 +27138,13 @@ mod tests {
         );
     }
 
-    /// Spec 0376: the corner cards what this room does differently.
+    /// Spec 0376: the corner cards what the toy in front of you does
+    /// differently.
     ///
     /// **Jake:** *a user who navigated to chess knows enough about the
     /// world in which it lives, but chess and the mandelbrot exhibit
     /// change the user interface promise.* So: nothing extra in the
-    /// building at large, the board's own keys at the board, and the
+    /// building at large, the board's own keys on the board, and the
     /// leaned-in set while you hold it.
     #[test]
     fn the_chess_room_cards_what_it_does_differently() {

@@ -1,4 +1,4 @@
-# 0376 What this room does instead
+# 0376 What the toy does instead
 
 **Status:** implemented
 **Date:** 2026-12-29
@@ -13,10 +13,18 @@ Jake, having walked up to the chess board and read the sentence in the corner:
 
 That last line is the whole spec. The corner's standing line is a promise:
 WASD walks, the mouse looks, the arrows look around or work the toy. Two
-places in the building break it. At the chess board the arrows walk a board
+things in the building break it. On the chess board the arrows walk a square
 and Return lifts a piece. In the mandelbrot's dive the arrows swim and Shift
-takes you down. Somewhere that breaks a promise owes you a new one, on
+takes you down. Something that breaks a promise owes you a new one, on
 screen, without being asked.
+
+**And it is the toy that owes it, not the room.** Jake, reading K's row in
+the list: *is it this room or this object, game, or puzzle? I think it
+should be specific to what is targeted, not the entire room.* The chess room
+has a fire and two chairs in it and neither changes a key. The board does.
+The word is `aim::HELP`'s own, which has said *to work the toy you are
+looking at* since it was written, so there is one word for this and the card
+uses it.
 
 ## What is built
 
@@ -32,16 +40,16 @@ just changed*, which is a question somebody does not know to ask, so it is up
 and K is the way down.
 
 **The rows live in `keys::BOUND` with everything else**, in a third group,
-`Group::Here`, each with a `Needs` naming its room. The list already filtered
+`Group::Toy`, each with a `Needs` naming its toy. The list already filtered
 by where you stand; this is that mechanism with a heading over it and a
 reader of its own, `keys::here_lines`, that draws the group alone.
 
-**A room's row takes the general row's place while you are there.** The
+**A toy's row takes the general row's place while you have it.** The
 arrows are three rows now and only one of them is ever up. Without that the
 list would say the arrows look around and walk a board, four lines apart, and
 a reader would believe neither.
 
-**One room at a time, as a type.** `Here` carried a bool a room, which can
+**One toy at a time, as a type.** `Here` carried a bool a toy, which can
 say you are at the chess board and in the mandelbrot's dive at once. That is
 not a place, and the first thing the test that walks every combination found
 was the arrows answered twice in it. `Option<Changes>` cannot describe it.
@@ -58,14 +66,14 @@ V and the card all read `Arcade::playing_the_board`, one account, and the
 spec 0375 version where V was on the sight and its row was not is the fault
 this is written against.
 
-**The heading is the room's own name for what you are doing.** The first
+**The heading is the toy's own name for what you are doing.** The first
 build headed the card "Here, instead", which Jake read and sent back:
 *"Here, instead" conveys no meaningful information. something like "Playing
 Chess" but for mandelbrot obviously it would be different, they're not
 playing. maybe "exploring the mandelbrot set" or something similar.* So
 `keys::naming` takes the room rather than the group, and the heading says
 *Playing chess* at the table and *Exploring the mandelbrot set* in the dive.
-A heading that fits every room says nothing about the one you are in.
+A heading that fits every toy says nothing about the one in front of you.
 
 **The board in the corner hangs under the writing.** The 2D board was
 centred down the window, which cleared the one line of help it was written
