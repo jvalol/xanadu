@@ -2232,7 +2232,21 @@ impl Room {
         // fine enough that a doorway cannot miss all of it.
         const ACROSS: i32 = 4;
 
-        for up in [0.3, eye.y, crate::garden::HIGH] {
+        // **And the three heights are heights in the garden**, which is
+        // what `eye.y` is borrowed to be and is not. The garden's ground is
+        // y nought and its walls stop at [`garden::HIGH`], so an eye six
+        // metres under the building asks whether it can see a point in the
+        // rock below the lawn, and nothing is built down there to stop the
+        // ray: every place in the baths read as seeing the garden, and the
+        // frame drew the sky, the air and the field from inside a sealed
+        // stone room. Jake, 2026-12-29: *going up the well is extremely
+        // choppy*, which was 35.7 ms and 1220 draws against the cellar's
+        // 4.9 and 290.
+        for up in [
+            0.3,
+            eye.y.clamp(0.0, crate::garden::HIGH),
+            crate::garden::HIGH,
+        ] {
             for step in 0..(ACROSS + 1) * (ACROSS + 1) {
                 let (a, b) = (step % (ACROSS + 1), step / (ACROSS + 1));
                 let x = (a as f32 / ACROSS as f32 * 2.0 - 1.0) * half.x * 0.9;
@@ -3024,6 +3038,43 @@ impl Room {
 
 #[cfg(test)]
 mod tests {
+
+    /// Nowhere under the garden can see the garden.
+    ///
+    /// **Why this is not a list of the baths' places.** The fault was one
+    /// of the three heights [`Room::can_see_outdoors`] samples being the
+    /// eye's own, which is a height in the garden only while the eye is in
+    /// the garden's band. Six metres under the lawn it asked whether a
+    /// point in the rock was in sight, and nothing is built down there to
+    /// stop the ray. Named as a rule rather than as five slugs, this holds
+    /// for the next room anybody digs.
+    ///
+    /// **The other side of it is already written**, in
+    /// [`tests::the_field_is_in_sight_from_the_hall_doorway`]: a doorway
+    /// that is not out of doors has to see out. So shutting the gate to
+    /// pass this one fails that one, and neither needs a list of places
+    /// the other also keeps.
+    #[test]
+    fn nothing_under_the_garden_can_see_it() {
+        let room = Room::of(crate::games());
+
+        for one in crate::landmark::all(0.0, 0.0) {
+            let eye = one.at + vec3(0.0, crate::EYE, 0.0);
+
+            if eye.y >= 0.0 || room.out_of_doors(eye) {
+                continue;
+            }
+
+            assert!(
+                !room.can_see_outdoors(eye, 0.0),
+                "{:?} is {:.2} under the garden's ground and reads as seeing \
+                 it, so the frame draws the sky, the air and the field from \
+                 inside the rock",
+                one.slug,
+                -eye.y
+            );
+        }
+    }
 
     /// Spec 0005: the panels stutter rather than pulse.
     ///
