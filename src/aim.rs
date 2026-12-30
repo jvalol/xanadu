@@ -1258,6 +1258,46 @@ pub const NO_SHINE: f32 = 0.0;
 ///
 /// So nothing here shines unless it says so. `push_material` is still the way
 /// to say so, and the four constants above are what to say.
+/// The enamel a fitting's shade is painted. Spec 0385.
+///
+/// **Its own number and not the cloth's**, which it equals today. The baize
+/// is what you play on and this is what the room's lamps hang in: two
+/// questions with the same answer, and the test is whether they would still
+/// agree if one of them changed. Jake, 2026-12-30, having seen it: *keep the
+/// green.*
+pub const SHADE_BODY: Vec4 = vec4(0.10, 0.42, 0.22, 1.0);
+
+/// How much of a shade's own depth its glass is, and how much of its
+/// footprint. Spec 0385.
+///
+/// A third of the depth leaves the glass a lip rather than a slab, and
+/// seven eighths of the footprint leaves the shade's rim standing round it
+/// on all four sides.
+pub const GLASS_OF_A_SHADE: f32 = 0.30;
+pub const GLASS_INSIDE: f32 = 0.88;
+
+/// Where a shade's glass sits, given where the shade is and how big it is.
+/// Spec 0385. Returns its middle and its size.
+///
+/// **Under the shade and not in its face.** Two faces in one plane fight,
+/// which this building has met eight times. The glass's top is a fifth of
+/// its own depth up inside the body and its bottom hangs proud below, so no
+/// pair of faces is coplanar and none of the body's underside is left
+/// showing round it.
+///
+/// **Proportions and not lengths.** These shades run from the sconce's 9 cm
+/// to the table lamp's 50, and a clearance that suits one disappears in the
+/// other.
+pub fn glass_of(at: Vec3, size: Vec3) -> (Vec3, Vec3) {
+    let deep = size.y * GLASS_OF_A_SHADE;
+    let under = at.y - size.y * 0.5 - deep * 0.2;
+
+    (
+        glam::vec3(at.x, under, at.z),
+        glam::vec3(size.x * GLASS_INSIDE, deep, size.z * GLASS_INSIDE),
+    )
+}
+
 pub trait Plain {
     fn push_plain(&mut self, mesh: MeshId, transform: &Transform, colour: Vec4);
 
@@ -1265,11 +1305,30 @@ pub trait Plain {
     /// the engine gave instances a `glow`, and this is the building's way of
     /// saying a shade is the lamp and not a pale box near it.
     fn push_fitting(&mut self, mesh: MeshId, transform: &Transform, colour: Vec4);
+
+    /// A shade with its glass under it, which is what a fitting actually is.
+    /// Spec 0385.
+    fn push_shade(&mut self, mesh: MeshId, at: Vec3, size: Vec3, lit: Vec4);
 }
 
 impl Plain for Scene {
     fn push_fitting(&mut self, mesh: MeshId, transform: &Transform, colour: Vec4) {
         self.push_glowing(mesh, transform, colour, NO_SHINE, GLOWS);
+    }
+
+    /// **The body takes the room's light and only the glass gives any.**
+    ///
+    /// A fitting drawn as one glowing box is a white card: `fitting` puts
+    /// every channel past one for every lamp in the building, so all three
+    /// clamp together and what is left has no colour and no shape. Jake,
+    /// 2026-12-30, of the lamp over the billiards table, which from the end
+    /// of the room lines up with the doorway and reads as part of it.
+    ///
+    fn push_shade(&mut self, mesh: MeshId, at: Vec3, size: Vec3, lit: Vec4) {
+        self.push_plain(mesh, &Transform::at(at).with_scale(size), SHADE_BODY);
+
+        let (glass, big) = glass_of(at, size);
+        self.push_fitting(mesh, &Transform::at(glass).with_scale(big), lit);
     }
 
     fn push_plain(&mut self, mesh: MeshId, transform: &Transform, colour: Vec4) {
@@ -3247,6 +3306,87 @@ mod tests {
     /// test that only asks whether a shade is past one. A plain multiple of
     /// the lamp is commensurate and puts the mirrors' 0.35 under one in
     /// every channel, which in this engine is a fitting with no light in it.
+    /// Every shade in the building, so a new one cannot be added without
+    /// this list noticing it is not here.
+    fn every_shade() -> [(&'static str, Vec3); 5] {
+        [
+            ("the table lamp", crate::cellar::SHADE),
+            ("a wall sconce", crate::study::SHADE),
+            ("a pendant", crate::study::PENDANT_SHADE),
+            ("the sign's lamp", crate::sign::SHADE),
+            ("a gallery lamp", crate::room::GALLERY_SHADE),
+        ]
+    }
+
+    #[test]
+    fn a_shades_glass_hangs_under_it_and_not_in_its_face() {
+        for (what, size) in every_shade() {
+            let at = glam::vec3(1.0, 2.0, 3.0);
+            let (glass, big) = glass_of(at, size);
+
+            let body_foot = at.y - size.y * 0.5;
+            let lit_crown = glass.y + big.y * 0.5;
+            let lit_foot = glass.y - big.y * 0.5;
+
+            assert!(
+                lit_crown > body_foot,
+                "{}: its glass ends at {:.4} and the shade's underside is {:.4}, so the two are apart and the body shows between them",
+                what,
+                lit_crown,
+                body_foot
+            );
+            assert!(
+                lit_foot < body_foot,
+                "{}: its glass stops at {:.4} inside a shade whose underside is {:.4}, so none of it is on show",
+                what,
+                lit_foot,
+                body_foot
+            );
+        }
+    }
+
+    #[test]
+    fn no_shades_glass_is_as_wide_as_the_shade() {
+        for (what, size) in every_shade() {
+            let (_, big) = glass_of(Vec3::ZERO, size);
+
+            assert!(
+                big.x < size.x && big.z < size.z,
+                "{}: its glass is {:?} in a shade of {:?}, so its sides stand in the shade's own and fight",
+                what,
+                big,
+                size
+            );
+            assert!(
+                big.x > 0.0 && big.y > 0.0 && big.z > 0.0,
+                "{}: its glass is {:?}, which draws nothing",
+                what,
+                big
+            );
+        }
+    }
+
+    #[test]
+    fn every_lamp_in_the_building_is_drawn_as_a_shade() {
+        let drawn = include_str!("main.rs");
+        let lines: Vec<&str> = drawn.lines().collect();
+
+        for (n, line) in lines.iter().enumerate() {
+            if !line.contains("aim::fitting(") {
+                continue;
+            }
+
+            let from = n.saturating_sub(6);
+            let near = lines[from..n].iter().any(|l| l.contains("push_shade("));
+
+            assert!(
+                near,
+                "the lamp on line {} is pushed without a shade over it, so it draws as a white card",
+                n + 1
+            );
+        }
+    }
+
     #[test]
     fn a_fitting_glows_by_the_lamp_it_holds() {
         let bright = fitting(GALLERY_LAMP, GALLERY_LIT);

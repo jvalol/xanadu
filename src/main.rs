@@ -12720,9 +12720,10 @@ impl Arcade {
             );
         }
 
-        scene.push_fitting(
+        scene.push_shade(
             cube,
-            &Transform::at(at + Vec3::X * out * study::SCONCE_OUT).with_scale(study::SHADE),
+            at + Vec3::X * out * study::SCONCE_OUT,
+            study::SHADE,
             aim::fitting(study::SCONCE_COLOUR, study::SCONCE_LIT),
         );
     }
@@ -12814,9 +12815,10 @@ impl Arcade {
         let board = chess::at(reaches);
         let shade = vec3(board.x, chess::HUNG, board.z);
 
-        scene.push_fitting(
+        scene.push_shade(
             cube,
-            &Transform::at(shade).with_scale(study::PENDANT_SHADE),
+            shade,
+            study::PENDANT_SHADE,
             aim::fitting(chess::SHADE, study::PENDANT_LIT),
         );
 
@@ -21822,9 +21824,10 @@ impl Game for Arcade {
 
                 // and the pendant over it, which is why you can read it
                 let shade = at + Vec3::Y * (sign::TALL * 0.5 + sign::LAMP_UP);
-                scene.push_fitting(
+                scene.push_shade(
                     cube,
-                    &Transform::at(shade).with_scale(sign::SHADE),
+                    shade,
+                    sign::SHADE,
                     aim::fitting(sign::LAMP_COLOUR, sign::LAMP_LIT),
                 );
                 let stem = (room::soffit() + shade.y + sign::SHADE.y * 0.5) * 0.5;
@@ -23891,9 +23894,10 @@ impl Game for Arcade {
         // and the rod runs to `soffit` rather than to `TALL` because the
         // ceiling in here is a grid with tiles under it.
         for shade in room::pendant_shades(self.room.reaches) {
-            scene.push_fitting(
+            scene.push_shade(
                 cube,
-                &Transform::at(shade).with_scale(study::PENDANT_SHADE),
+                shade,
+                study::PENDANT_SHADE,
                 aim::fitting(study::SCONCE_COLOUR, study::PENDANT_LIT),
             );
 
@@ -24335,9 +24339,11 @@ impl Game for Arcade {
 
                 // and the lamp over it, which is what a pool room is lit by
                 let shade = bench.at + Vec3::Y * (top + cellar::LAMP_UP);
-                scene.push_fitting(
+
+                scene.push_shade(
                     cube,
-                    &Transform::at(shade).with_scale(cellar::SHADE),
+                    shade,
+                    cellar::SHADE,
                     aim::fitting(cellar::LAMP_COLOUR, cellar::LAMP_LIT),
                 );
                 let lid = -cellar::DOWN + cellar::TALL;
@@ -24405,9 +24411,10 @@ impl Game for Arcade {
         for at in room::gallery_lamps(self.room.reaches) {
             let shade = room::GALLERY_SHADE;
 
-            scene.push_fitting(
+            scene.push_shade(
                 cube,
-                &Transform::at(at + Vec3::Y * shade.y * 0.5).with_scale(shade),
+                at + Vec3::Y * shade.y * 0.5,
+                shade,
                 aim::fitting(aim::GALLERY_LAMP, aim::GALLERY_LIT),
             );
             // and the stem up to the ceiling
