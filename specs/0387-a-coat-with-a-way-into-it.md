@@ -125,7 +125,10 @@ cauldron in one frame.
 ### Verified by hand
 
 - The coat reads as a top somebody put on rather than a bag with a belt. —
-  `--fly --god --pose "-82.05 1.6 -30.85 0 -90 -5 1057" --record`
+  `--go village --at 0.25 --record`, and walk up to somebody. A `--pose`
+  will not do for this one: a day here is twenty seconds, so the hour it
+  pins drifts off noon in the three it takes to settle a picture, and the
+  first try of this line came back as a dark street.
 - And the frame costs the same with it. — `--cost` at
   `--pose "-98.05 1.6 -30.85 0 90 0 1057"`, interleaved three times each
   way.
