@@ -2059,6 +2059,10 @@ struct Arcade {
     /// A guest's body and a guest's leg, turned on the same wheel as the
     /// barrels and the bell. Spec 0033.
     body: Option<MeshId>,
+    /// And the shirt it opens onto, which is a plain lathe: the coat is
+    /// a sheet with two front edges and this is what is behind them.
+    /// Spec 0387.
+    shirt: Option<MeshId>,
     head: Option<MeshId>,
     hair: [Option<MeshId>; people::CUTS.len()],
     nose: Option<MeshId>,
@@ -3280,6 +3284,7 @@ impl Arcade {
             wing_boards: Vec::new(),
             barrel: None,
             body: None,
+            shirt: None,
             head: None,
             thigh: None,
             shin: None,
@@ -11177,6 +11182,12 @@ impl Arcade {
                     &aim::TROUSERS,
                     coat,
                 )];
+            // **And the shirt the coat opens onto**, picked against the
+            // coat rather than on its own: an opening whose cloth
+            // matches the coat round it is one nobody can see. Spec
+            // 0387, on `aim::TROUSERS`' own argument.
+            let shirt =
+                aim::SHIRTS[people::worn_apart(shade, people::Worn::Shirt, &aim::SHIRTS, coat)];
             let skin = aim::HEADS[people::worn(shade, people::Worn::Skin, aim::HEADS.len())];
             // and the hair's colour, which the beard and the brows take
             // as well, since a brow is hair and so is a beard
@@ -11247,6 +11258,21 @@ impl Arcade {
             let swung = |angle: f32| glam::Quat::from_axis_angle(side, angle) * turn;
             let hangs = |by: glam::Quat, far: f32| by * vec3(0.0, -far * built.tall, 0.0);
 
+            // **The shirt first, then the coat over it.** Spec 0387.
+            // The coat is open down the front now, so what the V shows
+            // is this and not the inside of the coat's own back.
+            if let Some(mesh) = self.shirt {
+                scene.push_material(
+                    mesh,
+                    &rides(
+                        Transform::at(up_to(people::TORSO_FROM))
+                            .with_rotation(held)
+                            .with_scale(broad),
+                    ),
+                    shirt,
+                    aim::NO_SHINE,
+                );
+            }
             scene.push_material(
                 body,
                 &rides(
@@ -18552,10 +18578,15 @@ impl Game for Arcade {
         // same shape and the legs swinging inside the skirt are what
         // said so. Spec 0075.
         self.body = Some(renderer.add_mesh(&blitzkit::mesh::MeshData::surface(
-            people::SIDES,
+            people::COAT_SIDES,
             22,
             people::torso_point,
         )));
+        // **And the shirt under it.** A plain lathe, because nothing of
+        // it is ever seen but the strip in the V, and `shirt_profile`
+        // reads the torso's own so the two cannot come apart. Spec 0387.
+        self.shirt =
+            Some(renderer.add_mesh(&cellar::turned(people::SIDES, 8, people::shirt_profile)));
         self.head =
             Some(renderer.add_mesh(&cellar::turned(people::SIDES, 16, people::head_profile)));
         for (cut, mesh) in self.hair.iter_mut().enumerate() {
@@ -34538,9 +34569,15 @@ mod tests {
         }
 
         let (at, facing) = (doings[1].at, doings[1].facing);
-        // in front of them, which is where the garment is: `facing`
-        // points out of the figure's own front, so this stands on it
-        let away = vec3(facing.sin(), 0.0, facing.cos()) * 2.4;
+        // **In front of them, which is where the garment is.**
+        // `facing` is a yaw, and the body's own front is
+        // `(sin, 0, -cos)` off it, which is the `ahead` the drawing
+        // hangs every limb on. This had the other sign and the
+        // comment above said it was the front, so for four weeks the
+        // steading's one close-up was a back: spec 0387 found it by
+        // opening the coat down the front and moving half a per cent
+        // of the frame.
+        let away = vec3(facing.sin(), 0.0, -facing.cos()) * 2.4;
 
         blitzkit::picture::drawn_looks_right(
             &reference("einherjar"),
@@ -34555,6 +34592,23 @@ mod tests {
         );
     }
 
+    /// Spec 0387: a villager from the front, which is where a coat is.
+    ///
+    /// **It was the cook's back, and that is why this missed again.**
+    /// Spec 0076 put this picture in because four changes to the body
+    /// had gone in without moving a reference, and it was framed on
+    /// the cook at the fire: a camera on the cook's own front stands
+    /// in the fire, so it stood behind her instead. A coat opening
+    /// down the front moved 0.1% of it, under the threshold, so the
+    /// one close-up of a villager passed through the garment change
+    /// it exists to catch. The back of a coat is the half with
+    /// nothing on it.
+    ///
+    /// **Whoever the round puts somewhere you can stand**, rather
+    /// than an index. `facing` points out of a figure's own front, so
+    /// the camera goes on it; the first one whose spot is clear of
+    /// the fire and of everybody else is the one taken, and the hunt
+    /// is what keeps this picture a front view when the rounds move.
     #[test]
     fn the_villager_is_drawn_close() {
         let reaches = reaches();
@@ -34570,16 +34624,49 @@ mod tests {
                     && (0.2..0.45).contains(&sky::hour(*since))
             })
             .expect("a cook at the fire under a fair sky");
+        // the drawing's own offsets and spacing, or this stands where
+        // nobody is. See `the_einherjar_is_drawn_close`.
+        let mut doings: Vec<people::Doing> = rounds
+            .iter()
+            .enumerate()
+            .map(|(n, round)| people::doing(round, since + n as f32 * 5.7))
+            .collect();
+        let mut where_they_are: Vec<Vec3> = doings.iter().map(|doing| doing.at).collect();
+
+        people::apart(&mut where_they_are);
+
+        for (doing, at) in doings.iter_mut().zip(where_they_are) {
+            doing.at = at;
+        }
+
+        // **The cook, from across her own fire.** She is the one who
+        // stands still, and she faces the pot: a camera `OFF` in
+        // front of her is in the flames. Beyond the fire on the same
+        // line is a front view with the fire and the cauldron in the
+        // bottom of the frame, and it is one line off the two
+        // positions rather than a spot somebody read off a
+        // screenshot.
+        //
+        // `facing` is a yaw and the body's own front is
+        // `(sin, 0, -cos)` off it, which is the drawing's `ahead`.
+        // Taken the other way this stands behind her, which is what
+        // this picture was for four weeks and is why an opened coat
+        // moved 0.1% of it.
+        const BEYOND: f32 = 1.5;
+        const ASIDE: f32 = 1.5;
+
+        let cook = doings[0];
+        let front = vec3(cook.facing.sin(), 0.0, -cook.facing.cos());
+        let hand = vec3(front.z, 0.0, -front.x);
+        let across = cook.at.distance(vec3(fire.x, cook.at.y, fire.z)) + BEYOND;
+        // and a stride off the line of it, or the cauldron is between
+        // the two and the picture is of a black pot
+        let (at, eye) = (cook.at, cook.at + front * across + hand * ASIDE);
 
         blitzkit::picture::drawn_looks_right(
             &reference("villager"),
             (700, 1000),
-            standing_when(
-                vec3(fire.x + 1.0, 0.0, fire.z + 3.4),
-                vec3(fire.x + 1.3, 1.05, fire.z + 1.4),
-                false,
-                Some(since),
-            ),
+            standing_when(eye, vec3(at.x, at.y + 1.15, at.z), false, Some(since)),
         );
     }
 

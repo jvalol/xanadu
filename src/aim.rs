@@ -2257,6 +2257,29 @@ pub const COATS: [Vec4; 7] = [
     vec4(0.175, 0.142, 0.105, 1.0),
 ];
 
+/// What shows in the V the coat opens into. Spec 0387.
+///
+/// **Its own list, because a shirt is not a coat.** The garment under
+/// one is linen or undyed wool rather than cloth dyed until it stopped
+/// taking any more, which is what [`COATS`] is: the point of the
+/// opening is that two cloths show at once, and a second draw from the
+/// coats would have put the same seven there.
+///
+/// **Both lighter and darker than the coats.** Every shirt pale would
+/// leave the palest coat, at 0.333, with nothing `people::APART` from
+/// it: a V is a small piece of cloth and one that matches the coat
+/// round it is an opening nobody can see. A soot-dark one is what a
+/// pale coat gets, and the four lighter ones are what the rest get.
+/// `people::tests::every_coat_has_a_shirt_to_stand_against` is what
+/// holds that.
+pub const SHIRTS: [Vec4; 5] = [
+    vec4(0.600, 0.600, 0.555, 1.0),
+    vec4(0.460, 0.430, 0.360, 1.0),
+    vec4(0.330, 0.390, 0.470, 1.0),
+    vec4(0.370, 0.220, 0.190, 1.0),
+    vec4(0.085, 0.095, 0.100, 1.0),
+];
+
 /// **Spread past both ends of the coats, not tucked inside them.**
 /// These ran 0.098 to 0.217 in lightness while the coats run 0.084 to
 /// 0.333, so every pair of trousers sat inside the coats' own range

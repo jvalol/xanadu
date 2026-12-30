@@ -608,6 +608,7 @@ pub enum Worn {
     Hair,
     Cut,
     Cloak,
+    Shirt,
 }
 
 /// Which of `kinds` this seed gets for one of those.
@@ -640,6 +641,7 @@ pub fn worn(seed: usize, slot: Worn, kinds: usize) -> usize {
         Worn::Hair => 3,
         Worn::Cut => 4,
         Worn::Cloak => 5,
+        Worn::Shirt => 6,
     };
     let mut n = (seed as u32)
         .wrapping_mul(0x9E37_79B9)
@@ -1608,10 +1610,14 @@ pub fn torso_deep(v: f32) -> f32 {
 }
 
 /// And how square its section is there.
+pub const SHOULDER_SQUARE: f32 = 2.7;
+pub const SHOULDER_FROM: f32 = 0.62;
+
 pub fn torso_square(v: f32) -> f32 {
     let up = (v / SKIRT_TO).clamp(0.0, 1.0);
+    let over = ((v - SHOULDER_FROM) / (1.0 - SHOULDER_FROM)).clamp(0.0, 1.0);
 
-    SKIRT_SQUARE + (2.0 - SKIRT_SQUARE) * up
+    SKIRT_SQUARE + (2.0 - SKIRT_SQUARE) * up + (SHOULDER_SQUARE - 2.0) * over
 }
 
 /// Where the body's surface is, at an angle round it and a height up
@@ -1623,12 +1629,186 @@ pub fn torso_square(v: f32) -> f32 {
 /// body: the chest's. A skirt and a chest are not the same shape and
 /// the legs inside the skirt are what say so.
 pub fn torso_point(u: f32, v: f32) -> glam::Vec3 {
+    let (round, side) = coat_round(u.clamp(0.0, 1.0), v);
+
+    coat_cloth(round, v, side)
+}
+
+/// How far round the front the coat stands open, each side of the
+/// middle, at a height up it. Spec 0387.
+///
+/// **The one thing the cloak was given and this was not.** Spec 0076
+/// answered *very stiff, the shape is barely readable as a top someone
+/// would wear* by opening the cloak down the front, and wrote down why
+/// it worked: a surface of revolution has no way in and no way out, so
+/// nothing about it says which way it faces or how anybody got into it.
+/// The village's coat is the same closed shell that argument was about
+/// and it kept it, because the clip that asked was taken in the
+/// steading. See the note on `CLOAK_GAP`, which is this reasoning in
+/// full.
+///
+/// **Open upward from the belt and not down from it**, which is the
+/// other way round from the cloak. A cloak hangs from a pin at the
+/// throat and everything below it opens; a coat is held shut at the
+/// waist and opens above into the V you put your head through. Opening
+/// it below the belt as well would be a dressing gown, and it would
+/// take the skirt's silhouette with it: that section is sized to hold
+/// two thighs at full stride inside it, per `SKIRT_DEEP`.
+///
+/// **Not nought at the hem.** Two cut faces at one angle are two
+/// surfaces in one plane, which is the fault this building has found
+/// seven times. `COAT_SEAM` is a front seam you can just see, and the
+/// shirt rather than a thigh is what is behind it: see `SHIRT_INSIDE`.
+///
+/// **A width across and not an angle round.** The cloak's gap is an
+/// angle because a cloak's section is near enough round that the two
+/// are the same question. A coat's is not: at the hem it is four-square
+/// per `SKIRT_SQUARE`, which holds its width out to the corner, so
+/// three hundredths of a radian off the middle is already three
+/// centimetres across. Written as an angle, a seam at the hem came out
+/// 57 millimetres open, which is a coat worn hanging and a thigh
+/// showing through it at full stride.
+pub const COAT_SEAM: f32 = 0.006;
+pub const COAT_OPENS: f32 = 0.075;
+
+/// How far up the coat the opening has finished opening.
+///
+/// The top of the chest, which is where the coat is widest and where
+/// the arms hang. Above that the profile necks in hard to pass under
+/// the collar, and an opening that went on widening there would take
+/// the whole front of the garment with it.
+pub const COAT_OPENS_AT: f32 = 0.88;
+
+/// And the most of the coat's own half-width the opening may ever be.
+///
+/// The cap is what the neck needs. `torso_profile` shuts to 0.10 at the
+/// very top so the neck passes through with no rim to see, and a fixed
+/// width against a half-width of 0.05 asks for a front open a hundred
+/// and eighty degrees: no front at all, with the head sitting over the
+/// gap.
+pub const COAT_MOST_OPEN: f32 = 0.55;
+
+/// How far the two front edges stand each side of the middle, as a
+/// distance across the front.
+pub fn coat_apart(v: f32) -> f32 {
+    let up = ((v - BELT_AT) / (COAT_OPENS_AT - BELT_AT)).clamp(0.0, 1.0);
+
+    // **Squared, so the two edges leave the belt together and part
+    // near the top.** Straight, the opening is a wedge from the waist
+    // and the lapels start at the belt buckle; a V on somebody starts
+    // at the chest.
+    COAT_SEAM + (COAT_OPENS - COAT_SEAM) * up * up
+}
+
+/// And what angle round the section that width comes to.
+///
+/// The section is a superellipse of `torso_square`, so `cornered` puts
+/// the surface at `sin(angle)` to the power of its pull: this is that
+/// read backwards.
+pub fn coat_gap(v: f32) -> f32 {
+    let out = torso_profile(v).1 * 0.5;
+
+    if out <= 1e-4 {
+        return 0.0;
+    }
+
+    let want = coat_apart(v).min(out * COAT_MOST_OPEN);
+    let pull = 2.0 / torso_square(v).max(2.0);
+
+    (want / out).clamp(0.0, 1.0).powf(1.0 / pull).asin()
+}
+
+/// Which way the front of the coat is, in the body's own frame, and how
+/// much of the loop a cut edge takes.
+///
+/// `CLOAK_AHEAD`'s own angle, because the cloak hangs on this body and
+/// the two fronts are the same front. Named here rather than shared,
+/// since a coat and a cloak are two garments and only happen to agree:
+/// `the_coat_and_the_cloak_open_the_same_way` is what holds them
+/// together.
+const COAT_AHEAD: f32 = -std::f32::consts::FRAC_PI_2;
+const COAT_CUT: f32 = 0.045;
+
+/// How thick the coat's cloth is.
+///
+/// **Thinner than the cloak's.** `CLOAK_CLOTH` is 13 millimetres of
+/// heavy wool worn outermost; this is the garment under it, and a
+/// coat's own front edge is a hem rather than a blanket's cut end.
+pub const COAT_CLOTH: f32 = 0.009;
+
+/// Which angle round the body, and which face of the cloth, `u` is.
+///
+/// The same four-arc loop `cloak_round` walks: out from one front edge,
+/// round the back to the other, across the cut there, home along the
+/// lining, and across the cut it started at.
+pub fn coat_round(u: f32, v: f32) -> (f32, f32) {
+    use std::f32::consts::TAU;
+
+    let gap = coat_gap(v);
+    let (from, to) = (COAT_AHEAD + gap, COAT_AHEAD + TAU - gap);
+    let arc = 0.5 - COAT_CUT;
+
+    if u < arc {
+        (from + (to - from) * (u / arc), 1.0)
+    } else if u < 0.5 {
+        (to, 1.0 - 2.0 * ((u - arc) / COAT_CUT))
+    } else if u < 1.0 - COAT_CUT {
+        (to + (from - to) * ((u - 0.5) / arc), -1.0)
+    } else {
+        (from, -1.0 + 2.0 * ((u - (1.0 - COAT_CUT)) / COAT_CUT))
+    }
+}
+
+/// Where the coat's cloth is: `side` is 1 on the outside and -1 on the
+/// lining.
+pub fn coat_cloth(round: f32, v: f32, side: f32) -> glam::Vec3 {
     let (along, wide) = torso_profile(v);
-    let round = -u * std::f32::consts::TAU;
+    // **Never through the middle.** The profile shuts to nothing at the
+    // very bottom, and half a thickness taken off nothing is a lining
+    // drawn at a negative radius, which is a surface turned inside out.
+    let out = (wide * 0.5 + side * COAT_CLOTH * 0.5).max(0.0);
     let (across, through) = cornered(round, torso_square(v));
-    let out = wide * 0.5;
 
     glam::vec3(across * out, along, through * out * torso_deep(v))
+}
+
+/// How many sides the coat's loop is drawn in.
+///
+/// **More than the lathe's eighteen, because the loop is twice the
+/// garment.** It goes round the outside and home along the lining, so
+/// eighteen would leave eight facets on the chest: an octagon where a
+/// body is. `CLOAK_SIDES`' own argument, one garment down.
+pub const COAT_SIDES: u32 = 44;
+
+/// The shirt the coat opens onto. Spec 0387.
+///
+/// **Because an opening wants something behind it.** The V is what
+/// says somebody put this on, and a V onto the inside of the coat's
+/// own back is a hole. A second cloth at the chest is also the last
+/// unbroken stretch of this body given a line: spec 0076 put a belt at
+/// the waist, a facing at the hem and cuffs at the wrists, and left
+/// the chest, which is the part nearest the eye.
+///
+/// **Its width and not its own number.** It follows `torso_profile`
+/// and stands `SHIRT_INSIDE` of it, so a stout body has a stout shirt
+/// and neither has an idea of how wide a person is. Far enough in that
+/// the coat's cut edges stand clear of it: at the chest that is 15
+/// millimetres, against cloth 9 thick.
+pub const SHIRT_INSIDE: f32 = 0.88;
+
+/// How far up the torso the shirt starts.
+///
+/// Under the belt, so the bottom of the V has cloth behind it and the
+/// seam below the belt has something other than a thigh behind it, and
+/// no further down than that: it is drawn under a coat and the rest of
+/// it would never be seen.
+pub const SHIRT_FROM: f32 = 0.28;
+
+pub fn shirt_profile(v: f32) -> (f32, f32) {
+    let up = SHIRT_FROM + (1.0 - SHIRT_FROM) * v.clamp(0.0, 1.0);
+    let (along, wide) = torso_profile(up);
+
+    (along, wide * SHIRT_INSIDE)
 }
 
 /// Hips, waist, chest, shoulders and a neck to sit a head on.
@@ -2820,6 +3000,292 @@ mod tests {
     /// barely a top someone would wear, and the thing they shared is
     /// that a surface of revolution has no way in and no way out.
     /// Cloth reads as clothing at its edges.
+    /// Spec 0387: the coat is open down the front, so there is a way in.
+    ///
+    /// **Both ends, because they fail differently.** A coat that is as
+    /// open at the hem as it is at the throat is a dressing gown and
+    /// takes the skirt's silhouette with it; one shut at the throat is
+    /// the closed shell this was about. And nothing anywhere closes to
+    /// exactly nothing, which is two cut faces in one plane.
+    #[test]
+    fn the_coat_is_open_down_the_front() {
+        let edge = |v: f32, hand: f32| coat_cloth(COAT_AHEAD + hand * coat_gap(v), v, 1.0);
+        let across = |v: f32| edge(v, 1.0).distance(edge(v, -1.0));
+        let (throat, hem) = (across(COLLAR_AT), across(HEM_AT));
+
+        assert!(
+            throat > 0.12,
+            "a front edge to edge of {:.3} at the collar is a slot and not an opening",
+            throat
+        );
+        assert!(
+            throat < torso_profile(COLLAR_AT).1,
+            "a front open {:.3} of a chest {:.3} across is two scarves",
+            throat,
+            torso_profile(COLLAR_AT).1
+        );
+        assert!(
+            hem < 0.02 && hem > 0.0,
+            "the hem stands {:.4} open, which is a dressing gown or two faces in one plane",
+            hem
+        );
+        assert!(
+            throat > hem * 6.0,
+            "a coat opening {:.3} at the throat against {:.3} at the hem is not a V",
+            throat,
+            hem
+        );
+
+        // and the opening widens the whole way up, rather than flaring
+        // somewhere and coming back. Asked of the width and not of the
+        // angle, which the section's own squareness is in: the angle
+        // may have to grow where the coat narrows to hold one width.
+        let mut last = 0.0;
+
+        for n in 0..=200 {
+            let v = n as f32 / 200.0;
+            let apart = coat_apart(v);
+
+            assert!(
+                apart >= last - 1e-5,
+                "the front is {:.4} open at {:.2} and {:.4} lower down",
+                apart,
+                v,
+                last
+            );
+
+            last = apart;
+        }
+    }
+
+    /// Spec 0387: and the loop closes, so the cloth has two sides.
+    ///
+    /// `the_cloth_has_two_sides` is this argument for the cloak and the
+    /// reason is written out there: a sheet with no thickness is one
+    /// you see straight through, and its hem is a line rather than a
+    /// cut.
+    #[test]
+    fn the_coats_cloth_has_two_sides_and_closes() {
+        for n in 1..=9 {
+            let v = n as f32 / 10.0;
+            let (ends, starts) = (torso_point(1.0, v), torso_point(0.0, v));
+
+            assert!(
+                ends.distance(starts) < 1e-4,
+                "at {:.1} the coat's loop ends {:.4} from where it started",
+                v,
+                ends.distance(starts)
+            );
+
+            // **Across the section and not through the point.** The
+            // thickness is taken off the half-width before the depth
+            // squash, so it is a distance in the plane of the section
+            // and the height along the body is no part of it.
+            let round = COAT_AHEAD + std::f32::consts::PI;
+            let flat = |side| {
+                let at = coat_cloth(round, v, side);
+
+                glam::vec2(at.x, at.z).length()
+            };
+            let thick = (flat(1.0) - flat(-1.0)).abs();
+
+            assert!(
+                thick > COAT_CLOTH * 0.5,
+                "at {:.1} the face and the lining are {:.5} apart on cloth {:.3} thick",
+                v,
+                thick,
+                COAT_CLOTH
+            );
+
+            // and the cut between the two is swept rather than
+            // jumped, or the front edge is a line with no surface on
+            // it however thick the cloth is. A `u` halfway across the
+            // cut stands halfway through the cloth.
+            let (_, side) = coat_round(0.5 - COAT_CUT * 0.5, v);
+
+            assert!(
+                side.abs() < 0.6,
+                "at {:.1} the middle of a cut edge reads {:.2} of the way out, so the \
+                 edge is jumped and not crossed",
+                v,
+                side
+            );
+        }
+    }
+
+    /// Spec 0387: the two garments on one body open the same way.
+    ///
+    /// **Named twice on purpose and held together here.** A coat and a
+    /// cloak are two garments that happen to agree about which way is
+    /// forward, which is the case this building writes down rather than
+    /// sharing a constant: see the note on `COAT_AHEAD`. What it would
+    /// mean to get wrong is an einherjar whose cloak opens at the front
+    /// and whose tunic opens at the shoulder blade.
+    #[test]
+    fn the_coat_and_the_cloak_open_the_same_way() {
+        assert!(
+            (COAT_AHEAD - CLOAK_AHEAD).abs() < 1e-6,
+            "the coat's front is at {:.4} and the cloak's at {:.4}",
+            COAT_AHEAD,
+            CLOAK_AHEAD
+        );
+    }
+
+    /// Spec 0387: the shirt fills the opening and never comes through it.
+    ///
+    /// **Asked of the surface and not of the two widths.** The coat's
+    /// section is squared and squashed front to back and the shirt is a
+    /// plain lathe, so narrower across is not narrower everywhere: the
+    /// place they would meet is the front, where the coat gives its
+    /// depth away and the shirt does not.
+    #[test]
+    fn the_shirt_stays_inside_the_coat() {
+        for n in 0..=40 {
+            let v = n as f32 / 40.0;
+            let (along, wide) = shirt_profile(v);
+            // where that height is on the coat, which the shirt's own
+            // profile is read off
+            let up = SHIRT_FROM + (1.0 - SHIRT_FROM) * v;
+
+            for turn in 0..32 {
+                let round = turn as f32 / 32.0 * std::f32::consts::TAU;
+                // `cornered`'s own order, which is cosine across and
+                // sine through: a lathe read the other way round is
+                // a shirt turned a quarter turn inside its coat.
+                let (through, across) = round.sin_cos();
+                // the lathe's own section, squashed the way the drawing
+                // squashes it
+                let shirt = glam::vec3(
+                    across * wide * 0.5,
+                    along,
+                    through * wide * 0.5 * TORSO_DEEP,
+                );
+                let coat = coat_cloth(round, up, -1.0);
+
+                assert!(
+                    shirt.x.abs() <= coat.x.abs() + 1e-4 && shirt.z.abs() <= coat.z.abs() + 1e-4,
+                    "at {:.2} up and {:.2} round, the shirt is at ({:.4}, {:.4}) and the \
+                     coat's lining at ({:.4}, {:.4})",
+                    up,
+                    round,
+                    shirt.x,
+                    shirt.z,
+                    coat.x,
+                    coat.z
+                );
+            }
+        }
+    }
+
+    /// Spec 0387: and it starts above the belt, so the V has cloth
+    /// behind it the whole way down.
+    #[test]
+    fn the_shirt_reaches_above_the_belt_and_under_it() {
+        // **Read off the profile and not off the two constants.**
+        // The shirt's foot is where its own mesh starts, and asking
+        // the numbers that go into it is a claim about arithmetic
+        // rather than about the garment.
+        let foot = shirt_profile(0.0).0;
+        let belt = TORSO_TALL * BELT_AT;
+
+        assert!(
+            foot < belt,
+            "a shirt whose foot is {:.3} up hangs under the belt at {:.3}, so the bottom \
+             of the V shows the trousers",
+            foot,
+            belt
+        );
+        // and no further down than that: a thigh at full stride stands
+        // outside a plain lathe, which is why the coat's own skirt is
+        // squared. See `SKIRT_SQUARE`.
+        let hip = LEG_TALL - TORSO_FROM;
+
+        assert!(
+            foot > hip,
+            "a shirt whose foot is {:.3} up hangs past the hip at {:.3}, where the thighs \
+             swing",
+            foot,
+            hip
+        );
+    }
+
+    /// Spec 0387: every coat has a shirt that shows against it.
+    #[test]
+    fn every_coat_has_a_shirt_to_stand_against() {
+        for (n, coat) in crate::aim::COATS.iter().enumerate() {
+            let best = crate::aim::SHIRTS
+                .iter()
+                .map(|cloth| {
+                    let (one, other) = (value(*cloth), value(*coat));
+
+                    one.max(other) / one.min(other)
+                })
+                .fold(0.0_f32, f32::max);
+
+            assert!(
+                best >= APART,
+                "coat {} at {:.3} has no shirt over {:.2} off it, the best being {:.2}",
+                n,
+                value(*coat),
+                APART,
+                best
+            );
+        }
+    }
+
+    /// Spec 0387: and nobody wears one the lightness of their coat.
+    #[test]
+    fn nobody_wears_a_shirt_the_lightness_of_their_coat() {
+        for seed in 0..400usize {
+            let coat = crate::aim::COATS[worn(seed, Worn::Coat, crate::aim::COATS.len())];
+            let shirt =
+                crate::aim::SHIRTS[worn_apart(seed, Worn::Shirt, &crate::aim::SHIRTS, coat)];
+            let (over, under) = (value(coat), value(shirt));
+            let off = over.max(under) / over.min(under);
+
+            assert!(
+                off >= APART,
+                "seed {} wears a shirt of {:.3} in a coat of {:.3}, {:.2} apart, and the \
+                 opening is where that stops showing",
+                seed,
+                value(shirt),
+                value(coat),
+                off
+            );
+        }
+    }
+
+    /// Spec 0387: and the chest has a corner at each shoulder.
+    ///
+    /// **An ellipse has no shoulder in it anywhere.** `CLOAK_SQUARE`
+    /// is this argument for the cloth that hangs over them and the
+    /// coat kept the plain ellipse underneath, which is the dome Jake
+    /// read as a top nobody would wear. Square at the hem for the
+    /// legs, round at the waist, and square again where the shoulders
+    /// are.
+    #[test]
+    fn the_coats_shoulders_have_corners_in_them() {
+        let (waist, shoulder) = (torso_square(SKIRT_TO), torso_square(1.0));
+
+        assert!(
+            (waist - 2.0).abs() < 1e-4,
+            "the waist is {:.2} square, and a waist is a plain ellipse",
+            waist
+        );
+        assert!(
+            shoulder > 2.3,
+            "a shoulder {:.2} square is a dome",
+            shoulder
+        );
+        assert!(
+            shoulder < torso_square(0.0),
+            "the shoulders are {:.2} square against a hem of {:.2}, and the hem is the \
+             squarest part of a coat",
+            shoulder,
+            torso_square(0.0)
+        );
+    }
+
     #[test]
     fn every_coat_has_trousers_to_stand_against() {
         for (n, coat) in crate::aim::COATS.iter().enumerate() {
