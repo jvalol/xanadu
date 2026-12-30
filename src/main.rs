@@ -18102,6 +18102,11 @@ impl Game for Arcade {
         // two sheets of water four rooms away.
         let outside = self.sees_outdoors;
 
+        // **And the indoor answer beside it**, said here rather than below
+        // because the pool is cut above the tub and both want it.
+        let baths = stood_in(spa::room(self.room.reaches), self.looking_from());
+        let tub = baths && in_sight(&eye, spreads(&self.tub));
+
         if let Some(mesh) = self.pond_mesh {
             if outside && in_sight(&eye, spreads(&self.pool_in_the_garden)) {
                 renderer.update_water_mesh(
@@ -18140,8 +18145,17 @@ impl Game for Arcade {
                 );
             }
         }
+        // **And the pool takes both halves, the way the tub beside it
+        // already does.** Spec 0308's own argument is that the room and the
+        // frustum answer different questions and that a water wants both;
+        // the pool was left on the room alone. It is the largest sheet in
+        // the building, so rebuilding it is the single dearest thing the
+        // main thread does down there, and at the foot of the well it is
+        // behind you and below you. Jake, 2026-12-29, after spec 0380 took
+        // the frame from 35.7 to 22.5: *it's better but there is still
+        // noticeable choppiness or frames dropping.*
         if let Some(mesh) = self.pool_mesh {
-            if stood_in(spa::room(self.room.reaches), self.looking_from()) {
+            if baths && in_sight(&eye, spreads(&self.pool)) {
                 renderer.update_water_mesh(mesh, &self.pool.surface(), &self.pool);
             }
         }
@@ -18174,9 +18188,6 @@ impl Game for Arcade {
         // walls, and a wall of the baths is in front of you in plenty of
         // places the tub is not, so what those three ask is whether the
         // room is in frame.
-        let baths = stood_in(spa::room(self.room.reaches), self.looking_from());
-        let tub = baths && in_sight(&eye, spreads(&self.tub));
-
         let cut = spa::what_to_cut(self.cut_frame);
 
         if cut[spa::CUT_CRUST] {
@@ -36389,6 +36400,46 @@ mod tests {
                 asked.contains("outside"),
                 "{} is cut on the frustum alone, which from indoors reaches \
                  through the walls: {:?}",
+                water,
+                asked.trim()
+            );
+        }
+    }
+
+    /// And the water in the baths asks both halves.
+    ///
+    /// **The room alone is half an answer, the same way the frustum alone
+    /// is.** Spec 0308 wrote both halves down and gave the pool only the
+    /// room: standing anywhere in the baths rebuilt the largest sheet in
+    /// the building every frame, including at the foot of the well six
+    /// metres below it with the pool behind you. Seven milliseconds of a
+    /// twenty-five millisecond frame, which Jake walked into twice.
+    ///
+    /// Read off this file for the reason the test above it is: what is
+    /// guarded is which call gets made.
+    #[test]
+    fn the_water_in_the_baths_asks_both_halves() {
+        const WHOLE: &str = include_str!("main.rs");
+
+        let from = WHOLE
+            .find("let eye = *renderer.camera();")
+            .expect("the water is cut somewhere");
+        let to = WHOLE[from..]
+            .find("if self.wants_recut {")
+            .map(|at| from + at)
+            .expect("and the street is cut after it");
+        let run: Vec<&str> = WHOLE[from..to].lines().collect();
+
+        for water in ["self.pool", "self.tub"] {
+            let asked = run
+                .iter()
+                .find(|line| line.contains(&format!("spreads(&{})", water)))
+                .unwrap_or_else(|| panic!("{} is not cut on the frustum at all", water));
+
+            assert!(
+                asked.contains("baths"),
+                "{} is cut on the frustum alone, and a cone goes through the \
+                 baths' own walls: {:?}",
                 water,
                 asked.trim()
             );
