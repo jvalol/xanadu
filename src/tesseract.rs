@@ -1210,9 +1210,16 @@ pub fn posed() -> (Vec3, f32, f32) {
 /// odd pair on purpose: the fourth axis should not sound like the other
 /// three.
 ///
-/// These are Jake's to approve, like every other string the building says.
-/// They are unstruck, and `aim::TESSERACT_HELP` carries the marker that holds
-/// the gate for all of them.
+/// These are Jake's to approve, like every other string the building says,
+/// and the signature is what holds them: `.copy-files` names this file, so
+/// changing one of these unsigns it and stops the push until he signs again.
+///
+/// **This said a marker in `aim::TESSERACT_HELP` held the gate for all
+/// four**, which was wrong twice over by the time anybody read it again:
+/// there is no marker in that file either, and a marker guards a string only
+/// until it is struck. A sentence about the gate goes stale in silence, so
+/// [`tests::the_directions_are_in_a_file_that_is_signed`] is the sentence
+/// now and this paragraph only says why.
 pub const NAMES: [(&str, &str); 4] = [
     ("east", "west"),
     ("zenith", "nadir"),
@@ -1717,6 +1724,31 @@ pub fn arriving() -> Vec3 {
 
 #[cfg(test)]
 mod tests {
+    /// The gate over these names is the signature, and nothing else.
+    ///
+    /// **The comment on [`super::NAMES`] used to be the only record of
+    /// that**, and it named a marker in a file that has none. `check-voice`
+    /// reads `.copy-files` for which files it guards, so a file left off it
+    /// is guarded by nothing: that is how the help plate stood for two
+    /// months. This is the same guard `tells.rs` keeps over itself.
+    #[test]
+    fn the_directions_are_in_a_file_that_is_signed() {
+        const LISTED: &str = include_str!("../.copy-files");
+
+        let named: Vec<&str> = LISTED
+            .lines()
+            .map(|line| line.trim())
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .collect();
+
+        assert!(
+            named.contains(&"src/tesseract.rs"),
+            "the file the eight cells are named in is not in .copy-files, so \
+             nothing checks that Jake has read them: {:?}",
+            named
+        );
+    }
+
     /// Spec 0377: the plinth in here and the plate out in the gallery call
     /// a shape one thing.
     ///
