@@ -3,6 +3,9 @@
 **Status:** implemented
 **Date:** 2026-12-28
 
+Still true, and read off the piece rather than off an ear's own table since
+spec 0379 carved the knight from a field.
+
 ## Goal
 
 The knight's ears stop being two boxes and become two swept spikes, so they

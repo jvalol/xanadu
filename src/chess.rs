@@ -1171,248 +1171,283 @@ pub fn king_profile(v: f32) -> (f32, f32) {
     )
 }
 
-/// One row of a swept section, read between the rows either side of
-/// it: how far up, how far forward of the piece's own square, how
-/// wide across and how long fore and aft.
+/// How far `point` is from a rod: the line from `from` to `to` with a
+/// round end at either end, `near` thick at the first and `far` at the
+/// second, in a frame stretched by `section` so that a section can be
+/// an ellipse rather than a circle. `section` is how many times the
+/// thickness the rod measures across, up and fore and aft, so
+/// `vec3(0.7, 1.0, 1.2)` is the blade a muzzle is.
 ///
-/// The knight's three parts are all built this way, so the reading is
-/// written once. Spec 0370.
-fn swept(rows: &[(f32, f32, f32, f32)], v: f32) -> (f32, f32, f32, f32) {
-    let last = rows.len() - 1;
-    let at = (v.clamp(0.0, 1.0) * last as f32).min(last as f32 - 1e-6);
-    let n = at.floor() as usize;
-    let how_far = at - n as f32;
-    let (a, b) = (rows[n], rows[n + 1]);
-    let tween = |from: f32, to: f32| from + (to - from) * how_far;
+/// Not a true distance once `section` is not all ones, since a
+/// stretched frame does not measure distances. What comes back is
+/// scaled so it is never further than the truth, which is all a
+/// carving asks of a field.
+fn rod(point: Vec3, from: Vec3, to: Vec3, near: f32, far: f32, section: Vec3) -> f32 {
+    let section = section.max(Vec3::splat(0.05));
+    let squash = Vec3::ONE / section;
+    let (point, from, to) = (point * squash, from * squash, to * squash);
 
-    (
-        tween(a.0, b.0),
-        tween(a.1, b.1),
-        tween(a.2, b.2),
-        tween(a.3, b.3),
-    )
-}
-
-/// One point of a swept section's surface. Ahead is `+z`, which a
-/// white piece is turned by nought and a black one by half a turn.
-///
-/// A quarter of the way round is the section's hindmost point and
-/// three quarters its foremost, which is what [`silhouette`] reads
-/// the knight's outline off rather than reading the tables again.
-fn swept_point(rows: &[(f32, f32, f32, f32)], u: f32, v: f32) -> Vec3 {
-    let (up, fore, wide, long) = swept(rows, v);
-    let round = -u * std::f32::consts::TAU;
-
-    vec3(
-        round.cos() * wide * 0.5,
-        up,
-        fore + round.sin() * long * 0.5,
-    )
-}
-
-/// A knight, which is the one piece no wheel makes.
-///
-/// **A swept section and not a lathe.** Every other piece here is a
-/// solid of revolution and a knight is a horse's head: a lathe knight
-/// is a pawn in a hat, which is the one thing a chess set cannot have.
-/// The section is still a ring, but its middle walks forward as it
-/// rises, which from above is what a neck running into a head is.
-///
-/// Horizontal slices, so the neck must lean rather than lie down: a
-/// section through anything near level comes out as a smear. At this
-/// size the neck is about sixty degrees and that is well inside it.
-///
-/// **Three sweeps and not one, since spec 0370.** A ring at a height
-/// is one closed curve, so while the muzzle was the top of this
-/// spine the jaw and the chest were the same tube and the wedge
-/// between them was solid: the throat ran as a ramp from the chest
-/// to the nose, which is what left a thumb with a nose on it. Air
-/// under a chin is two rings at one height and no one sweep has
-/// that. So this is the neck and the skull, [`MUZZLE`] is its own
-/// sweep off the front of the skull, and the mane is a third
-/// following the back of the neck. All three are rings at a height
-/// in the piece's own frame, so [`knight_mesh`] is one mesh and the
-/// room draws it as it draws the other five.
-///
-/// **The body stops short of the nose on purpose.** Its front edge
-/// runs from ten and a half millimetres at the chest to not quite
-/// sixteen at the brow, where it used to swell to thirty-two. The
-/// reach is the muzzle's now, and the difference is the slot.
-///
-/// How tall it stands is the last row of its own spine and is not
-/// written a second time here, which is what two lists of one thing
-/// would be.
-const SPINE: [(f32, f32, f32, f32); 16] = [
-    (0.0000, 0.0000, 0.0000, 0.0000),
-    (0.0000, 0.0000, 0.0300, 0.0300),
-    (0.0055, 0.0000, 0.0300, 0.0300),
-    (0.0090, 0.0000, 0.0245, 0.0250),
-    (0.0130, -0.0015, 0.0215, 0.0240),
-    (0.0195, -0.0020, 0.0195, 0.0250),
-    (0.0265, -0.0020, 0.0190, 0.0250),
-    (0.0325, -0.0025, 0.0185, 0.0235),
-    (0.0375, -0.0030, 0.0185, 0.0210),
-    (0.0420, -0.0020, 0.0172, 0.0196),
-    (0.0465, -0.0015, 0.0162, 0.0186),
-    (0.0505, -0.0022, 0.0150, 0.0176),
-    (0.0535, -0.0040, 0.0135, 0.0160),
-    (0.0560, -0.0062, 0.0120, 0.0130),
-    (0.0580, -0.0080, 0.0080, 0.0085),
-    (0.0595, -0.0090, 0.0000, 0.0000),
-];
-
-/// The muzzle, in the same four columns, running from inside the
-/// skull down and forward to the nose. Spec 0370.
-///
-/// **Both ends close, and the far one is buried.** A sweep whose
-/// last ring has any size at all leaves a hole you can see in
-/// through, which is why the spine above starts and ends at nought
-/// too. The top row here is a point half a millimetre forward and
-/// forty-nine up, inside the skull, so nothing needs a cap and no
-/// seam shows.
-///
-/// **It leaves the head as the whole front of it and not as a
-/// spout.** The first cut of this was a tube fourteen millimetres
-/// long rooted at the brow, and it read as a fin stuck on the side
-/// of the head: a muzzle that reaches further forward than the head
-/// has to overhang something, and what makes that read is the jaw
-/// running on from the cheek rather than a lip jutting over a
-/// hollow. So the first ring out is twenty-one and a half long,
-/// which is the head's own section, and it narrows as it goes.
-///
-/// **The nose reaches no further than it did.** Thirty-one and a
-/// half millimetres, against thirty-one and eight before. A
-/// piece stands in the middle of a square seventy across, so nothing
-/// may reach thirty-five from its middle, and a knight already spent
-/// most of that. What this spec adds is the air behind the nose.
-const MUZZLE: [(f32, f32, f32, f32); 14] = [
-    (0.0558, -0.0045, 0.0000, 0.0000),
-    (0.0545, -0.0030, 0.0048, 0.0050),
-    (0.0530, -0.0012, 0.0072, 0.0082),
-    (0.0515, 0.0006, 0.0086, 0.0108),
-    (0.0500, 0.0023, 0.0096, 0.0126),
-    (0.0485, 0.0041, 0.0100, 0.0140),
-    (0.0470, 0.0058, 0.0102, 0.0148),
-    (0.0440, 0.0094, 0.0102, 0.0152),
-    (0.0400, 0.0140, 0.0100, 0.0152),
-    (0.0360, 0.0183, 0.0096, 0.0148),
-    (0.0330, 0.0212, 0.0090, 0.0138),
-    (0.0310, 0.0214, 0.0080, 0.0110),
-    (0.0290, 0.0216, 0.0056, 0.0062),
-    (0.0283, 0.0216, 0.0000, 0.0000),
-];
-
-/// Where up the neck the mane starts and stops, as the body's own
-/// `v`, and how far into the neck the crest is set.
-///
-/// **Read at the body's `v` rather than at a height.** The crest
-/// follows the back of the neck, so its spine is the neck's own back
-/// edge and a change to the neck moves the mane with it. The
-/// alternative is a second table of where the back of the neck is,
-/// which is the two lists that drift.
-///
-/// **Buried, and never flush.** Two faces in one plane that are both
-/// on show speckle as you move, and this building has found that
-/// seven times. Two millimetres of the crest are inside the neck.
-/// How many sides the knight's neck and muzzle are drawn with.
-///
-/// **Three times the rest of the set, since spec 0374.** Sixteen is
-/// plenty for a lathe, where every facet is the same facet. A
-/// muzzle is a stack of ellipses running down and forward, and its
-/// nose bridge is the front corner of each of them: at sixteen
-/// sides that corner is two and a half millimetres across and the
-/// bridge draws as a blade with a highlight down it. The bishop's
-/// mitre went to forty-eight for the same reason in spec 0372.
-pub const KNIGHT_SIDES: u32 = 48;
-
-pub const MANE_FOOT: f32 = 0.33;
-pub const MANE_POLL: f32 = 0.80;
-pub const MANE_BURY: f32 = 0.0020;
-
-/// The crest's locks: how wide it is and how deep front to back, at
-/// ten steps from the withers to the poll.
-///
-/// **Stepped, or it is a sausage.** A crest of one thickness running
-/// up a neck is a tube laid on it. The depth rises and falls four
-/// times, so what stands proud is four locks with notches between
-/// them, which is how a mane is carved at any size.
-///
-/// The ends are nought deep, so each closes to a point two
-/// millimetres inside the neck.
-const LOCKS: [(f32, f32); 10] = [
-    (0.0000, 0.0000),
-    (0.0055, 0.0055),
-    (0.0060, 0.0070),
-    (0.0060, 0.0042),
-    (0.0062, 0.0072),
-    (0.0062, 0.0044),
-    (0.0060, 0.0070),
-    (0.0058, 0.0042),
-    (0.0055, 0.0064),
-    (0.0000, 0.0000),
-];
-
-/// The knight's neck and skull at a step up its spine.
-fn knight_at(v: f32) -> (f32, f32, f32, f32) {
-    swept(&SPINE, v)
-}
-
-/// One point of the knight's neck and skull.
-pub fn knight_point(u: f32, v: f32) -> Vec3 {
-    swept_point(&SPINE, u, v)
-}
-
-/// How flat the top of the muzzle is: one is the ellipse the rest
-/// of the piece is drawn with, and lower is squarer. Spec 0375.
-pub const NOSE_FLAT: f32 = 0.62;
-
-/// One point of the knight's muzzle.
-///
-/// **The nose bridge is a face and not an arc.** Jake, looking at
-/// a black knight head on: *the muzzle looks like it doesn't have
-/// a top.* From the front the muzzle's outline is inside the
-/// skull's, so the only thing that can say it is there is how the
-/// light sits on it, and an elliptical section hands the light one
-/// smooth gradient from the brow to the chin. A horse's nasal bone
-/// is flat and its cheeks fall away either side of it.
-///
-/// So the half of the ring that faces the nose is squared off:
-/// raising the sine to a power under one pushes it out towards one
-/// over most of the turn, which is a flat chord across the front
-/// with a roll at each end of it. The half that goes into the head
-/// keeps the arc, since a jaw is round and nothing can see it
-/// anyway.
-pub fn knight_muzzle(u: f32, v: f32) -> Vec3 {
-    let (up, fore, wide, long) = swept(&MUZZLE, v);
-    let round = -u * std::f32::consts::TAU;
-    let along = round.sin();
-    let flattened = match along > 0.0 {
-        true => along.powf(NOSE_FLAT),
-        false => along,
+    let along = to - from;
+    let how_far = match along.length_squared() > 1e-12 {
+        true => ((point - from).dot(along) / along.length_squared()).clamp(0.0, 1.0),
+        false => 0.0,
     };
+    let thick = near + (far - near) * how_far;
 
-    vec3(round.cos() * wide * 0.5, up, fore + flattened * long * 0.5)
+    ((point - from).distance(along * how_far) - thick) * section.min_element().min(1.0)
 }
 
-/// One point of the knight's mane, which is a crest on the back of
-/// the neck rather than a sweep of its own.
-///
-/// The section is `wide` across and `thick` front to back, and it is
-/// placed so that its front edge sits [`MANE_BURY`] inside the
-/// neck's back. So what stands proud is `thick - MANE_BURY`, and a
-/// lock of nought thickness is a point inside the neck.
-pub fn knight_mane(u: f32, v: f32) -> Vec3 {
-    let along = MANE_FOOT + (MANE_POLL - MANE_FOOT) * v.clamp(0.0, 1.0);
-    let (up, fore, _, long) = knight_at(along);
-    let (wide, thick) = shaped(&LOCKS, v);
-    let back = fore - long * 0.5 + MANE_BURY;
-    let round = -u * std::f32::consts::TAU;
+/// How far `point` is from a round slab between two heights, `across`
+/// wide, with its rim rounded by `round`.
+fn slab(point: Vec3, low: f32, high: f32, across: f32, round: f32) -> f32 {
+    let out = point.x.hypot(point.z) - (across * 0.5 - round);
+    let up = (point.y - (low + high) * 0.5).abs() - (high - low) * 0.5 + round;
 
-    vec3(
-        round.cos() * wide * 0.5,
-        up,
-        back - thick * 0.5 + round.sin() * thick * 0.5,
-    )
+    out.max(up).min(0.0) + vec2(out.max(0.0), up.max(0.0)).length() - round
+}
+
+/// The nearer of two fields, rounded off over `round` where they meet.
+///
+/// This is the whole reason the knight is a field. Two surfaces that
+/// pass through each other meet along a curve carrying no shading of
+/// its own: one side of it is one surface's normals and the other side
+/// is the other's, so the brightness steps rather than turns. Two
+/// fields welded meet in a fillet, which has a slope all the way
+/// across it and reads as carved.
+fn welded(a: f32, b: f32, round: f32) -> f32 {
+    let how_far = (0.5 + 0.5 * (b - a) / round.max(1e-6)).clamp(0.0, 1.0);
+
+    b + (a - b) * how_far - round * how_far * (1.0 - how_far)
+}
+
+/// `solid` with `hollow` taken out of it, the cut rounded the same way.
+fn hollowed(solid: f32, hollow: f32, round: f32) -> f32 {
+    -welded(-solid, hollow, round)
+}
+
+/// How far `point` is from the knight, negative inside it, in the
+/// piece's own frame: y up, and `+z` the way the piece faces. Spec
+/// 0379.
+///
+/// **Carved and not swept.** A swept section is one closed ring at a
+/// height, so the shape can have a muzzle or a jaw and not both, and
+/// spec 0370's answer was a second sweep pushed through the first.
+/// That bought a jaw and cost the curve where the two surfaces cross:
+/// Jake, on a screenshot, *the hard U shape makes the muzzle feel
+/// inverted*, and no number in either table moved it, because the
+/// fault was that two surfaces met at all. Bending one sweep's axis
+/// instead dodged the curve and gave back a tube: *now it looks like a
+/// bent finger*.
+///
+/// A field has no such ceiling. Each part says how far away it is,
+/// [`welded`] takes the nearest with a fillet, and a jaw hanging under
+/// a muzzle is two parts rather than two rings at one height. What the
+/// piece could not have before and has now is a mouth, a lower jaw and
+/// a throat that is a hollow rather than a ramp.
+///
+/// **Measured once, at startup.** [`knight_mesh`] carves this into
+/// triangles and the room draws those, so it costs a fraction of a
+/// second when the building opens and nothing per frame.
+pub fn knight_field(point: Vec3) -> f32 {
+    // the plinth, as wide as the other five stand on
+    let foot = slab(point, 0.0, 0.0062, 0.0300, 0.0024);
+
+    // the neck, in two lengths since a neck curves and a rod does not
+    let chest = rod(
+        point,
+        vec3(0.0, 0.0050, -0.0010),
+        vec3(0.0, 0.0270, -0.0042),
+        0.0100,
+        0.0078,
+        vec3(1.00, 1.00, 1.20),
+    );
+    let neck = rod(
+        point,
+        vec3(0.0, 0.0270, -0.0042),
+        vec3(0.0, 0.0500, -0.0082),
+        0.0078,
+        0.0068,
+        vec3(1.00, 1.00, 1.14),
+    );
+    // the crest the mane grows on, a blade along the back of the neck
+    let crest = rod(
+        point,
+        vec3(0.0, 0.0200, -0.0098),
+        vec3(0.0, 0.0510, -0.0046),
+        0.0034,
+        0.0044,
+        vec3(0.80, 1.00, 0.75),
+    );
+
+    let mut body = welded(foot, chest, 0.0060);
+    body = welded(body, neck, 0.0070);
+    body = welded(body, crest, 0.0022);
+
+    // the mane: locks down the crest rather than one sausage, which is
+    // what spec 0372 is about and what no ring at a height could be
+    for lock in 0..5 {
+        let how_far = lock as f32 / 4.0;
+        let root = vec3(0.0, 0.0225 + 0.0300 * how_far, -0.0098 - 0.0030 * how_far);
+        let tip = root + vec3(0.0, -0.0042, -0.0050);
+
+        body = welded(
+            body,
+            rod(point, root, tip, 0.0038, 0.0014, vec3(0.55, 1.00, 0.80)),
+            0.0014,
+        );
+    }
+
+    // the head: a skull with the ears on it, a cheek under and behind
+    // that, the face running down and forward off the brow, and the jaw
+    // back from the chin, which is the mass no sweep could hold
+    let skull = rod(
+        point,
+        vec3(0.0, 0.0516, -0.0004),
+        vec3(0.0, 0.0480, 0.0106),
+        0.0086,
+        0.0076,
+        vec3(0.96, 1.00, 1.26),
+    );
+    let cheek = rod(
+        point,
+        vec3(0.0, 0.0446, 0.0016),
+        vec3(0.0, 0.0402, 0.0092),
+        0.0092,
+        0.0082,
+        vec3(0.94, 1.00, 1.18),
+    );
+    // **A blade and not a tube.** A horse's face is half again as deep
+    // as it is wide, and a round muzzle is what reads as a seal.
+    let face = rod(
+        point,
+        vec3(0.0, 0.0484, 0.0096),
+        vec3(0.0, 0.0336, 0.0252),
+        0.0080,
+        0.0058,
+        vec3(0.64, 1.00, 1.15),
+    );
+    let nose = rod(
+        point,
+        vec3(0.0, 0.0336, 0.0252),
+        vec3(0.0, 0.0304, 0.0254),
+        0.0052,
+        0.0046,
+        vec3(0.80, 1.00, 0.96),
+    );
+    let jaw = rod(
+        point,
+        vec3(0.0, 0.0306, 0.0246),
+        vec3(0.0, 0.0414, 0.0086),
+        0.0038,
+        0.0078,
+        vec3(0.76, 1.00, 1.05),
+    );
+
+    let mut head = welded(skull, cheek, 0.0060);
+    head = welded(head, face, 0.0055);
+    head = welded(head, nose, 0.0040);
+    head = welded(head, jaw, 0.0045);
+
+    for hand in [1.0f32, -1.0] {
+        let ear = rod(
+            point,
+            vec3(0.0062 * hand, 0.0506, -0.0010),
+            vec3(0.0106 * hand, 0.0646, -0.0060),
+            0.0042,
+            0.0009,
+            vec3(1.00, 1.00, 0.80),
+        );
+
+        head = welded(head, ear, 0.0030);
+    }
+
+    // **The head is welded on tight.** Within a part the fillets are
+    // generous, and the one join meant to be seen is where the jaw
+    // leaves the neck, which is the throat.
+    let mut knight = welded(body, head, 0.0018);
+
+    // **A mouth, and it sits on the skin.** The groove's own middle is
+    // put at the muzzle's lower front rather than inside it: a cutter
+    // laid down the middle of the nose drills a tunnel out through
+    // both cheeks, which is what the first one did.
+    let mouth = rod(
+        point,
+        vec3(-0.0090, 0.0276, 0.0290),
+        vec3(0.0090, 0.0276, 0.0290),
+        0.0014,
+        0.0014,
+        vec3(1.00, 0.80, 1.00),
+    );
+    knight = hollowed(knight, mouth, 0.0006);
+
+    // a nostril and an eye either side, both grazing the skin for the
+    // same reason
+    for hand in [1.0f32, -1.0] {
+        let nostril = vec3(0.0033 * hand, 0.0322, 0.0272);
+        let eye = vec3(0.0072 * hand, 0.0468, 0.0114);
+
+        knight = hollowed(
+            knight,
+            rod(
+                point,
+                nostril,
+                nostril,
+                0.0015,
+                0.0015,
+                vec3(1.00, 1.30, 0.80),
+            ),
+            0.0006,
+        );
+        knight = hollowed(
+            knight,
+            rod(point, eye, eye, 0.0019, 0.0019, vec3(1.00, 0.72, 1.55)),
+            0.0005,
+        );
+    }
+
+    knight
+}
+
+/// How fine the knight is carved, and the box it is carved in.
+///
+/// Two thirds of a millimetre on a piece sixty-five millimetres tall,
+/// which is about half a million samples of [`knight_field`]. The box
+/// is closed round the whole piece, since a shape that reaches a wall
+/// of its box is left open there.
+pub const KNIGHT_APART: f32 = 0.00080;
+pub const KNIGHT_BOX: (Vec3, Vec3) = (
+    vec3(-0.0165, -0.0030, -0.0175),
+    vec3(0.0165, 0.0720, 0.0325),
+);
+
+/// The knight's outline, every corner of it as a height and a reach
+/// fore and aft. Spec 0379.
+///
+/// **One shape and not two lists.** The panel used to ask the
+/// knight's three sweeps where their hindmost and foremost points
+/// were, which was honest while the piece was those sweeps. A field
+/// has no `u` to ask at a quarter and three quarters of the way
+/// round, so the one honest way to ask it for an outline is to carve
+/// it and read the corners.
+///
+/// Carved at twice the room's spacing, since a drawing of
+/// [`BARS`] bands cannot see the difference, and kept once measured,
+/// since nothing about it ever changes.
+fn knight_outline() -> &'static [(f32, f32, f32)] {
+    static OUTLINE: std::sync::OnceLock<Vec<(f32, f32, f32)>> = std::sync::OnceLock::new();
+
+    OUTLINE.get_or_init(|| {
+        blitzkit::mesh::MeshData::carved(
+            KNIGHT_BOX.0,
+            KNIGHT_BOX.1,
+            KNIGHT_APART * 2.0,
+            knight_field,
+        )
+        .vertices
+        .iter()
+        .map(|corner| (corner.position[1], corner.position[2], corner.position[2]))
+        .collect()
+    })
 }
 
 /// The knight, as the one mesh the room draws. Spec 0370.
@@ -1424,24 +1459,7 @@ pub fn knight_mane(u: f32, v: f32) -> Vec3 {
 /// their own normals where they meet and the muzzle reads as leaving
 /// the skull rather than growing out of it.
 pub fn knight_mesh() -> blitzkit::mesh::MeshData {
-    let mut mesh = blitzkit::mesh::MeshData::surface(KNIGHT_SIDES, 30, knight_point);
-
-    mesh.extend(&blitzkit::mesh::MeshData::surface(
-        KNIGHT_SIDES,
-        30,
-        knight_muzzle,
-    ));
-    mesh.extend(&blitzkit::mesh::MeshData::surface(SIDES, 18, knight_mane));
-
-    for hand in [1.0f32, -1.0] {
-        mesh.extend(&blitzkit::mesh::MeshData::surface(SIDES, 12, |u, v| {
-            knight_ear(hand, u, v)
-        }));
-    }
-
-    mesh.compute_normals();
-
-    mesh
+    blitzkit::mesh::MeshData::carved(KNIGHT_BOX.0, KNIGHT_BOX.1, KNIGHT_APART, knight_field)
 }
 
 /// The cross on top of the king: how long its arms are, how thick, and
@@ -1504,75 +1522,6 @@ pub fn glyph_tall(drawn: &[(f32, f32, f32, f32)]) -> f32 {
         .iter()
         .map(|(up, tall, _, _)| up + tall * 0.5)
         .fold(0.0f32, f32::max)
-}
-
-/// A knight's ears. Spec 0366, and swept rather than boxed since
-/// spec 0371.
-///
-/// **What made it a thumb.** Its section is an ellipse swept up the
-/// spine, so the shape can have a muzzle and a jaw, since those are
-/// a long section at a height, and cannot have an ear, since an ear
-/// is two of something at one height. Jake, looking at the set: *the
-/// knight just looks like a thumb.* Two boxes on the poll was the
-/// same answer as the king's cross, and it worked at the distance
-/// the room is seen from.
-///
-/// **Then they were two boxes.** Jake, a day later: *the ears do
-/// read as rectangle slabs.* They do, because that is what they
-/// were. An ear is the one thing on this piece that is a spike:
-/// widest a third of the way up and a point at the top, which no
-/// cube is at any size.
-///
-/// **Rings that stay level, and a centre that walks.** The boxes
-/// leaned and splayed by two rotations, and a turned ring is no
-/// longer level once you turn it, which puts a ring's own top and
-/// bottom at different heights and leaves [`silhouette`] reading a
-/// height that is not the height. So the lean and the splay are
-/// slopes here rather than angles: the ring stays in its plane and
-/// its middle walks back and out as it rises. Every part of this
-/// knight is now read exactly where it is drawn.
-pub const EARS_AT: f32 = 0.0062;
-pub const EARS_FROM: f32 = 0.0530;
-pub const EARS_BACK: f32 = -0.0030;
-
-/// How far back and out the ear walks for each millimetre it rises,
-/// which is what the two rotations were.
-pub const EAR_LEAN: f32 = 0.325;
-pub const EAR_SPLAY: f32 = 0.249;
-
-/// How long fore and aft an ear's section is, against how wide. An
-/// ear is flatter than it is broad, and the way round matters: a
-/// horse's ear is a cup facing forward.
-pub const EAR_DEEP_OF_WIDE: f32 = 0.84;
-
-/// How wide the ear is at each step up its own height.
-const EAR: [(f32, f32); 7] = [
-    (0.0000, 0.0000),
-    (0.0014, 0.0056),
-    (0.0036, 0.0060),
-    (0.0064, 0.0050),
-    (0.0092, 0.0034),
-    (0.0114, 0.0017),
-    (0.0125, 0.0000),
-];
-
-/// One point of an ear's surface, `hand` being `1.0` for the one on
-/// the piece's right and `-1.0` for the other.
-///
-/// **A rotation and not a mirror**, so both ears wind the same way
-/// and neither is drawn inside out. The two differ by the sign of
-/// the splay and of where they sit, which are a slope and an offset.
-///
-/// Its foot is a point inside the crest, so no end wants a cap.
-pub fn knight_ear(hand: f32, u: f32, v: f32) -> Vec3 {
-    let (up, wide) = shaped(&EAR, v);
-    let round = -u * std::f32::consts::TAU;
-
-    vec3(
-        (EARS_AT + up * EAR_SPLAY) * hand + round.cos() * wide * 0.5,
-        EARS_FROM + up,
-        EARS_BACK - up * EAR_LEAN + round.sin() * wide * EAR_DEEP_OF_WIDE * 0.5,
-    )
 }
 
 /// More of them and narrower, which is the difference between a
@@ -1755,11 +1704,14 @@ pub fn tall(piece: Piece) -> f32 {
     match piece {
         Piece::Pawn => highest(pawn_profile),
         Piece::Rook => highest(rook_profile),
-        // **Its ear and not its crest, since spec 0371.** The ears
-        // were boxes and `glyph_tall` below took them in; now they
-        // are swept into the mesh, so the highest of the knight's
-        // four parts is this one's own last row.
-        Piece::Knight => knight_at(1.0).0.max(knight_ear(1.0, 0.0, 1.0).y),
+        // **Measured and not written down, since spec 0379.** The
+        // knight is a field, and how high a field reaches is a thing
+        // you find rather than a row of a table. Its ear tips are the
+        // answer, and nothing says so but the carving.
+        Piece::Knight => knight_outline()
+            .iter()
+            .map(|(up, _, _)| *up)
+            .fold(0.0f32, f32::max),
         Piece::Bishop => highest(bishop_profile),
         Piece::Queen => highest(queen_profile),
         Piece::King => CROSS_FROM + CROSS_UP,
@@ -2440,28 +2392,171 @@ mod tests {
             );
         }
 
-        // the knight's nose reaches further than its base does, and
-        // since spec 0370 the nose is not even part of the same
-        // sweep: a muzzle or a mane that hangs over the square would
-        // have gone unread had this kept asking the body alone
-        let ear = |u, v| knight_ear(1.0, u, v);
-        let knight: [&dyn Fn(f32, f32) -> Vec3; 4] =
-            [&knight_point, &knight_muzzle, &knight_mane, &ear];
+        // **The knight is measured and not read off a table.** Its
+        // nose reaches further than its base does, and since spec
+        // 0379 there is no table to ask: every corner the carving
+        // puts down is a place the piece actually is, so this asks
+        // all of them.
+        let mesh = knight_mesh();
 
-        for part in knight {
-            for n in 0..=200 {
-                let at = part(0.25, n as f32 / 200.0);
-                let behind = part(0.75, n as f32 / 200.0);
+        for corner in &mesh.vertices {
+            let [x, _, z] = corner.position;
 
-                for reach in [at.z.abs(), behind.z.abs(), at.x.abs()] {
-                    assert!(
-                        reach < half,
-                        "a knight reaches {:.4} on a square of {:.3}",
-                        reach,
-                        SQUARE
-                    );
-                }
+            for reach in [x.abs(), z.abs()] {
+                assert!(
+                    reach < half,
+                    "a knight reaches {:.4} on a square of {:.3}",
+                    reach,
+                    SQUARE
+                );
             }
+        }
+    }
+
+    /// Where the knight is solid fore and aft at a height, `across`
+    /// from its middle, as the pairs of `z` it runs between.
+    ///
+    /// Spec 0379: the piece is a field, so a test asks the field. A
+    /// shape that is two masses at one height comes back as two runs
+    /// with air between them, which is the whole reason it is a field
+    /// and is a thing no sweep's table could have said.
+    fn solid_at(up: f32, across: f32) -> Vec<(f32, f32)> {
+        const FROM: f32 = -0.021;
+        const TO: f32 = 0.034;
+        const STEPS: usize = 1100;
+
+        let mut runs: Vec<(f32, f32)> = Vec::new();
+        let mut began: Option<f32> = None;
+
+        for n in 0..=STEPS {
+            let z = FROM + (TO - FROM) * n as f32 / STEPS as f32;
+
+            match (knight_field(vec3(across, up, z)) < 0.0, began) {
+                (true, None) => began = Some(z),
+                (false, Some(from)) => {
+                    runs.push((from, z));
+                    began = None;
+                }
+                _ => {}
+            }
+        }
+        if let Some(from) = began {
+            runs.push((from, TO));
+        }
+
+        runs
+    }
+
+    /// Where the knight is solid across at a height and a reach, as
+    /// the pairs of `x` it runs between. Two runs is two of something
+    /// at one place, which is what the ears are.
+    fn solid_across(up: f32, fore: f32) -> Vec<(f32, f32)> {
+        const STEPS: usize = 800;
+
+        let mut runs: Vec<(f32, f32)> = Vec::new();
+        let mut began: Option<f32> = None;
+
+        for n in 0..=STEPS {
+            let x = -0.018 + 0.036 * n as f32 / STEPS as f32;
+
+            match (knight_field(vec3(x, up, fore)) < 0.0, began) {
+                (true, None) => began = Some(x),
+                (false, Some(from)) => {
+                    runs.push((from, x));
+                    began = None;
+                }
+                _ => {}
+            }
+        }
+        if let Some(from) = began {
+            runs.push((from, 0.018));
+        }
+
+        runs
+    }
+
+    /// Where the knight is solid across at a height, as the pairs of
+    /// `x` it runs between, counting anything at that height however
+    /// far fore or aft it sits.
+    ///
+    /// Two runs is two of something at one height, which is what the
+    /// ears are and what no ring could ever be.
+    fn across_at(up: f32) -> Vec<(f32, f32)> {
+        const WIDE: usize = 240;
+        const DEEP: usize = 160;
+
+        let mut runs: Vec<(f32, f32)> = Vec::new();
+        let mut began: Option<f32> = None;
+
+        for n in 0..=WIDE {
+            let x = -0.018 + 0.036 * n as f32 / WIDE as f32;
+            let solid = (0..=DEEP).any(|m| {
+                let z = -0.021 + 0.055 * m as f32 / DEEP as f32;
+
+                knight_field(vec3(x, up, z)) < 0.0
+            });
+
+            match (solid, began) {
+                (true, None) => began = Some(x),
+                (false, Some(from)) => {
+                    runs.push((from, x));
+                    began = None;
+                }
+                _ => {}
+            }
+        }
+        if let Some(from) = began {
+            runs.push((from, 0.018));
+        }
+
+        runs
+    }
+
+    /// How wide the knight is across at a height, and how far fore and
+    /// aft it reaches there.
+    fn knight_at(up: f32) -> (f32, f32, f32) {
+        let (mut across, mut hind, mut fore) = (0.0f32, f32::INFINITY, f32::NEG_INFINITY);
+
+        for n in 0..=60 {
+            let x = 0.018 * n as f32 / 60.0;
+
+            for (from, to) in solid_at(up, x) {
+                across = across.max(x * 2.0);
+                hind = hind.min(from);
+                fore = fore.max(to);
+            }
+        }
+
+        (across, hind, fore)
+    }
+
+    /// scratch
+    #[test]
+    fn scratch_probe() {
+        for n in 0..=26 {
+            let up = 0.0480 + 0.0008 * n as f32;
+            let runs = solid_across(up, -0.0030);
+            let say: Vec<String> = runs
+                .iter()
+                .map(|(a, b)| format!("{:.4}..{:.4}", a, b))
+                .collect();
+            println!("up {:.4}  {}", up, say.join("  |  "));
+        }
+        println!("head widest at 0.0480: {:.4}", knight_at(0.0480).0);
+        for n in 0..=14 {
+            let up = 0.0290 + 0.0010 * n as f32;
+            let (_, _, fore) = knight_at(up);
+            let w = solid_across(up, fore - 0.0040)
+                .iter()
+                .map(|(a, b)| b - a)
+                .fold(0.0f32, f32::max);
+            println!(
+                "muzzle up {:.4} fore {:.4} across {:.4}  whole {:.4}",
+                up,
+                fore,
+                w,
+                knight_at(up).0
+            );
         }
     }
 
@@ -2471,46 +2566,23 @@ mod tests {
     /// the wheel and the sixth cannot: a horse's head is longer than
     /// it is wide and its middle is not over its own foot.
     ///
-    /// **Read at a height across the whole piece, since spec 0370.**
-    /// This asked the body's own table, which held while the muzzle
-    /// was the top of it. It is not any more: a neck on its own is
-    /// nearly round and so is a muzzle on its own, and what no wheel
-    /// makes is the two of them at one height with the nose out in
-    /// front of the throat.
+    /// **Read off the field, since spec 0379.** This asked the body's
+    /// own table, which held while the piece was a table. What no
+    /// wheel makes is the neck and the muzzle at one height with the
+    /// nose out in front of the throat, and that is what a slice
+    /// through the field says.
     #[test]
     fn a_knight_is_not_a_lathe() {
-        const STEPS: usize = 400;
-
         // the height of the muzzle's middle, where the neck, the
         // muzzle and the mane are all on show
-        let at = 0.0345;
-        let window = 0.0012;
-        let (mut across, mut hind, mut fore) = (0.0f32, f32::INFINITY, f32::NEG_INFINITY);
-
-        let ear = |u, v| knight_ear(1.0, u, v);
-        let knight: [&dyn Fn(f32, f32) -> Vec3; 4] =
-            [&knight_point, &knight_muzzle, &knight_mane, &ear];
-
-        for part in knight {
-            for n in 0..=STEPS {
-                let v = n as f32 / STEPS as f32;
-                let side = part(0.0, v);
-
-                if (side.y - at).abs() > window {
-                    continue;
-                }
-
-                across = across.max(side.x * 2.0);
-                hind = hind.min(part(0.25, v).z);
-                fore = fore.max(part(0.75, v).z);
-            }
-        }
+        let up = 0.0345;
+        let (across, hind, fore) = knight_at(up);
 
         assert!(
             fore - hind > across * 1.8,
             "at {:.4} up the knight is {:.4} across and {:.4} fore and aft, \
              which is round",
-            at,
+            up,
             across,
             fore - hind
         );
@@ -2518,190 +2590,174 @@ mod tests {
             (fore + hind) * 0.5 > 0.004,
             "its middle at {:.4} up sits {:.4} forward of its own axis, so it \
              stands over its own foot like a turning",
-            at,
+            up,
             (fore + hind) * 0.5
         );
+
+        let crown = knight_outline()
+            .iter()
+            .fold((0.0f32, 0.0f32), |most, (y, _, z)| match *y > most.0 {
+                true => (*y, *z),
+                false => most,
+            });
+
         assert!(
-            knight_point(0.0, 1.0).z < fore - 0.020,
+            crown.1 < fore - 0.020,
             "the crown is at {:.4} against a nose at {:.4}, so nothing is \
              pulled back behind the face",
-            knight_point(0.0, 1.0).z,
+            crown.1,
             fore
         );
     }
 
     /// Spec 0370: and it has a throat.
     ///
-    /// **What made it a thumb.** One sweep is one ring at a height,
-    /// so while the muzzle was the top of the spine the jaw and the
-    /// chest were the same tube and the wedge between them was
-    /// solid. Two rings at one height is the whole of the change.
+    /// **Two masses at one height.** While the piece was one swept
+    /// section it was one closed ring at a height, so the jaw and the
+    /// chest were the same tube and the wedge between them was solid:
+    /// the throat ran as a ramp from the chest to the nose, which is
+    /// what left a thumb with a nose on it.
+    ///
+    /// **And the field is how it stays that way, since spec 0379.**
+    /// Spec 0370 bought the air with a second sweep pushed through the
+    /// first, and the curve where the two crossed is what Jake read as
+    /// a hard U. One field, several parts, and a slice through it
+    /// still comes back as two runs with air between.
     #[test]
     fn the_knight_has_air_under_its_chin() {
-        const STEPS: usize = 400;
-
-        let edge = |part: fn(f32, f32) -> Vec3, at: f32| {
-            let (mut hind, mut fore) = (f32::INFINITY, f32::NEG_INFINITY);
-
-            for n in 0..=STEPS {
-                let v = n as f32 / STEPS as f32;
-                let (back, front) = (part(0.25, v), part(0.75, v));
-
-                if (front.y - at).abs() <= 0.0008 {
-                    hind = hind.min(back.z);
-                    fore = fore.max(front.z);
-                }
-            }
-
-            (hind, fore)
-        };
-
         let mut widest = 0.0f32;
 
-        for n in 0..=40 {
-            let at = 0.030 + (0.042 - 0.030) * n as f32 / 40.0;
-            let (_, neck) = edge(knight_point, at);
-            let (jaw, _) = edge(knight_muzzle, at);
+        for n in 0..=48 {
+            let up = 0.023 + (0.041 - 0.023) * n as f32 / 48.0;
+            let runs = solid_at(up, 0.0);
 
-            if neck.is_finite() && jaw.is_finite() {
-                widest = widest.max(jaw - neck);
+            for pair in runs.windows(2) {
+                widest = widest.max(pair[1].0 - pair[0].1);
             }
         }
 
         assert!(
             widest > 0.006,
-            "the widest air between the front of the neck and the back of the \
-             muzzle is {:.4}, so the throat is a ramp",
+            "the widest air between the front of the neck and the jaw over it \
+             is {:.4}, so the throat is a ramp",
             widest
-        );
-
-        // **The control: the muzzle has to be out on its own.** Were
-        // it still the top of the body's spine there would be
-        // nothing for the slot to be between, and the reach above
-        // would be the body's own front edge measured against
-        // itself.
-        let furthest = |part: fn(f32, f32) -> Vec3| {
-            (0..=STEPS)
-                .map(|n| part(0.75, n as f32 / STEPS as f32).z)
-                .fold(f32::NEG_INFINITY, f32::max)
-        };
-
-        assert!(
-            furthest(knight_muzzle) > furthest(knight_point) + 0.010,
-            "the body reaches {:.4} and the muzzle {:.4}, so the muzzle is \
-             part of the same tube and there is nothing to be under",
-            furthest(knight_point),
-            furthest(knight_muzzle)
         );
     }
 
-    /// Spec 0370: the mane stands off the neck and is let into it.
+    /// Spec 0372: the mane is locks and not a sausage, and it stands
+    /// off the neck.
     ///
-    /// **Buried, never flush.** Two faces in one plane that are both
-    /// on show speckle as you move, and this building has found that
-    /// seven times. So the crest's front edge is inside the neck and
-    /// its back edge is outside it.
-    ///
-    /// **Between the ends and not at them.** Each end closes to a
-    /// point inside the neck, so there the crest stands proud of
-    /// nothing: that is what makes it end rather than stop. The
-    /// first cut of this asked every step and failed half a
-    /// millimetre out at the withers.
+    /// **One test and not two, since spec 0379.** The two claims were
+    /// a table's: how far the crest stood out of the neck's back, and
+    /// how many times that number turned. A field has no crest to
+    /// measure against a neck, only the one back edge the piece
+    /// actually has, and both claims read off it: it turns, and the
+    /// turns are deep enough to see.
     #[test]
-    fn the_mane_is_proud_of_the_neck_and_buried_in_it() {
-        for n in 3..=18 {
-            let v = n as f32 / 20.0;
-            let (up, fore, _, long) = knight_at(MANE_FOOT + (MANE_POLL - MANE_FOOT) * v);
-            let back = fore - long * 0.5;
-            let (hind, front) = (knight_mane(0.25, v).z, knight_mane(0.75, v).z);
+    fn the_mane_is_locks_and_not_a_sausage() {
+        let back: Vec<f32> = (0..=60)
+            .map(|n| {
+                let up = 0.0220 + (0.0520 - 0.0220) * n as f32 / 60.0;
 
-            assert!(
-                hind < back - 0.001,
-                "at {:.4} up the mane reaches {:.4} and the neck's back is \
-                 {:.4}, so the crest is sunk inside the neck",
-                up,
-                hind,
-                back
-            );
-            assert!(
-                front > back + 1e-5,
-                "at {:.4} up the mane's front edge is {:.4} and the neck's \
-                 back is {:.4}, so the two are flush and will speckle",
-                up,
-                front,
-                back
-            );
-        }
+                knight_at(up).1
+            })
+            .collect();
+
+        let turns = back
+            .windows(3)
+            .filter(|three| (three[1] - three[0]).signum() != (three[2] - three[1]).signum())
+            .count();
+        let deepest = back.iter().copied().fold(f32::INFINITY, f32::min);
+        let shallowest = back.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+
+        assert!(
+            turns >= 6,
+            "how far back the neck reaches turns {} times over {} steps, so \
+             the mane is one ridge laid on it",
+            turns,
+            back.len()
+        );
+        assert!(
+            shallowest - deepest > 0.0015,
+            "the mane stands {:.4} proud of the neck between the locks, \
+             which is not enough to see",
+            shallowest - deepest
+        );
     }
 
     /// Spec 0374: a muzzle grows out of the face.
     ///
     /// **Jake, leaning in on a knight from across the board:** *the
-    /// muzzle look like a baby carrot and needs work.* Two things
-    /// made it one. It was as wide as the skull, so where it came
-    /// out the two surfaces grazed each other and left a seam down
-    /// the whole side rather than a snout; and it started proud of
-    /// the brow, so the crease ran from the top of the head. Narrow
-    /// and begun inside, it emerges the way the ears do.
+    /// muzzle look like a baby carrot and needs work.* It was as wide
+    /// as the skull, so where it came out the two surfaces grazed each
+    /// other and left a seam down the whole side rather than a snout.
+    ///
+    /// Read off the field since spec 0379, which is the first build of
+    /// this piece where the muzzle is not a shape of its own to
+    /// measure: the claim is about the head's own section, so the head
+    /// is what this reads.
     #[test]
     fn a_muzzle_grows_out_of_the_face() {
-        for n in 1..=200 {
-            let v = n as f32 / 200.0;
-            let (up, _, wide, _) = swept(&MUZZLE, v);
+        let across = |up: f32, at: f32| {
+            solid_across(up, at)
+                .iter()
+                .map(|(from, to)| to - from)
+                .fold(0.0f32, f32::max)
+        };
 
-            if wide <= 0.0 {
-                continue;
-            }
-
-            // the head at that height, read off the body's own table
-            let mut skull = 0.0f32;
-
-            for m in 0..=2000 {
-                let (at, _, across, _) = knight_at(m as f32 / 2000.0);
-
-                if (at - up).abs() < 0.0002 {
-                    skull = skull.max(across);
-                }
-            }
+        for n in 0..=16 {
+            let up = 0.0330 + (0.0470 - 0.0330) * n as f32 / 16.0;
+            let (_, _, fore) = knight_at(up);
+            // at the body's own middle, which is the head behind the
+            // muzzle at these heights and the neck under it
+            let (head, muzzle) = (across(up, -0.0030), across(up, fore - 0.0040));
 
             assert!(
-                skull - wide > 0.0025,
-                "at {:.4} up the muzzle is {:.4} across in a head {:.4} \
-                 across, so it comes out along the sides rather than out \
-                 of the face",
+                head - muzzle > 0.0025,
+                "at {:.4} up the muzzle is {:.4} across where the head \
+                 behind it is {:.4}, so it comes out along the sides rather \
+                 than out of the face",
                 up,
-                wide,
-                skull
+                muzzle,
+                head
             );
         }
     }
 
-    /// Spec 0374: and it starts inside the head.
+    /// Spec 0374: and the muzzle leaves the face below the brow.
     ///
-    /// **The crease is where two surfaces cross**, so where it
-    /// starts is where the muzzle first reaches past the skull. Begun
-    /// proud of the brow it runs the length of the head and the
-    /// snout reads as a thing stuck on.
+    /// **What it was for.** The muzzle used to begin proud of the
+    /// brow, so the crease where the two sweeps crossed ran from the
+    /// top of the head down. There is no crease to start anywhere
+    /// since spec 0379, and what is left of the claim is the shape it
+    /// was protecting: a horse's face leaves the skull under the eyes
+    /// and the brow is not the front of the piece.
     #[test]
     fn a_muzzle_starts_behind_the_brow() {
-        let (up, fore, _, long) = MUZZLE[1];
-        let mut skull = f32::MIN;
-
-        for m in 0..=2000 {
-            let (at, ahead, _, deep) = knight_at(m as f32 / 2000.0);
-
-            if (at - up).abs() < 0.0002 {
-                skull = skull.max(ahead + deep * 0.5);
-            }
-        }
+        let (_, _, brow) = knight_at(0.0520);
+        let (_, _, nose) = knight_at(0.0340);
 
         assert!(
-            fore + long * 0.5 < skull,
-            "the muzzle's first ring reaches {:.4} where the head reaches \
-             {:.4}, so the crease starts at the brow",
-            fore + long * 0.5,
-            skull
+            nose > brow + 0.008,
+            "the brow reaches {:.4} and the muzzle {:.4}, so the face is \
+             hung off the forehead",
+            brow,
+            nose
         );
+
+        for n in 0..=12 {
+            let up = 0.0360 + (0.0520 - 0.0360) * n as f32 / 12.0;
+            let (_, _, fore) = knight_at(up);
+
+            assert!(
+                fore <= nose + 1e-5,
+                "at {:.4} up the piece reaches {:.4}, past the muzzle's own \
+                 {:.4}",
+                up,
+                fore,
+                nose
+            );
+        }
     }
 
     /// Spec 0373: at nought the lean is where you already were.
@@ -2873,109 +2929,88 @@ mod tests {
 
     /// Spec 0371: an ear is a spike.
     ///
-    /// **Jake, of the two boxes 0366 put there:** *the ears do read
-    /// as rectangle slabs.* A box is the same width all the way up
-    /// and an ear is not: it is widest low down and a point at the
-    /// top, which is the whole of what tells the two apart at any
-    /// size.
+    /// **Jake, looking at the set:** *the ears do read as rectangle
+    /// slabs.* They did, because that is what they were. An ear is the
+    /// one thing on this piece that is a spike: widest low down and a
+    /// point at the top, which no cube is at any size.
+    ///
+    /// Read off the field since spec 0379, where an ear is no longer a
+    /// shape of its own: above the poll the piece is two things at one
+    /// height, and each of them closes to nothing.
     #[test]
     fn an_ear_is_a_spike_and_not_a_slab() {
-        // a quarter of the way round is one side of the section and
-        // three quarters the other, so this is its width
-        let across = |v: f32| knight_ear(1.0, 0.0, v).x - knight_ear(1.0, 0.5, v).x;
-        let (mut where_widest, mut widest) = (0.0f32, 0.0f32);
+        let ear = |up: f32| {
+            let runs = across_at(up);
 
-        for n in 0..=40 {
-            let v = n as f32 / 40.0;
-
-            if across(v) > widest {
-                where_widest = v;
-                widest = across(v);
-            }
-        }
+            (runs.len(), runs.last().map_or(0.0, |(a, b)| b - a))
+        };
 
         assert!(
-            where_widest < 0.4,
-            "an ear is widest {:.2} of the way up, so it is a wedge standing \
-             on its narrow end",
-            where_widest
+            ear(0.0615).0 >= 2,
+            "at 0.0615 up the piece is one mass across, so the ears have not \
+             parted from each other"
+        );
+
+        // and from there each of them narrows all the way to nothing
+        let widths: Vec<f32> = (0..=6).map(|n| ear(0.0606 + 0.0008 * n as f32).1).collect();
+
+        assert!(
+            widths[0] > 0.0025,
+            "an ear is {:.4} across where it parts from the head, which is a \
+             bristle",
+            widths[0]
         );
         assert!(
-            across(0.85) < widest / 3.0,
-            "an ear is {:.4} across near its top against {:.4} at its widest, \
-             so it is a slab",
-            across(0.85),
-            widest
+            widths.windows(2).all(|two| two[1] <= two[0] + 1e-5),
+            "an ear widens as it rises: {:?}, so it is a slab standing on \
+             its own end",
+            widths
         );
-        assert!(
-            across(1.0) < 1e-5,
-            "an ear ends {:.4} across rather than at a point, so its top is \
-             a hole you can see in through",
-            across(1.0)
+        assert_eq!(
+            ear(0.0666).0,
+            0,
+            "the piece is still solid above where its ears end"
         );
     }
 
-    /// Spec 0371: and it grows out of the crest.
+    /// Spec 0371: and an ear grows out of the head rather than being
+    /// stood on it.
     ///
-    /// **Its foot is a point inside the head.** A sweep whose first
-    /// ring has any size at all leaves a hole, and one that starts
-    /// outside the piece is an ear standing beside the head rather
-    /// than on it.
+    /// **Two boxes on the poll was the same answer as the king's
+    /// cross**, and it worked at the distance the room is seen from
+    /// until Jake leaned in. A spike set on a surface meets it at an
+    /// edge; a spike that is part of the same field meets it in a
+    /// fillet, which is what the ears do now.
     #[test]
     fn an_ear_grows_out_of_the_crest() {
+        let at = across_at;
+
+        assert_eq!(
+            at(0.0500).len(),
+            1,
+            "the ears are already apart from the head at 0.0500 up, so they \
+             are stood on it rather than growing out of it"
+        );
+        assert!(
+            at(0.0615).len() >= 2,
+            "the ears have not parted by 0.0615 up"
+        );
+
+        // and the foot of each is inside the head, not beside it
+        let head = at(0.0500)[0];
+
         for hand in [1.0f32, -1.0] {
-            let foot = knight_ear(hand, 0.0, 0.0);
+            let foot = 0.0062 * hand;
 
             assert!(
-                (foot - knight_ear(hand, 0.5, 0.0)).length() < 1e-5,
-                "an ear's foot is a ring rather than a point, so there is a \
-                 hole where it meets the head"
-            );
-
-            let mut inside = false;
-
-            for n in 0..=800 {
-                let (up, fore, wide, long) = knight_at(n as f32 / 800.0);
-
-                inside = inside
-                    || ((up - foot.y).abs() < 0.0004
-                        && foot.x.abs() < wide * 0.5
-                        && (foot.z - fore).abs() < long * 0.5);
-            }
-
-            assert!(
-                inside,
-                "an ear's foot at {:.4} {:.4} {:.4} is outside the crest",
-                foot.x, foot.y, foot.z
+                foot > head.0 && foot < head.1,
+                "an ear's foot at {:.4} is outside a head running {:.4} to \
+                 {:.4}",
+                foot,
+                head.0,
+                head.1
             );
         }
-    }
-
-    /// Spec 0370: and it is locks rather than one ridge.
-    #[test]
-    fn the_mane_is_locks_and_not_a_sausage() {
-        // read at the locks' own steps, so the turns are the table's
-        // and not a sampling artefact of a number near flat
-        let proud: Vec<f32> = (0..LOCKS.len())
-            .map(|n| {
-                let v = n as f32 / (LOCKS.len() - 1) as f32;
-                let (_, fore, _, long) = knight_at(MANE_FOOT + (MANE_POLL - MANE_FOOT) * v);
-
-                (fore - long * 0.5) - knight_mane(0.25, v).z
-            })
-            .collect();
-        let turns = proud
-            .windows(3)
-            .filter(|three| (three[1] - three[0]).signum() != (three[2] - three[1]).signum())
-            .count();
-
-        assert!(
-            turns >= 5,
-            "how far the mane stands proud turns {} times over {} steps, so \
-             it is one ridge laid on the neck",
-            turns,
-            proud.len()
-        );
     }
 
     /// Spec 0356: and you can get round all four sides of it.
@@ -3907,61 +3942,44 @@ mod sight {
         );
     }
 
-    /// Spec 0370: the drawn knight is the whole knight.
+    /// Spec 0370: the drawing carries the knight's muzzle and its
+    /// mane.
     ///
-    /// **One account read by the room and by the panel.** The knight
-    /// became three sweeps and the panel read one of them, which
-    /// would have drawn a horse with no nose and no crest and said
-    /// nothing. `silhouette` asks the same functions the mesh is
-    /// built from, and this is what holds it there.
-    ///
-    /// Rung by rung against the body at that same height, so the
-    /// base, which is thirty millimetres across and reaches further
-    /// back than any crest, cannot stand in for the mane.
+    /// **The panel and the board are one shape.** The drawing is a
+    /// stack of bands read off [`silhouette`], and a knight whose
+    /// outline came from somewhere other than the piece is two lists
+    /// of one thing. So the drawing has to reach as far forward as
+    /// the nose does and as far back as the mane does, within a band.
     #[test]
     fn the_drawn_knight_carries_its_muzzle_and_its_mane() {
-        const STEPS: usize = 480;
+        let rungs = silhouette(Piece::Knight, BARS);
+        let band = silhouette_tall(&rungs) / BARS as f32;
 
-        // the body alone at a height, which is all the panel read
-        // before spec 0370
-        let body = |at: f32| {
-            let (mut hind, mut fore) = (f32::INFINITY, f32::NEG_INFINITY);
+        let drawn_fore = rungs.iter().map(|(_, _, to)| *to).fold(f32::MIN, f32::max);
+        let drawn_hind = rungs
+            .iter()
+            .map(|(_, from, _)| *from)
+            .fold(f32::MAX, f32::min);
 
-            for n in 0..=STEPS {
-                let v = n as f32 / STEPS as f32;
-                let (back, front) = (knight_point(0.25, v), knight_point(0.75, v));
-
-                if (front.y - at).abs() <= 0.0008 {
-                    hind = hind.min(back.z);
-                    fore = fore.max(front.z);
-                }
-            }
-
-            (hind, fore)
-        };
-
-        let (mut nose, mut crest) = (false, false);
-
-        for (up, from, to) in silhouette(Piece::Knight, BARS) {
-            let (hind, fore) = body(up);
-
-            if !hind.is_finite() {
-                continue;
-            }
-
-            nose = nose || to > fore + 0.010;
-            crest = crest || from < hind - 0.003;
+        let (mut nose, mut mane) = (f32::MIN, f32::MAX);
+        for (_, _, fore) in knight_outline() {
+            nose = nose.max(*fore);
+            mane = mane.min(*fore);
         }
 
         assert!(
-            nose,
-            "no rung is drawn further forward than the neck reaches, so the \
-             muzzle is not in the drawing"
+            drawn_fore > nose - band,
+            "the drawing reaches {:.4} forward where the piece reaches \
+             {:.4}, so the muzzle is not in it",
+            drawn_fore,
+            nose
         );
         assert!(
-            crest,
-            "no rung is drawn further back than the neck reaches, so the mane \
-             is not in the drawing"
+            drawn_hind < mane + band,
+            "the drawing reaches {:.4} back where the piece reaches {:.4}, \
+             so the mane is not in it",
+            drawn_hind,
+            mane
         );
     }
 }
@@ -4155,57 +4173,38 @@ pub const PANEL_CURSOR: Vec4 = vec4(1.00, 0.98, 0.90, 1.0);
 pub fn silhouette(piece: Piece, bands: usize) -> Vec<(f32, f32, f32)> {
     const SAMPLES: usize = 480;
 
-    // **The knight is read off its surface and not off its tables.**
-    // Spec 0370 made it three sweeps, and a part the room draws and
-    // the panel does not is the two lists that drift. A quarter of
-    // the way round a section is its hindmost point and three
-    // quarters its foremost, so this asks the same functions the
-    // mesh is built from.
-    let span = |point: &dyn Fn(f32, f32) -> Vec3, v: f32| -> (f32, f32, f32) {
-        let (hind, fore) = (point(0.25, v), point(0.75, v));
+    let turning: Vec<(f32, f32, f32)>;
+    let read: &[(f32, f32, f32)] = match piece {
+        // the one piece with a front, drawn from the side
+        Piece::Knight => knight_outline(),
+        turned => {
+            turning = (0..=SAMPLES)
+                .map(|n| {
+                    let v = n as f32 / SAMPLES as f32;
+                    let (up, wide) = match turned {
+                        Piece::Pawn => pawn_profile(v),
+                        Piece::Rook => rook_profile(v),
+                        Piece::Bishop => bishop_profile(v),
+                        Piece::Queen => queen_profile(v),
+                        _ => king_profile(v),
+                    };
 
-        (fore.y, hind.z, fore.z)
+                    (up, -wide * 0.5, wide * 0.5)
+                })
+                .collect();
+
+            &turning
+        }
     };
-
-    let read: Vec<(f32, f32, f32)> = match piece {
-        // the one piece with a front, drawn from the side, and the
-        // one made of more than one sweep
-        Piece::Knight => (0..=SAMPLES)
-            .flat_map(|n| {
-                let v = n as f32 / SAMPLES as f32;
-
-                [
-                    span(&knight_point, v),
-                    span(&knight_muzzle, v),
-                    span(&knight_mane, v),
-                    span(&|u, v| knight_ear(1.0, u, v), v),
-                ]
-            })
-            .collect(),
-        turned => (0..=SAMPLES)
-            .map(|n| {
-                let v = n as f32 / SAMPLES as f32;
-                let (up, wide) = match turned {
-                    Piece::Pawn => pawn_profile(v),
-                    Piece::Rook => rook_profile(v),
-                    Piece::Bishop => bishop_profile(v),
-                    Piece::Queen => queen_profile(v),
-                    _ => king_profile(v),
-                };
-
-                (up, -wide * 0.5, wide * 0.5)
-            })
-            .collect(),
-    };
-    let turned = read.iter().map(|(up, _, _)| *up).fold(0.0f32, f32::max);
-    let band = turned / bands as f32;
+    let tall = read.iter().map(|(up, _, _)| *up).fold(0.0f32, f32::max);
+    let band = tall / bands as f32;
     let mut out = Vec::with_capacity(bands + 1);
 
     for rung in 0..=bands {
         let at = rung as f32 * band;
         let (mut least, mut most) = (f32::INFINITY, f32::NEG_INFINITY);
 
-        for (up, from, to) in &read {
+        for (up, from, to) in read {
             if (up - at).abs() <= band * 0.5 + 1e-6 {
                 least = least.min(*from);
                 most = most.max(*to);

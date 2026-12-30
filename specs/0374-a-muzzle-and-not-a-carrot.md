@@ -3,6 +3,10 @@
 **Status:** implemented
 **Date:** 2026-12-29
 
+Still true. The muzzle is part of the knight's field since spec 0379 rather
+than a sweep of its own, so what the criteria below measure is the piece's
+own section rather than a muzzle's table.
+
 ## Goal
 
 The knight's head reads as a head from close up, which is where spec 0373 now

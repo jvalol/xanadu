@@ -1,7 +1,16 @@
 # 0370 A knight with a throat
 
-**Status:** implemented
+**Status:** implemented, and its method superseded by spec 0379
+
 **Date:** 2026-12-28
+
+The air under the chin, the mane and the drawing all stayed. How they are
+built did not: two sweeps pushed through each other meet along a curve
+that carries no shading of its own, which Jake read off a screenshot as
+*the hard U shape makes the muzzle feel inverted*. Spec 0379 carves the
+piece from a field instead. The criteria below are what is still
+promised, reworded where they named a part that no longer exists on its
+own.
 
 ## Goal
 
@@ -66,21 +75,19 @@ strip of trapezoids that reads it, and it is out of scope here.
 
 ## Acceptance criteria
 
-- The knight has air under its chin: at some height between the nose and the
-  brow the body's front edge and the muzzle's back edge are at least 6 mm
-  apart. — `chess::tests::the_knight_has_air_under_its_chin`
-- The muzzle is the knight's reach and the body is not: the body alone stops
-  at least 10 mm short of the whole piece's forward reach. —
-  `chess::tests::the_knight_has_air_under_its_chin`
+- The knight has air under its chin: at some height between the nose and
+  the brow a slice through the piece comes back as two masses at least
+  6 mm apart. — `chess::tests::the_knight_has_air_under_its_chin`
 - No part of the knight hangs over the square it stands on, the muzzle and
   the mane included. — `chess::tests::a_set_is_six_shapes_cut_to_its_board`
-- The mane stands proud of the neck's back and is buried in it, never flush
-  with it. — `chess::tests::the_mane_is_proud_of_the_neck_and_buried_in_it`
-- The mane is locks rather than one ridge: how far it stands proud rises and
-  falls at least three times. — `chess::tests::the_mane_is_locks_and_not_a_sausage`
+- The mane is locks rather than one ridge, and they stand proud enough to
+  see: how far back the neck reaches rises and falls at least six times,
+  over at least a millimetre and a half. Spec 0379 folded the burying
+  into this, since a field has no second mesh to bury. —
+  `chess::tests::the_mane_is_locks_and_not_a_sausage`
 - A knight is still not a lathe. — `chess::tests::a_knight_is_not_a_lathe`
 - The knight's drawing on the panel carries the muzzle and the mane, so it
-  reaches further forward and further back than the body alone. —
+  reaches as far forward and as far back as the piece does. —
   `chess::sight::the_drawn_knight_carries_its_muzzle_and_its_mane`
 - The knight's drawing is as high as the knight. —
   `chess::tests::a_drawing_is_as_high_as_its_piece`

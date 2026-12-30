@@ -3,6 +3,10 @@
 **Status:** implemented
 **Date:** 2026-12-28
 
+The ears are still spikes on the poll. They are two rods in the knight's
+field since spec 0379 rather than a sweep of their own, so the criteria
+below are read off the piece rather than off an ear.
+
 ## Goal
 
 Jake, on the set spec 0365 crowned: *the 2d map queen isn't
