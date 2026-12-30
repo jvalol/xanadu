@@ -1004,11 +1004,12 @@ pub fn laid_across(up: f32, from: f32, to: f32) -> (f32, f32) {
 /// `tests::the_face_is_laid_out_on_the_part_of_the_head_that_shows`
 /// holds the three against it.
 ///
-/// **Read by the tests and nothing else**, the way `ARM_REACH` is: what
+/// **Read by the tests, and since spec 0388 by the chin itself.** What
 /// it decides is where three other constants were written, and writing
 /// those as sums of it would claim the canon is exact. It is not. The
-/// test says how far off each is allowed to be.
-#[cfg(test)]
+/// test says how far off each is allowed to be. The chin that the field
+/// stands proud is the chin that shows, so it reads this rather than a
+/// height of its own.
 pub const CHIN_AT: f32 = 0.20;
 
 /// A nose.
@@ -1119,7 +1120,220 @@ pub fn beard_profile(v: f32) -> (f32, f32) {
 /// **Carved at startup**, the way the knight is, so it costs a
 /// fraction of a second when the building opens and nothing per frame.
 pub fn head_field(point: Vec3) -> f32 {
-    crate::carve::welded(skull_field(point), nose_field(point), NOSE_ROUND)
+    let mut head = crate::carve::welded(skull_field(point), nose_field(point), NOSE_ROUND);
+
+    for hand in [-1.0f32, 1.0] {
+        head = crate::carve::welded(head, brow_ridge_field(point, hand), BROW_RIDGE_ROUND);
+        head = crate::carve::welded(head, cheek_field(point, hand), CHEEK_ROUND);
+    }
+    head = crate::carve::welded(head, chin_field(point), CHIN_ROUND);
+
+    // **The pair of lips welds in once and meets plainly.** Welded one
+    // after the other, each fillet reaches into the gap between them
+    // and the two add up: the middle of the mouth came out prouder than
+    // either lip, which is a gap that is not a gap. They do not touch,
+    // so taking the nearer of them needs no fillet at all.
+    let lips = lip_field(point, -1.0).min(lip_field(point, 1.0));
+
+    crate::carve::welded(head, lips, LIP_ROUND)
+}
+
+/// Where a thing laid along the face runs, at a height up the head and
+/// a distance across it: on the skull's own surface, facing out.
+///
+/// **One accessor, for the same reason `laid_across` is one.** A ridge,
+/// a bone and a lip are each run between two points on the face, and
+/// each of them working out where those points were would be three
+/// answers to where a skull is.
+fn on_the_face(up: f32, across: f32) -> Vec3 {
+    glam::vec3(across, up * HEAD_TALL, -skull_at(up, across))
+}
+
+/// How many lengths a ridge is laid in.
+///
+/// **Because a rod between two points on a face is a chord, and this
+/// file has paid for that once already.** `laid_across` exists because
+/// a brow set at the depth of its own two ends is buried everywhere
+/// between them; a ridge is the same thing in solid, and the first one
+/// written here spanned from the nose to the temple, where the ellipse
+/// falls two centimetres, and sank its own middle four millimetres into
+/// the head. A chain of short ones has both ends of every length on the
+/// face, so the sag is a sixth of a sixth and there is nothing to tune.
+const RIDGE_STEPS: usize = 6;
+
+/// A ridge laid along the face from one place to another, `near` thick
+/// at the first and `far` at the second, standing `proud` off the
+/// skull all the way.
+///
+/// Each place is a height up the head and a distance across it, which
+/// is what every other thing on this face is written in.
+fn ridge(point: Vec3, from: (f32, f32), to: (f32, f32), near: f32, far: f32, proud: f32) -> f32 {
+    let at = |t: f32| on_the_face(from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
+    let thick = |t: f32| near + (far - near) * t;
+    let mut least = f32::MAX;
+
+    for n in 0..RIDGE_STEPS {
+        let (a, b) = (
+            n as f32 / RIDGE_STEPS as f32,
+            (n + 1) as f32 / RIDGE_STEPS as f32,
+        );
+        let deep = proud / thick(a).max(1e-6);
+
+        least = least.min(crate::carve::rod(
+            point,
+            at(a),
+            at(b),
+            thick(a),
+            thick(b),
+            glam::vec3(1.0, 1.0, deep),
+        ));
+    }
+
+    least
+}
+
+/// How tall the ridge over the eyes is, how far it stands off the
+/// skull, and how far the join is rounded.
+///
+/// **It is a bar of bone and not a brow.** The brow itself is hair, and
+/// is laid on this in whatever colour the hair is: see `BROW_OUT`,
+/// which is millimetres because it is a line drawn on a face. What was
+/// missing is the thing it is drawn on. A forehead that runs smoothly
+/// into an eye has no shelf over it and no socket under it, and a pair
+/// of dark bars on a dome is a face drawn rather than built.
+///
+/// **Rounded wide**, because what shows a brow ridge is not its edge.
+/// It is the shadow the forehead above it loses and the eye below it
+/// gains, and that wants a slope rather than a lip.
+pub const BROW_RIDGE_TALL: f32 = 0.010;
+pub const BROW_RIDGE_PROUD: f32 = 0.0030;
+pub const BROW_RIDGE_ROUND: f32 = 0.0040;
+
+/// The ridge over one eye, running from the root of the nose out to
+/// the temple.
+///
+/// Between the brow's own two ends, since the hair that lies on this
+/// has to lie on it along its whole length: see `BROW_WIDE` and
+/// `BROW_APART`, which are the one account of how far a brow reaches.
+pub fn brow_ridge_field(point: Vec3, hand: f32) -> f32 {
+    let wide = head_profile(BROW_UP).1;
+    let (near, far) = (BROW_APART * 0.5 * wide, BROW_WIDE * 0.5 * wide);
+    let thick = BROW_RIDGE_TALL * 0.5;
+
+    // **Level, and not falling away at the temple.** The hair laid on
+    // this is a straight bar on the chord between its own two ends, per
+    // `laid_across`. A ridge that drops as it goes out tilts that chord
+    // and leaves its own middle five millimetres through the brow,
+    // which is `a_brow_shows_along_its_whole_length` all over again. The
+    // taper is what fades it at the temple; the line is the brow's.
+    ridge(
+        point,
+        (BROW_UP, hand * near),
+        (BROW_UP, hand * far),
+        thick,
+        thick * 0.7,
+        BROW_RIDGE_PROUD,
+    )
+}
+
+/// Where a cheekbone starts and ends, how thick it is, how proud it
+/// stands and how far the join is rounded.
+///
+/// **The one feature here that is a plane and not a lump.** What a
+/// cheekbone does to a face is divide it: everything above it catches
+/// the light and everything under it falls away, which is why a face
+/// without one reads as a balloon however many parts are stuck on it.
+/// Rounder than the brow ridge, since a cheek has no edge anywhere on
+/// it and the whole of this is the slope.
+pub const CHEEK_FROM: f32 = 0.395;
+pub const CHEEK_TO: f32 = 0.470;
+pub const CHEEK_TALL: f32 = 0.013;
+pub const CHEEK_PROUD: f32 = 0.0026;
+pub const CHEEK_ROUND: f32 = 0.0060;
+/// How far out the bone runs, as a share of the half-width at its own
+/// height: short of the rim, since past that it is an ear.
+pub const CHEEK_OUT: f32 = 0.86;
+
+/// One cheekbone, from beside the nose out and up to the temple.
+pub fn cheek_field(point: Vec3, hand: f32) -> f32 {
+    let near = NOSE_WIDE * 0.75;
+    let far = head_profile(CHEEK_TO).1 * 0.5 * CHEEK_OUT;
+    let thick = CHEEK_TALL * 0.5;
+
+    ridge(
+        point,
+        (CHEEK_FROM, hand * near),
+        (CHEEK_TO, hand * far),
+        thick * 0.8,
+        thick,
+        CHEEK_PROUD,
+    )
+}
+
+/// How wide the chin is, how thick, how proud, and the round.
+///
+/// **A short ridge across and not a ball.** A ball sized to show at the
+/// front of the jaw reaches below `CHIN_AT`, where the jaw has narrowed
+/// a long way, and what hangs there is a chin on the end of a chin.
+/// Its height is [`CHIN_AT`], which is where the jaw comes out of the
+/// neck and the one number this file has for where a chin is.
+pub const CHIN_WIDE: f32 = 0.042;
+pub const CHIN_TALL: f32 = 0.009;
+pub const CHIN_PROUD: f32 = 0.0030;
+pub const CHIN_ROUND: f32 = 0.0075;
+/// And how far over `CHIN_AT` the point of it sits.
+pub const CHIN_OVER: f32 = 0.012;
+
+/// The chin.
+pub fn chin_field(point: Vec3) -> f32 {
+    let up = CHIN_AT + CHIN_OVER;
+    let half = CHIN_WIDE * 0.5;
+    let thick = CHIN_TALL * 0.5;
+
+    ridge(point, (up, -half), (up, half), thick, thick, CHIN_PROUD)
+}
+
+/// How far a lip stands off the face, how tall it is, and the round.
+///
+/// **Two of them and no line between.** A crease is the obvious way to
+/// draw a mouth and it is the way this building has already learned not
+/// to light: a hollow takes the light coming from over it, and in these
+/// rooms that is a ceiling. Two soft rolls with the skull showing
+/// between them leaves the dark bar that is already drawn there sitting
+/// in a gap, which is what a closed mouth is.
+///
+/// **Rounded tight, or the two of them fill the gap they are for.** At
+/// five and a half millimetres the fillets met over the mouth and the
+/// middle of it stood prouder than either lip.
+pub const LIP_PROUD: f32 = 0.0022;
+pub const LIP_TALL: f32 = 0.0070;
+pub const LIP_ROUND: f32 = 0.0022;
+/// How much fuller the lower lip is, which is what a mouth is.
+pub const LIP_LOWER: f32 = 1.25;
+/// And how far each runs from the midline, against the mouth's own
+/// half-width: short of it, since a lip thins to nothing at the corner
+/// and the bar drawn there is already the corner.
+pub const LIP_REACH: f32 = 0.82;
+
+/// One lip: `1.0` the upper and `-1.0` the lower.
+pub fn lip_field(point: Vec3, lip: f32) -> f32 {
+    let half = MOUTH_WIDE * 0.5 * LIP_REACH;
+    let full = match lip < 0.0 {
+        true => LIP_LOWER,
+        false => 1.0,
+    };
+    // clear of the mouth's own bar, over it or under it
+    let up = MOUTH_UP + lip * (MOUTH_TALL * 0.5 + LIP_TALL * 0.5 * full) / HEAD_TALL;
+    let thick = LIP_TALL * 0.5 * full;
+
+    ridge(
+        point,
+        (up, -half),
+        (up, half),
+        thick,
+        thick,
+        LIP_PROUD * full,
+    )
 }
 
 /// The skull: [`head_profile`]'s own ellipse with the jaw taper in it,
@@ -5570,41 +5784,61 @@ mod tests {
 
     /// `face_at` answers about the head and not about the skull.
     ///
-    /// **The two differ by exactly one nose, and that is the point.**
-    /// Off the nose a march into the field has to give the ellipse back,
-    /// or everything laid on a face moves for no reason. On it, the
-    /// ellipse is wrong by two centimetres, which is the one place on a
-    /// head where a thing laid at the wrong depth is inside it.
+    /// **The two differ by the features and nothing else, and that is
+    /// the point.** Off them a march into the field has to give the
+    /// ellipse back, or everything laid on a face moves for no reason.
+    /// On the nose the ellipse is wrong by two centimetres, which is the
+    /// one place on a head where a thing laid at the wrong depth ends up
+    /// inside it.
+    ///
+    /// **Asked over the whole face rather than at named places.** A list
+    /// of points that are off every feature is a list that goes stale
+    /// the next time one moves, and it went stale twice while this spec
+    /// was being written. What is actually true is the shape: nothing is
+    /// cut into the skull, a good deal of the face still is the skull,
+    /// and the furthest thing out is the nose.
     #[test]
     fn face_at_asks_the_head_and_not_the_skull() {
         let loose = super::TOUCHING * 3.0;
+        let (mut flat, mut all, mut most) = (0, 0, (0.0f32, 0.0f32));
 
-        for (up, across) in [
-            (0.20f32, 0.0f32),
-            (0.265, 0.0),
-            (super::MOUST_UP, 0.0),
-            (0.50, 0.030),
-            (0.57, 0.030),
-            (0.80, 0.0),
-        ] {
-            let (face, skull) = (super::face_at(up, across), super::skull_at(up, across));
+        for up in 1..40 {
+            let up = 0.18 + (0.88 - 0.18) * up as f32 / 40.0;
 
-            assert!(
-                (face - skull).abs() < loose,
-                "off the nose at {:.3} by {:.3} the face is {:.4} and the skull {:.4}",
-                up,
-                across,
-                face,
-                skull
-            );
+            for across in 0..6 {
+                let across = super::head_profile(up).1 * 0.5 * across as f32 / 7.0;
+                let (face, skull) = (super::face_at(up, across), super::skull_at(up, across));
+
+                assert!(
+                    face > skull - loose,
+                    "at {:.3} by {:.3} the face is {:.4}, cut into a skull at {:.4}",
+                    up,
+                    across,
+                    face,
+                    skull
+                );
+
+                all += 1;
+                flat += u32::from(face - skull < loose);
+
+                if across == 0.0 && face - skull > most.1 {
+                    most = (up, face - skull);
+                }
+            }
         }
 
-        let on = super::face_at(super::NOSE_FROM, 0.0) - super::skull_at(super::NOSE_FROM, 0.0);
-
         assert!(
-            on > 0.015,
-            "the nose stands {:.4} off the skull, which is not a nose",
-            on
+            flat * 3 > all,
+            "only {} of {} places on this face are the skull's own surface",
+            flat,
+            all
+        );
+        assert!(
+            (most.0 - super::NOSE_FROM).abs() < 0.05 && most.1 > 0.015,
+            "the furthest the midline reaches is {:.4} at {:.3}, and the nose is at {:.3}",
+            most.1,
+            most.0,
+            super::NOSE_FROM
         );
     }
 
@@ -5617,7 +5851,10 @@ mod tests {
     /// off the side of the nose.
     #[test]
     fn the_nose_stops_level_at_the_nostrils() {
-        let under = super::NOSE_FROM - super::NOSE_WIDE / super::HEAD_TALL;
+        // the lip of face between the upper lip and the middle of the
+        // moustache, which is the band the rod's round end hung into
+        let under =
+            super::MOUTH_UP + (super::MOUTH_TALL * 0.5 + super::LIP_TALL) / super::HEAD_TALL;
 
         for step in 0..=8 {
             let up = under + (super::MOUST_UP - under) * step as f32 / 8.0;
@@ -5697,6 +5934,155 @@ mod tests {
             least,
             most
         );
+    }
+
+    /// How far off the skull a thing has to stand to be a feature.
+    ///
+    /// Two millimetres, which is what the carve can hold at
+    /// [`HEAD_APART`] and what reads at the one place anybody is close
+    /// enough to look.
+    const SHOWS: f32 = 0.002;
+
+    /// A ridge stands over each eye, and the forehead over it does not.
+    ///
+    /// **Both halves, because either alone is met by a fatter head.** A
+    /// brow ridge is a shelf, and a shelf is a thing that stops.
+    #[test]
+    fn a_brow_ridge_stands_over_each_eye_and_stops() {
+        let wide = super::head_profile(super::BROW_UP).1;
+        let along = (super::BROW_APART + super::BROW_WIDE) * 0.25 * wide;
+
+        for hand in [-1.0f32, 1.0] {
+            let on = super::face_at(super::BROW_UP, hand * along)
+                - super::skull_at(super::BROW_UP, hand * along);
+
+            assert!(
+                on > SHOWS,
+                "over the eye the brow stands {:.4} off the skull",
+                on
+            );
+
+            let over = super::face_at(super::BROW_UP + 0.14, hand * along)
+                - super::skull_at(super::BROW_UP + 0.14, hand * along);
+
+            assert!(
+                over < SHOWS,
+                "the forehead over it stands {:.4} off the skull as well",
+                over
+            );
+        }
+    }
+
+    /// A cheekbone runs out and up across the face.
+    ///
+    /// **And what it does is divide one**, so the test is that the face
+    /// under it falls back. Everything over a cheekbone takes the light
+    /// and everything under it goes away, which is why a face without
+    /// one reads as a balloon however many parts are stuck on it.
+    #[test]
+    fn a_cheekbone_runs_out_across_the_face_and_the_cheek_under_it_falls_back() {
+        let out = super::head_profile(super::CHEEK_TO).1 * 0.5 * 0.86;
+
+        for hand in [-1.0f32, 1.0] {
+            let at = hand * out * 0.75;
+            let up = super::CHEEK_FROM + (super::CHEEK_TO - super::CHEEK_FROM) * 0.75;
+            let on = super::face_at(up, at) - super::skull_at(up, at);
+
+            assert!(on > SHOWS, "the cheekbone stands {:.4} off the skull", on);
+
+            let under = super::face_at(super::CHEEK_FROM - 0.09, at)
+                - super::skull_at(super::CHEEK_FROM - 0.09, at);
+
+            assert!(
+                under < SHOWS,
+                "and the cheek under it stands {:.4} off it too",
+                under
+            );
+        }
+    }
+
+    /// A chin stands off the jaw.
+    ///
+    /// At `CHIN_AT`, which is where the jaw comes out of the neck and
+    /// the one place this file says a chin is.
+    #[test]
+    fn a_chin_stands_off_the_jaw() {
+        // **At `CHIN_AT` and not at the chin's own middle.** There are
+        // fourteen millimetres of face between the mouth and the bottom
+        // of this head, and a lower lip takes most of them: a point
+        // picked where the chin is thickest is a point the lip's own
+        // fillet reaches, and the test passed with the chin taken out
+        // of the field altogether.
+        let on = super::face_at(super::CHIN_AT, 0.0) - super::skull_at(super::CHIN_AT, 0.0);
+
+        assert!(on > SHOWS, "the chin stands {:.4} off the jaw", on);
+    }
+
+    /// A mouth has a lip over it and a lip under it, and nothing
+    /// between them.
+    ///
+    /// **The gap is the mouth.** What is drawn at `MOUTH_UP` is two
+    /// dark bars, and a bar on a flat face is a sticker. Two rolls with
+    /// the skull between them leaves it sitting in the one place a
+    /// mouth is.
+    #[test]
+    fn a_mouth_has_a_lip_over_it_and_under_it() {
+        let across = super::MOUTH_WIDE * 0.25;
+        let off = |up: f32| super::face_at(up, across) - super::skull_at(up, across);
+        // each lip's own middle, by the height the field puts it at
+        let middle = |lip: f32, full: f32| {
+            super::MOUTH_UP
+                + lip * (super::MOUTH_TALL * 0.5 + super::LIP_TALL * 0.5 * full) / super::HEAD_TALL
+        };
+        let (upper, lower) = (middle(1.0, 1.0), middle(-1.0, super::LIP_LOWER));
+
+        for (which, up) in [("upper", upper), ("lower", lower)] {
+            let on = off(up);
+
+            assert!(on > SHOWS, "the {which} lip stands {:.4} off the face", on);
+        }
+
+        let between = off(super::MOUTH_UP);
+
+        assert!(
+            between < off(upper).min(off(lower)) * 0.5,
+            "the gap between the lips stands {:.4} off the face against lips at {:.4} and \
+             {:.4}, which is not a gap",
+            between,
+            off(upper),
+            off(lower)
+        );
+    }
+
+    /// And nothing laid flat on the face ended up inside what grew
+    /// under it.
+    ///
+    /// **Which is the whole risk of giving a face any shape at all.**
+    /// Every bar on it is laid at the depth `face_at` gives for its own
+    /// place, so a feature welded in under one carries it forward with
+    /// it; a feature welded in *beside* one leaves it where it was and
+    /// puts a wall next to it. The moustache is the one with a nose
+    /// over it and a lip under it, two centimetres apart.
+    #[test]
+    fn the_flat_things_on_the_face_are_still_on_it() {
+        for (which, up, wide) in [
+            ("the mouth", super::MOUTH_UP, super::MOUTH_WIDE),
+            ("a moustache", super::MOUST_UP, super::MOUST_WIDE),
+        ] {
+            for step in 0..=4 {
+                let across = wide * 0.5 * step as f32 / 4.0;
+                let (middle, _) = super::laid_across(up, 0.0, wide * 0.5);
+                let face = super::face_at(up, across);
+
+                assert!(
+                    face - middle < super::MOUTH_DEEP * 0.5,
+                    "{which} lies at {:.4} and the face at {:.4}, {:.3} out from the midline",
+                    middle,
+                    face,
+                    across
+                );
+            }
+        }
     }
 
     /// The nose stands clear of the brow above it.
