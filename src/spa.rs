@@ -2095,8 +2095,20 @@ pub fn glow(reaches: f32) -> Vec<Vec3> {
 /// apart over three specs: the tub's was fixed by spec 0214 and the
 /// pool's was not, and nothing could see that they disagreed.
 fn glow_grid(middle: Vec3, size: glam::Vec2) -> Vec<Vec3> {
-    let across = (size.x / GLOW_STEP).round().max(1.0) as usize;
-    let along = (size.y / GLOW_STEP).round().max(1.0) as usize;
+    grid_over(middle, size, GLOW_STEP, GLOW_UP)
+}
+
+/// A grid of lamps over a sheet of water, evenly spaced and inset half a
+/// step from its edges so none of them sits in a wall.
+///
+/// **Its step and its height are asked for rather than read from here.**
+/// The pool's throw-back and the tub's own lighting both want a grid and
+/// want it at different spacings for different reasons: one is what the
+/// water gives the room and the other is what lights the water. They
+/// happen to share a shape, not a number.
+fn grid_over(middle: Vec3, size: glam::Vec2, step: f32, up: f32) -> Vec<Vec3> {
+    let across = (size.x / step).round().max(1.0) as usize;
+    let along = (size.y / step).round().max(1.0) as usize;
     let mut out = Vec::new();
 
     for a in 0..across {
@@ -2106,7 +2118,7 @@ fn glow_grid(middle: Vec3, size: glam::Vec2) -> Vec<Vec3> {
 
             out.push(vec3(
                 middle.x + one * size.x,
-                middle.y + GLOW_UP,
+                middle.y + up,
                 middle.z + two * size.y,
             ));
         }
@@ -2233,6 +2245,35 @@ pub fn tub_lights(reaches: f32) -> Vec<(Vec3, f32)> {
 /// The tub's own brightness. Its step and its reach are [`GLOW_STEP`] and
 /// [`GLOW_RANGE`], which it shares with the pool.
 pub const TUB_GLOW_LIT: f32 = 0.34;
+
+/// Lamps under the tub's water, so that its surface is lit rather than
+/// lighting itself. Spec 0386.
+///
+/// **Two rows down the long walls could not do this.** `tub_lights` puts
+/// its lamps at the freeboard on either side with a reach of 4 metres, in
+/// a tub that spec 0201 made 18 across: the middle of the water is nearly
+/// nine from either wall and gets nothing at all. That is why the water
+/// was given a glow of its own, and a glow is light that answers to
+/// nothing in the room.
+pub fn tub_water_lamps(reaches: f32) -> Vec<Vec3> {
+    let (at, wide, _) = tub(reaches);
+
+    grid_over(at, glam::vec2(wide, wide), TUB_WATER_STEP, -TUB_WATER_DOWN)
+}
+
+/// How far apart those lamps sit, how far each reaches, how bright it is,
+/// and how far under the surface it hangs. Spec 0386.
+///
+/// **The reach is over twice half the step's diagonal**, 4.5 against 2.1,
+/// so every part of the surface is inside several of them at once. At the
+/// first spacing tried, 4.5 apart and 22 cm down, each lamp was ten times
+/// nearer the water over it than the water half a step away and the grid
+/// read as a row of spots on the surface. Hanging them 80 cm down, which
+/// is most of the tub's 95, is what flattened that.
+pub const TUB_WATER_STEP: f32 = 3.0;
+pub const TUB_WATER_RANGE: f32 = 4.5;
+pub const TUB_WATER_LIT: f32 = 0.40;
+pub const TUB_WATER_DOWN: f32 = 0.80;
 
 pub fn tub_glow(reaches: f32) -> Vec<Vec3> {
     let (at, wide, _) = tub(reaches);
@@ -3057,7 +3098,7 @@ pub const SKIN_GLOW: f32 = 0.40;
 ///
 /// Under the foam's own, so the crust still reads as the brighter of the
 /// two, which is what a tub full of air looks like from outside it.
-pub const TUB_GLOW: f32 = 0.30;
+pub const TUB_GLOW: f32 = 0.0;
 
 /// How thick the foam lies, how fine its pattern is, and how it moves.
 ///
@@ -6689,9 +6730,125 @@ mod tests {
     /// blown tub, which is full of air all the way down, and Jake's own
     /// photograph has it both ways in one frame, the tub pale and the
     /// pool behind it dark. So the tub is allowed to be the paler, and
-    /// what is held is that it is the same blue while being so: the fault
-    /// this guards is a green tub beside a blue pool, and that fault is
-    /// still caught.
+    /// what is held is that it is the same blue while being so.
+    ///
+    /// **The band is 0.40 since 2026-12-30, and it was 0.20.** Spec 0386
+    /// lit the tub's basin and let its colour come back, and the colour
+    /// Jake picked off a ladder of four, with the pool in the same frame
+    /// beside it, sits at 0.69 against the pool's 0.36. The old band
+    /// refused it. The band was always a stand-in for him looking at the
+    /// two together, which is the thing he did here, so it moved rather
+    /// than the pick.
+    ///
+    /// **It still catches what it was for.** A green tub reads 1.00
+    /// against the pool's 0.36 and so does a cyan one, and both are
+    /// outside 0.40. What is admitted is a tub greener than the pool and
+    /// not a tub that is green.
+    /// Spec 0386: every part of the tub's water is inside some lamp's
+    /// reach, which is what the two rows down its long walls could not do.
+    #[test]
+    fn no_part_of_the_tubs_water_is_out_of_reach_of_a_lamp() {
+        let reaches = 0.0;
+        let (at, wide, _) = tub(reaches);
+        let lamps = tub_water_lamps(reaches);
+        let steps = 21;
+
+        for a in 0..=steps {
+            for b in 0..=steps {
+                let on = vec3(
+                    at.x + ((a as f32 / steps as f32) - 0.5) * wide,
+                    at.y,
+                    at.z + ((b as f32 / steps as f32) - 0.5) * wide,
+                );
+                let near = lamps
+                    .iter()
+                    .map(|lamp| lamp.distance(on))
+                    .fold(f32::INFINITY, f32::min);
+
+                assert!(
+                    near < TUB_WATER_RANGE,
+                    "the water at {:.2},{:.2} is {:.2} from the nearest lamp and nothing reaches past {:.2}, so it is lit by nothing",
+                    on.x,
+                    on.z,
+                    near,
+                    TUB_WATER_RANGE
+                );
+            }
+        }
+    }
+
+    /// Spec 0386: the tub's water is lit rather than lighting itself.
+    ///
+    /// **The two halves in one test**, because either alone is wrong: a
+    /// glow of nought with no lamps is the black crate of 2026-11-28, and
+    /// lamps with a glow still on is the wash that started this.
+    #[test]
+    fn the_tubs_water_makes_no_light_of_its_own() {
+        assert_eq!(
+            TUB_GLOW, 0.0,
+            "the tub's water still glows at {}, which answers to nothing in the room",
+            TUB_GLOW
+        );
+        assert!(
+            !tub_water_lamps(0.0).is_empty(),
+            "nothing lights the tub's water and it makes no light of its own"
+        );
+    }
+
+    /// Spec 0386: those lamps hang in the water rather than over it or
+    /// under the basin.
+    #[test]
+    fn every_lamp_of_the_tub_hangs_in_its_water() {
+        let (at, _, _) = tub(0.0);
+
+        for lamp in tub_water_lamps(0.0) {
+            assert!(
+                lamp.y < at.y,
+                "a lamp sits at {:.3} and the water's top is {:.3}, so it is above the surface",
+                lamp.y,
+                at.y
+            );
+            assert!(
+                lamp.y > at.y - TUB_DEEP,
+                "a lamp sits at {:.3} in a tub whose floor is {:.3}, so it is under the basin",
+                lamp.y,
+                at.y - TUB_DEEP
+            );
+        }
+    }
+
+    /// Spec 0386: widening the hue band did not throw the guard away.
+    #[test]
+    fn a_green_tub_is_still_two_liquids() {
+        let pool = crate::aim::POOL_WATER;
+        let hue = |one: glam::Vec4| {
+            let lo = one.x.min(one.y).min(one.z);
+            let spread = (one.x.max(one.y).max(one.z) - lo).max(1e-4);
+
+            (glam::vec3(one.x, one.y, one.z) - glam::Vec3::splat(lo)) / spread
+        };
+
+        for (what, wrong) in [
+            ("green", glam::vec4(0.10, 0.70, 0.10, 0.88)),
+            ("cyan", glam::vec4(0.10, 0.70, 0.70, 0.88)),
+            ("red", glam::vec4(0.70, 0.10, 0.10, 0.88)),
+        ] {
+            let apart = (hue(pool) - hue(wrong)).abs().max_element();
+
+            assert!(
+                apart >= SAME_WATER,
+                "a {} tub reads {:.2} from the pool and the band admits anything under {:.2}",
+                what,
+                apart,
+                SAME_WATER
+            );
+        }
+    }
+
+    /// How far apart the two waters' hues may read before they are two
+    /// liquids rather than one in two states. Spec 0386.
+    const SAME_WATER: f32 = 0.40;
+
     #[test]
     fn the_tub_and_the_pool_hold_the_same_water() {
         let (pool, tub) = (crate::aim::POOL_WATER, crate::aim::WATER_HOT);
@@ -6716,7 +6873,7 @@ mod tests {
         .enumerate()
         {
             assert!(
-                (one - other).abs() < 0.20,
+                (one - other).abs() < SAME_WATER,
                 "channel {} of the pool reads {:.2} of its brightest and of \
                  the tub {:.2}, which is two different liquids in one room",
                 n,

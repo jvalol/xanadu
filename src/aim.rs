@@ -1029,14 +1029,21 @@ pub const HORIZON: Vec4 = vec4(0.012, 0.010, 0.018, 1.0);
 /// Kept separate because they are not the same question: this one is hot,
 /// blown and half a metre deep, so it holds more of its own colour.
 ///
-/// **And milky, since 2026-12-08.** Jake, of the tub with its crust on:
-/// *this looks terrible*, and what it looked like was pack ice, a white
-/// sheet with black leads through it. Clear water at four tenths over an
-/// unlit basin is ink, so every gap in the foam was a hole rather than a
-/// place you could see water. A blown tub is not clear: it is full of air
-/// all the way down, which is what makes the water in his photographs
-/// pale enough for the foam on it to read as foam and not as ice.
-pub const WATER_HOT: Vec4 = vec4(0.46, 0.58, 0.80, 0.88);
+/// **Milky from 2026-12-08 to 2026-12-30, and no longer.** Jake, of the
+/// tub with its crust on: *this looks terrible*, and what it looked like
+/// was pack ice, a white sheet with black leads through it. The cause was
+/// named as clear water and the fix was to wash the colour out, nearly to
+/// grey. What was actually wrong is in the second half of that sentence:
+/// *over an unlit basin.* The tub's lamps were two rows down its long
+/// walls reaching four metres in a tub eighteen across, so the middle of
+/// it had no light at all, and a washed colour only hid that.
+///
+/// Spec 0386 lit the basin, and a lit one can hold its colour. Jake,
+/// 2026-12-30, of the pale version beside the pool: *the pool reflects the
+/// colors of the lighting of the room but not the tub.* It could not. A
+/// surface this close to grey comes back grey whatever falls on it, which
+/// is the other half of why the pool takes the room and this did not.
+pub const WATER_HOT: Vec4 = vec4(0.10, 0.46, 0.62, 0.88);
 /// The sauna's glass, and the steam over hot water.
 ///
 /// Both lean on spec 0018: alpha under one, drawn after everything solid. The

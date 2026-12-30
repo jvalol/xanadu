@@ -13668,6 +13668,18 @@ impl Arcade {
             ));
         }
 
+        // and the grid under its water, which is what lights the surface
+        // now that it no longer lights itself. Spec 0386.
+        for lamp in spa::tub_water_lamps(self.room.reaches) {
+            shades.push((
+                eye.distance_squared(lamp),
+                lamp,
+                aim::SPA_LAMP,
+                spa::TUB_WATER_LIT,
+                spa::TUB_WATER_RANGE,
+            ));
+        }
+
         // and the tub's, which had none at all until 2026-11-28 and read as
         // a crate of black water once the room went dark round it.
         for (lamp, _) in spa::tub_lights(self.room.reaches) {
