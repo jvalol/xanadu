@@ -656,6 +656,22 @@ fn stairwell(reaches: f32) -> Vec<(Aabb, Made)> {
         ));
     }
 
+    // **Where the shaft's own walls stop, coming back toward the cellar.**
+    //
+    // `shaft.min.z` is the cellar wall's near face, so a wall that starts
+    // there puts its end face in that face: two surfaces in one plane, both
+    // on show. From behind the billiards table, twelve metres off, the pair
+    // read as a brown sawtooth up the blue down each side of the opening.
+    // Jake, 2026-12-29, stippling from the billiards room. It is clean from
+    // four metres, which is why it took a picture from across the room to
+    // see at all.
+    //
+    // Half the wall's thickness puts the end face in the middle of the
+    // cellar's wall rather than in its surface, which is this building's own
+    // rule for two walls that meet. Nothing opens up: the cellar's wall is
+    // what lines the opening over that 15 cm, and it always was.
+    let mouth = shaft.min.z + THICK * 0.5;
+
     // the shaft's two sides, floor to top, and its far end, which is closed
     // only over this room's ceiling: under that it is the way out into the
     // room.
@@ -668,7 +684,7 @@ fn stairwell(reaches: f32) -> Vec<(Aabb, Made)> {
 
         out.push((
             Aabb::new(
-                vec3(x.min(x + side_ * THICK), floor(), shaft.min.z),
+                vec3(x.min(x + side_ * THICK), floor(), mouth),
                 vec3(x.max(x + side_ * THICK), shaft.max.y, shaft.max.z),
             ),
             Made::Wall,
@@ -681,10 +697,18 @@ fn stairwell(reaches: f32) -> Vec<(Aabb, Made)> {
         ),
         Made::Wall,
     ));
-    // and its lid, which is what keeps the earth out of the top of it
+    // and its lid, which is what keeps the earth out of the top of it.
+    //
+    // **Clear of the cellar's wall rather than half inside it**, which is
+    // where the sides stop. The lid's soffit is the shaft's ceiling and sits
+    // at `LINTEL` over the cellar's floor, which is the height the cellar's
+    // own lintel soffit is: run back under that lintel, the two soffits are
+    // one plane over the door and fight across it. Over the wall there is
+    // nothing to keep the earth out, because over the wall there is the
+    // wall.
     out.push((
         Aabb::new(
-            vec3(shaft.min.x - THICK, shaft.max.y, shaft.min.z),
+            vec3(shaft.min.x - THICK, shaft.max.y, shaft.min.z + THICK),
             vec3(
                 shaft.max.x + THICK,
                 shaft.max.y + THICK,
@@ -6435,6 +6459,93 @@ mod caustics {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Spec 0382: no face of this room's walls lies in a face of the
+    /// cellar's.
+    ///
+    /// The two rooms share the wall the door is cut through, so the shaft
+    /// that goes down from the cellar runs inside the cellar's own wall for
+    /// its first `THICK`. Starting it at `well().min.z`, which is that
+    /// wall's near face, put the shaft's end face in the cellar's surface:
+    /// two surfaces in one plane and both on show, which this engine
+    /// resolves per pixel and per frame. Jake saw it as a sawtooth up the
+    /// blue from behind the billiards table.
+    ///
+    /// Faces only where the boxes actually overlap in the other two axes.
+    /// Two boxes meeting corner to corner share a plane and nothing else,
+    /// and a rule that counted those would hold half the building.
+    ///
+    /// **And only faces that look the same way.** A floor that stops where
+    /// a wall starts puts its far face against that wall's near face, and
+    /// those two look away from each other: whichever you are standing on
+    /// the side of, the other one is behind it. That is a joint, and this
+    /// building is made of them. Two faces fight when they are both the
+    /// near face or both the far one, which is the case the shaft's walls
+    /// were.
+    #[test]
+    fn no_wall_of_this_room_lies_in_a_wall_of_the_cellar() {
+        fn faces(b: &Aabb, axis: usize) -> [f32; 2] {
+            match axis {
+                0 => [b.min.x, b.max.x],
+                1 => [b.min.y, b.max.y],
+                _ => [b.min.z, b.max.z],
+            }
+        }
+
+        fn laps(a: &Aabb, b: &Aabb, axis: usize) -> bool {
+            let (x, y) = (faces(a, axis), faces(b, axis));
+
+            x[0] < y[1] - 1e-3 && y[0] < x[1] - 1e-3
+        }
+
+        let reaches = 0.0;
+        let stone: Vec<Aabb> = crate::cellar::built(reaches)
+            .into_iter()
+            .filter(|(_, made)| *made == crate::cellar::Made::Stone)
+            .map(|(box_, _)| box_)
+            .collect();
+        let walls: Vec<Aabb> = built(reaches)
+            .into_iter()
+            .filter(|(_, made)| *made == Made::Wall)
+            .map(|(box_, _)| box_)
+            .collect();
+
+        assert!(
+            !stone.is_empty() && !walls.is_empty(),
+            "nothing to compare: {} stone and {} walls",
+            stone.len(),
+            walls.len()
+        );
+
+        let mut shared = Vec::new();
+
+        for one in &stone {
+            for other in &walls {
+                for axis in 0..3 {
+                    let (across, along) = ((axis + 1) % 3, (axis + 2) % 3);
+
+                    if !laps(one, other, across) || !laps(one, other, along) {
+                        continue;
+                    }
+
+                    for which in 0..2 {
+                        let (near, far) = (faces(one, axis)[which], faces(other, axis)[which]);
+
+                        if (near - far).abs() < 1e-3 {
+                            shared.push((axis, near, *one, *other));
+                        }
+                    }
+                }
+            }
+        }
+
+        assert!(
+            shared.is_empty(),
+            "{} faces of the baths lie in a face of the cellar's stone: {:?}",
+            shared.len(),
+            shared
+        );
+    }
 
     /// Spec 0082: every pool light is wholly under the water, and far
     /// enough under to still be under it when the water moves.
