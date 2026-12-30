@@ -694,7 +694,7 @@ pub fn holds(at: Vec3) -> bool {
     at.x > WEST && at.x < EAST && at.z > SOUTH - 1.0 && at.z < NORTH + 1.0
 }
 
-/// Whether an eye stands on this corridor's own storey.
+/// Whether an eye stands above this corridor's floor.
 ///
 /// **The question the other three do not ask.** Drawing this room is eight
 /// whole worlds rendered into targets, `DEEP` copies of each of the two
@@ -706,17 +706,44 @@ pub fn holds(at: Vec3) -> bool {
 /// under a room nobody could see. Jake, 2026-12-29, stuttering from the
 /// billiards room.
 ///
-/// This one is true because the corridor has a floor and a lid with no
-/// opening in either: whatever an eye above or below them is pointed at,
-/// none of this room's glass is in it. The same argument spec 0380 made
-/// for the garden, which nothing under it can see.
+/// This one is true because the corridor has a floor with no opening in
+/// it: whatever an eye under that floor is pointed at, none of this room's
+/// glass is in it. The same argument spec 0380 made for the garden, which
+/// nothing under it can see.
 ///
-/// A body in the nook is on this storey and still gets the room, which is
-/// the case that rules out asking whether you are inside the corridor
-/// itself: the bookcase opens and you can see down it before you are
-/// through the door.
-pub fn at_its_level(at: Vec3) -> bool {
-    at.y > 0.0 && at.y < TALL
+/// **The floor and not the storey.** It was a band from the floor to the
+/// lid for a day, which held the cellar just as well and put the nook's
+/// standing eye ten centimetres under its top: that floor is 1.55 above
+/// this one, so a body in the nook reads at 3.10 against a lid at 3.20 and
+/// passed the band by luck rather than by the argument. Jump with the
+/// bookcase open and the mirrors go out and come back. Nothing indoors
+/// stands over the lid and the garden is answered by `out_of_doors`, so
+/// the top half bought the pop and nothing else. Spec 0384.
+pub fn above_its_floor(at: Vec3) -> bool {
+    at.y > 0.0
+}
+
+/// Whether this room's glass is open to an eye, which from outside means
+/// the leaf is off its frame.
+///
+/// **The nook is on this storey and paid for it.** Spec 0383 put the floor
+/// question on the gate and left the nook at nineteen milliseconds, which
+/// is worse than the billiards table ever was, because the corridor's own
+/// ball sits a few metres through the wall and the nook is where you stand
+/// to read. The three older questions cannot tell a wall from a window and
+/// this room has exactly one opening: the bookcase. Shut, there is no line
+/// from the nook to any of the glass, so there is nothing to render into
+/// eight targets.
+///
+/// Any crack at all counts rather than some fraction of a swing, because a
+/// leaf one degree off its frame does show a sliver of the corridor and the
+/// swing is a tenth of a second: the alternative is a number to tune and a
+/// pop to go with it.
+///
+/// A body already in the corridor has the leaf shut behind it as often as
+/// not, which is the whole of why `inside` is the other half.
+pub fn open_to(at: Vec3, swing: f32) -> bool {
+    swing > 0.0 || inside(at)
 }
 
 /// Everything this room draws: the shell, the two mirrors, the panes that
@@ -938,8 +965,8 @@ pub fn draw(
 mod tests {
     use super::*;
 
-    /// Spec 0383: the cellar is indoors and near enough, and the storey is
-    /// what stops it.
+    /// Spec 0383: the cellar is indoors and near enough, and the floor it
+    /// stands under is what stops it.
     ///
     /// Two of the three questions the gate asked before this are shown
     /// passing from the billiards table, so the test fails if the fourth is
@@ -949,10 +976,10 @@ mod tests {
     /// with.
     ///
     /// And the other half, without which this would hold just as well if
-    /// `at_its_level` were `false`: a body standing in the corridor is on
-    /// its storey, and so is one in the nook outside the bookcase.
+    /// `above_its_floor` were `false`: a body standing in the corridor is
+    /// over its floor, and so is one in the nook outside the bookcase.
     #[test]
-    fn nothing_off_this_storey_is_asked_to_draw_the_corridor() {
+    fn nothing_under_this_corridor_is_asked_to_draw_it() {
         let (middle, _) = glass_ball();
         let far = as_far_as_it_is_seen(0.0);
         let room = crate::room::Room::of(crate::games());
@@ -985,10 +1012,10 @@ mod tests {
             );
 
             assert!(
-                !at_its_level(eye),
-                "{} is {:.2} off this corridor's floor and reads as being on \
-                 its storey, so the frame renders the world {} more times for \
-                 a room behind a ceiling",
+                !above_its_floor(eye),
+                "{} is {:.2} under this corridor's floor and reads as being \
+                 over it, so the frame renders the world {} more times for a \
+                 room behind a ceiling",
                 slug,
                 eye.y,
                 SIDES.len() * DEEP
@@ -997,12 +1024,76 @@ mod tests {
 
         for slug in ["mirrors", "nook"] {
             assert!(
-                at_its_level(found(slug)),
-                "{} is on this corridor's own storey and reads as off it, so \
+                above_its_floor(found(slug)),
+                "{} is over this corridor's floor and reads as under it, so \
                  the mirrors go dark where they are meant to be seen",
                 slug
             );
         }
+    }
+
+    /// Spec 0384: the nook is on this storey and still pays nothing while
+    /// the bookcase is shut.
+    ///
+    /// The nook is the case spec 0383 left behind: on the corridor's floor,
+    /// a few metres from its glass through a wall, and nineteen
+    /// milliseconds a frame for it. The leaf is the only opening this room
+    /// has, so shut it answers every eye outside.
+    ///
+    /// And the two halves that stop it being a rule that draws nothing: the
+    /// same eye with the leaf off its frame, and a body in the corridor
+    /// with the leaf shut behind it.
+    #[test]
+    fn the_nook_pays_nothing_while_the_bookcase_is_shut() {
+        let places = crate::landmark::all(0.0, 0.0);
+        let found = |slug: &str| -> Vec3 {
+            places
+                .iter()
+                .find(|one| one.slug == slug)
+                .unwrap_or_else(|| panic!("no landmark called {}", slug))
+                .at
+                + vec3(0.0, crate::EYE, 0.0)
+        };
+
+        let nook = found("nook");
+        let corridor = found("mirrors");
+
+        assert!(
+            !inside(nook),
+            "the nook's own landmark now stands inside the corridor, so this \
+             test is asking about the wrong room"
+        );
+
+        assert!(
+            !open_to(nook, 0.0),
+            "the nook reads as having the corridor open to it with the leaf \
+             shut, so the frame renders the world {} more times for a room \
+             behind a bookcase",
+            SIDES.len() * DEEP
+        );
+
+        assert!(
+            open_to(nook, 1.0),
+            "the leaf is off its frame and the nook still cannot see the \
+             corridor, so the mirrors are dark through an open door"
+        );
+
+        assert!(
+            open_to(corridor, 0.0),
+            "a body in the corridor with the leaf shut behind it reads as \
+             unable to see the room it is standing in"
+        );
+
+        // **And jumping in the nook keeps it.** The nook's floor is 1.55
+        // over this corridor's, so a standing eye there is ten centimetres
+        // under the lid: a band from the floor to the lid passes it by that
+        // margin and a jump leaves the band. With the bookcase open that is
+        // the mirrors going out in the air and coming back on landing.
+        assert!(
+            above_its_floor(nook + Vec3::Y * 2.5),
+            "an eye 2.5 over the nook's floor reads as under this corridor's, \
+             so the mirrors go out when you jump with the bookcase open"
+        );
     }
 
     /// Spec 0061. The plane handed to the engine is the glass's own.

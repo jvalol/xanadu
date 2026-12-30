@@ -15,18 +15,18 @@ actually be seen, and being on another floor is one of the ways it cannot.
 Four questions, and the room is drawn only when all four say yes:
 
 - you are not out of doors, since the corridor has no opening to the sky;
-- you are on the corridor's own storey, between its floor and its lid;
+- you are above the corridor's floor;
 - you are within `as_far_as_it_is_seen` of the glass;
 - the glass is in the frustum.
 
-`mirrors::at_its_level` is the second. It is true because the corridor has a
-floor and a lid with no opening in either, so an eye above or below them has
-none of its glass in view however near it stands and whichever way it faces.
+`mirrors::above_its_floor` is the second. It is true because the corridor has
+a floor with no opening in it, so an eye under that floor has none of its
+glass in view however near it stands and whichever way it faces.
 
-It asks about the storey and not about the room, because the bookcase opens:
-a body in the nook is on this floor and sees down the corridor through the
-door, and gating on being inside the corridor would pop the reflections on as
-you stepped through.
+It asks about the floor and not about the room, because the bookcase opens: a
+body in the nook sees down the corridor through the door, and gating on being
+inside the corridor would pop the reflections on as you stepped through.
+Spec 0384 adds the question about that door, and takes the lid off this one.
 
 The same question gates the figure of you, which stood in the corridor for the
 same reason and by the same footprint test.
@@ -34,9 +34,9 @@ same reason and by the same footprint test.
 ## Acceptance criteria
 
 - An eye at the billiards table is indoors and within `as_far_as_it_is_seen`
-  of the glass, and is not on the corridor's storey. A body in the corridor
-  and one in the nook both are. —
-  `mirrors::tests::nothing_off_this_storey_is_asked_to_draw_the_corridor`
+  of the glass, and is under the corridor's floor. A body in the corridor and
+  one in the nook are both over it. —
+  `mirrors::tests::nothing_under_this_corridor_is_asked_to_draw_it`
 - The gate asks the question rather than only naming it in a comment. —
   `tests::the_mirrors_ask_what_floor_you_are_on`
 
@@ -57,4 +57,5 @@ same reason and by the same footprint test.
 The nook pays the eight renders whenever the glass ball is in its frustum,
 which is most of the time it is facing west. That is the three older questions
 working as written, and whether a shut bookcase should cut it is a separate
-question about the door rather than about the floor.
+question about the door rather than about the floor. Jake asked for it the
+same night: spec 0384.
