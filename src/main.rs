@@ -12230,7 +12230,10 @@ impl Arcade {
         // 0.09 mm off their own flattened x, and 6 mm at head height,
         // against a body radius of 0.45 that keeps you that far off the
         // wall either side. Flattened so nobody measures it again.
-        if !self.glass_targets.is_empty() && mirrors::holds(world::flattened(self.at)) {
+        if !self.glass_targets.is_empty()
+            && mirrors::holds(world::flattened(self.at))
+            && mirrors::at_its_level(self.looking_from())
+        {
             stand(
                 // `at` is already the feet: `where_am_i` calls it "the feet,
                 // the eye's height, the yaw and the pitch", and `EYE` is
@@ -21212,11 +21215,16 @@ impl Game for Arcade {
         {
             let (middle, reach) = mirrors::glass_ball();
             let eye = self.looking_from();
-            // **Three questions, because no one of them is enough.** The
+            // **Four questions, because no three of them are enough.** The
             // frustum knows nothing about the walls in the way, the
-            // distance knows nothing about which way you face, and neither
-            // knows that the corridor has no opening to the sky.
+            // distance knows nothing about which way you face, neither
+            // knows that the corridor has no opening to the sky, and none
+            // of the three knows about the floor it stands on: from the
+            // billiards table in the cellar all three said yes and the
+            // arcade rendered the world nine times a frame for a room on
+            // the storey above. See `mirrors::at_its_level`.
             let seen = !self.room.out_of_doors(eye)
+                && mirrors::at_its_level(eye)
                 && eye.distance(middle) <= mirrors::as_far_as_it_is_seen(self.room.reaches)
                 && camera.frustum().holds_sphere(middle, reach);
 
@@ -36444,6 +36452,46 @@ mod tests {
                 asked.trim()
             );
         }
+    }
+
+    /// Spec 0383: the corridor of mirrors is asked what floor you are on.
+    ///
+    /// `mirrors::at_its_level` can be right and never called, and the
+    /// fault it answers is eight whole renders of the world a frame.
+    #[test]
+    fn the_mirrors_ask_what_floor_you_are_on() {
+        const WHOLE: &str = include_str!("main.rs");
+
+        let from = WHOLE
+            .find("let (middle, reach) = mirrors::glass_ball();")
+            .expect("the corridor is asked for somewhere");
+        let to = WHOLE[from..]
+            .find("mirrors::draw(")
+            .map(|at| from + at)
+            .expect("and drawn right after it");
+        // **The code and not the comment.** The paragraph over this gate
+        // names `mirrors::at_its_level` to say why it is there, and a test
+        // that reads the whole run passes on the comment alone: taking the
+        // call out of the condition left it green.
+        let asking: String = WHOLE[from..to]
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<&str>>()
+            .join("\n");
+
+        assert!(
+            asking.contains("holds_sphere"),
+            "the corridor is no longer cut on the frustum at all, so this \
+             test is reading the wrong run of the file"
+        );
+
+        assert!(
+            asking.contains("mirrors::at_its_level"),
+            "the corridor is asked for without asking what floor you are on, \
+             and a cone goes through its lid: from the billiards table that \
+             put eight whole worlds in every frame. {:?}",
+            asking.trim()
+        );
     }
 
     /// And nothing writes a water surface without asking first.

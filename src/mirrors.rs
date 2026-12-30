@@ -694,6 +694,31 @@ pub fn holds(at: Vec3) -> bool {
     at.x > WEST && at.x < EAST && at.z > SOUTH - 1.0 && at.z < NORTH + 1.0
 }
 
+/// Whether an eye stands on this corridor's own storey.
+///
+/// **The question the other three do not ask.** Drawing this room is eight
+/// whole worlds rendered into targets, `DEEP` copies of each of the two
+/// mirrors, so it is asked for only when some of its glass is in shot: not
+/// out of doors, within [`as_far_as_it_is_seen`], and in the frustum. From
+/// the billiards table in the cellar all three were true. Indoors it is,
+/// eleven metres away it is, and a frustum is a cone that goes through
+/// walls, so the arcade drew the world nine times a frame three metres
+/// under a room nobody could see. Jake, 2026-12-29, stuttering from the
+/// billiards room.
+///
+/// This one is true because the corridor has a floor and a lid with no
+/// opening in either: whatever an eye above or below them is pointed at,
+/// none of this room's glass is in it. The same argument spec 0380 made
+/// for the garden, which nothing under it can see.
+///
+/// A body in the nook is on this storey and still gets the room, which is
+/// the case that rules out asking whether you are inside the corridor
+/// itself: the bookcase opens and you can see down it before you are
+/// through the door.
+pub fn at_its_level(at: Vec3) -> bool {
+    at.y > 0.0 && at.y < TALL
+}
+
 /// Everything this room draws: the shell, the two mirrors, the panes that
 /// wear them, and the lamps. Spec 0061.
 ///
@@ -912,6 +937,73 @@ pub fn draw(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Spec 0383: the cellar is indoors and near enough, and the storey is
+    /// what stops it.
+    ///
+    /// Two of the three questions the gate asked before this are shown
+    /// passing from the billiards table, so the test fails if the fourth is
+    /// ever widened to let that eye back in or taken out altogether. The
+    /// third is the frustum, which passes from there whenever you face this
+    /// way, and a cone is the one of the four that can never be argued
+    /// with.
+    ///
+    /// And the other half, without which this would hold just as well if
+    /// `at_its_level` were `false`: a body standing in the corridor is on
+    /// its storey, and so is one in the nook outside the bookcase.
+    #[test]
+    fn nothing_off_this_storey_is_asked_to_draw_the_corridor() {
+        let (middle, _) = glass_ball();
+        let far = as_far_as_it_is_seen(0.0);
+        let room = crate::room::Room::of(crate::games());
+        let places = crate::landmark::all(0.0, 0.0);
+
+        let found = |slug: &str| -> Vec3 {
+            places
+                .iter()
+                .find(|one| one.slug == slug)
+                .unwrap_or_else(|| panic!("no landmark called {}", slug))
+                .at
+                + vec3(0.0, crate::EYE, 0.0)
+        };
+
+        // **The billiards table, written out rather than taken from
+        // `landmark`.** The cellar's own landmark stands at the foot of the
+        // stair, where `out_of_doors` is true, and this is the place in that
+        // room Jake was standing when he reported it.
+        // The baths are not on this list: at forty metres the distance
+        // question already answers them, and a place two questions already
+        // refuse proves nothing about the fourth.
+        for (slug, eye) in [("the billiards table", vec3(-22.15, -3.0 + crate::EYE, -8.2))] {
+            assert!(
+                !room.out_of_doors(eye) && eye.distance(middle) <= far,
+                "{} is no longer indoors and within {:.1} of the glass, so \
+                 this test has stopped proving anything: {:.1} away",
+                slug,
+                far,
+                eye.distance(middle)
+            );
+
+            assert!(
+                !at_its_level(eye),
+                "{} is {:.2} off this corridor's floor and reads as being on \
+                 its storey, so the frame renders the world {} more times for \
+                 a room behind a ceiling",
+                slug,
+                eye.y,
+                SIDES.len() * DEEP
+            );
+        }
+
+        for slug in ["mirrors", "nook"] {
+            assert!(
+                at_its_level(found(slug)),
+                "{} is on this corridor's own storey and reads as off it, so \
+                 the mirrors go dark where they are meant to be seen",
+                slug
+            );
+        }
+    }
 
     /// Spec 0061. The plane handed to the engine is the glass's own.
     ///
