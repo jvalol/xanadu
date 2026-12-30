@@ -57,6 +57,7 @@ are all outside 0.40.
 - Every one of those lamps hangs under the surface and above the basin. — `spa::tests::every_lamp_of_the_tub_hangs_in_its_water`
 - The widened hue band still refuses a tub that is a different liquid. — `spa::tests::a_green_tub_is_still_two_liquids`
 - The tub and the pool still read as one water in two states. — `spa::tests::the_tub_and_the_pool_hold_the_same_water`
+- The tub's water is held against a picture of it. — `tests::the_tub_is_drawn`
 
 ### Verified by hand
 
@@ -67,6 +68,17 @@ are all outside 0.40.
 - The grid costs nothing: 12.60 ms of work without it and 12.58 with, 95th
   15.69 against 15.71, worst 16.49 against 16.35, interleaved at the pose
   above with `--cost`.
+
+**Nothing held the thing this changed.** The building's picture set has
+thirty-odd references and none of them has the tub in it: `baths.png` stands
+off one end of the pool and looks down its length, with the tub behind the
+camera. The whole suite passed through a change that took the water from
+pale grey to teal, hung thirty-six lamps in it and turned its glow off, and
+not a pixel of any reference moved. `tests/rooms/tub.png` is that picture,
+taken from `--go tub`, which works its camera out from `spa::tub` rather
+than keeping coordinates of its own. Put the old colour back and it fails on
+30.3% of its pixels while `the_baths_are_drawn` still passes, which is the
+gap stated as a measurement.
 
 ## Out of scope
 

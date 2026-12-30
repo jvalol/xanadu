@@ -35228,6 +35228,28 @@ mod tests {
         looks_right("baths", at, looking_at);
     }
 
+    /// Spec 0386: the hot tub, which the room's own picture has none of.
+    ///
+    /// **Because `baths.png` looks the other way.** That camera stands off
+    /// one end of the pool and looks down its fifty metres, which is the
+    /// room; the tub is behind it. Spec 0386 took the tub's water from a
+    /// pale grey to teal, hung thirty-six lamps in it and turned its glow
+    /// off, and the whole picture set passed through all of it without a
+    /// pixel moving. A sheet of water is most of what this frame is, so
+    /// what nothing held is exactly what a picture is good at.
+    ///
+    /// **The landmark's pose and not one of its own.** `--go tub` already
+    /// works the camera out from `spa::tub`: off the near edge, at the
+    /// floor, looking at the middle of the surface. Writing those three
+    /// numbers again here is the fault this building has made a dozen
+    /// times, and the tub has moved twice this month.
+    #[test]
+    fn the_tub_is_drawn() {
+        let place = landmark::of(reaches(), 1.0, "tub").expect("the tub landmark");
+
+        looks_right("tub", place.at, place.looking);
+    }
+
     /// Spec 0027: the cellar, from the middle of its floor.
     ///
     /// Where a body dropped into the room from a quarter up its own boxes
