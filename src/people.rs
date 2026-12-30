@@ -204,6 +204,21 @@ impl Look {
 /// flat, the way a billet does when the carver stops.
 pub const CUT_SIDES: u32 = 9;
 
+/// How many sides a cap of hair has.
+///
+/// **More than a body's, because what it sits on is smooth.** The skull
+/// was a lathe with the same count and the same facets, so the two
+/// agreed facet for facet and the cap covered it. A carved skull is the
+/// true ellipse, which stands proud of an eighteen-sided cap wherever
+/// that cap's facets fall away from it: what came out was a scalloped
+/// hairline with skin showing through each notch. Spec 0388.
+///
+/// Its own number and not `COAT_SIDES`, which happens to be near it:
+/// one is a loop that goes out and comes back and the other is a cap on
+/// a smooth egg, and the next change to either should not move the
+/// other.
+pub const HAIR_SIDES: u32 = 44;
+
 /// A carved head: the same egg, flattened off at the crown and squarer
 /// at the jaw, so it reads as cut from a block rather than grown.
 pub fn carved_head(v: f32) -> (f32, f32) {
@@ -758,7 +773,18 @@ pub fn hair_profile(cut: usize, v: f32) -> (f32, f32) {
     // way round the head, which is the brim of a cap and reads as one.
     // Easing the excess in over the first eighth puts the rim on the
     // scalp and lets the cap lift off it above that.
-    let proud = 1.0 + (HAIR_PROUD - 1.0) * (v / 0.125).clamp(0.0, 1.0);
+    //
+    // **On the scalp and not in it.** The rim used to ease in from
+    // flush, which was true of the circles and not of the polygons
+    // turned from them: a facet runs the chord between its corners, so
+    // a cap level with the skull has the skull through it at every
+    // facet's middle. That never showed while the skull was a lathe of
+    // the same count, since the facets fell in the same places. The
+    // carved skull is the true ellipse and the hairline came out
+    // scalloped. The floor is that inset and nothing more, which at
+    // `HAIR_SIDES` is two tenths of a millimetre.
+    let clears = 1.0 / (std::f32::consts::PI / HAIR_SIDES as f32).cos();
+    let proud = clears + (HAIR_PROUD - clears) * (v / 0.125).clamp(0.0, 1.0);
 
     (v * tall, head_profile(up).1 * proud)
 }
@@ -863,14 +889,15 @@ pub const EYE_WIDE: f32 = HEAD_WIDE * 0.109;
 pub const EYE_TALL: f32 = HEAD_WIDE * 0.071;
 pub const EYE_DEEP: f32 = HEAD_WIDE * 0.064;
 
-/// How far forward of the head's axis the face is, at a height up the
-/// head and a distance across it.
+/// How far forward of the head's axis the skull is, at a height up it
+/// and a distance across it: the ellipse the lathe turns, with
+/// `HEAD_DEEP` in it.
 ///
 /// **One number, where there were three and a half.** The eyes had a
 /// constant of their own, the brows worked theirs out in `main` from a
-/// bare 0.25 that was half the head squared, and the helm's bar read the
-/// profile straight. Each was answering the same question about the same
-/// ellipse.
+/// bare 0.25 that was half the head squared, and the helm's bar read
+/// the profile straight. Each was answering the same question about the
+/// same ellipse.
 ///
 /// **And the answer is not the profile.** `head_profile` gives how wide
 /// the head is at a height, which is the whole of the circle the lathe
@@ -879,7 +906,12 @@ pub const EYE_DEEP: f32 = HEAD_WIDE * 0.064;
 /// the face by however far the ellipse has curved away. The eyes were
 /// put at the depth of the middle and sat a centimetre off the cheek,
 /// which at a mirror is a head with its eyes glued on.
-pub fn face_at(up: f32, across: f32) -> f32 {
+///
+/// **The skull and not the face**, since spec 0388. What a nose grows
+/// out of is this; what a brow lies on is [`face_at`], which is this
+/// with the nose in it. Before the head was carved the two were the
+/// same question and this function answered both.
+pub fn skull_at(up: f32, across: f32) -> f32 {
     let wide = head_profile(up).1;
 
     if wide <= 0.0 {
@@ -889,6 +921,51 @@ pub fn face_at(up: f32, across: f32) -> f32 {
     let out = (2.0 * across / wide).clamp(-1.0, 1.0);
 
     wide * 0.5 * HEAD_DEEP * (1.0 - out * out).sqrt()
+}
+
+/// How close to the surface a march has to come before it has found it.
+///
+/// A fifth of a millimetre, which is a quarter of the finest spacing
+/// [`HEAD_APART`] will ever be carved at, so what this answers is
+/// nearer the surface than any triangle the carve can make.
+pub const TOUCHING: f32 = 0.0002;
+
+/// How far forward of the head's axis the face is, at a height up the
+/// head and a distance across it.
+///
+/// **Walked in to the surface rather than worked out.** This used to be
+/// the ellipse, which was the whole truth while the head was a lathe of
+/// one. Spec 0388 welded a nose into it, and an analytic answer about
+/// the skull is then wrong by the whole of the nose: the one place on a
+/// face where something has to be laid at the right depth is the place
+/// the formula knows nothing about.
+///
+/// **So it asks the field, which is the thing that is drawn.** A march
+/// in from well clear of the nose, stepping by whatever
+/// [`head_field`] says is safe, which is never past the surface because
+/// that field is short of the truth rather than over it. Off the nose
+/// it gives the ellipse back to within [`TOUCHING`], so the lathe head
+/// and the carved one get the same answer everywhere it matters to
+/// them both, and there is still one account of where the face is.
+pub fn face_at(up: f32, across: f32) -> f32 {
+    let y = up.clamp(0.0, 1.0) * HEAD_TALL;
+    // clear of the nose at its proudest, whatever height this is
+    let mut out = skull_at(up, across) + NOSE_WIDE * NOSE_DEEP + NOSE_ROUND;
+
+    for _ in 0..24 {
+        let far = head_field(glam::vec3(across, y, -out));
+
+        if far <= TOUCHING {
+            return out.max(0.0);
+        }
+        out -= far.max(TOUCHING);
+
+        if out <= 0.0 {
+            return 0.0;
+        }
+    }
+
+    out.max(0.0)
 }
 
 /// Where a flat thing laid across the face sits, and how far it has to be
@@ -962,44 +1039,6 @@ pub const NOSE_DEEP: f32 = 1.5;
 /// millimetres past the brow, which is what a nose does.
 pub const NOSE_PROUD: f32 = 0.004;
 
-/// The nose, turned: widest at the nostrils, rounded off under them and
-/// narrowing to nothing at the root between the eyes.
-///
-/// **A turned form and not a box.** The first one was a cube, which is a
-/// flat lit panel the width of the face's middle third: what it read as
-/// was a visor, and Jake has had that answer out of this head once
-/// already over the brows. A round section takes the light across it the
-/// way a nose does and needs no shading of its own.
-pub fn nose_profile(v: f32) -> (f32, f32) {
-    let v = v.clamp(0.0, 1.0);
-    let tall = (NOSE_TO - NOSE_FROM) * HEAD_TALL;
-    // rounded off under the nostrils, so the tip is a tip
-    let tip = (v / 0.22).clamp(0.0, 1.0).powf(0.45);
-    // and closing at the root, which is what keeps the open end of the
-    // turn out of the face
-    let root = (1.0 - v).powf(0.3);
-
-    (v * tall, NOSE_WIDE * tip * root)
-}
-
-/// Where the nose's axis starts and how far it leans: how far forward of
-/// the head's axis the base of it sits, and the lean in radians, base
-/// forward.
-///
-/// **Two depths and not an angle.** A nose runs into the face where it
-/// starts, between the eyes, and stands `NOSE_PROUD` clear of it at the
-/// base; the lean is whatever carries it from the one to the other.
-/// Written down as a third constant it would agree with those two today
-/// and the first change to the head's shape would leave the nose hanging
-/// off the face or sunk in it.
-pub fn nose_ridge() -> (f32, f32) {
-    let root = face_at(NOSE_TO, 0.0);
-    let tip = face_at(NOSE_FROM, 0.0) + NOSE_PROUD;
-    let long = (NOSE_TO - NOSE_FROM) * HEAD_TALL;
-
-    (tip, ((tip - root) / long).atan())
-}
-
 /// The mouth, which is a line and not a hole.
 ///
 /// Halfway between the base of the nose and the chin is the lower lip,
@@ -1044,6 +1083,137 @@ pub fn beard_profile(v: f32) -> (f32, f32) {
     let up = v.clamp(0.0, 1.0) * BEARD_TO;
 
     (up * HEAD_TALL, head_profile(up).1 * BEARD_PROUD)
+}
+
+/// How far `point` is from a head, negative inside it, in the head's
+/// own frame: y up from under the jaw, **`-z` the way the face looks**,
+/// and the depth already in it, so what draws this scales it evenly.
+///
+/// **The face looks along `-z` and not `+z`, which is the third time
+/// that sign has cost a day.** A figure is turned by
+/// `Quat::from_rotation_y(-facing)`, which carries a mesh's own `+z` to
+/// `(-sin, 0, cos)`, and the way somebody faces is `ahead`, which is
+/// `(sin, 0, -cos)`: the negative of it. Nothing on this body had a
+/// front before, because a lathe is the same all the way round, so the
+/// first thing that did went on the back of the head and drew a
+/// perfectly good nose where nobody stands. Spec 0387 had the same sign
+/// wrong in both close-ups of a dressed figure.
+///
+/// **The nose is in the head rather than on it.** Spec 0387 opened the
+/// coat for the reason spec 0076 gives: what reads as a thing somebody
+/// is wearing is the edges. A face is the same argument one layer
+/// further in. A nose laid on a skull is two surfaces passing through
+/// each other, and they meet along a curve with no shading of its own,
+/// so one side of the join is the skull's normals and the other side
+/// is the nose's and the brightness steps rather than turns. That is
+/// the fault the knight had in its muzzle and the one no number moved:
+/// see `chess::knight_field`.
+///
+/// **And nothing is hollowed out of it.** Sockets were tried here and
+/// taken out again on 2026-12-30. A hollow's upper surface faces up
+/// into whatever is lit overhead, so what came out under the brows was
+/// two pale almonds that read as swelling rather than as shadow. A
+/// hollow wants its light coming from above the face; in this building
+/// it comes off a ceiling, and in the village off a whole sky.
+///
+/// **Carved at startup**, the way the knight is, so it costs a
+/// fraction of a second when the building opens and nothing per frame.
+pub fn head_field(point: Vec3) -> f32 {
+    crate::carve::welded(skull_field(point), nose_field(point), NOSE_ROUND)
+}
+
+/// The skull: [`head_profile`]'s own ellipse with the jaw taper in it,
+/// turned and then stretched `HEAD_DEEP` through.
+///
+/// **Read at the point's own height and not written again.** The lathe
+/// and this have to be the same egg, or a hat sits on one and a face on
+/// the other.
+pub fn skull_field(point: Vec3) -> f32 {
+    let up = (point.y / HEAD_TALL).clamp(0.0, 1.0);
+    let round = (1.0 - (2.0 * up - 1.0).powi(2)).max(0.0).sqrt();
+    // the jaw taper, and nothing else: `head_profile` is the ellipse
+    // times the taper, so dividing the one by the other leaves the
+    // taper, and this egg carries the ellipse itself.
+    //
+    // **Against the ellipse at this height and not against the widest
+    // part.** Taken against the middle it came out 1.0 at the eyes, so
+    // the carved skull was the full `HEAD_WIDE` where the lathe is
+    // `HEAD_WIDE` times the taper: two and a half millimetres fatter
+    // all the way round. Which is a hair cap scalloped by the skull
+    // coming through it, and every brow, eye and lip laid on the chord
+    // of an ellipse the head had outgrown.
+    let narrow = match round > 1e-3 {
+        true => (head_profile(up).1 / (HEAD_WIDE * round)).clamp(0.5, 1.0),
+        false => 1.0,
+    };
+    let semi = glam::vec3(
+        HEAD_WIDE * 0.5 * narrow,
+        HEAD_TALL * 0.5,
+        HEAD_WIDE * HEAD_DEEP * 0.5 * narrow,
+    );
+
+    crate::carve::egg(point, glam::vec3(0.0, HEAD_TALL * 0.5, 0.0), semi)
+}
+
+/// How far the nose stands clear of the cheek at the root, as a share
+/// of its width at the nostrils, and how much the join is rounded.
+///
+/// **A fillet and not a crease.** A nose runs into the cheek over
+/// about half a centimetre; welded tighter than that it is a tube
+/// stuck on a face, and wider it is a muzzle.
+pub const NOSE_ROOT: f32 = 0.28;
+pub const NOSE_ROUND: f32 = 0.0035;
+/// And how far the underside of the nostrils is rounded off.
+pub const NOSE_UNDER: f32 = 0.0030;
+
+/// The nose, as a tapered rod from the nostrils up to the root between
+/// the eyes.
+///
+/// **Two points and not a point and an angle**, which is the argument
+/// `nose_ridge` already makes for the lathe this replaces: a nose runs
+/// into the face where it starts and stands `NOSE_PROUD` clear of it at
+/// the base, and anything else is a third number that agrees with those
+/// two today and not after the next change to the skull.
+pub fn nose_field(point: Vec3) -> f32 {
+    let base = glam::vec3(
+        0.0,
+        NOSE_FROM * HEAD_TALL,
+        -(skull_at(NOSE_FROM, 0.0) + NOSE_PROUD),
+    );
+    let root = glam::vec3(0.0, NOSE_TO * HEAD_TALL, -skull_at(NOSE_TO, 0.0));
+
+    let ridge = crate::carve::rod(
+        point,
+        base,
+        root,
+        NOSE_WIDE * 0.5,
+        NOSE_WIDE * 0.5 * NOSE_ROOT,
+        glam::vec3(1.0, 1.0, NOSE_DEEP),
+    );
+
+    // and cut off level at the nostrils, since a rod has a round end
+    // and a nose does not hang a hemisphere below its own base. Left
+    // round, that end reached `NOSE_WIDE` half-widths down the lip,
+    // which is `MOUST_UP`, and a moustache laid on the face there came
+    // out two centimetres clear of it on the nose.
+    crate::carve::hollowed(ridge, point.y - NOSE_FROM * HEAD_TALL, NOSE_UNDER)
+}
+
+/// The box the head is carved in, and how far apart the samples are.
+///
+/// **The nose stands past the skull and the box has to hold it**, or
+/// the tip is clipped flat by the edge of the grid.
+pub const HEAD_APART: f32 = 0.0020;
+
+pub fn head_box() -> (Vec3, Vec3) {
+    let out = HEAD_WIDE * 0.5 + NOSE_ROUND;
+    let fore = skull_at(NOSE_FROM, 0.0) + NOSE_PROUD + NOSE_WIDE * 0.5 * NOSE_DEEP + NOSE_ROUND;
+    let back = HEAD_WIDE * 0.5 * HEAD_DEEP + NOSE_ROUND;
+
+    (
+        glam::vec3(-out, -NOSE_ROUND, -fore),
+        glam::vec3(out, HEAD_TALL + NOSE_ROUND, back),
+    )
 }
 
 /// What is on somebody's lower face.
@@ -5361,21 +5531,188 @@ mod tests {
         );
     }
 
+    /// The carved skull is the lathe's own egg.
+    ///
+    /// **Which is the whole of why the rest of the face lands.** Every
+    /// brow, eye and lip is laid at a depth `skull_at` works out off
+    /// `head_profile`, and that is only where the head is if the thing
+    /// drawn agrees. The first carve took the ellipse at full
+    /// `HEAD_WIDE` and left the jaw taper out of it, so the skull was
+    /// two and a half millimetres fatter than the lathe all the way
+    /// round: the hair scalloped, and every chip on the face sank into
+    /// it. Nothing in the picture said two and a half millimetres; what
+    /// it said was that a carved head looks worse.
+    #[test]
+    fn the_carved_skull_is_the_lathes_own_egg() {
+        for step in 1..20 {
+            let up = step as f32 / 20.0;
+            let y = up * super::HEAD_TALL;
+            // across, where the lathe says the rim is
+            let rim = super::head_profile(up).1 * 0.5;
+            // and through, where `skull_at` says the face is
+            let deep = super::skull_at(up, 0.0);
+
+            for (which, at) in [
+                ("across", glam::vec3(rim, y, 0.0)),
+                ("through", glam::vec3(0.0, y, -deep)),
+            ] {
+                let off = super::skull_field(at);
+
+                assert!(
+                    off.abs() < 0.0015,
+                    "{} the way up, {which}, the lathe's surface is {:.4} from the carved one",
+                    up,
+                    off
+                );
+            }
+        }
+    }
+
+    /// `face_at` answers about the head and not about the skull.
+    ///
+    /// **The two differ by exactly one nose, and that is the point.**
+    /// Off the nose a march into the field has to give the ellipse back,
+    /// or everything laid on a face moves for no reason. On it, the
+    /// ellipse is wrong by two centimetres, which is the one place on a
+    /// head where a thing laid at the wrong depth is inside it.
+    #[test]
+    fn face_at_asks_the_head_and_not_the_skull() {
+        let loose = super::TOUCHING * 3.0;
+
+        for (up, across) in [
+            (0.20f32, 0.0f32),
+            (0.265, 0.0),
+            (super::MOUST_UP, 0.0),
+            (0.50, 0.030),
+            (0.57, 0.030),
+            (0.80, 0.0),
+        ] {
+            let (face, skull) = (super::face_at(up, across), super::skull_at(up, across));
+
+            assert!(
+                (face - skull).abs() < loose,
+                "off the nose at {:.3} by {:.3} the face is {:.4} and the skull {:.4}",
+                up,
+                across,
+                face,
+                skull
+            );
+        }
+
+        let on = super::face_at(super::NOSE_FROM, 0.0) - super::skull_at(super::NOSE_FROM, 0.0);
+
+        assert!(
+            on > 0.015,
+            "the nose stands {:.4} off the skull, which is not a nose",
+            on
+        );
+    }
+
+    /// And the nose stops level at the nostrils.
+    ///
+    /// **Because a rod has a round end and a nose does not.** The ridge
+    /// is a tapered rod, whose lower cap is a half-egg `NOSE_WIDE`
+    /// across hanging below its own base: it reached `MOUST_UP`, so a
+    /// moustache laid on the face came out two centimetres clear of it,
+    /// off the side of the nose.
+    #[test]
+    fn the_nose_stops_level_at_the_nostrils() {
+        let under = super::NOSE_FROM - super::NOSE_WIDE / super::HEAD_TALL;
+
+        for step in 0..=8 {
+            let up = under + (super::MOUST_UP - under) * step as f32 / 8.0;
+            let proud = super::face_at(up, 0.0) - super::skull_at(up, 0.0);
+
+            assert!(
+                proud < 0.002,
+                "{:.3} up the head, under the nostrils at {:.3}, the face stands {:.4} off \
+                 the skull",
+                up,
+                super::NOSE_FROM,
+                proud
+            );
+        }
+    }
+
+    /// A cap of hair covers the skull between its own facets.
+    ///
+    /// **A radius is not a cover.** `the_hair_sits_outside_the_head_all_the_way_round`
+    /// compares the two profiles, which is true of the circles and not
+    /// of the polygons turned from them: a cap's facet runs the chord
+    /// between its corners, so its middle is `cos(pi / sides)` of the
+    /// radius. Against a lathe of the same count that never showed,
+    /// because the skull's facets fell in the same places. Against a
+    /// carved skull, which is the true ellipse, every facet midpoint is
+    /// a notch of skin through the hairline.
+    #[test]
+    fn a_cap_covers_the_skull_between_its_own_facets() {
+        let middle = (std::f32::consts::PI / super::HAIR_SIDES as f32).cos();
+
+        for (cut, (from, _)) in super::CUTS.iter().enumerate() {
+            for step in 0..=20 {
+                let v = step as f32 / 20.0;
+                let up = from + v * (1.0 - from);
+                let skull = super::head_profile(up).1;
+                let hair = super::hair_profile(cut, v).1;
+
+                assert!(
+                    hair * middle >= skull,
+                    "cut {} at {:.2}: a cap {:.4} across runs {:.4} at its facets, over a \
+                     skull {:.4} across",
+                    cut,
+                    up,
+                    hair,
+                    hair * middle,
+                    skull
+                );
+            }
+        }
+    }
+
+    /// And the head is carved inside its own box.
+    ///
+    /// **Or the nose is clipped off flat by the edge of the grid**,
+    /// which is a thing that leaves no error behind it and looks like a
+    /// decision somebody made.
+    #[test]
+    fn the_head_is_carved_inside_its_own_box() {
+        let (low, high) = super::head_box();
+        let cut = blitzkit::mesh::MeshData::carved(low, high, super::HEAD_APART, super::head_field);
+        let (mut least, mut most) = (glam::Vec3::splat(f32::MAX), glam::Vec3::splat(f32::MIN));
+
+        for vertex in &cut.vertices {
+            let at = glam::Vec3::from(vertex.position);
+
+            least = least.min(at);
+            most = most.max(at);
+        }
+
+        let clear = super::HEAD_APART;
+
+        assert!(
+            least.cmpgt(low + clear).all() && most.cmplt(high - clear).all(),
+            "a head carved in {:?} .. {:?} reaches {:?} .. {:?}",
+            low,
+            high,
+            least,
+            most
+        );
+    }
+
     /// The nose stands clear of the brow above it.
     ///
     /// **Which is the whole of what a nose does.** A ridge that reaches
     /// only as far forward as the forehead is a crease, and from the side
     /// it is nothing at all.
+    ///
+    /// **Asked of the face and not of the parts it was made from.**
+    /// This used to add the lathe's own stand-off to the widest ring of
+    /// its profile, which was arithmetic about two numbers rather than
+    /// a question about a surface. `face_at` walks in to the field now,
+    /// so what it answers is where the head actually is. Spec 0388.
     #[test]
     fn the_nose_stands_clear_of_the_brow_above_it() {
-        let (stands, _) = super::nose_ridge();
-        let mut widest: f32 = 0.0;
-
-        for n in 0..=40 {
-            widest = widest.max(super::nose_profile(n as f32 / 40.0).1);
-        }
-
-        let tip = stands + widest * 0.5 * super::NOSE_DEEP;
+        let tip = super::face_at(super::NOSE_FROM, 0.0);
         let brow = super::face_at(super::BROW_UP, 0.0);
 
         assert!(
@@ -5383,51 +5720,6 @@ mod tests {
             "the nose reaches {:.4} and the brow {:.4}",
             tip,
             brow
-        );
-    }
-
-    /// And the back of it stays inside the head.
-    ///
-    /// **Or the nose is stuck on rather than grown.** Half the turn is
-    /// behind its own axis, and where that half is in front of the cheek
-    /// what you see from the side is the back of a nose with daylight
-    /// under it.
-    ///
-    /// Only where there is a nose to see: the form closes to a point at
-    /// the tip and again at the root, and a point sitting a few
-    /// millimetres proud of the face is the tip doing its job.
-    #[test]
-    fn the_back_of_the_nose_stays_inside_the_head() {
-        let (stands, lean) = super::nose_ridge();
-        let long = (super::NOSE_TO - super::NOSE_FROM) * super::HEAD_TALL;
-        let mut looked = 0;
-
-        for n in 0..=40 {
-            let v = n as f32 / 40.0;
-            let round = super::nose_profile(v).1 * 0.5 * super::NOSE_DEEP;
-
-            if round < 0.004 {
-                continue;
-            }
-
-            let up = super::NOSE_FROM + (super::NOSE_TO - super::NOSE_FROM) * v;
-            let axis = stands - v * long * lean.sin();
-            let cheek = super::face_at(up, 0.0);
-            looked += 1;
-
-            assert!(
-                axis - round < cheek,
-                "a fifth {:.2} up the nose its back is at {:.4} and the face at {:.4}",
-                v,
-                axis - round,
-                cheek
-            );
-        }
-
-        assert!(
-            looked > 30,
-            "only {} heights up the nose had any width",
-            looked
         );
     }
 

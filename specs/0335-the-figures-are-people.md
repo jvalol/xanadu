@@ -505,8 +505,8 @@ centimetre and a half.
   `people::tests::a_brow_shows_along_its_whole_length`
 - The nose reaches past the brow above it. —
   `people::tests::the_nose_stands_clear_of_the_brow_above_it`
-- And the back of it stays inside the head. —
-  `people::tests::the_back_of_the_nose_stays_inside_the_head`
+- ~~And the back of it stays inside the head.~~ Struck by spec 0388: a
+  nose welded into the skull has no back, which is what the weld is for.
 - The mouth, the moustache and the base of the nose each have skin
   between them. —
   `people::tests::nothing_on_the_lower_face_lands_on_anything_else`

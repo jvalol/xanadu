@@ -16,6 +16,7 @@ mod brook;
 mod cabin;
 mod cabinet;
 mod carpet;
+mod carve;
 mod cascada;
 mod cellar;
 mod chapel;
@@ -2065,7 +2066,6 @@ struct Arcade {
     shirt: Option<MeshId>,
     head: Option<MeshId>,
     hair: [Option<MeshId>; people::CUTS.len()],
-    nose: Option<MeshId>,
     beard: Option<MeshId>,
     collar: Option<MeshId>,
     /// A plain band of cloth or leather: the belt, the hem and both
@@ -3352,7 +3352,6 @@ impl Arcade {
             sky_peak: Vec3::ONE,
             carved_head: None,
             hair: [None; people::CUTS.len()],
-            nose: None,
             beard: None,
             collar: None,
             band: None,
@@ -10997,7 +10996,7 @@ impl Arcade {
         // them, so the body is built in its own terms and then turned.
         let (carved_head, cloak, helm, horn) = (self.carved_head, self.cloak, self.helm, self.horn);
         let (helm_band, brooch) = (self.helm_band, self.brooch);
-        let (hair, nose, beard, collar) = (self.hair, self.nose, self.beard, self.collar);
+        let (hair, beard, collar) = (self.hair, self.beard, self.collar);
         // and what anybody on a round is carrying. Spec 0073.
         let (pail, log, sack) = (self.pail, self.log, self.sack);
         let neck = self.neck;
@@ -11394,15 +11393,20 @@ impl Arcade {
                 );
             }
 
+            // **The carved head has its depth in the mesh**, so it takes
+            // an even scale where the carving's lathe takes `skull`.
+            // Spec 0388.
+            let (face, face_scale) = match (carved, carved_head) {
+                (true, Some(cut)) => (cut, skull),
+                _ => (head, Vec3::splat(built.wide)),
+            };
+
             scene.push_material(
-                match (carved, carved_head) {
-                    (true, Some(cut)) => cut,
-                    _ => head,
-                },
+                face,
                 &rides(
                     Transform::at(up_to(people::HEAD_FROM))
                         .with_rotation(held)
-                        .with_scale(skull),
+                        .with_scale(face_scale),
                 ),
                 skin,
                 aim::NO_SHINE,
@@ -11579,35 +11583,6 @@ impl Arcade {
                         cube,
                         &rides(laid(people::BROW_UP, near, far, hand, size)),
                         whisker,
-                        aim::NO_SHINE,
-                    );
-                }
-
-                // **A nose, which is what the bottom two thirds of this
-                // face was missing.** Jake, 2026-12-21: *there's no hair
-                // or facial features.* Eyes and brows alone leave a head
-                // blank from the cheekbones down, and the blank is the
-                // last of the doll. The same colour as the face, because
-                // a nose is the face: what shows it is the light coming
-                // off a ridge that leans out where the cheek goes back.
-                if let Some(nose) = nose {
-                    let (stands, lean) = people::nose_ridge();
-
-                    scene.push_material(
-                        nose,
-                        &rides(
-                            Transform::at(
-                                up_to(people::HEAD_FROM + people::HEAD_TALL * people::NOSE_FROM)
-                                    + faces * (stands * built.wide),
-                            )
-                            .with_rotation(held * glam::Quat::from_rotation_x(lean))
-                            .with_scale(vec3(
-                                built.wide,
-                                built.wide,
-                                built.wide * people::NOSE_DEEP,
-                            )),
-                        ),
-                        skin,
                         aim::NO_SHINE,
                     );
                 }
@@ -18587,17 +18562,25 @@ impl Game for Arcade {
         // reads the torso's own so the two cannot come apart. Spec 0387.
         self.shirt =
             Some(renderer.add_mesh(&cellar::turned(people::SIDES, 8, people::shirt_profile)));
-        self.head =
-            Some(renderer.add_mesh(&cellar::turned(people::SIDES, 16, people::head_profile)));
+        // **A head is carved and not turned, since spec 0388.** A nose
+        // laid on a lathe is two surfaces passing through each other,
+        // and they meet along a curve with no shading of its own. See
+        // `people::head_field`.
+        let (low, high) = people::head_box();
+
+        self.head = Some(renderer.add_mesh(&blitzkit::mesh::MeshData::carved(
+            low,
+            high,
+            people::HEAD_APART,
+            people::head_field,
+        )));
         for (cut, mesh) in self.hair.iter_mut().enumerate() {
             *mesh = Some(
-                renderer.add_mesh(&cellar::turned(people::SIDES, 10, move |v| {
+                renderer.add_mesh(&cellar::turned(people::HAIR_SIDES, 10, move |v| {
                     people::hair_profile(cut, v)
                 })),
             );
         }
-        self.nose =
-            Some(renderer.add_mesh(&cellar::turned(people::SIDES, 8, people::nose_profile)));
         self.beard =
             Some(renderer.add_mesh(&cellar::turned(people::SIDES, 8, people::beard_profile)));
         self.collar =

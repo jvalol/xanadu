@@ -1171,32 +1171,6 @@ pub fn king_profile(v: f32) -> (f32, f32) {
     )
 }
 
-/// How far `point` is from a rod: the line from `from` to `to` with a
-/// round end at either end, `near` thick at the first and `far` at the
-/// second, in a frame stretched by `section` so that a section can be
-/// an ellipse rather than a circle. `section` is how many times the
-/// thickness the rod measures across, up and fore and aft, so
-/// `vec3(0.7, 1.0, 1.2)` is the blade a muzzle is.
-///
-/// Not a true distance once `section` is not all ones, since a
-/// stretched frame does not measure distances. What comes back is
-/// scaled so it is never further than the truth, which is all a
-/// carving asks of a field.
-fn rod(point: Vec3, from: Vec3, to: Vec3, near: f32, far: f32, section: Vec3) -> f32 {
-    let section = section.max(Vec3::splat(0.05));
-    let squash = Vec3::ONE / section;
-    let (point, from, to) = (point * squash, from * squash, to * squash);
-
-    let along = to - from;
-    let how_far = match along.length_squared() > 1e-12 {
-        true => ((point - from).dot(along) / along.length_squared()).clamp(0.0, 1.0),
-        false => 0.0,
-    };
-    let thick = near + (far - near) * how_far;
-
-    ((point - from).distance(along * how_far) - thick) * section.min_element().min(1.0)
-}
-
 /// How far `point` is from a round slab between two heights, `across`
 /// wide, with its rim rounded by `round`.
 fn slab(point: Vec3, low: f32, high: f32, across: f32, round: f32) -> f32 {
@@ -1204,25 +1178,6 @@ fn slab(point: Vec3, low: f32, high: f32, across: f32, round: f32) -> f32 {
     let up = (point.y - (low + high) * 0.5).abs() - (high - low) * 0.5 + round;
 
     out.max(up).min(0.0) + vec2(out.max(0.0), up.max(0.0)).length() - round
-}
-
-/// The nearer of two fields, rounded off over `round` where they meet.
-///
-/// This is the whole reason the knight is a field. Two surfaces that
-/// pass through each other meet along a curve carrying no shading of
-/// its own: one side of it is one surface's normals and the other side
-/// is the other's, so the brightness steps rather than turns. Two
-/// fields welded meet in a fillet, which has a slope all the way
-/// across it and reads as carved.
-fn welded(a: f32, b: f32, round: f32) -> f32 {
-    let how_far = (0.5 + 0.5 * (b - a) / round.max(1e-6)).clamp(0.0, 1.0);
-
-    b + (a - b) * how_far - round * how_far * (1.0 - how_far)
-}
-
-/// `solid` with `hollow` taken out of it, the cut rounded the same way.
-fn hollowed(solid: f32, hollow: f32, round: f32) -> f32 {
-    -welded(-solid, hollow, round)
 }
 
 /// How far `point` is from the knight, negative inside it, in the
@@ -1253,7 +1208,7 @@ pub fn knight_field(point: Vec3) -> f32 {
     let foot = slab(point, 0.0, 0.0062, 0.0300, 0.0024);
 
     // the neck, in two lengths since a neck curves and a rod does not
-    let chest = rod(
+    let chest = crate::carve::rod(
         point,
         vec3(0.0, 0.0050, -0.0010),
         vec3(0.0, 0.0270, -0.0042),
@@ -1261,7 +1216,7 @@ pub fn knight_field(point: Vec3) -> f32 {
         0.0078,
         vec3(1.00, 1.00, 1.20),
     );
-    let neck = rod(
+    let neck = crate::carve::rod(
         point,
         vec3(0.0, 0.0270, -0.0042),
         vec3(0.0, 0.0500, -0.0082),
@@ -1270,7 +1225,7 @@ pub fn knight_field(point: Vec3) -> f32 {
         vec3(1.00, 1.00, 1.14),
     );
     // the crest the mane grows on, a blade along the back of the neck
-    let crest = rod(
+    let crest = crate::carve::rod(
         point,
         vec3(0.0, 0.0200, -0.0098),
         vec3(0.0, 0.0510, -0.0046),
@@ -1279,9 +1234,9 @@ pub fn knight_field(point: Vec3) -> f32 {
         vec3(0.80, 1.00, 0.75),
     );
 
-    let mut body = welded(foot, chest, 0.0060);
-    body = welded(body, neck, 0.0070);
-    body = welded(body, crest, 0.0022);
+    let mut body = crate::carve::welded(foot, chest, 0.0060);
+    body = crate::carve::welded(body, neck, 0.0070);
+    body = crate::carve::welded(body, crest, 0.0022);
 
     // the mane: locks down the crest rather than one sausage, which is
     // what spec 0372 is about and what no ring at a height could be
@@ -1290,9 +1245,9 @@ pub fn knight_field(point: Vec3) -> f32 {
         let root = vec3(0.0, 0.0225 + 0.0300 * how_far, -0.0098 - 0.0030 * how_far);
         let tip = root + vec3(0.0, -0.0042, -0.0050);
 
-        body = welded(
+        body = crate::carve::welded(
             body,
-            rod(point, root, tip, 0.0038, 0.0014, vec3(0.55, 1.00, 0.80)),
+            crate::carve::rod(point, root, tip, 0.0038, 0.0014, vec3(0.55, 1.00, 0.80)),
             0.0014,
         );
     }
@@ -1300,7 +1255,7 @@ pub fn knight_field(point: Vec3) -> f32 {
     // the head: a skull with the ears on it, a cheek under and behind
     // that, the face running down and forward off the brow, and the jaw
     // back from the chin, which is the mass no sweep could hold
-    let skull = rod(
+    let skull = crate::carve::rod(
         point,
         vec3(0.0, 0.0516, -0.0004),
         vec3(0.0, 0.0480, 0.0106),
@@ -1308,7 +1263,7 @@ pub fn knight_field(point: Vec3) -> f32 {
         0.0076,
         vec3(0.96, 1.00, 1.26),
     );
-    let cheek = rod(
+    let cheek = crate::carve::rod(
         point,
         vec3(0.0, 0.0446, 0.0016),
         vec3(0.0, 0.0402, 0.0092),
@@ -1318,7 +1273,7 @@ pub fn knight_field(point: Vec3) -> f32 {
     );
     // **A blade and not a tube.** A horse's face is half again as deep
     // as it is wide, and a round muzzle is what reads as a seal.
-    let face = rod(
+    let face = crate::carve::rod(
         point,
         vec3(0.0, 0.0484, 0.0096),
         vec3(0.0, 0.0336, 0.0252),
@@ -1326,7 +1281,7 @@ pub fn knight_field(point: Vec3) -> f32 {
         0.0058,
         vec3(0.64, 1.00, 1.15),
     );
-    let nose = rod(
+    let nose = crate::carve::rod(
         point,
         vec3(0.0, 0.0336, 0.0252),
         vec3(0.0, 0.0304, 0.0254),
@@ -1334,7 +1289,7 @@ pub fn knight_field(point: Vec3) -> f32 {
         0.0046,
         vec3(0.80, 1.00, 0.96),
     );
-    let jaw = rod(
+    let jaw = crate::carve::rod(
         point,
         vec3(0.0, 0.0306, 0.0246),
         vec3(0.0, 0.0414, 0.0086),
@@ -1343,13 +1298,13 @@ pub fn knight_field(point: Vec3) -> f32 {
         vec3(0.76, 1.00, 1.05),
     );
 
-    let mut head = welded(skull, cheek, 0.0060);
-    head = welded(head, face, 0.0055);
-    head = welded(head, nose, 0.0040);
-    head = welded(head, jaw, 0.0045);
+    let mut head = crate::carve::welded(skull, cheek, 0.0060);
+    head = crate::carve::welded(head, face, 0.0055);
+    head = crate::carve::welded(head, nose, 0.0040);
+    head = crate::carve::welded(head, jaw, 0.0045);
 
     for hand in [1.0f32, -1.0] {
-        let ear = rod(
+        let ear = crate::carve::rod(
             point,
             vec3(0.0062 * hand, 0.0506, -0.0010),
             vec3(0.0106 * hand, 0.0646, -0.0060),
@@ -1358,19 +1313,19 @@ pub fn knight_field(point: Vec3) -> f32 {
             vec3(1.00, 1.00, 0.80),
         );
 
-        head = welded(head, ear, 0.0030);
+        head = crate::carve::welded(head, ear, 0.0030);
     }
 
     // **The head is welded on tight.** Within a part the fillets are
     // generous, and the one join meant to be seen is where the jaw
     // leaves the neck, which is the throat.
-    let mut knight = welded(body, head, 0.0018);
+    let mut knight = crate::carve::welded(body, head, 0.0018);
 
     // **A mouth, and it sits on the skin.** The groove's own middle is
     // put at the muzzle's lower front rather than inside it: a cutter
     // laid down the middle of the nose drills a tunnel out through
     // both cheeks, which is what the first one did.
-    let mouth = rod(
+    let mouth = crate::carve::rod(
         point,
         vec3(-0.0090, 0.0276, 0.0290),
         vec3(0.0090, 0.0276, 0.0290),
@@ -1378,7 +1333,7 @@ pub fn knight_field(point: Vec3) -> f32 {
         0.0014,
         vec3(1.00, 0.80, 1.00),
     );
-    knight = hollowed(knight, mouth, 0.0006);
+    knight = crate::carve::hollowed(knight, mouth, 0.0006);
 
     // a nostril and an eye either side, both grazing the skin for the
     // same reason
@@ -1386,9 +1341,9 @@ pub fn knight_field(point: Vec3) -> f32 {
         let nostril = vec3(0.0033 * hand, 0.0322, 0.0272);
         let eye = vec3(0.0072 * hand, 0.0468, 0.0114);
 
-        knight = hollowed(
+        knight = crate::carve::hollowed(
             knight,
-            rod(
+            crate::carve::rod(
                 point,
                 nostril,
                 nostril,
@@ -1398,9 +1353,9 @@ pub fn knight_field(point: Vec3) -> f32 {
             ),
             0.0006,
         );
-        knight = hollowed(
+        knight = crate::carve::hollowed(
             knight,
-            rod(point, eye, eye, 0.0019, 0.0019, vec3(1.00, 0.72, 1.55)),
+            crate::carve::rod(point, eye, eye, 0.0019, 0.0019, vec3(1.00, 0.72, 1.55)),
             0.0005,
         );
     }
