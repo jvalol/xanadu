@@ -837,6 +837,18 @@ pub fn cloak_floor(build: &Build, seat: f32, stance: &crate::gesture::Stance) ->
 /// How round a fold the cloth makes where it comes to rest.
 pub const CLOAK_POOLS: f32 = 0.05;
 
+/// How far above what it is lying on the cloth actually comes to rest.
+///
+/// **Jake, 2026-12-31, on a second clip of the same figure:** *while
+/// sitting the figure still clips through the surfaces of the bench.*
+/// Nothing of it was below the plank: the hem was laid *on* it, which
+/// put a wide flat sheet of cloth in exactly the plane of the bench's
+/// top face, and two exposed faces in one plane speckle as you walk.
+/// This building has made that mistake seven times and this is the
+/// eighth, in a new disguise: resting on a surface is the one case
+/// where getting the height exactly right is the thing that breaks it.
+pub const CLOAK_RESTS: f32 = 0.006;
+
 pub fn cloak_open(v: f32, on: &Wearing, side: f32) -> f32 {
     let gap = cloak_gap(v);
     let leg = usize::from(side < 0.0);
@@ -1009,7 +1021,11 @@ pub fn cloak_worn(u: f32, v: f32, on: &Wearing) -> glam::Vec3 {
     // it, which it cannot if the seat has the last word. Checked both
     // ways in `a_seated_cloak_does_not_hang_through_the_bench`.
     let hangs = match on.rests_on {
-        Some(floor) => glam::vec3(hangs.x, lifted(hangs.y, floor, CLOAK_POOLS), hangs.z),
+        Some(floor) => glam::vec3(
+            hangs.x,
+            lifted(hangs.y, floor + CLOAK_RESTS / on.build.tall, CLOAK_POOLS),
+            hangs.z,
+        ),
         None => hangs,
     };
 
@@ -5831,7 +5847,11 @@ mod tests {
     #[test]
     fn a_seated_cloak_does_not_hang_through_the_bench() {
         let seat = crate::valhalla::BENCH_HIGH;
-        let mut worst = (0.0f32, 0usize, 0.0f32);
+        // the closest the cloth comes to the plank, which is above it
+        // and so a negative depth: started at nothing, a sheet that
+        // never reaches the seat would leave this at nought and read
+        // as a sheet lying exactly on it
+        let mut worst = (f32::MIN, 0usize, 0.0f32);
 
         for seed in 0..60usize {
             let build = built(seed);
@@ -5874,10 +5894,10 @@ mod tests {
             }
         }
 
-        // the cloth is laid *on* the seat, so this is a number sitting
-        // on nought and the bar is a float's width
+        // the cloth is laid a hair *above* the seat and never below,
+        // so this is a number sitting on `-CLOAK_RESTS`
         assert!(
-            worst.0 < 1e-4,
+            worst.0 < -CLOAK_RESTS * 0.5,
             "build {} in a wind of {:.2} puts the cloth {:.4} into a bench {:.2} high",
             worst.1,
             worst.2,
