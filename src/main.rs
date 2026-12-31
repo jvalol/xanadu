@@ -17945,6 +17945,26 @@ impl Game for Arcade {
                         [swung, bent]
                     });
 
+                    // **In the right, which is where the draw puts
+                    // one.** A seated figure sets it down beside them
+                    // instead, and a thing on the floor is nothing the
+                    // cloak can reach.
+                    let carried = [
+                        doing
+                            .holding
+                            .filter(|_| doing.seated.is_none())
+                            .map(|load| {
+                                let (wide, long) = load.size();
+
+                                people::Carried {
+                                    along: people::hangs_plumb(stance.lean),
+                                    long,
+                                    round: wide * 0.5,
+                                }
+                            }),
+                        None,
+                    ];
+
                     people::Wearing::on(
                         people::built(shade),
                         lean,
@@ -17953,6 +17973,7 @@ impl Game for Arcade {
                         // wearers lean one way
                         people::WIND_FROM - (doing.facing + stance.turn),
                         arms,
+                        carried,
                     )
                 })
                 .collect::<Vec<_>>();
@@ -17962,6 +17983,23 @@ impl Game for Arcade {
                 lean,
                 people::WIND_FROM - watchman,
                 [[0.0; 2]; 2],
+                // **And Gjallarhorn in the left.** `Look::Carved` is
+                // the one look that carries it, and the watchman is
+                // the one figure with that look. Straight, where the
+                // thing drawn curls: a line along the way it leaves
+                // the fist reaches further than the horn does, and
+                // cloth cut to clear that clears the horn.
+                [
+                    None,
+                    Some(people::Carried {
+                        along: people::arm_turn(Vec3::X, -Vec3::Z, glam::Quat::IDENTITY, 0.0, -1.0)
+                            * glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)
+                            * glam::Quat::from_rotation_z(0.32)
+                            * Vec3::X,
+                        long: bridge::HORN_LONG * people::built(2).tall * bridge::HORN_HELD,
+                        round: bridge::HORN_BELL * people::built(2).tall * bridge::HORN_HELD,
+                    }),
+                ],
             ));
 
             for (mesh, on) in self.cloaks.clone().into_iter().zip(wearers) {

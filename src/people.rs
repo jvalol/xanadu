@@ -452,12 +452,54 @@ pub struct Wearing {
 /// twenty-four of `CLOAK_OVER`.
 pub const ARM_BONE_BEADS: usize = 16;
 pub const ARM_HAND_BEADS: usize = 8;
-pub const ARM_BEADS: usize = ARM_BONE_BEADS + ARM_HAND_BEADS;
+pub const LOAD_BEADS: usize = 10;
+pub const ARM_BEADS: usize = ARM_BONE_BEADS + ARM_HAND_BEADS + LOAD_BEADS;
+
+/// What a hand is carrying, as far as the cloth needs to know it.
+///
+/// **Jake, 2026-12-30: *do the carried loads too.*** A pail, a log and
+/// a sack are drawn in the fist and none of them was in the model, so
+/// the cloak went through a load the way it went through the hand, and
+/// a sack is 0.40 across where a hand is 0.085.
+///
+/// A ball every so far down `along` from the fist, which is the same
+/// string the arm already is. Where it hangs from is the fist that
+/// `Wearing` works out, so there is one account of that too.
+#[derive(Clone, Copy)]
+pub struct Carried {
+    /// which way it hangs off the fist, in the wearer's own frame
+    pub along: glam::Vec3,
+    pub long: f32,
+    pub round: f32,
+}
+
+/// How a thing held in a hand hangs, which is plumb, in the frame the
+/// cloth is cut in.
+///
+/// **Not straight down the mesh's own y.** The draw hangs a load by the
+/// world's up and the cloak carries the body's lean, so in the cloth's
+/// own terms a plumb load leans back by exactly what the body leans
+/// forward. Somebody reaching over a fire leans 0.42.
+///
+/// **No test holds this.** Taking the lean out leaves
+/// `nothing_carried_goes_through_the_cloth` green at every lean
+/// `gesture` writes: it tips the load back, away from the cloth, so
+/// ignoring it is wrong and never short. It is here because it is
+/// where the load is, not because anything would catch it going.
+pub fn hangs_plumb(lean: f32) -> glam::Vec3 {
+    glam::Quat::from_axis_angle(glam::Vec3::X, -lean) * -glam::Vec3::Y
+}
 
 impl Wearing {
     /// Somebody standing the way `arms` says, a shoulder and an elbow
     /// each side.
-    pub fn on(build: Build, lean: f32, toward: f32, arms: [[f32; 2]; 2]) -> Self {
+    pub fn on(
+        build: Build,
+        lean: f32,
+        toward: f32,
+        arms: [[f32; 2]; 2],
+        carried: [Option<Carried>; 2],
+    ) -> Self {
         let mut beads = [[(glam::Vec3::ZERO, 0.0); ARM_BEADS]; 2];
 
         for (leg, arm) in beads.iter_mut().enumerate() {
@@ -466,23 +508,40 @@ impl Wearing {
                 _ => -1.0,
             };
             let [swung, bent] = arms[leg];
+            // where the draw hangs a carried thing: a hand's width down
+            // the forearm from the wrist, which in a hand's own length
+            // is this far along it
+            let fist = hand_down(&build, swung, bent, side, HAND_WIDE / HAND_LONG).0;
 
             for (n, one) in arm.iter_mut().enumerate() {
-                *one = match n < ARM_BONE_BEADS {
-                    true => arm_down(
+                *one = match n {
+                    n if n < ARM_BONE_BEADS => arm_down(
                         &build,
                         swung,
                         bent,
                         side,
                         n as f32 / (ARM_BONE_BEADS - 1) as f32,
                     ),
-                    false => hand_down(
+                    n if n < ARM_BONE_BEADS + ARM_HAND_BEADS => hand_down(
                         &build,
                         swung,
                         bent,
                         side,
                         (n - ARM_BONE_BEADS) as f32 / (ARM_HAND_BEADS - 1) as f32,
                     ),
+                    // **Nought across where there is nothing.** A ball of
+                    // no size is never the nearest thing to a stitch and
+                    // never lifts it, so an empty hand costs the arithmetic
+                    // and not the cloth.
+                    n => match carried[leg] {
+                        Some(load) => {
+                            let f = (n - ARM_BONE_BEADS - ARM_HAND_BEADS) as f32
+                                / (LOAD_BEADS - 1) as f32;
+
+                            (fist + load.along * (f * load.long), load.round)
+                        }
+                        None => (glam::Vec3::ZERO, 0.0),
+                    },
                 };
             }
         }
@@ -507,6 +566,7 @@ impl Wearing {
             0.0,
             0.0,
             [[0.0; 2]; 2],
+            [None; 2],
         )
     }
 }
@@ -5461,7 +5521,7 @@ mod tests {
                     // body, which
                     // `the_wind_never_presses_the_cloth_onto_the_body`
                     // holds on its own.
-                    let on = Wearing::on(build, 0.0, 0.0, [[swung, bent]; 2]);
+                    let on = Wearing::on(build, 0.0, 0.0, [[swung, bent]; 2], [None; 2]);
 
                     for m in 0..CLOAK_SIDES * 2 {
                         for n in 0..=CLOAK_STEPS * 2 {
@@ -5504,6 +5564,90 @@ mod tests {
         );
     }
 
+    /// Spec 0397: nothing anybody carries goes through the cloth.
+    ///
+    /// **Jake, 2026-12-30:** *do the carried loads too.* A sack is 0.40
+    /// across where a hand is 0.085, so this is the same fault one size
+    /// up, and Gjallarhorn is 0.70 long on the one carved figure, who
+    /// is also the one who wears a cloak.
+    ///
+    /// The horn goes in as a straight line along the way it leaves the
+    /// fist, where the thing drawn curls away: that line reaches
+    /// further than the horn does, so cloth cut to clear it clears the
+    /// horn.
+    #[test]
+    fn nothing_carried_goes_through_the_cloth() {
+        // (wide, long), the way `Load::size` gives it, and `HORN_BELL`
+        // is a radius where the loads are widths
+        let horn = (
+            crate::bridge::HORN_BELL * 2.0 * crate::bridge::HORN_HELD,
+            crate::bridge::HORN_LONG * crate::bridge::HORN_HELD,
+        );
+        let loads = [Load::Pail, Load::Log, Load::Feed]
+            .iter()
+            .map(|load| load.size())
+            .chain(std::iter::once(horn))
+            .collect::<Vec<_>>();
+        let mut worst = (0.0f32, 0usize, 0.0f32, 0usize);
+
+        for (which, (wide, long)) in loads.into_iter().enumerate() {
+            for seed in 0..60usize {
+                let build = built(seed);
+                let worn = worn_as(&build);
+
+                for a in 0..5 {
+                    // the whole range `gesture` leans anybody, 0.42
+                    // over a pot being the deepest one it writes
+                    for lean in [0.0f32, 0.25, 0.50] {
+                        let swung = -0.30 + a as f32 / 4.0 * 1.20;
+                        let held = Some(Carried {
+                            along: hangs_plumb(lean),
+                            long: long * build.tall,
+                            round: wide * 0.5,
+                        });
+                        let on = Wearing::on(build, 0.0, 0.0, [[swung, 0.2]; 2], [held, held]);
+
+                        for m in 0..CLOAK_SIDES * 2 {
+                            for n in 0..=CLOAK_STEPS * 2 {
+                                let mesh = cloak_worn(
+                                    m as f32 / (CLOAK_SIDES * 2) as f32,
+                                    n as f32 / (CLOAK_STEPS * 2) as f32,
+                                    &on,
+                                );
+                                let at = glam::vec3(
+                                    mesh.x * worn.x,
+                                    (CLOAK_FROM + mesh.y) * build.tall,
+                                    mesh.z * worn.z,
+                                );
+
+                                for leg in 0..2 {
+                                    for k in ARM_BONE_BEADS + ARM_HAND_BEADS..ARM_BEADS {
+                                        let (ball, round) = on.beads[leg][k];
+                                        let into = round - (at - ball).length();
+
+                                        if into > worst.0 {
+                                            worst = (into, seed, swung, which);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assert!(
+            worst.0 <= 0.0,
+            "build {} has cloth {:.4} inside the thing in its hand, load {}, \
+             with the shoulder swung {:.2}",
+            worst.1,
+            worst.0,
+            worst.3,
+            worst.2
+        );
+    }
+
     /// Spec 0396: a reach pushes the panel aside and does not inflate
     /// the cloak.
     ///
@@ -5533,8 +5677,8 @@ mod tests {
             // quarter, a half or three quarters of the way up.
             for n in 1..=11 {
                 let v = n as f32 / 12.0;
-                let rest = widest(&Wearing::on(build, 0.0, 0.0, [[0.0; 2]; 2]), v);
-                let reach = widest(&Wearing::on(build, 0.0, 0.0, [[1.0, 0.6]; 2]), v);
+                let rest = widest(&Wearing::on(build, 0.0, 0.0, [[0.0; 2]; 2], [None; 2]), v);
+                let reach = widest(&Wearing::on(build, 0.0, 0.0, [[1.0, 0.6]; 2], [None; 2]), v);
 
                 assert!(
                     reach < rest * 1.02,
