@@ -11016,6 +11016,14 @@ impl Arcade {
 
         people::apart(&mut where_they_are);
 
+        // **On the ground under them and not on a line between two
+        // stops.** Spec 0403: a leg that ends inside the hall ends
+        // `FLOOR_UP` higher than it began, and `people::doing` gets
+        // there by lerping the height, which hangs the body in the air
+        // for the first half of the walk and buries its feet in the
+        // planks for the second.
+        valhalla::stand_them_up(self.room.reaches, &mut where_they_are);
+
         for (doing, at) in doings.iter_mut().zip(where_they_are) {
             doing.at = at;
         }

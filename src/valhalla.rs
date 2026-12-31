@@ -2134,6 +2134,42 @@ pub const WALL_THICK: f32 = 0.45;
 /// under `walk::STEP`, so walking in is not a climb.
 pub const FLOOR_UP: f32 = 0.06;
 
+/// How high the ground is under a body standing here, which is the
+/// hall's floor inside and the steading's own slab out in the yard.
+///
+/// **Jake, 2026-12-31:** *the figure's feet go through the floor while
+/// walking up into the hall.* `people::doing` walks a straight line in
+/// three dimensions between one stop and the next, so a leg that ends
+/// `FLOOR_UP` higher than it starts raises the body by six centimetres
+/// smoothly over the whole 2.8 metres of it. The ground does not do
+/// that. It is flat, then a step, then flat: outside the floor the body
+/// floated up to 39 millimetres over the grass and inside it sank up to
+/// 17 into the planks, which is what he could see.
+///
+/// A step and not a ramp, then, because the floor is a step. It is
+/// `FLOOR_UP`, well under `walk::STEP`, so a body crossing it rises by
+/// what a threshold is and not by what a stair is.
+pub fn stands_at(reaches: f32, at: Vec3) -> f32 {
+    let slab = floor(reaches);
+
+    match at.x >= slab.min.x && at.x <= slab.max.x && at.z >= slab.min.z && at.z <= slab.max.z {
+        true => slab.max.y,
+        false => hall(reaches).at.y,
+    }
+}
+
+/// Put a round's bodies on the ground under them.
+///
+/// **After `people::apart`,** which pushes two bodies apart along the
+/// line between them and so moves them in three dimensions: one on the
+/// floor and one in the yard are 60 millimetres apart in height before
+/// anything else, and the push shares that out between them.
+pub fn stand_them_up(reaches: f32, where_they_are: &mut [Vec3]) {
+    for at in where_they_are.iter_mut() {
+        at.y = stands_at(reaches, *at);
+    }
+}
+
 /// The clear air inside the hall.
 pub fn inside(reaches: f32) -> Aabb {
     let one = hall(reaches);
@@ -5205,6 +5241,89 @@ mod tests {
         assert!(
             came_out,
             "somebody goes into the hall and never comes out of it"
+        );
+    }
+
+    /// Spec 0403: nobody walks into the hall through its floor.
+    ///
+    /// **Jake, 2026-12-31:** *the figure's feet go through the floor
+    /// while walking up into the hall.* A leg is a straight line in
+    /// three dimensions, so the one that ends `FLOOR_UP` higher than
+    /// it began raises the body smoothly over its whole 2.8 metres
+    /// while the ground under it is flat, a step, and flat again.
+    ///
+    /// The first half of this is the control, and it is the half with
+    /// the teeth: a body put straight on `stands_at` is on the ground
+    /// by construction, so the test only says anything if the walk it
+    /// corrects was off it to begin with.
+    #[test]
+    fn nobody_walks_into_the_hall_through_its_floor() {
+        let reaches = 1.0;
+        let rounds = rounds(reaches);
+        let mut adrift = 0.0f32;
+        let mut stood = 0.0f32;
+
+        for round in &rounds {
+            // the whole cycle, finer than a pace
+            let whole: f32 = round
+                .iter()
+                .enumerate()
+                .map(|(n, stop)| {
+                    stop.stays
+                        + stop.at.distance(round[(n + 1) % round.len()].at) / crate::people::PACE
+                })
+                .sum();
+
+            for n in 0..4000 {
+                let doing = crate::people::doing(round, whole * n as f32 / 4000.0);
+
+                adrift = adrift.max((doing.at.y - stands_at(reaches, doing.at)).abs());
+
+                let mut them = [doing.at];
+
+                stand_them_up(reaches, &mut them);
+                stood = stood.max((them[0].y - stands_at(reaches, them[0])).abs());
+            }
+        }
+
+        // **And the stops are the oracle for the step itself.** Each
+        // was written by hand at `door.y` outside and `door.y +
+        // FLOOR_UP` in, which is an account of the ground that owes
+        // nothing to `stands_at`: without it a `stands_at` that put
+        // everybody on the hall's floor, the whole yard included,
+        // passed both the checks below.
+        let mut wrong = (0.0f32, Vec3::ZERO);
+
+        for round in &rounds {
+            for stop in round {
+                let off = (stop.at.y - stands_at(reaches, stop.at)).abs();
+
+                if off > wrong.0 {
+                    wrong = (off, stop.at);
+                }
+            }
+        }
+
+        assert!(
+            wrong.0 < 1e-4,
+            "the stop at {:?} was written {:.4} m off the ground `stands_at` gives it",
+            wrong.1,
+            wrong.0
+        );
+
+        // 39 millimetres over the grass before the threshold and 17
+        // into the planks after it, which is what he could see
+        assert!(
+            adrift > 0.01,
+            "a walk already on the ground to {:.4} m needs no standing up, so this test \
+             proves nothing; either the rounds no longer climb or `stands_at` has \
+             stopped being a step",
+            adrift
+        );
+        assert!(
+            stood < 1e-4,
+            "stood up, a body is still {:.4} m off the ground under it",
+            stood
         );
     }
 
