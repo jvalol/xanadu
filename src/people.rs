@@ -288,14 +288,37 @@ pub const CLOAK_TALL: f32 = 0.35;
 /// started at. Every one of those centimetres is the body's and not
 /// the cloth's: this number is read off the arm under it and has never
 /// been picked.
+/// **And it goes out at a shoulder's slope and not a funnel's.** Jake,
+/// 2026-12-30, standing in the hall: *it looks like a skirt around the
+/// neck.* The cloth reached the arm, which hangs off at `ARM_FROM`,
+/// 1.3456, and was 0.5967 across by 1.372: that was never the fault
+/// and the first reason written here said it was. What it did was get
+/// there too steeply. Twenty-two centimetres out while dropping ten is
+/// a slope of twenty-four degrees, and the top of a shoulder somebody
+/// has laid cloth over is nearer twelve: what reads at twenty-four is
+/// a cone hung off a throat, which is also what a skirt gathered at a
+/// waist is. The same width arrives by 1.421 now, which is thirteen
+/// degrees.
 const CLOAK_SHAPE: [(f32, f32); 6] = [
     (0.00, 0.600),
     (0.45, 0.600),
-    (0.72, 0.595),
-    (0.86, 0.395),
-    (0.95, 0.235),
+    (0.86, 0.595),
+    (0.93, 0.390),
+    (0.97, 0.235),
     (1.00, 0.160),
 ];
+
+/// How deep the cloth hangs against how wide, which is the body's own
+/// ratio and not a number anybody picked: [`TORSO_DEEP`].
+///
+/// **A circle of cloth round a body that is not one.** `cloak_cloth`
+/// multiplied both axes of the section by the same half-width, so a
+/// garment 0.60 across hung as a 0.60 circle round a torso 0.36 wide
+/// and a quarter of a metre deep, standing seventeen centimetres off
+/// the chest with nothing under it. That is the other half of why it
+/// read as a skirt: a skirt is a cone of cloth touching nothing, and
+/// this was one.
+pub const CLOAK_DEEP: f32 = TORSO_DEEP;
 
 /// The cloak's section: the fall of the cloth gathered into folds down
 /// it.
@@ -461,11 +484,21 @@ pub fn cloak_hangs(round: f32, v: f32) -> f32 {
 /// `side` being 1 on the outside of it and -1 on the lining.
 pub fn cloak_cloth(round: f32, v: f32, side: f32) -> glam::Vec3 {
     let (along, waist) = cloak_profile(v);
-    let out = waist * 0.5 * cloak_fold(round, v) + side * CLOAK_CLOTH * 0.5;
+    let out = waist * 0.5 * cloak_fold(round, v);
     // square at the shoulders and round by the hem
     let (across, through) = cornered(round, 2.0 + (CLOAK_SQUARE - 2.0) * v);
+    // the middle of the cloth, on a section as deep as the body under
+    // it, and then its two faces either side of that
+    //
+    // **The thickness goes on after the squash and not before.** It
+    // used to be added to the radius, which `CLOAK_DEEP` then scaled
+    // along with everything else: the wool came out nine millimetres
+    // thick at the chest against thirteen at the arm.
+    let middle = glam::vec2(across * out, through * out * CLOAK_DEEP);
+    let face = glam::vec2(across, through).normalize_or_zero();
+    let at = middle + face * side * CLOAK_CLOTH * 0.5;
 
-    glam::vec3(across * out, along - cloak_hangs(round, v), through * out)
+    glam::vec3(at.x, along - cloak_hangs(round, v), at.y)
 }
 
 /// Which angle round the body, and which face of the cloth, `u` is.
@@ -4060,24 +4093,106 @@ mod tests {
     /// across the cut, home along the lining and across the cut it
     /// started at, so it closes and every part of it is a surface
     /// something can be seen on.
+    /// Spec 0391: the cloth goes out at a shoulder's slope.
+    ///
+    /// **Not that it reaches the shoulder, which it always did.** The
+    /// arm hangs off at `ARM_FROM` and the cloth was full width above
+    /// that before this spec and after it. What made it a skirt
+    /// gathered at the neck was the angle it got there at.
     #[test]
-    fn the_cloth_has_two_sides() {
-        for up in 0..=10 {
-            let v = up as f32 / 10.0;
-            let round = CLOAK_AHEAD + std::f32::consts::PI;
-            let out = |side| {
-                let at = cloak_cloth(round, v, side);
+    fn the_cloak_goes_out_at_a_shoulders_slope() {
+        let (throat, narrow) = cloak_profile(1.0);
+        let full = cloak_profile(0.0).1;
+        // the highest place it is already as wide as it ever gets,
+        // which is where the cloth stops lying and starts hanging
+        let shoulder = (0..=200)
+            .rev()
+            .map(|n| n as f32 / 200.0)
+            .find(|&v| cloak_profile(v).1 >= full * 0.99)
+            .expect("a cloak that reaches its own width somewhere");
 
-                (at.x * at.x + at.z * at.z).sqrt()
-            };
-            let (face, lining) = (out(1.0), out(-1.0));
+        let (at, wide) = cloak_profile(shoulder);
+        let (out, down) = ((wide - narrow) * 0.5, throat - at);
+        let slope = down.atan2(out).to_degrees();
+
+        assert!(
+            slope < 20.0,
+            "the cloth drops {:.3} while going {:.3} out, a slope of {:.1} \
+             degrees, which is a funnel and not a shoulder",
+            down,
+            out,
+            slope
+        );
+        assert!(
+            slope > 4.0,
+            "the cloth goes out at {:.1} degrees, which is a shelf and not a \
+             shoulder",
+            slope
+        );
+        // and once it is out there it hangs rather than going on out
+        // (`cloak_profile` gives the drop from the throat, not a height)
+        assert!(
+            at > -CLOAK_TALL * 0.5,
+            "it is still widening {:.3} down a cloak {:.3} tall",
+            -at,
+            CLOAK_TALL
+        );
+    }
+
+    /// Spec 0391: the section is the body's and not a circle.
+    #[test]
+    fn the_cloak_hangs_on_a_section_as_deep_as_the_body_under_it() {
+        for n in 0..=4 {
+            let v = n as f32 / 4.0 * 0.86;
+            // the midline of the cloth at the arm and at the chest
+            let across = cloak_cloth(0.0, v, 0.0).x.abs();
+            let through = cloak_cloth(CLOAK_AHEAD + std::f32::consts::PI, v, 0.0)
+                .z
+                .abs();
+            let ratio = through / across.max(1e-6);
 
             assert!(
-                (face - lining - CLOAK_CLOTH).abs() < 1e-4,
-                "the cloth is {:.4} thick at {:.2} up",
-                face - lining,
-                v
+                ratio < 0.9,
+                "at {:.2} up the cloth is {:.3} out at the arm and {:.3} at the \
+                 back, which is a circle of cloth round a body that is not one",
+                v,
+                across,
+                through
             );
+            assert!(
+                (ratio - TORSO_DEEP).abs() < CLOAK_FOLD_DEEP * 2.0,
+                "at {:.2} up the section is {:.3} as deep as it is wide against \
+                 a body at {:.3}",
+                v,
+                ratio,
+                TORSO_DEEP
+            );
+        }
+    }
+
+    #[test]
+    fn the_cloth_has_two_sides() {
+        // **All the way round and measured face to face.** It asked at
+        // the back only, and read the gap along the radius: spec 0391
+        // put the body's own depth into the section, and at the back
+        // the radius and the cloth's normal are the same line, so a
+        // thickness taken along the wrong one of them passed there and
+        // nowhere else.
+        for up in 0..=10 {
+            let v = up as f32 / 10.0;
+
+            for turn in 0..12 {
+                let round = turn as f32 / 12.0 * std::f32::consts::TAU;
+                let thick = cloak_cloth(round, v, 1.0).distance(cloak_cloth(round, v, -1.0));
+
+                assert!(
+                    (thick - CLOAK_CLOTH).abs() < 1e-4,
+                    "the cloth is {:.4} thick at {:.2} up and {:.2} round",
+                    thick,
+                    v,
+                    round
+                );
+            }
         }
 
         // **And a thickness the eye can see**, which the loop above
