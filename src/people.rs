@@ -219,21 +219,6 @@ pub const CUT_SIDES: u32 = 9;
 /// other.
 pub const HAIR_SIDES: u32 = 44;
 
-/// A carved head: the same egg, flattened off at the crown and squarer
-/// at the jaw, so it reads as cut from a block rather than grown.
-pub fn carved_head(v: f32) -> (f32, f32) {
-    let v = v.clamp(0.0, 1.0);
-    // flat on top: the last of it does not close, it stops
-    let crown = ((1.0 - v) / 0.14).clamp(0.0, 1.0).powf(0.35);
-    let round = (1.0 - (2.0 * v - 1.0).powi(2)).max(0.0).sqrt();
-    let jaw = 0.86 + 0.14 * v;
-
-    (
-        v * HEAD_TALL,
-        HEAD_WIDE * 1.1 * round.max(0.55) * crown * jaw,
-    )
-}
-
 /// How far the cloak hangs down the figure, and how wide at each end.
 ///
 /// **The one change that buys the most at a distance.** A coloured
@@ -526,6 +511,14 @@ pub fn cloak_point(u: f32, v: f32) -> glam::Vec3 {
 pub const HELM_FROM: f32 = 0.52;
 pub const HELM_WIDE: f32 = 1.12;
 
+/// **Narrower, shorter and thinner again, now there is a face under
+/// it.** Spec 0390. At 42 millimetres across it covered better than a
+/// quarter of the head and every feature on the midline with it; at 92
+/// long it ran past [`CHIN_AT`] and was a chin strap; at 20 thick it
+/// was a post. Jake, standing in the hall: *the nasal bar is too big.*
+/// It is two fingers across and stops just under the nostrils now, which
+/// is where a nasal stops.
+///
 /// **Long and narrow, because 0.30 by 0.055 by 0.035 is not a bar.**
 /// Jake's standing note on the figure, carried a week: *the helm is a
 /// plain grey cap whose nose bar reads as an ear flap from behind.*
@@ -540,9 +533,79 @@ pub const HELM_WIDE: f32 = 1.12;
 /// over the ear. Brass band and brass nasal is one piece: a rim round
 /// the brow with a strip dropped off the front of it, which is how a
 /// helm of this kind is actually made.
-pub const BAR_LONG: f32 = 0.40;
-pub const BAR_WIDE: f32 = 0.042;
-pub const BAR_THICK: f32 = 0.020;
+pub const BAR_LONG: f32 = 0.20;
+pub const BAR_WIDE: f32 = 0.020;
+pub const BAR_THICK: f32 = 0.009;
+
+/// How far the nasal clears the face it guards.
+///
+/// **Off the nose and not off the brow.** The draw set the strip's
+/// depth from the skull at [`BROW_UP`], which was right while a face
+/// was a dome: the nose was a lathe laid on top and the bar simply
+/// missed it. A carved nose reaches two centimetres past the ellipse,
+/// and a bar at the brow's own depth has the whole of it inside the
+/// iron.
+pub const NASAL_CLEAR: f32 = 0.0015;
+
+/// Where the middle of the nasal sits, out from the head's axis:
+/// clear of the furthest the face reaches anywhere under the strip.
+///
+/// **Along the whole length and not at the tip.** The nose's furthest
+/// point is a little above `NOSE_FROM`, so a bar set from that one
+/// place came out four tenths of a millimetre inside it.
+///
+/// **Worked once.** Every number under it is a constant, so the answer
+/// is the same for everybody and the draw asks it for every carved
+/// figure in the frame. Twenty-six marches into the field a head, for
+/// one float.
+pub fn nasal_proud() -> f32 {
+    static PROUD: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+
+    *PROUD.get_or_init(|| {
+        let mut most: f32 = 0.0;
+
+        for step in 0..=12 {
+            let up = (HELM_FROM - BAR_LONG) + BAR_LONG * step as f32 / 12.0;
+
+            for across in [0.0, BAR_WIDE * 0.5] {
+                most = most.max(face_at(up, across));
+            }
+        }
+
+        most + NASAL_CLEAR + BAR_THICK * 0.5
+    })
+}
+
+/// A rib over the crown: how much of the dome's width it takes, and how
+/// far it stands off it.
+///
+/// **Because a dome and a band is a bucket with a stripe on it.** What
+/// makes a helm of this kind a helm is the frame it is built on, a rim
+/// round the brow with strips over the crown and the plates set in
+/// between. Two of these crossed at the apex are four ribs, and each is
+/// the dome's own mesh squashed flat in one axis and grown a little in
+/// the others, so it stands proud along one meridian and is buried
+/// everywhere else. No new mesh, two more draws, and the facets a
+/// carving is meant to show come with it.
+pub const RIB_WIDE: f32 = 0.10;
+pub const RIB_PROUD: f32 = 1.03;
+
+/// How coarsely a carving's head is cut.
+///
+/// **Five times the spacing a villager's gets.** Spec 0389 put a brow
+/// ridge, cheekbones, a chin and lips in the field, and the carvings
+/// went on taking a lathe with no face at all. Jake walked into the
+/// hall, which spec 0056 calls the last thing anybody sees of this
+/// building, and the first person he met had none.
+///
+/// **And lit flat**, by [`blitzkit::mesh::MeshData::faceted`] and
+/// engine spec 0171, or the coarse cut is a stain rather than a chisel
+/// mark: a marching cut takes its normals off the field's slope, which
+/// stays smooth however big the steps are. Ten millimetres was tried
+/// first and is rubble, two and a half is the villagers' own skin in
+/// another finish. At four the cuts show and the brow, the cheekbones
+/// and the mouth all still read.
+pub const CUT_APART: f32 = 0.0040;
 
 /// The brow band, which is what makes a cap a helm.
 ///
@@ -3857,6 +3920,97 @@ mod tests {
             foot,
             HEAD_TALL
         );
+    }
+
+    /// Spec 0390: the nasal clears the nose it guards.
+    ///
+    /// **Which it did not, the moment there was a nose.** The draw set
+    /// the strip's depth from the skull at `BROW_UP`, and a carved nose
+    /// reaches two centimetres past that ellipse: the whole of it was
+    /// inside the iron. Asked along the bar's own length, since a strip
+    /// that clears the tip and fouls the bridge is no better.
+    #[test]
+    fn the_nasal_stands_clear_of_the_face_all_the_way_down() {
+        let front = nasal_proud() - BAR_THICK * 0.5;
+
+        for step in 0..=8 {
+            let up = (HELM_FROM - BAR_LONG) + BAR_LONG * step as f32 / 8.0;
+
+            for across in [0.0, BAR_WIDE * 0.5] {
+                let face = face_at(up, across);
+
+                assert!(
+                    front > face,
+                    "at {:.3} up by {:.3} across the face stands {:.4} and the \
+                     nasal's inside face is at {:.4}",
+                    up,
+                    across,
+                    face,
+                    front
+                );
+            }
+        }
+
+        // and it is the nose setting that depth and not the brow the
+        // strip hangs off, which is the fault this fixed
+        let (brow, nose) = (skull_at(BROW_UP, 0.0), face_at(NOSE_FROM, 0.0));
+
+        assert!(
+            brow < nose,
+            "the brow is {:.4} out and the nose {:.4}, so a strip set at the \
+             brow would clear the nose and this test proves nothing",
+            brow,
+            nose
+        );
+
+        // and it is not standing a centimetre off in the air to do it
+        let mut most: f32 = 0.0;
+
+        for step in 0..=8 {
+            let up = (HELM_FROM - BAR_LONG) + BAR_LONG * step as f32 / 8.0;
+            most = most.max(face_at(up, 0.0));
+        }
+
+        assert!(
+            front - most < 0.004,
+            "the nasal floats {:.4} off the face it is meant to lie on",
+            front - most
+        );
+    }
+
+    /// Spec 0390: a rib stands proud of the dome along one meridian and
+    /// is buried everywhere else.
+    ///
+    /// **Which is the whole trick, and it is a scale and not a mesh.**
+    /// Squashed flat in one axis and grown in the other two, the dome's
+    /// own mesh shows along the line where it was grown and is inside
+    /// the dome along the line where it was squashed.
+    #[test]
+    fn a_rib_shows_over_the_crown_and_nowhere_else() {
+        for n in 1..10 {
+            let v = n as f32 / 10.0;
+            let (up, wide) = helm_profile(v);
+            // the rib's own surface at this height, out along each axis
+            let (grown, flattened) = (wide * 0.5 * RIB_PROUD, wide * 0.5 * RIB_WIDE);
+            // and the dome's, which is round
+            let dome = helm_profile(up / (HEAD_TALL * (1.0 - HELM_FROM))).1 * 0.5;
+
+            assert!(
+                grown > dome + 1e-4,
+                "at {:.3} up the rib reaches {:.4} against a dome at {:.4}",
+                up,
+                grown,
+                dome
+            );
+            assert!(
+                flattened < dome * 0.5,
+                "at {:.3} up the rib is {:.4} across against a dome at {:.4}, \
+                 so it is a cap and not a strip",
+                up,
+                flattened,
+                dome
+            );
+        }
     }
 
     #[test]

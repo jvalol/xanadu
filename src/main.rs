@@ -11393,11 +11393,12 @@ impl Arcade {
                 );
             }
 
-            // **The carved head has its depth in the mesh**, so it takes
-            // an even scale where the carving's lathe takes `skull`.
-            // Spec 0388.
+            // **Both heads are the same field and take the same even
+            // scale**, the depth being in the mesh. Spec 0390: the
+            // carving's is cut coarse rather than turned, so the one
+            // thing that differs is how big the chisel was.
             let (face, face_scale) = match (carved, carved_head) {
-                (true, Some(cut)) => (cut, skull),
+                (true, Some(cut)) => (cut, Vec3::splat(built.wide)),
                 _ => (head, Vec3::splat(built.wide)),
             };
 
@@ -11536,6 +11537,33 @@ impl Arcade {
                         );
                     }
 
+                    // **The ribs the plates are set between**, which is
+                    // what makes this a helm rather than a bucket with a
+                    // stripe round it. Spec 0390. The dome's own mesh
+                    // flattened in one axis and grown in the other two,
+                    // so each stands proud along one meridian and is
+                    // buried everywhere else: two of them crossed at the
+                    // apex read as four ribs.
+                    let (thin, full) = (people::RIB_WIDE, people::RIB_PROUD);
+
+                    for rib in [
+                        vec3(thin, full, people::HEAD_DEEP * full),
+                        vec3(full, full, people::HEAD_DEEP * thin),
+                    ] {
+                        scene.push_material(
+                            helm,
+                            &rides(
+                                Transform::at(up_to(
+                                    people::HEAD_FROM + people::HEAD_TALL * people::HELM_FROM,
+                                ))
+                                .with_rotation(held)
+                                .with_scale(rib * built.wide),
+                            ),
+                            aim::BRASS,
+                            aim::NO_SHINE,
+                        );
+                    }
+
                     scene.push_material(
                         cube,
                         &rides(
@@ -11544,12 +11572,7 @@ impl Arcade {
                                     people::HEAD_FROM
                                         + people::HEAD_TALL
                                             * (people::HELM_FROM - people::BAR_LONG * 0.5),
-                                ) + faces
-                                    * (people::head_profile(people::BROW_UP).1
-                                        * 0.5
-                                        * built.wide
-                                        * people::HEAD_DEEP
-                                        + people::BAR_THICK * 0.3),
+                                ) + faces * (people::nasal_proud() * built.wide),
                             )
                             .with_rotation(held)
                             .with_scale(vec3(
@@ -18836,8 +18859,18 @@ impl Game for Arcade {
 
         self.wash = Some(renderer.add_texture(&wash));
         self.sky_peak = peak;
-        self.carved_head =
-            Some(renderer.add_mesh(&cellar::turned(people::CUT_SIDES, 14, people::carved_head)));
+        // **The carving's head is the same field, cut coarse.** Spec
+        // 0390. It was a nine-sided lathe that ends flat at the crown,
+        // which had no face on it at all, and once the villagers had one
+        // the only people without were the ones in Valhalla.
+        let (low, high) = people::head_box();
+
+        self.carved_head = Some(
+            renderer.add_mesh(
+                &blitzkit::mesh::MeshData::carved(low, high, people::CUT_APART, people::head_field)
+                    .faceted(),
+            ),
+        );
         // **Not `cellar::turned`, and not `CUT_SIDES`.** A lathe gives a
         // circular section, and cloth hanging off a shoulder does not
         // have one: it gathers into folds down the fall, which is what
