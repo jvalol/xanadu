@@ -3369,10 +3369,57 @@ pub fn thigh_profile(v: f32) -> (f32, f32) {
     )
 }
 
+/// Over how much of a shin it narrows to a point at the ankle.
+///
+/// **Because a lathe ends in a disc square to its own bone.** Spec
+/// 0409. `limb_wide` left the shin 62 millimetres across at the
+/// ankle, and the boot sits with its sole on that joint, so a shin
+/// leaning back three quarters of a radian hung the back of that disc
+/// **15 millimetres under the sole** and the boot's own heel closes
+/// to a point and covers nothing. Jake, 2026-12-31: *as a baseline
+/// surfaces should be physically impenetrable to figures*, and then:
+/// *fix the ankle too.*
+///
+/// It closes to a point, which is what it did before there was a foot
+/// under it, and [`ankle_ball`] answers why that was changed: a point
+/// over a flat sole read as a tile lying beside a leg rather than the
+/// end of one, and what a leg ends in is an ankle.
+///
+/// **A third of the shin and not the last twentieth of it**, which is
+/// spec 0046's own rule arriving from the other side. A point reached
+/// over a short stretch is a chamfer, and this profile's whole
+/// trouble twice over was that the narrowing was something you could
+/// not see: `a_leg_is_not_a_log` reads how far up the shin is already
+/// half as wide as its calf, and a pointed ankle halves that bar as
+/// well, so the taper has to carry a good deal more of the leg than
+/// the fault itself calls for. 0.35 puts that crossing at about 0.27
+/// of the shin against a bar of 0.25, and leaves the bone clear of
+/// the sole to a lean of 0.90 radians where a leg with its foot on
+/// the ground reaches 0.75. —
+/// `tests::no_part_of_a_shin_hangs_below_the_sole`,
+/// `tests::a_leg_is_not_a_log`
+pub const ANKLE_TAPER: f32 = 0.35;
+
 /// And a shin, hanging from the knee, picking up the width the thigh left
-/// off at.
+/// off at, and closing to a point at the ankle.
 pub fn shin_profile(v: f32) -> (f32, f32) {
-    ((v - 1.0) * SHIN_TALL, limb_wide(v * (1.0 - KNEE_AT)))
+    (
+        (v - 1.0) * SHIN_TALL,
+        limb_wide(v * (1.0 - KNEE_AT)) * (v / ANKLE_TAPER).min(1.0),
+    )
+}
+
+/// The ankle the shin closes into, which is the width the bone gave
+/// up: what `limb_wide` used to leave as a disc square to the shin.
+///
+/// **Level, and sitting on the sole.** Spec 0409. The foot stays
+/// level whatever the shin does, which is what an ankle is for, and
+/// this is the same joint: turned with the bone it would swing its
+/// own underside through the floor, which is the fault it is here to
+/// fix. Its middle is a half-height over the sole, so the lowest
+/// point of it is the sole exactly, at any lean.
+pub fn ankle_ball(build: &Build) -> glam::Vec3 {
+    joint_ball(limb_wide(0.0) * build.wide, LEGS_DEEP)
 }
 
 /// How far one step carries somebody. Spec 0046.
@@ -4226,21 +4273,33 @@ pub fn skin(
                 let on = joint + bone(angle) * (f * long * build.tall);
 
                 for m in 0..2 {
-                    let at = on + aside(angle) * (round * (1.0 - 2.0 * m as f32));
-
-                    // **Except the shin's cut end under the boot**,
-                    // which is the one thing spec 0407 leaves open. A
-                    // bone's lathe ends in a disc square to the bone,
-                    // so a shin leaning a seventh of a radian hangs
-                    // its back rim 15 millimetres below the sole the
-                    // boot sits on, and the boot's own heel closes to
-                    // a point and covers nothing. It is spec 0399's
-                    // fault at the ankle, where there is no ball, and
-                    // it wants one rather than a number moved.
-                    if at.y >= ankle.y {
-                        out.push((at, "a leg"));
-                    }
+                    out.push((
+                        on + aside(angle) * (round * (1.0 - 2.0 * m as f32)),
+                        "a leg",
+                    ));
                 }
+            }
+        }
+
+        // the ankle the shin closes into, per spec 0409
+        let knuckle = ankle_ball(build);
+
+        for k in 0..=10 {
+            for j in 0..=10 {
+                let (down, about) = (
+                    (k as f32 / 10.0 - 0.5) * std::f32::consts::PI,
+                    j as f32 / 10.0 * std::f32::consts::TAU,
+                );
+
+                out.push((
+                    ankle
+                        + glam::vec3(
+                            knuckle.x * down.cos() * about.cos(),
+                            knuckle.y * (1.0 + down.sin()),
+                            knuckle.z * down.cos() * about.sin(),
+                        ),
+                    "an ankle",
+                ));
             }
         }
 
@@ -6641,6 +6700,126 @@ mod tests {
             "build {} plants a foot {:.4} off the floor",
             worst.1,
             worst.2
+        );
+    }
+
+    /// Spec 0409: no part of a shin hangs below the sole under it.
+    ///
+    /// **Jake, 2026-12-31:** *fix the ankle too.* Both halves of it,
+    /// because one without the other says nothing: that the bone
+    /// clears the sole as far as a leg leans, and that a leg with its
+    /// foot on the ground never leans further.
+    #[test]
+    fn no_part_of_a_shin_hangs_below_the_sole() {
+        const LEANS: f32 = 0.90;
+        let mut worst = (f32::MIN, 0usize, 0.0f32);
+
+        for seed in 0..60usize {
+            let build = built(seed);
+
+            for n in 0..=60 {
+                let lean = (n as f32 / 60.0 * 2.0 - 1.0) * LEANS;
+
+                for k in 0..=200 {
+                    let (along, wide) = shin_profile(k as f32 / 200.0);
+                    // the profile hangs from the knee, so `along` runs
+                    // from minus a shin at the ankle up to nought at the
+                    // knee, and how far over the sole a ring is is that
+                    // plus a shin
+                    let up = (along + SHIN_TALL) * build.tall;
+                    let out = wide * 0.5 * build.wide;
+                    let under = -(up * lean.cos() - out * lean.abs().sin());
+
+                    if under > worst.0 {
+                        worst = (under, seed, lean);
+                    }
+                }
+            }
+        }
+
+        assert!(
+            worst.0 < 1e-5,
+            "build {} leaning {:.2} hangs a shin {:.4} under its own sole",
+            worst.1,
+            worst.2,
+            worst.0
+        );
+
+        // and the other half: nobody on the ground leans one further
+        let mut leaned = (0.0f32, "");
+        let errands = [
+            crate::gesture::Errand::Wait,
+            crate::gesture::Errand::Stoop,
+            crate::gesture::Errand::Stir,
+            crate::gesture::Errand::Lift,
+            crate::gesture::Errand::Draw,
+            crate::gesture::Errand::Tend,
+            crate::gesture::Errand::Knock,
+        ];
+
+        for seed in 0..40usize {
+            for errand in errands {
+                for n in 0..120 {
+                    let stood = n as f32 / 120.0 * 9.0;
+                    let stance = crate::gesture::stance_of(
+                        seed,
+                        None,
+                        Some((errand, stood, 9.0)),
+                        None,
+                        None,
+                    );
+
+                    for leg in 0..2 {
+                        let lean = (stance.hip[leg] - stance.knee[leg]).abs();
+
+                        if lean > leaned.0 {
+                            leaned = (lean, "standing");
+                        }
+                    }
+                }
+            }
+
+            for n in 0..200 {
+                let walked = n as f32 / 200.0 * STEP * 2.0;
+
+                for leg in 0..2 {
+                    if !planted(walked, leg) {
+                        continue;
+                    }
+
+                    let lean = (hip(walked, leg) - knee(walked, leg)).abs();
+
+                    if lean > leaned.0 {
+                        leaned = (lean, "walking");
+                    }
+                }
+            }
+
+            for n in 0..120 {
+                let stance = crate::gesture::stance_of(
+                    seed,
+                    None,
+                    Some((crate::gesture::Errand::Wait, n as f32 / 120.0 * 11.0, 11.0)),
+                    Some(crate::valhalla::BENCH_HIGH),
+                    None,
+                );
+
+                for leg in 0..2 {
+                    let lean = (stance.hip[leg] - stance.knee[leg]).abs();
+
+                    if lean > leaned.0 {
+                        leaned = (lean, "sitting");
+                    }
+                }
+            }
+        }
+
+        assert!(
+            leaned.0 <= LEANS,
+            "a {} shin leans {:.3} where the taper clears the sole to {:.2}",
+            leaned.1,
+            leaned.0,
+            LEANS
         );
     }
 

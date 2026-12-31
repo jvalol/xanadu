@@ -11912,6 +11912,29 @@ impl Arcade {
                 // chain the knee and the shin were drawn off.
                 let ankle = knee_at + hangs(lower, people::SHIN_TALL);
 
+                // **And the ankle it ends in, per spec 0409.** The
+                // bone closes to a point now, so this carries the
+                // bulk `limb_wide` used to leave as a disc square to
+                // the shin and hanging under the sole whenever the
+                // shin leaned. Level, like the foot, and a
+                // half-height up, so the bottom of it is the sole
+                // exactly however the leg is bent.
+                let knuckle = people::ankle_ball(&built);
+
+                scene.push_material(
+                    egg,
+                    &rides(
+                        Transform::at(ankle + over * knuckle.y)
+                            .with_rotation(turn)
+                            .with_scale(
+                                knuckle * 2.0
+                                    / vec3(people::HEAD_WIDE, people::HEAD_TALL, people::HEAD_WIDE),
+                            ),
+                    ),
+                    trousers,
+                    aim::NO_SHINE,
+                );
+
                 scene.push_material(
                     foot,
                     &rides(
