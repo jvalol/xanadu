@@ -315,7 +315,48 @@ pub const CLOAK_HEM: f32 = 0.650;
 /// the same five centimetres however long the cloth below it is.
 pub const CLOAK_SHOULDER: f32 = 0.049;
 
-const CLOAK_SHAPE: [(f32, f32); 4] = [(0.00, 0.160), (0.21, 0.235), (0.50, 0.390), (1.00, 0.595)];
+/// What share of the cloth's rows are spent going over the shoulder.
+///
+/// **Jake, 2026-12-31:** *the shoulders look like they're built from
+/// stacked ovals, or the previous simplistic geometry we used.* They
+/// were one ring. The shoulder is 49 millimetres of a cloak 740 long,
+/// which at `CLOAK_STEPS` of 14 is **0.93 of a row**: the whole of the
+/// curve that makes a shoulder a shoulder was a single flat band, and
+/// a smoother profile through it would have drawn exactly the same
+/// thing.
+///
+/// Rows where the bend is rather than more rows: the fall below is
+/// very nearly straight, so the nine it keeps are nine more than it
+/// needs, and `v` costs the same either way.
+///
+/// In rows, since that is the thing being shared out.
+pub const CLOAK_OVER_ROWS: u32 = 5;
+
+/// How far down from the throat `v` has fallen, in metres.
+///
+/// **One account of it.** `cloak_profile` turns this into a width and
+/// `cloak_open` turns it into a height to measure an arm against, and
+/// the two were each doing `(1.0 - v) * CLOAK_TALL` separately. They
+/// agreed while that was a straight line and would not survive this
+/// one being bent.
+pub fn cloak_down(v: f32) -> f32 {
+    let fell = (1.0 - v).clamp(0.0, 1.0);
+
+    // **A whole number of rows and not a share picked by eye.** At
+    // 0.34 of `v` the fifth row straddled the shoulder's edge, half of
+    // it on the curve and half on the fall, and came out turning 2.1
+    // where the four above it each turned 1.9. A row either goes over
+    // the shoulder or hangs off it.
+    let over = CLOAK_OVER_ROWS as f32 / CLOAK_STEPS as f32;
+
+    match fell < over {
+        true => fell / over * CLOAK_SHOULDER,
+        false => CLOAK_SHOULDER + (fell - over) / (1.0 - over) * (CLOAK_TALL - CLOAK_SHOULDER),
+    }
+}
+
+/// How wide the cloth is at the throat, before it goes anywhere.
+pub const CLOAK_THROAT: f32 = 0.160;
 
 /// How deep the cloth hangs against how wide, which is the body's own
 /// ratio and not a number anybody picked: [`TORSO_DEEP`].
@@ -397,11 +438,33 @@ pub fn cornered(round: f32, how: f32) -> (f32, f32) {
 
 /// The cloak, hanging from the shoulders.
 pub fn cloak_profile(v: f32) -> (f32, f32) {
-    let v = v.clamp(0.0, 1.0);
-    let down = (1.0 - v) * CLOAK_TALL;
+    let down = cloak_down(v.clamp(0.0, 1.0));
     // over the shoulder, and then hanging off it
     let wide = match down < CLOAK_SHOULDER {
-        true => through(&CLOAK_SHAPE, down / CLOAK_SHOULDER),
+        true => {
+            // **One curve and not three straight segments.** The table
+            // it replaces broke slope twice going over and then a
+            // third time at the edge, where it went from 4.18 out per
+            // metre down to 0.036 in one step: a flat shelf meeting a
+            // vertical tube, which is the crease Jake could see. This
+            // lands on the shoulder's edge going straight down, so the
+            // fall below carries on from it with no corner at all.
+            //
+            // **A parabola, after two others.** A quarter ellipse was
+            // the first build: it leaves the throat horizontal, which
+            // is true of a real shoulder and puts 61 per cent of the
+            // flare in the first of the five rows there, and in that
+            // many bands a true thing drawn coarsely is a flat collar.
+            // A quarter sine spends 32 per cent on it but flattens too
+            // fast at the end, leaving one band turning 2.5 where its
+            // neighbours turn 1.4.
+            //
+            // This one's slope falls off straight, so every band turns
+            // by the same 1.8, which is as even as five bands get.
+            let over = down / CLOAK_SHOULDER;
+
+            CLOAK_THROAT + (CLOAK_WIDE - CLOAK_THROAT) * over * (2.0 - over)
+        }
         false => {
             let fallen = ((down - CLOAK_SHOULDER) / (CLOAK_TALL - CLOAK_SHOULDER)).clamp(0.0, 1.0);
 
@@ -624,7 +687,7 @@ pub fn wind_lean(since: f32) -> f32 {
 /// bends rather than hinging: near the top it is held by what it is
 /// lying on and only the free part below swings.
 pub fn cloak_caught(v: f32) -> f32 {
-    let down = (1.0 - v).clamp(0.0, 1.0) * CLOAK_TALL;
+    let down = cloak_down(v);
     let below = ((down - CLOAK_SHOULDER) / (CLOAK_TALL - CLOAK_SHOULDER)).clamp(0.0, 1.0);
 
     below * below
@@ -852,7 +915,7 @@ pub const CLOAK_RESTS: f32 = 0.006;
 pub fn cloak_open(v: f32, on: &Wearing, side: f32) -> f32 {
     let gap = cloak_gap(v);
     let leg = usize::from(side < 0.0);
-    let y = (CLOAK_FROM - (1.0 - v.clamp(0.0, 1.0)) * CLOAK_TALL) * on.build.tall;
+    let y = (CLOAK_FROM - cloak_down(v)) * on.build.tall;
     let mut open = gap;
 
     for (at, round) in on.beads[leg] {
@@ -5936,6 +5999,69 @@ mod tests {
             blowing - still > 0.01,
             "a gust lifts the resting hem by {:.4}, from {still:.4} to {blowing:.4}",
             blowing - still
+        );
+    }
+
+    /// Spec 0401: the cloth has no crease in it going over a shoulder,
+    /// and enough rows there to draw the bend.
+    ///
+    /// **Jake, 2026-12-31:** *the shoulders look like they're built
+    /// from stacked ovals, or the previous simplistic geometry we
+    /// used.* They were three straight segments and one row.
+    #[test]
+    fn the_cloth_turns_a_shoulder_rather_than_creasing_over_it() {
+        // **Read off the mesh's own rows and not a fine sweep.** A
+        // profile that is smooth in the limit and drawn in four bands
+        // is still four bands, which is what this is about.
+        let rows: Vec<(f32, f32)> = (0..=CLOAK_STEPS)
+            .map(|n| {
+                let (down, wide) = cloak_profile(1.0 - n as f32 / CLOAK_STEPS as f32);
+
+                (-down, wide * 0.5)
+            })
+            .collect();
+
+        let over = rows
+            .iter()
+            .filter(|(down, _)| *down <= CLOAK_SHOULDER)
+            .count();
+
+        assert!(
+            over >= 4,
+            "the shoulder is {:.3} of a cloak {CLOAK_TALL:.2} long and gets {over} of \
+             {CLOAK_STEPS} rows, which cannot draw a bend",
+            CLOAK_SHOULDER
+        );
+
+        // the slope of each band, out per metre down
+        let slopes: Vec<f32> = rows
+            .windows(2)
+            .map(|pair| (pair[1].1 - pair[0].1) / (pair[1].0 - pair[0].0).max(1e-6))
+            .collect();
+
+        // **And no band turns by more than the one before it did.**
+        // The crease was a band of 4.18 against the next one's 0.036,
+        // which is a shelf meeting a tube. A curve drawn in bands
+        // turns a little at each of them.
+        let mut worst = (0.0f32, 0usize);
+
+        for (n, pair) in slopes.windows(2).enumerate() {
+            let turn = (pair[1] - pair[0]).abs();
+
+            if turn > worst.0 {
+                worst = (turn, n);
+            }
+        }
+
+        // the smoothest five bands can be is every one of them turning
+        // by the same amount, which this curve is built to do and
+        // comes to 1.8; the crease it replaces turned 4.15 at its edge
+        assert!(
+            worst.0 < 2.0,
+            "band {} turns by {:.3} out per metre down, against the rest of {:?}",
+            worst.1,
+            worst.0,
+            slopes
         );
     }
 
