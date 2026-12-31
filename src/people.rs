@@ -527,6 +527,41 @@ pub const CLOAK_FOLD_DEEP: f32 = 0.125;
 pub const CLOAK_SIDES: u32 = 48;
 pub const CLOAK_STEPS: u32 = 14;
 
+/// How near somebody has to be for their cloak to be worth building.
+///
+/// **Because the cloth was costing 22 milliseconds a frame in the
+/// cellar.** Spec 0410. The four cloaks are rebuilt point by point
+/// every frame, and `MeshData::surface` asks for each point five
+/// times to difference a normal, so [`cloak_worn`] ran 14,700 times
+/// a frame wherever you were standing, for three figures at the
+/// steading and a watchman on the bridge who were usually three
+/// kilometres off and behind you.
+///
+/// **Measured off the drift and not off the mesh.** What freezing a
+/// cloak costs is how far a point of it would have moved, which is
+/// up to 238 millimetres between a still cloak and one the wind and
+/// a raised arm have taken hold of. A frame at the engine's 60
+/// degree `fov_y` is `2·d·tan(30°)` tall, so at this distance that
+/// drift is a 583rd of the frame: under two pixels on a frame a
+/// thousand lines tall, where the whole figure is twenty-five. —
+/// `tests::a_frozen_cloak_drifts_less_than_two_pixels`
+///
+/// **And far enough out to keep the bridge head.** Nothing in this
+/// building stands between fifteen metres and three kilometres of a
+/// cloak except the bridge itself, so the distance only decides one
+/// place: the head of the climb, where the watchman is a hundred
+/// metres off and is the thing you are looking at. He keeps his
+/// cloth. The three kilometres everywhere else is what this is for.
+pub const CLOAK_READS: f32 = 120.0;
+
+/// Whether a cloak worn at `at` is near enough the eye to rebuild.
+///
+/// **Its own function so a test can read it**, since the frame this
+/// is asked in holds a renderer and no test here may build one.
+pub fn cloak_worth_building(eye: glam::Vec3, at: glam::Vec3) -> bool {
+    eye.distance_squared(at) <= CLOAK_READS * CLOAK_READS
+}
+
 /// How far the cloth stands out of its section at an angle round it,
 /// one at a crest and about minus one in a trough.
 pub fn cloak_crease(round: f32) -> f32 {
@@ -6700,6 +6735,61 @@ mod tests {
             "build {} plants a foot {:.4} off the floor",
             worst.1,
             worst.2
+        );
+    }
+
+    /// Spec 0410: a cloak left unbuilt at `CLOAK_READS` is under two
+    /// pixels out, and not ten times under.
+    ///
+    /// **Both halves, because a distance picked too far costs the
+    /// whole saving and one picked too near shows.** The engine's
+    /// `fov_y` is 60 degrees, so a frame is `2·d·tan(30°)` tall at
+    /// distance `d`, and a five hundredth of that is two pixels on a
+    /// frame a thousand lines tall.
+    #[test]
+    fn a_frozen_cloak_drifts_less_than_two_pixels() {
+        // **How far a point of the cloth moves, not how far apart two
+        // of them are.** A frozen cloak is drawn where the live one
+        // was, so what it costs is the drift between them: a still
+        // cloak against one the wind and a raised arm have taken
+        // hold of, which is the whole range this cloth has.
+        let still = Wearing::on(built(0), 0.0, 0.0, [[0.0; 2]; 2], [None, None], None);
+        let blown = Wearing::on(
+            built(0),
+            wind_lean(3.0),
+            1.0,
+            [[0.4, 0.9]; 2],
+            [None, None],
+            None,
+        );
+        let mut drift = 0.0f32;
+
+        for j in 0..=CLOAK_STEPS {
+            let v = j as f32 / CLOAK_STEPS as f32;
+
+            for i in 0..=CLOAK_SIDES {
+                let u = i as f32 / CLOAK_SIDES as f32;
+
+                drift = drift.max(cloak_worn(u, v, &still).distance(cloak_worn(u, v, &blown)));
+            }
+        }
+
+        let frame = 2.0 * CLOAK_READS * (60f32.to_radians() * 0.5).tan();
+        let share = drift / frame;
+
+        assert!(
+            share < 1.0 / 500.0,
+            "a frozen cloak is {:.4} out, a {:.0}th of the frame at {} metres",
+            drift,
+            1.0 / share,
+            CLOAK_READS
+        );
+        assert!(
+            share > 1.0 / 2000.0,
+            "a frozen cloak is a {:.0}th of the frame at {} metres, which is \
+             further out than it needs to be",
+            1.0 / share,
+            CLOAK_READS
         );
     }
 

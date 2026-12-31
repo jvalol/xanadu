@@ -2244,6 +2244,20 @@ struct Arcade {
     /// and they face different ways, so no two of them are the same
     /// shape at the same second. `people::cloak_of` says whose is whose.
     cloaks: Vec<MeshId>,
+    /// Whether the cloaks have been given their worn shape yet.
+    ///
+    /// **Because a cloak is cut before it is worn.** Spec 0410:
+    /// `add_mesh` gives each of them `cloak_point`, which is the flat
+    /// shape the cloth is cut to and is three and a half metres round
+    /// where a worn one is half that. Skipping the build for somebody
+    /// too far off to read it is right once they have a cloak on and
+    /// wrong before: the steading is in sight from the field at three
+    /// kilometres, and the four of them would stand there in the cut
+    /// shape until somebody walked up the bridge.
+    ///
+    /// So the first frame builds all four whatever the distance, and
+    /// the distance decides every frame after it.
+    cloaks_worn: bool,
     helm: Option<MeshId>,
     helm_band: Option<MeshId>,
     brooch: Option<MeshId>,
@@ -3397,6 +3411,7 @@ impl Arcade {
             collar: None,
             band: None,
             cloaks: Vec::new(),
+            cloaks_worn: false,
             helm: None,
             helm_band: None,
             brooch: None,
@@ -18083,10 +18098,15 @@ impl Game for Arcade {
         // rebuilds of nothing.
         if bridge::whole(&self.trail) {
             let lean = people::wind_lean(self.since);
+            // **Where the eye is, because a cloak is only rebuilt for
+            // somebody who could read it.** Spec 0410: this block was
+            // 22 milliseconds of every frame in the building, for four
+            // figures who are usually a kilometre off.
+            let eye = self.looking_from();
             // the steading's three rounds, and then the watchman, who is
             // on none and carries nothing. `people::cloak_of` hands them
             // out in this order.
-            let watchman = bridge::watchman(self.room.reaches).1;
+            let watchman = bridge::watchman(self.room.reaches);
             let mut wearers = self
                 .steading_doings()
                 .into_iter()
@@ -18126,51 +18146,81 @@ impl Game for Arcade {
                         None,
                     ];
 
-                    people::Wearing::on(
-                        people::built(shade),
-                        lean,
-                        // the wind's own yaw taken into the frame this
-                        // cloth is built in, which is what makes four
-                        // wearers lean one way
-                        people::WIND_FROM - (doing.facing + stance.turn),
-                        arms,
-                        carried,
-                        // and what the cloth is lying on, for anybody
-                        // who has sat down
-                        doing
-                            .seated
-                            .map(|seat| people::cloak_floor(&people::built(shade), seat, &stance)),
+                    // **Carried with the steading, the same way the
+                    // draw carries them.** A hall-local position
+                    // compared with the eye's world one is a figure
+                    // 2600 metres away wherever you stand.
+                    let at =
+                        valhalla::rides(self.room.reaches, blitzkit::mesh::Transform::at(doing.at))
+                            .position;
+
+                    (
+                        at,
+                        people::Wearing::on(
+                            people::built(shade),
+                            lean,
+                            // the wind's own yaw taken into the frame this
+                            // cloth is built in, which is what makes four
+                            // wearers lean one way
+                            people::WIND_FROM - (doing.facing + stance.turn),
+                            arms,
+                            carried,
+                            // and what the cloth is lying on, for anybody
+                            // who has sat down
+                            doing.seated.map(|seat| {
+                                people::cloak_floor(&people::built(shade), seat, &stance)
+                            }),
+                        ),
                     )
                 })
                 .collect::<Vec<_>>();
 
-            wearers.push(people::Wearing::on(
-                people::built(2),
-                lean,
-                people::WIND_FROM - watchman,
-                [[0.0; 2]; 2],
-                // **And Gjallarhorn in the left.** `Look::Carved` is
-                // the one look that carries it, and the watchman is
-                // the one figure with that look. Straight, where the
-                // thing drawn curls: a line along the way it leaves
-                // the fist reaches further than the horn does, and
-                // cloth cut to clear that clears the horn.
-                [
+            // and the watchman, who stands on the ball where he is
+            // rather than riding the steading, which is what the draw
+            // gives him too
+            wearers.push((
+                world::riding(watchman.0).0,
+                people::Wearing::on(
+                    people::built(2),
+                    lean,
+                    people::WIND_FROM - watchman.1,
+                    [[0.0; 2]; 2],
+                    // **And Gjallarhorn in the left.** `Look::Carved` is
+                    // the one look that carries it, and the watchman is
+                    // the one figure with that look. Straight, where the
+                    // thing drawn curls: a line along the way it leaves
+                    // the fist reaches further than the horn does, and
+                    // cloth cut to clear that clears the horn.
+                    [
+                        None,
+                        Some(people::Carried {
+                            along: people::arm_turn(
+                                Vec3::X,
+                                -Vec3::Z,
+                                glam::Quat::IDENTITY,
+                                0.0,
+                                -1.0,
+                            ) * glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)
+                                * glam::Quat::from_rotation_z(0.32)
+                                * Vec3::X,
+                            long: bridge::HORN_LONG * people::built(2).tall * bridge::HORN_HELD,
+                            round: bridge::HORN_BELL * people::built(2).tall * bridge::HORN_HELD,
+                        }),
+                    ],
+                    // the watchman is on his feet
                     None,
-                    Some(people::Carried {
-                        along: people::arm_turn(Vec3::X, -Vec3::Z, glam::Quat::IDENTITY, 0.0, -1.0)
-                            * glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)
-                            * glam::Quat::from_rotation_z(0.32)
-                            * Vec3::X,
-                        long: bridge::HORN_LONG * people::built(2).tall * bridge::HORN_HELD,
-                        round: bridge::HORN_BELL * people::built(2).tall * bridge::HORN_HELD,
-                    }),
-                ],
-                // the watchman is on his feet
-                None,
+                ),
             ));
 
-            for (mesh, on) in self.cloaks.clone().into_iter().zip(wearers) {
+            let first = !self.cloaks_worn;
+
+            self.cloaks_worn = true;
+
+            for (mesh, (at, on)) in self.cloaks.clone().into_iter().zip(wearers) {
+                if !first && !people::cloak_worth_building(eye, at) {
+                    continue;
+                }
+
                 renderer.update_mesh(
                     mesh,
                     &blitzkit::mesh::MeshData::surface(
@@ -33118,6 +33168,70 @@ mod tests {
             "let go the moment it started and it never took me; it reached {:.2}",
             game.going_through
         );
+    }
+
+    /// Spec 0410: the cloaks are built where somebody is standing
+    /// among them, and nowhere else in the building.
+    ///
+    /// **The whole of the saving is in the second list.** The cloth
+    /// cost 22 milliseconds of every frame in the cellar for four
+    /// figures three kilometres away and behind a hill.
+    #[test]
+    fn a_cloak_is_only_built_where_it_can_be_seen() {
+        let reaches = reaches();
+        // the steading's three, placed the way the draw places them,
+        // and the watchman, who stands on the ball rather than riding
+        // the steading
+        let rounds = valhalla::rounds(reaches);
+        let mut where_they_are: Vec<Vec3> = rounds
+            .iter()
+            .enumerate()
+            .map(|(i, one)| people::doing(one, 11.0 + i as f32 * 4.3).at)
+            .collect();
+
+        people::apart(&mut where_they_are);
+        valhalla::stand_them_up(reaches, &trail::Trail::done(), &mut where_they_are);
+
+        let mut wearers: Vec<Vec3> = where_they_are
+            .into_iter()
+            .map(|at| valhalla::rides(reaches, Transform::at(at)).position)
+            .collect();
+
+        wearers.push(world::riding(bridge::watchman(reaches).0).0);
+
+        // **Carried with the steading, the way the figures are.**
+        // `rooms::pose` gives the steading's own rooms in the frame
+        // the steading is written in, which is 2600 metres from the
+        // middle of the world and a kilometre from where it is drawn.
+        for room in ["valhalla-hall"] {
+            let at = valhalla::rides(reaches, Transform::at(rooms::pose(reaches, room).0)).position;
+
+            for (n, on) in wearers.iter().enumerate() {
+                assert!(
+                    people::cloak_worth_building(at, *on),
+                    "cloak {} is {:.0} metres from {}, which is standing among them",
+                    n,
+                    at.distance(*on),
+                    room
+                );
+            }
+        }
+
+        for room in ["cellar", "nook", "baths", "garden"] {
+            // and the arcade's own rooms, which stand on the ball
+            // where they are
+            let at = world::riding(rooms::pose(reaches, room).0).0;
+
+            for (n, on) in wearers.iter().enumerate() {
+                assert!(
+                    !people::cloak_worth_building(at, *on),
+                    "cloak {} is built at {}, {:.0} metres away",
+                    n,
+                    room,
+                    at.distance(*on)
+                );
+            }
+        }
     }
 
     /// How far the building reaches, which every room is measured from.
