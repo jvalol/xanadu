@@ -404,6 +404,106 @@ pub fn cloak_fold(round: f32, v: f32) -> f32 {
     1.0 + cloak_crease(round) * CLOAK_FOLD_DEEP * (1.0 - v)
 }
 
+/// Which way the wind crosses this building, how far over it holds a
+/// cloak's hem, how much more in a gust, and how often it gusts.
+///
+/// **Because a cape that does not move is a board.** Jake, 2026-12-30:
+/// *a cape flows, with motion and wind [...] right now it reads weak and
+/// flimsy.* Spec 0392 gave it the length. Nothing on these figures has
+/// ever moved but their legs.
+///
+/// **`WIND_FROM` is a yaw in the world**, so every wearer leans the same
+/// way whichever way they are facing. Four of them stand within sight of
+/// each other up here, and four winds is no wind at all. It costs a mesh
+/// a wearer, which is what `CLOAKS` is: the cloth is a different shape on
+/// each of them at the same second, so there is nothing to share.
+pub const WIND_FROM: f32 = 2.1;
+pub const WIND_SWAY: f32 = 0.26;
+pub const WIND_GUST: f32 = 0.18;
+pub const WIND_BEAT: f32 = 0.55;
+
+/// How far over the wind is holding a hem just now.
+///
+/// Two beats that do not divide, so it never comes round on a count
+/// anybody can watch: the trick `cloak_fold` plays round the cloth,
+/// played along the clock instead.
+pub fn wind_lean(since: f32) -> f32 {
+    let blown = (since * WIND_BEAT).sin() * 0.62 + (since * WIND_BEAT * 2.7 + 1.3).sin() * 0.38;
+
+    WIND_SWAY + WIND_GUST * blown
+}
+
+/// How much of that has reached this height of the cloth: none at the
+/// shoulder and all of it at the hem.
+///
+/// **Which is the whole reason this is in the mesh and not on the
+/// garment.** Leaning the cloak as one piece about the throat was built
+/// first and is nearly free, needing no mesh at all. It cannot be made
+/// to work: the sideways travel is the drop from the throat times the
+/// sine, so it is already 50 millimetres at the forearm, where the
+/// cloth only clears the arm by about 30. Widening the cape does not
+/// buy that back, because the lean grows with the drop and the flare
+/// does not; it only moves the place the arm comes through further
+/// down. Graded, the forearm sees a third of the swing and the hem sees
+/// all of it.
+///
+/// Squared rather than straight, because cloth hanging off a shoulder
+/// bends rather than hinging: near the top it is held by what it is
+/// lying on and only the free part below swings.
+pub fn cloak_caught(v: f32) -> f32 {
+    let down = (1.0 - v).clamp(0.0, 1.0) * CLOAK_TALL;
+    let below = ((down - CLOAK_SHOULDER) / (CLOAK_TALL - CLOAK_SHOULDER)).clamp(0.0, 1.0);
+
+    below * below
+}
+
+/// One point of the cloak with the wind in it, leaning `lean` at the hem
+/// toward `toward` in the wearer's own frame.
+///
+/// **It swings rather than shears.** Every ring of the cloth keeps its
+/// own distance below the shoulder it hangs from, so it rises as it goes
+/// over, which is what a hem on a pivot does. Displacing sideways alone
+/// would stretch the cloth by a couple of centimetres at full gust and
+/// read as the garment growing.
+pub fn cloak_blown(u: f32, v: f32, lean: f32, toward: f32) -> glam::Vec3 {
+    let at = cloak_point(u, v);
+    // how far this ring hangs below the shelf across the shoulders,
+    // which is what it swings on
+    let below = -CLOAK_SHOULDER - at.y;
+
+    if below <= 0.0 {
+        return at;
+    }
+
+    let blows = glam::vec2(toward.sin(), -toward.cos());
+    let out = glam::vec2(at.x, at.z).normalize_or_zero();
+    // how much of this part of the cloth the wind is behind, which is
+    // none of the side it is pressing flat
+    let lifted = out.dot(blows).max(0.0);
+    let (gone, held) = (lean * cloak_caught(v) * lifted * lifted).sin_cos();
+    let went = blows * below * gone;
+
+    glam::vec3(at.x + went.x, -CLOAK_SHOULDER - below * held, at.z + went.y)
+}
+
+/// How many cloaks this building flies, and whose each one is.
+///
+/// **One a wearer and not one shared.** They are different shapes at the
+/// same second, because the wind is the world's and they face different
+/// ways. Three are the steading's rounds and the fourth is the watchman
+/// at the top of the climb.
+pub const CLOAKS: usize = 4;
+
+/// Which cloak a figure of this look and this round wears, or `None` for
+/// anybody who wears no cloak at all.
+pub fn cloak_of(look: Look, shade: usize) -> Option<usize> {
+    match look {
+        Look::Einherjar => Some(shade),
+        Look::Carved => Some(CLOAKS - 1),
+        _ => None,
+    }
+}
+
 /// How far round the front the cloth stands open, each side of the
 /// middle, and how thick it is.
 ///
@@ -3420,6 +3520,10 @@ mod tests {
                 // a twentieth clear and not a hair, because this is a
                 // number on a boundary otherwise and a number on a
                 // boundary passes and fails as anything near it moves
+                // The wind does not come into this, per spec 0393: it
+                // only ever lifts the cloth away from the body, which
+                // `the_wind_never_presses_the_cloth_onto_the_body` is
+                // what holds.
                 assert!(
                     cloth > (out + round) * 1.05,
                     "build {} reaches {:.4} out at {:.2} down the arm, under \
@@ -4660,6 +4764,278 @@ mod tests {
             widest.2,
             ROOM
         );
+    }
+
+    // --- spec 0393: a cape with the wind in it ----------------------------
+
+    /// A place on the cloth the wind is squarely behind, as a yaw in the
+    /// wearer's own frame.
+    ///
+    /// **Because half the cloth never moves**, per spec 0393: the wind
+    /// presses the upwind side flat and lifts the other, so a test that
+    /// picks a point and a direction without pairing them is as likely
+    /// to sample the half that is held still.
+    fn downwind(u: f32, v: f32) -> f32 {
+        let at = cloak_point(u, v);
+
+        at.x.atan2(-at.z)
+    }
+
+    /// Spec 0393: the wind takes the hem and lets the shoulder alone.
+    ///
+    /// **Which is the whole of why this is in the mesh.** Leaning the
+    /// garment as one piece about the throat moves the cloth at the arm
+    /// as much as it moves the hem, and the cloth only clears the arm by
+    /// three centimetres. Graded, the shoulder does not move at all and
+    /// the hem goes a quarter of a metre.
+    #[test]
+    fn the_wind_takes_the_hem_and_lets_the_shoulder_alone() {
+        let shelf = 1.0 - CLOAK_SHOULDER / CLOAK_TALL;
+
+        assert!(
+            cloak_caught(1.0) < 1e-6 && cloak_caught(shelf) < 1e-6,
+            "the wind is already at the throat: {:.4} there and {:.4} on \
+             the shoulder",
+            cloak_caught(1.0),
+            cloak_caught(shelf)
+        );
+
+        let mut last = 0.0;
+
+        for n in 0..=40 {
+            let v = 1.0 - n as f32 / 40.0;
+            let caught = cloak_caught(v);
+
+            assert!(
+                caught >= last,
+                "the wind lets go again at {:.3} down the cloth: {:.4} \
+                 after {:.4}",
+                1.0 - v,
+                caught,
+                last
+            );
+
+            last = caught;
+        }
+
+        assert!(
+            (cloak_caught(0.0) - 1.0).abs() < 1e-5,
+            "the hem only gets {:.4} of it",
+            cloak_caught(0.0)
+        );
+
+        // and how far that actually moves the cloth, which is the thing
+        // Jake sees rather than any of the above
+        let gust = WIND_SWAY + WIND_GUST;
+        let blows = downwind(0.25, 0.0);
+        let hem = cloak_point(0.25, 0.0).distance(cloak_blown(0.25, 0.0, gust, blows));
+
+        assert!(
+            (0.15..0.40).contains(&hem),
+            "the hem goes {:.3} at full gust, which is not a cape flowing",
+            hem
+        );
+    }
+
+    /// Spec 0393: and it never presses the cloth onto the body.
+    ///
+    /// **Which is what lets the wind be worth seeing at all.** The hand
+    /// hangs at 0.85 and the hem is at 0.73, so the arms run down nearly
+    /// the whole cape, and on the stoutest build the cloth clears the
+    /// hand by nine millimetres. A wind that moved the cloth both ways
+    /// is held to nought point nought two of a radian by that, which is
+    /// a degree and a third and is invisible: measured, not guessed, by
+    /// solving for the largest lean every build and every height would
+    /// take.
+    ///
+    /// So the cloth only ever lifts. The side the wind is behind bellies
+    /// out and the side it is pressing flat is left exactly where it
+    /// hangs, which is also what cloth on a body does: the upwind face
+    /// is against you and the downwind face is the one that flies.
+    #[test]
+    fn the_wind_never_presses_the_cloth_onto_the_body() {
+        let gust = WIND_SWAY + WIND_GUST;
+
+        for blows in 0..16 {
+            let toward = blows as f32 / 16.0 * std::f32::consts::TAU;
+
+            for n in 0..=40 {
+                for m in 0..=20 {
+                    let (u, v) = (n as f32 / 40.0, m as f32 / 20.0);
+                    let (was, now) = (cloak_point(u, v), cloak_blown(u, v, gust, toward));
+                    let (out, went) = (
+                        glam::vec2(was.x, was.z).length(),
+                        glam::vec2(now.x, now.z).length(),
+                    );
+
+                    assert!(
+                        went >= out - 1e-5,
+                        "a wind at {:.2} draws the cloth at {:.2} round and \
+                         {:.2} up from {:.4} off the body to {:.4}",
+                        toward,
+                        u,
+                        v,
+                        out,
+                        went
+                    );
+                }
+            }
+        }
+    }
+
+    /// Spec 0393: and it is one wind over the building, not one a wearer.
+    ///
+    /// **Jake, 2026-12-30, picking it off a menu**: *one mesh per wearer,
+    /// world wind.* The cloth is built in the wearer's own frame, so the
+    /// direction has their facing taken off it. Four of them stand within
+    /// sight of each other up here and four winds is no wind.
+    #[test]
+    fn the_hem_goes_one_way_whichever_way_the_wearer_faces() {
+        let gust = WIND_SWAY + WIND_GUST;
+        let mut first: Option<glam::Vec2> = None;
+
+        for n in 0..12 {
+            let facing = n as f32 / 12.0 * std::f32::consts::TAU;
+            let toward = WIND_FROM - facing;
+            // whichever part of the hem this wind has most behind it,
+            // since the half it is pressing flat does not move at all
+            let went = (0..=200)
+                .map(|m| {
+                    let u = m as f32 / 200.0;
+
+                    cloak_blown(u, 0.0, gust, toward) - cloak_point(u, 0.0)
+                })
+                .fold(glam::Vec3::ZERO, |most, one| {
+                    match one.length() > most.length() {
+                        true => one,
+                        false => most,
+                    }
+                });
+
+            assert!(
+                went.length() > 0.05,
+                "the hem only goes {:.4} at facing {:.2}",
+                went.length(),
+                facing
+            );
+
+            // what `main` does with it: the cloth is turned by the
+            // wearer's yaw, so the wind is asked for in their frame.
+            //
+            // **Which way along the ground, and not how far or how
+            // high.** The folds are not a whole number of crests round
+            // the cloth, so the crest the wind is squarely behind is a
+            // different crest on each of them: it hangs a little lower
+            // or higher, and rises by that much more or less. Where it
+            // goes is the claim, and that is on the ground.
+            let out = glam::Quat::from_rotation_y(-facing) * went;
+            let along = glam::vec2(out.x, out.z).normalize();
+            let was = *first.get_or_insert(along);
+
+            assert!(
+                along.distance(was) < 1e-3,
+                "facing {:.2} blows the hem {:?} where the first one blew \
+                 it {:?}",
+                facing,
+                along,
+                was
+            );
+
+            // and up, since it is swinging and not sliding
+            assert!(out.y > 0.0, "the hem drops {:.4} as it blows", -out.y);
+        }
+
+        // and that one way is the wind's
+        let along = first.expect("twelve facings");
+        let blows = glam::vec2(WIND_FROM.sin(), -WIND_FROM.cos());
+
+        assert!(
+            along.dot(blows) > 0.9999,
+            "the hem goes {:?} where the wind goes {:?}",
+            along,
+            blows
+        );
+    }
+
+    /// Spec 0393: everybody who wears one has one of their own.
+    ///
+    /// **Because `CLOAKS` is a count written beside a list it is not.**
+    /// The wearers are the steading's rounds and the watchman, and the
+    /// rounds are read off `valhalla::rounds`. A fourth round added up
+    /// there would hand two people the same mesh and they would lean
+    /// together whichever way they faced, which is the bug this whole
+    /// spec is spending four meshes to avoid.
+    #[test]
+    fn every_wearer_has_a_cloak_of_their_own() {
+        let rounds = crate::valhalla::rounds(1.0).len();
+        let mut worn: Vec<usize> = (0..rounds)
+            .filter_map(|n| cloak_of(Look::Einherjar, n))
+            .chain(cloak_of(Look::Carved, 0))
+            .collect();
+        let all = worn.len();
+
+        worn.sort_unstable();
+        worn.dedup();
+
+        assert!(
+            worn.len() == all && all == CLOAKS,
+            "{} wearers share {} cloaks out of {}",
+            all,
+            worn.len(),
+            CLOAKS
+        );
+
+        assert!(
+            worn.iter().all(|n| *n < CLOAKS),
+            "a wearer is handed a cloak that was never built: {:?}",
+            worn
+        );
+
+        // and nobody else is handed one, since a villager's coat is not
+        // this garment and the figure of you in the glass wears neither
+        assert!(
+            cloak_of(Look::Guest, 0).is_none(),
+            "a guest out in the village is handed one of the steading's cloaks"
+        );
+    }
+
+    /// Spec 0393: and the cloth does not grow as it blows.
+    ///
+    /// **Because displacing it sideways alone would.** Every ring hangs
+    /// its own distance below the shoulder, and a ring pushed over
+    /// without being lifted is further from what holds it up than it was:
+    /// a couple of centimetres at full gust, which reads as the garment
+    /// getting longer rather than swinging.
+    #[test]
+    fn the_blown_cloth_does_not_stretch() {
+        let gust = WIND_SWAY + WIND_GUST;
+
+        for n in 0..=20 {
+            for m in 0..=20 {
+                let (u, v) = (n as f32 / 20.0, m as f32 / 20.0);
+                let (was, now) = (cloak_point(u, v), cloak_blown(u, v, gust, downwind(u, v)));
+                // how far this part of the cloth hangs below the shelf it
+                // swings on, before and after, and how far round it went
+                let (hung, hangs) = (-CLOAK_SHOULDER - was.y, -CLOAK_SHOULDER - now.y);
+                let round = glam::vec2(now.x - was.x, now.z - was.z).length();
+
+                if hung <= 0.0 {
+                    continue;
+                }
+
+                assert!(
+                    (glam::vec2(hangs, round).length() - hung).abs() < 1e-4,
+                    "at {:.2} round and {:.2} up, cloth hanging {:.4} below \
+                     the shoulder goes {:.4} over and ends up {:.4} below: \
+                     that is sliding, not swinging",
+                    u,
+                    v,
+                    hung,
+                    round,
+                    hangs
+                );
+            }
+        }
     }
 
     fn widest_coat() -> f32 {

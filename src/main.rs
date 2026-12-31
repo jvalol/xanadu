@@ -2203,7 +2203,10 @@ struct Arcade {
     /// Heimdall's own parts, per spec 0055: a carved head, a cloak, a
     /// helm with a nose bar, and the horn.
     carved_head: Option<MeshId>,
-    cloak: Option<MeshId>,
+    /// **One a wearer, per spec 0393**, since the wind is the world's
+    /// and they face different ways, so no two of them are the same
+    /// shape at the same second. `people::cloak_of` says whose is whose.
+    cloaks: Vec<MeshId>,
     helm: Option<MeshId>,
     helm_band: Option<MeshId>,
     brooch: Option<MeshId>,
@@ -3355,7 +3358,7 @@ impl Arcade {
             beard: None,
             collar: None,
             band: None,
-            cloak: None,
+            cloaks: Vec::new(),
             helm: None,
             helm_band: None,
             brooch: None,
@@ -10981,6 +10984,41 @@ impl Arcade {
         }
     }
 
+    /// Where the steading's own rounds have got to, and which way each
+    /// of them is facing.
+    ///
+    /// **One list and not two.** The draw wants it to put the bodies
+    /// somewhere and `before_frame` wants the facings to turn the wind
+    /// into each wearer's own frame, and the two agreeing by both being
+    /// written off `self.since` is the kind of agreement this file keeps
+    /// losing. See `cellar::stair_foot`.
+    fn steading_doings(&self) -> Vec<people::Doing> {
+        // **Off their own clock and not the sky's.** `since` is what the
+        // weather and the sun run on; a round wants the same number so a
+        // picture pinned at an hour puts everybody back where they were.
+        //
+        // **Worked out together and then moved apart**, per spec 0067:
+        // the rounds up here run on three lengths that do not divide, so
+        // two of them eventually want the same spot at the same second,
+        // and measured they came within a centimetre.
+        let mut doings: Vec<people::Doing> = valhalla::rounds(self.room.reaches)
+            .into_iter()
+            .enumerate()
+            // started apart, so three rounds of nearly a length are not
+            // three people moving together
+            .map(|(n, round)| people::doing(&round, self.since + n as f32 * 4.3))
+            .collect();
+        let mut where_they_are: Vec<Vec3> = doings.iter().map(|doing| doing.at).collect();
+
+        people::apart(&mut where_they_are);
+
+        for (doing, at) in doings.iter_mut().zip(where_they_are) {
+            doing.at = at;
+        }
+
+        doings
+    }
+
     fn draw_the_people(&self, scene: &mut Scene) {
         let (Some(body), Some(head), Some(thigh), Some(shin), Some(foot), Some(cube)) = (
             self.body, self.head, self.thigh, self.shin, self.foot, self.cube,
@@ -10994,7 +11032,8 @@ impl Arcade {
         // a figure that can only ever stand on a floor. The imaginarium has
         // three floors at right angles to each other and people on all of
         // them, so the body is built in its own terms and then turned.
-        let (carved_head, cloak, helm, horn) = (self.carved_head, self.cloak, self.helm, self.horn);
+        let (carved_head, helm, horn) = (self.carved_head, self.helm, self.horn);
+        let cloaks = &self.cloaks;
         let (helm_band, brooch) = (self.helm_band, self.brooch);
         let (hair, beard, collar) = (self.hair, self.beard, self.collar);
         // and what anybody on a round is carrying. Spec 0073.
@@ -11470,7 +11509,10 @@ impl Arcade {
                 let cloth =
                     aim::CLOAKS[people::worn(shade, people::Worn::Cloak, aim::CLOAKS.len())];
 
-                if let Some(cloak) = cloak {
+                if let Some(cloak) = people::cloak_of(look, shade)
+                    .and_then(|n| cloaks.get(n))
+                    .copied()
+                {
                     scene.push_material(
                         cloak,
                         &rides(
@@ -12160,22 +12202,7 @@ impl Arcade {
             // the rounds up here run on three lengths that do not divide,
             // so two of them eventually want the same spot at the same
             // second, and measured they came within a centimetre.
-            let mut doings: Vec<people::Doing> = valhalla::rounds(reaches)
-                .into_iter()
-                .enumerate()
-                // started apart, so three rounds of nearly a length are not
-                // three people moving together
-                .map(|(n, round)| people::doing(&round, self.since + n as f32 * 4.3))
-                .collect();
-            let mut where_they_are: Vec<Vec3> = doings.iter().map(|doing| doing.at).collect();
-
-            people::apart(&mut where_they_are);
-
-            for (doing, at) in doings.iter_mut().zip(where_they_are) {
-                doing.at = at;
-            }
-
-            for (n, doing) in doings.into_iter().enumerate() {
+            for (n, doing) in self.steading_doings().into_iter().enumerate() {
                 stand(
                     doing.at,
                     glam::Quat::IDENTITY,
@@ -17948,6 +17975,40 @@ impl Game for Arcade {
             renderer.update_mesh(mesh, &tesseract::shape_turned(self.tesseract_phase));
         }
 
+        // and the cloaks at the top of the climb, one a wearer, because
+        // the wind is the world's and they face different ways. Spec
+        // 0393.
+        //
+        // **Only while the climb is whole**, which is exactly when any
+        // of them is drawn: before that these four meshes are built and
+        // never pushed, and writing them over every frame is four
+        // rebuilds of nothing.
+        if bridge::whole(&self.trail) {
+            let lean = people::wind_lean(self.since);
+            let watchman = bridge::watchman(self.room.reaches).1;
+            let facings = self
+                .steading_doings()
+                .iter()
+                .map(|doing| doing.facing)
+                .chain(std::iter::once(watchman))
+                .collect::<Vec<_>>();
+
+            for (mesh, facing) in self.cloaks.clone().into_iter().zip(facings) {
+                // the wind's own yaw taken into the frame the cloth is
+                // built in, which is what makes four wearers lean one way
+                let toward = people::WIND_FROM - facing;
+
+                renderer.update_mesh(
+                    mesh,
+                    &blitzkit::mesh::MeshData::surface(
+                        people::CLOAK_SIDES,
+                        people::CLOAK_STEPS,
+                        |u, v| people::cloak_blown(u, v, lean, toward),
+                    ),
+                );
+            }
+        }
+
         // and any shape whose knob has moved since its mesh was built.
         // Spec 0092.
         for (n, built) in self.rebuilt_shapes() {
@@ -18885,11 +18946,15 @@ impl Game for Arcade {
         // thing read as folded card: stiffer than the smooth one it
         // was meant to fix. What says cloth is the outline and the
         // creases in it, not the shading. Spec 0076.
-        self.cloak = Some(renderer.add_mesh(&blitzkit::mesh::MeshData::surface(
-            people::CLOAK_SIDES,
-            people::CLOAK_STEPS,
-            people::cloak_point,
-        )));
+        self.cloaks = (0..people::CLOAKS)
+            .map(|_| {
+                renderer.add_mesh(&blitzkit::mesh::MeshData::surface(
+                    people::CLOAK_SIDES,
+                    people::CLOAK_STEPS,
+                    people::cloak_point,
+                ))
+            })
+            .collect();
         self.helm =
             Some(renderer.add_mesh(&cellar::turned(people::CUT_SIDES, 10, people::helm_profile)));
         // the brow band, which is a helm's other metal, and the brooch
