@@ -484,9 +484,24 @@ pub fn sitting(who: f32, stood: f32, stays: f32, seat: f32, tall: f32) -> Stance
         .clamp(-1.0, 1.0)
         .asin();
 
+    // **And the elbows come forward, or the hands are in the bench.**
+    // Hanging, a seated arm reaches 142 to 172 millimetres below the
+    // plank, depending on the build: the shoulder only drops by what
+    // the body drops to sit, and the arm is as long as it ever was.
+    // Jake, 2026-12-30: *parts of the figure clip through surfaces and
+    // they should not.*
+    //
+    // Measured over two hundred builds and the whole of the shift,
+    // 0.98 is where the lowest knuckle comes level with the seat, so
+    // this is a hand's clearance past that and a forearm angled down
+    // over the lap, which is what somebody sitting does with their
+    // arms.
+    const FOLDED: f32 = 1.12;
+
     for leg in 0..2 {
         out.hip[leg] = PI * 0.5 - tilt;
         out.knee[leg] = PI * 0.5 - tilt;
+        out.elbow[leg] = FOLDED;
     }
 
     // breath, the same four millimetres as standing

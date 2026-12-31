@@ -434,6 +434,9 @@ pub struct Wearing {
     /// each arm as a string of balls, worked out once a wearer a frame
     /// rather than once a stitch
     beads: [[(glam::Vec3, f32); ARM_BEADS]; 2],
+    /// what the cloth is lying on, in the cloak mesh's own `y`, or
+    /// nothing where the wearer is on their feet. See [`cloak_floor`].
+    rests_on: Option<f32>,
 }
 
 /// How many balls an arm is, bones and hand together.
@@ -499,6 +502,7 @@ impl Wearing {
         toward: f32,
         arms: [[f32; 2]; 2],
         carried: [Option<Carried>; 2],
+        rests_on: Option<f32>,
     ) -> Self {
         let mut beads = [[(glam::Vec3::ZERO, 0.0); ARM_BEADS]; 2];
 
@@ -551,6 +555,7 @@ impl Wearing {
             lean,
             toward,
             beads,
+            rests_on,
         }
     }
 
@@ -567,6 +572,7 @@ impl Wearing {
             0.0,
             [[0.0; 2]; 2],
             [None; 2],
+            None,
         )
     }
 }
@@ -805,6 +811,32 @@ pub const CLOAK_CLEARS: f32 = 0.10;
 pub const CLOAK_PUSHED: f32 = 0.60;
 
 /// Where the front edge on one side stands at a height up the cloak.
+/// Where a seat is, in the cloak mesh's own `y`, for a body sat on it.
+///
+/// **Jake, 2026-12-30, on a clip of the steading's bench:** *parts of
+/// the figure clip through surfaces and they should not.* The cloak is
+/// cut to hang off a standing body and nothing told it the body had
+/// sat down, so the hem went 103 to 133 millimetres below the plank,
+/// depending on the build, and hung there in front of the bench's face.
+///
+/// **The whole hem is over the bench, so one height is the whole
+/// answer.** It stands 0.27 to 0.30 out from the body, where the draw
+/// sits somebody 0.26 in from the near edge of a bench 1.1 deep: two
+/// or three centimetres of it are past that edge, at the front, which
+/// is where the cloak's own gap is and there is no cloth. A bench edge
+/// in the model would be three numbers to keep in step for a fold
+/// nobody can see.
+///
+/// The seat in the wearer's own terms is where the body's lowest point
+/// is, which is what [`sat_at`] worked out to put it there, so this
+/// asks that rather than working it out a second way.
+pub fn cloak_floor(build: &Build, seat: f32, stance: &crate::gesture::Stance) -> f32 {
+    (seat - sat_at(build, seat, stance)) / build.tall - CLOAK_FROM
+}
+
+/// How round a fold the cloth makes where it comes to rest.
+pub const CLOAK_POOLS: f32 = 0.05;
+
 pub fn cloak_open(v: f32, on: &Wearing, side: f32) -> f32 {
     let gap = cloak_gap(v);
     let leg = usize::from(side < 0.0);
@@ -967,7 +999,21 @@ pub fn cloak_worn(u: f32, v: f32, on: &Wearing) -> glam::Vec3 {
     // the order that can be held: the wind turns a point a little as it
     // lifts it, so a lift worked out after it is worked out on a line
     // that is no longer the arm's.
-    cloak_blow(cloak_over(hangs, on), v, on.lean, on.toward)
+    let hangs = cloak_over(hangs, on);
+
+    // **What it is lying on before the wind, not after.** `cloak_blow`
+    // only ever raises a point: it swings the cloth about the shelf
+    // across the shoulders, and a swing from plumb is shorter than
+    // plumb. So cloth laid on the seat first cannot be put back through
+    // the plank by any gust, while a gust can still take the hem up off
+    // it, which it cannot if the seat has the last word. Checked both
+    // ways in `a_seated_cloak_does_not_hang_through_the_bench`.
+    let hangs = match on.rests_on {
+        Some(floor) => glam::vec3(hangs.x, lifted(hangs.y, floor, CLOAK_POOLS), hangs.z),
+        None => hangs,
+    };
+
+    cloak_blow(hangs, v, on.lean, on.toward)
 }
 
 /// A helm: a cap over the crown with a straight bar down the nose.
@@ -5597,7 +5643,7 @@ mod tests {
                     // body, which
                     // `the_wind_never_presses_the_cloth_onto_the_body`
                     // holds on its own.
-                    let on = Wearing::on(build, 0.0, 0.0, [[swung, bent]; 2], [None; 2]);
+                    let on = Wearing::on(build, 0.0, 0.0, [[swung, bent]; 2], [None; 2], None);
 
                     for m in 0..CLOAK_SIDES * 2 {
                         for n in 0..=CLOAK_STEPS * 2 {
@@ -5680,6 +5726,31 @@ mod tests {
                             worst = (seat - low, seed, low, "a thigh");
                         }
                     }
+
+                    // **And the arm, which spec 0400 added.** A seated
+                    // shoulder only drops by what the body drops to
+                    // sit, and the arm is as long as it ever was, so a
+                    // hanging one reached 172 millimetres into the
+                    // plank. `gesture::sitting` folds the elbow now.
+                    let side = match leg {
+                        0 => 1.0,
+                        _ => -1.0,
+                    };
+
+                    for k in 0..=37 {
+                        let f = k as f32 / 37.0;
+
+                        for (at, round) in [
+                            arm_down(&build, pose.shoulder[leg], pose.elbow[leg], side, f),
+                            hand_down(&build, pose.shoulder[leg], pose.elbow[leg], side, f),
+                        ] {
+                            let low = at.y + rise - round;
+
+                            if seat - low > worst.0 {
+                                worst = (seat - low, seed, low, "an arm");
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -5752,6 +5823,102 @@ mod tests {
         );
     }
 
+    /// Spec 0400: a seated cloak rests on the seat rather than hanging
+    /// through it.
+    ///
+    /// **Jake, 2026-12-30, on a clip of the steading's bench:** *parts
+    /// of the figure clip through surfaces and they should not.*
+    #[test]
+    fn a_seated_cloak_does_not_hang_through_the_bench() {
+        let seat = crate::valhalla::BENCH_HIGH;
+        let mut worst = (0.0f32, 0usize, 0.0f32);
+
+        for seed in 0..60usize {
+            let build = built(seed);
+
+            for n in 0..7 {
+                let stood = n as f32 / 6.0 * 11.0;
+                let pose = crate::gesture::sitting(1.3, stood, 11.0, seat, build.tall);
+                let rise = sat_at(&build, seat, &pose);
+                let floor = cloak_floor(&build, seat, &pose);
+
+                // every wind this building blows, since the hem is
+                // lifted after the wind has had it and not before
+                for gust in 0..5 {
+                    let lean = gust as f32 / 4.0 * (WIND_SWAY + WIND_GUST);
+                    let on = Wearing::on(
+                        build,
+                        lean,
+                        0.4,
+                        [
+                            [pose.shoulder[0], pose.elbow[0]],
+                            [pose.shoulder[1], pose.elbow[1]],
+                        ],
+                        [None, None],
+                        Some(floor),
+                    );
+
+                    // finer than `CLOAK_STEPS`, so this is not the mesh
+                    // read back to itself
+                    for i in 0..=97 {
+                        for j in 0..=53 {
+                            let at = cloak_worn(i as f32 / 97.0, j as f32 / 53.0, &on);
+                            let y = (CLOAK_FROM + at.y) * build.tall + rise;
+
+                            if seat - y > worst.0 {
+                                worst = (seat - y, seed, lean);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // the cloth is laid *on* the seat, so this is a number sitting
+        // on nought and the bar is a float's width
+        assert!(
+            worst.0 < 1e-4,
+            "build {} in a wind of {:.2} puts the cloth {:.4} into a bench {:.2} high",
+            worst.1,
+            worst.2,
+            worst.0,
+            seat
+        );
+
+        // **And the hem still lifts.** The seat goes on before the wind
+        // rather than after it, so a gust can take the cloth up off the
+        // plank; with the seat last the hem is pinned flat whatever the
+        // weather, which passes the check above and is a dead cloak.
+        let build = built(7);
+        let pose = crate::gesture::sitting(1.3, 4.0, 11.0, seat, build.tall);
+        let floor = cloak_floor(&build, seat, &pose);
+        let hem = |lean: f32| {
+            let on = Wearing::on(
+                build,
+                lean,
+                0.0,
+                [
+                    [pose.shoulder[0], pose.elbow[0]],
+                    [pose.shoulder[1], pose.elbow[1]],
+                ],
+                [None, None],
+                Some(floor),
+            );
+
+            (0..=97)
+                // `v` is nought at the hem and one at the shoulders
+                .map(|i| cloak_worn(i as f32 / 97.0, 0.0, &on).y)
+                .fold(f32::MIN, f32::max)
+        };
+        let (still, blowing) = (hem(0.0), hem(WIND_SWAY + WIND_GUST));
+
+        assert!(
+            blowing - still > 0.01,
+            "a gust lifts the resting hem by {:.4}, from {still:.4} to {blowing:.4}",
+            blowing - still
+        );
+    }
+
     /// Spec 0397: nothing anybody carries goes through the cloth.
     ///
     /// **Jake, 2026-12-30:** *do the carried loads too.* A sack is 0.40
@@ -5793,7 +5960,8 @@ mod tests {
                             long: long * build.tall,
                             round: wide * 0.5,
                         });
-                        let on = Wearing::on(build, 0.0, 0.0, [[swung, 0.2]; 2], [held, held]);
+                        let on =
+                            Wearing::on(build, 0.0, 0.0, [[swung, 0.2]; 2], [held, held], None);
 
                         for m in 0..CLOAK_SIDES * 2 {
                             for n in 0..=CLOAK_STEPS * 2 {
@@ -5865,8 +6033,14 @@ mod tests {
             // quarter, a half or three quarters of the way up.
             for n in 1..=11 {
                 let v = n as f32 / 12.0;
-                let rest = widest(&Wearing::on(build, 0.0, 0.0, [[0.0; 2]; 2], [None; 2]), v);
-                let reach = widest(&Wearing::on(build, 0.0, 0.0, [[1.0, 0.6]; 2], [None; 2]), v);
+                let rest = widest(
+                    &Wearing::on(build, 0.0, 0.0, [[0.0; 2]; 2], [None; 2], None),
+                    v,
+                );
+                let reach = widest(
+                    &Wearing::on(build, 0.0, 0.0, [[1.0, 0.6]; 2], [None; 2], None),
+                    v,
+                );
 
                 assert!(
                     reach < rest * 1.02,

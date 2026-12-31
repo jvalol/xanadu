@@ -18047,6 +18047,11 @@ impl Game for Arcade {
                         people::WIND_FROM - (doing.facing + stance.turn),
                         arms,
                         carried,
+                        // and what the cloth is lying on, for anybody
+                        // who has sat down
+                        doing
+                            .seated
+                            .map(|seat| people::cloak_floor(&people::built(shade), seat, &stance)),
                     )
                 })
                 .collect::<Vec<_>>();
@@ -18073,6 +18078,8 @@ impl Game for Arcade {
                         round: bridge::HORN_BELL * people::built(2).tall * bridge::HORN_HELD,
                     }),
                 ],
+                // the watchman is on his feet
+                None,
             ));
 
             for (mesh, on) in self.cloaks.clone().into_iter().zip(wearers) {
