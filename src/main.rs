@@ -11209,13 +11209,10 @@ impl Arcade {
                 // body of this height; sitting, they ride at the seat. The
                 // gesture gives the pose and this gives the drop, because
                 // only here knows how tall this particular body is.
-                None => {
-                    stance.rise
-                        + match seated {
-                            Some(seat) => seat - people::LEG_TALL * built.tall,
-                            None => 0.0,
-                        }
-                }
+                None => match seated {
+                    Some(seat) => people::sat_at(&built, seat, &stance),
+                    None => stance.rise,
+                },
             };
             // **And everything above the hips leans with the errand.** Spec
             // 0067: a figure that holds a plumb torso while one arm goes out

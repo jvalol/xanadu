@@ -2496,6 +2496,53 @@ pub const HAND_WIDE: f32 = 0.085;
 pub const HAND_LONG: f32 = 0.175;
 pub const HAND_THICK: f32 = 0.032;
 
+/// How far a seated body rides off where a standing one does, given the
+/// seat under it.
+///
+/// **Jake, 2026-12-30, on the steading's bench: *this figure is sitting
+/// inside the bench, not on it.*** It put the hip joint on the seat,
+/// which is a hip joint's height and not a body's: the torso is drawn
+/// from `TORSO_FROM`, fifteen centimetres below the hip, because
+/// standing that stretch is the crotch and there are legs either side
+/// of it. Sitting, there is a bench there instead, and sixteen
+/// centimetres of torso went into it along with the top half of both
+/// thighs. The visible figure was a chest growing out of a plank.
+///
+/// **The torso's foot and not the thigh's underside**, which is the
+/// other answer and is wrong by seven centimetres. The steading's bench
+/// is 0.52 where a shin is 0.447, so a seated thigh slopes *down* to the
+/// knee: resting the hip end on the seat buries the knee end.
+///
+/// **And the thigh is asked anyway, because the torso is not always
+/// the lowest.** How far the thigh slopes is how far the seat is above
+/// the shin that has to reach the floor, so a short body on the same
+/// bench slopes further: at 0.94 of the height it is `asin(0.21)`, and
+/// the knee goes 36 millimetres under a lift worked out from the torso
+/// alone. The seated shift tips it further again. Both, every pose.
+pub fn sat_at(build: &Build, seat: f32, stance: &crate::gesture::Stance) -> f32 {
+    // the foot of the torso, where a body that has folded its legs away
+    // in front of it is lowest
+    let mut low = TORSO_FROM * build.tall;
+
+    // and the thigh, down its length and under its own thickness
+    for leg in 0..2 {
+        let (sin, cos) = stance.hip[leg].sin_cos();
+
+        for n in 0..=10 {
+            let (along, wide) = thigh_profile(n as f32 / 10.0);
+
+            low = low.min(
+                LEG_TALL * build.tall + along * build.tall * cos - wide * 0.5 * build.wide * sin,
+            );
+        }
+    }
+
+    // **And the breath lifts, where standing it rocks.** A bench does
+    // not give. Four millimetres either way puts a backside through it
+    // on every other beat, and half a wave of it reads the same.
+    seat - low + stance.rise.max(0.0)
+}
+
 /// How far apart two people have to be before they are passing each other
 /// rather than walking through each other.
 ///
@@ -5561,6 +5608,64 @@ mod tests {
             worst.4,
             worst.2,
             worst.3
+        );
+    }
+
+    /// Spec 0398: a seated body sits on the bench rather than in it.
+    ///
+    /// **Jake, 2026-12-30:** *this figure is sitting inside the bench,
+    /// not on it.* The torso's foot and both thighs, over every build
+    /// and the whole of the seated gesture, against the seat they are
+    /// on. The shins and the feet are not in it: they hang off the
+    /// front of the bench, which is where shins go.
+    #[test]
+    fn a_seated_body_is_on_the_bench_and_not_in_it() {
+        let seat = crate::valhalla::BENCH_HIGH;
+        let mut worst = (0.0f32, 0usize, 0.0f32, "");
+
+        for seed in 0..200usize {
+            let build = built(seed);
+
+            // **Sampled finer than the lift is.** `sat_at` walks the
+            // thigh in ten, and a test that walked it in the same ten
+            // would be the lift's own arithmetic read back.
+            for n in 0..60 {
+                let stood = n as f32 / 59.0 * 11.0;
+                let pose = crate::gesture::sitting(1.3, stood, 11.0, seat, build.tall);
+                let rise = sat_at(&build, seat, &pose);
+                let foot = TORSO_FROM * build.tall + rise;
+
+                if seat - foot > worst.0 {
+                    worst = (seat - foot, seed, foot, "the torso");
+                }
+
+                for leg in 0..2 {
+                    let (sin, cos) = pose.hip[leg].sin_cos();
+
+                    for k in 0..=37 {
+                        let (along, wide) = thigh_profile(k as f32 / 37.0);
+                        let low = LEG_TALL * build.tall + rise + along * build.tall * cos
+                            - wide * 0.5 * build.wide * sin;
+
+                        if seat - low > worst.0 {
+                            worst = (seat - low, seed, low, "a thigh");
+                        }
+                    }
+                }
+            }
+        }
+
+        // the lift pins the lowest of them on the seat, so this is a
+        // number sitting on nought and the bar has to be a float's
+        // width rather than nought itself
+        assert!(
+            worst.0 < 1e-5,
+            "build {} puts {} {:.4} into a bench {:.2} high, at {:.4}",
+            worst.1,
+            worst.3,
+            worst.0,
+            seat,
+            worst.2
         );
     }
 
