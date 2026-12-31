@@ -1681,16 +1681,20 @@ pub fn rounds(reaches: f32) -> Vec<Vec<crate::people::Stop>> {
                 // hips go a hand's width onto the edge nearer the fire,
                 // and the legs hang in the open.
                 //
-                // **And the stop is where they stand to sit**, which is
-                // `people::SITS_BACK` in front of that, with the bench at
-                // their back. Nothing in this building has to treat a body
-                // standing inside furniture as legal that way, and both
-                // wall tests keep their teeth.
+                // **How far back is `people::SITS_BACK` and not a number
+                // written here**, since spec 0405. It was 0.26, which is
+                // further back than a thigh gets off the plank before it
+                // dips below the top of it, so the last seventy
+                // millimetres of each thigh were inside the bench.
                 let toward = (trench.center().z - seat.center().z).signum();
                 let edge = if toward < 0.0 { seat.min.z } else { seat.max.z };
 
                 sitting(
-                    vec3(along, door.y + FLOOR_UP, edge - toward * 0.26),
+                    vec3(
+                        along,
+                        door.y + FLOOR_UP,
+                        edge - toward * crate::people::SITS_BACK,
+                    ),
                     vec3(along, door.y, trench.center().z),
                     11.0,
                     BENCH_HIGH,

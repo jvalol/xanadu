@@ -477,12 +477,34 @@ pub fn sitting(who: f32, stood: f32, stays: f32, seat: f32, tall: f32) -> Stance
     // Level was the first build and the steading's benches are 0.52 where
     // a shin is 0.447, which left the feet seven centimetres off the
     // floor: near enough to read as a mistake and not far enough to read
-    // as dangling. Where a seat is lower than a shin this comes out
-    // negative and the knees rise instead, which is the same arithmetic
-    // and the same thing a low stool does to you.
-    let tilt = ((seat - crate::people::SHIN_TALL * tall) / (crate::people::THIGH_TALL * tall))
+    // as dangling. Where a seat is lower than a shin this comes over a
+    // right angle and the knees rise instead, which is the same
+    // arithmetic and the same thing a low stool does to you.
+    //
+    // **Off the hip the body is actually drawn from, since spec 0405.**
+    // It measured the drop from the seat, where `people::sat_at` rests
+    // the backside on the plank and leaves the hip joint
+    // `LEG_TALL - TORSO_FROM` above it. Fifteen centimetres of hip that
+    // the legs knew nothing about is fifteen centimetres of foot off
+    // the floor, plus the thigh's own shortening: measured on the
+    // steading's bench it came to 228 millimetres, and the only reason
+    // nobody saw a floating foot was that the draw was putting the foot
+    // somewhere else again. Jake, 2026-12-31: *the figure's feet
+    // disappear.*
+    let drop = crate::people::hips_sat(seat, tall);
+    let hip = ((drop - crate::people::SHIN_TALL * tall) / (crate::people::THIGH_TALL * tall))
         .clamp(-1.0, 1.0)
-        .asin();
+        .acos();
+    // **And the knee answers to the floor and not to the thigh.** The
+    // shin is only plumb while the thigh is where the line above put
+    // it; move the hip and plumb is a foot in the air. Given a thigh,
+    // this is the one bend that leaves the sole on the ground.
+    let plant = |hip: f32| {
+        hip - ((drop - crate::people::THIGH_TALL * tall * hip.cos())
+            / (crate::people::SHIN_TALL * tall))
+            .clamp(-1.0, 1.0)
+            .acos()
+    };
 
     // **And the elbows come forward, or the hands are in the bench.**
     // Hanging, a seated arm reaches 142 to 172 millimetres below the
@@ -499,8 +521,7 @@ pub fn sitting(who: f32, stood: f32, stays: f32, seat: f32, tall: f32) -> Stance
     const FOLDED: f32 = 1.12;
 
     for leg in 0..2 {
-        out.hip[leg] = PI * 0.5 - tilt;
-        out.knee[leg] = PI * 0.5 - tilt;
+        out.hip[leg] = hip;
         out.elbow[leg] = FOLDED;
     }
 
@@ -509,16 +530,21 @@ pub fn sitting(who: f32, stood: f32, stays: f32, seat: f32, tall: f32) -> Stance
 
     // **And a shift on the seat rather than between the feet.** Nobody
     // holds one position on a bench either. It leans the body a little,
-    // takes one knee out further than the other and turns the whole figure
-    // with it, which is the same three things the standing shift moves and
-    // none of the same joints.
+    // draws one thigh further under them than the other and turns the
+    // whole figure with it, which is the same three things the standing
+    // shift moves and none of the same joints.
+    //
+    // **The knee is not shifted with it, since spec 0405.** It took
+    // 0.12 off the bend on the same beat, which is a shin swung forward
+    // off a thigh that had already come up: the two together carried
+    // that boot 96 millimetres off the floor and held it there for a
+    // second and a half.
     let (n, through) = turn_of(who, stood, 8.5);
     let on = (n as usize) % 2;
     let over = eased(through * 3.0) * (1.0 - eased(through * 3.0 - 2.0));
     let how_far = 0.5 + wiggle(who, n * 2.9) * 0.4;
 
-    out.hip[on] += (0.10 + wiggle(who, n * 6.1) * 0.05) * over;
-    out.knee[on] -= 0.12 * over;
+    out.hip[on] -= (0.10 + wiggle(who, n * 6.1) * 0.05) * over;
     out.turn += (if on == 0 { 1.0 } else { -1.0 }) * 0.05 * how_far * over;
     out.lean += (0.04 + 0.05 * how_far) * over;
     // and the hands follow the body rather than hanging where they were
@@ -529,6 +555,12 @@ pub fn sitting(who: f32, stood: f32, stays: f32, seat: f32, tall: f32) -> Stance
     // and somebody sitting in a hall looks about, which is the one thing
     // `waiting` already says how to do
     waiting(&mut out, who + 1.7, stood, settled);
+
+    // last, because every line above that moves a hip moves the foot
+    // under it
+    for leg in 0..2 {
+        out.knee[leg] = plant(out.hip[leg]);
+    }
 
     out
 }
@@ -780,43 +812,47 @@ mod tests {
         assert_eq!(laden(0, 0.0), Stance::default(), "an empty hand leans");
     }
 
-    /// Spec 0074: a seated leg is a thigh forward and a shin straight down
-    /// under it, with the foot on the floor.
+    /// Spec 0074: a seated leg is a thigh forward and a shin under it
+    /// with the foot on the floor, on any seat and through the whole
+    /// of the fidget.
     ///
-    /// **Worked out rather than looked at**, because seven centimetres of
-    /// float is the size of fault that reads as wrong in a picture and is
-    /// never obvious in one. The first build sat everybody with a level
-    /// thigh, which on this building's own benches is exactly that.
+    /// **Worked out rather than looked at**, because seven centimetres
+    /// of float is the size of fault that reads as wrong in a picture
+    /// and is never obvious in one. The first build sat everybody with
+    /// a level thigh, which on this building's own benches is exactly
+    /// that.
+    ///
+    /// **And the whole stay, since spec 0405.** It looked at the pose
+    /// at nought seconds, where the seated shift has not started, and
+    /// the shift was lifting one boot 96 millimetres off the floor and
+    /// holding it there. The plumb shin went with it: the knee answers
+    /// to the floor now, so plumb is what comes out when the thigh is
+    /// where it started and not a thing to assert.
     #[test]
     fn a_seated_foot_reaches_the_floor() {
         let (thigh, shin) = (crate::people::THIGH_TALL, crate::people::SHIN_TALL);
 
         for tall in [0.94f32, 1.0, 1.06] {
             for seat in [0.40f32, 0.45, 0.52, 0.58] {
-                let pose = sitting(0.3, 0.0, 9.0, seat, tall);
+                for n in 0..120 {
+                    let stood = n as f32 / 119.0 * 9.0;
+                    let pose = sitting(0.3, stood, 9.0, seat, tall);
 
-                for leg in 0..2 {
-                    // the shin hangs off the thigh's own line by
-                    // `hip - knee`, so nought is plumb
-                    assert!(
-                        (pose.hip[leg] - pose.knee[leg]).abs() < 1e-5,
-                        "the shin is {:.3} off plumb on a seat of {:.2}",
-                        pose.hip[leg] - pose.knee[leg],
-                        seat
-                    );
+                    for leg in 0..2 {
+                        let hip = pose.hip[leg];
+                        let foot = crate::people::hips_sat(seat, tall)
+                            - thigh * tall * hip.cos()
+                            - shin * tall * (hip - pose.knee[leg]).cos();
 
-                    // and the foot lands where the floor is
-                    let tilt = PI * 0.5 - pose.hip[leg];
-                    let foot = seat - thigh * tall * tilt.sin() - shin * tall;
-
-                    assert!(
-                        foot.abs() < 0.01,
-                        "a foot lands {:.3} off the floor on a seat of {:.2} \
-                         under a body of {:.2}",
-                        foot,
-                        seat,
-                        tall
-                    );
+                        assert!(
+                            foot.abs() < 0.001,
+                            "a foot lands {:.4} off the floor on a seat of {:.2} \
+                             under a body of {:.2}",
+                            foot,
+                            seat,
+                            tall
+                        );
+                    }
                 }
             }
         }

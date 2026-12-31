@@ -11215,7 +11215,17 @@ impl Arcade {
             // what reads as a machine.
             let rise = match walked {
                 // and the same for the rise, which a load also takes down
-                Some(walked) => people::hips(walked) - people::LEG_TALL + stance.rise,
+                // **Times the build, since spec 0405.** The bob is a
+                // share of a leg's length and the legs are this body's
+                // and not a canonical one's, so a tall body left it
+                // unscaled stands its planted foot off the floor by
+                // what the difference comes to. Nothing saw it while
+                // the foot was placed by `people::ankle`, which worked
+                // in the same canonical terms; the foot hangs off the
+                // bones now.
+                Some(walked) => {
+                    (people::hips(walked) - people::LEG_TALL) * built.tall + stance.rise
+                }
                 // **And down onto the bench, if there is one.** Spec 0074.
                 // The hips normally ride at `LEG_TALL` off the floor for a
                 // body of this height; sitting, they ride at the seat. The
@@ -11851,24 +11861,29 @@ impl Arcade {
                 // on skis is further from a person than one with no feet
                 // at all.
                 //
-                // Where it goes is `people::ankle` rather than the end
-                // of the two bones worked out a second time here, which
-                // would be two answers to where somebody's foot is.
-                let (fore, off_floor) = match walked {
-                    Some(walked) => people::ankle(walked, leg),
-                    None => (0.0, 0.0),
-                };
+                // **And it goes where the shin ends, since spec
+                // 0405.** It used to come off `people::ankle`, which
+                // walks the same two bones from a hip of its own, and
+                // that was only ever asked while somebody was walking:
+                // standing or sitting it fell to the pair of noughts
+                // below it, which is the body's own feet on the ground
+                // under its middle. Standing that is where a foot
+                // belongs and nobody saw it. Sitting, the leg is out
+                // in front and the foot stayed behind, 572 millimetres
+                // back and inside the bench. Jake, 2026-12-31: *the
+                // figure's feet disappear.*
+                //
+                // Two accounts of where a leg ends is the fault, not
+                // which of them was right. This is the end of the one
+                // chain the knee and the shin were drawn off.
+                let ankle = knee_at + hangs(lower, people::SHIN_TALL);
 
                 scene.push_material(
                     foot,
                     &rides(
-                        Transform::at(
-                            at + side * (people::LEGS_APART * out * built.wide)
-                                + ahead * fore
-                                + over * off_floor,
-                        )
-                        .with_rotation(turn)
-                        .with_scale(vec3(built.wide, built.wide, built.tall)),
+                        Transform::at(ankle)
+                            .with_rotation(turn)
+                            .with_scale(vec3(built.wide, built.wide, built.tall)),
                     ),
                     trousers,
                     aim::NO_SHINE,

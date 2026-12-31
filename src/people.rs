@@ -2753,6 +2753,45 @@ pub const HAND_WIDE: f32 = 0.085;
 pub const HAND_LONG: f32 = 0.175;
 pub const HAND_THICK: f32 = 0.032;
 
+/// How high the hip joint rides on a body sat on something this high.
+///
+/// **One answer, because two of them is why the feet left the floor.**
+/// [`sat_at`] drops the body until its backside is on the plank, which
+/// puts the hip joint `LEG_TALL - TORSO_FROM` above the seat and not on
+/// it; `gesture::sitting` worked the thigh's angle out from the seat
+/// instead, so it hung the legs off a hip fifteen centimetres lower
+/// than the one they were drawn from and the feet came out 228
+/// millimetres in the air. Jake, 2026-12-31: *the figure's feet
+/// disappear.* Spec 0405.
+pub fn hips_sat(seat: f32, tall: f32) -> f32 {
+    seat + (LEG_TALL - TORSO_FROM) * tall
+}
+
+/// How far behind the front edge of a seat a body's middle sits.
+///
+/// **Because the thigh has to be off the plank before it dips below
+/// it.** A knee has to come out a shin's height off the floor, and the
+/// steading's bench is 0.52 where a shin is 0.447, so a seated thigh
+/// slopes *down* to the knee by about 26 degrees. From the hip joint
+/// that puts the underside of it through the plank's own top 71
+/// millimetres along, on the build it happens soonest for. A body sat
+/// 0.26 back therefore had the next 190 millimetres of both thighs
+/// inside the bench, and the test that should have said so was reading
+/// the seat as a plane that goes on for ever rather than as the box it
+/// is.
+///
+/// **It is a perch and that is what a bench this high is.** Sit back on
+/// a seat above your own knee and your feet leave the floor; sit where
+/// your feet reach and you are on the lip. The alternative is a figure
+/// dangling 228 millimetres of air under both boots, which is what
+/// this was doing. Lowering the bench barely moves it: at 0.42 the
+/// thigh still only clears 0.17 along, so this is the model's
+/// proportions and not the plank's height.
+///
+/// `tests::a_seated_body_is_on_the_bench_and_not_in_it` holds it over
+/// every build and the whole of the gesture.
+pub const SITS_BACK: f32 = 0.035;
+
 /// How far a seated body rides off where a standing one does, given the
 /// seat under it.
 ///
@@ -2765,39 +2804,21 @@ pub const HAND_THICK: f32 = 0.032;
 /// centimetres of torso went into it along with the top half of both
 /// thighs. The visible figure was a chest growing out of a plank.
 ///
-/// **The torso's foot and not the thigh's underside**, which is the
-/// other answer and is wrong by seven centimetres. The steading's bench
-/// is 0.52 where a shin is 0.447, so a seated thigh slopes *down* to the
-/// knee: resting the hip end on the seat buries the knee end.
-///
-/// **And the thigh is asked anyway, because the torso is not always
-/// the lowest.** How far the thigh slopes is how far the seat is above
-/// the shin that has to reach the floor, so a short body on the same
-/// bench slopes further: at 0.94 of the height it is `asin(0.21)`, and
-/// the knee goes 36 millimetres under a lift worked out from the torso
-/// alone. The seated shift tips it further again. Both, every pose.
+/// **The torso's foot and nothing else, since spec 0405.** It used to
+/// take the lowest of the torso and the two thighs, which reads as
+/// caution and is a body hung off whichever part of it is lowest. The
+/// thigh is only ever the lowest when it slopes down to the knee, and
+/// a thigh that slopes down to the knee is one whose low end is out
+/// past the front edge with nothing under it: asking it lifted the
+/// whole body so that the *knee* rested on the plank, which is what
+/// held the feet in the air. Where the thigh is over the plank is
+/// `SITS_BACK`, and that is a question about the bench and not about
+/// the lift.
 pub fn sat_at(build: &Build, seat: f32, stance: &crate::gesture::Stance) -> f32 {
-    // the foot of the torso, where a body that has folded its legs away
-    // in front of it is lowest
-    let mut low = TORSO_FROM * build.tall;
-
-    // and the thigh, down its length and under its own thickness
-    for leg in 0..2 {
-        let (sin, cos) = stance.hip[leg].sin_cos();
-
-        for n in 0..=10 {
-            let (along, wide) = thigh_profile(n as f32 / 10.0);
-
-            low = low.min(
-                LEG_TALL * build.tall + along * build.tall * cos - wide * 0.5 * build.wide * sin,
-            );
-        }
-    }
-
     // **And the breath lifts, where standing it rocks.** A bench does
     // not give. Four millimetres either way puts a backside through it
     // on every other beat, and half a wave of it reads the same.
-    seat - low + stance.rise.max(0.0)
+    hips_sat(seat, build.tall) - LEG_TALL * build.tall + stance.rise.max(0.0)
 }
 
 /// How far apart two people have to be before they are passing each other
@@ -3408,6 +3429,12 @@ pub fn hips(walked: f32) -> f32 {
 /// second time.** A chain written out twice is two answers to where
 /// somebody's foot is, and the day they disagree is the day a foot comes
 /// off a leg.
+/// **And nothing but the tests reads it, since spec 0405.** The draw
+/// hangs the foot off the end of the shin it is drawing, which is the
+/// chain this one walks a second time. It stays as the independent
+/// account that chain is checked against, the way `valhalla::solid`
+/// does.
+#[cfg(test)]
 pub fn ankle(walked: f32, leg: usize) -> (f32, f32) {
     let hip = hip(walked, leg);
     let knee = knee(walked, leg);
@@ -3897,9 +3924,19 @@ pub fn doing(round: &[Stop], since: f32) -> Doing {
             // the way out is the one they are about to take.
             let before = round[(n + round.len() - 1) % round.len()];
             let came = next_way(before.at, stop.at, stop.facing);
-            let facing = if left < TURNS_IN && stays > TURNS_IN * 2.0 {
+            // **And not at a stop you are sitting at.** Spec 0405. You
+            // turn with your feet, and a seated body's feet are out in
+            // front of it: on the steading's bench the turn in and the
+            // turn out swung the whole figure eighty degrees about its
+            // own middle, which sweeps both shins through the plank it
+            // is sitting on. Measured at 256 millimetres in. Jake,
+            // 2026-12-31: *the legs go through the bench while
+            // sitting.* A body on a bench faces the way the bench
+            // does, for the whole of the stay.
+            let turns = stop.sits.is_none() && stays > TURNS_IN * 2.0;
+            let facing = if turns && left < TURNS_IN {
                 turned(came, stop.facing, left / TURNS_IN)
-            } else if left > stays - TURNS_IN && stays > TURNS_IN * 2.0 {
+            } else if turns && left > stays - TURNS_IN {
                 turned(stop.facing, goes, (left - (stays - TURNS_IN)) / TURNS_IN)
             } else {
                 stop.facing
@@ -5992,44 +6029,124 @@ mod tests {
         );
     }
 
-    /// Spec 0398: a seated body sits on the bench rather than in it.
+    /// Spec 0398, and spec 0405 for the box: no part of a seated body
+    /// is inside the bench it is sitting on.
     ///
     /// **Jake, 2026-12-30:** *this figure is sitting inside the bench,
-    /// not on it.* The torso's foot and both thighs, over every build
-    /// and the whole of the seated gesture, against the seat they are
-    /// on. The shins and the feet are not in it: they hang off the
-    /// front of the bench, which is where shins go.
+    /// not on it.* And 2026-12-31, on the same figure: *the legs go
+    /// through the bench while sitting.*
+    ///
+    /// **A box and not a height, since spec 0405.** It read the seat as
+    /// a plane that goes on for ever, which is the thing that forced
+    /// the lift to hold the knee up: a thigh that slopes down to a knee
+    /// a shin's height off the floor has to go below 0.52 somewhere,
+    /// and the only question worth asking is whether there is any plank
+    /// left under it when it does. There is not, because a body sits
+    /// [`SITS_BACK`] in from the edge. So the whole figure goes in, the
+    /// shins and the feet with it, against a bench of the steading's
+    /// own size laid where it actually is.
     #[test]
     fn a_seated_body_is_on_the_bench_and_not_in_it() {
         let seat = crate::valhalla::BENCH_HIGH;
-        let mut worst = (0.0f32, 0usize, 0.0f32, "");
+        let deep = crate::valhalla::BENCH_DEEP;
+        // the body faces -z, so the plank's near face is `SITS_BACK` in
+        // front of its middle and the rest of it runs back from there
+        let (front, back) = (-SITS_BACK, deep - SITS_BACK);
+        // how far into that box a point is, or nothing if it is outside
+        let into = |at: glam::Vec3, round: f32| {
+            let out = [
+                at.y - round,
+                seat - (at.y + round),
+                at.z - round - front,
+                back - (at.z + round),
+            ]
+            .iter()
+            .copied()
+            .fold(f32::MAX, f32::min);
+
+            out.max(0.0)
+        };
+        let mut worst = (0.0f32, 0usize, glam::Vec3::ZERO, "");
 
         for seed in 0..200usize {
             let build = built(seed);
 
-            // **Sampled finer than the lift is.** `sat_at` walks the
-            // thigh in ten, and a test that walked it in the same ten
-            // would be the lift's own arithmetic read back.
             for n in 0..60 {
                 let stood = n as f32 / 59.0 * 11.0;
                 let pose = crate::gesture::sitting(1.3, stood, 11.0, seat, build.tall);
                 let rise = sat_at(&build, seat, &pose);
-                let foot = TORSO_FROM * build.tall + rise;
+                let up = |at: glam::Vec3| at + glam::vec3(0.0, rise, 0.0);
 
-                if seat - foot > worst.0 {
-                    worst = (seat - foot, seed, foot, "the torso");
+                // the torso's foot, which is what the body rests on
+                let foot = glam::vec3(0.0, TORSO_FROM * build.tall, 0.0);
+
+                if into(up(foot), 0.0) > worst.0 {
+                    worst = (into(up(foot), 0.0), seed, up(foot), "the torso");
                 }
 
                 for leg in 0..2 {
-                    let (sin, cos) = pose.hip[leg].sin_cos();
+                    let side = match leg {
+                        0 => 1.0,
+                        _ => -1.0,
+                    };
+                    // **The whole chain, hip to sole.** Written here
+                    // rather than asked of the draw, which is the
+                    // point: the draw hangs these off each other in
+                    // world terms and this is the second opinion.
+                    let hip_at = glam::vec3(
+                        LEGS_APART * side * build.wide,
+                        LEG_TALL * build.tall + rise,
+                        0.0,
+                    );
+                    let bone = |angle: f32| glam::vec3(0.0, -angle.cos(), -angle.sin());
+                    let aside = |angle: f32| glam::vec3(0.0, -angle.sin(), angle.cos());
+                    let (thigh, shin) = (pose.hip[leg], pose.hip[leg] - pose.knee[leg]);
+                    let knee_at = hip_at + bone(thigh) * (THIGH_TALL * build.tall);
+                    let ankle = knee_at + bone(shin) * (SHIN_TALL * build.tall);
 
-                    for k in 0..=37 {
-                        let (along, wide) = thigh_profile(k as f32 / 37.0);
-                        let low = LEG_TALL * build.tall + rise + along * build.tall * cos
-                            - wide * 0.5 * build.wide * sin;
+                    // **Each bone's own profile, read backwards.** Both
+                    // run from the joint they hang off, where the
+                    // profile runs up to it, so `f` of the way down is
+                    // `1 - f` of the way up the lathe.
+                    for (joint, angle, long, profile) in [
+                        (
+                            hip_at,
+                            thigh,
+                            THIGH_TALL,
+                            &thigh_profile as &dyn Fn(f32) -> (f32, f32),
+                        ),
+                        (knee_at, shin, SHIN_TALL, &shin_profile),
+                    ] {
+                        for k in 0..=37 {
+                            let f = k as f32 / 37.0;
+                            let round = profile(1.0 - f).1 * 0.5 * build.wide;
+                            let on = joint + bone(angle) * (f * long * build.tall);
 
-                        if seat - low > worst.0 {
-                            worst = (seat - low, seed, low, "a thigh");
+                            for m in 0..2 {
+                                let at = on + aside(angle) * (round * (1.0 - 2.0 * m as f32));
+
+                                if into(at, 0.0) > worst.0 {
+                                    worst = (into(at, 0.0), seed, at, "a leg");
+                                }
+                            }
+                        }
+                    }
+
+                    // and the foot, which hangs off the end of the shin
+                    // and is the thing the whole of spec 0405 is about
+                    for k in 0..=20 {
+                        for j in 0..=20 {
+                            let on = foot_point(j as f32 / 20.0, k as f32 / 20.0);
+                            let at = ankle
+                                + glam::vec3(
+                                    on.x * build.wide,
+                                    on.y * build.tall,
+                                    on.z * build.wide,
+                                );
+
+                            if into(at, 0.0) > worst.0 {
+                                worst = (into(at, 0.0), seed, at, "a foot");
+                            }
                         }
                     }
 
@@ -6038,11 +6155,6 @@ mod tests {
                     // sit, and the arm is as long as it ever was, so a
                     // hanging one reached 172 millimetres into the
                     // plank. `gesture::sitting` folds the elbow now.
-                    let side = match leg {
-                        0 => 1.0,
-                        _ => -1.0,
-                    };
-
                     for k in 0..=37 {
                         let f = k as f32 / 37.0;
 
@@ -6050,10 +6162,8 @@ mod tests {
                             arm_down(&build, pose.shoulder[leg], pose.elbow[leg], side, f),
                             hand_down(&build, pose.shoulder[leg], pose.elbow[leg], side, f),
                         ] {
-                            let low = at.y + rise - round;
-
-                            if seat - low > worst.0 {
-                                worst = (seat - low, seed, low, "an arm");
+                            if into(up(at), round) > worst.0 {
+                                worst = (into(up(at), round), seed, up(at), "an arm");
                             }
                         }
                     }
@@ -6061,16 +6171,176 @@ mod tests {
             }
         }
 
-        // the lift pins the lowest of them on the seat, so this is a
-        // number sitting on nought and the bar has to be a float's
-        // width rather than nought itself
         assert!(
             worst.0 < 1e-5,
-            "build {} puts {} {:.4} into a bench {:.2} high, at {:.4}",
+            "build {} puts {} {:.4} inside a bench {:.2} high, at {:.3} {:.3} {:.3}",
             worst.1,
             worst.3,
             worst.0,
             seat,
+            worst.2.x,
+            worst.2.y,
+            worst.2.z
+        );
+    }
+
+    /// Spec 0405: a seated sole is on the floor, with the drop the
+    /// drawing actually uses under it.
+    ///
+    /// **Two places had to agree and did not.** `gesture::sitting`
+    /// picks the thigh's angle so the shin reaches the floor, and
+    /// [`sat_at`] decides how far the body drops to sit. Each was
+    /// right about its own half and they were reckoning off different
+    /// hips: the gesture off the plank, the lift off the backside that
+    /// rests on it, fifteen centimetres apart. The feet came out 228
+    /// millimetres in the air and nobody saw it, because the draw was
+    /// putting the foot on the ground under the body's middle rather
+    /// than on the end of the leg. Jake, 2026-12-31: *the figure's
+    /// feet disappear.*
+    ///
+    /// This is the pair of them, together, which is the only form the
+    /// claim has.
+    #[test]
+    fn a_seated_sole_is_on_the_floor() {
+        let seat = crate::valhalla::BENCH_HIGH;
+        let mut worst = (0.0f32, 0usize, 0.0f32);
+
+        for seed in 0..200usize {
+            let build = built(seed);
+
+            for n in 0..60 {
+                let stood = n as f32 / 59.0 * 11.0;
+                let pose = crate::gesture::sitting(1.3, stood, 11.0, seat, build.tall);
+                let rise = sat_at(&build, seat, &pose);
+
+                for leg in 0..2 {
+                    let (hip, shin) = (pose.hip[leg], pose.hip[leg] - pose.knee[leg]);
+                    let sole = LEG_TALL * build.tall + rise
+                        - (THIGH_TALL * hip.cos() + SHIN_TALL * shin.cos()) * build.tall;
+
+                    if sole.abs() > worst.0 {
+                        worst = (sole.abs(), seed, sole);
+                    }
+                }
+            }
+        }
+
+        // the breath lifts a seated body by up to four millimetres and
+        // the legs do not follow it, which is the whole of the slack
+        assert!(
+            worst.0 < 0.01,
+            "build {} sits with a sole {:.4} off the floor",
+            worst.1,
+            worst.2
+        );
+    }
+
+    /// Spec 0405: nobody sitting at a stop turns on the spot while
+    /// they sit.
+    ///
+    /// **Jake, 2026-12-31:** *the legs go through the bench while
+    /// sitting.* A stop turns a body in over its first second and out
+    /// over its last, which is right for a body on its feet and is a
+    /// swivel for one on a bench: the thighs are out in front and the
+    /// shins come down past the plank's face, so eighty degrees about
+    /// the middle sweeps both of them through the bench. Measured 256
+    /// millimetres in.
+    ///
+    /// Read off the hall's own rounds rather than a round written
+    /// here, because the fault was in what a round does and not in one
+    /// round.
+    #[test]
+    fn nobody_turns_while_they_are_sitting_down() {
+        let mut found = 0;
+
+        for round in crate::valhalla::rounds(1.0) {
+            let whole: f32 = round
+                .iter()
+                .enumerate()
+                .map(|(n, stop)| {
+                    stop.stays + stop.at.distance(round[(n + 1) % round.len()].at) / PACE
+                })
+                .sum();
+            let mut facing: Option<f32> = None;
+
+            for n in 0..4000 {
+                let doing = doing(&round, n as f32 / 4000.0 * whole);
+                let Some(seat) = doing.seated else {
+                    facing = None;
+                    continue;
+                };
+
+                found += 1;
+
+                match facing {
+                    None => facing = Some(doing.facing),
+                    Some(was) => assert!(
+                        (doing.facing - was).abs() < 1e-5,
+                        "somebody on a seat {:.2} high turns {:.4} radians while they sit",
+                        seat,
+                        doing.facing - was
+                    ),
+                }
+            }
+        }
+
+        assert!(found > 0, "no round in the hall sits anybody down");
+    }
+
+    /// Spec 0405: a planted foot is on the floor whatever the build.
+    ///
+    /// **Because the draw hangs the foot off the shin now.** It used
+    /// to come off [`ankle`], which works in the canonical body's own
+    /// terms, while the bones are drawn at this build's size: the two
+    /// agreed at a height of exactly 1.0 and nowhere else, and the
+    /// bob the hips ride on was the half of it that was left unscaled.
+    /// Nothing saw it, because the foot was not on the end of the leg.
+    ///
+    /// The chain here is the draw's, written out: hips, thigh, shin.
+    /// [`ankle`] is the second opinion it is checked against.
+    #[test]
+    fn a_planted_foot_is_on_the_floor_whatever_the_build() {
+        let mut worst = (0.0f32, 0usize, 0.0f32);
+
+        for seed in 0..200usize {
+            let build = built(seed);
+
+            for n in 0..400 {
+                let walked = n as f32 / 400.0 * STEP * 2.0;
+
+                for leg in 0..2 {
+                    if !planted(walked, leg) {
+                        continue;
+                    }
+
+                    // what the draw does: the hips ride the bob, times
+                    // this build, and the two bones hang off them
+                    let rise = (hips(walked) - LEG_TALL) * build.tall;
+                    let (hip, knee) = (hip(walked, leg), knee(walked, leg));
+                    let sole = LEG_TALL * build.tall + rise
+                        - (THIGH_TALL * hip.cos() + SHIN_TALL * (hip - knee).cos()) * build.tall;
+
+                    if sole.abs() > worst.0 {
+                        worst = (sole.abs(), seed, sole);
+                    }
+
+                    // and the same answer the other way round
+                    let (_, off) = ankle(walked, leg);
+
+                    assert!(
+                        (off * build.tall - sole).abs() < 1e-5,
+                        "the bones put an ankle {:.4} up where `ankle` says {:.4}",
+                        sole,
+                        off * build.tall
+                    );
+                }
+            }
+        }
+
+        assert!(
+            worst.0 < 1e-5,
+            "build {} plants a foot {:.4} off the floor",
+            worst.1,
             worst.2
         );
     }
