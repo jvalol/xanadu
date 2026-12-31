@@ -511,6 +511,40 @@ fn worth_a_shadow(eye: Vec3, at: Vec3, reach: f32, seen: &blitzkit::camera::Frus
 /// the field, taking every shadow cube away changed no pixel of the picture
 /// at all, so by 85 m there is nothing left to keep. Eight reaches is just
 /// inside that.
+/// How much of a pass's new reading goes into the number on the plate.
+///
+/// **Slow enough to read and quick enough to be this room's.** Spec
+/// 0408. At a twentieth, a pass that doubles when you walk into the
+/// hall is most of the way there inside half a second at this
+/// machine's frame rate, and the hundredth-of-a-millisecond jitter
+/// that was swapping two columns several times a second never shows.
+const PASS_SETTLES: f32 = 0.05;
+
+/// Last frame's reading of each pass worked into the running one.
+///
+/// **Its own function so a test can read it**, the way `cost_lines`
+/// is: a renderer is a thing no test here may build, and a number
+/// nobody can check is a number that says whatever it likes.
+///
+/// In the order the frame handed them over, which is the order they
+/// run in, and carried across by name so a pass keeps its history
+/// when the list is read again. One the frame has not reported
+/// before starts where it is rather than at nought, or every room you
+/// walk into opens with four passes climbing out of the floor.
+fn settled_passes(
+    was: &[(&'static str, f32)],
+    now: Vec<(&'static str, f32)>,
+) -> Vec<(&'static str, f32)> {
+    now.into_iter()
+        .map(
+            |(called, seconds)| match was.iter().find(|(name, _)| *name == called) {
+                Some((_, before)) => (called, before + (seconds - before) * PASS_SETTLES),
+                None => (called, seconds),
+            },
+        )
+        .collect()
+}
+
 const SHADOWS_WITHIN_REACHES: f32 = 8.0;
 
 /// Whether a lamp can light anything the glass sphere traces, which is a
@@ -14749,13 +14783,21 @@ impl Arcade {
         // reading a fifth of a millisecond each is the fault spec 0067
         // already names about the lamps.
         if !self.passes.is_empty() {
+            // **The sort picks which four, and not where they go.**
+            // Spec 0408. Dearest-first was the wrong half of the idea:
+            // somebody looking for the dear one reads four numbers,
+            // and somebody watching one pass wants it in the same
+            // place every frame. The engine hands them back in the
+            // order they run, which only changes by a room's worth
+            // when you walk.
             let mut dearest = self.passes.clone();
 
             dearest.sort_by(|one, two| two.1.total_cmp(&one.1));
+            dearest.truncate(4);
             lines.push(
-                dearest
+                self.passes
                     .iter()
-                    .take(4)
+                    .filter(|(called, _)| dearest.iter().any(|(name, _)| name == called))
                     .map(|(called, seconds)| format!("{} {:.2}", called, seconds * 1000.0))
                     .collect::<Vec<String>>()
                     .join("   "),
@@ -18208,7 +18250,16 @@ impl Game for Arcade {
         let passes = renderer.gpu_passes();
 
         if !passes.is_empty() {
-            self.passes = passes;
+            // **A running mean, and in the order the frame runs them.**
+            // Spec 0408. Jake, 2026-12-31: *the debug text. last line,
+            // the order of measurements changes.* A GPU timestamp on
+            // this machine moves by a tenth of a millisecond on a pass
+            // that has not changed at all, and the line was sorted by
+            // what each one cost that frame, so two passes a hundredth
+            // apart traded places several times a second. Every other
+            // number on the plate is a median over a window for the
+            // same reason; these were the raw reading.
+            self.passes = settled_passes(&self.passes, passes);
         }
 
         if ran {
@@ -37130,6 +37181,134 @@ mod tests {
             "the three parts and the rest do not come to the work: {}",
             lines[split]
         );
+    }
+
+    /// Spec 0408: a pass's number on the plate is a running mean and
+    /// not the last frame's reading.
+    ///
+    /// **Because a GPU timestamp jitters on a pass that has not
+    /// changed**, and that jitter is what was swapping two columns
+    /// several times a second.
+    #[test]
+    fn a_pass_s_reading_settles_rather_than_jumping() {
+        let was = vec![("shadow", 0.0010), ("water", 0.0040)];
+        // a tenth of a millisecond of jitter on the shadow pass, and a
+        // water pass that has genuinely doubled
+        let now = vec![("shadow", 0.0011), ("water", 0.0080)];
+        let settled = settled_passes(&was, now);
+
+        assert_eq!(
+            settled
+                .iter()
+                .map(|(called, _)| *called)
+                .collect::<Vec<_>>(),
+            vec!["shadow", "water"],
+            "the order the frame gave them in is not the order back"
+        );
+        assert!(
+            (settled[0].1 - 0.0010050).abs() < 1e-7,
+            "the jitter went straight onto the plate: {:.7}",
+            settled[0].1
+        );
+
+        // and it gets there, over the half second this machine draws
+        // sixty frames in
+        let mut held = was;
+
+        for _ in 0..60 {
+            held = settled_passes(&held, vec![("shadow", 0.0011), ("water", 0.0080)]);
+        }
+
+        assert!(
+            (held[1].1 - 0.0080).abs() < 0.0002,
+            "the water pass is still at {:.5} after sixty frames",
+            held[1].1
+        );
+
+        // **And a pass this room has not shown before starts where it
+        // is.** Climbing out of the floor over half a second every
+        // time you walk into a room is the same unreadable line by
+        // another route.
+        let fresh = settled_passes(&held, vec![("sky", 0.0030)]);
+
+        assert_eq!(fresh.len(), 1, "a pass the frame stopped reporting stayed");
+        assert!(
+            (fresh[0].1 - 0.0030).abs() < 1e-9,
+            "a pass seen for the first time came in at {:.5}",
+            fresh[0].1
+        );
+    }
+
+    /// Spec 0408: the last line names its passes in the order the
+    /// frame runs them, whatever they cost.
+    ///
+    /// **Jake, 2026-12-31:** *the debug text. last line, the order of
+    /// measurements changes.* Sorted dearest-first, two passes a
+    /// hundredth of a millisecond apart traded places several times a
+    /// second.
+    #[test]
+    fn the_dearest_passes_keep_the_frame_s_own_order() {
+        let mut one = Arcade::new();
+
+        one.passes = vec![
+            ("shadow", 0.0010),
+            ("water", 0.0040),
+            ("world", 0.0030),
+            ("sky", 0.0020),
+            ("text", 0.0001),
+        ];
+
+        let line = one
+            .cost_lines()
+            .pop()
+            .expect("the plate has no line of passes");
+        // **Read off the line and not off a list of my own.** A filter
+        // over the names I expected keeps the order I wrote them in
+        // whatever the line says, which is a test that passes on the
+        // sorted build it was written against.
+        let named: Vec<&str> = line.split_whitespace().step_by(2).collect();
+
+        assert_eq!(
+            named,
+            vec!["shadow", "water", "world", "sky"],
+            "the passes are not in the frame's own order: {}",
+            line
+        );
+    }
+
+    /// Spec 0408: and it is the four dearest of them, which is what the
+    /// sort is still for.
+    #[test]
+    fn the_cost_lines_name_the_four_dearest_passes() {
+        let mut one = Arcade::new();
+
+        one.passes = vec![
+            ("shadow", 0.0010),
+            ("water", 0.0040),
+            ("world", 0.0030),
+            ("sky", 0.0020),
+            ("text", 0.0001),
+        ];
+
+        let line = one
+            .cost_lines()
+            .pop()
+            .expect("the plate has no line of passes");
+
+        assert!(
+            !line.contains("text"),
+            "the cheapest pass took a column: {}",
+            line
+        );
+
+        for called in ["shadow", "water", "world", "sky"] {
+            assert!(
+                line.contains(called),
+                "{} is not on the line: {}",
+                called,
+                line
+            );
+        }
     }
 
     /// And it says nothing at all before a frame has been measured, rather
