@@ -2153,12 +2153,80 @@ pub const FLOOR_UP: f32 = 0.06;
 /// A step and not a ramp, then, because the floor is a step. It is
 /// `FLOOR_UP`, well under `walk::STEP`, so a body crossing it rises by
 /// what a threshold is and not by what a stair is.
-pub fn stands_at(reaches: f32, at: Vec3) -> f32 {
-    let slab = floor(reaches);
+/// **And the floor is not the only thing with a top on it.** Spec
+/// 0407. Written as the slab alone this missed the sill, which is the
+/// course under each of the hall's walls and runs `SILL_OUT` out past
+/// the floor's own edge, flush with the boards where it crosses the
+/// doorway because a threshold is flush or it is a wall. So the step
+/// up is at the sill's outer edge and this put it at the slab's: a
+/// body walking past the door stood 60 millimetres low with its leg
+/// through the stone. Two accounts of where the floor stops, and the
+/// colliders held the other one.
+///
+/// It reads the boxes now, which is the account walking reads, and
+/// takes the highest top under the body that is a step rather than a
+/// wall. Jake, 2026-12-31: *as a baseline surfaces should be
+/// physically impenetrable to figures.*
+/// **Read by the tests and by nothing else**, since the game stands a
+/// whole round up at once and `stand_them_up` works the boxes out
+/// once for all of them. It is the independent account those tests
+/// ask, the way `solid` is for `solid_turned`.
+#[cfg(test)]
+pub fn stands_at(reaches: f32, trail: &Trail, at: Vec3) -> f32 {
+    stood_on(reaches, at, &underfoot(reaches, trail))
+}
 
-    match at.x >= slab.min.x && at.x <= slab.max.x && at.z >= slab.min.z && at.z <= slab.max.z {
-        true => slab.max.y,
-        false => hall(reaches).at.y,
+/// The boxes a body in the yard could be standing on, worked out once
+/// for a whole round rather than once a body.
+fn underfoot(reaches: f32, trail: &Trail) -> Vec<Aabb> {
+    let yard = hall(reaches).at.y;
+
+    solid_anchored(reaches, trail)
+        .into_iter()
+        .map(|(_, _, box_)| box_)
+        .filter(|box_| box_.max.y > yard && box_.max.y <= yard + crate::walk::STEP)
+        .collect()
+}
+
+/// How high the ground is under a body standing here, which is the
+/// yard unless something you can step onto is under it.
+///
+/// **And a little before it is under them.** A middle crosses a
+/// threshold half a stride after the foot that is swinging over it
+/// does, so a body that rises when its middle arrives puts that boot
+/// through the stone's outer face: measured at the hall's own door,
+/// 57 millimetres in. A body rises as it reaches a threshold, which
+/// is what taking a step up is.
+///
+/// Only onto a threshold, though, and never onto anything taller than
+/// one. A rule written as "the highest thing under the whole
+/// footprint" carries a body half a metre up the side of the woodpile
+/// as it walks past, and the woodpile is a thing you walk round:
+/// `tests::nobody_walks_through_a_wall` is what keeps bodies out of
+/// those, and this is only for the ones they walk over.
+fn stood_on(reaches: f32, at: Vec3, boxes: &[Aabb]) -> f32 {
+    let yard = hall(reaches).at.y;
+    let under = |by: f32| {
+        boxes
+            .iter()
+            .filter(|box_| {
+                at.x >= box_.min.x - by
+                    && at.x <= box_.max.x + by
+                    && at.z >= box_.min.z - by
+                    && at.z <= box_.max.z + by
+            })
+            .map(|box_| box_.max.y)
+            .fold(yard, f32::max)
+    };
+    let now = under(0.0);
+    let soon = under(crate::people::REACHES_AHEAD);
+
+    // a millimetre of slack, because the hall is written 2600 metres
+    // from the middle of the world and a float that far out is a
+    // quarter of a millimetre wide
+    match soon - now <= FLOOR_UP + 0.001 {
+        true => soon,
+        false => now,
     }
 }
 
@@ -2168,9 +2236,11 @@ pub fn stands_at(reaches: f32, at: Vec3) -> f32 {
 /// line between them and so moves them in three dimensions: one on the
 /// floor and one in the yard are 60 millimetres apart in height before
 /// anything else, and the push shares that out between them.
-pub fn stand_them_up(reaches: f32, where_they_are: &mut [Vec3]) {
+pub fn stand_them_up(reaches: f32, trail: &Trail, where_they_are: &mut [Vec3]) {
+    let boxes = underfoot(reaches, trail);
+
     for at in where_they_are.iter_mut() {
-        at.y = stands_at(reaches, *at);
+        at.y = stood_on(reaches, *at, &boxes);
     }
 }
 
@@ -3563,6 +3633,112 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Spec 0407: and no part of anybody up here is inside anything.
+    ///
+    /// **Jake, 2026-12-31:** *no part of any figure should ever cross a
+    /// surface like that, flat rule. not just this clip. i can see a
+    /// future where there's a reason so never say never but as a
+    /// baseline surfaces should be physically impenetrable to
+    /// figures.* `nobody_walks_through_a_wall` above asks whether the
+    /// column a body occupies overlaps a wall, which is the question
+    /// walking asks and is blind to everything a body does with its
+    /// limbs: it steps over the ground on purpose and over the benches
+    /// on purpose, and those are the two surfaces every fault of this
+    /// kind has gone through. This asks the other question, of the
+    /// skin rather than the column, against every box up here and the
+    /// floor included.
+    ///
+    /// A millimetre of slack, because a sole standing on a floor is a
+    /// point in the plane of its top face.
+    #[test]
+    fn no_part_of_anybody_is_inside_anything() {
+        let solid = everything();
+        let mut worst = (
+            0.0f32,
+            0usize,
+            "",
+            Vec3::ZERO,
+            Aabb::new(Vec3::ZERO, Vec3::ZERO),
+        );
+        let rounds = rounds(REACHES);
+
+        for (n, round) in rounds.iter().enumerate() {
+            let whole: f32 = round
+                .iter()
+                .enumerate()
+                .map(|(i, stop)| {
+                    stop.stays
+                        + stop.at.distance(round[(i + 1) % round.len()].at) / crate::people::PACE
+                })
+                .sum();
+            let steps = (whole / 0.25).ceil() as usize;
+
+            for step in 0..steps {
+                let since = whole * step as f32 / steps as f32;
+                // the draw's own order: every round worked out
+                // together, pushed apart, then stood on the ground
+                let mut doings: Vec<crate::people::Doing> = rounds
+                    .iter()
+                    .enumerate()
+                    .map(|(i, one)| crate::people::doing(one, since + i as f32 * 4.3))
+                    .collect();
+                let mut where_they_are: Vec<Vec3> = doings.iter().map(|doing| doing.at).collect();
+
+                crate::people::apart(&mut where_they_are);
+                stand_them_up(REACHES, &done(), &mut where_they_are);
+
+                let doing = &mut doings[n];
+                doing.at = where_they_are[n];
+
+                let build = crate::people::built(n);
+                let stance = crate::gesture::stance_of(
+                    n,
+                    doing.walked,
+                    doing.stopped,
+                    doing.seated,
+                    doing.holding,
+                );
+                let rise = match (doing.walked, doing.seated) {
+                    (_, Some(seat)) => crate::people::sat_at(&build, seat, &stance),
+                    (Some(walked), _) => {
+                        (crate::people::hips(walked) - crate::people::LEG_TALL) * build.tall
+                            + stance.rise
+                    }
+                    _ => stance.rise,
+                };
+                let facing = doing.facing + stance.turn;
+                let side = vec3(facing.cos(), 0.0, facing.sin());
+                let ahead = vec3(facing.sin(), 0.0, -facing.cos());
+
+                for (on, what) in crate::people::skin(&build, &stance, doing.walked, rise) {
+                    let at = doing.at + side * on.x + Vec3::Y * on.y - ahead * on.z;
+
+                    for one in solid.iter() {
+                        if !(at.cmpge(one.min).all() && at.cmple(one.max).all()) {
+                            continue;
+                        }
+
+                        let into = (one.max - at).min(at - one.min).min_element();
+
+                        if into > worst.0 {
+                            worst = (into, n, what, at, *one);
+                        }
+                    }
+                }
+            }
+        }
+
+        assert!(
+            worst.0 < 0.001,
+            "round {} has {} {:.4} inside {:?} at {:?}",
+            worst.1,
+            worst.2,
+            worst.0,
+            worst.4,
+            worst.3
+        );
     }
 
     /// Spec 0056: a hall in the sky over a field with no way up to it is
@@ -5058,14 +5234,28 @@ mod tests {
                 continue;
             };
 
-            sat += 1;
-
             assert!(
                 (seat - BENCH_HIGH).abs() < 1e-5,
                 "they sit on something {:.3} high and the benches are {:.3}",
                 seat,
                 BENCH_HIGH
             );
+
+            // **Once they are down on it, and not on the way.** Spec
+            // 0407: a seat is two places, where you stand to reach it
+            // and where you sit, and the stay slides between them, so
+            // for the first second of it they are a stand-off in
+            // front of the bench and over nothing at all.
+            let Some((_, stood, stays)) = doing.stopped else {
+                continue;
+            };
+
+            if crate::gesture::sat_by(stood, stays) < 0.999 {
+                continue;
+            }
+
+            sat += 1;
+
             assert!(
                 seats.iter().any(|one| {
                     doing.at.x > one.min.x
@@ -5078,7 +5268,7 @@ mod tests {
             );
         }
 
-        assert!(sat > 0, "nobody ever sits down");
+        assert!(sat > 0, "nobody ever sits all the way down");
     }
 
     /// Spec 0078: and the wood ends up on the fire rather than vanishing
@@ -5281,12 +5471,12 @@ mod tests {
             for n in 0..4000 {
                 let doing = crate::people::doing(round, whole * n as f32 / 4000.0);
 
-                adrift = adrift.max((doing.at.y - stands_at(reaches, doing.at)).abs());
+                adrift = adrift.max((doing.at.y - stands_at(reaches, &done(), doing.at)).abs());
 
                 let mut them = [doing.at];
 
-                stand_them_up(reaches, &mut them);
-                stood = stood.max((them[0].y - stands_at(reaches, them[0])).abs());
+                stand_them_up(reaches, &done(), &mut them);
+                stood = stood.max((them[0].y - stands_at(reaches, &done(), them[0])).abs());
             }
         }
 
@@ -5300,7 +5490,7 @@ mod tests {
 
         for round in &rounds {
             for stop in round {
-                let off = (stop.at.y - stands_at(reaches, stop.at)).abs();
+                let off = (stop.at.y - stands_at(reaches, &done(), stop.at)).abs();
 
                 if off > wrong.0 {
                     wrong = (off, stop.at);

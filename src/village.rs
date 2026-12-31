@@ -5211,6 +5211,105 @@ mod tests {
 
     const REACHES: f32 = 20.0;
 
+    /// Spec 0407: no part of anybody in the village is inside anything.
+    ///
+    /// **Jake, 2026-12-31:** *no part of any figure should ever cross
+    /// a surface like that, flat rule. not just this clip.* The same
+    /// question the steading's own
+    /// `valhalla::tests::no_part_of_anybody_is_inside_anything` asks,
+    /// of the other set of rounds. The ground out here is one plane,
+    /// so what this reaches that the steading's does not is the
+    /// furniture: the well, the wagon, the rail, the troughs and the
+    /// walls every round walks between.
+    #[test]
+    fn no_part_of_anybody_is_inside_anything() {
+        let solid = solid(REACHES);
+        let rounds = rounds(REACHES);
+        let mut worst = (
+            0.0f32,
+            0usize,
+            "",
+            Vec3::ZERO,
+            Aabb::new(Vec3::ZERO, Vec3::ZERO),
+        );
+
+        for (n, round) in rounds.iter().enumerate() {
+            let whole: f32 = round
+                .iter()
+                .enumerate()
+                .map(|(i, stop)| {
+                    stop.stays
+                        + stop.at.distance(round[(i + 1) % round.len()].at) / crate::people::PACE
+                })
+                .sum();
+            let steps = (whole / 0.25).ceil() as usize;
+
+            for step in 0..steps {
+                let since = whole * step as f32 / steps as f32;
+                let mut doings: Vec<crate::people::Doing> = rounds
+                    .iter()
+                    .enumerate()
+                    .map(|(i, one)| crate::people::doing(one, since + i as f32 * 5.7))
+                    .collect();
+                let mut where_they_are: Vec<Vec3> = doings.iter().map(|doing| doing.at).collect();
+
+                crate::people::apart(&mut where_they_are);
+
+                let doing = &mut doings[n];
+                doing.at = where_they_are[n];
+
+                // the draw numbers the village's builds on from the
+                // steading's three, per `Look::Guest`
+                let shade = n + 3;
+                let build = crate::people::built(shade);
+                let stance = crate::gesture::stance_of(
+                    shade,
+                    doing.walked,
+                    doing.stopped,
+                    doing.seated,
+                    doing.holding,
+                );
+                let rise = match (doing.walked, doing.seated) {
+                    (_, Some(seat)) => crate::people::sat_at(&build, seat, &stance),
+                    (Some(walked), _) => {
+                        (crate::people::hips(walked) - crate::people::LEG_TALL) * build.tall
+                            + stance.rise
+                    }
+                    _ => stance.rise,
+                };
+                let facing = doing.facing + stance.turn;
+                let side = vec3(facing.cos(), 0.0, facing.sin());
+                let ahead = vec3(facing.sin(), 0.0, -facing.cos());
+
+                for (on, what) in crate::people::skin(&build, &stance, doing.walked, rise) {
+                    let at = doing.at + side * on.x + Vec3::Y * on.y - ahead * on.z;
+
+                    for one in solid.iter() {
+                        if !(at.cmpge(one.min).all() && at.cmple(one.max).all()) {
+                            continue;
+                        }
+
+                        let into = (one.max - at).min(at - one.min).min_element();
+
+                        if into > worst.0 {
+                            worst = (into, n, what, at, *one);
+                        }
+                    }
+                }
+            }
+        }
+
+        assert!(
+            worst.0 < 0.001,
+            "round {} has {} {:.4} inside {:?} at {:?}",
+            worst.1,
+            worst.2,
+            worst.0,
+            worst.4,
+            worst.3
+        );
+    }
+
     /// Spec 0123: no two that stand together take the same render.
     ///
     /// **Next to each other is the street's own width.** Two fronts facing

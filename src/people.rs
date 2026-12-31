@@ -3893,6 +3893,51 @@ pub fn shortest_turn(from: f32, to: f32) -> f32 {
 ///
 /// An empty round leaves them at the origin, which is a round nobody wrote
 /// rather than a place.
+/// How far ahead of their own middle a walking body's foot reaches.
+///
+/// **Because the ground has to know a step is coming.** Spec 0407.
+/// Half a stride plus the toe past the ankle, which is where the
+/// leading boot touches down: measured over the whole gait and the
+/// tallest builds at 0.574, at
+/// `tests::no_foot_reaches_further_than_reaches_ahead`.
+pub const REACHES_AHEAD: f32 = 0.58;
+
+/// How far behind their own middle a walking body's trailing boot
+/// reaches, which is what a seat has to stand off by.
+///
+/// **The same as [`REACHES_AHEAD`] and written twice on purpose.**
+/// They agree because the gait is symmetric and for no other reason:
+/// one is what the ground has to know before a body is over it and
+/// the other is what a bench has to be clear of behind one. Written
+/// once, a change to either would move the other without a word.
+pub const REACHES_BEHIND: f32 = 0.58;
+
+/// How far in front of a seat you stand before you sit on it.
+///
+/// **Because a seat is two places and was written as one.** Spec
+/// 0407. [`Stop::sits`] puts the body's middle `SITS_BACK` behind the
+/// bench's near face, which is where you sit and is inside the plank
+/// by the width of a thigh: standing there, a leg is 111 millimetres
+/// into it, and walking in, the gait swings one 148. Jake,
+/// 2026-12-31: *as a baseline surfaces should be physically
+/// impenetrable to figures.*
+///
+/// It is the trailing boot's own reach plus how far in from the face
+/// the perch is, rather than the shortest number the steading's
+/// benches happen to accept, which is 0.455 and is an accident of
+/// where the gait is when the walk ends. In front, along the stop's
+/// own facing, because a body sits with its back to the bench.
+pub const SITS_FROM: f32 = REACHES_BEHIND + SITS_BACK;
+
+/// Where somebody stands to reach a stop, which is the stop itself
+/// unless it is one they sit at.
+fn stood_at(stop: &Stop) -> Vec3 {
+    match stop.sits {
+        Some(_) => stop.at + glam::vec3(stop.facing.sin(), 0.0, -stop.facing.cos()) * SITS_FROM,
+        None => stop.at,
+    }
+}
+
 pub fn doing(round: &[Stop], since: f32) -> Doing {
     let Some(first) = round.first() else {
         return Doing {
@@ -3913,7 +3958,7 @@ pub fn doing(round: &[Stop], since: f32) -> Doing {
         .map(|(n, stop)| {
             let next = round[(n + 1) % round.len()];
 
-            (stop.stays, stop.at.distance(next.at) / PACE)
+            (stop.stays, stood_at(stop).distance(stood_at(&next)) / PACE)
         })
         .collect();
     let whole: f32 = legs.iter().map(|(a, b)| a + b).sum();
@@ -3962,7 +4007,8 @@ pub fn doing(round: &[Stop], since: f32) -> Doing {
     for (n, (stays, takes)) in legs.iter().copied().enumerate() {
         let stop = round[n];
         let next = round[(n + 1) % round.len()];
-        let way = next.at - stop.at;
+        let (from, to) = (stood_at(&stop), stood_at(&next));
+        let way = to - from;
         let goes = if way.length_squared() > 1e-8 {
             way.x.atan2(-way.z)
         } else {
@@ -3974,7 +4020,7 @@ pub fn doing(round: &[Stop], since: f32) -> Doing {
             // whichever way they came, which is the leg before this one, and
             // the way out is the one they are about to take.
             let before = round[(n + round.len() - 1) % round.len()];
-            let came = next_way(before.at, stop.at, stop.facing);
+            let came = next_way(stood_at(&before), from, stop.facing);
             // **And not at a stop you are sitting at.** Spec 0405. You
             // turn with your feet, and a seated body's feet are out in
             // front of it: on the steading's bench the turn in and the
@@ -4030,7 +4076,15 @@ pub fn doing(round: &[Stop], since: f32) -> Doing {
             };
 
             return Doing {
-                at: stop.at,
+                // **And a seat is somewhere you sit down onto.** Spec
+                // 0407: the walk ends in front of the bench and the
+                // body slides back onto it over the same ramp
+                // `gesture::sitting` settles its fidget in on, so the
+                // pose and the place arrive together.
+                at: match stop.sits {
+                    Some(_) => from.lerp(stop.at, crate::gesture::sat_by(left, stays)),
+                    None => stop.at,
+                },
                 facing,
                 walked: None,
                 stopped: Some((stop.doing, left, stays)),
@@ -4046,7 +4100,7 @@ pub fn doing(round: &[Stop], since: f32) -> Doing {
             let share = if takes > 0.0 { left / takes } else { 0.0 };
 
             return Doing {
-                at: stop.at + way * share,
+                at: from + way * share,
                 facing: goes,
                 walked: Some(walked + way.length() * share),
                 stopped: None,
@@ -4088,6 +4142,136 @@ fn turned(from: f32, to: f32, share: f32) -> f32 {
     let t = share.clamp(0.0, 1.0);
 
     from + shortest_turn(from, to) * (t * t * (3.0 - 2.0 * t))
+}
+
+/// Every point on a body's own surface worth asking a wall about, in
+/// the body's own frame: `x` across to leg 0's side, `y` up from the
+/// ground it stands on, `z` behind it.
+///
+/// **Because the rule is about the whole figure and not about feet.**
+/// Jake, 2026-12-31: *no part of any figure should ever cross a
+/// surface like that, flat rule. not just this clip. i can see a
+/// future where there's a reason so never say never but as a baseline
+/// surfaces should be physically impenetrable to figures.* Spec 0407.
+/// Every fault of this kind so far has been found by him walking into
+/// the room it was in, one at a time, and each fix held one body
+/// against one box.
+///
+/// It is the second opinion and not the draw: the chain is walked
+/// here from the joint angles the stance gives, the way
+/// [`a_seated_body_is_on_the_bench_and_not_in_it`] already did, so a
+/// draw that hangs a limb somewhere else is a disagreement rather
+/// than a shared mistake.
+///
+/// What is left out, and knowingly: the cloak, whose own clearance
+/// has its specs, and the head, which is a body's height off the
+/// ground and has nothing but air round it anywhere a round goes.
+#[cfg(test)]
+pub fn skin(
+    build: &Build,
+    pose: &crate::gesture::Stance,
+    walked: Option<f32>,
+    rise: f32,
+) -> Vec<(glam::Vec3, &'static str)> {
+    let mut out = Vec::new();
+    let lean = |at: glam::Vec3| {
+        let hips = LEG_TALL * build.tall + rise;
+
+        match at.y <= hips {
+            true => at,
+            // the draw folds everything over the hips about the
+            // body's own right, which in this frame is +x
+            false => {
+                let (over, c, s) = (at.y - hips, pose.lean.cos(), pose.lean.sin());
+
+                glam::vec3(at.x, hips + over * c, at.z + over * s)
+            }
+        }
+    };
+
+    out.push((
+        lean(glam::vec3(0.0, TORSO_FROM * build.tall + rise, 0.0)),
+        "the torso",
+    ));
+
+    for leg in 0..2 {
+        let side = match leg {
+            0 => 1.0,
+            _ => -1.0,
+        };
+        let [hip, knee, shoulder, elbow] = joints(pose, walked, leg);
+        let hip_at = glam::vec3(
+            LEGS_APART * side * build.wide,
+            LEG_TALL * build.tall + rise,
+            0.0,
+        );
+        let bone = |angle: f32| glam::vec3(0.0, -angle.cos(), -angle.sin());
+        let aside = |angle: f32| glam::vec3(0.0, -angle.sin(), angle.cos());
+        let (thigh, shin) = (hip, hip - knee);
+        let knee_at = hip_at + bone(thigh) * (THIGH_TALL * build.tall);
+        let ankle = knee_at + bone(shin) * (SHIN_TALL * build.tall);
+
+        for (joint, angle, long, profile) in [
+            (
+                hip_at,
+                thigh,
+                THIGH_TALL,
+                &thigh_profile as &dyn Fn(f32) -> (f32, f32),
+            ),
+            (knee_at, shin, SHIN_TALL, &shin_profile),
+        ] {
+            for k in 0..=12 {
+                let f = k as f32 / 12.0;
+                let round = profile(1.0 - f).1 * 0.5 * build.wide;
+                let on = joint + bone(angle) * (f * long * build.tall);
+
+                for m in 0..2 {
+                    let at = on + aside(angle) * (round * (1.0 - 2.0 * m as f32));
+
+                    // **Except the shin's cut end under the boot**,
+                    // which is the one thing spec 0407 leaves open. A
+                    // bone's lathe ends in a disc square to the bone,
+                    // so a shin leaning a seventh of a radian hangs
+                    // its back rim 15 millimetres below the sole the
+                    // boot sits on, and the boot's own heel closes to
+                    // a point and covers nothing. It is spec 0399's
+                    // fault at the ankle, where there is no ball, and
+                    // it wants one rather than a number moved.
+                    if at.y >= ankle.y {
+                        out.push((at, "a leg"));
+                    }
+                }
+            }
+        }
+
+        for k in 0..=8 {
+            for j in 0..=8 {
+                let on = foot_point(j as f32 / 8.0, k as f32 / 8.0);
+
+                out.push((
+                    ankle + glam::vec3(on.x * build.wide, on.y * build.tall, on.z * build.wide),
+                    "a foot",
+                ));
+            }
+        }
+
+        for k in 0..=12 {
+            let f = k as f32 / 12.0;
+
+            for (at, round) in [
+                arm_down(build, shoulder, elbow, side, f),
+                hand_down(build, shoulder, elbow, side, f),
+            ] {
+                for m in 0..2 {
+                    let off = glam::vec3(0.0, -round, 0.0) * (1.0 - 2.0 * m as f32);
+
+                    out.push((lean(at + glam::vec3(0.0, rise, 0.0) + off), "an arm"));
+                }
+            }
+        }
+    }
+
+    out
 }
 
 #[cfg(test)]
@@ -6457,6 +6641,49 @@ mod tests {
             "build {} plants a foot {:.4} off the floor",
             worst.1,
             worst.2
+        );
+    }
+
+    /// Spec 0407: a foot reaches no further ahead than `REACHES_AHEAD`.
+    ///
+    /// **Because the ground is told a step is coming off this one.**
+    /// `valhalla::stands_at` lifts a body onto a threshold this far
+    /// before its middle is over it, so a number too small leaves the
+    /// leading boot in the stone and one too big floats a body over
+    /// the grass for longer than a stride.
+    #[test]
+    fn no_foot_reaches_further_than_reaches_ahead() {
+        let mut worst = 0.0f32;
+        let mut behind = 0.0f32;
+
+        for seed in 0..60usize {
+            let build = built(seed);
+
+            for n in 0..400 {
+                let walked = n as f32 / 400.0 * STEP * 2.0;
+                let stance = crate::gesture::stance_of(seed, Some(walked), None, None, None);
+                let rise = (hips(walked) - LEG_TALL) * build.tall;
+
+                for (on, what) in skin(&build, &stance, Some(walked), rise) {
+                    if what == "a foot" {
+                        worst = worst.max(-on.z);
+                        behind = behind.max(on.z);
+                    }
+                }
+            }
+        }
+
+        assert!(
+            worst <= REACHES_AHEAD,
+            "a boot reaches {:.4} ahead where the ground is told {:.4}",
+            worst,
+            REACHES_AHEAD
+        );
+        assert!(
+            behind <= REACHES_BEHIND,
+            "a boot trails {:.4} behind where a seat stands off {:.4}",
+            behind,
+            REACHES_BEHIND
         );
     }
 

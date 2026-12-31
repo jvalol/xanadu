@@ -474,9 +474,23 @@ pub fn laden(side: usize, how_heavy: f32) -> Stance {
 /// both ends, the way every gesture in this module does. `seat` is how
 /// high the thing under them is and `tall` how big this body is, because a
 /// seated pose is the one pose in this module that depends on both.
+/// How far onto the seat somebody is, `stood` seconds into a stay of
+/// `stays`: nought on their feet, one sat down.
+///
+/// **One account, because the body and the pose have to arrive
+/// together.** Spec 0407. A sitting stop is two places, where you
+/// stand to reach the seat and where you sit on it, and
+/// `people::doing` slides between them on this while `sitting` eases
+/// its fidget in on the same number. Written twice they would come
+/// apart, and what that looks like is a body sat down in mid-air a
+/// pace in front of the bench.
+pub fn sat_by(stood: f32, stays: f32) -> f32 {
+    eased(stood / 1.1) * eased((stays - stood) / 0.9)
+}
+
 pub fn sitting(who: f32, stood: f32, stays: f32, seat: f32, tall: f32) -> Stance {
     let mut out = Stance::default();
-    let settled = eased(stood / 1.1) * eased((stays - stood) / 0.9);
+    let settled = sat_by(stood, stays);
 
     // **The thigh takes whatever angle puts the feet on the floor**, and
     // the knee keeps the shin plumb under it. Spec 0046's own convention:
