@@ -100,8 +100,12 @@ now asks each of them to be a part of a body rather than a unit shape.
 - It is over the shoulders on every build, not between them, at every
   height the cloth hangs over.
   — `people::tests::the_cloak_covers_the_shoulders`
-- It stops above the belt, so the body under it is still a body.
-  — `people::tests::the_cloak_leaves_the_belt_showing`
+- ~~It stops above the belt, so the body under it is still a body.~~
+  **Struck by spec 0392**, which took it to the thigh. The reason here
+  was right and the means were not: what keeps the body under a cloak
+  readable is that the front stands open, which spec 0387 put in, and
+  the hem was only ever standing in for that.
+  — `people::tests::the_cloak_stands_open_on_the_body_it_covers`
 - Its folds run down the cloth and close at the seam.
   — `people::tests::the_folds_run_down_the_cloak`
 - Below the shoulder it falls within twelve degrees of plumb.

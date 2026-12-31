@@ -247,7 +247,11 @@ pub const HAIR_SIDES: u32 = 44;
 /// it: a pair of constants beside these two was a second, and a second
 /// account of a number is a number that drifts.
 pub const CLOAK_FROM: f32 = 1.47;
-pub const CLOAK_TALL: f32 = 0.35;
+pub const CLOAK_TALL: f32 = 0.74;
+
+/// How wide it is where it leaves the shoulder, and at the hem.
+pub const CLOAK_WIDE: f32 = 0.600;
+pub const CLOAK_HEM: f32 = 0.650;
 
 /// How wide it is, hem to throat.
 ///
@@ -299,14 +303,18 @@ pub const CLOAK_TALL: f32 = 0.35;
 /// a cone hung off a throat, which is also what a skirt gathered at a
 /// waist is. The same width arrives by 1.421 now, which is thirteen
 /// degrees.
-const CLOAK_SHAPE: [(f32, f32); 6] = [
-    (0.00, 0.600),
-    (0.45, 0.600),
-    (0.86, 0.595),
-    (0.93, 0.390),
-    (0.97, 0.235),
-    (1.00, 0.160),
-];
+/// How far the cloth falls while it is going out over the shoulder,
+/// and how wide it is at each step of that fall: nought at the throat
+/// and one at the shoulder's own edge.
+///
+/// **In metres down from the throat and not as a share of the whole.**
+/// The rows used to be `v` up the cloak, so every one of them moved
+/// when the length did, and a cloak to the thigh would have spread its
+/// shoulder over a quarter of a metre. What goes over a shoulder is
+/// the same five centimetres however long the cloth below it is.
+pub const CLOAK_SHOULDER: f32 = 0.049;
+
+const CLOAK_SHAPE: [(f32, f32); 4] = [(0.00, 0.160), (0.21, 0.235), (0.50, 0.390), (1.00, 0.595)];
 
 /// How deep the cloth hangs against how wide, which is the body's own
 /// ratio and not a number anybody picked: [`TORSO_DEEP`].
@@ -375,8 +383,18 @@ pub fn cornered(round: f32, how: f32) -> (f32, f32) {
 /// The cloak, hanging from the shoulders.
 pub fn cloak_profile(v: f32) -> (f32, f32) {
     let v = v.clamp(0.0, 1.0);
+    let down = (1.0 - v) * CLOAK_TALL;
+    // over the shoulder, and then hanging off it
+    let wide = match down < CLOAK_SHOULDER {
+        true => through(&CLOAK_SHAPE, down / CLOAK_SHOULDER),
+        false => {
+            let fallen = ((down - CLOAK_SHOULDER) / (CLOAK_TALL - CLOAK_SHOULDER)).clamp(0.0, 1.0);
 
-    ((v - 1.0) * CLOAK_TALL, through(&CLOAK_SHAPE, v))
+            CLOAK_WIDE + (CLOAK_HEM - CLOAK_WIDE) * fallen
+        }
+    };
+
+    (-down, wide)
 }
 
 /// How much wider than the round section the cloth stands at `u`, with
@@ -405,7 +423,7 @@ pub fn cloak_fold(round: f32, v: f32) -> f32 {
 /// hem is a mathematical line rather than a cut. Thirteen millimetres
 /// of it is a heavy wool, and the band it leaves down each front edge
 /// and round the hem is the edge the facing used to be drawn for.
-pub const CLOAK_GAP: f32 = 0.42;
+pub const CLOAK_GAP: f32 = 0.75;
 pub const CLOAK_CLOTH: f32 = 0.013;
 
 /// And how far it stands open at the throat, where it is pinned.
@@ -474,7 +492,7 @@ const CLOAK_CUT: f32 = 0.045;
 /// still a flat ring in the air. Cloth gathered into folds has more of
 /// itself in a crest than in a trough, so the crests hang lower, and
 /// the hem goes up and down round the figure.
-pub const CLOAK_HEM_WAVE: f32 = 0.028;
+pub const CLOAK_HEM_WAVE: f32 = 0.055;
 
 pub fn cloak_hangs(round: f32, v: f32) -> f32 {
     cloak_crease(round).max(0.0) * CLOAK_HEM_WAVE * (1.0 - v)
@@ -2847,7 +2865,12 @@ pub struct Doing {
 /// over it. `nobody_wears_anybody_else` measures that over every build
 /// rather than taking this on trust, which is what the paragraph above
 /// did for the year the shoulders changed four times.
-pub const ROOM: f32 = 0.9;
+///
+/// **0.93 since spec 0392**, where the mantle became a cloak to the
+/// thigh and had to clear the arm further down than a mantle ever
+/// reached: 0.838 at the crest on the stoutest build, and the hand's
+/// breadth over it is the same hand's breadth.
+pub const ROOM: f32 = 0.93;
 
 /// Nobody standing inside anybody else.
 ///
@@ -3410,23 +3433,41 @@ mod tests {
         }
     }
 
-    /// Spec 0076: and it stops above the belt.
+    /// Spec 0392: the front stands open on the body all the way down.
     ///
-    /// **So that the body under it is still a body.** A closed lathe
-    /// hanging to the hip covers the whole torso, and then the figure
-    /// is a cone with a head and two legs: the belt, the hem and the
-    /// cuffs that spec 0076 put on the garment in the first place are
-    /// all under it and none of them is worth drawing.
+    /// **Which is the job the hem used to do.** Spec 0076 stopped the
+    /// cloth above the belt so that the figure under it was still a
+    /// figure, and `the_cloak_leaves_the_belt_showing` held it there.
+    /// Jake wants it to the thigh: *even my real life peacoat goes
+    /// halfway past my thighs.* So what keeps the body readable is the
+    /// way in, which spec 0387 already called the thing that makes a
+    /// shell a garment, and the hem is free to go where he wants it.
     #[test]
-    fn the_cloak_leaves_the_belt_showing() {
-        let hem = CLOAK_FROM - CLOAK_TALL;
-        let belt = TORSO_FROM + TORSO_TALL * BELT_AT + BELT_TALL * 0.5;
+    fn the_cloak_stands_open_on_the_body_it_covers() {
+        let belt = TORSO_FROM + TORSO_TALL * BELT_AT;
+        let down = CLOAK_FROM - belt;
 
         assert!(
-            hem > belt,
-            "the cloak ends at {:.3} and the belt tops out at {:.3}",
-            hem,
-            belt
+            down < CLOAK_TALL,
+            "the cloak is {:.3} long and the belt is {:.3} below its throat, \
+             so there is nothing here to be open over",
+            CLOAK_TALL,
+            down
+        );
+
+        let v = 1.0 - down / CLOAK_TALL;
+        let open = cloak_cloth(CLOAK_AHEAD + cloak_gap(v), v, 1.0).distance(cloak_cloth(
+            CLOAK_AHEAD - cloak_gap(v),
+            v,
+            1.0,
+        ));
+        let body = torso_profile(BELT_AT).1;
+
+        assert!(
+            open > body * 0.8,
+            "at the belt the cloth stands {:.3} apart over a body {:.3} across",
+            open,
+            body
         );
     }
 
@@ -4102,14 +4143,13 @@ mod tests {
     #[test]
     fn the_cloak_goes_out_at_a_shoulders_slope() {
         let (throat, narrow) = cloak_profile(1.0);
-        let full = cloak_profile(0.0).1;
-        // the highest place it is already as wide as it ever gets,
+        // the highest place it is already the shoulder's own width,
         // which is where the cloth stops lying and starts hanging
-        let shoulder = (0..=200)
+        let shoulder = (0..=400)
             .rev()
-            .map(|n| n as f32 / 200.0)
-            .find(|&v| cloak_profile(v).1 >= full * 0.99)
-            .expect("a cloak that reaches its own width somewhere");
+            .map(|n| n as f32 / 400.0)
+            .find(|&v| cloak_profile(v).1 >= CLOAK_WIDE * 0.99)
+            .expect("a cloak that reaches the shoulder's width somewhere");
 
         let (at, wide) = cloak_profile(shoulder);
         let (out, down) = ((wide - narrow) * 0.5, throat - at);
@@ -4129,13 +4169,20 @@ mod tests {
              shoulder",
             slope
         );
-        // and once it is out there it hangs rather than going on out
-        // (`cloak_profile` gives the drop from the throat, not a height)
+        // and once it is out there it hangs: the rest of the fall is
+        // within a few degrees of plumb, which is the other half of
+        // what tells cloth on a shoulder from cloth on a cone
+        let (hem, flared) = cloak_profile(0.0);
+        let fall = (down - (throat - hem)).abs();
+        let plumb = (hem - at).abs().atan2((flared - wide) * 0.5).to_degrees();
+
         assert!(
-            at > -CLOAK_TALL * 0.5,
-            "it is still widening {:.3} down a cloak {:.3} tall",
-            -at,
-            CLOAK_TALL
+            plumb > 80.0,
+            "below the shoulder it goes {:.3} out while dropping {:.3}, which \
+             is {:.1} degrees and not a fall",
+            (flared - wide) * 0.5,
+            fall,
+            plumb
         );
     }
 
