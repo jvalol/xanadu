@@ -2989,6 +2989,35 @@ pub fn limb_wide(v: f32) -> f32 {
 /// turned profile makes. A thigh and a calf are both deeper than they
 /// are wide, which is most of what says leg rather than table leg from
 /// the side.
+/// The ball that fills a joint, as half-extents: across the joint, and
+/// along and through it.
+///
+/// **A limb is an ellipse and a joint turns it.** `cellar::turned`
+/// makes a skin with no ends, so a bone finishes on a flat disc of its
+/// own section, and the ball at the joint is turned to the *other*
+/// bone. A thigh is `LEGS_DEEP` deeper than it is broad, so its disc
+/// comes at a ball of the limb's width `LEGS_DEEP` long where the ball
+/// is only `1.0`, and three tenths of the disc stands out: a thin lit
+/// wedge, coming to a point, lying along the top of a bent knee.
+///
+/// A ball `deep` all round swallows it and is a third wider than the
+/// leg, which you can see from the side. A knee bends in one plane,
+/// though, so only that plane has to reach. At `deep` along and
+/// through and the limb's own width across, a turned bone's rim lands
+/// *exactly* on the ball at every angle, because rotating a point of
+/// an ellipse about the one axis the ellipse is round in leaves it on
+/// the ellipsoid. That is why this is the limb's own depth rather than
+/// a number picked until the wedge went away.
+///
+/// An arm is round, so its `deep` is one and its elbow is a sphere.
+///
+/// Jake, 2026-12-30: *the knees are balls with some contouring. they
+/// should be more natural and less doll like.* They were the head's
+/// mesh, which has had a face on it since spec 0388.
+pub fn joint_ball(round: f32, deep: f32) -> glam::Vec3 {
+    glam::vec3(round, round * deep, round * deep) * 0.5
+}
+
 pub const LEGS_DEEP: f32 = 1.3;
 
 /// A thigh, hanging from the hip. Spec 0046.
@@ -5665,6 +5694,60 @@ mod tests {
             worst.3,
             worst.0,
             seat,
+            worst.2
+        );
+    }
+
+    /// Spec 0399: no bone's cut end stands out of the ball in its joint.
+    ///
+    /// **Jake, 2026-12-30:** *the knees are balls with some contouring.
+    /// they should be more natural and less doll like.* The ball is
+    /// what fills a bend, and a bone that reaches past it is a flat lit
+    /// wedge with a point on it. Both bones, every angle a knee or an
+    /// elbow goes through, the leg's section and the arm's.
+    #[test]
+    fn no_bone_stands_out_of_the_ball_in_its_joint() {
+        let mut worst = (0.0f32, 0.0f32, 0.0f32, "");
+
+        for (what, deep) in [("a knee", LEGS_DEEP), ("an elbow", 1.0f32)] {
+            let round = limb_wide(1.0 - KNEE_AT);
+            let ball = joint_ball(round, deep);
+
+            for n in 0..=72 {
+                // the whole way a knee folds, and a little past it
+                let bend = n as f32 / 72.0 * std::f32::consts::PI;
+                let (sin, cos) = bend.sin_cos();
+
+                for k in 0..120 {
+                    let about = k as f32 / 120.0 * std::f32::consts::TAU;
+                    let (wide, through) =
+                        (round * 0.5 * about.cos(), round * 0.5 * deep * about.sin());
+
+                    // the rim of the bone above, which meets the joint
+                    // turned by the bend, and the rim of the bone below,
+                    // which is in the ball's own frame
+                    for at in [
+                        glam::vec3(wide, -sin * through, cos * through),
+                        glam::vec3(wide, 0.0, through),
+                    ] {
+                        let out = (at / ball).length();
+
+                        if out - 1.0 > worst.0 {
+                            worst = (out - 1.0, bend, about, what);
+                        }
+                    }
+                }
+            }
+        }
+
+        // the rim lands *on* the ball rather than inside it, so this is
+        // a number sitting on nought and the bar is a float's width
+        assert!(
+            worst.0 < 1e-5,
+            "{} at {:.2} stands {:.5} of its own width out of the ball, {:.2} round the rim",
+            worst.3,
+            worst.1,
+            worst.0,
             worst.2
         );
     }

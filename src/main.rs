@@ -2203,6 +2203,9 @@ struct Arcade {
     /// Heimdall's own parts, per spec 0055: a carved head, a cloak, a
     /// helm with a nose bar, and the horn.
     carved_head: Option<MeshId>,
+    /// The head's own shape with no face on it, which is what a knee,
+    /// an elbow, a hand and a fall of hair are.
+    egg: Option<MeshId>,
     /// **One a wearer, per spec 0393**, since the wind is the world's
     /// and they face different ways, so no two of them are the same
     /// shape at the same second. `people::cloak_of` says whose is whose.
@@ -3354,6 +3357,7 @@ impl Arcade {
             wash: None,
             sky_peak: Vec3::ONE,
             carved_head: None,
+            egg: None,
             hair: [None; people::CUTS.len()],
             beard: None,
             collar: None,
@@ -11020,8 +11024,8 @@ impl Arcade {
     }
 
     fn draw_the_people(&self, scene: &mut Scene) {
-        let (Some(body), Some(head), Some(thigh), Some(shin), Some(foot), Some(cube)) = (
-            self.body, self.head, self.thigh, self.shin, self.foot, self.cube,
+        let (Some(body), Some(head), Some(egg), Some(thigh), Some(shin), Some(foot), Some(cube)) = (
+            self.body, self.head, self.egg, self.thigh, self.shin, self.foot, self.cube,
         ) else {
             return;
         };
@@ -11709,7 +11713,10 @@ impl Arcade {
 
                     if cut == people::FALLS {
                         scene.push_material(
-                            head,
+                            // the egg, since a face carved down the back
+                            // of somebody's hair is a face on the back
+                            // of their head
+                            egg,
                             &rides(
                                 Transform::at(
                                     up_to(people::HEAD_FROM + people::FALL_FROM)
@@ -11777,14 +11784,56 @@ impl Arcade {
                 // width the table already gives that joint fills it at any
                 // angle, which is what a knee is for.
                 //
-                // The head's own egg, the way the hand is, because a wheel
-                // already turned is cheaper than another one.
+                // **A ball and not an egg, and on the joint rather than
+                // above it.** The head's mesh runs from its own foot up,
+                // because a head stands on a neck, and scaled evenly off
+                // `HEAD_WIDE` it comes out half again as long as it is
+                // broad. So the knee was an egg 18 centimetres long on a
+                // leg 12 across, sitting with its foot on the bend and
+                // the rest of it up inside the thigh. Jake, 2026-12-30:
+                // *the knees are balls with some contouring. they should
+                // be more natural and less doll like.*
+                // **And one in the hip, where the thigh is an open
+                // tube.** `cellar::turned` makes a skin and no ends, and
+                // `thigh_profile` finishes on `limb_wide(1.0)` rather
+                // than on nothing, so the top of the thigh is a ring you
+                // can see in through. Standing, the torso is over it.
+                // Sitting, the thigh swings forward out from under the
+                // torso and takes the hole with it: in Jake's own
+                // picture of the bench it is the bright flap at the top
+                // of each leg.
+                let socket =
+                    people::joint_ball(people::limb_wide(1.0) * built.wide, people::LEGS_DEEP);
+
                 scene.push_material(
-                    head,
-                    &rides(Transform::at(knee_at).with_rotation(lower).with_scale(
-                        Vec3::splat(people::limb_wide(1.0 - people::KNEE_AT) / people::HEAD_WIDE)
-                            * vec3(built.wide, built.wide, built.wide * people::LEGS_DEEP),
-                    )),
+                    egg,
+                    &rides(
+                        Transform::at(hip_at - upper * vec3(0.0, socket.y, 0.0))
+                            .with_rotation(upper)
+                            .with_scale(
+                                socket * 2.0
+                                    / vec3(people::HEAD_WIDE, people::HEAD_TALL, people::HEAD_WIDE),
+                            ),
+                    ),
+                    trousers,
+                    aim::NO_SHINE,
+                );
+
+                let round = people::joint_ball(
+                    people::limb_wide(1.0 - people::KNEE_AT) * built.wide,
+                    people::LEGS_DEEP,
+                );
+
+                scene.push_material(
+                    egg,
+                    &rides(
+                        Transform::at(knee_at - lower * vec3(0.0, round.y, 0.0))
+                            .with_rotation(lower)
+                            .with_scale(
+                                round * 2.0
+                                    / vec3(people::HEAD_WIDE, people::HEAD_TALL, people::HEAD_WIDE),
+                            ),
+                    ),
                     trousers,
                     aim::NO_SHINE,
                 );
@@ -11868,16 +11917,29 @@ impl Arcade {
                     coat,
                     aim::NO_SHINE,
                 );
+                // **The same ball as the knee**, and off the same place
+                // in the table: an elbow and a knee are the one joint
+                // this body has, `1.0 - KNEE_AT` down the limb, and this
+                // read it at `KNEE_AT` instead, which is the mirror of it
+                // and six per cent thin.
+                //
+                // An arm is round where a leg is `LEGS_DEEP`, so this
+                // ball is a sphere and the knee's is not.
+                let round = people::joint_ball(
+                    people::limb_wide(1.0 - people::KNEE_AT) * people::ARM_THIN * built.wide,
+                    1.0,
+                );
+
                 scene.push_material(
-                    head,
-                    &rides(Transform::at(elbow_at).with_rotation(arm_lower).with_scale(
-                        Vec3::splat(people::limb_wide(people::KNEE_AT) / people::HEAD_WIDE)
-                            * vec3(
-                                people::ARM_THIN * built.wide,
-                                people::ARM_THIN * built.wide,
-                                people::ARM_THIN * built.wide,
+                    egg,
+                    &rides(
+                        Transform::at(elbow_at - arm_lower * vec3(0.0, round.y, 0.0))
+                            .with_rotation(arm_lower)
+                            .with_scale(
+                                round * 2.0
+                                    / vec3(people::HEAD_WIDE, people::HEAD_TALL, people::HEAD_WIDE),
                             ),
-                    )),
+                    ),
                     coat,
                     aim::NO_SHINE,
                 );
@@ -11929,16 +11991,30 @@ impl Arcade {
                         aim::NO_SHINE,
                     );
                 }
-                // a hand, which is the head's own egg squashed flat and
-                // long, and the same colour as the face
+                // a hand, which is the head's own shape squashed flat and
+                // long, and the same colour as the face. The egg and not
+                // the head: a hand with a brow ridge and a nose on it is
+                // what Jake saw on the knees.
+                //
+                // **A whole hand below the wrist and not half of one.**
+                // The mesh runs from its own foot up, where this placed
+                // it as though the middle were the origin, so half the
+                // hand was inside the forearm and the wrist was in the
+                // palm. `people::hand_down`, which is what the cloak is
+                // cut around, has always had it hanging the whole way.
+                //
+                // Its length carries `built.tall` for the same reason:
+                // `hangs` scales what it drops by the build, so a hand
+                // the same size on everybody leaves a gap at the wrist
+                // of a tall one.
                 scene.push_material(
-                    head,
+                    egg,
                     &rides(
-                        Transform::at(wrist + hangs(arm_lower, people::HAND_LONG * 0.5))
+                        Transform::at(wrist + hangs(arm_lower, people::HAND_LONG))
                             .with_rotation(arm_lower)
                             .with_scale(vec3(
                                 people::HAND_WIDE / people::HEAD_WIDE,
-                                people::HAND_LONG / people::HEAD_TALL,
+                                people::HAND_LONG * built.tall / people::HEAD_TALL,
                                 people::HAND_THICK / people::HEAD_WIDE,
                             )),
                     ),
@@ -18660,6 +18736,16 @@ impl Game for Arcade {
             people::HEAD_APART,
             people::head_field,
         )));
+        // **And the egg it used to be, for everything that is not a
+        // head.** Jake, 2026-12-30, on a seated figure's knees: *the
+        // knees are balls with some contouring. they should be more
+        // natural and less doll like.* They were a brow ridge, a nose
+        // and two cheekbones: the knee, the elbow, the hand and the
+        // hair falling down a back all borrow this mesh because a
+        // wheel already turned is cheaper than another one, and spec
+        // 0388 carved a face into the wheel without them.
+        self.egg =
+            Some(renderer.add_mesh(&cellar::turned(people::SIDES, 10, people::head_profile)));
         for (cut, mesh) in self.hair.iter_mut().enumerate() {
             *mesh = Some(
                 renderer.add_mesh(&cellar::turned(people::HAIR_SIDES, 10, move |v| {
