@@ -329,7 +329,12 @@ pub const CLOAK_SHOULDER: f32 = 0.049;
 /// very nearly straight, so the nine it keeps are nine more than it
 /// needs, and `v` costs the same either way.
 ///
-/// In rows, since that is the thing being shared out.
+/// In rows, since that is the thing being shared out, and a whole
+/// number of them: at 0.34 of `v` the fifth straddled the shoulder's
+/// edge, half of it on the curve and half on the fall, and came out
+/// turning 2.1 where the four above it each turned 1.9. A row either
+/// goes over the shoulder or hangs off it. `cloak_shoulder_v` is where
+/// that puts the last of them.
 pub const CLOAK_OVER_ROWS: u32 = 5;
 
 /// How far down from the throat `v` has fallen, in metres.
@@ -339,15 +344,53 @@ pub const CLOAK_OVER_ROWS: u32 = 5;
 /// the two were each doing `(1.0 - v) * CLOAK_TALL` separately. They
 /// agreed while that was a straight line and would not survive this
 /// one being bent.
+/// Where the last row that goes over the shoulder sits in `v`.
+pub fn cloak_shoulder_v() -> f32 {
+    1.0 - CLOAK_OVER_ROWS as f32 / CLOAK_STEPS as f32
+}
+
+/// How many rows below the shoulder the cloth takes to come off the
+/// yoke and onto the body's own section.
+///
+/// **There has to be some.** The cloth is tight over the shoulders and
+/// loose below them, so the two regimes meet somewhere; met in one
+/// step it is a ring in the mesh, and spread over the whole fall the
+/// cape is nowhere the body's own depth, which is what spec 0394 is
+/// about. Two rows is a sixth of a metre of wool.
+pub const CLOAK_RELAXES: u32 = 2;
+
+/// The highest `v` at which the cloth hangs on the body's own section
+/// rather than lying on the shoulder or coming off it.
+pub fn cloak_hangs_v() -> f32 {
+    cloak_shoulder_v() - CLOAK_RELAXES as f32 / CLOAK_STEPS as f32
+}
+
+/// Which `v` is that far down from the throat: `cloak_down` backwards.
+///
+/// **Four places turned a height into a `v` by hand** and every one of
+/// them was `1.0 - down / CLOAK_TALL`, which was the whole truth until
+/// spec 0402 bent `v` to put five rows over the shoulder. They all
+/// still passed, since each is a clearance checked at a height that
+/// merely stopped being the height it names. Spec 0404 found them.
+///
+/// **Asked by tests and not by the game**, which only ever goes the
+/// other way: the mesh is built from `v` and the drawing never has a
+/// height it needs a `v` for.
+#[cfg(test)]
+pub fn cloak_up(down: f32) -> f32 {
+    let over = 1.0 - cloak_shoulder_v();
+    let fell = match down < CLOAK_SHOULDER {
+        true => down / CLOAK_SHOULDER * over,
+        false => over + (down - CLOAK_SHOULDER) / (CLOAK_TALL - CLOAK_SHOULDER) * (1.0 - over),
+    };
+
+    1.0 - fell
+}
+
 pub fn cloak_down(v: f32) -> f32 {
     let fell = (1.0 - v).clamp(0.0, 1.0);
 
-    // **A whole number of rows and not a share picked by eye.** At
-    // 0.34 of `v` the fifth row straddled the shoulder's edge, half of
-    // it on the curve and half on the fall, and came out turning 2.1
-    // where the four above it each turned 1.9. A row either goes over
-    // the shoulder or hangs off it.
-    let over = CLOAK_OVER_ROWS as f32 / CLOAK_STEPS as f32;
+    let over = 1.0 - cloak_shoulder_v();
 
     match fell < over {
         true => fell / over * CLOAK_SHOULDER,
@@ -357,6 +400,84 @@ pub fn cloak_down(v: f32) -> f32 {
 
 /// How wide the cloth is at the throat, before it goes anywhere.
 pub const CLOAK_THROAT: f32 = 0.160;
+
+/// The torso at its widest, through the body, as a share of `girth`.
+///
+/// Where the arms hang, which `torso_profile` says is 0.88 up it and
+/// says in a table, so this reads the table rather than repeating the
+/// row.
+pub fn chest_deep() -> f32 {
+    (0..=100)
+        .map(|n| torso_profile(n as f32 / 100.0).1)
+        .fold(0.0f32, f32::max)
+        * TORSO_DEEP
+}
+
+/// How wide the cloth's section is through the body at the shoulders.
+///
+/// **Jake, 2026-12-31:** *too elipsoid. broad shoulders is good, disc
+/// like from an above angle is not, they need to look like shoulders.
+/// not inverted saucers/dishes.* Measured on build 0, the cloth at the
+/// shoulder's edge came out 0.582 across by 0.407 through, the same
+/// 0.70 it carries everywhere, and from overhead that is a dish. A
+/// head on that body is 0.148 across, so the shoulders were 3.9 heads
+/// broad and 2.8 deep: the breadth is the half he wants kept and the
+/// depth is twice a person's.
+///
+/// A shoulder is a yoke over a chest and not a tube round one, so the
+/// chest under it is what sets this and nothing else: the torso at its
+/// widest plus the cloth's own thickness either side. Divided by
+/// `TORSO_DEEP`, because `worn_as` squashes every section by that and
+/// the body's depth is already in this one. It comes to 0.397, which
+/// draws 0.254 metres on that build, 1.7 heads.
+pub fn cloak_yoke() -> f32 {
+    (chest_deep() + CLOAK_CLOTH * 2.0) / TORSO_DEEP
+}
+
+/// How wide the cloth's section is through the body at a height up it,
+/// against `cloak_profile`'s width across it.
+///
+/// Over the shoulder it goes to `cloak_yoke` on the same parabola the
+/// width uses, so the two land flat together and neither creases. The
+/// throat is `CLOAK_THROAT` in both, because a neck goes through it
+/// and a slot there would cut into one.
+///
+/// Below the shoulder it flares by exactly what the width flares by.
+/// One sheet of cloth hanging clear of a body does not widen one way
+/// and hold still the other, and that keeps the cape a band the whole
+/// way down rather than a bell.
+pub fn cloak_through(v: f32) -> f32 {
+    let down = cloak_down(v.clamp(0.0, 1.0));
+
+    match down < CLOAK_SHOULDER {
+        true => {
+            let over = down / CLOAK_SHOULDER;
+
+            CLOAK_THROAT + (cloak_yoke() - CLOAK_THROAT) * over * (2.0 - over)
+        }
+        false => {
+            let fallen = ((down - CLOAK_SHOULDER) / (CLOAK_TALL - CLOAK_SHOULDER)).clamp(0.0, 1.0);
+            let wide = CLOAK_WIDE + (CLOAK_HEM - CLOAK_WIDE) * fallen;
+            let shoulder = cloak_shoulder_v();
+            let loose = ((shoulder - v) / (shoulder - cloak_hangs_v()).max(1e-6)).clamp(0.0, 1.0);
+
+            // flat at both ends of the blend: the yoke's curve lands
+            // flat and the body's section is a straight fall, so a
+            // smoothstep between them leaves no corner at either
+            cloak_yoke() + (wide - cloak_yoke()) * loose * loose * (3.0 - 2.0 * loose)
+        }
+    }
+}
+
+/// How deep the cloth's own section is against how wide, before the
+/// draw squashes it by `TORSO_DEEP`.
+///
+/// **One account of it**, because anything reading an angle off the
+/// cloth has to undo the squash to find it, and the squash is no
+/// longer one number up the whole cloak.
+pub fn cloak_squashed(v: f32) -> f32 {
+    cloak_through(v) / cloak_profile(v).1.max(1e-6)
+}
 
 /// How deep the cloth hangs against how wide, which is the body's own
 /// ratio and not a number anybody picked: [`TORSO_DEEP`].
@@ -926,7 +1047,12 @@ pub fn cloak_open(v: f32, on: &Wearing, side: f32) -> f32 {
         // is an angle on a section the draw squashes by `TORSO_DEEP`
         // when it puts it on, so an angle read off where the arm is in
         // the world does not find it on the cloth.
-        let flat = glam::vec2(at.x, at.z / TORSO_DEEP);
+        // **And the section's own squash and not the body's**, since
+        // spec 0404 made the cloth a yoke over the shoulders: it is
+        // `TORSO_DEEP` down the fall and two thirds of that at the
+        // shoulder's edge.
+        let squash = TORSO_DEEP * cloak_squashed(v);
+        let flat = glam::vec2(at.x, at.z / squash);
         let out = flat.length();
 
         if out <= wide {
@@ -935,7 +1061,7 @@ pub fn cloak_open(v: f32, on: &Wearing, side: f32) -> f32 {
 
         let off = (flat.y.atan2(flat.x) - CLOAK_AHEAD).rem_euclid(std::f32::consts::TAU);
         let off = off.min(std::f32::consts::TAU - off);
-        let want = off + (wide / TORSO_DEEP / out).clamp(0.0, 1.0).asin() + CLOAK_CLEARS;
+        let want = off + (wide / squash / out).clamp(0.0, 1.0).asin() + CLOAK_CLEARS;
         // how much of the push the cloth takes, all of it while the arm
         // is out in front and none of it by the time it is at the side
         let gone = ((off - CLOAK_PUSHED) / CLOAK_PUSHED).clamp(0.0, 1.0);
@@ -1021,14 +1147,20 @@ pub fn cloak_cloth(round: f32, v: f32, side: f32) -> glam::Vec3 {
     // without this the wool is that much thicker at the shoulders than
     // at the back and it is meant to be one cloth.
     let reach = glam::vec2(across, through).length().max(1e-6);
-    let out = waist * 0.5 * cloak_fold(round, v) + side * CLOAK_CLOTH * 0.5 / reach;
+    let fold = cloak_fold(round, v);
+    // one cloth's thickness whichever way the section is facing
+    let thick = side * CLOAK_CLOTH * 0.5 / reach;
+    let out = waist * 0.5 * fold + thick;
+    // **And its own radius through the body**, which is a yoke's over
+    // the shoulders and the width's below them. Spec 0404.
+    let deep = cloak_through(v) * 0.5 * fold + thick;
 
     // **Round here, and squashed to the body by what wears it.** Spec
     // 0394: this had a `CLOAK_DEEP` on the second of these while
     // `worn_as` was already squashing the whole mesh by the same
     // `TORSO_DEEP` the torso under it uses, so the cape anybody saw
     // came out 0.49 as deep as it is wide against a body at 0.70.
-    glam::vec3(across * out, along - cloak_hangs(round, v), through * out)
+    glam::vec3(across * out, along - cloak_hangs(round, v), through * deep)
 }
 
 /// Which angle round the body, and which face of the cloth, `u` is.
@@ -4048,7 +4180,7 @@ mod tests {
         // from the arm down the half-width may gain a hand's breadth
         // over the whole fall and no more.
         let over = ARM_FROM;
-        let shoulder = cloak_profile(1.0 - (CLOAK_FROM - over) / CLOAK_TALL).1;
+        let shoulder = cloak_profile(cloak_up(CLOAK_FROM - over)).1;
         let falls = CLOAK_FROM - CLOAK_TALL;
         let off_plumb = ((hem - shoulder) * 0.5).atan2(over - falls).to_degrees();
 
@@ -4123,7 +4255,7 @@ mod tests {
             for n in 0..=20 {
                 let f = n as f32 / 20.0;
                 let (out, _, round, y) = arm_at(f, &build);
-                let v = up_from(y, CLOAK_FROM - CLOAK_TALL, CLOAK_TALL, &build);
+                let v = cloak_up(CLOAK_FROM - y / build.tall);
 
                 // past the hem there is no cloth to be under
                 if !(0.0..=1.0).contains(&v) {
@@ -4180,7 +4312,7 @@ mod tests {
             down
         );
 
-        let v = 1.0 - down / CLOAK_TALL;
+        let v = cloak_up(down);
         let open = cloak_cloth(CLOAK_AHEAD + cloak_gap(v), v, 1.0).distance(cloak_cloth(
             CLOAK_AHEAD - cloak_gap(v),
             v,
@@ -4919,12 +5051,20 @@ mod tests {
     /// it was, and `worn_as` squashed the whole thing by `TORSO_DEEP`
     /// again. A garment is the shape it is worn in and nothing else,
     /// so that is what this asks.
+    ///
+    /// **Down the fall and no further, since spec 0404.** It swept to
+    /// 0.86, which is over the shoulder, where the cloth is a yoke now
+    /// and `TORSO_DEEP` is the wrong answer on purpose. It sweeps to
+    /// `cloak_hangs_v` instead, which is where the cloth has finished
+    /// coming off the yoke and is hanging on the body. The shoulder
+    /// has its own check in
+    /// `the_shoulders_are_a_yoke_and_not_a_dish`.
     #[test]
     fn the_cloak_hangs_on_a_section_as_deep_as_the_body_under_it() {
         let worn = worn_as(&built(195));
 
         for n in 0..=4 {
-            let v = n as f32 / 4.0 * 0.86;
+            let v = n as f32 / 4.0 * cloak_hangs_v();
             // the midline of the worn cloth at the arm and at the back
             let across = (cloak_cloth(0.0, v, 0.0) * worn).x.abs();
             let through = (cloak_cloth(CLOAK_AHEAD + std::f32::consts::PI, v, 0.0) * worn)
@@ -4955,6 +5095,93 @@ mod tests {
                 TORSO_DEEP
             );
         }
+    }
+
+    /// Spec 0404: the shoulders are broad and the chest under them is
+    /// a chest, so from overhead the cloth is a band and not a dish.
+    ///
+    /// **Jake, 2026-12-31:** *too elipsoid. broad shoulders is good,
+    /// disc like from an above angle is not.* Both halves are here,
+    /// because taking the depth off a shoulder is one line away from
+    /// taking the breadth off with it.
+    #[test]
+    fn the_shoulders_are_a_yoke_and_not_a_dish() {
+        let v = cloak_shoulder_v();
+        let mut worst = (0.0f32, 0usize, 0.0f32, 0.0f32);
+        let mut tightest = (f32::MAX, 0usize, 0.0f32, 0.0f32);
+        let mut narrowest = (f32::MAX, 0usize);
+
+        for seed in 0..60usize {
+            let build = built(seed);
+            let worn = worn_as(&build);
+            let mut across = 0.0f32;
+            let mut through = 0.0f32;
+
+            for n in 0..96 {
+                let at = cloak_cloth(n as f32 / 96.0 * std::f32::consts::TAU, v, 1.0) * worn;
+
+                across = across.max(at.x.abs());
+                through = through.max(at.z.abs());
+            }
+
+            let head = HEAD_WIDE * build.wide;
+
+            if across * 2.0 / head < narrowest.0 {
+                narrowest = (across * 2.0 / head, seed);
+            }
+
+            // the chest it is laid over, which is what sets the depth
+            let chest = chest_deep() * build.girth;
+            let over = through * 2.0 - chest;
+
+            if over > worst.0 {
+                worst = (over, seed, through * 2.0, chest);
+            }
+
+            if over < tightest.0 {
+                tightest = (over, seed, through * 2.0, chest);
+            }
+        }
+
+        // **Broad, which is the half of it he wants kept.** Measured
+        // 3.9 heads across and this bar is three, so taking the depth
+        // off cannot quietly take the breadth with it.
+        assert!(
+            narrowest.0 > 3.0,
+            "build {} wears a shoulder {:.2} heads across, which is not broad",
+            narrowest.1,
+            narrowest.0
+        );
+
+        // **And never inside the chest either.** A yoke pulled in
+        // until it reads flat is cloth with a body through the back of
+        // it, and the arm checks say nothing about a chest.
+        assert!(
+            tightest.0 > -1e-4,
+            "build {} wears {:.4} m of cloth through the shoulders over a chest of {:.4}",
+            tightest.1,
+            tightest.2,
+            tightest.3
+        );
+
+        // **And no further off the chest than the wool it is made of.**
+        // It was 0.407 through against a chest of 0.230, which from
+        // above is a dish; a fold of cloth either side is 0.05 of
+        // `girth` and the bar is that with a quarter over for the
+        // creases, which run deepest at the hem and are nearly out by
+        // here.
+        let bar = CLOAK_CLOTH * 5.0;
+
+        assert!(
+            worst.0 < bar * built(worst.1).girth,
+            "build {} wears {:.4} m of cloth through the shoulders over a chest of \
+             {:.4}, which is {:.4} proud against a bar of {:.4}",
+            worst.1,
+            worst.2,
+            worst.3,
+            worst.0,
+            bar * built(worst.1).girth
+        );
     }
 
     #[test]
@@ -5439,7 +5666,7 @@ mod tests {
     /// the hem goes a quarter of a metre.
     #[test]
     fn the_wind_takes_the_hem_and_lets_the_shoulder_alone() {
-        let shelf = 1.0 - CLOAK_SHOULDER / CLOAK_TALL;
+        let shelf = cloak_shoulder_v();
 
         assert!(
             cloak_caught(1.0) < 1e-6 && cloak_caught(shelf) < 1e-6,
