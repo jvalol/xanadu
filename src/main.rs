@@ -17939,27 +17939,30 @@ impl Game for Arcade {
                         doing.holding,
                     );
 
-                    people::Wearing {
-                        build: people::built(shade),
+                    let arms = [0, 1].map(|leg| {
+                        let [_, _, swung, bent] = people::joints(&stance, doing.walked, leg);
+
+                        [swung, bent]
+                    });
+
+                    people::Wearing::on(
+                        people::built(shade),
                         lean,
                         // the wind's own yaw taken into the frame this
                         // cloth is built in, which is what makes four
                         // wearers lean one way
-                        toward: people::WIND_FROM - (doing.facing + stance.turn),
-                        swung: [
-                            people::joints(&stance, doing.walked, 0)[2],
-                            people::joints(&stance, doing.walked, 1)[2],
-                        ],
-                    }
+                        people::WIND_FROM - (doing.facing + stance.turn),
+                        arms,
+                    )
                 })
                 .collect::<Vec<_>>();
 
-            wearers.push(people::Wearing {
-                build: people::built(2),
+            wearers.push(people::Wearing::on(
+                people::built(2),
                 lean,
-                toward: people::WIND_FROM - watchman,
-                swung: [0.0; 2],
-            });
+                people::WIND_FROM - watchman,
+                [[0.0; 2]; 2],
+            ));
 
             for (mesh, on) in self.cloaks.clone().into_iter().zip(wearers) {
                 renderer.update_mesh(

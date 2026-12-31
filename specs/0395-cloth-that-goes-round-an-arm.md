@@ -85,7 +85,10 @@ being one definition of each and a compiler.
 
 - No part of either arm goes through the cloth, over two hundred builds
   and the whole range a shoulder is put at:
-  `people::tests::no_arm_goes_through_the_cloth`.
+  `people::tests::no_arm_or_hand_goes_through_the_cloth`. Renamed and
+  widened by spec 0396, which added the hand on the end of the arm and
+  the elbow between its two bones. It was
+  `no_arm_goes_through_the_cloth`, and it is the same test asking more.
 - The cloth still clears a resting arm and still covers the shoulders:
   `people::tests::the_cloak_covers_the_shoulders`.
 - A swinging leg is still held by the coat it is under:

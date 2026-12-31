@@ -424,31 +424,90 @@ pub fn cloak_fold(round: f32, v: f32) -> f32 {
 /// **Which is why there is a cloak a wearer.** Spec 0393 gave each of
 /// them their own mesh for the wind alone; spec 0395 adds where their
 /// arms are, and no two of them are standing the same way either.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Wearing {
     pub build: Build,
     /// how far over the wind is holding the hem, and which way, in this
     /// wearer's own frame
     pub lean: f32,
     pub toward: f32,
-    /// how far each shoulder is swung, the gait and the errand together
-    pub swung: [f32; 2],
+    /// each arm as a string of balls, worked out once a wearer a frame
+    /// rather than once a stitch
+    beads: [[(glam::Vec3, f32); ARM_BEADS]; 2],
 }
 
+/// How many balls an arm is, bones and hand together.
+///
+/// **A string of balls and not a slice through a cylinder.** Spec 0395
+/// asked where the arm crossed each ring's height, which wants the
+/// thickness over the cosine of the tilt, because a slice across a
+/// leaning cylinder is an ellipse. That term runs away: an arm with its
+/// elbow out is most of the way to level, where the widening goes to
+/// six times the arm. A ball has no tilt, its slice is exact
+/// arithmetic, and the ball on the end is the round end the same spec
+/// had to write out as a case of its own. Both of those go.
+///
+/// Sixteen down the two bones and eight along the hand. The cloth
+/// scallops between them by under two millimetres, against the
+/// twenty-four of `CLOAK_OVER`.
+pub const ARM_BONE_BEADS: usize = 16;
+pub const ARM_HAND_BEADS: usize = 8;
+pub const ARM_BEADS: usize = ARM_BONE_BEADS + ARM_HAND_BEADS;
+
 impl Wearing {
+    /// Somebody standing the way `arms` says, a shoulder and an elbow
+    /// each side.
+    pub fn on(build: Build, lean: f32, toward: f32, arms: [[f32; 2]; 2]) -> Self {
+        let mut beads = [[(glam::Vec3::ZERO, 0.0); ARM_BEADS]; 2];
+
+        for (leg, arm) in beads.iter_mut().enumerate() {
+            let side = match leg {
+                0 => 1.0,
+                _ => -1.0,
+            };
+            let [swung, bent] = arms[leg];
+
+            for (n, one) in arm.iter_mut().enumerate() {
+                *one = match n < ARM_BONE_BEADS {
+                    true => arm_down(
+                        &build,
+                        swung,
+                        bent,
+                        side,
+                        n as f32 / (ARM_BONE_BEADS - 1) as f32,
+                    ),
+                    false => hand_down(
+                        &build,
+                        swung,
+                        bent,
+                        side,
+                        (n - ARM_BONE_BEADS) as f32 / (ARM_HAND_BEADS - 1) as f32,
+                    ),
+                };
+            }
+        }
+
+        Self {
+            build,
+            lean,
+            toward,
+            beads,
+        }
+    }
+
     /// Nobody in particular, standing still in no wind: the cloak as it
     /// is cut rather than as anybody is wearing it.
     pub fn nobody() -> Self {
-        Self {
-            build: Build {
+        Self::on(
+            Build {
                 tall: 1.0,
                 wide: 1.0,
                 girth: 1.0,
             },
-            lean: 0.0,
-            toward: 0.0,
-            swung: [0.0; 2],
-        }
+            0.0,
+            0.0,
+            [[0.0; 2]; 2],
+        )
     }
 }
 
@@ -572,31 +631,30 @@ pub fn cloak_over(at: glam::Vec3, on: &Wearing) -> glam::Vec3 {
     let y = (CLOAK_FROM + at.y) * on.build.tall;
     let mut want = out;
 
-    for leg in 0..2 {
-        let side = match leg {
-            0 => 1.0,
-            _ => -1.0,
-        };
-        let Some((arm, thick)) = arm_across(&on.build, on.swung[leg], side, y) else {
-            continue;
-        };
-        // how far out this arm sits on the line the cloth is on, and
-        // how far off that line its middle is
-        let along = arm.dot(aim);
+    for arm in &on.beads {
+        for (ball, round) in *arm {
+            let Some(wide) = across(ball, round, y) else {
+                continue;
+            };
+            // how far out this ball sits on the line the cloth is on,
+            // and how far off that line its middle is
+            let flat = glam::vec2(ball.x, ball.z);
+            let along = flat.dot(aim);
 
-        if along <= 0.0 {
-            continue;
+            if along <= 0.0 {
+                continue;
+            }
+
+            let off = (flat - aim * along).length();
+
+            if off >= wide {
+                continue;
+            }
+
+            let needs = along + (wide * wide - off * off).sqrt() + CLOAK_OVER;
+
+            want = lifted(want, needs, CLOAK_DRAPES);
         }
-
-        let off = (arm - aim * along).length();
-
-        if off >= thick {
-            continue;
-        }
-
-        let needs = along + (thick * thick - off * off).sqrt() + CLOAK_OVER;
-
-        want = lifted(want, needs, CLOAK_DRAPES);
     }
 
     let by = want / out;
@@ -691,31 +749,46 @@ pub fn cloak_open(v: f32, on: &Wearing, side: f32) -> f32 {
     let gap = cloak_gap(v);
     let leg = usize::from(side < 0.0);
     let y = (CLOAK_FROM - (1.0 - v.clamp(0.0, 1.0)) * CLOAK_TALL) * on.build.tall;
-    let Some((arm, thick)) = arm_across(&on.build, on.swung[leg], side, y) else {
-        return gap;
-    };
-    if arm.length() <= thick {
-        return gap;
+    let mut open = gap;
+
+    for (at, round) in on.beads[leg] {
+        let Some(wide) = across(at, round, y) else {
+            continue;
+        };
+        // **In the cloth's own round and not the body's.** `cloak_gap`
+        // is an angle on a section the draw squashes by `TORSO_DEEP`
+        // when it puts it on, so an angle read off where the arm is in
+        // the world does not find it on the cloth.
+        let flat = glam::vec2(at.x, at.z / TORSO_DEEP);
+        let out = flat.length();
+
+        if out <= wide {
+            continue;
+        }
+
+        let off = (flat.y.atan2(flat.x) - CLOAK_AHEAD).rem_euclid(std::f32::consts::TAU);
+        let off = off.min(std::f32::consts::TAU - off);
+        let want = off + (wide / TORSO_DEEP / out).clamp(0.0, 1.0).asin() + CLOAK_CLEARS;
+        // how much of the push the cloth takes, all of it while the arm
+        // is out in front and none of it by the time it is at the side
+        let gone = ((off - CLOAK_PUSHED) / CLOAK_PUSHED).clamp(0.0, 1.0);
+        let holds = 1.0 - gone * gone * (3.0 - 2.0 * gone);
+
+        open = open.max(gap + (want - gap).max(0.0) * holds);
     }
 
-    // **In the cloth's own round and not the body's.** `cloak_gap` is an
-    // angle on a section that the draw squashes by `TORSO_DEEP` when it
-    // puts it on, so an angle read off the arm's place in the world is
-    // not the angle that finds it on the cloth. Both into the frame the
-    // section is cut in before they are compared.
-    let flat = glam::vec2(arm.x, arm.y / TORSO_DEEP);
-    let off = (flat.y.atan2(flat.x) - CLOAK_AHEAD).rem_euclid(std::f32::consts::TAU);
-    let off = off.min(std::f32::consts::TAU - off);
-    let wide = (thick / TORSO_DEEP / flat.length().max(1e-6))
-        .clamp(0.0, 1.0)
-        .asin();
+    open
+}
 
-    // how much of the push the cloth takes, all of it while the arm is
-    // out in front and none of it by the time the arm is at the side
-    let gone = ((off - CLOAK_PUSHED) / CLOAK_PUSHED).clamp(0.0, 1.0);
-    let holds = 1.0 - gone * gone * (3.0 - 2.0 * gone);
+/// How wide a ball of radius `round` centred at `at` is where a height
+/// cuts it, if it reaches that height at all.
+fn across(at: glam::Vec3, round: f32, y: f32) -> Option<f32> {
+    let past = (at.y - y).abs();
 
-    gap + (off + wide + CLOAK_CLEARS - gap).max(0.0) * holds
+    match past < round {
+        true => Some((round * round - past * past).sqrt()),
+        false => None,
+    }
 }
 
 /// The brooch that holds it, which is the thing the pin is for.
@@ -2141,27 +2214,29 @@ pub fn arm_turn(
         * held
 }
 
-/// Where one arm's bone is, a fraction `f` of its length down from the
+/// Where one arm is, a fraction `f` of its length down from the
 /// shoulder, and how thick it is there.
 ///
 /// **One account of where an arm is.** The draw builds this in world
 /// terms off `up_to` and `side`, the clearance tests built it again in
 /// the figure's own, and spec 0395 wanted it a third time to lay the
 /// cloth over it. `arm_at` in the tests is this now, and so is the
-/// cloak. The draw still has its own and `an_arm_leans_away_from_the_body`
-/// is the line that caught the last time the two disagreed.
+/// cloak.
 ///
-/// **Straight, where the draw bends an elbow.** A bent arm brings its
-/// hand back toward the body, so a straight bone reaches further than
-/// the real one and anything cut to clear it clears the real one too.
-pub fn arm_down(build: &Build, swung: f32, side: f32, f: f32) -> (glam::Vec3, f32) {
-    let turn = arm_turn(
-        glam::Vec3::X,
-        -glam::Vec3::Z,
-        glam::Quat::IDENTITY,
-        swung,
-        side,
-    );
+/// **Two bones and not one.** Spec 0395 took it as a straight stick to
+/// the wrist, which is the same line while an arm hangs and is not one
+/// while an elbow is bent. An errand bends it half a radian.
+pub fn arm_down(build: &Build, swung: f32, bent: f32, side: f32, f: f32) -> (glam::Vec3, f32) {
+    let turn = |angle| {
+        arm_turn(
+            glam::Vec3::X,
+            -glam::Vec3::Z,
+            glam::Quat::IDENTITY,
+            angle,
+            side,
+        )
+    };
+    let drop = |by: glam::Quat, far: f32| by * glam::vec3(0.0, -far * ARM_TALL * build.tall, 0.0);
     let at = glam::vec3(
         ARMS_APART * side * build.girth,
         // **Every height the draw takes is a share of this build's own.**
@@ -2171,52 +2246,41 @@ pub fn arm_down(build: &Build, swung: f32, side: f32, f: f32) -> (glam::Vec3, f3
         // spread. Metres off the floor from here down.
         ARM_FROM * build.tall,
         ARMS_BEHIND * build.girth,
-    ) + turn * glam::vec3(0.0, -ARM_TALL * f * build.tall, 0.0);
+    );
+    let at = match f <= KNEE_AT {
+        true => at + drop(turn(swung), f),
+        false => at + drop(turn(swung), KNEE_AT) + drop(turn(swung + bent), f - KNEE_AT),
+    };
 
     (at, limb_wide(1.0 - f) * ARM_THIN * 0.5 * build.wide)
 }
 
-/// And where it crosses a height, if it reaches that far, with how far
-/// it reaches either side of that crossing.
+/// And where the hand on the end of it is, a fraction `f` of its own
+/// length past the wrist.
 ///
-/// **Not its own thickness.** A slice across a tilted cylinder is an
-/// ellipse, and the long way across it is the thickness over the cosine
-/// of the tilt. An arm swung the radian an errand asks for is 55 degrees
-/// off plumb, where that is most of a factor of two, and cloth laid to
-/// clear the thickness alone leaves the middle of the forearm out in the
-/// air. Widest-way-across for both of them, which is generous by the
-/// width of the arm in the one direction and right in the other.
-pub fn arm_across(build: &Build, swung: f32, side: f32, y: f32) -> Option<(glam::Vec2, f32)> {
-    let high = ARM_FROM * build.tall;
-    let fell = high - arm_down(build, swung, side, 1.0).0.y;
+/// **Jake, 2026-12-30: *now do the hands, they also pass through the
+/// cloak.*** A hand is its own mesh hung off the forearm, twice as long
+/// as it is wide, so the arm's clearance stopped seventeen centimetres
+/// short of the end of the limb.
+///
+/// Round, where the thing drawn is a paddle a third as thick as it is
+/// wide. The way a hand is turned is not the way the cloth comes at it,
+/// and the direction that matters out at the hem is across the hand
+/// rather than through it, so this is its widest way about.
+pub fn hand_down(build: &Build, swung: f32, bent: f32, side: f32, f: f32) -> (glam::Vec3, f32) {
+    let turn = arm_turn(
+        glam::Vec3::X,
+        -glam::Vec3::Z,
+        glam::Quat::IDENTITY,
+        swung + bent,
+        side,
+    );
+    let wrist = arm_down(build, swung, bent, side, 1.0).0;
 
-    if fell <= 1e-4 {
-        return None;
-    }
-
-    let f = (high - y) / fell;
-
-    // **Past either end it is a cap and not a cut.** An arm stops at the
-    // wrist, and cloth hanging a centimetre below that is still inside
-    // the round end of it: the last eleven millimetres of arm through
-    // the cloth was this, after the tilt had taken the other fifty-one.
-    // Here the width is the cap's own and the tilt does not come into
-    // it.
-    if !(0.0..=1.0).contains(&f) {
-        let (at, thick) = arm_down(build, swung, side, f.clamp(0.0, 1.0));
-        let past = (at.y - y).abs();
-
-        if past >= thick {
-            return None;
-        }
-
-        return Some((glam::vec2(at.x, at.z), (thick * thick - past * past).sqrt()));
-    }
-
-    let (at, thick) = arm_down(build, swung, side, f);
-    let plumb = (fell / (ARM_TALL * build.tall)).clamp(0.05, 1.0);
-
-    Some((glam::vec2(at.x, at.z), thick / plumb))
+    (
+        wrist + turn * glam::vec3(0.0, -f * HAND_LONG * build.tall, 0.0),
+        HAND_WIDE * 0.5,
+    )
 }
 
 /// How far behind the middle of the body a shoulder joint sits.
@@ -5364,76 +5428,63 @@ mod tests {
 
     // --- spec 0395: cloth that goes round an arm ---------------------------
 
-    /// Spec 0395: no arm goes through the cloth, however it is swung.
+    /// Spec 0396: no arm and no hand goes through the cloth, however
+    /// the arm is swung and however the elbow is bent.
     ///
-    /// **Jake, 2026-12-30, on a clip:** *pieces of the figure move
-    /// through each other.* Every clearance before this one asked about
-    /// an arm hanging still, which `arm_at` says in its own first line,
-    /// and that was fair while spec 0076's mantle stopped above the
-    /// elbow. Spec 0392 took the cloth past the hands.
+    /// **Jake, 2026-12-30:** *pieces of the figure move through each
+    /// other*, and then *now do the hands, they also pass through the
+    /// cloak.* Every clearance before spec 0395 asked about an arm
+    /// hanging still, which `arm_at` says in its own first line; 0395
+    /// asked about a straight one that stopped at the wrist. A hand is
+    /// seventeen centimetres more limb, and an errand bends the elbow
+    /// half a radian under it.
     ///
     /// **Asked of the cloth and not of the arm.** The hem has a wave in
     /// it, so the height a sample is drawn at is not the height its own
     /// `v` says, and reading the cloth back from an arm's height lands
     /// up to five centimetres out. Every sample of the drawn surface,
-    /// against the bone, in metres off the floor.
-    ///
-    /// The sweep is the whole range a shoulder is ever put at: the
-    /// gait's quarter radian either way, and up to the radian an errand
-    /// reaches when somebody is carrying.
+    /// against the balls, in metres off the floor.
     #[test]
-    fn no_arm_goes_through_the_cloth() {
-        let mut worst = (0.0f32, 0usize, 0.0f32, 0.0f32);
+    fn no_arm_or_hand_goes_through_the_cloth() {
+        let mut worst = (0.0f32, 0usize, 0.0f32, 0.0f32, 0usize);
 
         for seed in 0..200usize {
             let build = built(seed);
             let worn = worn_as(&build);
 
-            for step in 0..9 {
-                let swung = -0.35 + step as f32 / 8.0 * 1.40;
-                // **In no wind.** The lift goes on before the wind and
-                // the wind never draws the cloth toward the body, which
-                // `the_wind_never_presses_the_cloth_onto_the_body`
-                // holds on its own.
-                let on = Wearing {
-                    build,
-                    lean: 0.0,
-                    toward: 0.0,
-                    swung: [swung; 2],
-                };
-                let arms = [
-                    (
-                        arm_down(&build, swung, 1.0, 0.0),
-                        arm_down(&build, swung, 1.0, 1.0),
-                    ),
-                    (
-                        arm_down(&build, swung, -1.0, 0.0),
-                        arm_down(&build, swung, -1.0, 1.0),
-                    ),
-                ];
+            for a in 0..7 {
+                for b in 0..5 {
+                    let swung = -0.40 + a as f32 / 6.0 * 1.60;
+                    let bent = -0.20 + b as f32 / 4.0 * 1.10;
+                    // **In no wind.** The limb goes on before the wind
+                    // and the wind never draws the cloth toward the
+                    // body, which
+                    // `the_wind_never_presses_the_cloth_onto_the_body`
+                    // holds on its own.
+                    let on = Wearing::on(build, 0.0, 0.0, [[swung, bent]; 2]);
 
-                for a in 0..CLOAK_SIDES * 2 {
-                    for b in 0..=CLOAK_STEPS * 2 {
-                        let (u, v) = (
-                            a as f32 / (CLOAK_SIDES * 2) as f32,
-                            b as f32 / (CLOAK_STEPS * 2) as f32,
-                        );
-                        let mesh = cloak_worn(u, v, &on);
-                        let at = glam::vec3(
-                            mesh.x * worn.x,
-                            (CLOAK_FROM + mesh.y) * build.tall,
-                            mesh.z * worn.z,
-                        );
+                    for m in 0..CLOAK_SIDES * 2 {
+                        for n in 0..=CLOAK_STEPS * 2 {
+                            let (u, v) = (
+                                m as f32 / (CLOAK_SIDES * 2) as f32,
+                                n as f32 / (CLOAK_STEPS * 2) as f32,
+                            );
+                            let mesh = cloak_worn(u, v, &on);
+                            let at = glam::vec3(
+                                mesh.x * worn.x,
+                                (CLOAK_FROM + mesh.y) * build.tall,
+                                mesh.z * worn.z,
+                            );
 
-                        for ((top, _), (foot, _)) in arms {
-                            let bone = foot - top;
-                            let f = (at - top).dot(bone) / bone.length_squared().max(1e-9);
-                            let f = f.clamp(0.0, 1.0);
-                            let thick = limb_wide(1.0 - f) * ARM_THIN * 0.5 * build.wide;
-                            let into = thick - (at - (top + bone * f)).length();
+                            for leg in 0..2 {
+                                for k in 0..ARM_BEADS {
+                                    let (ball, round) = on.beads[leg][k];
+                                    let into = round - (at - ball).length();
 
-                            if into > worst.0 {
-                                worst = (into, seed, f, swung);
+                                    if into > worst.0 {
+                                        worst = (into, seed, swung, bent, k);
+                                    }
+                                }
                             }
                         }
                     }
@@ -5443,13 +5494,59 @@ mod tests {
 
         assert!(
             worst.0 <= 0.0,
-            "build {} has cloth {:.4} inside its arm, {:.2} down the bone, \
-             with the shoulder swung {:.2}",
+            "build {} has cloth {:.4} inside ball {} of its arm, with the \
+             shoulder swung {:.2} and the elbow bent {:.2}",
             worst.1,
             worst.0,
+            worst.4,
             worst.2,
             worst.3
         );
+    }
+
+    /// Spec 0396: a reach pushes the panel aside and does not inflate
+    /// the cloak.
+    ///
+    /// **The half of this the clearance test cannot see.** Turning the
+    /// front edge off leaves `no_arm_or_hand_goes_through_the_cloth`
+    /// green, because the lift will clear a reaching arm too: it tents
+    /// the cloth over the forearm and stands the chest out by a quarter
+    /// of a metre. Which of the two does the work is a question about
+    /// looks, and this is what makes it a question about arithmetic.
+    #[test]
+    fn a_reach_does_not_blow_the_cloak_out() {
+        for seed in 0..60usize {
+            let build = built(seed);
+            let worn = worn_as(&build);
+            let widest = |on: &Wearing, v: f32| {
+                (0..200)
+                    .map(|m| {
+                        let at = cloak_worn(m as f32 / 200.0, v, on);
+                        glam::vec2(at.x * worn.x, at.z * worn.z).length()
+                    })
+                    .fold(0.0f32, f32::max)
+            };
+
+            // **All the way up it and not three heights.** Three missed
+            // this: with the front edge turned off the cape stands out
+            // 1.28 times at this pose, and none of that is at a
+            // quarter, a half or three quarters of the way up.
+            for n in 1..=11 {
+                let v = n as f32 / 12.0;
+                let rest = widest(&Wearing::on(build, 0.0, 0.0, [[0.0; 2]; 2]), v);
+                let reach = widest(&Wearing::on(build, 0.0, 0.0, [[1.0, 0.6]; 2]), v);
+
+                assert!(
+                    reach < rest * 1.02,
+                    "build {} stands {:.4} out at {:.2} up the cloak with an arm \
+                     reaching, against {:.4} at rest",
+                    seed,
+                    reach,
+                    v,
+                    rest
+                );
+            }
+        }
     }
 
     fn widest_coat() -> f32 {
@@ -5999,7 +6096,7 @@ mod tests {
     fn arm_at(f: f32, build: &Build) -> (f32, f32, f32, f32) {
         // the walker's own right, the way they face, and no swing:
         // an arm at rest, which is what every clearance here is about
-        let (at, thick) = arm_down(build, 0.0, 1.0, f);
+        let (at, thick) = arm_down(build, 0.0, 0.0, 1.0, f);
 
         (at.x, at.z, thick, at.y)
     }
