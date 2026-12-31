@@ -326,7 +326,21 @@ const CLOAK_SHAPE: [(f32, f32); 4] = [(0.00, 0.160), (0.21, 0.235), (0.50, 0.390
 /// the chest with nothing under it. That is the other half of why it
 /// read as a skirt: a skirt is a cone of cloth touching nothing, and
 /// this was one.
-pub const CLOAK_DEEP: f32 = TORSO_DEEP;
+/// What a garment built round a figure is scaled by, to be worn on
+/// this build.
+///
+/// **One place, since spec 0394.** `main` had this written out beside
+/// the push and `cloak_cloth` had a second copy of the depth in it, so
+/// the squash went on twice and the cape was a third shallower than
+/// the body in it: at a stride the hands came out through the back.
+/// A garment and the chest under it have to agree about how deep a
+/// person is, and that is one number.
+pub fn worn_as(build: &Build) -> glam::Vec3 {
+    // The chest takes `girth` rather than `wide`, so a build is two
+    // numbers and not a zoom: see `STOUTER`. The limbs and the head
+    // keep `wide`.
+    glam::vec3(build.girth, build.tall, build.girth * TORSO_DEEP)
+}
 
 /// The cloak's section: the fall of the cloth gathered into folds down
 /// it.
@@ -602,21 +616,21 @@ pub fn cloak_hangs(round: f32, v: f32) -> f32 {
 /// `side` being 1 on the outside of it and -1 on the lining.
 pub fn cloak_cloth(round: f32, v: f32, side: f32) -> glam::Vec3 {
     let (along, waist) = cloak_profile(v);
-    let out = waist * 0.5 * cloak_fold(round, v);
     // square at the shoulders and round by the hem
     let (across, through) = cornered(round, 2.0 + (CLOAK_SQUARE - 2.0) * v);
-    // the middle of the cloth, on a section as deep as the body under
-    // it, and then its two faces either side of that
-    //
-    // **The thickness goes on after the squash and not before.** It
-    // used to be added to the radius, which `CLOAK_DEEP` then scaled
-    // along with everything else: the wool came out nine millimetres
-    // thick at the chest against thirteen at the arm.
-    let middle = glam::vec2(across * out, through * out * CLOAK_DEEP);
-    let face = glam::vec2(across, through).normalize_or_zero();
-    let at = middle + face * side * CLOAK_CLOTH * 0.5;
+    // **Over the section's own radius**, which a superellipse carries
+    // a few percent of at the corners: the offset is laid along it, so
+    // without this the wool is that much thicker at the shoulders than
+    // at the back and it is meant to be one cloth.
+    let reach = glam::vec2(across, through).length().max(1e-6);
+    let out = waist * 0.5 * cloak_fold(round, v) + side * CLOAK_CLOTH * 0.5 / reach;
 
-    glam::vec3(at.x, along - cloak_hangs(round, v), at.y)
+    // **Round here, and squashed to the body by what wears it.** Spec
+    // 0394: this had a `CLOAK_DEEP` on the second of these while
+    // `worn_as` was already squashing the whole mesh by the same
+    // `TORSO_DEEP` the torso under it uses, so the cape anybody saw
+    // came out 0.49 as deep as it is wide against a body at 0.70.
+    glam::vec3(across * out, along - cloak_hangs(round, v), through * out)
 }
 
 /// Which angle round the body, and which face of the cloth, `u` is.
@@ -4290,14 +4304,23 @@ mod tests {
         );
     }
 
-    /// Spec 0391: the section is the body's and not a circle.
+    /// Spec 0391, as spec 0394 restates it: the section is the body's
+    /// and not a circle, **once it is worn**.
+    ///
+    /// **Asking the mesh is what hid the fault.** The first of these
+    /// read `cloak_cloth` straight and held it to `TORSO_DEEP`, which
+    /// it was, and `worn_as` squashed the whole thing by `TORSO_DEEP`
+    /// again. A garment is the shape it is worn in and nothing else,
+    /// so that is what this asks.
     #[test]
     fn the_cloak_hangs_on_a_section_as_deep_as_the_body_under_it() {
+        let worn = worn_as(&built(195));
+
         for n in 0..=4 {
             let v = n as f32 / 4.0 * 0.86;
-            // the midline of the cloth at the arm and at the chest
-            let across = cloak_cloth(0.0, v, 0.0).x.abs();
-            let through = cloak_cloth(CLOAK_AHEAD + std::f32::consts::PI, v, 0.0)
+            // the midline of the worn cloth at the arm and at the back
+            let across = (cloak_cloth(0.0, v, 0.0) * worn).x.abs();
+            let through = (cloak_cloth(CLOAK_AHEAD + std::f32::consts::PI, v, 0.0) * worn)
                 .z
                 .abs();
             let ratio = through / across.max(1e-6);
@@ -4311,7 +4334,13 @@ mod tests {
                 through
             );
             assert!(
-                (ratio - TORSO_DEEP).abs() < CLOAK_FOLD_DEEP * 2.0,
+                // **A hundredth, where this was two fold depths.** It
+                // measured 0.49 against 0.70 for two commits and passed,
+                // because a quarter either way admits the fault it names.
+                // Measured, the section comes out 0.7005 to 0.7001 across
+                // the whole fall, so the folds do not need the room the
+                // old bar was giving them.
+                (ratio - TORSO_DEEP).abs() < 0.01,
                 "at {:.2} up the section is {:.3} as deep as it is wide against \
                  a body at {:.3}",
                 v,
@@ -4323,12 +4352,17 @@ mod tests {
 
     #[test]
     fn the_cloth_has_two_sides() {
-        // **All the way round and measured face to face.** It asked at
-        // the back only, and read the gap along the radius: spec 0391
-        // put the body's own depth into the section, and at the back
-        // the radius and the cloth's normal are the same line, so a
-        // thickness taken along the wrong one of them passed there and
-        // nowhere else.
+        // **All the way round and not at the back alone**, which is
+        // where it used to ask. The two faces are a radius apart, so a
+        // fault in how the offset is laid on shows anywhere the radius
+        // and the cloth's own normal are not the same line, and at the
+        // back they are.
+        //
+        // **To a hundredth of a millimetre**, which it only holds
+        // because `cloak_cloth` divides the offset by the section's
+        // own radius. A superellipse runs five percent over one at the
+        // corners, so laying the offset along it untouched made the
+        // wool that much thicker at the shoulders than at the back.
         for up in 0..=10 {
             let v = up as f32 / 10.0;
 
@@ -4337,7 +4371,7 @@ mod tests {
                 let thick = cloak_cloth(round, v, 1.0).distance(cloak_cloth(round, v, -1.0));
 
                 assert!(
-                    (thick - CLOAK_CLOTH).abs() < 1e-4,
+                    (thick - CLOAK_CLOTH).abs() < 1e-5,
                     "the cloth is {:.4} thick at {:.2} up and {:.2} round",
                     thick,
                     v,

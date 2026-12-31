@@ -11186,10 +11186,7 @@ impl Arcade {
             // comes off one wheel, which gives a circular section, and a
             // chest is half again as wide as it is deep. The limbs keep
             // the round one, because an arm and a leg are round.
-            // The chest takes `girth` rather than `wide`, so a build is
-            // two numbers and not a zoom: see `people::STOUTER`. The
-            // limbs and the head keep `wide`.
-            let broad = vec3(built.girth, built.tall, built.girth * people::TORSO_DEEP);
+            let broad = people::worn_as(&built);
             // **And the body's own, which carries its depth in the
             // mesh.** Everything else that takes `broad` is a lathe
             // with one section: the collar, the cloak and the two
