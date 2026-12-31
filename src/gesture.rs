@@ -230,9 +230,17 @@ pub fn standing(errand: Errand, who: f32, stood: f32, stays: f32) -> Stance {
             out.lean += 0.42 * deep * down * settled;
             out.rise -= 0.20 * deep * down * settled;
 
+            // **How far the knees bend is not written here, since spec
+            // 0406.** It was 0.46 against a dip of 0.20, which is a
+            // quarter of the bend that much dip actually takes: the
+            // two were separate accounts of one squat and the legs
+            // lost, 216 millimetres of boot under the floor. The dip
+            // above is the account that stands, and
+            // `people::legs_for` answers it. What is left here is the
+            // only thing that was ever this errand's own, which is
+            // that the two legs do not bend by quite the same amount.
             for leg in 0..2 {
-                out.knee[leg] += (0.46 + wiggle(who, n + leg as f32) * 0.06) * down * settled;
-                out.hip[leg] += 0.16 * down * settled;
+                out.knee[leg] += wiggle(who, n + leg as f32) * 0.06 * down * settled;
             }
 
             // the working arm goes down with the body, and the other goes
@@ -282,8 +290,9 @@ pub fn standing(errand: Errand, who: f32, stood: f32, stays: f32) -> Stance {
             // the knees take it at the bottom of the lift
             let down = (1.0 - (through * TAU).cos()) * 0.5;
 
-            out.knee[0] += 0.22 * down * settled;
-            out.knee[1] += 0.20 * down * settled;
+            // the near knee takes a little more than the far one; how
+            // far either bends is the dip's, per spec 0406
+            out.knee[0] += 0.02 * down * settled;
             out.rise -= 0.09 * down * settled;
             // **Bent to it at the bottom and upright at the top**, which is
             // most of what says the thing has weight.
@@ -681,14 +690,24 @@ pub fn stance_of(
     // is.** Spec 0077. A weight in one hand leans a body away from it
     // whether that body is walking, standing or sitting, and the gait
     // knows only how far it has gone.
-    match holding {
+    let mut out = match holding {
         Some(load) => {
             let laden = laden(0, load.how_heavy());
             let mut out = stance;
 
             out.turn += laden.turn;
-            out.rise += laden.rise;
             out.lean += laden.lean;
+            // **And the settle only where there is a leg free to take
+            // it.** Spec 0406: a weight puts a body down on its feet
+            // by bending the knees, which `legs_for` does below, and
+            // while walking the gait owns the legs and sets the hips
+            // off whichever one is planted. Twelve millimetres of
+            // settle on top of that is twelve millimetres of boot
+            // through the ground for the whole walk, with no joint
+            // left that could answer for it.
+            if walked.is_none() {
+                out.rise += laden.rise;
+            }
 
             for n in 0..2 {
                 out.shoulder[n] += laden.shoulder[n];
@@ -698,7 +717,40 @@ pub fn stance_of(
             out
         }
         None => stance,
+    };
+
+    // **And then the legs are bent to whatever that came to.** Spec
+    // 0406. Everything above writes how far the body's middle has come
+    // down and nothing above it is entitled to say what the legs do
+    // about it: a body on its feet keeps them on the ground, so the
+    // drop and the bend are one question and `people::legs_for`
+    // answers it. The hips and knees left in this module are the
+    // difference between the two legs, which is the stance's own.
+    //
+    // Walking is not here, because the gait owns the legs then and
+    // `people::joints` reads them from it. Sitting is not here either:
+    // its hip is set by where the bench is rather than by the drop,
+    // and `sitting` plants its own knees on the floor under it.
+    if walked.is_none() && seated.is_none() {
+        let tall = crate::people::built(shade).tall;
+        let drop = crate::people::LEG_TALL * tall + out.rise;
+        let (hip, _) = crate::people::legs_for(drop, tall);
+
+        for leg in 0..2 {
+            // **And a bend written above here can only ever lift that
+            // foot.** It is the loose leg's, and a loose leg is bent
+            // more than the one carrying the body, never less: taken
+            // the other way it is a longer leg than the ground has
+            // room for, which on a stoop's own wiggle was 17
+            // millimetres of boot under the floor.
+            let loose = out.knee[leg].max(0.0);
+
+            out.hip[leg] += hip;
+            out.knee[leg] = crate::people::knee_for(out.hip[leg], drop, tall) + loose;
+        }
     }
+
+    out
 }
 
 #[cfg(test)]

@@ -2753,6 +2753,57 @@ pub const HAND_WIDE: f32 = 0.085;
 pub const HAND_LONG: f32 = 0.175;
 pub const HAND_THICK: f32 = 0.032;
 
+/// The two angles a leg takes to stand with its sole on the ground when
+/// the hip joint above it is only `drop` up, foot square under hip.
+///
+/// **Because a body that comes down has to bend to do it.** Spec 0405
+/// put the foot on the end of the shin, which is where a foot goes,
+/// and that turned every gesture's `rise` into a boot through the
+/// floor: `gesture::standing` writes how far the body dips and wrote
+/// a knee bend beside it by eye, and the two were never the same
+/// squat. Measured on the hall's own rounds, a waiting body went 20
+/// millimetres under, one stirring a pot 55, one lifting 97 and one
+/// stooping to the fire 216. Jake, 2026-12-31: *the feet go through
+/// the floor at the stairs.* Spec 0406.
+///
+/// Two bones and the straight line between the hip and the sole is a
+/// triangle with every side known, so this is the law of cosines and
+/// nothing else. The thigh comes forward, the shin goes back the same
+/// distance, and the foot lands square under the joint it hangs off.
+///
+/// Returns the hip and the knee in spec 0046's convention: the thigh
+/// swung forward from plumb, and the shin's own angle is `hip - knee`.
+pub fn legs_for(drop: f32, tall: f32) -> (f32, f32) {
+    let (a, b) = (THIGH_TALL * tall, SHIN_TALL * tall);
+    // a leg cannot be longer than itself, and the sole is 6 millimetres
+    // over the ground at the top of a breath rather than reaching for it
+    let v = drop.clamp((a - b).abs() + 1e-4, a + b);
+    let hip = ((a * a + v * v - b * b) / (2.0 * a * v))
+        .clamp(-1.0, 1.0)
+        .acos();
+
+    (hip, knee_for(hip, drop, tall))
+}
+
+/// The knee that puts the sole `drop` under the hip when the thigh is
+/// already swung `hip` forward, which is the same triangle with one
+/// side's angle taken as given.
+///
+/// **Because a stance says which way the thigh goes and the floor says
+/// where the leg ends.** Spec 0406. Every per-leg difference
+/// `gesture` writes is a difference between two legs rather than a
+/// second opinion on how far the body has come down, so the hip goes
+/// in here and the knee comes back out of it.
+///
+/// A hip too far forward for the shin to reach back down is a foot
+/// off the ground, which is what a loose leg does. A foot through the
+/// ground is the one answer this never gives.
+pub fn knee_for(hip: f32, drop: f32, tall: f32) -> f32 {
+    let (a, b) = (THIGH_TALL * tall, SHIN_TALL * tall);
+
+    hip + ((drop - a * hip.cos()) / b).clamp(-1.0, 1.0).acos()
+}
+
 /// How high the hip joint rides on a body sat on something this high.
 ///
 /// **One answer, because two of them is why the feet left the floor.**
@@ -6287,6 +6338,70 @@ mod tests {
         assert!(found > 0, "no round in the hall sits anybody down");
     }
 
+    /// Spec 0406: every body on its feet has both of them on the ground.
+    ///
+    /// **Jake, 2026-12-31:** *the feet go through the floor at the
+    /// stairs*, and then the rule behind it: *no part of any figure
+    /// should ever cross a surface like that, flat rule.* This is the
+    /// part of that rule the legs answer for. Every errand, every
+    /// build, every moment of a stay, with and without something in
+    /// hand, and the chain the draw itself walks.
+    #[test]
+    fn a_standing_sole_is_on_the_ground() {
+        let mut worst = (f32::MIN, 0usize, String::new(), 0.0f32);
+        let errands = [
+            crate::gesture::Errand::Wait,
+            crate::gesture::Errand::Stoop,
+            crate::gesture::Errand::Stir,
+            crate::gesture::Errand::Lift,
+            crate::gesture::Errand::Draw,
+            crate::gesture::Errand::Tend,
+            crate::gesture::Errand::Knock,
+        ];
+
+        for seed in 0..60usize {
+            let build = built(seed);
+
+            for errand in errands {
+                for holding in [None, Some(Load::Log), Some(Load::Pail)] {
+                    for n in 0..160 {
+                        let stood = n as f32 / 160.0 * 9.0;
+                        let stance = crate::gesture::stance_of(
+                            seed,
+                            None,
+                            Some((errand, stood, 9.0)),
+                            None,
+                            holding,
+                        );
+
+                        // the one the draw uses: the hips are a leg up
+                        // plus whatever the gesture came to, and the
+                        // two bones hang off them
+                        for leg in 0..2 {
+                            let (hip, knee) = (stance.hip[leg], stance.knee[leg]);
+                            let sole = LEG_TALL * build.tall + stance.rise
+                                - (THIGH_TALL * hip.cos() + SHIN_TALL * (hip - knee).cos())
+                                    * build.tall;
+
+                            if -sole > worst.0 {
+                                worst = (-sole, seed, format!("{:?}", errand), stood);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assert!(
+            worst.0 < 1e-4,
+            "build {} doing {} puts a sole {:.4} under the ground {:.2} seconds in",
+            worst.1,
+            worst.2,
+            worst.0,
+            worst.3
+        );
+    }
+
     /// Spec 0405: a planted foot is on the floor whatever the build.
     ///
     /// **Because the draw hangs the foot off the shin now.** It used
@@ -6341,6 +6456,50 @@ mod tests {
             worst.0 < 1e-5,
             "build {} plants a foot {:.4} off the floor",
             worst.1,
+            worst.2
+        );
+    }
+
+    /// Spec 0406: and with something in hand, which settles a body on
+    /// its feet by bending its knees and has no knee to bend while
+    /// the gait owns the legs.
+    #[test]
+    fn a_planted_foot_is_on_the_floor_with_a_load_in_hand() {
+        let mut worst = (f32::MIN, 0usize, 0.0f32);
+
+        for seed in 0..60usize {
+            let build = built(seed);
+
+            for holding in [None, Some(Load::Log), Some(Load::Pail), Some(Load::Feed)] {
+                let stance = crate::gesture::stance_of(seed, Some(0.0), None, None, holding);
+
+                for n in 0..200 {
+                    let walked = n as f32 / 200.0 * STEP * 2.0;
+
+                    for leg in 0..2 {
+                        if !planted(walked, leg) {
+                            continue;
+                        }
+
+                        let rise = (hips(walked) - LEG_TALL) * build.tall + stance.rise;
+                        let (hip, knee) = (hip(walked, leg), knee(walked, leg));
+                        let sole = LEG_TALL * build.tall + rise
+                            - (THIGH_TALL * hip.cos() + SHIN_TALL * (hip - knee).cos())
+                                * build.tall;
+
+                        if -sole > worst.0 {
+                            worst = (-sole, seed, walked);
+                        }
+                    }
+                }
+            }
+        }
+
+        assert!(
+            worst.0 < 1e-4,
+            "build {} plants a foot {:.4} under the floor {:.3} into a step",
+            worst.1,
+            worst.0,
             worst.2
         );
     }
