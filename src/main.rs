@@ -11112,45 +11112,7 @@ impl Arcade {
             // the things it moves is the facing: a body that shifts its
             // weight turns a little with it, and the head and the eyes are
             // drawn on the body's own yaw rather than on one of their own.
-            let stance = match (walked, stopped, seated) {
-                // **Sitting is its own pose and not an errand.** Spec
-                // 0074: the big thing about standing is the weight going
-                // from one foot to the other, and somebody on a bench has
-                // put theirs down.
-                (None, Some((_, stood, stays)), Some(seat)) => gesture::sitting(
-                    shade as f32 * 1.7 + 0.3,
-                    stood,
-                    stays,
-                    seat,
-                    people::built(shade).tall,
-                ),
-                (None, Some((errand, stood, stays)), _) => {
-                    gesture::standing(errand, shade as f32 * 1.7 + 0.3, stood, stays)
-                }
-                _ => gesture::Stance::default(),
-            };
-            // **And what they are carrying, on top of whichever of those
-            // it is.** Spec 0077. A weight in one hand leans a body away
-            // from it whether that body is walking, standing or sitting,
-            // and the gait knows only how far it has gone.
-            let stance = match holding {
-                Some(load) => {
-                    let laden = gesture::laden(0, load.how_heavy());
-                    let mut out = stance;
-
-                    out.turn += laden.turn;
-                    out.rise += laden.rise;
-                    out.lean += laden.lean;
-
-                    for n in 0..2 {
-                        out.shoulder[n] += laden.shoulder[n];
-                        out.elbow[n] += laden.elbow[n];
-                    }
-
-                    out
-                }
-                None => stance,
-            };
+            let stance = gesture::stance_of(shade, walked, stopped, seated, holding);
             let facing = facing + stance.turn;
             // **Minus the facing, which is not a typo.** A turn of `facing`
             // about y sends a body's own forward of `-Z` to
@@ -11772,29 +11734,7 @@ impl Arcade {
 
             for leg in 0..2 {
                 let out = if leg == 0 { 1.0 } else { -1.0 };
-                let (hip, knee, shoulder, elbow) = match walked {
-                    // **The arms take the stance on top of the gait.**
-                    // Spec 0077: while walking the gait owns the legs,
-                    // which is what it is for, but the stance is where a
-                    // load's lean lives and that has to reach the arms.
-                    // It is nought for anybody carrying nothing.
-                    Some(walked) => (
-                        people::hip(walked, leg),
-                        people::knee(walked, leg),
-                        people::shoulder(walked, leg) + stance.shoulder[leg],
-                        people::elbow(walked, leg) + stance.elbow[leg],
-                    ),
-                    // **Not nought.** Spec 0067: every joint at nought is
-                    // where a figure that read as a person while it walked
-                    // becomes a mannequin the moment it arrives, and most
-                    // of anybody's day out here is standing.
-                    None => (
-                        stance.hip[leg],
-                        stance.knee[leg],
-                        stance.shoulder[leg],
-                        stance.elbow[leg],
-                    ),
-                };
+                let [hip, knee, shoulder, elbow] = people::joints(&stance, walked, leg);
 
                 // **The leg, turned about the hip rather than slid away
                 // from it.** The knee takes the shin back off the thigh's
@@ -17982,25 +17922,52 @@ impl Game for Arcade {
         // rebuilds of nothing.
         if bridge::whole(&self.trail) {
             let lean = people::wind_lean(self.since);
+            // the steading's three rounds, and then the watchman, who is
+            // on none and carries nothing. `people::cloak_of` hands them
+            // out in this order.
             let watchman = bridge::watchman(self.room.reaches).1;
-            let facings = self
+            let mut wearers = self
                 .steading_doings()
-                .iter()
-                .map(|doing| doing.facing)
-                .chain(std::iter::once(watchman))
+                .into_iter()
+                .enumerate()
+                .map(|(shade, doing)| {
+                    let stance = gesture::stance_of(
+                        shade,
+                        doing.walked,
+                        doing.stopped,
+                        doing.seated,
+                        doing.holding,
+                    );
+
+                    people::Wearing {
+                        build: people::built(shade),
+                        lean,
+                        // the wind's own yaw taken into the frame this
+                        // cloth is built in, which is what makes four
+                        // wearers lean one way
+                        toward: people::WIND_FROM - (doing.facing + stance.turn),
+                        swung: [
+                            people::joints(&stance, doing.walked, 0)[2],
+                            people::joints(&stance, doing.walked, 1)[2],
+                        ],
+                    }
+                })
                 .collect::<Vec<_>>();
 
-            for (mesh, facing) in self.cloaks.clone().into_iter().zip(facings) {
-                // the wind's own yaw taken into the frame the cloth is
-                // built in, which is what makes four wearers lean one way
-                let toward = people::WIND_FROM - facing;
+            wearers.push(people::Wearing {
+                build: people::built(2),
+                lean,
+                toward: people::WIND_FROM - watchman,
+                swung: [0.0; 2],
+            });
 
+            for (mesh, on) in self.cloaks.clone().into_iter().zip(wearers) {
                 renderer.update_mesh(
                     mesh,
                     &blitzkit::mesh::MeshData::surface(
                         people::CLOAK_SIDES,
                         people::CLOAK_STEPS,
-                        |u, v| people::cloak_blown(u, v, lean, toward),
+                        |u, v| people::cloak_worn(u, v, &on),
                     ),
                 );
             }

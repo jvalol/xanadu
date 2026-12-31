@@ -597,6 +597,63 @@ pub fn hitched(who: f32, since: f32) -> Hitched {
     out
 }
 
+/// What somebody's hands and weight are doing, which is everything the
+/// gait does not own: the errand they are at, the seat under them, and
+/// the weight in their hand.
+///
+/// **One place, since spec 0395.** It was written out inside the draw,
+/// and the cloak's own mesh needs the same answer to know where the
+/// arms it is lying over have got to. Two copies of this would be two
+/// accounts of where somebody's arm is, and the cloth would lie over
+/// the one that was not drawn.
+pub fn stance_of(
+    shade: usize,
+    walked: Option<f32>,
+    stopped: Option<(Errand, f32, f32)>,
+    seated: Option<f32>,
+    holding: Option<crate::people::Load>,
+) -> Stance {
+    let stance = match (walked, stopped, seated) {
+        // **Sitting is its own pose and not an errand.** Spec 0074: the
+        // big thing about standing is the weight going from one foot to
+        // the other, and somebody on a bench has put theirs down.
+        (None, Some((_, stood, stays)), Some(seat)) => sitting(
+            shade as f32 * 1.7 + 0.3,
+            stood,
+            stays,
+            seat,
+            crate::people::built(shade).tall,
+        ),
+        (None, Some((errand, stood, stays)), _) => {
+            standing(errand, shade as f32 * 1.7 + 0.3, stood, stays)
+        }
+        _ => Stance::default(),
+    };
+
+    // **And what they are carrying, on top of whichever of those it
+    // is.** Spec 0077. A weight in one hand leans a body away from it
+    // whether that body is walking, standing or sitting, and the gait
+    // knows only how far it has gone.
+    match holding {
+        Some(load) => {
+            let laden = laden(0, load.how_heavy());
+            let mut out = stance;
+
+            out.turn += laden.turn;
+            out.rise += laden.rise;
+            out.lean += laden.lean;
+
+            for n in 0..2 {
+                out.shoulder[n] += laden.shoulder[n];
+                out.elbow[n] += laden.elbow[n];
+            }
+
+            out
+        }
+        None => stance,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
