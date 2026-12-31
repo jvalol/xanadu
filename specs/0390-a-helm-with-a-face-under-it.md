@@ -67,6 +67,23 @@ three per cent in the other two, so it stands proud along one meridian
 and is buried everywhere else. No new mesh, two more draws, and the
 facets a carving is meant to show come with it.
 
+### What it costs
+
+Nothing anybody can measure. Four rounds a pose, interleaved, the first
+discarded, with the before state built from the same working tree:
+
+| | before | after |
+| --- | --- | --- |
+| the village street | 8.44 ms | 8.36 ms |
+| the mirror corridor | 12.33 ms | 12.32 ms |
+| the hall's door, where Jake stood | 7.35 ms | 7.34 ms |
+| inside the hall, at the fire | 7.45 ms | 7.43 ms |
+
+**The first attempt at this said half as fast again, in every pose.**
+Jake's own game was still running, and a second renderer on one GPU is
+not a measurement. The tell was that the corridor doubled, which nothing
+in this spec touches.
+
 ## Acceptance criteria
 
 - The nasal clears the face along its whole length, and it is the nose
@@ -89,11 +106,6 @@ facets a carving is meant to show come with it.
   and a half millimetres, flat and smooth, at that same pose.
 
 ## Out of scope
-
-**What it costs.** Three poses, three runs each, came back half as fast
-again as the same poses an hour earlier, because Jake's own game was
-running at the time and a second renderer on one GPU is not a
-measurement. It wants doing when the hall is empty.
 
 **Eye openings and a cheek guard.** A Gjermundbu helm has a spectacle
 guard over the brow and this does not. The brow band plus the ribs plus
