@@ -5777,6 +5777,20 @@ pub const PUFF_CHURNS: f32 = 3.5;
 pub const PUFF_RISES: f32 = 0.08;
 pub const PUFF_THINS: f32 = 0.22;
 
+/// How far out in front of the road's edge the glitter hangs, in metres.
+///
+/// **Ahead of the work and not on it.** Jake, having seen it sitting on
+/// the head: *make it lead the edge instead of sitting on it.* A patch
+/// centred on the edge spreads back over road already laid as much as
+/// forward, which reads as the end of the bridge being foggy rather than
+/// as the bridge arriving. The light goes first and the road comes up
+/// under it, which is the half of *magically extends* that the grain on
+/// its own does not say.
+///
+/// A little over half [`PUFF_WIDE`], so the patch's near side still has
+/// the working edge in it and its bulk is out in the air.
+pub const PUFF_AHEAD: f32 = 46.0;
+
 /// **Without its shape, which the caller hangs on after.** A `VolumeId`
 /// is the engine's and cannot be made up, so a signature that took one
 /// would be a function no test could call. Everything here that is worth
@@ -5791,13 +5805,33 @@ pub fn sparkle_cloud(
 
     let middle = crate::world::middle();
     let head = crate::world::placed(deck_at(reaches, 1.0, drawn));
-    let out = head - middle;
+    // where this span puts the edge when it lands, which is where the
+    // glitter is pointing all along
+    let lands = crate::world::placed(deck_at(reaches, 1.0, owed));
+    // **Along the straight between the two, and not along the arc.**
+    // Spec 0316: the owed reach is a bigger arc than the drawn one and
+    // the two edges lie on no single curve, so there is no arc to run
+    // along. What joins them is where the edge itself goes over the six
+    // seconds, and over one span that path is very nearly straight.
+    let gap = head.distance(lands);
+    // **Shrinking to nothing as the span lands.** The lead is capped at
+    // what is left, so the glitter never hangs past the place the road
+    // is going, and the last thing it does is settle onto it.
+    let ahead = head.lerp(lands, (PUFF_AHEAD / gap.max(1e-3)).min(1.0));
+    let out = ahead - middle;
+    // **Deep enough to hold both ends of the lead.** The band is a shell
+    // round the ball, and the edge climbs as it goes: leading by
+    // `PUFF_AHEAD` up a slope this steep lifts the glitter forty metres,
+    // which a band hung off the lead alone carries clean off the road it
+    // is supposed to be leading. So the floor is under whichever of the
+    // two is lower and the ceiling over whichever is higher.
     let high = out.length();
+    let stands = (head - middle).length();
 
     Some(blitzkit::renderer::scene::Cloud {
         at: middle,
-        floor: high - PUFF_UNDER,
-        ceiling: high + PUFF_OVER,
+        floor: high.min(stands) - PUFF_UNDER,
+        ceiling: high.max(stands) + PUFF_OVER,
         shape: None,
         across: PUFF_GRAIN,
         cover: PUFF_COVER,
@@ -6436,12 +6470,59 @@ pub mod tests {
         );
     }
 
-    /// Spec 0412: the glitter stands at the deck's working edge.
-    #[test]
-    fn the_cloud_stands_at_the_working_edge() {
-        let (drawn, owed) = mid_lay();
+    /// Where the cloud's own axis meets the height it is hung at, which
+    /// is the one point that says where the patch is.
+    fn puff_at(drawn: f32, owed: f32) -> Vec3 {
         let puff = sparkle_cloud(REACHES, drawn, owed, 3.0).unwrap();
+
         let head = crate::world::placed(deck_at(REACHES, 1.0, drawn));
+        let high = (head - crate::world::middle()).length();
+
+        crate::world::middle() + puff.toward * (puff.ceiling - PUFF_OVER).max(high)
+    }
+
+    /// Spec 0412: the glitter goes in front of the work, not over it.
+    #[test]
+    fn the_cloud_leads_the_edge_it_is_lighting() {
+        let (drawn, owed) = mid_lay();
+        let head = crate::world::placed(deck_at(REACHES, 1.0, drawn));
+        let lands = crate::world::placed(deck_at(REACHES, 1.0, owed));
+        let at = puff_at(drawn, owed);
+        let lead = at.distance(head);
+
+        assert!(
+            (lead - PUFF_AHEAD).abs() < 1.0,
+            "the glitter leads the edge by {:.1} m, against {:.1}",
+            lead,
+            PUFF_AHEAD
+        );
+
+        // and in front rather than behind: along the way the edge is
+        // going, and never past where it is going to
+        assert!(
+            (at - head).dot(lands - head) > 0.0,
+            "the glitter is {:.1} m from the edge, on the side it came from",
+            lead
+        );
+
+        assert!(
+            lead < head.distance(lands),
+            "the glitter is {:.1} m out, past the {:.1} m the span has left",
+            lead,
+            head.distance(lands)
+        );
+    }
+
+    /// Spec 0412: and it is still the working edge it is leading.
+    ///
+    /// **A lead is only a lead while the thing led is inside it.** Push
+    /// `PUFF_AHEAD` past the patch's own reach and the glitter is a
+    /// cloud in the sky with a bridge somewhere behind it.
+    #[test]
+    fn the_cloud_still_holds_the_edge_it_leads() {
+        let (drawn, owed) = mid_lay();
+        let head = crate::world::placed(deck_at(REACHES, 1.0, drawn));
+        let puff = sparkle_cloud(REACHES, drawn, owed, 3.0).unwrap();
         let high = (head - crate::world::middle()).length();
 
         assert!(
@@ -6452,15 +6533,39 @@ pub mod tests {
             puff.ceiling
         );
 
-        let off = puff
-            .toward
-            .angle_between(head - crate::world::middle())
-            .to_degrees();
+        assert!(
+            puff_at(drawn, owed).distance(head) < puff.reach,
+            "the edge stands outside a patch that reaches {:.0} m",
+            puff.reach
+        );
+    }
+
+    /// Spec 0412: the lead runs out as the span lands.
+    #[test]
+    fn the_cloud_settles_onto_the_place_the_span_lands() {
+        let span = 1.0 / (crate::trail::Asked::every().len() + 1) as f32;
+        let owed = span * 4.0;
+        let lands = crate::world::placed(deck_at(REACHES, 1.0, owed));
+        let mut was = f32::MAX;
+
+        for step in 0..=12 {
+            let drawn = owed - span * 0.9 * (1.0 - step as f32 / 12.0).max(1e-3);
+            let off = puff_at(drawn, owed).distance(lands);
+
+            assert!(
+                off <= was + 1e-3,
+                "the glitter moved back from the landing, {:.1} m after {:.1}",
+                off,
+                was
+            );
+
+            was = off;
+        }
 
         assert!(
-            off < 0.5,
-            "the cloud's axis is {:.2} degrees off the edge it is meant to be on",
-            off
+            was < 1.0,
+            "at the end of the lay the glitter is still {:.1} m short of the landing",
+            was
         );
     }
 

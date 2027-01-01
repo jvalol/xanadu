@@ -57,6 +57,29 @@ takes a single colour and the bridge is a rainbow, so the colour walks
 `spectrum` at `PUFF_TURNS` of a turn a second. That is how one colour says
 rainbow.
 
+**Ahead of the work rather than over it.** Jake, on seeing the patch
+centred on the edge: *make it lead the edge instead of sitting on it.* A
+patch on the edge spreads back over road already laid as much as forward,
+which reads as the end of the bridge being foggy rather than as the
+bridge arriving. So the glitter hangs `PUFF_AHEAD` metres out in front,
+along the straight between the edge now and where this span puts it.
+
+There is no arc to run along: spec 0316 makes the owed reach a bigger arc
+than the drawn one, and the two edges lie on no single curve. What joins
+them is where the edge itself goes over the six seconds, and over one
+span that path is very nearly straight.
+
+**And the lead runs out as the span lands.** It is capped at what is left
+of the stretch, so the glitter never hangs past the place the road is
+going to, and the last thing it does is settle onto it.
+
+**The band is deep enough to hold both ends of that lead.** A cloud is a
+shell round the ball and the edge climbs as it goes, so leading by
+`PUFF_AHEAD` up a slope this steep lifts the glitter about forty metres.
+Hung off the lead alone the band carries clean off the road it is meant
+to be leading, which is what it did. The floor goes under whichever of
+the two ends is lower and the ceiling over whichever is higher.
+
 **A patch and not the weather.** `reach` of nought is a cloud that reaches
 everywhere, which is what every other cloud in this building is. A bridge
 that lit the whole sky would read as a bug in about a second, so the reach
@@ -74,8 +97,12 @@ everything else here is held.
 
 - Nothing stands over a bridge that is not growing. —
   `bridge::tests::no_cloud_stands_over_a_bridge_that_is_not_growing`
-- It sits at the deck's working edge, in height and in bearing. —
-  `bridge::tests::the_cloud_stands_at_the_working_edge`
+- It goes in front of the working edge rather than over it. —
+  `bridge::tests::the_cloud_leads_the_edge_it_is_lighting`
+- And the edge it leads is still inside it. —
+  `bridge::tests::the_cloud_still_holds_the_edge_it_leads`
+- The lead runs out as the span lands, without ever backing away. —
+  `bridge::tests::the_cloud_settles_onto_the_place_the_span_lands`
 - It is a patch the size of the work and not the sky. —
   `bridge::tests::the_cloud_is_a_patch_and_not_the_sky`
 - It carries its own light, so it glows at any hour. —
@@ -98,8 +125,3 @@ what was already making it land.
 
 The crane itself, which spec 0353 rebuilt member by member and which is
 not what was unclear.
-
-Leading the edge rather than sitting on it. The patch is centred on the
-head, so it spreads back over road already laid as much as forward into
-the air the road is going into. Jake asked for the other thing
-immediately after seeing this, and it is its own change.
