@@ -1,6 +1,16 @@
 # 0417 The glitter is for watching from the road
 
-**Status:** implemented
+**Status:** superseded on 2027-01-01, within the hour, by
+[0419](0419-a-metre-of-the-glitter-is-nearly-clear.md). Jake, on what is
+written below once it was standing: *we lost the sparkles that made it
+beautiful. In the commit prior they were nearly perfect.* The reading of
+the fault holds and so does the arithmetic: the crane does work at the
+growing edge and you are inside the cloud. What is wrong here is the
+lever. The gantry is not only where you stand, it is where you stand to
+watch, so turning the glitter off near the eye turns it off in the one
+place it was built to be seen from. 0419 thins the cloud instead, which
+separates the near reading from the far one rather than throwing both
+away. The test cited below went out with the fade.
 **Date:** 2027-01-01
 
 ## Goal

@@ -5807,7 +5807,37 @@ pub const PUFF_OVER: f32 = 18.0;
 pub const PUFF_WIDE: f32 = 80.0;
 pub const PUFF_GRAIN: f32 = 11.0;
 pub const PUFF_COVER: f32 = 0.78;
-pub const PUFF_DENSE: f32 = 0.055;
+
+/// How much of a ray a metre of the glitter takes.
+///
+/// **Thin, because you stand in it.** The crane works at the growing
+/// edge and the patch is hung there, so anyone watching a span go out
+/// is inside the cloud, and every metre of it counts twice: once over
+/// the hundreds of metres out to the far side of the patch, which is
+/// the glitter, and once over the three between your eye and the
+/// gantry's own timber, which is a green film over the wood.
+///
+/// At 0.055 those two came out the wrong way round. Measured at the
+/// gantry mid-lay against the same frame with no cloud in it, the near
+/// post moved 38 and the sparkle moved 25: the wash was stronger than
+/// the thing it was washing. At 0.012 the post moves 12 and the
+/// sparkle 16.
+///
+/// It goes that way because the far reading saturates and the near one
+/// does not. A ray takes `1 - exp(-dense * metres)`, so across a
+/// hundred and sixty metres of patch a fifth of the density still
+/// takes most of the light, while across three metres of air it takes
+/// almost none. Thinning costs the glitter a third and costs the wash
+/// two thirds.
+///
+/// **Spec 0417 tried to fix this by distance and it was the wrong
+/// lever.** Turning the glitter off near the eye turns it off at the
+/// gantry, which is where you stand to watch it, and Jake: *we lost
+/// the sparkles that made it beautiful.* Lifting the patch clear
+/// overhead was tried too and takes it out of the frame. Only the
+/// density separates the two readings, because only the density is
+/// what makes them different.
+pub const PUFF_DENSE: f32 = 0.012;
 pub const PUFF_BURNS: f32 = 2.6;
 pub const PUFF_TURNS: f32 = 0.33;
 pub const PUFF_CHURNS: f32 = 3.5;
@@ -5830,27 +5860,6 @@ pub const PUFF_CHURNS: f32 = 3.5;
 /// A fifth of the lay, which at `WINDS` of six is a little over a
 /// second at each end.
 pub const PUFF_FADES: f32 = 0.2;
-
-/// How near the eye may come to the glitter before it is gone, and how
-/// far off it has to be to see the whole of it, both in metres.
-///
-/// **Because the crane works at the growing edge.** Jake, on seeing the
-/// gantry during a lay: *fix the glitter washing the gantry.* The patch
-/// is hung on the deck's head and the head is where the crane stands,
-/// so on the early spans anyone working the gantry is inside the cloud
-/// and the whole picture goes green. Shrinking the patch does not fix
-/// that and cannot: however small it is, the crane is at its middle.
-///
-/// So the glitter is for watching from along the road, and it thins out
-/// for whoever is standing in it. `PUFF_TOO_NEAR` is `PUFF_WIDE`, so it
-/// is gone before the eye reaches the patch's own edge rather than at
-/// the moment it crosses it; beyond `PUFF_SEEN_FROM` it is whole.
-///
-/// Riding up behind the head you are hundreds of metres back and this
-/// never touches it. It only reaches you as you arrive at the work,
-/// which is where there is nothing left to watch from.
-pub const PUFF_TOO_NEAR: f32 = PUFF_WIDE;
-pub const PUFF_SEEN_FROM: f32 = PUFF_WIDE * 2.2;
 
 pub const PUFF_RISES: f32 = 0.08;
 pub const PUFF_THINS: f32 = 0.22;
@@ -5875,7 +5884,6 @@ pub const PUFF_AHEAD: f32 = 46.0;
 /// holding is held.
 pub fn sparkle_cloud(
     reaches: f32,
-    eye: Vec3,
     drawn: f32,
     owed: f32,
     since: f32,
@@ -5904,10 +5912,6 @@ pub fn sparkle_cloud(
     // what is left, so the glitter never hangs past the place the road
     // is going, and the last thing it does is settle onto it.
     let ahead = head.lerp(lands, (PUFF_AHEAD / gap.max(1e-3)).min(1.0));
-    // **And out again for anyone standing in it**, per `PUFF_TOO_NEAR`.
-    let off =
-        ((ahead.distance(eye) - PUFF_TOO_NEAR) / (PUFF_SEEN_FROM - PUFF_TOO_NEAR)).clamp(0.0, 1.0);
-    let strength = strength * off * off * (3.0 - 2.0 * off);
     let out = ahead - middle;
     // **Deep enough to hold both ends of the lead.** The band is a shell
     // round the ball, and the edge climbs as it goes: leading by
@@ -6532,16 +6536,6 @@ pub mod tests {
 
     const REACHES: f32 = 20.0;
 
-    /// An eye far enough off that the glitter is whole, for the tests
-    /// that are not about how near you are standing.
-    ///
-    /// **The planet's own middle**, which is a radius away from any
-    /// point on the deck and so is past `PUFF_SEEN_FROM` by a very wide
-    /// margin, without any test having to name a number of its own.
-    fn watching_from_afar() -> Vec3 {
-        crate::world::middle()
-    }
-
     /// Spec 0418: the crane fetches the next piece up rather than
     /// finding it under the jib.
     ///
@@ -6633,7 +6627,7 @@ pub mod tests {
     fn no_cloud_stands_over_a_bridge_that_is_not_growing() {
         for (drawn, owed) in [(0.5, 0.5), (0.5, 0.4), (1.0, 1.0)] {
             assert!(
-                sparkle_cloud(REACHES, watching_from_afar(), drawn, owed, 3.0).is_none(),
+                sparkle_cloud(REACHES, drawn, owed, 3.0).is_none(),
                 "a bridge at {} with {} owed is lit, and nothing is being laid",
                 drawn,
                 owed
@@ -6643,7 +6637,7 @@ pub mod tests {
         let (drawn, owed) = mid_lay();
 
         assert!(
-            sparkle_cloud(REACHES, watching_from_afar(), drawn, owed, 3.0).is_some(),
+            sparkle_cloud(REACHES, drawn, owed, 3.0).is_some(),
             "nothing is lit over a span that is winding out"
         );
     }
@@ -6651,7 +6645,7 @@ pub mod tests {
     /// Where the cloud's own axis meets the height it is hung at, which
     /// is the one point that says where the patch is.
     fn puff_at(drawn: f32, owed: f32) -> Vec3 {
-        let puff = sparkle_cloud(REACHES, watching_from_afar(), drawn, owed, 3.0).unwrap();
+        let puff = sparkle_cloud(REACHES, drawn, owed, 3.0).unwrap();
 
         let head = crate::world::placed(deck_at(REACHES, 1.0, drawn));
         let high = (head - crate::world::middle()).length();
@@ -6700,7 +6694,7 @@ pub mod tests {
     fn the_cloud_still_holds_the_edge_it_leads() {
         let (drawn, owed) = mid_lay();
         let head = crate::world::placed(deck_at(REACHES, 1.0, drawn));
-        let puff = sparkle_cloud(REACHES, watching_from_afar(), drawn, owed, 3.0).unwrap();
+        let puff = sparkle_cloud(REACHES, drawn, owed, 3.0).unwrap();
         let high = (head - crate::world::middle()).length();
 
         assert!(
@@ -6756,7 +6750,7 @@ pub mod tests {
     #[test]
     fn the_cloud_is_a_patch_and_not_the_sky() {
         let (drawn, owed) = mid_lay();
-        let puff = sparkle_cloud(REACHES, watching_from_afar(), drawn, owed, 3.0).unwrap();
+        let puff = sparkle_cloud(REACHES, drawn, owed, 3.0).unwrap();
 
         assert!(
             puff.reach > 0.0 && puff.reach < RUN / 6.0,
@@ -6777,7 +6771,7 @@ pub mod tests {
     #[test]
     fn the_cloud_is_its_own_light() {
         let (drawn, owed) = mid_lay();
-        let puff = sparkle_cloud(REACHES, watching_from_afar(), drawn, owed, 3.0).unwrap();
+        let puff = sparkle_cloud(REACHES, drawn, owed, 3.0).unwrap();
 
         assert_eq!(
             puff.sunward,
@@ -6806,7 +6800,7 @@ pub mod tests {
         let thick = |n: usize| {
             let drawn = owed - span * (1.0 - n as f32 / steps as f32);
 
-            sparkle_cloud(REACHES, watching_from_afar(), drawn, owed, 3.0)
+            sparkle_cloud(REACHES, drawn, owed, 3.0)
                 .map(|puff| puff.dense)
                 .unwrap_or(0.0)
         };
@@ -6850,59 +6844,37 @@ pub mod tests {
         );
     }
 
-    /// Spec 0417: the glitter is gone for anyone standing in it, and
-    /// whole for anyone watching from along the road.
+    /// Spec 0419: a metre of the glitter is nearly clear, and the whole
+    /// patch is not.
     ///
-    /// Jake, on seeing the gantry during a lay: *fix the glitter
-    /// washing the gantry.*
+    /// Jake, on the distance fade spec 0417 tried: *we lost the
+    /// sparkles that made it beautiful.*
+    ///
+    /// **The two readings the same number has to serve.** Standing at
+    /// the gantry, the glitter is between your eye and the timber an
+    /// arm away as much as it is between your eye and the far side of
+    /// the patch. A ray takes `1 - exp(-dense * metres)`, which
+    /// saturates, so there is a density at which the far reading is
+    /// nearly all of the light and the near one is nearly none. This
+    /// holds that the chosen one is in that band.
     #[test]
-    fn the_glitter_is_gone_for_anyone_standing_in_it() {
-        let (drawn, owed) = mid_lay();
-        let head = crate::world::placed(deck_at(REACHES, 1.0, drawn));
-        let thick = |eye: Vec3| {
-            sparkle_cloud(REACHES, eye, drawn, owed, 3.0)
-                .map(|puff| puff.dense)
-                .unwrap_or(0.0)
-        };
+    fn a_metre_of_the_glitter_is_nearly_clear() {
+        let taken = |metres: f32| 1.0 - (-PUFF_DENSE * metres).exp();
 
-        // **At the head**, which is where the crane stands and so where
-        // anybody working the gantry is.
-        assert!(
-            thick(head) < 1e-6,
-            "standing at the growing edge, the glitter is still {:.4} thick",
-            thick(head)
-        );
-
-        // And back down the deck towards the foot, which is the road
-        // you watch it from. **Two thousand steps** over most of two
-        // kilometres, so the fade's own ninety-six metres still get
-        // twenty-odd samples: a switch would step the whole of
-        // `PUFF_DENSE` however finely this is walked, and a fade only
-        // gets smaller.
-        let steps = 2000;
-        let back = |n: usize| {
-            crate::world::placed(deck_at(
-                REACHES,
-                1.0,
-                drawn * (1.0 - n as f32 / steps as f32),
-            ))
-        };
-        let most = (0..=steps).map(|n| thick(back(n))).fold(0.0f32, f32::max);
-        let step = (0..steps)
-            .map(|n| (thick(back(n + 1)) - thick(back(n))).abs())
-            .fold(0.0f32, f32::max);
+        // an arm's length of air between the eye and the gantry's post
+        let near = taken(3.0);
+        // and the whole patch, which is a reach either side of its axis
+        let far = taken(PUFF_WIDE * 2.0);
 
         assert!(
-            most > PUFF_DENSE * 0.99,
-            "from nowhere on the road is the glitter more than {:.4} thick, against its own {:.4}",
-            most,
-            PUFF_DENSE
+            near < 0.05,
+            "three metres of the glitter take {:.3} of a ray, which is a film over everything you stand near",
+            near
         );
         assert!(
-            step < PUFF_DENSE * 0.05,
-            "walking the road, the glitter moves {:.5} in one step, against its own {:.4}",
-            step,
-            PUFF_DENSE
+            far > 0.8,
+            "the whole patch takes {:.3} of a ray, which is not a thing you can see",
+            far
         );
     }
 
@@ -6917,7 +6889,7 @@ pub mod tests {
 
         for step in 0..60 {
             let since = step as f32 / PUFF_TURNS / 60.0;
-            let puff = sparkle_cloud(REACHES, watching_from_afar(), drawn, owed, since).unwrap();
+            let puff = sparkle_cloud(REACHES, drawn, owed, since).unwrap();
             let (which, off) = stops
                 .iter()
                 .enumerate()
