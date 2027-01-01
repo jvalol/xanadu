@@ -1156,6 +1156,37 @@ const DECK_IN_VIEW: f32 = 14.0;
 /// the worst of it, which is the crest, inside the frame.
 const DECK_PULLS: f32 = 20.0;
 
+/// How long the deck waits after you last tilted the view yourself
+/// before it starts taking it back, in seconds.
+///
+/// **Because an assist that cannot be overruled is not an assist.** Jake,
+/// 2026-12-31, off his own ride: *i can't rotate the camera up while in
+/// transition.* The clip has nine presses of the up arrow over nine
+/// seconds of being carried, two of them held for most of a second, and
+/// the pitch moved seven degrees in all, most of which was the deck's own
+/// line rising under him. `DECK_PULLS` takes a third of the excess back
+/// every frame, so an arrow settles a few degrees past the window's edge
+/// and stops: the keys were not being ignored, they were being
+/// cancelled at about the rate they arrived.
+///
+/// Widening `DECK_IN_VIEW` does not fix this and cannot. The window is
+/// fourteen because the frame holds thirty and the view overshoots, and
+/// the same measurement that says twenty is too much says any number big
+/// enough to feel like free movement is far too much.
+///
+/// So the hold yields to a hand on the view and comes back when the hand
+/// comes off, which is what spec 0300 already claimed of it: *the window
+/// is wide enough that the arrows and the mouse never feel it*. That was
+/// not true and is not a thing a width can make true.
+///
+/// **And the coming back is ramped and not switched on.** The hold's own
+/// easing is fast, so full strength the instant a key lifts is a yank of
+/// twenty-odd degrees in a third of a second. Over this long the strength
+/// walks back up from nothing, and the two together put the deck back in
+/// the frame in about a second with no corner in it.
+/// — `tests::the_deck_takes_the_view_back_once_you_stop`
+const DECK_LETS_GO: f32 = 1.1;
+
 /// How far ahead of you the deck's line is read, in seconds of the ride.
 ///
 /// **Time and not length**, because the top of the deck is covered four
@@ -3039,6 +3070,9 @@ struct Arcade {
     /// read, and this is the mark that says whether the meshes have caught
     /// up. The same shape as `spans_painted` and `carved_says`.
     deck_built: f32,
+    /// How long since the view was last tilted by hand, in seconds.
+    /// `DECK_LETS_GO`, and nothing else reads it.
+    tilted_since: f32,
     /// How fast the deck is winding out, in reach a second. Spec 0352:
     /// the ride gets up to pace and comes off it again, and a press while
     /// one is already going out is the same journey gone longer, so the
@@ -3724,6 +3758,7 @@ impl Arcade {
             pace_rung: PACE_AS_BUILT,
             deck_reaches,
             deck_built: deck_reaches,
+            tilted_since: f32::MAX,
             deck_pace: 0.0,
             spans_sounded,
             remembers: None,
@@ -5003,10 +5038,17 @@ impl Arcade {
             if let Some(runs) = self.deck_runs() {
                 let off = DECK_IN_VIEW.to_radians();
                 let want = self.pitch.clamp(runs - off, runs + off);
+                // **And it lets go of a view you have your hand on**, per
+                // `DECK_LETS_GO`: nothing for as long as you are tilting,
+                // then walking back up to its full strength over that
+                // long once you stop.
+                let back = (self.tilted_since / DECK_LETS_GO).clamp(0.0, 1.0);
 
-                self.pitch += (want - self.pitch) * (DECK_PULLS * dt).min(1.0);
+                self.pitch += (want - self.pitch) * (DECK_PULLS * dt).min(1.0) * back;
             }
         }
+
+        self.tilted_since += dt;
 
         // and a body that has fallen out of the world is given the door
         // back rather than falling for ever. Spec 0018, and after `went` so
@@ -17653,6 +17695,10 @@ impl Arcade {
     /// looking with the picture hung off `rolling` rather than off what
     /// the ground wants: taking over the view must not move it.
     fn looked(&mut self, turn: f32, tilt: f32) {
+        if tilt != 0.0 {
+            self.tilted_since = 0.0;
+        }
+
         if !self.going.flies() {
             self.yaw += turn;
             self.pitch = (self.pitch + tilt).clamp(-self.tilts_to(), self.tilts_to());
@@ -29916,6 +29962,143 @@ mod tests {
                 frame
             );
         }
+    }
+
+    /// What a ride with a hand on the view came to: how far off the
+    /// deck's line the view was when the key lifted, where it finished,
+    /// and the worst one frame moved it after the key came up.
+    struct Looked {
+        lifted: f32,
+        last: f32,
+        jolt: f32,
+    }
+
+    /// Stands a body near the top of the bridge and lets the deck carry
+    /// it down, holding the up arrow for `held` seconds of the `whole`.
+    ///
+    /// **Coming down and not going up.** Climbing, the deck's line
+    /// steepens into the walking pitch limit within a second or so, and
+    /// a view pinned at seventy-four degrees says nothing about what was
+    /// holding it. Coming down the line falls away from the limit
+    /// instead, so there is room for the arrow to show what it can do.
+    /// It is also the ride Jake's own report of 2026-12-17 was about.
+    ///
+    /// **Off `deck_runs` and not off where the body is going.** Spec
+    /// 0312 measures the other one, and is right to: whether the deck is
+    /// in the picture is a question about the deck and not about what
+    /// the assist believes. This is the other question. Whether a hand
+    /// on the view can overrule the hold is a question about the hold,
+    /// and the hold's own line is the one it is clamping to; the two are
+    /// thirteen degrees apart coming down, which is enough to swamp what
+    /// is being asked here.
+    fn carried_looking_up(held: f32, whole: f32) -> Looked {
+        let mut one = on_a_finished_bridge();
+        let foot = bridge::foot(one.room.reaches);
+        let from = 0.80f32;
+
+        one.at = world::placed(vec3(
+            foot.x - from * bridge::RUN,
+            bridge::high(from, 1.0) + 0.1,
+            foot.z,
+        ));
+        one.plant_the_eye();
+        one.yaw = std::f32::consts::FRAC_PI_2;
+        one.pitch = 0.0;
+        one.walking = [true, false, false, false];
+
+        let mut out = Looked {
+            lifted: 0.0,
+            last: 0.0,
+            jolt: 0.0,
+        };
+        let mut carried = false;
+
+        for frame in 0..frames(whole) {
+            let holding = frame < frames(held);
+            let was = one.pitch;
+
+            one.looking[0] = holding;
+            one.aimed_and_moved(1.0 / 60.0);
+
+            let Some(runs) = one.deck_runs() else {
+                continue;
+            };
+
+            carried = true;
+
+            match holding {
+                true => out.lifted = (one.pitch - runs).to_degrees(),
+                false => {
+                    out.last = (one.pitch - runs).to_degrees();
+                    out.jolt = out.jolt.max((one.pitch - was).abs().to_degrees());
+                }
+            }
+        }
+
+        assert!(
+            carried,
+            "the body rode off the end, so nothing here was asked of the deck"
+        );
+
+        out
+    }
+
+    /// Spec 0414: the deck's hold yields to a hand on the view.
+    ///
+    /// Jake, 2026-12-31: *i can't rotate the camera up while in
+    /// transition.* A second and a half of the up arrow while the deck
+    /// carries you, and the view has to be well clear of the window by
+    /// the time the key lifts rather than parked a few degrees past its
+    /// edge, which is where it sat however long he held it.
+    #[test]
+    fn the_deck_lets_go_while_you_are_looking_up() {
+        let went = carried_looking_up(1.5, 1.5);
+
+        assert!(
+            went.lifted > DECK_IN_VIEW * 3.0,
+            "a second and a half of the up arrow got {:.1} degrees off the deck's line, against a window of {:.0}",
+            went.lifted,
+            DECK_IN_VIEW
+        );
+    }
+
+    /// Spec 0414: and takes it back once the hand comes off.
+    ///
+    /// Twice `DECK_LETS_GO` after the key lifts, which is the ramp and
+    /// the easing together with room to spare.
+    #[test]
+    fn the_deck_takes_the_view_back_once_you_stop() {
+        let went = carried_looking_up(1.5, 1.5 + DECK_LETS_GO * 2.0);
+
+        assert!(
+            went.lifted > DECK_IN_VIEW,
+            "the view never left the window, so the coming back is untested"
+        );
+
+        assert!(
+            went.last <= DECK_IN_VIEW + 1.0,
+            "{:.1} degrees off the deck's line, {:.1} seconds after the arrow came up",
+            went.last,
+            DECK_LETS_GO * 2.0
+        );
+    }
+
+    /// Spec 0414: and takes it back without a jolt.
+    ///
+    /// **Which is the whole of why the strength is ramped.** The hold's
+    /// own easing takes a third of what is left every frame, so switched
+    /// on whole the instant a key lifts it swings the view forty-odd
+    /// degrees in that one frame. Ten is over twice what the ramp
+    /// actually costs and well under what a step costs.
+    #[test]
+    fn the_deck_takes_the_view_back_without_a_jolt() {
+        let went = carried_looking_up(1.5, 1.5 + DECK_LETS_GO * 2.0);
+
+        assert!(
+            went.jolt < 10.0,
+            "the view moved {:.1} degrees in one frame on the way back",
+            went.jolt
+        );
     }
 
     /// How long a test gives the whole climb, in seconds.
