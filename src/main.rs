@@ -34893,6 +34893,17 @@ mod tests {
     /// until the deck's drift carries cloud over the moon's own place,
     /// which is what `found` does, so the picture is of the thing rather
     /// than of an hour that might have it.
+    /// The wind the two crossing pictures were found at, in metres a
+    /// second.
+    ///
+    /// **Theirs and not the world's.** `sky::A_SECOND` has been three
+    /// different numbers and each change moved the cloud off the disc,
+    /// leaving a picture that blessed clean and showed nothing. What
+    /// these two are for is that a cloud in front of a light hides it,
+    /// so they hold the wind they were tuned at and the world's is free
+    /// to move.
+    const FOUND_AT: f32 = 60.0;
+
     #[test]
     fn the_cloud_crosses_the_moon() {
         let reaches = reaches();
@@ -34907,12 +34918,18 @@ mod tests {
         let eye = vec3(at.x, at.y + EYE, at.z);
         let look = eye + moon::seen_from(since, eye) * 60.0;
 
-        sky::holding(sky::named("fair").expect("fair is a sky"), || {
-            blitzkit::picture::drawn_looks_right(
-                &reference("moon-behind-cloud"),
-                (WIDE, TALL),
-                standing_when(at, look, false, Some(since)),
-            );
+        // **And the wind it was found at**, per spec 0424: the hour that
+        // puts a cloud here is a function of how fast the weather is
+        // carried, so this picture is of the occlusion and not of the
+        // world's wind, which has now been tuned three times.
+        sky::blowing(FOUND_AT, || {
+            sky::holding(sky::named("fair").expect("fair is a sky"), || {
+                blitzkit::picture::drawn_looks_right(
+                    &reference("moon-behind-cloud"),
+                    (WIDE, TALL),
+                    standing_when(at, look, false, Some(since)),
+                );
+            });
         });
     }
 
@@ -34946,12 +34963,18 @@ mod tests {
         let eye = vec3(at.x, at.y + EYE, at.z);
         let look = eye + sky::sun_at(since) * 60.0;
 
-        sky::holding(sky::named("fair").expect("fair is a sky"), || {
-            blitzkit::picture::drawn_looks_right(
-                &reference("sun-behind-cloud"),
-                (WIDE, TALL),
-                standing_when(at, look, false, Some(since)),
-            );
+        // **And the wind it was found at**, per spec 0424: the hour that
+        // puts a cloud here is a function of how fast the weather is
+        // carried, so this picture is of the occlusion and not of the
+        // world's wind, which has now been tuned three times.
+        sky::blowing(FOUND_AT, || {
+            sky::holding(sky::named("fair").expect("fair is a sky"), || {
+                blitzkit::picture::drawn_looks_right(
+                    &reference("sun-behind-cloud"),
+                    (WIDE, TALL),
+                    standing_when(at, look, false, Some(since)),
+                );
+            });
         });
     }
 

@@ -47,7 +47,8 @@ nothing moved at all, and Jake read it off a clip, *they don't move, they
 just fade into nothing*; as spans of the field a day it moved, and then
 `--day 600` divided it by thirty and the sky stood still again. The day's
 length is a dial for staging the sun, not a time-lapse rate for the whole
-world.
+world. Spec 0422 found the third wrong unit: sixty metres a second, picked
+off the horizon, is eight degrees a second overhead.
 
 **`--painted` brings the old sky back whole.** Three shells with cloud on
 them, their own drift, their own glory. Jake: *I like the old version,

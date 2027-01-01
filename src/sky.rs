@@ -131,6 +131,33 @@ pub fn holding<T>(sky: usize, look: impl FnOnce() -> T) -> T {
     out
 }
 
+#[cfg(test)]
+thread_local! {
+    static BLOWN: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
+}
+
+/// Holds the wind at this many metres a second while `look` runs, on this
+/// thread.
+///
+/// **For a picture whose subject is where a cloud is.** Two of them are:
+/// the sun behind one and the moon behind one. Both pick an hour at which
+/// the field happens to have put a cloud in front, and the hour that does
+/// that is a function of the wind, so every tuning of [`A_SECOND`] moved
+/// the cloud off the disc and left two pictures that passed a blessing and
+/// showed nothing. Spec 0424, which is the third such tuning.
+///
+/// Held at sixty, which is what they were found at. The number is theirs
+/// now rather than the world's, and what they prove is that a cloud in
+/// front of the sun hides it, which is the thing they are named for.
+#[cfg(test)]
+pub fn blowing<T>(fast: f32, look: impl FnOnce() -> T) -> T {
+    let was = BLOWN.with(|one| one.replace(Some(fast)));
+    let out = look();
+    BLOWN.with(|one| one.set(was));
+
+    out
+}
+
 /// How far through a day it is, nought at dawn and a half at dusk.
 pub fn hour(since: f32) -> f32 {
     (since / day() + OPENS_AT).rem_euclid(1.0)
@@ -8084,12 +8111,33 @@ mod tests {
             went,
             A_SECOND
         );
+    }
+
+    /// Spec 0424: and at a speed you can watch.
+    ///
+    /// **Two bounds, because this number has been wrong both ways.** At
+    /// 1.4 metres a second nothing moved, and the fix for that put it at
+    /// sixty, which from the horizon is a drift and from underneath is a
+    /// sky streaming past.
+    ///
+    /// **Measured as an angle and not as a distance**, which is what the
+    /// bound this replaces had wrong. It asked that ten seconds carry
+    /// the weather a third of one cloud's width, and a cloud's width
+    /// says nothing about how fast the sky goes by: what sets that is
+    /// how far overhead the layer is. On a world whose horizon is a
+    /// hundred metres off, overhead is most of what there is to look at.
+    #[test]
+    fn the_weather_crosses_the_sky_at_a_speed_you_can_watch() {
+        let over = body_floor(0.0) + body_thick(0.0) * 0.5;
+        let went = (body_drift(10.0) - body_drift(0.0)).length();
+        let turned = (went / over).atan().to_degrees();
+
         assert!(
-            went > body_across(0.0) * 0.3,
-            "ten seconds should carry the weather a good part of one of its own \
-             shapes, and carried it {} of {}",
-            went,
-            body_across(0.0)
+            (5.0..25.0).contains(&turned),
+            "ten seconds of weather turns the sky overhead through {:.1} \
+             degrees, and what you can watch without either waiting for it or \
+             ducking is between five and twenty five",
+            turned
         );
     }
 
@@ -8588,9 +8636,13 @@ pub const COVER_MOST: f32 = 0.86;
 pub fn body_drift(since: f32) -> Vec3 {
     let way = Vec3::new(0.93, 0.0, 0.37).normalize();
 
-    let fast = std::env::var("CLOUD_WIND")
-        .ok()
-        .and_then(|one| one.parse::<f32>().ok())
+    #[cfg(test)]
+    let held = BLOWN.with(|one| one.get());
+    #[cfg(not(test))]
+    let held = None;
+
+    let fast = held
+        .or_else(|| asked_number("CLOUD_WIND"))
         .unwrap_or(A_SECOND);
 
     way * since * fast
@@ -8607,10 +8659,19 @@ pub fn body_drift(since: f32) -> Vec3 {
 /// even with a 20 second day.*
 ///
 /// The day's length is a dial for staging the sun, not a time-lapse rate
-/// for the whole world, so the wind does not hang off it. What this is
-/// tuned to is how a cloud looks from under it, which is the only thing
-/// anybody can judge.
-pub const A_SECOND: f32 = 60.0;
+/// for the whole world, so the wind does not hang off it.
+///
+/// **And then sixty was read off the horizon.** From there a cloud is
+/// kilometres away and sixty metres a second is a drift. From under the
+/// layer, which is four hundred metres up, it is eight degrees a second:
+/// Jake, 2027-01-01, having finally got his view up, *the clouds
+/// suddenly start moving really fast.* Nine is a degree and a bit a
+/// second overhead, which is a sky you can see moving and not one
+/// streaming past. It costs the horizon, where the weather is now slow
+/// again, and that is the right way round: you can watch the zenith and
+/// you cannot watch the horizon.
+/// — `tests::the_weather_crosses_the_sky_at_a_speed_you_can_watch`
+pub const A_SECOND: f32 = 9.0;
 
 /// Whether a painted deck is both asked for and drawn at all.
 ///
