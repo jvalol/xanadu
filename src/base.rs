@@ -254,16 +254,55 @@ fn holes(room: &crate::room::Room) -> Vec<Aabb> {
 /// from the pad at its inner edge to the ground at its outer, and `pieces`
 /// is the one account of them that the rock and its picture both read.
 fn pieces(room: &crate::room::Room) -> Vec<(Aabb, Vec3)> {
-    let clear = clear_of_the_bridge(room.reaches);
+    let clear = [
+        clear_of_the_bridge(room.reaches),
+        clear_of_the_street(room.reaches),
+    ];
 
     courses(around(room), Vec3::ZERO, None)
         .into_iter()
         .flat_map(|(piece, way)| {
-            crate::room::minus(piece, clear)
+            clear
+                .iter()
+                .fold(vec![piece], |bits, cut| {
+                    bits.into_iter()
+                        .flat_map(|bit| crate::room::minus(bit, *cut))
+                        .collect()
+                })
                 .into_iter()
                 .map(move |bit| (bit, way))
         })
         .collect()
+}
+
+/// The room the village's street needs, which no course of rock may stand
+/// in. Spec 0411.
+///
+/// **Because a street is a made surface and the rock is the ground.** The
+/// west skirt runs from -58.45 to the pad at -50.45 and the track runs
+/// from -110.85 to -38.85, so the street's east end crosses the whole of
+/// it. Both are level to within a few centimetres and both are turf on
+/// top, so what Jake saw was slabs of grass lying on the setts with a
+/// straight edge through the middle of a stone.
+///
+/// **And no lip, because the street brings its own ground.** That is the
+/// thing `clear_of_the_bridge` had to be told twice: rock taken out from
+/// under a rim leaves a floor you walk under. The track is in
+/// `village::footings` and has a footing of its own down to the ground,
+/// and it is in the village's solid, so what this takes away is a second
+/// surface over one that was already there.
+///
+/// The paved surface exactly and not the kerbs: a kerb stands 0.11 proud
+/// of the street, so rock under one is rock under a solid and hidden,
+/// while rock over the paving is the fault.
+fn clear_of_the_street(reaches: f32) -> Aabb {
+    let track = crate::village::track(reaches);
+    let deep = DEEP * 4.0;
+
+    Aabb::new(
+        vec3(track.min.x, -deep, track.min.z),
+        vec3(track.max.x, deep, track.max.z),
+    )
 }
 
 /// The room Bifröst's foot needs, which no course of rock may stand in.
@@ -1155,5 +1194,112 @@ mod tests {
                 "a piece lies inside the footprint, where the cellar is"
             );
         }
+    }
+
+    /// Spec 0411: no course of rock stands where the street is paved.
+    #[test]
+    fn no_course_of_rock_stands_in_the_street() {
+        let room = building();
+        let track = crate::village::track(room.reaches);
+        let mut worst: Option<(Aabb, f32)> = None;
+
+        for (piece, _) in pieces(&room) {
+            let over = (piece.max.x.min(track.max.x) - piece.min.x.max(track.min.x))
+                .min(piece.max.z.min(track.max.z) - piece.min.z.max(track.min.z));
+
+            if over > 1e-3 && worst.is_none_or(|(_, was)| over > was) {
+                worst = Some((piece, over));
+            }
+        }
+
+        assert!(
+            worst.is_none(),
+            "a course of rock stands {:?} into the street, which runs {:?} to {:?}",
+            worst.map(|(piece, over)| (piece.min, piece.max, over)),
+            track.min,
+            track.max
+        );
+    }
+
+    /// Spec 0411: and the street brings its own ground, so the cut is not
+    /// a hole.
+    ///
+    /// **The footing and not the rock.** `village::footings` gives every
+    /// thing out there a footing down to the ground under it, and the
+    /// track is one of them. What this asks is that the footing reaches
+    /// the whole of what the cut took, since a footing narrower than the
+    /// street would leave the rim the rock used to hold.
+    #[test]
+    fn the_street_keeps_its_own_footing_where_the_rock_is_cut() {
+        let room = building();
+        let reaches = room.reaches;
+        let track = crate::village::track(reaches);
+        let under = crate::village::footings(reaches)
+            .into_iter()
+            .find(|one| {
+                one.min.x <= track.min.x
+                    && one.max.x >= track.max.x
+                    && one.min.z <= track.min.z
+                    && one.max.z >= track.max.z
+            })
+            .expect("the street has no footing of its own under it");
+
+        assert!(
+            under.max.y >= track.min.y - 1e-3,
+            "the street's footing stops at {:.3} and the street's own slab \
+             starts at {:.3}, so there is air between them",
+            under.max.y,
+            track.min.y
+        );
+        assert!(
+            under.size().y > 0.0,
+            "the street's footing has no depth to it"
+        );
+    }
+
+    /// Spec 0411: and the skirt closes again beside the street, so what
+    /// was cut is the street's own width and not a gap in the rock.
+    ///
+    /// **North of it and not south.** The street is ten metres wide and
+    /// the skirt is eight, so over the nineteen metres where they meet
+    /// the street covers the whole of the south band and arrives at the
+    /// pad's own south west corner, which is what it is supposed to do.
+    /// What has to still be rock is the west skirt past the kerb.
+    #[test]
+    fn the_rock_closes_again_beside_the_street() {
+        let room = building();
+        let track = crate::village::track(room.reaches);
+        let pieces = pieces(&room);
+        let pad = around(&room);
+        let covered = |at: glam::Vec2| {
+            pieces.iter().any(|(piece, _)| {
+                at.x >= piece.min.x
+                    && at.x <= piece.max.x
+                    && at.y >= piece.min.z
+                    && at.y <= piece.max.z
+            })
+        };
+        let mut asked = 0;
+
+        for past in [0.5f32, 2.0, 5.0] {
+            for n in 0..=8 {
+                let at = glam::vec2(
+                    pad.min.x - OUT + (OUT - 0.2) * (n as f32 / 8.0) + 0.1,
+                    track.max.z + past,
+                );
+
+                asked += 1;
+
+                assert!(
+                    covered(at),
+                    "no rock stands at {:?}, which is {:.1} metres north of \
+                     the street and inside the west skirt",
+                    at,
+                    past
+                );
+            }
+        }
+
+        assert_eq!(asked, 27, "the sweep did not walk the skirt");
     }
 }
