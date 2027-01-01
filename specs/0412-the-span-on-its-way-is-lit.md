@@ -10,98 +10,96 @@ could be more clear in the transition between pieces. The final one
 delivering the user to Valhalla is great, the ones between need a little
 more clarity as to what is happening.*
 
-His own answer, in the same message: *the rainbow bridge growing with a
-sparkly kind of glow from where it ends now to where it will end after
-the piece is placed.*
+His own answer, over four tries at it: *a rainbow bridge that grows with
+sparkles on the far edge, not huge colored blocks. Tiny, as detailed as
+the clouds in the sky. A rainbow bridge that magically extends from where
+it started to where it lands, like in a fantasy book or movie.*
 
 ## Behavior
 
 The last span reads because arriving somewhere is its own event. The five
 before it are six seconds of deck winding out of a cut end, and from the
-landing the only thing that moves is the far edge of a road you are
-standing on, which is the one direction you cannot see it move from.
+deck the only thing that moves is the far edge of a road you are standing
+on, which is the one direction you cannot see it move from.
 
-So while a span is winding out, the air between where the deck ends now
-and where it will end is lit. `bridge::kindling` puts `SPARKS` of them
-along that stretch.
+So while a span is winding out, the deck's working edge wears weather of
+its own: a patch of cloud `PUFF_WIDE` metres across, hung on the head,
+lighting itself.
 
-**On the path the head itself takes, which is the only curve that joins
-the two ends.** Spec 0316 made the deck a whole arc at whatever size it
-has reached rather than the finished curve stopped early, so the span on
-its way is not further along this curve: it is a bigger curve that has
-not been drawn yet, and the two heads do not lie on one arc at all. The
-first build of this read the coming head as a point part way along the
-owed arc and hung a line of sparks four hundred and fifty metres above
-the road. What does join the ends is where the head goes over the six
-seconds, which is `deck_at(reaches, 1.0, far)` read at every reach
-between the one the deck has and the one it is owed.
+**A cloud, because nothing else in this engine keeps that grain at a
+distance.** Four mechanisms were built and three of them are why this one
+is. Objects in the air, whatever their size, are blocks: readable at ten
+metres, confetti at a hundred, gone at five hundred, and Jake called them
+huge colored blocks from the deck. A ghost of the arc the bridge is
+growing into is invisible from the deck, because it lies along your line
+of sight. Lifting the deck's own glow reads everywhere but says nothing
+about where the road is going. The fourth was the obvious one, a band of
+tiny specks cut out of a picture and laid along the far edge, and it drew
+nothing at all past about fifty metres: a speck a texel wide is averaged
+with its neighbours at every halving, so by the third mip its alpha is
+under the cutout and the whole band disappears. That is a hard limit on
+sparkle made from a texture. The clouds Jake was comparing it to hold
+their grain because they are marched through per pixel rather than drawn,
+which is the whole of why this is one.
 
-Over a single span that path comes out very nearly straight, so this is
-not about a visible bend. It is about the ends: read any other way the
-two of them are hundreds of metres from the road. A first pass at a test
-for the bend went green against a straight-line control, because a
-straight run in the flat frame comes back curved round the ball, and it
-was dropped rather than weakened.
+**It takes its shape from the same volume the weather does**, at
+`PUFF_GRAIN` metres a turn against the sky's hundreds, so the glitter and
+the clouds over it are one noise at two scales.
 
-They are placed on the ball, as the deck's own corners are. `deck_at`
-answers in the flat frame, and a spark left flat stands tens of metres
-off the road it is lighting.
+**It is its own light.** `sunward` of nought means the march toward the
+sun is not walked and `sunlit` is the whole of its colour, per engine spec
+0157, so the edge glitters at any hour rather than going out at dusk with
+everything else. Valhalla's gold is the same choice and xanadu's spec 0298
+is the argument for it.
 
-A spark rises `SPARK_RISES` off that path over `SPARK_LIVES` seconds and
-goes out, swelling in and shrinking away on a sine so nothing pops, and
-each starts at its own point in that life, so the shower is steady rather
-than a pulse.
+**One colour at a time, turning through the road's own seven.** A cloud
+takes a single colour and the bridge is a rainbow, so the colour walks
+`spectrum` at `PUFF_TURNS` of a turn a second. That is how one colour says
+rainbow.
 
-**A spark's colour is where it stands across the road.** `spectrum` is the
-deck's own seven stops, so a spark on the south edge is the red end and
-one on the north is the violet: the shower is the rainbow arriving rather
-than white sparks over a rainbow, and the span that lands is the thing
-the light was already drawing.
+**A patch and not the weather.** `reach` of nought is a cloud that reaches
+everywhere, which is what every other cloud in this building is. A bridge
+that lit the whole sky would read as a bug in about a second, so the reach
+is held well under a span and the thing is wider than it is thick.
 
-**The stretch shrinks and the count does not.** As the deck comes up the
-same number of sparks covers less of it, so the light gathers ahead of
-the working head and condenses into the road as it arrives. The
-alternative, a fixed density, thins out to nothing at exactly the moment
-the thing is supposed to be landing.
-
-**And one at the far end is bigger than one underfoot.** The stretch runs
-a couple of hundred metres out and several hundred up, so sparks of one
-size are thumbnails at your feet and nothing at all where the span is
-going, which is the half of it Jake asked to be able to see. `SPARK_SWELLS`
-is a concession to the eye, but not only that: the arc the deck is growing
-into is a bigger arc than the one it has, so the road under the far sparks
-really is the wider one.
-
-Nothing is lit when nothing is winding out, which is `laying`'s own
+Nothing stands over a bridge that is not growing, which is `laying`'s own
 answer and not a second account of when a span is on its way.
+
+The volume is not in `sparkle_cloud`'s signature. A `VolumeId` belongs to
+the engine and cannot be made up, so a function that took one would be a
+function no test could call; the caller hangs the shape on afterwards and
+everything else here is held.
 
 ## Acceptance criteria
 
-- Nothing is lit over a bridge that is not growing. —
-  `bridge::tests::nothing_is_lit_over_a_bridge_that_is_not_growing`
-- The light runs from the head of the work to where the span will end,
-  and neither short of it nor past it. —
-  `bridge::tests::the_light_runs_from_the_head_to_where_the_span_will_end`
-- It is carried onto the ball, where the road is. —
-  `bridge::tests::the_light_stands_on_the_road_and_not_beside_it`
-- It closes up as the deck arrives. —
-  `bridge::tests::the_light_closes_up_behind_the_deck`
-- A spark rises off the deck and goes out rather than standing still. —
-  `bridge::tests::a_spark_rises_and_goes_out`
-- Its colour is the deck's own spectrum read across the road. —
-  `bridge::tests::a_spark_wears_the_colour_of_the_road_under_it`
+- Nothing stands over a bridge that is not growing. —
+  `bridge::tests::no_cloud_stands_over_a_bridge_that_is_not_growing`
+- It sits at the deck's working edge, in height and in bearing. —
+  `bridge::tests::the_cloud_stands_at_the_working_edge`
+- It is a patch the size of the work and not the sky. —
+  `bridge::tests::the_cloud_is_a_patch_and_not_the_sky`
+- It carries its own light, so it glows at any hour. —
+  `bridge::tests::the_cloud_is_its_own_light`
+- Its colour turns through the road's own spectrum. —
+  `bridge::tests::the_cloud_turns_through_the_colours_of_the_road`
 
 ### Verified by hand
 
 - The six seconds read as the bridge growing rather than as a far edge
   moving. Answer a room, walk to the crane, work it, and watch from the
-  landing.
+  deck. `--owed` stages a piece in the sling without walking the building,
+  per spec 0413.
 
 ## Out of scope
 
 The last span, which Jake says already reads and which this does not
-treat differently: it gets the same light, and what makes it land is
+treat differently: it gets the same glitter, and what makes it land is
 what was already making it land.
 
 The crane itself, which spec 0353 rebuilt member by member and which is
 not what was unclear.
+
+Leading the edge rather than sitting on it. The patch is centred on the
+head, so it spreads back over road already laid as much as forward into
+the air the road is going into. Jake asked for the other thing
+immediately after seeing this, and it is its own change.

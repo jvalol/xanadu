@@ -7455,30 +7455,25 @@ impl Arcade {
             self.draw_a_member(scene, cube, reaches, &one);
         }
 
-        // and the light over the span on its way, which is what says the
+        // and the glitter over the span on its way, which is what says the
         // bridge is growing rather than that its far edge is moving. Spec
-        // 0412, and Jake's own answer to his own report: *the rainbow
-        // bridge growing with a sparkly kind of glow from where it ends
-        // now to where it will end after the piece is placed.*
+        // 0412, and Jake's own answer to his own report: *a rainbow bridge
+        // that grows with sparkles on the far edge. tiny, as detailed as
+        // the clouds in the sky.*
         //
-        // Pushed where it stands and not hung off the crane: a spark
-        // riding the head would be a spark that moves with the thing it
-        // is waiting for. `kindling` hands back drawn positions, so
-        // there is nothing to place here.
-        for (at, size, colour) in bridge::kindling(
+        // A cloud, because nothing else in this engine keeps that grain at
+        // a distance: see `bridge::sparkle_cloud`. `cloud_field` is the
+        // same volume the weather is cut from, so the glitter and the sky
+        // are the same noise at two scales.
+        if let Some(mut puff) = bridge::sparkle_cloud(
             self.room.reaches,
             self.deck_reaches,
             bridge::reach(&self.trail),
             self.since,
         ) {
-            scene.push_material(
-                cube,
-                &Transform::at(at).with_scale(Vec3::splat(size)),
-                colour.extend(1.0),
-                // a spark is light and has nothing for a highlight to sit
-                // on, which is the deck's own argument one object down
-                aim::NO_SHINE,
-            );
+            puff.shape = self.cloud_field;
+
+            scene.push_cloud(puff);
         }
 
         if let Some((fall, stone)) = bridge::slung(
