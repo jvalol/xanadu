@@ -3073,6 +3073,9 @@ struct Arcade {
     /// How long since the view was last tilted by hand, in seconds.
     /// `DECK_LETS_GO`, and nothing else reads it.
     tilted_since: f32,
+    /// How long since the gantry last finished laying a span, which is
+    /// how far up it has fetched the next one. See `GANTRY_HAULS`.
+    hauled_since: f32,
     /// How fast the deck is winding out, in reach a second. Spec 0352:
     /// the ride gets up to pace and comes off it again, and a press while
     /// one is already going out is the same journey gone longer, so the
@@ -3759,6 +3762,7 @@ impl Arcade {
             deck_reaches,
             deck_built: deck_reaches,
             tilted_since: f32::MAX,
+            hauled_since: f32::MAX,
             deck_pace: 0.0,
             spans_sounded,
             remembers: None,
@@ -5049,6 +5053,14 @@ impl Arcade {
         }
 
         self.tilted_since += dt;
+
+        // **Nought while a span is going down**, so the fetch starts
+        // from the frame the lay ends on and the stone carries straight
+        // on from where it was left.
+        self.hauled_since = match bridge::laying(self.deck_reaches, bridge::reach(&self.trail)) {
+            Some(_) => 0.0,
+            None => self.hauled_since + dt,
+        };
 
         // and a body that has fallen out of the world is given the door
         // back rather than falling for ever. Spec 0018, and after `went` so
@@ -7523,7 +7535,11 @@ impl Arcade {
             self.room.reaches,
             self.deck_reaches,
             self.trail.owes(),
-            bridge::laying(self.deck_reaches, bridge::reach(&self.trail)),
+            bridge::laying(self.deck_reaches, bridge::reach(&self.trail))
+                // **Only where there is one to fetch.** A crane with
+                // nothing owed hauls nothing up, and `slung` reads a
+                // stone on the line as a stone to lay.
+                .or_else(|| (self.trail.owes() > 0).then(|| bridge::hauling(self.hauled_since))?),
         ) {
             for (box_, paint) in [(fall, aim::WORK_FALL), (stone, aim::PIER)] {
                 scene.push_plain(

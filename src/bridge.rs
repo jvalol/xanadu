@@ -5290,6 +5290,43 @@ pub const SHEAVE_WIDE: f32 = 0.84;
 pub const FALL_THICK: f32 = 0.1;
 
 /// How far below the jib the slung stone hangs.
+/// How long the crane takes to fetch the next piece up, in seconds.
+///
+/// **Because it used to arrive all at once.** Jake, 2027-01-01: *the
+/// gantry reloading with a pop is the most noticeable thing.* The
+/// stone's height came straight off `laying`, so the frame a span
+/// landed on, the stone stopped being two metres above the deck and
+/// started being under the jib, with nothing in between. Measured at
+/// the gantry, that one frame moved nine times what the frames either
+/// side of it did.
+///
+/// It goes up the way it came down and out of the same place: at the
+/// bottom of its travel the stone is behind the parapet, which is what
+/// takes the laid one out of sight, so the next one rises out from
+/// behind the same stone rather than appearing in open air. Nothing on
+/// this crane arrives or leaves where you can see it happen.
+///
+/// Slower than the eye wants to wait and faster than the six seconds a
+/// lay takes, so it is plainly the machine resetting rather than part
+/// of the work.
+pub const GANTRY_HAULS: f32 = 1.4;
+
+/// How far down the stone hangs while the crane is fetching it up, from
+/// one at the deck to nought under the jib.
+///
+/// **The lay's own number run backwards**, so the stone goes up the
+/// line it came down and there is only ever one path for it to be on.
+/// Smoothstepped, so it neither starts nor stops with a jerk.
+pub fn hauling(since: f32) -> Option<f32> {
+    if !(0.0..GANTRY_HAULS).contains(&since) {
+        return None;
+    }
+
+    let up = since / GANTRY_HAULS;
+
+    Some(1.0 - up * up * (3.0 - 2.0 * up))
+}
+
 pub const SLUNG_DROP: f32 = 2.3;
 
 /// How much of that drop is rigging rather than fall: the block the rope
@@ -6503,6 +6540,81 @@ pub mod tests {
     /// margin, without any test having to name a number of its own.
     fn watching_from_afar() -> Vec3 {
         crate::world::middle()
+    }
+
+    /// Spec 0418: the crane fetches the next piece up rather than
+    /// finding it under the jib.
+    ///
+    /// Jake: *the gantry reloading with a pop is the most noticeable
+    /// thing.*
+    ///
+    /// **Measured as the stone's drop below the head** rather than as
+    /// its height. The head climbs four hundred metres while a span
+    /// winds out, which swamps the two or three the stone itself moves;
+    /// what the reload is about is where the stone hangs on its line,
+    /// and that is what this reads.
+    #[test]
+    fn the_crane_fetches_the_next_piece_up() {
+        // **Frame by frame at sixty a second**, driven by `winding`
+        // itself, because a reload is quick or slow against the clock
+        // and not against its own length: a fetch done in a twentieth
+        // of a second is the pop back, and walking it in its own
+        // fractions would call that smooth.
+        let dt = 1.0 / 60.0;
+        let span = 1.0 / (crate::trail::Asked::every().len() + 1) as f32;
+        let owed = span * 4.0;
+
+        let mut drawn = owed - span;
+        let mut pace = 0.0;
+        let mut since = 0.0;
+        let mut landed = 0;
+        let mut drops = Vec::new();
+
+        for _ in 0..((WINDS + 4.0) / dt) as usize {
+            // wound first and read once, the way the building does
+            // it: reading `laying` before the wind and using it after
+            // is a frame with the stone in two places
+            (drawn, pace) = winding(drawn, owed, pace, dt);
+            let down = match laying(drawn, owed) {
+                Some(gone) => {
+                    since = 0.0;
+                    Some(gone)
+                }
+                None => {
+                    if landed == 0 {
+                        landed = drops.len();
+                    }
+                    since += dt;
+                    hauling(since)
+                }
+            };
+            // one more span owed, which is the whole of the reload's case
+            let (_, stone) =
+                slung(REACHES, drawn, 1, down).expect("a span is owed, so a stone hangs");
+
+            drops.push(head(REACHES, drawn).y - stone.center().y);
+        }
+
+        let step = drops
+            .windows(2)
+            .map(|two| (two[1] - two[0]).abs())
+            .fold(0.0f32, f32::max);
+        let travel = drops[landed] - drops[drops.len() - 1];
+
+        assert!(
+            travel > 1.0,
+            "the stone is fetched up {:.3} metres, which is no fetch at all",
+            travel
+        );
+
+        // **A fiftieth of the travel in one step**, against a reload
+        // that used to do the whole of it in one.
+        assert!(
+            step < travel / 50.0,
+            "the stone moves {:.3} metres on its line in one step, of the {:.3} it travels",
+            step,
+            travel
+        );
     }
 
     /// Spec 0412: the growing edge wears weather of its own, and a
