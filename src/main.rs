@@ -7418,6 +7418,32 @@ impl Arcade {
             self.draw_a_member(scene, cube, reaches, &one);
         }
 
+        // and the light over the span on its way, which is what says the
+        // bridge is growing rather than that its far edge is moving. Spec
+        // 0412, and Jake's own answer to his own report: *the rainbow
+        // bridge growing with a sparkly kind of glow from where it ends
+        // now to where it will end after the piece is placed.*
+        //
+        // Pushed where it stands and not hung off the crane: a spark
+        // riding the head would be a spark that moves with the thing it
+        // is waiting for. `kindling` hands back drawn positions, so
+        // there is nothing to place here.
+        for (at, size, colour) in bridge::kindling(
+            self.room.reaches,
+            self.deck_reaches,
+            bridge::reach(&self.trail),
+            self.since,
+        ) {
+            scene.push_material(
+                cube,
+                &Transform::at(at).with_scale(Vec3::splat(size)),
+                colour.extend(1.0),
+                // a spark is light and has nothing for a highlight to sit
+                // on, which is the deck's own argument one object down
+                aim::NO_SHINE,
+            );
+        }
+
         if let Some((fall, stone)) = bridge::slung(
             self.room.reaches,
             self.deck_reaches,

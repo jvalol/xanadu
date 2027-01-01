@@ -5756,6 +5756,105 @@ pub fn laying(drawn: f32, owed: f32) -> Option<f32> {
     Some((1.0 - (owed - drawn) / span).clamp(0.0, 1.0))
 }
 
+/// How many sparks stand over the span that is winding out.
+///
+/// **A count and not a density.** The stretch they cover shrinks as the
+/// deck comes up, so a fixed number gathers ahead of the working head and
+/// condenses into the road as it lands. A fixed density does the opposite
+/// and thins to nothing at the moment the thing is supposed to arrive.
+pub const SPARKS: usize = 140;
+
+/// How far one rises off the coming deck before it goes out, and how much
+/// of the road's own width they scatter over.
+pub const SPARK_RISES: f32 = 1.6;
+pub const SPARK_SPREAD: f32 = 0.92;
+
+/// How big one is at its brightest, at the head of the work, and how
+/// much bigger at the far end of the stretch.
+///
+/// **Because the far end is the point of it.** The stretch runs a couple
+/// of hundred metres out and several hundred up, so a spark of one size
+/// is a thumbnail underfoot and nothing at all where the span is going.
+/// Growing them along it holds the far end readable, and it is not only
+/// a trick for the eye: the arc the deck is growing into is a bigger arc
+/// than the one it has, so the road under the far sparks really is
+/// wider than the road under the near ones.
+pub const SPARK_SIZE: f32 = 0.55;
+pub const SPARK_SWELLS: f32 = 3.0;
+
+/// How long one takes to rise and go out, in seconds.
+pub const SPARK_LIVES: f32 = 1.9;
+
+/// How hard one burns.
+///
+/// **Past one, so it answers to nothing.** A colour under one is a face
+/// taking the hour, and at this height in the evening that is a grey
+/// bead on a string. This is the arcade's own neon number.
+pub const SPARK_BURNS: f32 = 3.2;
+
+/// The light over the span that is being laid: where each spark is, how
+/// big it is now, and what colour. Spec 0412.
+///
+/// **From where the deck has got to, to where it will end.** Jake's own
+/// words for what was missing in the five spans before the last one.
+/// The line they stand on is where the head of the work travels over
+/// the six seconds, which is a curve of its own and the one thing that
+/// actually joins the two ends.
+///
+/// **And its colour is where it stands across the road.** `spectrum` is
+/// the deck's own seven stops, so the shower is the rainbow arriving
+/// rather than white sparks over a rainbow.
+///
+/// Read off `laying` and the two reaches rather than clocked again, which
+/// is that function's own reason: what the trail owes and what the deck
+/// has arrived at are already the two numbers for these six seconds.
+pub fn kindling(reaches: f32, drawn: f32, owed: f32, since: f32) -> Vec<(Vec3, f32, Vec3)> {
+    if laying(drawn, owed).is_none() {
+        return Vec::new();
+    }
+
+    let mut out = Vec::with_capacity(SPARKS);
+
+    for n in 0..SPARKS {
+        // off the spark's own number, so one frame's shower is the next
+        // one's and nothing has to be remembered
+        let jitter = |by: f32| (((n as f32 + 1.0) * by).sin() * 43758.547).fract().abs();
+        let share = (n as f32 + jitter(12.9898)) / SPARKS as f32;
+        let far = drawn + (owed - drawn) * share.clamp(0.0, 1.0);
+        // **The head of the arc that reaches `far`, and not a point
+        // part way along the arc that is owed.** Spec 0316: the deck is
+        // a whole arc at whatever size it has got to rather than the
+        // finished curve stopped early, so there is no stretch of one
+        // curve joining the two ends. What does join them is where the
+        // head itself goes, which is this read at every reach between.
+        let middle = deck_at(reaches, 1.0, far);
+        let across = jitter(78.233);
+        // each starts at its own point in its life, so the shower is
+        // steady rather than a pulse
+        let life = ((since / SPARK_LIVES) + jitter(37.719)).fract();
+
+        out.push((
+            // **Carried onto the ground, which the deck's own vertices
+            // are.** `deck_at` answers in the flat frame and `ribbon`
+            // runs every corner of the road through `world::placed`
+            // before it draws it, so a spark left flat stands tens of
+            // metres off the road it is lighting. Checked rather than
+            // reasoned: the first build of this drew a dotted line in
+            // clear sky beside the bridge.
+            crate::world::placed(
+                middle
+                    + Vec3::Z * ((across - 0.5) * WIDE * SPARK_SPREAD)
+                    + Vec3::Y * (life * SPARK_RISES),
+            ),
+            // swelling in and shrinking away, so nothing pops
+            SPARK_SIZE * (1.0 + SPARK_SWELLS * share) * (life * std::f32::consts::PI).sin(),
+            spectrum(across) * SPARK_BURNS,
+        ));
+    }
+
+    out
+}
+
 /// Where the stone hanging off the jib is: the fall, then the stone.
 ///
 /// `down` is [`laying`]'s answer: `None` for a stone waiting to be laid,
@@ -6337,6 +6436,247 @@ pub mod tests {
     use super::*;
 
     const REACHES: f32 = 20.0;
+
+    /// Spec 0412: the span on its way is lit, and a finished one is not.
+    ///
+    /// The two reaches a laying bridge has: three spans down of six, and
+    /// the fourth a third of the way in.
+    fn mid_lay() -> (f32, f32) {
+        let span = 1.0 / (crate::trail::Asked::every().len() + 1) as f32;
+        let owed = span * 4.0;
+
+        (owed - span * 0.67, owed)
+    }
+
+    #[test]
+    fn nothing_is_lit_over_a_bridge_that_is_not_growing() {
+        for (drawn, owed) in [(0.0, 0.0), (0.5, 0.5), (1.0, 1.0), (0.6, 0.4)] {
+            assert!(
+                kindling(REACHES, drawn, owed, 3.0).is_empty(),
+                "nothing is winding out at {} of {} and something was lit",
+                drawn,
+                owed
+            );
+        }
+
+        let (drawn, owed) = mid_lay();
+
+        assert_eq!(
+            kindling(REACHES, drawn, owed, 3.0).len(),
+            SPARKS,
+            "a span is winding out and nothing was lit"
+        );
+    }
+
+    #[test]
+    fn the_light_runs_from_the_head_to_where_the_span_will_end() {
+        let (drawn, owed) = mid_lay();
+        // the two ends, as the rest of the file knows them: the head of
+        // the arc the deck has, and the head of the arc it is owed
+        let ends = [
+            crate::world::placed(deck_at(REACHES, 1.0, drawn)),
+            crate::world::placed(deck_at(REACHES, 1.0, owed)),
+        ];
+        // **A spark's own offsets, plus the gap between two of them.**
+        // It sits off its point by its rise and half the road's width,
+        // and the nearest one to an end is up to a couple of shares
+        // short of it, since each share carries its own jitter.
+        let slack = SPARK_RISES
+            + WIDE * SPARK_SPREAD * 0.5
+            + ends[0].distance(ends[1]) * 2.0 / SPARKS as f32;
+        let lit = kindling(REACHES, drawn, owed, 3.0);
+
+        for (which, end) in ends.iter().enumerate() {
+            let nearest = lit
+                .iter()
+                .map(|(at, _, _)| at.distance(*end))
+                .fold(f32::INFINITY, f32::min);
+
+            assert!(
+                nearest <= slack,
+                "end {} of the stretch is {:.1} m from the nearest spark, over {:.1}",
+                which,
+                nearest,
+                slack
+            );
+        }
+
+        // and nothing past either end, which is the half that says the
+        // light is a promise of this span and not of the whole climb
+        let whole = ends[0].distance(ends[1]);
+
+        for (at, _, _) in &lit {
+            let along = at.distance(ends[0]) + at.distance(ends[1]);
+
+            assert!(
+                along <= whole + slack * 2.0,
+                "a spark at {:?} stands {:.1} m off the stretch's own {:.1}",
+                at,
+                along - whole,
+                whole
+            );
+        }
+    }
+
+    #[test]
+    fn the_light_stands_on_the_road_and_not_beside_it() {
+        // **Because the first build of this did stand beside it.**
+        // `deck_at` answers in the flat frame and every corner of the
+        // deck is drawn through `world::placed`, so sparks left flat hung
+        // in clear sky a long way off the bridge.
+        let (drawn, owed) = mid_lay();
+        let flat = deck_at(REACHES, 1.0, owed);
+        let placed = crate::world::placed(flat);
+        let apart = flat.distance(placed);
+
+        assert!(
+            apart > 10.0,
+            "this world bends the far head by {:.1} m, too little for this test to say anything",
+            apart
+        );
+
+        let nearest = |to: Vec3| {
+            kindling(REACHES, drawn, owed, 3.0)
+                .iter()
+                .map(|(at, _, _)| at.distance(to))
+                .fold(f32::INFINITY, f32::min)
+        };
+
+        assert!(
+            nearest(placed) < nearest(flat),
+            "the light is nearer the flat frame's far head than the drawn one's"
+        );
+    }
+
+    #[test]
+    fn the_light_closes_up_behind_the_deck() {
+        // the same count over a shorter and shorter stretch, which is
+        // what makes it gather into the road rather than thin out
+        let span = 1.0 / (crate::trail::Asked::every().len() + 1) as f32;
+        let owed = span * 4.0;
+        let mut was = f32::INFINITY;
+
+        for back in [0.9, 0.6, 0.3, 0.1] {
+            let lit = kindling(REACHES, owed - span * back, owed, 3.0);
+            let ends = lit.iter().map(|(at, _, _)| *at).fold(
+                (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+                |(low, high), at| (low.min(at), high.max(at)),
+            );
+            let over = ends.0.distance(ends.1);
+
+            assert!(
+                over < was,
+                "with {} of a span still to lay the light covers {:.1} m, no less than the {:.1} it covered with more",
+                back,
+                over,
+                was
+            );
+
+            was = over;
+        }
+    }
+
+    #[test]
+    fn a_spark_rises_and_goes_out() {
+        let (drawn, owed) = mid_lay();
+        // one spark followed through a whole life, which is the one
+        // thing a single frame cannot show
+        let watch = |since: f32| {
+            let (at, size, _) = kindling(REACHES, drawn, owed, since)[0];
+
+            (at, size)
+        };
+        // **A whole life and a bit, sampled.** Where in its life this
+        // spark starts is its own jitter, so a run from nought to
+        // `SPARK_LIVES` begins and ends at the same point of it: what
+        // the test can say is that over that long it is seen at its
+        // brightest and seen gone out, not that it is out at the end.
+        let steps = 40;
+        let (mut biggest, mut least) = (0.0f32, f32::INFINITY);
+        let mut stood = Vec::with_capacity(steps + 1);
+
+        for n in 0..=steps {
+            let since = SPARK_LIVES * n as f32 / steps as f32;
+            let (at, size) = watch(since);
+
+            biggest = biggest.max(size);
+            least = least.min(size);
+            stood.push(at);
+        }
+
+        // **The widest it gets apart from itself**, which over a whole
+        // life is the bottom of the rise against the top of it. Measured
+        // against where it was at nought it would be short by however
+        // far into its own life this spark starts.
+        let climbed = stood
+            .iter()
+            .flat_map(|one| stood.iter().map(move |other| one.distance(*other)))
+            .fold(0.0f32, f32::max);
+        let last = least;
+
+        assert!(
+            biggest > SPARK_SIZE * 0.9,
+            "the brightest this spark got was {:.2}, under the {:.2} it is meant to reach",
+            biggest,
+            SPARK_SIZE
+        );
+        assert!(
+            last < biggest * 0.1,
+            "the smallest it ever got was {:.2} across, against {:.2} at its brightest: it never goes out",
+            last,
+            biggest
+        );
+        assert!(
+            climbed > SPARK_RISES * 0.8,
+            "it rose {:.2} m over its life, short of the {:.2} it is meant to",
+            climbed,
+            SPARK_RISES
+        );
+    }
+
+    #[test]
+    fn a_spark_wears_the_colour_of_the_road_under_it() {
+        let (drawn, owed) = mid_lay();
+        let lit = kindling(REACHES, drawn, owed, 3.0);
+        // every one of them is a stop of the deck's own spectrum and not
+        // white, and between them they wear the whole of it
+        let stops: Vec<Vec3> = (0..BANDS)
+            .map(|n| spectrum(n as f32 / (BANDS - 1) as f32) * SPARK_BURNS)
+            .collect();
+        let mut worn = [false; BANDS];
+
+        for (_, _, colour) in &lit {
+            let (which, off) = stops
+                .iter()
+                .enumerate()
+                .map(|(n, stop)| (n, (*colour - *stop).length()))
+                .fold(
+                    (0, f32::INFINITY),
+                    |best, one| {
+                        if one.1 < best.1 {
+                            one
+                        } else {
+                            best
+                        }
+                    },
+                );
+
+            assert!(
+                off < SPARK_BURNS,
+                "a spark is {:?}, nothing like any stop of the deck's spectrum",
+                colour
+            );
+
+            worn[which] = true;
+        }
+
+        assert!(
+            worn.iter().filter(|one| **one).count() >= BANDS - 1,
+            "the shower wears {} of the road's {} colours",
+            worn.iter().filter(|one| **one).count(),
+            BANDS
+        );
+    }
 
     /// How far a vertex read back through [`as_cut`] is allowed to be from
     /// the profile it was cut to.
