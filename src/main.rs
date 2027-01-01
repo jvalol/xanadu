@@ -7509,6 +7509,7 @@ impl Arcade {
         // are the same noise at two scales.
         if let Some(mut puff) = bridge::sparkle_cloud(
             self.room.reaches,
+            self.looking_from(),
             self.deck_reaches,
             bridge::reach(&self.trail),
             self.since,
