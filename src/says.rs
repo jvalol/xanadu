@@ -90,6 +90,12 @@ pub const OPTIONS: Options = Options {
             says: "the bridge standing at this many of its six spans, with the rooms that paid for them answered. Nothing from this run is kept",
         },
         Asked {
+            name: "--owed",
+            also: "",
+            takes: "<one to six>",
+            says: "this many pieces waiting in the crane's sling, answered and not yet laid, so the gantry works the moment you reach it. Nothing from this run is kept",
+        },
+        Asked {
             name: "--forget",
             also: "",
             takes: "",

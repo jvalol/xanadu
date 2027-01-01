@@ -777,6 +777,49 @@ fn spans_asked() -> Option<usize> {
         .map(|many| many.clamp(1, bridge::SPANS))
 }
 
+/// The trail a run opens with: `lay` rooms answered and laid, and
+/// `owed` more answered and waiting in the sling.
+///
+/// **Its own function so the flags can be tested.** The two of them are
+/// one account of where the building has got to, and the reading that
+/// matters, `--spans 5 --owed 6`, is of both at once.
+fn opening_trail(lay: usize, owed: usize) -> trail::Trail {
+    let mut trail = trail::Trail::new();
+
+    for one in trail::Asked::every().iter().take(lay) {
+        trail.gave(*one);
+        trail.lay_one();
+    }
+
+    // **`take` past the end is what is left**, so asking for more
+    // pieces than remain is every one that remains rather than a
+    // refusal: the rest of them is the useful reading of it.
+    for one in trail::Asked::every().iter().skip(lay).take(owed) {
+        trail.gave(*one);
+    }
+
+    trail
+}
+
+/// How many pieces wait in the crane's sling when the run opens.
+/// `--owed <n>`, one to [`bridge::SPANS`].
+///
+/// **Because the only state worth looking at was the one with no flag.**
+/// Spec 0413. `--spans n` answers n rooms and lays n, and `--done`
+/// answers and lays the lot, both on the reasoning that a building
+/// reported done is a building with the bridge standing. That leaves the
+/// six seconds a span takes to wind out, which spec 0412 lit, reachable
+/// only by playing up to it: Jake at the gantry with `--spans 2` and the
+/// plate reading *the sling is empty*.
+///
+/// Like `--spans`, the run does not save.
+fn owed_asked() -> usize {
+    blitzkit::one_argument("--owed")
+        .and_then(|said| said.trim().parse::<usize>().ok())
+        .map(|many| many.clamp(1, bridge::SPANS))
+        .unwrap_or(0)
+}
+
 /// Whether this run opens with nothing answered, whatever the building
 /// remembers. `--forget`.
 ///
@@ -3125,7 +3168,6 @@ impl Arcade {
         // everything which reads the trail sees one account of a building
         // that has been done.
         let trail = {
-            let mut trail = trail::Trail::new();
             // **And laid, since spec 0314.** Done means the building is
             // done, and since the crane that is two things: every room
             // answered and every span standing. Giving without laying
@@ -3141,12 +3183,7 @@ impl Arcade {
                 (None, false) => 0,
             };
 
-            for one in trail::Asked::every().iter().take(lay) {
-                trail.gave(*one);
-                trail.lay_one();
-            }
-
-            trail
+            opening_trail(lay, owed_asked())
         };
         // **And how far the deck has come, from the same place.** Spec
         // 0119: what the trail owes and what has arrived are two numbers
@@ -25945,6 +25982,69 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+
+    /// Spec 0413: a piece waiting in the sling, so the six seconds spec
+    /// 0412 lit can be looked at without playing up to them.
+    #[test]
+    fn a_piece_asked_for_waits_in_the_sling() {
+        let trail = opening_trail(1, 1);
+
+        assert_eq!(trail.laid().len(), 1, "one span should be standing");
+        assert_eq!(
+            trail.given().len(),
+            2,
+            "one room answered and one more in the sling"
+        );
+        assert!(
+            bridge::reach(&trail) < 1.0,
+            "a trail with a piece in the sling should not owe the whole bridge"
+        );
+    }
+
+    #[test]
+    fn the_pieces_in_the_sling_are_the_ones_not_already_laid() {
+        let every = trail::Asked::every();
+        let trail = opening_trail(2, 2);
+
+        assert_eq!(trail.laid(), &every[..2], "the first two should be laid");
+        assert_eq!(
+            trail.given(),
+            &every[..4],
+            "the next two should be the ones in the sling, and no room twice"
+        );
+    }
+
+    #[test]
+    fn asking_for_more_pieces_than_remain_leaves_the_trail_whole() {
+        let every = trail::Asked::every();
+        let trail = opening_trail(every.len() - 1, bridge::SPANS);
+
+        assert_eq!(
+            trail.given().len(),
+            every.len(),
+            "every room should be answered and none of them twice"
+        );
+        assert_eq!(
+            trail.laid().len(),
+            every.len() - 1,
+            "the one left should still be in the sling"
+        );
+    }
+
+    #[test]
+    fn a_run_that_is_not_owed_anything_stands_where_it_stood() {
+        for lay in 0..=trail::Asked::every().len() {
+            let trail = opening_trail(lay, 0);
+
+            assert_eq!(
+                trail.given().len(),
+                trail.laid().len(),
+                "asked for no pieces, a run of {} should lay everything it gives",
+                lay
+            );
+            assert_eq!(trail.laid().len(), lay, "and should lay {} of them", lay);
+        }
+    }
     use super::*;
 
     /// How long to hold `w` from the door to be standing in front of the
