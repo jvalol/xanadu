@@ -57,13 +57,6 @@ pub const WIDE: f32 = 6.0;
 pub const BANDS: usize = 7;
 pub const DEEP: f32 = 0.35;
 
-/// How many pieces the drawn deck is cut into.
-///
-/// Only the drawing. What holds you up is [`treads`], which is a different
-/// and much finer list for a different reason, and both come out of
-/// [`high`] so there is one curve rather than two.
-pub const PIECES: usize = 48;
-
 /// How long one tread of the collider is.
 ///
 /// **Coarse, because nothing walks on them.** Spec 0296: the deck is
@@ -3063,18 +3056,36 @@ pub fn kerb_mesh(reaches: f32, side: f32, reach: f32) -> blitzkit::mesh::MeshDat
     // What that filter actually did was stop the rail a metre of drop
     // early.
     let runs: Vec<_> = kerb_runs(reach).into_iter().collect();
+    // **The deck's own stations, and not a count of the bar's.** Jake:
+    // *can't the mesh of the rails match the mesh of the bridge itself
+    // so its triangles match up perfectly?* See [`stations_along`]. A
+    // run's own two ends go in as well, since a run is a span or a
+    // joint and those fall wherever the trail puts them.
+    let all = stations_along(reaches, reach);
     let mut mesh = blitzkit::mesh::MeshData::new(Vec::new(), Vec::new());
 
     for (from, to, slot) in &runs {
         let (from, to, slot) = (*from, *to, *slot);
-        let steps = (((to - from) * PIECES as f32).ceil() as u32).max(1);
+        let marks = cut_between(&all, from, to);
+        let steps = (marks.len() - 1) as u32;
+        // **Piecewise straight in `u`, rather than a lookup.**
+        // `surface` works its normals out by sampling either side of a
+        // point, so the closure has to answer between the stations as
+        // well as at them or every normal on the bar is the difference
+        // of two equal numbers.
+        let along_at = |u: f32| {
+            let place = (u * steps as f32).clamp(0.0, steps as f32);
+            let piece = (place.floor() as usize).min(marks.len() - 2);
+
+            marks[piece] + (marks[piece + 1] - marks[piece]) * (place - piece as f32)
+        };
         let mut run = blitzkit::mesh::MeshData::new(Vec::new(), Vec::new());
 
         for pair in round.windows(2) {
             let ((from_z, from_up), (to_z, to_up)) = (pair[0], pair[1]);
 
             run.extend(&blitzkit::mesh::MeshData::surface(steps, 1, |u, v| {
-                let along = from + (to - from) * u;
+                let along = along_at(u);
 
                 // carried onto the ground, per spec 0136. `surface` works
                 // its normals out of this closure by sampling round each
@@ -3400,32 +3411,144 @@ pub fn deck_at(reaches: f32, along: f32, far: f32) -> Vec3 {
 /// The same, stopping where the bridge has got to. Spec 0117.
 ///
 /// **The cut end is put exactly at the reach**, rather than at the last
-/// whole piece it passed. `PIECES` is 48 over eleven hundred metres, so
-/// rounding to one would jump the end twenty three metres at a time while a
-/// span winds in, which is a thing lurching rather than growing.
+/// whole piece it passed: [`stations_along`] walks nought to one of
+/// whatever the bridge has reached, so the end is the end. It was a
+/// list of 48 even pieces over eleven hundred metres, and rounding the
+/// end to one of those would jump it twenty three metres at a time
+/// while a span winds in, which is a thing lurching rather than
+/// growing.
 pub fn stations(reaches: f32, reach: f32) -> Vec<Vec3> {
-    let (from, to) = (0.0, 1.0);
-    let at = |along: f32| deck_at(reaches, along, reach);
-    let near = |one: &Vec3, other: &Vec3| (one.x - other.x).abs() <= 1e-4;
-    let mut out = vec![at(from)];
+    stations_along(reaches, reach)
+        .into_iter()
+        .map(|along| deck_at(reaches, along, reach))
+        .collect()
+}
 
-    for n in 0..=PIECES {
-        let along = n as f32 / PIECES as f32;
+/// How far the drawn bridge may leave the curve it is swept along, in
+/// metres.
+///
+/// **A tenth of the rail's own thickness.** Jake, off a clip riding up:
+/// *the guardrails should be perfectly curved with the bridge, they
+/// look like clear segments with angled joints.* A chord that stays
+/// well inside the bar can have no facet standing proud of it, however
+/// many of them there are, and the bar is the thinnest thing swept
+/// along this curve, so what hides inside the bar hides inside the deck
+/// too.
+pub const DRAWN_WITHIN: f32 = KERB_THICK / 10.0;
 
-        if along <= from || along >= to {
-            continue;
+/// How finely the curve is read while the stations are chosen.
+///
+/// Stations land on this grid, so it is also the shortest piece the
+/// drawing can have. At the reach of the finished bridge it is a metre
+/// and a half, against the three and a half metres the crest asks for.
+pub const STATION_GRID: usize = 2048;
+
+/// Where the drawn stations fall along the run, as shares of it.
+///
+/// **One list, and the deck and the rail both walk it.** Jake: *can't
+/// the mesh of the rails match the mesh of the bridge itself so its
+/// triangles match up perfectly?* They can and now they do: [`stations`]
+/// is this mapped onto the deck and [`kerb_mesh`] sweeps the same
+/// shares, so the two cannot fall out of step. They were two lists of
+/// one thing, which is the fault this building keeps finding.
+///
+/// **Placed where the bend asks for one, not every so far along.** This
+/// was `PIECES` evenly spaced, 48 of them over twelve hundred metres,
+/// and the curve does not want them evenly: between [`LEVELS_AT`] and
+/// the head the climb lets go of its slope and closes to a radius of 32
+/// metres, while nine tenths of the deck is nearly straight. Evenly
+/// spread, the rail left its curve by 2.25 metres on a bar half a metre
+/// thick and a joint turned through as much as 18.6 degrees. Evenly
+/// spread finely enough to fix that took 320 of them, six times the
+/// work for a curve that only bends in one place.
+///
+/// So there is no count. A piece runs on until the curve would leave
+/// its chord by more than [`DRAWN_WITHIN`], and then a station goes in.
+/// Close together at the crest, far apart along the straight, and the
+/// number of them is an answer rather than a setting.
+///
+/// **Read on the globe and not in the flat frame**, per spec 0136,
+/// which is what makes the straight parts come out at forty-odd metres
+/// rather than unbounded: a deck that is straight in the flat frame is
+/// still bent round the ball, and that bend is the one that decides the
+/// spacing where the bridge's own has run out.
+pub fn stations_along(reaches: f32, reach: f32) -> Vec<f32> {
+    // **Worked out once and handed out four times.** The deck, the
+    // soffit and both kerbs are rebuilt in the same frame off the same
+    // two numbers, and the walk below is the dearest part of any of
+    // them: asked four times it was 0.59 of the 0.79 milliseconds the
+    // rebuild took. Keyed on the bits of both arguments, which is the
+    // whole of what the answer depends on.
+    /// The two arguments as the bits they are, and the answer.
+    type Worked = ((u32, u32), Vec<f32>);
+
+    thread_local! {
+        static LAST: std::cell::RefCell<Option<Worked>> = const { std::cell::RefCell::new(None) };
+    }
+
+    let key = (reaches.to_bits(), reach.to_bits());
+
+    if let Some(had) = LAST.with_borrow(|last| match last {
+        Some((was, out)) if *was == key => Some(out.clone()),
+        _ => None,
+    }) {
+        return had;
+    }
+
+    let at = |along: f32| crate::world::placed(deck_at(reaches, along, reach));
+    let fine: Vec<Vec3> = (0..=STATION_GRID)
+        .map(|n| at(n as f32 / STATION_GRID as f32))
+        .collect();
+    let mut out = vec![0.0f32];
+    let mut from = 0usize;
+
+    while from < STATION_GRID {
+        let mut to = from + 1;
+
+        while to < STATION_GRID && leaves(&fine[from..=to + 1]) <= DRAWN_WITHIN {
+            to += 1;
         }
 
-        out.push(at(along));
+        out.push(to as f32 / STATION_GRID as f32);
+        from = to;
     }
 
-    let end = at(to);
-
-    if !out.last().is_some_and(|one| near(one, &end)) {
-        out.push(end);
-    }
+    LAST.with_borrow_mut(|last| *last = Some((key, out.clone())));
 
     out
+}
+
+/// The stations between two points along the run, with both ends in.
+///
+/// **Said once**, because the test that holds the rail to its curve has
+/// to walk the stations the sweep actually uses.
+pub fn cut_between(all: &[f32], from: f32, to: f32) -> Vec<f32> {
+    let mut marks = vec![from];
+
+    marks.extend(
+        all.iter()
+            .copied()
+            .filter(|along| *along > from && *along < to),
+    );
+    marks.push(to);
+    marks
+}
+
+/// How far a stretch of the curve leaves the chord drawn across it.
+fn leaves(run: &[Vec3]) -> f32 {
+    let (begins, ends) = (run[0], run[run.len() - 1]);
+    let line = ends - begins;
+    let long = line.length();
+
+    if long <= 1e-6 {
+        return 0.0;
+    }
+
+    let way = line / long;
+
+    run.iter()
+        .map(|one| (*one - begins).cross(way).length())
+        .fold(0.0, f32::max)
 }
 
 /// What every bit of the deck is multiplied by.
@@ -3558,10 +3681,11 @@ pub const BANK_ACROSS: u32 = 16;
 /// And how many along, over the bank's own stretch and not the whole run.
 ///
 /// **Because the first build was stretched over the hundred metres.** The
-/// surface ran `PIECES` steps from the foot to the far end of the bridge
-/// while everything it drew was in the first ten, so the bank itself got
-/// five of those steps: a ten metre heap in five facets, which is why it
-/// read as poured rather than piled. Its own stretch, its own steps.
+/// surface ran the deck's own steps from the foot to the far end of the
+/// bridge while everything it drew was in the first ten, so the bank
+/// itself got five of them: a ten metre heap in five facets, which is
+/// why it read as poured rather than piled. Its own stretch, its own
+/// steps.
 ///
 /// **And enough of them to resolve its own edge.** At forty they were
 /// 0.48 metres apart and [`bank_rim`] wobbles at up to 9.1 radians a
@@ -4502,11 +4626,14 @@ fn ribbon(reaches: f32, soffit: bool, to: f32) -> blitzkit::mesh::MeshData {
             // how the deck lies here, which is the slope of the curve: the
             // cross-section stands square to it rather than square to the
             // world, or the deck is thicker where it is steeper
-            // **Where this station actually is along the run**, and not its
-            // place in the list over `PIECES`. Spec 0117 cuts the deck at
-            // the reach, so the last station is wherever that falls and the
-            // two stopped agreeing: the cross-section at the cut end stood
-            // at the wrong pitch and the rainbow's mapping ran short.
+            // **Where this station actually is along the run**, and not
+            // its place in the list over the count there used to be.
+            // Spec 0117 cuts the deck at the reach, so the last station
+            // is wherever that falls and the two stopped agreeing: the
+            // cross-section at the cut end stood at the wrong pitch and
+            // the rainbow's mapping ran short. Spec 0420 took the count
+            // away entirely, so a station's place in the list says even
+            // less about where it is than it used to.
             let run = grown(to).0.max(1e-3);
             let along_run = (foot(reaches).x - middle.x) / run;
             let slope = pitch(along_run, to);
@@ -4553,11 +4680,11 @@ fn ribbon(reaches: f32, soffit: bool, to: f32) -> blitzkit::mesh::MeshData {
             }
         }
 
-        // **One quad between each pair of stations, and not `PIECES` of
-        // them.** This counted pieces while the loop above walked the
-        // stations, and a truncated deck has fewer: it indexed two vertices
-        // past the end of its own list and the engine panicked building the
-        // tree over it.
+        // **One quad between each pair of stations, and not a counted
+        // number of them.** This counted pieces while the loop above
+        // walked the stations, and a truncated deck has fewer: it
+        // indexed two vertices past the end of its own list and the
+        // engine panicked building the tree over it.
         for at in 0..along.len().saturating_sub(1) as u32 {
             let one = first + at * 2;
 
@@ -6961,6 +7088,147 @@ pub mod tests {
             crate::world::flattened(at),
             crate::world::stands_at(at).inverse() * Vec3::from(one.normal),
         )
+    }
+
+    /// Spec 0420: the rail is a curve, not a row of chords.
+    ///
+    /// Jake, off a clip riding up: *the guardrails should be perfectly
+    /// curved with the bridge, they look like clear segments with
+    /// angled joints.*
+    ///
+    /// **Measured as how far the curve leaves the chord drawn across
+    /// it**, against the bar's own thickness, because that is what
+    /// decides whether a facet can be seen: a chord that stays well
+    /// inside the bar can have none standing proud of it, however many
+    /// of them there are. Evenly spaced at forty-eight it was 2.25
+    /// metres on a bar half a metre thick.
+    ///
+    /// Walked over [`stations_along`], which is the list the sweep
+    /// itself walks, so this cannot pass on a finer curve than the one
+    /// that is drawn. A run of the kerb is cut shorter still where a
+    /// span or a joint ends, and a shorter piece leaves its chord by
+    /// less, so the list is the worst case.
+    #[test]
+    fn the_rail_is_a_curve_and_not_a_row_of_chords() {
+        // twice what the walk allows itself, so the rule has room to
+        // land on its own grid rather than sitting on the line
+        let allowed = DRAWN_WITHIN * 2.0;
+        // **And a loose net on the angle at a joint**, which is how
+        // Jake said it: *angled joints*. Loose because the angle is
+        // not the criterion and cannot be: under a fixed allowance a
+        // piece turns through `sqrt(8 * DRAWN_WITHIN / radius)`, so the
+        // tighter the bend the more each joint turns, and the crest
+        // turns about six degrees however close the stations are put.
+        // What decides whether a facet shows is the chord, and the
+        // shading does not facet at all, since `surface` works its
+        // normals out of the curve rather than out of the triangles.
+        // Evenly spaced at forty-eight this was 18.6.
+        let turns = 8.0;
+
+        for spans in 1..=SPANS {
+            let reach = reach(&built(spans));
+            let at = |along: f32| crate::world::placed(deck_at(REACHES, along, reach));
+            let marks = stations_along(REACHES, reach);
+            let mut worst = 0.0f32;
+            let mut bend = 0.0f32;
+            let mut before: Option<Vec3> = None;
+
+            for pair in marks.windows(2) {
+                let (one, next) = (pair[0], pair[1]);
+                let (begins, ends) = (at(one), at(next));
+                let line = ends - begins;
+                let long = line.length().max(1e-6);
+                let way = line / long;
+
+                // the curve itself, sampled between the two ends of the
+                // chord that is drawn in its place
+                for part in 1..16 {
+                    let along = one + (next - one) * part as f32 / 16.0;
+
+                    worst = worst.max((at(along) - begins).cross(way).length());
+                }
+
+                if let Some(before) = before {
+                    bend = bend.max(before.dot(way).clamp(-1.0, 1.0).acos().to_degrees());
+                }
+
+                before = Some(way);
+            }
+
+            assert!(
+                worst < allowed,
+                "at {} spans the rail leaves its curve by {:.3} metres, on a bar {} thick",
+                spans,
+                worst,
+                KERB_THICK
+            );
+            assert!(
+                bend < turns,
+                "at {} spans a joint in the rail turns through {:.2} degrees",
+                spans,
+                bend
+            );
+        }
+    }
+
+    /// Spec 0420: the rail is cut where the deck is cut.
+    ///
+    /// Jake: *can't the mesh of the rails match the mesh of the bridge
+    /// itself so its triangles match up perfectly?*
+    ///
+    /// **Read off the bar's own vertices**, and not off the list the
+    /// sweep was handed. Walking [`stations_along`] and [`cut_between`]
+    /// here would be this test calling the same two functions
+    /// [`kerb_mesh`] calls and agreeing with itself; what is worth
+    /// holding is that the thing actually built landed on them.
+    ///
+    /// Every station of the bar is a station of the deck, bar the ends
+    /// of a run: those are where a span or a joint falls, which the
+    /// trail decides and the deck knows nothing about.
+    #[test]
+    fn the_rail_and_the_deck_are_cut_at_the_same_places() {
+        for spans in 1..=SPANS {
+            let far = reach(&built(spans));
+            let deck = stations_along(REACHES, far);
+            let run = grown(far).0.max(1e-3);
+            let foot = foot(REACHES).x;
+            let ends: Vec<f32> = kerb_runs(far)
+                .into_iter()
+                .flat_map(|(from, to, _)| [from, to])
+                .collect();
+            let near = |along: f32, list: &[f32]| list.iter().any(|one| (one - along).abs() < 1e-3);
+
+            for side in [-1.0f32, 1.0] {
+                let bar = kerb_mesh(REACHES, side, far);
+                let mut shared = 0;
+
+                for one in &bar.vertices {
+                    let along = (foot - crate::world::flattened(Vec3::from(one.position)).x) / run;
+
+                    assert!(
+                        near(along, &deck) || near(along, &ends),
+                        "at {} spans the bar has a station {} along, and neither the deck nor a \
+                         run of the kerb is cut there",
+                        spans,
+                        along
+                    );
+
+                    if near(along, &deck) {
+                        shared += 1;
+                    }
+                }
+
+                // and it is sharing rather than sitting on the handful
+                // of places a run begins and ends
+                assert!(
+                    shared * 4 > bar.vertices.len(),
+                    "at {} spans only {} of the bar's {} vertices stand on a station of the deck",
+                    spans,
+                    shared,
+                    bar.vertices.len()
+                );
+            }
+        }
     }
 
     /// The bar is capped where the bar stops, and not where `reach` says.
