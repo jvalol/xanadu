@@ -1187,6 +1187,28 @@ const DECK_PULLS: f32 = 20.0;
 /// — `tests::the_deck_takes_the_view_back_once_you_stop`
 const DECK_LETS_GO: f32 = 1.1;
 
+/// The least pace that counts as going along the deck, as a share of a
+/// walk.
+///
+/// **Because a body at rest is not perfectly still.** What this was is
+/// whether the body had moved at all since the last frame, which is a
+/// tenth of a millimetre, and a body stood on the deck re-settles by
+/// about that much every frame for as long as it stands there. So the
+/// hold was on the whole time anybody stood still on the deck, and the
+/// deck is level where it leaves the ground: Jake, 2027-01-01, at the
+/// foot looking up at the bridge, *my look up got pushed back down a
+/// couple times.* It was being put back to 13.2 degrees, which is the
+/// window's top edge, with the rainbow going up out of sight in front
+/// of him.
+///
+/// A fifth of a walk is two hundred times that settling and a fifth of
+/// the slowest thing that is really travel. The ride's own pace eases
+/// on from nothing over `bridge::EASES_OVER`, and the first moment of
+/// it is under this, which costs nothing: the hold ramps in over
+/// `DECK_LETS_GO` anyway.
+/// — `tests::standing_at_the_foot_keeps_the_view_you_set`
+const DECK_CARRIES: f32 = 0.2;
+
 /// How far ahead of you the deck's line is read, in seconds of the ride.
 ///
 /// **Time and not length**, because the top of the deck is covered four
@@ -5045,7 +5067,7 @@ impl Arcade {
         // window is wide enough that the arrows and the mouse never feel
         // it in the half of the sky it leaves you.
         // — `tests::riding_down_the_deck_keeps_the_deck_in_the_frame`
-        if moved.length_squared() > 1e-8 {
+        if moved.length() > SPEED * DECK_CARRIES * dt {
             if let Some(runs) = self.deck_runs() {
                 let off = DECK_IN_VIEW.to_radians();
                 let want = self.pitch.clamp(runs - off, runs + off);
@@ -30135,6 +30157,79 @@ mod tests {
             went.jolt < 10.0,
             "the view moved {:.1} degrees in one frame on the way back",
             went.jolt
+        );
+    }
+
+    /// Stand still at the foot of the bridge, look up, and let go.
+    ///
+    /// Gives back the pitch the arrow got to and the pitch a good while
+    /// after it lifted, both in degrees.
+    fn stood_at_the_foot_looking_up(held: f32, whole: f32, creep: f32) -> (f32, f32) {
+        let mut one = Arcade::new();
+        let mut walked = trail::Trail::new();
+
+        for asked in trail::Asked::every().iter().take(4) {
+            walked.gave(*asked);
+            walked.lay_one();
+        }
+
+        walked.gave(trail::Asked::every()[4]);
+        one.has_walked(walked);
+        one.at = vec3(-45.819935, -0.36401367, 15.149427);
+        one.plant_the_eye();
+        one.yaw = std::f32::consts::FRAC_PI_2;
+        one.pitch = 0.0;
+        one.walking = [false; 4];
+
+        let mut lifted = 0.0;
+        let mut last = 0.0;
+
+        for frame in 0..frames(whole) {
+            let holding = frame < frames(held);
+
+            one.looking[0] = holding;
+            one.at -= world::up_at(one.at) * creep;
+            one.aimed_and_moved(1.0 / 60.0);
+
+            match holding {
+                true => lifted = one.pitch.to_degrees(),
+                false => last = one.pitch.to_degrees(),
+            }
+        }
+
+        assert!(
+            one.deck_runs().is_some(),
+            "the body was not on the deck, so nothing here was asked of it"
+        );
+
+        (lifted, last)
+    }
+
+    /// Spec 0423: and it leaves the view alone when you stand still.
+    ///
+    /// Jake, 2027-01-01, at the foot of the bridge looking up it: *my
+    /// look up got pushed back down a couple times.* The deck is level
+    /// where it leaves the ground, so the window there is the horizon
+    /// give or take fourteen degrees, and the bridge goes up out of
+    /// sight in front of you. The hold was on because the guard asked
+    /// whether the body had moved at all, and a body settled on a slope
+    /// slides eight millimetres a second for ever.
+    #[test]
+    fn standing_at_the_foot_keeps_the_view_you_set() {
+        let (lifted, last) = stood_at_the_foot_looking_up(1.0, 1.0 + DECK_LETS_GO * 4.0, 0.00013);
+
+        assert!(
+            lifted > DECK_IN_VIEW * 2.0,
+            "a second of the up arrow got to {:.1} degrees, which is not far \
+             enough outside the window to say whether it was taken back",
+            lifted
+        );
+
+        assert!(
+            (last - lifted).abs() < 1.0,
+            "standing still, the view went from {:.1} degrees to {:.1} on its own",
+            lifted,
+            last
         );
     }
 
