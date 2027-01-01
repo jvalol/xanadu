@@ -5774,6 +5774,26 @@ pub const PUFF_DENSE: f32 = 0.055;
 pub const PUFF_BURNS: f32 = 2.6;
 pub const PUFF_TURNS: f32 = 0.33;
 pub const PUFF_CHURNS: f32 = 3.5;
+/// What share of the lay the glitter takes to come up, and the same
+/// again to go out.
+///
+/// **Because it was switched on and off.** Jake, 2026-12-31, off a clip
+/// of a span landing: *the last half second or so isn't smooth.
+/// Everything up until it is good, but then it snaps to a landing.*
+/// `laying` answers yes or no, and the cloud was drawn on that answer,
+/// so the whole of it arrived in one frame and left in one. Measured
+/// across the landing, the frame that ended the lay moved three times
+/// as much as any frame of the lay itself, and every frame after it
+/// moved nothing at all.
+///
+/// The deck's own wind already eases off: `winding` brakes on a square
+/// root and arrives at no speed. It was only ever the light that
+/// snapped.
+///
+/// A fifth of the lay, which at `WINDS` of six is a little over a
+/// second at each end.
+pub const PUFF_FADES: f32 = 0.2;
+
 pub const PUFF_RISES: f32 = 0.08;
 pub const PUFF_THINS: f32 = 0.22;
 
@@ -5801,7 +5821,14 @@ pub fn sparkle_cloud(
     owed: f32,
     since: f32,
 ) -> Option<blitzkit::renderer::scene::Cloud> {
-    laying(drawn, owed)?;
+    let down = laying(drawn, owed)?;
+    // **Up over `PUFF_FADES` of the lay and down over the same at the
+    // other end**, smoothed at both ends of the ramp so there is no
+    // corner where the fade starts or stops either.
+    let share = (down / PUFF_FADES)
+        .min((1.0 - down) / PUFF_FADES)
+        .clamp(0.0, 1.0);
+    let strength = share * share * (3.0 - 2.0 * share);
 
     let middle = crate::world::middle();
     let head = crate::world::placed(deck_at(reaches, 1.0, drawn));
@@ -5834,8 +5861,11 @@ pub fn sparkle_cloud(
         ceiling: high.max(stands) + PUFF_OVER,
         shape: None,
         across: PUFF_GRAIN,
-        cover: PUFF_COVER,
-        dense: PUFF_DENSE,
+        // **Both of them**, since a cloud thinned without being cleared
+        // is a haze that never quite goes and one cleared without being
+        // thinned is a cloud with holes punched in it.
+        cover: PUFF_COVER * strength,
+        dense: PUFF_DENSE * strength,
         // **Churning rather than still**, so it reads as something
         // happening and not a lump of fog parked on the end.
         drift: out.normalize_or_zero() * (since * PUFF_CHURNS),
@@ -6611,6 +6641,64 @@ pub mod tests {
             puff.sunlit.max_element() > 1.0,
             "the cloud's colour is {:?}, which is a surface and not a light",
             puff.sunlit
+        );
+    }
+
+    /// Spec 0416: the glitter comes up and goes out rather than being
+    /// switched on and off.
+    ///
+    /// Jake, off a clip of a span landing: *the last half second or so
+    /// isn't smooth. Everything up until it is good, but then it snaps
+    /// to a landing.*
+    #[test]
+    fn the_glitter_comes_up_and_goes_out() {
+        let span = 1.0 / (crate::trail::Asked::every().len() + 1) as f32;
+        let owed = span * 4.0;
+        let steps = 400;
+        let thick = |n: usize| {
+            let drawn = owed - span * (1.0 - n as f32 / steps as f32);
+
+            sparkle_cloud(REACHES, drawn, owed, 3.0)
+                .map(|puff| puff.dense)
+                .unwrap_or(0.0)
+        };
+        let most = (0..steps).map(thick).fold(0.0f32, f32::max);
+        // **Up to and including the step off the end of the lay**,
+        // where `laying` gives nothing back and the glitter is gone.
+        // That is the step Jake saw, and a fade at the near end alone
+        // passes everything else here.
+        let step = (0..=steps)
+            .map(|n| (thick(n + 1) - thick(n)).abs())
+            .fold(0.0f32, f32::max);
+
+        assert!(
+            most > PUFF_DENSE * 0.99,
+            "the glitter never gets past {:.4} of its own {:.4}, so it fades in and never arrives",
+            most,
+            PUFF_DENSE
+        );
+
+        for (what, n) in [("starts", 0), ("ends", steps - 1)] {
+            assert!(
+                thick(n) < PUFF_DENSE * 0.02,
+                "the lay {} at {:.4} of the glitter's {:.4}, which is a step and not a fade",
+                what,
+                thick(n),
+                PUFF_DENSE
+            );
+        }
+
+        // **A twentieth of its own thickness a step**, four hundred
+        // steps being about the frames a six second lay is drawn in at
+        // sixty a second. A fade over a fifth of the lay moves two
+        // hundredths of it a frame at the steepest; a switch moves all
+        // of it in one, so there is a twenty-fold gap here and nothing
+        // delicate about the number.
+        assert!(
+            step < PUFF_DENSE * 0.05,
+            "the glitter moves {:.5} in one step of the lay, against its own {:.4}",
+            step,
+            PUFF_DENSE
         );
     }
 
