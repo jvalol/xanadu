@@ -1,6 +1,11 @@
 # 0416 The glitter comes up and goes out
 
-**Status:** implemented
+**Status:** implemented; the far end of it was reversed on 2027-01-01
+by [0421](0421-the-glitter-lingers-on-the-head.md), which has the
+glitter settle onto a resting head instead of going out. What is held
+here, that nothing jumps at either end of the lay, is unchanged: both
+ends just meet something other than nothing now. The test is renamed
+with it.
 **Date:** 2026-12-31
 
 ## Goal
@@ -43,10 +48,10 @@ light going out rather than the deck stopping.
 
 ## Acceptance criteria
 
-- The glitter comes up from nothing, reaches its full thickness, and
-  goes back to nothing, without a step at either end or at the moment
-  the lay ends. —
-  `bridge::tests::the_glitter_comes_up_and_goes_out`
+- The glitter comes up from where the resting head left it, reaches its
+  full thickness, and is still at full where the settle picks it up,
+  without a step at either end or at the moment the lay ends. —
+  `bridge::tests::the_glitter_comes_up_without_a_step`
 
 ### Verified by hand
 

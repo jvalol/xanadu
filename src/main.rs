@@ -3073,9 +3073,14 @@ struct Arcade {
     /// How long since the view was last tilted by hand, in seconds.
     /// `DECK_LETS_GO`, and nothing else reads it.
     tilted_since: f32,
-    /// How long since the gantry last finished laying a span, which is
-    /// how far up it has fetched the next one. See `GANTRY_HAULS`.
-    hauled_since: f32,
+    /// How long since a span last finished landing, in seconds.
+    ///
+    /// **One clock, two things that ask it.** The crane reads it to know
+    /// how far up it has fetched the next stone, per `GANTRY_HAULS`, and
+    /// the glitter reads it to know how far it has settled back, per
+    /// `PUFF_LINGERS`. Both are asking the same question of the same
+    /// moment, which is why this is one field and not two.
+    landed_since: f32,
     /// How fast the deck is winding out, in reach a second. Spec 0352:
     /// the ride gets up to pace and comes off it again, and a press while
     /// one is already going out is the same journey gone longer, so the
@@ -3762,7 +3767,7 @@ impl Arcade {
             deck_reaches,
             deck_built: deck_reaches,
             tilted_since: f32::MAX,
-            hauled_since: f32::MAX,
+            landed_since: f32::MAX,
             deck_pace: 0.0,
             spans_sounded,
             remembers: None,
@@ -5057,9 +5062,9 @@ impl Arcade {
         // **Nought while a span is going down**, so the fetch starts
         // from the frame the lay ends on and the stone carries straight
         // on from where it was left.
-        self.hauled_since = match bridge::laying(self.deck_reaches, bridge::reach(&self.trail)) {
+        self.landed_since = match bridge::laying(self.deck_reaches, bridge::reach(&self.trail)) {
             Some(_) => 0.0,
-            None => self.hauled_since + dt,
+            None => self.landed_since + dt,
         };
 
         // and a body that has fallen out of the world is given the door
@@ -7524,6 +7529,7 @@ impl Arcade {
             self.deck_reaches,
             bridge::reach(&self.trail),
             self.since,
+            self.landed_since,
         ) {
             puff.shape = self.cloud_field;
 
@@ -7538,7 +7544,7 @@ impl Arcade {
                 // **Only where there is one to fetch.** A crane with
                 // nothing owed hauls nothing up, and `slung` reads a
                 // stone on the line as a stone to lay.
-                .or_else(|| (self.trail.owes() > 0).then(|| bridge::hauling(self.hauled_since))?),
+                .or_else(|| (self.trail.owes() > 0).then(|| bridge::hauling(self.landed_since))?),
         ) {
             for (box_, paint) in [(fall, aim::WORK_FALL), (stone, aim::PIER)] {
                 scene.push_plain(

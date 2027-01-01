@@ -5985,8 +5985,42 @@ pub const PUFF_CHURNS: f32 = 3.5;
 /// snapped.
 ///
 /// A fifth of the lay, which at `WINDS` of six is a little over a
-/// second at each end.
+/// second.
+///
+/// **The near end only, since spec 0421.** It eased out at the far end
+/// too until Jake asked for the glitter to stay: *the sparkles should
+/// linger after the segment lands.* What the far end does now is
+/// [`PUFF_LINGERS`], which is the same easing against the clock rather
+/// than against the lay.
 pub const PUFF_FADES: f32 = 0.2;
+
+/// How much of the glitter stands on a head that is not moving.
+///
+/// **Because the bridge is unfinished whether or not you are working
+/// it.** Jake, 2027-01-01: *the sparkles should linger after the
+/// segment lands, it's a nice effect. I want to use it even when not
+/// actively laying a section.* Spec 0412 drew the patch on `laying`
+/// alone, so it existed only during the six seconds a span winds out
+/// and the head stood bare the rest of the time.
+///
+/// Under a half, so that laying one is still the thing that lights it
+/// up: the glitter says *here is where the road ends* at rest and
+/// *here is where it is going* while a span is on its way, and those
+/// have to read differently or the second says nothing.
+pub const PUFF_RESTS: f32 = 0.45;
+
+/// How long the glitter takes to settle back to [`PUFF_RESTS`] once a
+/// span has landed, in seconds.
+///
+/// **Against the clock and not against the lay**, because a lay is over
+/// by the time this starts. It reads off the same `landed_since` the
+/// crane's reload does, per spec 0418, so there is one account of when
+/// the span landed rather than two.
+///
+/// Three seconds against `WINDS` of six, so settling takes half as long
+/// as the work it follows: long enough to read as the light going out
+/// of the thing rather than as the thing being switched off.
+pub const PUFF_LINGERS: f32 = 3.0;
 
 pub const PUFF_RISES: f32 = 0.08;
 pub const PUFF_THINS: f32 = 0.22;
@@ -6014,15 +6048,43 @@ pub fn sparkle_cloud(
     drawn: f32,
     owed: f32,
     since: f32,
+    landed: f32,
 ) -> Option<blitzkit::renderer::scene::Cloud> {
-    let down = laying(drawn, owed)?;
-    // **Up over `PUFF_FADES` of the lay and down over the same at the
-    // other end**, smoothed at both ends of the ramp so there is no
-    // corner where the fade starts or stops either.
-    let share = (down / PUFF_FADES)
-        .min((1.0 - down) / PUFF_FADES)
-        .clamp(0.0, 1.0);
-    let strength = share * share * (3.0 - 2.0 * share);
+    let down = laying(drawn, owed);
+
+    // **A finished bridge still wears none.** Spec 0412, and the half of
+    // it spec 0421 left standing: the glitter is what says the road is
+    // unfinished, so a road that is finished has nothing for it to say.
+    //
+    // **Nor one that has not started.** `reach` gives the bridge one
+    // span before anything is earned, so a fresh game has a stub
+    // standing out over the void, and the head of that stub is 207
+    // metres from the pond. A glitter that stands all the time stood
+    // there: the pond's reflection went pale and the sky over the
+    // village moved, in eighteen picture tests of rooms with no bridge
+    // work in them at all. The same sentence as the line above it, at
+    // the other end: the glitter says the road is being built, and a
+    // road nobody has earned a span of is not being built.
+    let span = 1.0 / (Asked::every().len() + 1) as f32;
+
+    if down.is_none() && (owed >= 1.0 || owed <= span) {
+        return None;
+    }
+
+    let eased = |share: f32| {
+        let share = share.clamp(0.0, 1.0);
+
+        share * share * (3.0 - 2.0 * share)
+    };
+    // **Up over `PUFF_FADES` of the lay, and back down over
+    // `PUFF_LINGERS` seconds once it has landed**, smoothed at both ends
+    // of each ramp so there is no corner where one starts or stops. The
+    // two meet at full strength on the frame the span lands, which is
+    // the frame Jake saw the old fade snap on.
+    let strength = match down {
+        Some(down) => PUFF_RESTS + (1.0 - PUFF_RESTS) * eased(down / PUFF_FADES),
+        None => 1.0 - (1.0 - PUFF_RESTS) * eased(landed / PUFF_LINGERS),
+    };
 
     let middle = crate::world::middle();
     let head = crate::world::placed(deck_at(reaches, 1.0, drawn));
@@ -6055,10 +6117,16 @@ pub fn sparkle_cloud(
         ceiling: high.max(stands) + PUFF_OVER,
         shape: None,
         across: PUFF_GRAIN,
-        // **Both of them**, since a cloud thinned without being cleared
-        // is a haze that never quite goes and one cleared without being
-        // thinned is a cloud with holes punched in it.
-        cover: PUFF_COVER * strength,
+        // **The thickness alone, since spec 0421.** Both were scaled
+        // while the glitter went out at the end of a lay, because a
+        // cloud thinned without being cleared is a haze that never
+        // quite goes. It no longer goes: it settles to `PUFF_RESTS`
+        // and stands there, so there is nothing for the coverage to
+        // clear. Left scaled it cleared anyway, and under about two
+        // thirds the layout had too little of the patch to put a puff
+        // anywhere, so the glitter did not thin out as `PUFF_RESTS`
+        // came down, it vanished between one value and the next.
+        cover: PUFF_COVER,
         dense: PUFF_DENSE * strength,
         // **Churning rather than still**, so it reads as something
         // happening and not a lump of fog parked on the end.
@@ -6750,21 +6818,25 @@ pub mod tests {
         (owed - span * 0.67, owed)
     }
 
+    /// **A bridge that is not growing is a bridge that is finished**,
+    /// since spec 0421. It used to mean a bridge standing still as well,
+    /// and Jake: *I want to use it even when not actively laying a
+    /// section.* What a head at rest wears is
+    /// `the_glitter_stands_on_a_head_that_is_not_moving`.
     #[test]
     fn no_cloud_stands_over_a_bridge_that_is_not_growing() {
-        for (drawn, owed) in [(0.5, 0.5), (0.5, 0.4), (1.0, 1.0)] {
+        for landed in [0.0, PUFF_LINGERS, PUFF_LINGERS * 10.0, f32::MAX] {
             assert!(
-                sparkle_cloud(REACHES, drawn, owed, 3.0).is_none(),
-                "a bridge at {} with {} owed is lit, and nothing is being laid",
-                drawn,
-                owed
+                sparkle_cloud(REACHES, 1.0, 1.0, 3.0, landed).is_none(),
+                "a finished bridge is lit {} seconds after the last span landed",
+                landed
             );
         }
 
         let (drawn, owed) = mid_lay();
 
         assert!(
-            sparkle_cloud(REACHES, drawn, owed, 3.0).is_some(),
+            sparkle_cloud(REACHES, drawn, owed, 3.0, 0.0).is_some(),
             "nothing is lit over a span that is winding out"
         );
     }
@@ -6772,7 +6844,7 @@ pub mod tests {
     /// Where the cloud's own axis meets the height it is hung at, which
     /// is the one point that says where the patch is.
     fn puff_at(drawn: f32, owed: f32) -> Vec3 {
-        let puff = sparkle_cloud(REACHES, drawn, owed, 3.0).unwrap();
+        let puff = sparkle_cloud(REACHES, drawn, owed, 3.0, 0.0).unwrap();
 
         let head = crate::world::placed(deck_at(REACHES, 1.0, drawn));
         let high = (head - crate::world::middle()).length();
@@ -6821,7 +6893,7 @@ pub mod tests {
     fn the_cloud_still_holds_the_edge_it_leads() {
         let (drawn, owed) = mid_lay();
         let head = crate::world::placed(deck_at(REACHES, 1.0, drawn));
-        let puff = sparkle_cloud(REACHES, drawn, owed, 3.0).unwrap();
+        let puff = sparkle_cloud(REACHES, drawn, owed, 3.0, 0.0).unwrap();
         let high = (head - crate::world::middle()).length();
 
         assert!(
@@ -6877,7 +6949,7 @@ pub mod tests {
     #[test]
     fn the_cloud_is_a_patch_and_not_the_sky() {
         let (drawn, owed) = mid_lay();
-        let puff = sparkle_cloud(REACHES, drawn, owed, 3.0).unwrap();
+        let puff = sparkle_cloud(REACHES, drawn, owed, 3.0, 0.0).unwrap();
 
         assert!(
             puff.reach > 0.0 && puff.reach < RUN / 6.0,
@@ -6898,7 +6970,7 @@ pub mod tests {
     #[test]
     fn the_cloud_is_its_own_light() {
         let (drawn, owed) = mid_lay();
-        let puff = sparkle_cloud(REACHES, drawn, owed, 3.0).unwrap();
+        let puff = sparkle_cloud(REACHES, drawn, owed, 3.0, 0.0).unwrap();
 
         assert_eq!(
             puff.sunward,
@@ -6913,29 +6985,34 @@ pub mod tests {
         );
     }
 
-    /// Spec 0416: the glitter comes up and goes out rather than being
-    /// switched on and off.
+    /// Spec 0416: the glitter comes up rather than being switched on.
     ///
     /// Jake, off a clip of a span landing: *the last half second or so
     /// isn't smooth. Everything up until it is good, but then it snaps
     /// to a landing.*
+    ///
+    /// **Both ends of the lay, and neither of them is nought any
+    /// more.** 0416 eased the glitter out again over the last fifth of
+    /// the lay and spec 0421 took that out: it now begins at
+    /// [`PUFF_RESTS`], where the resting head left it, and ends at full,
+    /// where the settle picks it up. What this holds is what it always
+    /// held, that nothing jumps.
     #[test]
-    fn the_glitter_comes_up_and_goes_out() {
+    fn the_glitter_comes_up_without_a_step() {
         let span = 1.0 / (crate::trail::Asked::every().len() + 1) as f32;
         let owed = span * 4.0;
         let steps = 400;
         let thick = |n: usize| {
             let drawn = owed - span * (1.0 - n as f32 / steps as f32);
 
-            sparkle_cloud(REACHES, drawn, owed, 3.0)
+            sparkle_cloud(REACHES, drawn, owed, 3.0, 0.0)
                 .map(|puff| puff.dense)
                 .unwrap_or(0.0)
         };
         let most = (0..steps).map(thick).fold(0.0f32, f32::max);
         // **Up to and including the step off the end of the lay**,
-        // where `laying` gives nothing back and the glitter is gone.
-        // That is the step Jake saw, and a fade at the near end alone
-        // passes everything else here.
+        // where `laying` stops answering and the settle takes over.
+        // That is the step Jake saw.
         let step = (0..=steps)
             .map(|n| (thick(n + 1) - thick(n)).abs())
             .fold(0.0f32, f32::max);
@@ -6947,15 +7024,20 @@ pub mod tests {
             PUFF_DENSE
         );
 
-        for (what, n) in [("starts", 0), ("ends", steps - 1)] {
-            assert!(
-                thick(n) < PUFF_DENSE * 0.02,
-                "the lay {} at {:.4} of the glitter's {:.4}, which is a step and not a fade",
-                what,
-                thick(n),
-                PUFF_DENSE
-            );
-        }
+        // where the resting head left it, rather than at nothing
+        assert!(
+            (thick(0) - PUFF_DENSE * PUFF_RESTS).abs() < PUFF_DENSE * 0.02,
+            "the lay starts at {:.4} rather than at the resting {:.4}",
+            thick(0),
+            PUFF_DENSE * PUFF_RESTS
+        );
+        // and full at the far end, which is where the settle picks it up
+        assert!(
+            thick(steps) > PUFF_DENSE * 0.99,
+            "the lay ends at {:.4} of the glitter's {:.4}, so the settle starts from a step",
+            thick(steps),
+            PUFF_DENSE
+        );
 
         // **A twentieth of its own thickness a step**, four hundred
         // steps being about the frames a six second lay is drawn in at
@@ -6966,6 +7048,106 @@ pub mod tests {
         assert!(
             step < PUFF_DENSE * 0.05,
             "the glitter moves {:.5} in one step of the lay, against its own {:.4}",
+            step,
+            PUFF_DENSE
+        );
+    }
+
+    /// Spec 0421: a bridge that has not started wears none either.
+    ///
+    /// **The one that cost eighteen picture tests.** Making the glitter
+    /// stand all the time made it stand over a bridge with no span in
+    /// it, whose head is its foot, and the foot is beside the garden:
+    /// the pond's reflection went pale and the sky over the village
+    /// moved.
+    #[test]
+    fn the_glitter_waits_for_the_first_span() {
+        let stub = reach(&crate::trail::Trail::new());
+
+        for (since, landed) in [(0.0, 0.0), (3.0, 0.0), (30.0, PUFF_LINGERS * 4.0)] {
+            assert!(
+                sparkle_cloud(REACHES, stub, stub, since, landed).is_none(),
+                "a bridge with no span earned is lit {} seconds in",
+                since
+            );
+        }
+
+        // and the first span earned and winding out is lit, which is
+        // where the work starts
+        let owed = stub * 2.0;
+
+        assert!(
+            sparkle_cloud(REACHES, stub, owed, 3.0, 0.0).is_some(),
+            "the first span earned is winding out and nothing is lit"
+        );
+        assert!(
+            sparkle_cloud(REACHES, owed, owed, 3.0, 0.0).is_some(),
+            "the first span has landed and the head is dark"
+        );
+    }
+
+    /// Spec 0421: the glitter stands on a head that is not moving, and
+    /// settles onto it rather than going out.
+    ///
+    /// Jake: *the sparkles should linger after the segment lands, it's
+    /// a nice effect. I want to use it even when not actively laying a
+    /// section.*
+    ///
+    /// **Walked in frames of wall clock**, because the settle is
+    /// against the clock and not against the lay: a fetch or a fade
+    /// done in a twentieth of a second is the snap back, and walking it
+    /// in its own fractions would call that smooth.
+    #[test]
+    fn the_glitter_stands_on_a_head_that_is_not_moving() {
+        let span = 1.0 / (crate::trail::Asked::every().len() + 1) as f32;
+        let owed = span * 4.0;
+        let dt = 1.0 / 60.0;
+        let thick = |landed: f32| {
+            sparkle_cloud(REACHES, owed, owed, 3.0, landed)
+                .map(|puff| puff.dense)
+                .unwrap_or(0.0)
+        };
+
+        // **Thick enough to be seen**, which `PUFF_RESTS` on its own
+        // cannot say: compared only against itself, a rest of nought
+        // passes every line below. A fifth is where the patch stops
+        // showing from the foot of the bridge.
+        assert!(
+            thick(f32::MAX) > PUFF_DENSE * 0.2,
+            "a resting head wears {:.4} of the glitter's {:.4}, which is nothing to see",
+            thick(f32::MAX),
+            PUFF_DENSE
+        );
+
+        // **It is still there long after the span landed**, which is
+        // the whole of what was asked for.
+        for landed in [PUFF_LINGERS * 2.0, PUFF_LINGERS * 100.0, f32::MAX] {
+            assert!(
+                (thick(landed) - PUFF_DENSE * PUFF_RESTS).abs() < PUFF_DENSE * 0.01,
+                "{} seconds after the span landed the head wears {:.4}, against the resting {:.4}",
+                landed,
+                thick(landed),
+                PUFF_DENSE * PUFF_RESTS
+            );
+        }
+
+        // and it starts from full, where the lay left it
+        assert!(
+            thick(0.0) > PUFF_DENSE * 0.99,
+            "the settle starts at {:.4} of the glitter's {:.4}, which is a step",
+            thick(0.0),
+            PUFF_DENSE
+        );
+
+        // and gets there without one
+        let frames = ((PUFF_LINGERS * 1.5) / dt) as usize;
+        let step = (0..frames)
+            .map(|n| (thick((n + 1) as f32 * dt) - thick(n as f32 * dt)).abs())
+            .fold(0.0f32, f32::max);
+
+        assert!(
+            step < PUFF_DENSE * 0.05,
+            "the glitter moves {:.5} in one frame of the settle, against its own {:.4}",
             step,
             PUFF_DENSE
         );
@@ -7016,7 +7198,7 @@ pub mod tests {
 
         for step in 0..60 {
             let since = step as f32 / PUFF_TURNS / 60.0;
-            let puff = sparkle_cloud(REACHES, drawn, owed, since).unwrap();
+            let puff = sparkle_cloud(REACHES, drawn, owed, since, 0.0).unwrap();
             let (which, off) = stops
                 .iter()
                 .enumerate()
