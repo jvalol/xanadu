@@ -3254,6 +3254,33 @@ pub const BOARD: f32 = 0.3;
 pub const BOARD_GAP: f32 = 0.025;
 pub const BOARD_OUT: f32 = 0.035;
 
+/// How far a board's back is buried in the wall it is nailed to.
+///
+/// **Because a board laid on a wall's face puts two drawn faces in one
+/// plane.** A building's `wide` is measured to the outside of its walls,
+/// so a board standing `BOARD_OUT` proud of `wide * 0.5` had its back
+/// exactly on `walls.max.x`, which is the wall slab's own outer face.
+/// The two fought, and Jake saw it as stippling across the barn: a fine
+/// diagonal moire with warm patches breaking through it in interlocking
+/// sawteeth that reorganised wholesale if the camera moved ten
+/// centimetres.
+///
+/// It looked like a band rather than the whole wall because the wall is
+/// seen at a grazing angle and the fight only wins out where the two
+/// faces happen to land on the same side of a depth step. There was
+/// nothing special about the band's height, which is why looking for
+/// something at that height found nothing.
+///
+/// `bands` has said this in its own doc comment since spec 0280 — *a
+/// trim laid on a wall's face rather than a centimetre into it is
+/// exactly that* — and the skirting and the plate are both buried for
+/// it. The siding was the one trim on these buildings that was not.
+///
+/// Four centimetres, against a `WALL` of thirty. The outer face does not
+/// move: the box grows inwards, so nothing about how the village looks
+/// changes but this.
+pub const BOARD_BURIED: f32 = 0.04;
+
 /// Every board on one building: where it is, how big, and how its own tone
 /// stands against its neighbours.
 ///
@@ -3271,23 +3298,19 @@ pub fn boarding(one: &Built) -> Vec<(Vec3, Vec3, f32, usize)> {
     for course in 0..courses {
         let up = (course as f32 + 0.5) * (BOARD + BOARD_GAP);
 
+        // **Grown inwards rather than moved out**, per `BOARD_BURIED`:
+        // the face you see stays exactly where it was and the back goes
+        // into the wall, so this fixes the fight and changes nothing
+        // else.
+        let thick = BOARD_OUT + BOARD_BURIED;
+        let stands = one.wide * 0.5 + BOARD_OUT * 0.5 - BOARD_BURIED * 0.5;
+        let along = one.long * 0.5 + BOARD_OUT * 0.5 - BOARD_BURIED * 0.5;
+
         for (face, size) in [
-            (
-                vec3(one.wide * 0.5 + BOARD_OUT * 0.5, up, 0.0),
-                vec3(BOARD_OUT, BOARD, one.long),
-            ),
-            (
-                vec3(-one.wide * 0.5 - BOARD_OUT * 0.5, up, 0.0),
-                vec3(BOARD_OUT, BOARD, one.long),
-            ),
-            (
-                vec3(0.0, up, one.long * 0.5 + BOARD_OUT * 0.5),
-                vec3(one.wide, BOARD, BOARD_OUT),
-            ),
-            (
-                vec3(0.0, up, -one.long * 0.5 - BOARD_OUT * 0.5),
-                vec3(one.wide, BOARD, BOARD_OUT),
-            ),
+            (vec3(stands, up, 0.0), vec3(thick, BOARD, one.long)),
+            (vec3(-stands, up, 0.0), vec3(thick, BOARD, one.long)),
+            (vec3(0.0, up, along), vec3(one.wide, BOARD, thick)),
+            (vec3(0.0, up, -along), vec3(one.wide, BOARD, thick)),
         ] {
             let seed = face.x * 3.1 + face.z * 7.7 + up * 13.3;
             // two sines that do not divide, so the pattern up a wall never
@@ -6470,5 +6493,78 @@ mod tests {
 
         // and the far side of the field is not shaded, or this says nothing
         assert!(!shades(REACHES, vec3(box_.min.x - 60.0, 0.0, box_.min.z)));
+    }
+}
+
+#[cfg(test)]
+mod boarded {
+    use super::*;
+
+    /// Spec 0415: no board's back lies in the plane of the wall it is
+    /// nailed to.
+    ///
+    /// **The specific relationship and not the general rule.** Two boxes
+    /// overlapping is fine and this building does it everywhere; what is
+    /// never allowed is two *drawn* faces in one plane, and a list of
+    /// boxes cannot say which faces are drawn. This knows: a board's
+    /// back is drawn unless it is inside the wall, and the wall's outer
+    /// face is drawn unless a board is over it.
+    #[test]
+    fn a_board_is_nailed_into_the_wall_and_not_onto_it() {
+        for one in built(20.0) {
+            let walls = one.walls();
+
+            for (at, size, _, _) in boarding(&one) {
+                let board = Aabb::from_center_size(at, size);
+                // the axis it is laid on is the thin one
+                let (into, wall_at, board_at) = match size.x < size.z {
+                    true if at.x > one.at.x => ("+x", walls.max.x, board.min.x),
+                    true => ("-x", walls.min.x, board.max.x),
+                    false if at.z > one.at.z => ("+z", walls.max.z, board.min.z),
+                    false => ("-z", walls.min.z, board.max.z),
+                };
+
+                assert!(
+                    (wall_at - board_at).abs() > BOARD_BURIED * 0.5,
+                    "{:?}: a board on the {} face has its back at {:.4}, and the wall's own face is at {:.4}",
+                    one.kind,
+                    into,
+                    board_at,
+                    wall_at
+                );
+            }
+        }
+    }
+
+    /// Spec 0415: and the face you see has not moved.
+    ///
+    /// **Because the fix is allowed to change nothing but the fault.**
+    /// Burying a board by moving it inwards would have taken the siding
+    /// four centimetres into every wall of the village, which is a
+    /// different building.
+    #[test]
+    fn the_face_a_board_shows_stands_where_it_always_did() {
+        for one in built(20.0) {
+            let walls = one.walls();
+
+            for (at, size, _, _) in boarding(&one) {
+                let board = Aabb::from_center_size(at, size);
+                let (out, proud) = match size.x < size.z {
+                    true if at.x > one.at.x => ("+x", board.max.x - walls.max.x),
+                    true => ("-x", walls.min.x - board.min.x),
+                    false if at.z > one.at.z => ("+z", board.max.z - walls.max.z),
+                    false => ("-z", walls.min.z - board.min.z),
+                };
+
+                assert!(
+                    (proud - BOARD_OUT).abs() < 1e-4,
+                    "{:?}: a board on the {} face stands {:.4} proud, against {:.4}",
+                    one.kind,
+                    out,
+                    proud,
+                    BOARD_OUT
+                );
+            }
+        }
     }
 }
