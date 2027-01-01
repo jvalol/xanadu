@@ -412,6 +412,34 @@ pub fn peg_mesh() -> blitzkit::mesh::MeshData {
     turned(STAVES, 6, lidded(|t| (t - 0.5, 1.0)))
 }
 
+/// A cylinder with flat ends and no taper: a rope, a sheave, a winch drum.
+///
+/// [`peg_mesh`] will not do for anything long. It is [`lidded`] over six
+/// steps, and six steps put no ring at the tenth where the lid ends, so the
+/// first ring past the cap is an eighth of the way along and the whole of
+/// that eighth is cone. On a candle that is a chamfer nobody sees. On the
+/// crane's fall, three and a half metres of it, it is thirty centimetres of
+/// spike at each end, which is what Jake saw on 2027-01-01: *the rope ends
+/// in pointy needle like shapes.*
+///
+/// Three steps, with the rings falling exactly where the shape changes: a
+/// disc, the side, a disc. The profile is written to be right at any `v`
+/// rather than at the four it is asked for, since the one thing that can go
+/// wrong here is a step count and a lid that disagree.
+pub fn cord_mesh() -> blitzkit::mesh::MeshData {
+    const END: f32 = 1.0 / 3.0;
+
+    turned(STAVES, 3, |v| {
+        if v < END {
+            (-0.5, v / END)
+        } else if v > 1.0 - END {
+            (0.5, (1.0 - v) / END)
+        } else {
+            ((v - END) / END - 0.5, 1.0)
+        }
+    })
+}
+
 /// A profile with a lid on each end of it.
 ///
 /// A turn with no lids is a tube, and a tube is only ever half there: the near
@@ -2015,12 +2043,45 @@ mod tests {
     /// shape, it is nothing at all, and it is invisible in the one way that
     /// matters: the thing simply is not there and the room looks like somebody
     /// forgot to add it.
+    /// Spec 0422: the cord is a cylinder, and a cylinder has no spike on it.
+    ///
+    /// The fault this is here for is quiet on everything else turned in the
+    /// building. [`peg_mesh`]'s cap is a cone over an eighth of its length,
+    /// and an eighth of a candle is two millimetres. An eighth of the
+    /// crane's fall is thirty centimetres, and Jake saw it from under the
+    /// jib: *the rope ends in pointy needle like shapes.*
+    ///
+    /// So the test is on the shape and not on the picture, and it is on the
+    /// one thing that tells the two apart. Asking that every vertex be on a
+    /// cap or at the full width passes on the peg as well: its cone is the
+    /// face between the cap and the first full ring, and neither end of
+    /// that face is part way out. What the cone costs is length, so the
+    /// test is that the cord has only two heights in it. Everything it is
+    /// made of stands at one end or the other, and the side between them
+    /// is straight by having nowhere else to be.
+    #[test]
+    fn the_cord_is_straight_from_end_to_end() {
+        let mesh = cord_mesh();
+
+        for one in &mesh.vertices {
+            let along = one.position[1];
+
+            assert!(
+                (along.abs() - 0.5).abs() < 1e-3,
+                "the cord has a ring {:.3} along, and a cylinder has rings \
+                 at its two ends and nowhere else",
+                along
+            );
+        }
+    }
+
     #[test]
     fn everything_turned_has_a_surface() {
         for (what, mesh) in [
             ("barrel", barrel_mesh()),
             ("hoop", hoop_mesh()),
             ("peg", peg_mesh()),
+            ("cord", cord_mesh()),
             ("bottle", bottle_mesh()),
             ("candlestick", candlestick_mesh()),
             ("decanter", decanter_mesh()),

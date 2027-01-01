@@ -2185,6 +2185,7 @@ struct Arcade {
     hoop: Option<MeshId>,
     bottle: Option<MeshId>,
     peg: Option<MeshId>,
+    cord: Option<MeshId>,
     /// The wood and the cinders in Valhalla's trench, three billets
     /// and two nuggets, each one its own mesh. Spec 0359.
     firewood: Vec<MeshId>,
@@ -3432,6 +3433,7 @@ impl Arcade {
             hoop: None,
             bottle: None,
             peg: None,
+            cord: None,
             firewood: Vec::new(),
             cinders: Vec::new(),
             lathe: None,
@@ -7369,8 +7371,8 @@ impl Arcade {
         let (mesh, paint) = match one.made {
             bridge::MadeOf::Timber => (cube, aim::WORK_TIMBER),
             bridge::MadeOf::Iron => (cube, aim::WORK_IRON),
-            bridge::MadeOf::Round => (self.peg.unwrap_or(cube), aim::WORK_IRON),
-            bridge::MadeOf::Rope => (self.peg.unwrap_or(cube), aim::WORK_FALL),
+            bridge::MadeOf::Round => (self.cord.unwrap_or(cube), aim::WORK_IRON),
+            bridge::MadeOf::Rope => (self.cord.unwrap_or(cube), aim::WORK_FALL),
         };
 
         // **A turned mesh is a radius and this is a size.** `peg_mesh`
@@ -7539,29 +7541,31 @@ impl Arcade {
         if let Some((fall, stone)) = bridge::slung(
             self.room.reaches,
             self.deck_reaches,
-            self.trail.owes(),
+            &self.trail,
             bridge::laying(self.deck_reaches, bridge::reach(&self.trail))
                 // **Only where there is one to fetch.** A crane with
                 // nothing owed hauls nothing up, and `slung` reads a
                 // stone on the line as a stone to lay.
                 .or_else(|| (self.trail.owes() > 0).then(|| bridge::hauling(self.landed_since))?),
         ) {
-            for (box_, paint) in [(fall, aim::WORK_FALL), (stone, aim::PIER)] {
-                scene.push_plain(
-                    cube,
-                    &bridge::rides_on_head(
-                        reaches,
-                        self.deck_reaches,
-                        Transform::at(box_.center()).with_scale(box_.size()),
-                    ),
-                    paint,
-                );
-            }
+            scene.push_plain(
+                cube,
+                &bridge::rides_on_head(
+                    reaches,
+                    self.deck_reaches,
+                    Transform::at(fall.center()).with_scale(fall.size()),
+                ),
+                aim::WORK_FALL,
+            );
+
+            // **And the stone as the block it is**, drawn by the one
+            // that draws the five stacked behind it. Spec 0422.
+            self.draw_a_block(scene, cube, reaches, &stone);
 
             // and what holds it: the block the fall ends in, the hook
             // and the strop's two legs. Spec 0355, off the stone's own
             // box so the rigging goes down with it.
-            for one in bridge::rigging(stone) {
+            for one in bridge::rigging(stone.stone) {
                 self.draw_a_member(scene, cube, reaches, &one);
             }
         }
@@ -7573,45 +7577,7 @@ impl Arcade {
         // 2026-12-20, because twice a painted top was asked to say what
         // these are and twice Jake read them and said it did not.
         for one in bridge::unlaid(self.room.reaches, self.deck_reaches, &self.trail) {
-            let worn = glam::vec4(one.paint.x, one.paint.y, one.paint.z, 1.0);
-            let boxes = [
-                (one.stone, aim::PIER),
-                (one.kerbs[0], worn),
-                (one.kerbs[1], worn),
-            ];
-
-            for (box_, colour) in boxes {
-                scene.push_plain(
-                    cube,
-                    &bridge::rides_on_head(
-                        reaches,
-                        self.deck_reaches,
-                        Transform::at(box_.center()).with_scale(box_.size()),
-                    ),
-                    colour,
-                );
-            }
-
-            // **The road itself is a quad and not a box**, because the
-            // rainbow runs across the width and a cube's picture runs
-            // nought to one on every face of it. `room::tiled_plane`
-            // lays `u` along its own x, so the quad is turned a quarter
-            // to put that across the block.
-            if let (Some(quad), Some(rainbow)) = (self.block_road, self.rainbow) {
-                let turned = Transform::at(one.road.center())
-                    .with_rotation(glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2))
-                    .with_scale(glam::vec3(one.road.size().z, 1.0, one.road.size().x));
-
-                scene.push_textured(
-                    quad,
-                    rainbow,
-                    &bridge::rides_on_head(reaches, self.deck_reaches, turned),
-                    bridge::glow(),
-                    aim::NO_SHINE,
-                );
-            }
-
-            self.draw_what_a_block_waits_for(scene, cube, &one);
+            self.draw_a_block(scene, cube, reaches, &one);
         }
 
         for at in bridge::balusters(self.room.reaches, self.deck_reaches) {
@@ -7649,6 +7615,54 @@ impl Arcade {
                 aim::BALUSTER,
             );
         }
+    }
+
+    /// One waiting block: its stone, the strip of road lying on it, the
+    /// kerb either side of that, and the room's own token on its end.
+    ///
+    /// **Said once**, because the block hanging in the crane's sling is
+    /// the same object as the five stacked behind it and was being
+    /// drawn as a bare box. Spec 0422, off Jake looking up at it from
+    /// under the jib: *it's too plain.*
+    fn draw_a_block(&self, scene: &mut Scene, cube: MeshId, reaches: f32, one: &bridge::Waiting) {
+        let worn = glam::vec4(one.paint.x, one.paint.y, one.paint.z, 1.0);
+
+        for (box_, colour) in [
+            (one.stone, aim::PIER),
+            (one.kerbs[0], worn),
+            (one.kerbs[1], worn),
+        ] {
+            scene.push_plain(
+                cube,
+                &bridge::rides_on_head(
+                    reaches,
+                    self.deck_reaches,
+                    Transform::at(box_.center()).with_scale(box_.size()),
+                ),
+                colour,
+            );
+        }
+
+        // **The road itself is a quad and not a box**, because the
+        // rainbow runs across the width and a cube's picture runs
+        // nought to one on every face of it. `room::tiled_plane` lays
+        // `u` along its own x, so the quad is turned a quarter to put
+        // that across the block.
+        if let (Some(quad), Some(rainbow)) = (self.block_road, self.rainbow) {
+            let turned = Transform::at(one.road.center())
+                .with_rotation(glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2))
+                .with_scale(glam::vec3(one.road.size().z, 1.0, one.road.size().x));
+
+            scene.push_textured(
+                quad,
+                rainbow,
+                &bridge::rides_on_head(reaches, self.deck_reaches, turned),
+                bridge::glow(),
+                aim::NO_SHINE,
+            );
+        }
+
+        self.draw_what_a_block_waits_for(scene, cube, one);
     }
 
     /// What a waiting block says it is waiting for: the room's own thing,
@@ -18950,6 +18964,7 @@ impl Game for Arcade {
         self.hoop = Some(renderer.add_mesh(&cellar::hoop_mesh()));
         self.bottle = Some(renderer.add_mesh(&cellar::bottle_mesh()));
         self.peg = Some(renderer.add_mesh(&cellar::peg_mesh()));
+        self.cord = Some(renderer.add_mesh(&cellar::cord_mesh()));
         self.firewood = (0..3)
             .map(|n| renderer.add_mesh(&valhalla::log_mesh(n)))
             .collect();

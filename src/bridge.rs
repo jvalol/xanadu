@@ -5389,6 +5389,34 @@ pub const BLOCK_WIDE: f32 = 0.34;
 /// How deep the block is.
 pub const BLOCK_TALL: f32 = 0.26;
 
+/// The gap between a block's two cheeks, which the wheel turns in.
+///
+/// Spec 0422. A third of the block's width, so the cheeks are a third
+/// each: thinner and they are lines rather than plates at the distance
+/// anybody sees this from, which is directly below it.
+pub const BLOCK_GAP: f32 = BLOCK_WIDE / 3.0;
+
+/// How much of the block's width the wheel in it takes.
+///
+/// Under one, so the cheeks stand proud of the wheel the way a real
+/// block's do and the wheel sits in them rather than on them.
+pub const BLOCK_WHEEL: f32 = 0.74;
+
+/// How thick the plate either side of the jib's sheave is. Spec 0422.
+pub const STRAP_THICK: f32 = 0.05;
+
+/// How big the sheave that leads the fall onto the beam is, against the
+/// one at the jib's tip. Spec 0422: smaller, because it turns the rope
+/// through a right angle at the frame's own corner rather than carrying
+/// the load out at the end of the jib.
+pub const LEAD_SHEAVE: f32 = 0.62;
+
+/// How far the strap stands past the sheave it holds.
+///
+/// Under one, since the plates carry the pin at the middle and a strap
+/// as wide as its wheel would hide the wheel.
+pub const STRAP_OVER: f32 = 0.72;
+
 /// How thick the hook's iron is, how far it hangs below the block, and
 /// how far its bend reaches out.
 pub const HOOK_THICK: f32 = 0.08;
@@ -5735,22 +5763,92 @@ pub fn crane(reaches: f32, far: f32) -> Vec<Member> {
         MadeOf::Iron,
     ));
 
-    // the sheave at the tip, where the fall turns, and the rope from the
-    // drum up to it
+    // the sheave at the tip, where the fall turns, in the strap that
+    // holds it. **The strap, because a wheel on its own is a disc.**
+    // Spec 0422, the same sentence as the travelling block below it: a
+    // sheave is a wheel between two plates on a pin, and what says so
+    // from underneath is the plates.
+    let turn = vec3(jib, top - GANTRY_THICK, head.z);
+
     out.push(Member {
-        at: vec3(jib, top - GANTRY_THICK, head.z),
+        at: turn,
         size: vec3(SHEAVE_WIDE, BRACE_THICK, SHEAVE_WIDE),
         lean: glam::Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
         made: MadeOf::Round,
     });
-    out.push(run(
-        vec3(posts, drum + DRUM_ACROSS * 0.5, barrel),
-        vec3(jib, top - GANTRY_THICK, head.z),
-        FALL_THICK,
-        MadeOf::Rope,
-    ));
+
+    for side in [-1.0f32, 1.0] {
+        out.push(member(
+            vec3(
+                turn.x,
+                turn.y,
+                turn.z + side * (BRACE_THICK + STRAP_THICK) * 0.5,
+            ),
+            vec3(
+                SHEAVE_WIDE * STRAP_OVER,
+                SHEAVE_WIDE * STRAP_OVER,
+                STRAP_THICK,
+            ),
+            MadeOf::Iron,
+        ));
+    }
+
+    // and the fall: up off the drum, over a lead sheave on the beam,
+    // along the beam and out under the jib to the one at its tip.
+    //
+    // **On the timber and not across the air.** Jake, 2027-01-01: *the
+    // rope runs off to the right and disappears.* It did. It was one
+    // straight line from the drum at waist height to the sheave five
+    // metres up and four along, which from under the jib is a cable
+    // crossing the sky towards nothing you can see, and no crane is
+    // reeved that way: a rope leaves a drum vertically and turns where
+    // there is a wheel to turn it on. Now it does, and every leg of it
+    // after the lift off the drum lies on a member, so from any angle
+    // the eye can follow it back.
+    let path = fall_path(reaches, far);
+
+    // the lead sheave, where it turns onto the beam
+    out.push(Member {
+        at: path[1],
+        size: vec3(
+            SHEAVE_WIDE * LEAD_SHEAVE,
+            BRACE_THICK,
+            SHEAVE_WIDE * LEAD_SHEAVE,
+        ),
+        lean: glam::Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+        made: MadeOf::Round,
+    });
+
+    for pair in path.windows(2) {
+        out.push(run(pair[0], pair[1], FALL_THICK, MadeOf::Rope));
+    }
 
     out
+}
+
+/// The corners the fall turns through, drum first and sheave last.
+///
+/// **Said once**, because the test that holds the rope to the frame has
+/// to walk the same corners the crane is built from. Spec 0422.
+pub fn fall_path(reaches: f32, far: f32) -> Vec<Vec3> {
+    let head = head(reaches, far);
+    let posts = head.x - LANDING_OUT + GANTRY_IN;
+    let top = head.y + GANTRY_TALL;
+    let jib = posts - GANTRY_JIB + GANTRY_THICK;
+    let barrel = head.z - WAY_WIDE * 0.5 - DRUM_CLEAR;
+    // under the beam and the jib both, which carry their length on the
+    // same line: `top - GANTRY_THICK * 0.5` is the middle of either
+    let under = top - GANTRY_THICK - FALL_THICK * 0.5;
+
+    vec![
+        // the drum's own axis, not the top of it: a rope comes off a
+        // drum wound on it, and an end cut flat against the barrel's
+        // skin is an end you can see
+        vec3(posts, head.y + DRUM_UP, barrel),
+        vec3(posts, under, barrel),
+        vec3(posts, under, head.z),
+        vec3(jib, top - GANTRY_THICK, head.z),
+    ]
 }
 
 /// The crane boxed: what you walk into, point at and photograph.
@@ -6153,7 +6251,8 @@ pub fn sparkle_cloud(
 ///
 /// `down` is [`laying`]'s answer: `None` for a stone waiting to be laid,
 /// and nought to one for one on its way to the deck.
-pub fn slung(reaches: f32, far: f32, owes: usize, down: Option<f32>) -> Option<(Aabb, Aabb)> {
+pub fn slung(reaches: f32, far: f32, trail: &Trail, down: Option<f32>) -> Option<(Aabb, Waiting)> {
+    let owes = trail.owes();
     // **A stone in the crane means a span to lay, and nothing else does.**
     // Spec 0314. Jake: *a crane and stone suggest action is possible.* They
     // do, and now it is: the jib holds a stone exactly when you have earned
@@ -6180,15 +6279,34 @@ pub fn slung(reaches: f32, far: f32, owes: usize, down: Option<f32>) -> Option<(
     let hangs = (top - SLUNG_DROP) + (rests - (top - SLUNG_DROP)) * down.unwrap_or(0.0);
     let half = FALL_THICK * 0.5;
 
+    // **The span it is, and not a slab.** Jake, 2027-01-01, looking up
+    // at it from under the jib: *it's too plain.* It was: the thing in
+    // the sling is the next piece of road, and the five behind it on
+    // the landing have said so since spec 0313, each carrying a strip
+    // of the rainbow it becomes, a kerb either side wearing the colour
+    // of the room that paid for it, and that room's own token on its
+    // end. This one was a bare box. `block_of` is now the one account
+    // of what a block is and this is the sixth caller of it.
+    //
+    // **The next one to lay**, which is the first room given and not
+    // laid, and while one is going down the last one laid.
+    //
+    // Two cases because the press spends the owing and lays the span in
+    // one breath: for the six seconds the stone is on its way to the
+    // deck the trail already counts it as laid, and the thing in the
+    // sling is that span rather than the one after it.
+    let every = crate::trail::Asked::every();
+    let what = *every
+        .iter()
+        .find(|one| trail.given().contains(one) && !trail.laid().contains(one))
+        .or_else(|| every.iter().rev().find(|one| trail.laid().contains(one)))?;
+
     Some((
         Aabb::new(
             vec3(at - half, hangs + RIGGED, head.z - half),
             vec3(at + half, top, head.z + half),
         ),
-        Aabb::new(
-            vec3(at - SLUNG.x * 0.5, hangs - SLUNG.y, head.z - SLUNG.z * 0.5),
-            vec3(at + SLUNG.x * 0.5, hangs, head.z + SLUNG.z * 0.5),
-        ),
+        block_of(vec3(at - SLUNG.x * 0.5, hangs - SLUNG.y, head.z), what),
     ))
 }
 
@@ -6216,12 +6334,34 @@ pub fn rigging(stone: Aabb) -> Vec<Member> {
     let shank = top + RIGGED - BLOCK_TALL - HOOK_DROP;
     let bight = vec3(at + HOOK_OUT * 0.5, shank - HOOK_OUT * 0.4, across);
 
+    // **A pulley and not a lump.** Jake, 2027-01-01, looking straight up
+    // at it: *the pulley is just a block.* It was one iron box. A block
+    // is a wheel held between two cheeks on a pin, and that is three
+    // parts: the two cheeks stand out to the sides with the wheel in
+    // the gap between them, so the shape reads as something a rope runs
+    // over from every side but dead on.
+    let cheek = (BLOCK_WIDE - BLOCK_GAP) * 0.5;
     let mut out = vec![
         member(
-            vec3(at, block, across),
-            vec3(BLOCK_WIDE, BLOCK_TALL, BLOCK_WIDE),
+            vec3(at, block, across - (BLOCK_GAP + cheek) * 0.5),
+            vec3(BLOCK_WIDE, BLOCK_TALL, cheek),
             MadeOf::Iron,
         ),
+        member(
+            vec3(at, block, across + (BLOCK_GAP + cheek) * 0.5),
+            vec3(BLOCK_WIDE, BLOCK_TALL, cheek),
+            MadeOf::Iron,
+        ),
+        Member {
+            at: vec3(at, block, across),
+            size: vec3(
+                BLOCK_WIDE * BLOCK_WHEEL,
+                BLOCK_GAP,
+                BLOCK_WIDE * BLOCK_WHEEL,
+            ),
+            lean: glam::Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+            made: MadeOf::Round,
+        },
         run(
             vec3(at, top + RIGGED - BLOCK_TALL, across),
             vec3(at, shank, across),
@@ -6289,6 +6429,78 @@ impl Waiting {
             self.stone.min,
             self.kerbs[1].max.max(self.kerbs[0].max).max(self.token.max),
         )
+    }
+}
+
+/// One waiting block, built where it is told to stand.
+///
+/// **Said once**, because the block hanging in the crane's sling is the
+/// same object as the ones stacked behind it: it is the next span, and
+/// spec 0313's whole answer to *these colored blocks don't convey
+/// meaning* was that a block is the span it becomes. Built in two
+/// places it would have been the same thing drawn two ways, which is
+/// how the one in the sling came to be a bare slab while the stack
+/// behind it carried road and kerb and a token.
+///
+/// `at` is the block's west face, its underside and the middle of its
+/// width, which is the corner both callers happen to know.
+pub fn block_of(at: Vec3, what: crate::trail::Asked) -> Waiting {
+    let stone = Aabb::new(
+        vec3(at.x, at.y, at.z - SLUNG.z * 0.5),
+        vec3(at.x + SLUNG.x, at.y + SLUNG.y, at.z + SLUNG.z * 0.5),
+    );
+    // the strip of road, floating clear of the stone's own top
+    let top = stone.max.y + UNLAID_PROUD;
+    let road = Aabb::new(
+        vec3(at.x, top, at.z - SLUNG.z * 0.5),
+        vec3(at.x + SLUNG.x, top + UNLAID_PROUD, at.z + SLUNG.z * 0.5),
+    );
+    // and the kerb either side of it, the bridge's own kerb taken
+    // down to the block's size
+    let (thick, up) = (UNLAID_LIP_THICK, UNLAID_LIP_UP);
+    let kerbs = [-1.0f32, 1.0].map(|side| {
+        let edge = at.z + side * SLUNG.z * 0.5;
+
+        Aabb::new(
+            vec3(at.x, road.max.y, edge.min(edge - side * thick)),
+            vec3(
+                at.x + SLUNG.x,
+                road.max.y + up,
+                edge.max(edge - side * thick),
+            ),
+        )
+    });
+    // the room's own colour, relit: a block on a landing in
+    // daylight is not a ribbon you look along for a kilometre, so
+    // [`room_colour`] names the hue and this names the brightness
+    let paint = room_colour(what).truncate();
+
+    // and the room's own thing standing on the end of it, turned
+    // the way you arrive. Spec 0329.
+    let (along, up) = (
+        (stone.min.x + stone.max.x) * 0.5,
+        (stone.min.y + stone.max.y) * 0.5,
+    );
+    let token = Aabb::new(
+        vec3(
+            along - TOKEN_FRAME * 0.5,
+            up - TOKEN_FRAME * 0.5,
+            stone.min.z - TOKEN_PROUD,
+        ),
+        vec3(
+            along + TOKEN_FRAME * 0.5,
+            up + TOKEN_FRAME * 0.5,
+            stone.min.z,
+        ),
+    );
+
+    Waiting {
+        stone,
+        road,
+        kerbs,
+        paint: paint / paint.max_element() * UNLAID_PAINT,
+        what,
+        token,
     }
 }
 
@@ -6372,63 +6584,7 @@ pub fn unlaid(reaches: f32, far: f32, trail: &Trail) -> Vec<Waiting> {
                 head.y + up as f32 * UNLAID_COURSE,
                 z,
             );
-            let stone = Aabb::new(
-                vec3(at.x, at.y, at.z - SLUNG.z * 0.5),
-                vec3(at.x + SLUNG.x, at.y + SLUNG.y, at.z + SLUNG.z * 0.5),
-            );
-            // the strip of road, floating clear of the stone's own top
-            let top = stone.max.y + UNLAID_PROUD;
-            let road = Aabb::new(
-                vec3(at.x, top, at.z - SLUNG.z * 0.5),
-                vec3(at.x + SLUNG.x, top + UNLAID_PROUD, at.z + SLUNG.z * 0.5),
-            );
-            // and the kerb either side of it, the bridge's own kerb taken
-            // down to the block's size
-            let (thick, up) = (UNLAID_LIP_THICK, UNLAID_LIP_UP);
-            let kerbs = [-1.0f32, 1.0].map(|side| {
-                let edge = at.z + side * SLUNG.z * 0.5;
-
-                Aabb::new(
-                    vec3(at.x, road.max.y, edge.min(edge - side * thick)),
-                    vec3(
-                        at.x + SLUNG.x,
-                        road.max.y + up,
-                        edge.max(edge - side * thick),
-                    ),
-                )
-            });
-            // the room's own colour, relit: a block on a landing in
-            // daylight is not a ribbon you look along for a kilometre, so
-            // [`room_colour`] names the hue and this names the brightness
-            let paint = room_colour(what).truncate();
-
-            // and the room's own thing standing on the end of it, turned
-            // the way you arrive. Spec 0329.
-            let (along, up) = (
-                (stone.min.x + stone.max.x) * 0.5,
-                (stone.min.y + stone.max.y) * 0.5,
-            );
-            let token = Aabb::new(
-                vec3(
-                    along - TOKEN_FRAME * 0.5,
-                    up - TOKEN_FRAME * 0.5,
-                    stone.min.z - TOKEN_PROUD,
-                ),
-                vec3(
-                    along + TOKEN_FRAME * 0.5,
-                    up + TOKEN_FRAME * 0.5,
-                    stone.min.z,
-                ),
-            );
-
-            Waiting {
-                stone,
-                road,
-                kerbs,
-                paint: paint / paint.max_element() * UNLAID_PAINT,
-                what,
-                token,
-            }
+            block_of(at, what)
         })
         .collect()
 }
@@ -6778,8 +6934,9 @@ pub mod tests {
                 }
             };
             // one more span owed, which is the whole of the reload's case
-            let (_, stone) =
-                slung(REACHES, drawn, 1, down).expect("a span is owed, so a stone hangs");
+            let (_, block) = slung(REACHES, drawn, &owing(2, 1), down)
+                .expect("a span is owed, so a stone hangs");
+            let stone = block.stone;
 
             drops.push(head(REACHES, drawn).y - stone.center().y);
         }
@@ -8248,6 +8405,26 @@ pub mod tests {
         trail
     }
 
+    /// A trail with `laid` spans down and `owes` more given and waiting.
+    ///
+    /// **Because `slung` reads the trail now**, per spec 0422: the stone
+    /// in the sling is a whole block and a block knows which room paid
+    /// for it, which a count of what is owed cannot say.
+    fn owing(laid: usize, owes: usize) -> Trail {
+        let mut trail = Trail::new();
+
+        for one in Asked::every().iter().take(laid) {
+            trail.gave(*one);
+            trail.lay_one();
+        }
+
+        for one in Asked::every().iter().skip(laid).take(owes) {
+            trail.gave(*one);
+        }
+
+        trail
+    }
+
     fn done() -> Trail {
         let mut trail = Trail::new();
 
@@ -8877,11 +9054,11 @@ pub mod tests {
             "a gantry on a finished bridge"
         );
         assert!(
-            slung(REACHES, 1.0, 1, None).is_none(),
+            slung(REACHES, 1.0, &owing(2, 1), None).is_none(),
             "a stone slung over a finished bridge"
         );
         assert!(
-            slung(REACHES, 0.3333, 0, None).is_none(),
+            slung(REACHES, 0.3333, &owing(2, 0), None).is_none(),
             "a stone in the crane with no span owed"
         );
         assert!(
@@ -9311,7 +9488,7 @@ pub mod tests {
                 // both of these stand on the same `spans`
                 let far = reach(&trail);
                 let stack = unlaid(REACHES, far, &trail).len();
-                let crane = usize::from(slung(REACHES, far, trail.owes(), None).is_some());
+                let crane = usize::from(slung(REACHES, far, &trail, None).is_some());
 
                 assert_eq!(
                     stack + crane + spans,
@@ -9423,9 +9600,15 @@ pub mod tests {
     fn the_stone_comes_down_while_the_span_goes_out() {
         let far = 0.3333;
         let head = head(REACHES, far);
-        let held = slung(REACHES, far, 1, None).expect("nothing waits in the sling");
-        let half = slung(REACHES, far, 0, Some(0.5)).expect("nothing is going down");
-        let laid = slung(REACHES, far, 0, Some(1.0)).expect("nothing arrived");
+        let stood = |owes, down| {
+            let (fall, block) =
+                slung(REACHES, far, &owing(2, owes), down).expect("nothing is in the sling");
+
+            (fall, block.stone)
+        };
+        let held = stood(1, None);
+        let half = stood(0, Some(0.5));
+        let laid = stood(0, Some(1.0));
 
         for (before, after, what) in [
             (held, half, "half way down"),
@@ -9461,6 +9644,170 @@ pub mod tests {
             laid.0.max.y - laid.0.min.y,
             held.0.max.y - held.0.min.y
         );
+    }
+
+    /// Spec 0422: the fall lies on the frame.
+    ///
+    /// Jake, 2027-01-01, looking up at the gantry from under the jib:
+    /// *the rope runs off to the right and disappears.* One straight
+    /// line from the drum at waist height to the sheave five metres up
+    /// and four along is a cable across the sky towards nothing you can
+    /// see.
+    ///
+    /// **Every leg but the lift off the drum.** A rope leaves a drum
+    /// straight up and into thin air, which is what a drum is for;
+    /// after that it turns on a wheel and runs along timber. So exactly
+    /// one leg is upright, and every other leg lies in a member of the
+    /// crane from end to end.
+    ///
+    /// **Read off the rope the crane is built of**, and not off
+    /// [`fall_path`]. Walking the path here would be this test calling
+    /// the function `crane` calls and agreeing with itself: put back as
+    /// one diagonal, the drawing failed nothing.
+    #[test]
+    fn the_fall_lies_on_the_frame() {
+        for spans in 1..SPANS {
+            let far = reach(&built(spans));
+            let built = crane(REACHES, far);
+            let solid: Vec<Aabb> = built
+                .iter()
+                .filter(|one| one.made != MadeOf::Rope)
+                .map(Member::whole)
+                .collect();
+            let held = |one: Vec3| {
+                solid.iter().any(|box_| {
+                    let grown = Aabb::new(
+                        box_.min - Vec3::splat(FALL_THICK),
+                        box_.max + Vec3::splat(FALL_THICK),
+                    );
+
+                    one.cmpge(grown.min).all() && one.cmple(grown.max).all()
+                })
+            };
+            let mut upright = 0;
+
+            for rope in built.iter().filter(|one| one.made == MadeOf::Rope) {
+                let half = rope.lean * vec3(0.0, rope.size.y * 0.5, 0.0);
+                let (from, to) = (rope.at - half, rope.at + half);
+                let along = to - from;
+
+                if along.x.abs() + along.z.abs() < 1e-3 {
+                    upright += 1;
+                    continue;
+                }
+
+                for one in [from, rope.at, to] {
+                    assert!(
+                        held(one),
+                        "at {} spans a leg of the fall passes {:.2} {:.2} \
+                         {:.2}, where the crane has nothing",
+                        spans,
+                        one.x,
+                        one.y,
+                        one.z
+                    );
+                }
+            }
+
+            assert_eq!(
+                upright, 1,
+                "at {} spans {} legs of the fall are upright, and the lift off \
+                 the drum is the one that should be",
+                spans, upright
+            );
+        }
+    }
+
+    /// Spec 0422: the stone in the sling is the span it becomes.
+    ///
+    /// Jake: *it's too plain.* It was a bare slab, while the five
+    /// stacked behind it have carried a strip of the rainbow, a kerb
+    /// either side wearing the colour of the room that paid for it, and
+    /// that room's token, since spec 0313. The same object drawn two
+    /// ways.
+    #[test]
+    fn the_stone_in_the_sling_is_the_span_it_becomes() {
+        for laid in 0..SPANS - 1 {
+            let trail = owing(laid, 1);
+            let far = reach(&trail);
+            let (_, block) = slung(REACHES, far, &trail, None).expect("nothing is slung");
+            let next = Asked::every()[laid];
+
+            assert_eq!(
+                block.what, next,
+                "the stone in the sling is for {:?} and the next span to lay is {:?}",
+                block.what, next
+            );
+            assert!(
+                block.road.min.y >= block.stone.max.y,
+                "the road strip is at {:.2} and the stone's top is at {:.2}",
+                block.road.min.y,
+                block.stone.max.y
+            );
+
+            for kerb in block.kerbs {
+                assert!(
+                    kerb.min.y >= block.road.min.y && kerb.size().y > 0.0,
+                    "a kerb of the slung block stands from {:.2} and the road \
+                     from {:.2}",
+                    kerb.min.y,
+                    block.road.min.y
+                );
+            }
+
+            assert!(
+                block.paint.max_element() > 0.0,
+                "the slung block wears nothing"
+            );
+        }
+    }
+
+    /// Spec 0422: the block is a wheel between two cheeks.
+    ///
+    /// Jake: *the pulley is just a block.* It was one iron box.
+    #[test]
+    fn the_block_is_a_wheel_between_two_cheeks() {
+        let trail = owing(2, 1);
+        let far = reach(&trail);
+        let (_, hung) = slung(REACHES, far, &trail, None).expect("nothing is slung");
+        let parts = rigging(hung.stone);
+        let wheel = parts
+            .iter()
+            .find(|one| one.made == MadeOf::Round && one.whole().size().y > one.whole().size().z)
+            .expect("the block has no wheel in it")
+            .whole();
+        let cheeks: Vec<Aabb> = parts
+            .iter()
+            .filter(|one| one.made == MadeOf::Iron)
+            .map(Member::whole)
+            .filter(|one| (one.center().y - wheel.center().y).abs() < 1e-3)
+            .collect();
+
+        assert_eq!(
+            cheeks.len(),
+            2,
+            "the block has {} cheeks beside its wheel",
+            cheeks.len()
+        );
+
+        for cheek in &cheeks {
+            assert!(
+                cheek.max.z <= wheel.min.z + 1e-3 || cheek.min.z >= wheel.max.z - 1e-3,
+                "a cheek runs from {:.3} to {:.3} and the wheel from {:.3} to \
+                 {:.3}, so one is inside the other",
+                cheek.min.z,
+                cheek.max.z,
+                wheel.min.z,
+                wheel.max.z
+            );
+            assert!(
+                cheek.size().y > wheel.size().y * 0.9,
+                "a cheek is {:.3} deep against a wheel of {:.3}, so the wheel \
+                 stands out of it",
+                cheek.size().y,
+                wheel.size().y
+            );
+        }
     }
 
     /// Spec 0314, amended 2026-12-21: what the trail owes and what the deck
@@ -9510,7 +9857,8 @@ pub mod tests {
         let far = 0.3333;
         let head = head(REACHES, far);
         let west = head.x - LANDING_OUT;
-        let (_, stone) = slung(REACHES, far, 1, None).expect("nothing is slung");
+        let (_, block) = slung(REACHES, far, &owing(2, 1), None).expect("nothing is slung");
+        let stone = block.stone;
 
         assert!(
             stone.max.x < west,
@@ -9576,7 +9924,8 @@ pub mod tests {
     /// picture.
     #[test]
     fn the_strop_goes_under_the_stone() {
-        let (_, stone) = slung(REACHES, 0.3333, 1, None).expect("nothing is slung");
+        let (_, block) = slung(REACHES, 0.3333, &owing(2, 1), None).expect("nothing is slung");
+        let stone = block.stone;
         let legs: Vec<_> = rigging(stone)
             .into_iter()
             .filter(|one| one.made == MadeOf::Rope)
@@ -9618,7 +9967,8 @@ pub mod tests {
     /// stone's own box is a hook driven into it.
     #[test]
     fn no_iron_of_the_rigging_is_in_the_stone() {
-        let (fall, stone) = slung(REACHES, 0.3333, 1, None).expect("nothing is slung");
+        let (fall, block) = slung(REACHES, 0.3333, &owing(2, 1), None).expect("nothing is slung");
+        let stone = block.stone;
 
         for one in rigging(stone) {
             if one.made == MadeOf::Rope {
