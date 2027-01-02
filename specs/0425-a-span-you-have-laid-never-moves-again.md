@@ -116,6 +116,12 @@ moves or the head is not level, and this is Jake's call between them.
 Jake's call rather than an oversight. If it reads badly enough to want
 fixing, the lever is `LEVELS_AT` or the run, not the shape.
 
+**Answered, by a third lever.** Spec 0430, the same day: it read badly
+enough. The shape is still one shape and still untouched, and what
+changed is the rate the run is read at, which is nought at every head
+and so cannot move one. The head angles in the table above are 13, 45,
+63, 64, 23 and 0 now.
+
 **The deck's stations still being re-cut every frame while a span winds
 out.** `stations_along` walks the curve by its bend, so as the reach
 moves the cut points slide along the deck by metres, and by thirty-five

@@ -2312,7 +2312,16 @@ pub fn shades(reaches: f32, at: Vec3, far: f32) -> bool {
 /// Bifröst is the road the gods ride to the well every day, and a road
 /// that carries its traffic is the most ordinary thing a mythic road
 /// could do.
-pub const RIDE_TAKES: f32 = 10.0;
+///
+/// **Ten until the heads were flattened.** This is the middle of the
+/// ride and the two eased ends are on top of it, and the ends are
+/// where [`landings`] took time out: the deck is nearly level at the
+/// head now, so the winding down at the top covers its share of the
+/// run in fewer metres. The whole climb fell from 14.73 seconds to
+/// 13.38 with nothing about the ride itself changed, which still
+/// passes and sits on the band's own edge. Eleven puts it back at
+/// 14.67. — `tests::the_ride_takes_the_time_it_says`
+pub const RIDE_TAKES: f32 = 11.0;
 
 /// How long the deck's own surface is, foot to top.
 ///
@@ -2659,9 +2668,87 @@ pub fn high(along: f32, far: f32) -> f32 {
 /// kept in step.
 pub fn unit(along: f32) -> f32 {
     let along = along.clamp(0.0, 1.0);
-    let climbing = (along / LEVELS_AT).min(1.0).powf(CLIMBS);
+    let climbing = (landings(along) / LEVELS_AT).min(1.0).powf(CLIMBS);
 
     (1.0 - (climbing * std::f32::consts::PI).cos()) * 0.5
+}
+
+/// How much of the climb is taken out of the curve at each span's head.
+///
+/// **Because the head of the work is where you stand, and it was not a
+/// place to stand.** Spec 0425 made the laid deck the first `far` of
+/// the finished arc, which is what keeps every metre of it still as
+/// the next span goes out. What it does not do is leave anything to
+/// arrive at: the curve levels at [`LEVELS_AT`], which is five spans
+/// and a fifth, so the head came in at 23 degrees at one span, 61 at
+/// two, 74 at three and 75 at four. A level slab on the top of that is
+/// a ledge with the deck out of sight below its own lip. Jake,
+/// 2027-01-02, standing on it at four spans: *from here i don't see a
+/// bridge, just a ledge. i expected an s-curve, so that from my last
+/// screenshot i can see i'm about to walk on to something from the
+/// top.*
+///
+/// A brow was built first: the last two hundred metres of the laid
+/// deck ran its slope off to nothing. It reads well and it is wrong,
+/// because the brow travels. A point under it stands lower than the
+/// curve, and the span after that puts it back on the curve, which is
+/// the deck moving under you that 0425 exists to stop.
+/// `tests::a_span_you_have_laid_never_moves_again` caught it at 0.2 m
+/// and it is hundreds further out.
+///
+/// **Not quite a half, and nearly one was tried.** The warp costs the
+/// arc its line: a curve flattened at six heads is steeper between
+/// them, and seen from the field that reads as a scalloped cable
+/// rather than one arch. Four amounts were rendered side by side, from
+/// the field and from the landing at four spans, at Jake's own camera.
+/// At nought the landing shows grey slab and the world two kilometres
+/// under it, which is the picture he sent. At 0.97 the deck stands so
+/// close it is a wall of colour you cannot read as a road, and the arc
+/// from the field is a visible staircase. At 0.75 both faults are
+/// milder and both are there. At 0.45 the deck runs away from the
+/// landing's lip with its kerbs either side, and the arc from the
+/// field is still one line. It is the only one of the four that is
+/// right in both pictures.
+///
+/// The head comes in at 13, 45, 63, 64, 23 and 0 degrees by span,
+/// against 23, 61, 74, 75, 37 and 0. The difference between 64 and 75
+/// sounds small and is not: at 75 the deck drops behind the landing's
+/// own edge and the slab hides it, and at 64 it clears the edge. The
+/// arc leaves its old line by at most 71 metres in 2600 of rise, and
+/// the steepest part mid-span goes from 79 degrees to 80.
+pub const LEVELS_EACH: f32 = 0.45;
+
+/// The run warped so the one fixed curve is nearly level at every
+/// span's head.
+///
+/// **It passes through each head untouched.** The warp is a sine with
+/// a whole number of turns in the run, so at a head it is nought and
+/// the curve is read at exactly the share it was read at before: every
+/// head stands at the height it always did, and the finished bridge
+/// arrives at Valhalla where it always did. What changes is how fast
+/// that share runs, which at a head is a thirtieth of what it was and
+/// between two heads is nearly twice.
+///
+/// So the deck never moves, because there is still only one curve and
+/// nothing about it depends on how far the work has got. The price is
+/// paid in the middle of each span, where the steepest part goes from
+/// 79 degrees to 83 on a deck that is ridden rather than walked, and
+/// in a ripple that leaves the plain arc by at most 152 metres in 2600
+/// of rise.
+fn landings(along: f32) -> f32 {
+    let turns = std::f32::consts::TAU * SPANS as f32;
+    // **Held off the foot**, because the warp runs the share slowest
+    // where it flattens and the first place it would flatten is nought.
+    // Let loose there it leaves the field at a thirtieth of the rate it
+    // used to and the bridge lies along the ground: the bank, the kerb
+    // and the rail all measure themselves against where the deck clears
+    // your head, and all three fell over. Ramped in over the first span
+    // it is nought at the foot and whole by the first head, and since a
+    // head is where the sine is nought anyway, scaling the warp cannot
+    // move one.
+    let held = (along * SPANS as f32).min(1.0);
+
+    along - LEVELS_EACH * held * (turns * along).sin() / turns
 }
 
 /// How far the arc reaches out and how high it gets, as it stands.
@@ -2734,12 +2821,21 @@ pub fn pitch(along: f32, far: f32) -> f32 {
     // out of the answer. The deck at a given point of the field has one
     // pitch for ever, whatever the bridge has reached.
     let out = along.clamp(0.0, 1.0) * far.clamp(0.0, 1.0);
+    // **And through the landings, which is the third link of the same
+    // chain.** [`high`] reads the curve at `landings(out)` rather than
+    // at `out`, so the slope is the curve's slope there times the rate
+    // the landings run at. Left out, this returned the unwarped slope:
+    // at eleven metres short of the third head it said seventy-four
+    // degrees where the deck the mesh draws is at ten, and
+    // `tests::the_kerb_is_a_solid_bar_and_not_a_shell` read a kerb face
+    // as pointing nowhere because the face was right and this was not.
+    let landed = landings(out);
 
-    if out >= LEVELS_AT {
+    if landed >= LEVELS_AT {
         return 0.0;
     }
 
-    let climbing = out / LEVELS_AT;
+    let climbing = landed / LEVELS_AT;
     let held = climbing.powf(CLIMBS);
 
     // the chain rule through `CLIMBS`: the easing's own slope times the
@@ -2748,7 +2844,26 @@ pub fn pitch(along: f32, far: f32) -> f32 {
         * CLIMBS
         * climbing.powf(CLIMBS - 1.0)
         * (held * std::f32::consts::PI).sin()
+        * landings_rate(out)
         / (2.0 * RUN * LEVELS_AT)
+}
+
+/// How fast [`landings`] runs the share, which is its own slope.
+///
+/// **A thirtieth at every head and nearly twice between them.** That is
+/// the whole of the flattening: the curve is the one it always was and
+/// this is how quickly it is read.
+fn landings_rate(along: f32) -> f32 {
+    let turns = std::f32::consts::TAU * SPANS as f32;
+    let held = (along * SPANS as f32).min(1.0);
+    // and the ramp's own slope, which is the spans while it is coming
+    // on and nought after
+    let holding = match along * SPANS as f32 >= 1.0 {
+        true => 0.0,
+        false => SPANS as f32,
+    };
+
+    1.0 - LEVELS_EACH * (holding * (turns * along).sin() / turns + held * (turns * along).cos())
 }
 
 /// The kerb down either side of the ramp: how high it stands, how
@@ -3879,14 +3994,43 @@ pub fn along_at(y: f32, far: f32) -> f32 {
     // tests said so. A curve and its inverse are one thing written twice
     // and the only way to keep them one is to change them together.
     let along = (cos.acos() / std::f32::consts::PI).powf(1.0 / CLIMBS);
+    // **And back through the landings, which is the other half of the
+    // same lesson.** The comment above was written when holding the
+    // climb back made the curve and its inverse disagree. Flattening
+    // every head did it again: the bank came back the wrong length, the
+    // rail ran out where the deck was still on the ground, a kerb
+    // vertex faced nowhere, and the billows stood three hundred metres
+    // under their own cloud. A curve and its inverse are one thing
+    // written twice.
+    let out = unlanded(LEVELS_AT * along);
     // **And back out of the finished run into this one.** Spec 0425:
     // `high` reads the finished shape a share `along * far` of the way
     // out, so its inverse gives a share of the finished run and has to
     // be divided by the reach to say where that is on the deck that
     // stands.
-    let out = LEVELS_AT * along;
-
     (out / far).clamp(0.0, 1.0)
+}
+
+/// The warp [`landings`] puts on the run, undone.
+///
+/// **Walked rather than solved.** A share less a sine of that share
+/// has no inverse in closed form. It rises strictly, so thirty
+/// halvings of nought to one land inside a billionth of the run, which
+/// out there is a thousandth of a millimetre.
+pub(crate) fn unlanded(warped: f32) -> f32 {
+    let warped = warped.clamp(0.0, 1.0);
+    let (mut under, mut over) = (0.0_f32, 1.0_f32);
+
+    for _ in 0..30 {
+        let between = (under + over) * 0.5;
+
+        match landings(between) < warped {
+            true => under = between,
+            false => over = between,
+        }
+    }
+
+    (under + over) * 0.5
 }
 
 /// The earth the bridge comes out of. Spec 0117.
@@ -12828,6 +12972,72 @@ pub mod tests {
         }
     }
 
+    /// Where the run levels off, as a share of it.
+    ///
+    /// **[`LEVELS_AT`] is a share of the warped run and this is a
+    /// share of the real one.** They were one number until the heads
+    /// were flattened and now they are two, because the warp runs the
+    /// share slowly at a head and the last head is where the climb
+    /// tops out: the curve is still level from here to Valhalla, just
+    /// a little further out along the run than the constant says.
+    /// Nothing the game draws asks this, since everything that reads
+    /// the curve goes through [`landings`] already and sees the
+    /// constant on the right side of it. Only the test below asks,
+    /// which is why it lives here.
+    fn levels_off() -> f32 {
+        unlanded(LEVELS_AT)
+    }
+
+    /// Spec 0430: the flattening never moves a head.
+    ///
+    /// **The whole of why it is a warp and not a brow.** A brow eases
+    /// the head itself and so travels with the work, and a travelling
+    /// shape puts the deck under you back on the curve as it passes,
+    /// which is the fault 0425 exists to stop. This leaves the curve
+    /// exactly where it was and changes only the rate it is read at,
+    /// and the rate's own wobble has a whole number of turns in the
+    /// run, so it is nought at every head. Every head therefore stands
+    /// at the height it always did, the finished bridge arrives at
+    /// Valhalla where it always did, and nothing can move.
+    #[test]
+    fn the_flattening_never_moves_a_head() {
+        for span in 0..=SPANS {
+            let head = span as f32 / SPANS as f32;
+
+            assert!(
+                (landings(head) - head).abs() < 1e-6,
+                "the run reads {:.7} at span {}'s head, which stands at {:.7}",
+                landings(head),
+                span,
+                head
+            );
+        }
+    }
+
+    /// Spec 0430: and the deck comes into each head flatter for it.
+    ///
+    /// **Seventy, which the plain curve fails and this passes.** The
+    /// arc without the warp comes into the fourth head at 75.2
+    /// degrees, which is the ledge Jake stood on; with it the same
+    /// head is 64.3. A bound between the two is the only one worth
+    /// holding: it catches the warp being taken out or turned down to
+    /// nothing, and it does not pin `LEVELS_EACH` to the value it
+    /// happens to have.
+    #[test]
+    fn the_deck_comes_in_flatter_at_every_head() {
+        for span in 1..=SPANS {
+            let head = span as f32 / SPANS as f32;
+            let coming = pitch(head, 1.0).atan().to_degrees();
+
+            assert!(
+                coming < 70.0,
+                "at {} spans the deck comes into its head at {:.1} degrees",
+                span,
+                coming
+            );
+        }
+    }
+
     #[test]
     fn it_rises_out_of_the_field_and_levels_off() {
         assert_eq!(high(0.0, 1.0), 0.0, "it starts on the ground");
@@ -12838,12 +13048,16 @@ pub mod tests {
 
         // level over the last stretch, which is what makes the top a place
         // to stand rather than an edge
-        assert!((high(LEVELS_AT, 1.0) - high(1.0, 1.0)).abs() < 0.001);
+        assert!(
+            (high(levels_off(), 1.0) - high(1.0, 1.0)).abs() < 0.001,
+            "it is still climbing at {:.4} along, where the run levels",
+            levels_off()
+        );
 
         // and climbing all the way up to there
         let mut was = -1.0;
         for step in 0..=40 {
-            let now = high(step as f32 / 40.0 * LEVELS_AT, 1.0);
+            let now = high(step as f32 / 40.0 * levels_off(), 1.0);
             assert!(now > was, "it climbs the whole way to the level part");
             was = now;
         }
@@ -13316,13 +13530,21 @@ pub mod tests {
         for middle in stations(REACHES, 1.0) {
             let along = (foot.x - middle.x) / RUN;
 
-            // **Slack that grows with the height, because the error
-            // does.** A tenth of a millimetre held while the deck topped
-            // out at twenty six. These are f32 metres, so at six hundred
-            // the float's own step is already a tenth of that, and the
-            // bound was measuring arithmetic rather than agreement.
+            // **A flat millimetre, and it was a share of the height.**
+            // A tenth of a millimetre held while the deck topped out at
+            // twenty six; a hundred-thousandth of the height was the
+            // answer to that, and it is two bad answers in one. At
+            // twenty six hundred metres it allows a step of twenty six
+            // millimetres, which is a step you would feel through your
+            // boot, and near the foot it allows ten microns, which is
+            // below what f32 can say about a coordinate out at fifteen
+            // hundred: flattening the heads pushed the worst reading to
+            // seventy-seven microns and this called it a fault. A
+            // millimetre is under what a foot can feel anywhere on the
+            // deck and thirteen times the worst arithmetic, which is
+            // the right way round.
             assert!(
-                (middle.y - high(along, 1.0)).abs() < high(along, 1.0).max(1.0) * 1e-5,
+                (middle.y - high(along, 1.0)).abs() < 0.001,
                 "at {:.3} along, what you see tops out at {:.3} and what \
                  holds you up is at {:.3}",
                 along,
@@ -14296,9 +14518,14 @@ pub mod tests {
         // length over `RIDE_TAKES`, so the middle of it is no slower for
         // that. What does not scale is the eased ends: they are a share
         // of the run, and a share of twice the run is twice the metres
-        // spent coming up to pace and back down. It measures 14.73 where
+        // spent coming up to pace and back down. It measures 14.67 where
         // it measured 12.05, and every second of the difference is at
         // the two ends.
+        //
+        // Flattening every head took 1.35 seconds back out of those
+        // ends, and `RIDE_TAKES` went from ten to eleven to put it
+        // back. That is the band doing its job: what is held here is
+        // the whole climb and not the constant under it.
         assert!(
             (13.0..=17.0).contains(&took),
             "the whole climb took {:.2}s, which wants to be between 13 and 17",
