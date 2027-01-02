@@ -160,6 +160,17 @@ deck you have already laid sinks and stretches as the next span goes out.
 Spec 0315 carries a body on the landing through it. It is a rainbow and it
 grows like one.
 
+**Struck by spec 0425 on 2027-01-01.** Jake, riding the head and looking
+back down the work: *the bridge jumps while a section is being layed if i
+turn around to look at it.* Measured, growing from four spans to five, the
+deck over a point four hundred metres out moves two hundred and eighteen,
+and the one over eight hundred moves four hundred and thirty-nine. The
+deck is the finished curve as far as the work has reached now, and the
+head is a cut face at three and four spans, which is this spec's own
+fault paid the other way round. Everything else here stands: the table of
+runs and rises is unchanged, because `grown` is unchanged and the head
+has not moved.
+
 **The middle of the build being steeper than the end of it**, which is the
 cost named above and is Jake's call, not an oversight.
 

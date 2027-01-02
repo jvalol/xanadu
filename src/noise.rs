@@ -2079,10 +2079,18 @@ mod tests {
             let head = crate::bridge::head(reaches, far);
             let slab = crate::bridge::slab(reaches, far);
 
+            // **And the deck's own height twenty metres back, not the
+            // head's.** Spec 0425 cuts the bridge where the finished
+            // curve has reached, so short of `LEVELS_AT` the deck is
+            // still climbing at the head: at one span the head's height
+            // twenty metres back is ten metres of air.
+            let run = crate::bridge::grown(far).0.max(1.0);
+            let back = crate::bridge::deck_at(reaches, 1.0 - 20.0 / run, far);
+
             for (what, flat) in [
                 ("the middle of the landing", head - glam::Vec3::X * 3.0),
                 ("its east lip", glam::vec3(slab.max.x - 0.2, head.y, head.z)),
-                ("the last of the deck", head + glam::Vec3::X * 20.0),
+                ("the last of the deck", back),
             ] {
                 assert_eq!(
                     underfoot(

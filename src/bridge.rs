@@ -2594,8 +2594,15 @@ pub fn foot(reaches: f32) -> Vec3 {
 /// 0296 struck it: at fifteen hundred metres every part of this is a wall
 /// to walk at and the deck is ridden rather than walked. The easing is
 /// kept because it is what makes the foot and the top places to stand.
+///
+/// **A share of the laid deck is a share of the finished run**, and the
+/// shape is read there. Spec 0425. It was `grown(far).1 * unit(along)`,
+/// a whole arc scaled to whatever the bridge had reached, and that is an
+/// arc whose every metre moves when the next span goes out: growing from
+/// four spans to five, the deck over a fixed point four hundred metres
+/// out fell two hundred and eighteen.
 pub fn high(along: f32, far: f32) -> f32 {
-    grown(far).1 * unit(along)
+    RISE * unit(along.clamp(0.0, 1.0) * far.clamp(0.0, 1.0))
 }
 
 /// The shape on its own, from nought at the foot to one at the head.
@@ -2675,28 +2682,27 @@ pub const CLIMBS: f32 = 1.6;
 ///
 /// The slope of [`high`], which is what a drawn piece is tilted by.
 pub fn pitch(along: f32, far: f32) -> f32 {
-    let along = along.clamp(0.0, 1.0);
+    // **The slope at a place in the world, and not at a place in the
+    // list.** Spec 0425: `high` reads the finished shape at
+    // `along * far`, so its slope is read there too, and `far` cancels
+    // out of the answer. The deck at a given point of the field has one
+    // pitch for ever, whatever the bridge has reached.
+    let out = along.clamp(0.0, 1.0) * far.clamp(0.0, 1.0);
 
-    if along >= LEVELS_AT {
+    if out >= LEVELS_AT {
         return 0.0;
     }
 
-    let (run, rise) = grown(far);
-
-    if run <= 0.0 {
-        return 0.0;
-    }
-
-    let climbing = along / LEVELS_AT;
+    let climbing = out / LEVELS_AT;
     let held = climbing.powf(CLIMBS);
 
     // the chain rule through `CLIMBS`: the easing's own slope times the
     // slope of the holding back, so the two stay one shape
-    rise * std::f32::consts::PI
+    RISE * std::f32::consts::PI
         * CLIMBS
         * climbing.powf(CLIMBS - 1.0)
         * (held * std::f32::consts::PI).sin()
-        / (2.0 * run * LEVELS_AT)
+        / (2.0 * RUN * LEVELS_AT)
 }
 
 /// The kerb down either side of the ramp: how high it stands, how
@@ -3741,13 +3747,13 @@ pub fn bank_runs(far: f32) -> (f32, f32) {
 
 /// How far along the run the deck stands `y` high: the inverse of [`high`].
 pub fn along_at(y: f32, far: f32) -> f32 {
-    let (_, rise) = grown(far);
+    let far = far.clamp(0.0, 1.0);
 
-    if rise <= 0.0 {
+    if far <= 0.0 {
         return 0.0;
     }
 
-    let cos = (1.0 - 2.0 * y / rise).clamp(-1.0, 1.0);
+    let cos = (1.0 - 2.0 * y / RISE).clamp(-1.0, 1.0);
     // **Through `CLIMBS` as well, or this is not the inverse.** It was the
     // easing's inverse alone, and holding the climb back on 2026-12-17 made
     // the two disagree at once: the bank, which begins and ends at two
@@ -3755,8 +3761,14 @@ pub fn along_at(y: f32, far: f32) -> f32 {
     // tests said so. A curve and its inverse are one thing written twice
     // and the only way to keep them one is to change them together.
     let along = (cos.acos() / std::f32::consts::PI).powf(1.0 / CLIMBS);
+    // **And back out of the finished run into this one.** Spec 0425:
+    // `high` reads the finished shape a share `along * far` of the way
+    // out, so its inverse gives a share of the finished run and has to
+    // be divided by the reach to say where that is on the deck that
+    // stands.
+    let out = LEVELS_AT * along;
 
-    (LEVELS_AT * along).clamp(0.0, 1.0)
+    (out / far).clamp(0.0, 1.0)
 }
 
 /// The earth the bridge comes out of. Spec 0117.
@@ -9644,6 +9656,68 @@ pub mod tests {
             laid.0.max.y - laid.0.min.y,
             held.0.max.y - held.0.min.y
         );
+    }
+
+    /// Spec 0425: a span you have laid never moves again.
+    ///
+    /// **The control is the shape this replaced.** `grown(far).1 *
+    /// unit(along)` fails this at every step: growing from four spans
+    /// to five it moved the deck over a point four hundred metres out
+    /// by two hundred and eighteen metres, and the one over eight
+    /// hundred by four hundred and thirty-nine.
+    #[test]
+    fn a_span_you_have_laid_never_moves_again() {
+        for spans in 1..SPANS {
+            let (was, now) = (reach(&built(spans)), reach(&built(spans + 1)));
+
+            for step in 0..=20 {
+                let along = step as f32 / 20.0;
+                // the same place in the field, read off both decks
+                let one = deck_at(REACHES, along, was);
+                let then = (foot(REACHES).x - one.x) / grown(now).0;
+                let other = deck_at(REACHES, then, now);
+
+                assert!(
+                    (one - other).length() < 0.05,
+                    "laying span {} moved the deck {:.1} m where it stood \
+                     {:.0} m out",
+                    spans + 1,
+                    (one - other).length(),
+                    foot(REACHES).x - one.x
+                );
+            }
+        }
+    }
+
+    /// Spec 0425: and it lies at the same angle it always did.
+    ///
+    /// The other half of the same claim, and the half the colliders and
+    /// the drawn cross-section read: a slope that changed with the reach
+    /// would tilt every tread and every bar of the rail as the work went
+    /// on, even where the deck itself held still.
+    #[test]
+    fn the_deck_lies_at_one_angle_wherever_the_work_has_got_to() {
+        for spans in 1..SPANS {
+            let (was, now) = (reach(&built(spans)), reach(&built(spans + 1)));
+
+            for step in 1..=20 {
+                let along = step as f32 / 20.0;
+                let out = foot(REACHES).x - deck_at(REACHES, along, was).x;
+                let then = out / grown(now).0;
+                let (one, other) = (pitch(along, was), pitch(then, now));
+
+                assert!(
+                    (one - other).abs() < 1e-3,
+                    "at {:.0} m out the deck lies at {:.2} with {} spans \
+                     standing and {:.2} with {}",
+                    out,
+                    one.atan().to_degrees(),
+                    spans,
+                    other.atan().to_degrees(),
+                    spans + 1
+                );
+            }
+        }
     }
 
     /// Spec 0422: the fall lies on the frame.
