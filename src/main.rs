@@ -17977,9 +17977,42 @@ impl Arcade {
     /// **Valhalla's ball and nothing else**, per `rolling`: down here the
     /// world's own `Y` is Jake's choice of 2026-11-30 and stays.
     fn rolls_to(&self) -> Vec3 {
-        // the village and the field keep the world's `Y` by Jake's own
-        // reading on 2026-11-30, so this is Valhalla's question alone and
-        // asking the ground costs the rest of the building nothing
+        let stood = world::stood_on(self.room.reaches, self.at, &self.standing_on());
+
+        // **And the bridge is square to its own deck**, per spec 0429.
+        // Jake, 2027-01-01, having been put down in the waystation:
+        // *square to what you're standing on everywhere on the bridge.*
+        //
+        // The arc climbs forty-four degrees round the ball, and the
+        // landing at the head of the work is a flat plate carried from
+        // that head, so a camera holding the world's `Y` up there is
+        // holding a vertical that belongs to the field two and a half
+        // kilometres below. Measured at the waystation, the floor under
+        // your feet is 7.9 degrees off the world's `Y` at one span and
+        // 43.9 at six.
+        //
+        // **Why nobody saw it until there was a building up there.** A
+        // tilt picked up by walking west is a rotation about the
+        // north-south axis, and looking west along the bridge that is
+        // all pitch, which a climb swallows. The waystation's camera
+        // looks north-west and turns the same tilt into roll.
+        //
+        // This is the reading Jake gave the yard on 2026-12-16 —
+        // *annoyed by the camera not being vertically perpendicular to
+        // the globe as i walk around* — applied to the one piece of
+        // ground up here that was left out of it. The village and the
+        // field keep the world's `Y` by his 2026-11-30 reading and are
+        // untouched.
+        if let Some(stood) = stood {
+            if bridge::on_the_bridge(
+                self.room.reaches,
+                world::flattened(self.at),
+                self.deck_reaches,
+            ) {
+                return stood;
+            }
+        }
+
         let Some(up) = valhalla::stands(self.room.reaches, self.at) else {
             return Vec3::Y;
         };
@@ -17995,7 +18028,7 @@ impl Arcade {
         // With nothing underfoot the lane is the best there is, and it is
         // what `up_at` answers: a jump in the yard holds this ball's up,
         // and one on the deck holds the world's.
-        match world::stood_on(self.room.reaches, self.at, &self.standing_on()) {
+        match stood {
             Some(stood) if stood.angle_between(up) < ON_THE_BALL.to_radians() => up,
             Some(_) => Vec3::Y,
             None => valhalla::up_at(self.room.reaches, self.at).unwrap_or(Vec3::Y),
@@ -31394,9 +31427,16 @@ mod tests {
     /// this yard, tipping a different way as you cross it.
     ///
     /// Walked east out of the yard, so it covers the hand-off as well: on
-    /// the ball the roll is the ball's and on the landing it is `Y`
-    /// again, and `ROLLS_AT` is what turns that into a roll you can
+    /// the ball the roll is the ball's and on the landing it is the
+    /// landing's, and `ROLLS_AT` is what turns that into a roll you can
     /// watch.
+    ///
+    /// **It read `Y` on the landing until spec 0429.** That was the rule
+    /// and it was wrong by 43.9 degrees at the head of a finished
+    /// bridge, which is the angle the arc has climbed round the ball.
+    /// So the claim is not the ball's up any more but whatever is under
+    /// your feet, which is the ball's ground in the yard and the
+    /// landing's plate past it, and is one question rather than two.
     /// The cap is per frame at a sixtieth, so a cut would be twenty
     /// degrees in one of them.
     ///
@@ -31426,18 +31466,24 @@ mod tests {
                 most = most.max(before.angle_between(one.rolling).to_degrees());
             }
 
-            let Some(up) = valhalla::up_at(reaches, one.at) else {
+            let Some(under) = world::stood_on(reaches, one.at, &one.standing_on()) else {
                 continue;
             };
-            let off = one.rolling.angle_between(up).to_degrees();
+            let off = one.rolling.angle_between(under).to_degrees();
 
             // after the roll has had time to arrive, which is where the
             // claim is: a frame mid-roll is the point of the rate
-            if n > 30 {
+            //
+            // **And not in the frames the rate is crossing in.** The
+            // hand-off from the ball to the landing is 9.5 degrees of
+            // real turn and `ROLLS_AT` takes it at so many a second, so
+            // the frames inside that are the rate working and not the
+            // claim failing. `most` below is what holds the rate.
+            if n > 30 && before.angle_between(one.rolling).to_degrees() < 1e-3 {
                 assert!(
                     off < 0.05,
-                    "standing on the ball at frame {} the view is {:.2} \
-                     degrees off square to it",
+                    "standing at frame {} the view is {:.2} degrees off square to the ground \
+                     under it",
                     n,
                     off,
                 );
