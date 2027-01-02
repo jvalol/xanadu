@@ -2646,6 +2646,10 @@ struct Arcade {
     /// laid across its width. Specs 0054 and 0055.
     deck: Option<MeshId>,
     soffit: Option<MeshId>,
+    /// And the rest of the arc, from the head of the work up to
+    /// Valhalla, drawn faint. Spec 0426.
+    to_come: Option<MeshId>,
+    to_come_soffit: Option<MeshId>,
     rainbow: Option<TextureId>,
     /// And what is cut into the stone at its foot: the carved face, the
     /// stone it is cut in, and the name in letters under it.
@@ -3640,6 +3644,8 @@ impl Arcade {
             heads: Vec::new(),
             deck: None,
             soffit: None,
+            to_come: None,
+            to_come_soffit: None,
             rainbow: None,
             runes: None,
             carving: None,
@@ -8107,6 +8113,28 @@ impl Arcade {
             aim::NO_SHINE,
             drift,
         );
+
+        // **And the rest of the arc, faint.** Spec 0426. Jake, at the
+        // gantry at four spans looking the way the bridge goes: *this
+        // clip doesn't work, the user has no idea what they're walking
+        // towards.* Nothing once the bridge is whole, which is the one
+        // case with nothing left to promise.
+        if !bridge::whole(&self.trail) {
+            for coming in [self.to_come, self.to_come_soffit]
+                .iter()
+                .flatten()
+                .copied()
+            {
+                scene.push_drifting(
+                    coming,
+                    rainbow,
+                    &Transform::at(Vec3::ZERO),
+                    bridge::to_come_glow(),
+                    aim::NO_SHINE,
+                    drift,
+                );
+            }
+        }
 
         // and the stone at the foot of it, which is the only thing out
         // here that says what any of this is. Spec 0006's rule applied to
@@ -18570,6 +18598,13 @@ impl Game for Arcade {
                 if let Some(soffit) = self.soffit {
                     renderer.update_mesh(soffit, &bridge::soffit_mesh(self.room.reaches, far));
                 }
+                if let Some(coming) = self.to_come {
+                    renderer.update_mesh(coming, &bridge::to_come_mesh(self.room.reaches, far));
+                }
+                if let Some(coming) = self.to_come_soffit {
+                    renderer
+                        .update_mesh(coming, &bridge::to_come_soffit_mesh(self.room.reaches, far));
+                }
                 if let Some(bank) = self.bank {
                     renderer.update_mesh(bank, &bridge::bank_mesh(self.room.reaches, far));
                 }
@@ -19774,6 +19809,19 @@ impl Game for Arcade {
 
         self.deck = Some(bridge::drawn_over_the_sky(renderer, deck));
         self.soffit = Some(bridge::drawn_over_the_sky(renderer, soffit));
+
+        // and the rest of the arc, made here so it is drawn after the
+        // deck for the reason the kerbs give below: both are see-through
+        // and neither writes depth, so what is made later is painted
+        // over what is made earlier. Spec 0426.
+        let coming = renderer.add_mesh(&bridge::to_come_mesh(self.room.reaches, self.deck_reaches));
+        let coming_under = renderer.add_mesh(&bridge::to_come_soffit_mesh(
+            self.room.reaches,
+            self.deck_reaches,
+        ));
+
+        self.to_come = Some(bridge::drawn_over_the_sky(renderer, coming));
+        self.to_come_soffit = Some(bridge::drawn_over_the_sky(renderer, coming_under));
 
         // **And the rail after the road, which is why it is made here.**
         // Spec 0327. Jake, standing outside the kerb at the head: *the

@@ -3568,6 +3568,30 @@ pub fn glow() -> Vec4 {
     Vec4::new(lit, lit, lit, 1.0)
 }
 
+/// How solid the part nobody has built yet is drawn.
+///
+/// **Three tenths, and it is the alpha rather than the colour.** Spec
+/// 0426. Dimming the colour is no lever here: `GLOW * CRESTS` is far
+/// past one, so a quarter of it, a twelfth of it and a thirtieth of it
+/// all still clip to a full rainbow, and the first value that changed
+/// anything was nought, which draws a black slab across the sky.
+/// Thinning it is the lever, and what it gives is the thing itself seen
+/// through: the same colours in the same place, with the weather behind
+/// them. At a tenth it is a smear you would not name; at one it is a
+/// road you would walk onto.
+///
+/// Jake's eye and not a test's, as `PUFF_DENSE` is: what a test can
+/// hold is that it is drawn and where, which is what spec 0426's
+/// criteria ask.
+pub const TO_COME: f32 = 0.3;
+
+/// And the light it is drawn with, which is the deck's own seen through.
+pub fn to_come_glow() -> Vec4 {
+    let lit = glow();
+
+    Vec4::new(lit.x, lit.y, lit.z, TO_COME)
+}
+
 /// The whole deck as one ribbon, swept along the arc.
 ///
 /// **One mesh and not forty-eight boxes.** It was boxes, each tilted to the
@@ -3591,7 +3615,33 @@ pub fn glow() -> Vec4 {
 /// shared across a corner: averaged round one, the top of a rainbow catches
 /// the same light as its edge and the whole thing reads as a hose.
 pub fn deck_mesh(reaches: f32, reach: f32) -> blitzkit::mesh::MeshData {
-    ribbon(reaches, false, reach)
+    ribbon(reaches, false, 0.0, reach)
+}
+
+/// The rest of the arc, from the head of the work to Valhalla.
+///
+/// **So that the player can see what they are walking towards.** Spec
+/// 0426. Jake, standing at the gantry at four spans and looking the way
+/// the bridge goes: *this clip doesn't work, the user has no idea what
+/// they're walking towards.* There was nothing there: the gantry, a
+/// cloud floor and blue sky. Valhalla has stood at the top since spec
+/// 0305 and is two and a half kilometres off behind the weather, and
+/// the deck stops dead at the head.
+///
+/// It is the same sweep as the deck, over the share of the run nobody
+/// has paid for yet, and it joins the head exactly because spec 0425
+/// put the laid deck on the finished curve. Under the arc this replaced
+/// it could not have: the two would have crossed.
+///
+/// Empty once the bridge is whole, which is the one case where there is
+/// nothing left to promise.
+pub fn to_come_mesh(reaches: f32, far: f32) -> blitzkit::mesh::MeshData {
+    ribbon(reaches, false, far.clamp(0.0, 1.0), 1.0)
+}
+
+/// And its underside, which is the half of it you see from the head.
+pub fn to_come_soffit_mesh(reaches: f32, far: f32) -> blitzkit::mesh::MeshData {
+    ribbon(reaches, true, far.clamp(0.0, 1.0), 1.0)
 }
 
 /// How high the deck has to be before the earth beside it stops.
@@ -4604,15 +4654,34 @@ pub fn kerb_glow() -> f32 {
 /// The underside of that ribbon, which is drawn by itself so it can be
 /// dimmer than the top. See [`Look::lit`].
 pub fn soffit_mesh(reaches: f32, reach: f32) -> blitzkit::mesh::MeshData {
-    ribbon(reaches, true, reach)
+    ribbon(reaches, true, 0.0, reach)
 }
 
 /// The deck's strips: the underside when `soffit`, and the top and the two
 /// edges when not.
-fn ribbon(reaches: f32, soffit: bool, to: f32) -> blitzkit::mesh::MeshData {
+fn ribbon(reaches: f32, soffit: bool, from: f32, to: f32) -> blitzkit::mesh::MeshData {
     use blitzkit::mesh::Vertex;
 
-    let along = stations(reaches, to);
+    // **From a share of the way out, so the part nobody has built yet
+    // is the same sweep as the part they have.** Spec 0426. `from` is
+    // nought for the bridge itself and the reach for the ghost of what
+    // is coming, and the two meet exactly because spec 0425 put the
+    // laid deck on the finished curve.
+    let along: Vec<Vec3> = if from <= 0.0 {
+        stations(reaches, to)
+    } else {
+        let mut shares = vec![from];
+
+        shares.extend(
+            stations_along(reaches, to)
+                .into_iter()
+                .filter(|one| *one > from),
+        );
+        shares
+            .into_iter()
+            .map(|one| deck_at(reaches, one, to))
+            .collect()
+    };
     let half = WIDE * 0.5;
     let mut vertices = Vec::new();
     let mut indices = Vec::new();
@@ -9655,6 +9724,77 @@ pub mod tests {
             "the fall is {:.2} long with the stone down and {:.2} with it up",
             laid.0.max.y - laid.0.min.y,
             held.0.max.y - held.0.min.y
+        );
+    }
+
+    /// Spec 0426: the rest of the arc starts at the head of the work
+    /// and ends at Valhalla, and covers none of what is already built.
+    ///
+    /// **The join is what spec 0425 bought.** Under the arc that
+    /// scaled with the reach the laid deck was not on the finished
+    /// curve, so a ghost of the finished curve would have crossed it
+    /// rather than met it, and there would have been nothing honest to
+    /// draw here.
+    #[test]
+    fn the_rest_of_the_arc_runs_from_the_head_to_valhalla() {
+        for spans in 1..SPANS {
+            let far = reach(&built(spans));
+            let coming = to_come_mesh(REACHES, far);
+            let at = |one: &blitzkit::mesh::Vertex| Vec3::from(one.position);
+            let nearest = |to: Vec3| {
+                coming
+                    .vertices
+                    .iter()
+                    .map(|one| (at(one) - to).length())
+                    .fold(f32::INFINITY, f32::min)
+            };
+
+            let head = crate::world::placed(deck_at(REACHES, 1.0, far));
+            let top = crate::world::placed(deck_at(REACHES, 1.0, 1.0));
+
+            assert!(
+                nearest(head) < WIDE,
+                "at {} spans the rest of the arc comes no nearer the head \
+                 of the work than {:.1} m",
+                spans,
+                nearest(head)
+            );
+            assert!(
+                nearest(top) < WIDE,
+                "at {} spans the rest of the arc stops {:.1} m short of \
+                 the finished head",
+                spans,
+                nearest(top)
+            );
+
+            // and none of it lies over what is already built, which is
+            // the control on drawing the whole curve and calling it a
+            // ghost
+            let over = foot(REACHES).x - grown(far).0;
+            let inside = coming
+                .vertices
+                .iter()
+                .filter(|one| at(one).x > over + 1.0)
+                .count();
+
+            assert_eq!(
+                inside, 0,
+                "at {} spans {} of the rest of the arc is drawn over deck \
+                 that is already there",
+                spans, inside
+            );
+        }
+    }
+
+    /// Spec 0426: and there is none of it once the bridge is whole.
+    #[test]
+    fn nothing_is_coming_once_the_bridge_is_whole() {
+        let coming = to_come_mesh(REACHES, 1.0);
+
+        assert!(
+            coming.indices.is_empty(),
+            "a finished bridge is drawn {} triangles of bridge to come",
+            coming.indices.len() / 3
         );
     }
 
