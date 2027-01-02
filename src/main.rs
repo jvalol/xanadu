@@ -1140,8 +1140,19 @@ const RIDES_FACING: f32 = -70.0;
 /// inside it. Against where the body is actually going, which is the deck,
 /// twenty puts the deck's line 31.8 degrees off the middle of a frame that
 /// holds thirty. Fourteen is 25.8 going up and 28.5 coming down.
+///
+/// **And seven since 2027-01-02, because the run moved out from under
+/// it.** Fourteen was picked against this test and passed it by a
+/// degree and a half; spec 0427 then doubled the run and nobody came
+/// back to it, so it read 28.6 going up and 32.2 coming down, over the
+/// half-frame on the way down and failing. Spec 0430's flattening took
+/// the coming-down case to 34.7, since a curve with six knees in it
+/// swings the deck's line further. Ten is 24.6 and 30.7, which is
+/// still out. Seven is 23.4 and 27.7, which is the first value with
+/// room in it rather than the largest that squeaks past, and the
+/// squeaking past is how this came to be wrong twice.
 /// — `tests::riding_the_deck_keeps_it_in_the_frame`
-const DECK_IN_VIEW: f32 = 14.0;
+const DECK_IN_VIEW: f32 = 7.0;
 
 /// How fast the view is brought back to that window, as a share of what
 /// is left over a second.
