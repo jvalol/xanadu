@@ -43,8 +43,26 @@ pub const OUT: f32 = 18.0;
 /// looks at it now, per [`crate::field::ground`], and what is drawn out
 /// there is the ball itself, so the run is as long as the arc wants.
 ///
-/// **Twenty-four hundred, which is as long as it can be and still be
-/// seen from the village.** Spec 0427. Jake, 2027-01-01, riding to the
+/// **Fifteen hundred, which is as long as it can be and still read
+/// from the village.** Spec 0427.
+///
+/// **It was twenty-four hundred for an evening, and that was the wrong
+/// test.** Whether the shaft is still *visible* from the village is a
+/// much weaker question than whether it still reads as the promise you
+/// see from the first minute, and the two part company well before the
+/// haze does. Rendered finished from the village at 1200, 1500, 1800
+/// and 2400: a bright shaft that flares at the foot and ends inside
+/// the gold; a thinner one that still ends in it; thinner again; and a
+/// pale thread with four degrees of bridge standing over the top of
+/// the cloud. `glory::tests::it_stands_over_the_top_of_the_arc` draws
+/// the line in the same place: inside the gold to 1500, out by 0.6
+/// degrees at 1800, 2.5 at 2100 and 4.3 at 2400.
+///
+/// The cloud cannot be raised to meet it. Piling the gold two and a
+/// half times higher moved its apparent top from 22.3 degrees to 24.2
+/// and broke a second test, because the bank stands round Valhalla and
+/// what crests is eight hundred metres nearer than that.
+/// Jake, 2027-01-01, riding to the
 /// head of a four span bridge: *it's a ledge i don't know what i'm
 /// walking towards. i should land on it, not climb onto it.* A head is
 /// somewhere you arrive or it is a cliff with a shelf on top, and which
@@ -70,7 +88,7 @@ pub const OUT: f32 = 18.0;
 /// both ends: the rise by where Valhalla is and the run by how far the
 /// field is drawn. At this value the middle is 68 degrees and the heads
 /// three and four spans in are 66 and 67.
-pub const RUN: f32 = 2400.0;
+pub const RUN: f32 = 1500.0;
 pub const RISE: f32 = 2600.0;
 
 /// How wide the deck is.

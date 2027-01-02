@@ -98,3 +98,30 @@ and nobody has measured it.
 **Valhalla's height.** 1300 over 2400 would put the worst head at 50
 degrees and the brow at eighteen metres, which is the cheapest cure
 there is, and it undoes a decision Jake made a fortnight ago.
+
+## Second pass, 2027-01-01
+
+Twenty-four hundred was measured against the wrong thing. Whether the
+shaft can still be *seen* from the village is a weaker question than
+whether it still reads as the promise you see from the first minute,
+and the two part company well before the haze does.
+
+Rendered finished from the village at 1200, 1500, 1800 and 2400: a
+bright shaft that flares at the foot and ends inside the gold; a
+thinner one that still ends in it; thinner again; and a pale thread
+with four degrees of bridge standing over the top of the cloud.
+`glory::tests::it_stands_over_the_top_of_the_arc` draws the line in the
+same place — inside the gold to 1500, out by 0.6 degrees at 1800, 2.5
+at 2100 and 4.3 at 2400 — and it was failing.
+
+The cloud cannot be raised to meet it. Piling the gold two and a half
+times higher moved its apparent top from 22.3 degrees to 24.2 and broke
+a second test, because the bank stands round Valhalla and what crests
+is eight hundred metres nearer than that. Widening its footprint from
+twenty-four to fifty-four turns the test green and does not change the
+render, which is gaming it.
+
+So fifteen hundred: a quarter longer than the twelve hundred Jake asked
+to grow, and the longest that keeps the view the bridge exists for. The
+heads and the ride time in the table above are read at 2400 and no
+longer hold.
