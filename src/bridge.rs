@@ -42,7 +42,35 @@ pub const OUT: f32 = 18.0;
 /// length was the one thing there was none of. The ground follows whoever
 /// looks at it now, per [`crate::field::ground`], and what is drawn out
 /// there is the ball itself, so the run is as long as the arc wants.
-pub const RUN: f32 = 1200.0;
+///
+/// **Twenty-four hundred, which is as long as it can be and still be
+/// seen from the village.** Spec 0427. Jake, 2027-01-01, riding to the
+/// head of a four span bridge: *it's a ledge i don't know what i'm
+/// walking towards. i should land on it, not climb onto it.* A head is
+/// somewhere you arrive or it is a cliff with a shelf on top, and which
+/// of those it is comes off this number, because spec 0425 cuts the
+/// deck where the finished curve has reached. At twelve hundred that
+/// cut stood at 78 degrees three and four spans in.
+///
+/// The paragraph above has said since it was written that the run wants
+/// about twice the rise, and it was right at the rise it was written
+/// for: 650 over 1200, middle at 44.9 degrees. Valhalla went to 2600 on
+/// 2026-12-17 and the run did not follow, so the middle stood at 78.7
+/// and the line about 44.9 degrees stayed in the file being wrong.
+/// Measured through `CLIMBS`, which that formula does not carry, one in
+/// one wants 6006.
+///
+/// **Six thousand cannot be had.** Rendered from the village at 1800,
+/// 2400, 3600 and 6000: a bright shaft, a thinner shaft, a faint line,
+/// and nothing at all. It is not the haze, which was ruled out by
+/// drawing the deck and its kerbs airless and changing no pixel of it.
+/// It is `camera.far`, which out of doors is `field::sees(at)` against
+/// what the sky needs, and the head of a six kilometre run stands 7.75
+/// km from the village camera. So the rise over the run is pinned at
+/// both ends: the rise by where Valhalla is and the run by how far the
+/// field is drawn. At this value the middle is 68 degrees and the heads
+/// three and four spans in are 66 and 67.
+pub const RUN: f32 = 2400.0;
 pub const RISE: f32 = 2600.0;
 
 /// How wide the deck is.
@@ -9769,12 +9797,18 @@ pub mod tests {
 
             // and none of it lies over what is already built, which is
             // the control on drawing the whole curve and calling it a
-            // ghost
-            let over = foot(REACHES).x - grown(far).0;
+            // ghost.
+            //
+            // **Measured from the foot and not against an x.** The
+            // mesh is placed on the ball, so its x is bent away from
+            // the flat one the deck is written in, and at a six
+            // kilometre run that bend is metres.
+            let from = crate::world::placed(foot(REACHES));
+            let out = (head - from).length() - WIDE;
             let inside = coming
                 .vertices
                 .iter()
-                .filter(|one| at(one).x > over + 1.0)
+                .filter(|one| (at(one) - from).length() < out)
                 .count();
 
             assert_eq!(
@@ -13411,9 +13445,17 @@ pub mod tests {
             took += dt;
         }
 
+        // **Thirteen to seventeen, and it was eleven to fourteen.** Spec
+        // 0427 doubled the run, and the ride's pace is the deck's own
+        // length over `RIDE_TAKES`, so the middle of it is no slower for
+        // that. What does not scale is the eased ends: they are a share
+        // of the run, and a share of twice the run is twice the metres
+        // spent coming up to pace and back down. It measures 14.73 where
+        // it measured 12.05, and every second of the difference is at
+        // the two ends.
         assert!(
-            (11.0..=14.0).contains(&took),
-            "the whole climb took {:.2}s, which wants to be between 11 and 14",
+            (13.0..=17.0).contains(&took),
+            "the whole climb took {:.2}s, which wants to be between 13 and 17",
             took
         );
         assert!(
