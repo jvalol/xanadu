@@ -7579,7 +7579,7 @@ impl Arcade {
                 cube,
                 fire,
                 Fire {
-                    wide: bridge::STATION_FIRE_WIDE * 0.72,
+                    wide: bridge::station_fire_ring(),
                     thick: bridge::STATION_FIRE_LOG,
                     kilowatts: bridge::STATION_FIRE_KILOWATTS,
                 },

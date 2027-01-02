@@ -202,30 +202,44 @@ believable fire in a sconce, let's steer that direction. the texture of
 the logs reads well so hang on to that.*
 
 It is a brazier, and it is drawn by `Arcade::burn_a_ring`, the same
-call the village ring and Valhalla's ring fire use. That is where the
-fault was. `valhalla::LOG_THICK` is 0.22, a billet for a ring two
-metres across, and `ring_wood` scaled a billet's *length* to the bed it
-sits on while leaving its *thickness* absolute; `ring_burns` then
-counted the flame's lift off the coals in billets. On a bed 0.56 across
-that is three lengths of cordwood stacked in a bucket with the flame
-floating 0.33 over the top of them, which is exactly the lamp-on-a-
-stand reading.
+call the village ring and Valhalla's ring fire use. Three things were
+wrong with it, and all three came of handing a half-metre pan to
+numbers written for a ring two metres across.
 
-How wide a fire's bed is and how thick the wood on it is are two
-questions, since a brazier burns kindling and a yard fire burns logs.
-Both functions are told the thickness now and the two big fires pass
-`LOG_THICK`, so nothing of theirs moves; the brazier passes
-`STATION_FIRE_LOG`, and its heat came down from 22 kilowatts to 14,
-which is a fire in a pan rather than a torch. —
-`bridge::tests::the_brazier_burns_kindling`
+**The wood was cordwood.** `valhalla::LOG_THICK` is 0.22, a billet for
+that ring, and `ring_wood` scaled a billet's *length* to the bed it
+sits on while leaving its *thickness* absolute; `ring_burns` then
+counted the flame's lift off the coals in billets. On a small bed that
+is three lengths of cordwood stacked in a bucket with the flame
+floating a third of a metre over the top of them. Both functions are
+told the thickness now, the two big fires pass `LOG_THICK` so nothing
+of theirs moves, and the brazier passes `STATION_FIRE_LOG`.
+
+**The fire was a third of the pan.** `ring_coals` lays its coals over
+`RING_BED` of the width it is given, because a fire ring has stones
+round it. A brazier has a rim and the fire fills the pan inside it, so
+handing it the bowl's width left a bed a quarter of a metre across in
+a bowl three quarters of one: a small bright thing on a large dark
+base, which is exactly what a lamp looks like. `station_fire_ring`
+backs the ring's width out of `STATION_FIRE_BED`, which says what it
+means — how much of the pan the coals take.
+
+**And it was not burning hard enough for its new width.** Heskestad's
+height falls as a pan widens at the same power, so filling the pan
+would have left a sheet of flame lying in it. Twenty-two kilowatts
+went to thirty, which stands a flame about half again as tall as the
+coals are wide. Sixty and seventy-six per cent of the pan were both
+rendered and are both a loaf of bread on a plate; forty-four is a
+flame. — `bridge::tests::the_brazier_burns_kindling`
 
 The firewood meshes are untouched, which is the part Jake asked to
 keep.
 
-**What is left is the flame's own shape.** `res/shaders/flame.wgsl`
-gives it a near-cylindrical profile: `wide_at` narrows it to 0.85 of
-its base over `tall` and then flares. At a yard fire's size the flare
-and the soot read as fire; at a brazier's the cylinder is what you see,
-so the flame is still a trapezoid with a flat top. That is the engine's
-and is shared by four fires, so it is not a thing to change by the
-side.
+**The flame's own shape was the fourth thing, and it was the engine's.**
+`res/shaders/flame.wgsl` held the flame at 0.85 of its base all the way
+to the tip and opened the plume off that, which draws a cylinder with a
+lid. Blitzkit's spec 0166 now closes a flame to a tip through
+McCaffrey's intermittent region and opens the plume off the tip. That
+change is worth more to Valhalla's yard fire, which lost a slab of grey
+plume as wide as itself, than to this brazier, which is twenty-five
+pixels tall from the landing.
