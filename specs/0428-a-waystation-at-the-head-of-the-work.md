@@ -186,3 +186,11 @@ one span and as clear sky at four. Nothing caught it because a falling
 camera returns a perfectly plausible picture of somewhere. The offset is
 measured off the landing's own east edge now. —
 `bridge::tests::the_waystations_camera_stands_on_the_landing`
+
+**And the room has a picture test of its own now**, which it went in
+without. The head's own picture has none of the shelter in it: that
+camera looks west down the line at the way through to Valhalla and the
+shelter is north of it, behind the lens. So nothing in the suite drew
+this room at all, and a camera falling out of the sky for the whole of
+a shot went unnoticed until Jake played it. —
+`tests::the_waystation_is_drawn`

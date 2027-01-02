@@ -34351,6 +34351,21 @@ mod tests {
         looks_right_at_the_end("bridge-head", at, looking_at);
     }
 
+    /// Spec 0428: and the waystation standing on that landing.
+    ///
+    /// **Because the head's own picture has none of it.** That camera
+    /// looks west down the line at the way through to Valhalla, and
+    /// the shelter is north of it and behind the lens. The first build
+    /// of this room went in with no picture test at all, so a camera
+    /// that had walked off the landing and was falling out of the sky
+    /// for the whole of the shot went unnoticed until Jake played it.
+    #[test]
+    fn the_waystation_is_drawn() {
+        let (at, looking_at) = rooms::pose(reaches(), bridge::STATION_SLUG);
+
+        looks_right_at_the_end(bridge::STATION_SLUG, at, looking_at);
+    }
+
     /// Spec 0136: a landmark stands you where its own map says.
     ///
     /// **Because the flag read the landmark and the rest of the game
