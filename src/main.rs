@@ -7544,6 +7544,41 @@ impl Arcade {
             self.draw_a_member(scene, cube, reaches, &one);
         }
 
+        // and the waystation on the north side of the landing, which is
+        // the one thing up here a body's own size. Spec 0428. Member by
+        // member through the same call the crane takes, so its boards
+        // are figured by spec 0354 and the two are one material.
+        for one in bridge::waystation(self.room.reaches, self.deck_reaches) {
+            self.draw_a_member(scene, cube, reaches, &one);
+        }
+
+        // and the coals in its brazier, which is what you can see any of
+        // it by after dark. The village's ring and Valhalla's hearth are
+        // the same call, so the cinders here are that bed at a smaller
+        // size rather than a third account of a fire.
+        {
+            let fire = bridge::station_fire(self.room.reaches, self.deck_reaches);
+            let rides = |stood: Transform| bridge::rides_on_head(reaches, self.deck_reaches, stood);
+
+            self.burn_a_ring(
+                scene,
+                cube,
+                fire,
+                bridge::STATION_FIRE_WIDE * 0.72,
+                bridge::STATION_FIRE_KILOWATTS,
+                &rides,
+            );
+
+            let own = bridge::burning(self.since * 1.07);
+
+            scene.push_light(blitzkit::lighting::PointLight::new(
+                rides(Transform::at(fire + Vec3::Y * 0.35)).position,
+                aim::HEARTH_SHADE,
+                aim::HEARTH_LIT * (0.8 + own * 0.4),
+                aim::HEARTH_REACH,
+            ));
+        }
+
         // and the glitter over the span on its way, which is what says the
         // bridge is growing rather than that its far edge is moving. Spec
         // 0412, and Jake's own answer to his own report: *a rainbow bridge

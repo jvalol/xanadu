@@ -91,18 +91,27 @@ pub fn all(reaches: f32, far: f32) -> Vec<Landmark> {
         //
         // The shot keeps the flag. A photograph of a bridge that stops
         // in the air is the thing spec 0135 put it there for.
+        // **And the waystation with it.** Spec 0428 stands a shelter on
+        // the landing at the head of the work, which travels up the arc
+        // as the work does, so its word wants the live reach for the
+        // same reason the bridge's does and is there on the first span
+        // for the same reason.
         let bridge = shot.slug == crate::bridge::SLUG;
+        let station = shot.slug == crate::bridge::STATION_SLUG;
 
-        let (at, looking) = match bridge {
-            true => crate::bridge::seen_from(reaches, far),
-            false => (at, looking),
+        let (at, looking) = if bridge {
+            crate::bridge::seen_from(reaches, far)
+        } else if station {
+            crate::bridge::station_seen_from(reaches, far)
+        } else {
+            (at, looking)
         };
 
         out.push(Landmark {
             slug: shot.slug,
             at,
             looking,
-            at_the_end: shot.at_the_end && !bridge,
+            at_the_end: shot.at_the_end && !bridge && !station,
         });
     }
 

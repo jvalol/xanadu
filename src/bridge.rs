@@ -4807,13 +4807,20 @@ fn ribbon(reaches: f32, soffit: bool, from: f32, to: f32) -> blitzkit::mesh::Mes
 /// The landing at the top: how far it runs on past the deck, how wide it is
 /// across, and how thick its slab is.
 ///
-/// **Ten across against the deck's six.** Arriving wants to be stepping out
-/// onto something rather than reaching the last plank, and two metres either
-/// side is the difference you feel underfoot without it reading as a
-/// courtyard. Seven deep is three strides, which is room to turn round and
-/// look back and nothing more.
-pub const LANDING_OUT: f32 = 7.0;
-pub const LANDING_WIDE: f32 = 10.0;
+/// **Twenty-two across against the deck's six, and fourteen deep.** Spec
+/// 0428. It was ten by seven, on the grounds that two metres either side
+/// of the road is the difference you feel underfoot and three strides is
+/// room to turn round and look back. That was the right argument for a
+/// platform and the wrong one for a place: a 7.2 metre gantry straddles
+/// it, so ten across left 1.4 either side of the crane and seven deep
+/// was the crane and nothing else. Jake, arriving there: *can you see how
+/// this is a confusing place to land as a user on the bridge?*
+///
+/// At this size the crane has the middle, the waystation has the north
+/// side with two metres between them, and the way west to Valhalla is
+/// still clear down the line you arrive on.
+pub const LANDING_OUT: f32 = 14.0;
+pub const LANDING_WIDE: f32 = 22.0;
 pub const LANDING_DEEP: f32 = 0.5;
 
 /// The parapet round it: how high it stands over the landing and how thick.
@@ -5145,6 +5152,21 @@ pub fn billows(reaches: f32, far: f32, at: f32, through: f32) -> Vec<Billow> {
     // not a step in metres anywhere on this arc
     let steps = 2000;
 
+    // **And none of them over the landing, whichever run laid it.**
+    // The flanks below are placed off the deck's own middle at
+    // `WIDE * 0.5 + BILLOW_OUT`, which is clear of a road six across
+    // and was clear of a landing ten wide as well. Spec 0428 took the
+    // landing to twenty-two, so the last few paces of the deck's flank
+    // now fall over the slab: `tests::no_billow_stands_over_the_road`
+    // found one 2.9 inside the north edge at two spans. `one_billow`
+    // jitters each off its pace so a row is not a fence, so this is
+    // asked of where it ends up and not of where its pace fell.
+    let slab = slab(reaches, far);
+    let on_the_slab = |one: &Billow| {
+        (slab.min.x..=slab.max.x).contains(&one.at.x)
+            && (slab.min.z..=slab.max.z).contains(&one.at.z)
+    };
+
     for step in 0..=steps {
         let along = from + (to - from) * step as f32 / steps as f32;
         let on = deck_at(reaches, along, far);
@@ -5156,12 +5178,18 @@ pub fn billows(reaches: f32, far: f32, at: f32, through: f32) -> Vec<Billow> {
         last = Some(on);
 
         for side in [-1.0_f32, 1.0] {
-            out.push(one_billow(
+            let one = one_billow(
                 on + vec3(0.0, 0.0, side * (WIDE * 0.5 + BILLOW_OUT)),
                 Vec3::X,
                 vec3(0.0, 0.0, side),
                 &mut n,
-            ));
+            );
+
+            if on_the_slab(&one) {
+                continue;
+            }
+
+            out.push(one);
         }
     }
 
@@ -5169,21 +5197,30 @@ pub fn billows(reaches: f32, far: f32, at: f32, through: f32) -> Vec<Billow> {
     let head = head(reaches, far);
 
     if (under..=over).contains(&head.y) {
-        let slab = slab(reaches, far);
         let (west, east) = (slab.min.x - BILLOW_OUT, slab.max.x + BILLOW_OUT);
         let (south, north) = (slab.min.z - BILLOW_OUT, slab.max.z + BILLOW_OUT);
         let paces = |from: f32, to: f32| ((to - from) / BILLOW_APART).ceil().max(1.0) as u32;
 
+        // **And a jitter that carries one onto the slab drops it**, the
+        // way the road's mouth below does. The runs are laid
+        // `BILLOW_OUT` clear of the landing's edge and `one_billow`
+        // moves each one off its pace so a row of them is not a fence,
+        // and that jitter is the larger of the two: spec 0428 took the
+        // landing to twenty-two by fourteen, which is more billows and
+        // so more throws of it, and
+        // `tests::no_billow_stands_over_the_road` found one standing
+        // 2.9 inside the north edge.
         for step in 0..paces(west, east) {
             let x = west + step as f32 * BILLOW_APART;
 
             for (z, out_z) in [(south, -1.0), (north, 1.0)] {
-                out.push(one_billow(
-                    vec3(x, head.y, z),
-                    Vec3::X,
-                    vec3(0.0, 0.0, out_z),
-                    &mut n,
-                ));
+                let one = one_billow(vec3(x, head.y, z), Vec3::X, vec3(0.0, 0.0, out_z), &mut n);
+
+                if on_the_slab(&one) {
+                    continue;
+                }
+
+                out.push(one);
             }
         }
 
@@ -5203,7 +5240,9 @@ pub fn billows(reaches: f32, far: f32, at: f32, through: f32) -> Vec<Billow> {
                 // to the mouth and can carry a billow into it: at a
                 // pace of 5 that put one 2.31 off the middle of a road
                 // 6 across, and at 9 it would have been 0.3.
-                if one.at.x > head.x && (one.at.z - head.z).abs() < WIDE * 0.5 + BILLOW_OUT {
+                if on_the_slab(&one)
+                    || (one.at.x > head.x && (one.at.z - head.z).abs() < WIDE * 0.5 + BILLOW_OUT)
+                {
                     continue;
                 }
 
@@ -5971,6 +6010,388 @@ pub fn gantry(reaches: f32, far: f32) -> Vec<Aabb> {
     crane(reaches, far)
         .iter()
         .filter(|one| one.made != MadeOf::Rope)
+        .map(Member::whole)
+        .collect()
+}
+
+/// The waystation on the landing: how far it runs along the bridge and
+/// how far across, how high it is clear inside, and how far the ridge
+/// stands over that.
+///
+/// **Six by five, in a landing twenty-two wide.** Spec 0428. A body is
+/// 0.9 across and wants 1.05 clear to pass, and what has to pass here is
+/// the gap between the shelter's open side and the gantry's north post,
+/// which this leaves at two metres. Five across is a bench down the back
+/// and room to stand off it; six along is two bays of the roof.
+pub const STATION_LONG: f32 = 6.0;
+pub const STATION_DEEP: f32 = 5.0;
+pub const STATION_CLEAR: f32 = 2.4;
+pub const STATION_RIDGE: f32 = 1.5;
+
+/// The timber it is built of: how thick a wall is, how thick a corner
+/// post, and how proud of the slab its floor boards lie.
+///
+/// **A lip and not a step.** `walk::RIDES` is 0.1, so seven centimetres
+/// is a threshold you walk over without thinking about it and still a
+/// line that says the floor inside is not the slab outside.
+pub const STATION_WALL: f32 = 0.22;
+pub const STATION_POST: f32 = 0.26;
+pub const STATION_BOARD: f32 = 0.07;
+
+/// How far the eaves oversail, and how thick the roof is.
+pub const STATION_EAVES: f32 = 0.45;
+pub const STATION_SLATE: f32 = 0.12;
+
+/// How far west of the deck's head its east gable stands.
+///
+/// **Four metres, which is where you see it from.** You arrive over the
+/// head on the bridge's own line, and a building whose end wall is flush
+/// with the place you arrive is a wall you are already past. Set back,
+/// the gable end is the thing in front of you for the last of the climb.
+pub const STATION_EAST: f32 = 4.0;
+
+/// Where the waystation stands, as (east face, west face, south face,
+/// north face) in the bridge's own frame.
+///
+/// **Said once**, because the walls, the roof, the floor, the bench and
+/// every test of where it is all want the same four numbers, and four
+/// numbers written out five times is the drift this building keeps
+/// finding.
+pub fn station_at(reaches: f32, far: f32) -> (f32, f32, f32, f32) {
+    let head = head(reaches, far);
+    // **Its eaves and not its wall against the parapet.** The wall
+    // flush with the parapet's inner face puts the eave eleven
+    // centimetres past the slab, which is eleven centimetres of roof
+    // over a two and a half kilometre drop. Set back by the oversail,
+    // the roof ends where the landing does and the gap left behind the
+    // wall is 0.45, which is half a body and so nowhere.
+    let back = head.z + LANDING_WIDE * 0.5 - RAIL_THICK - STATION_EAVES;
+    let east = head.x - STATION_EAST;
+
+    (east, east - STATION_LONG, back - STATION_DEEP, back)
+}
+
+/// The waystation at the head of the work. Spec 0428.
+///
+/// **A place and not a shelter from anything.** Jake, looking at the head
+/// of a four-span bridge: *can you see how this is a confusing place to
+/// land as a user on the bridge?* Everything in that frame was hundreds
+/// of metres long and painted one gradient, so there was nothing in it a
+/// body's own size to measure the rest against. This is that thing.
+///
+/// **Open down its south side.** A closed box is a shed with a door to
+/// find. Open, you can see the inside of it from the moment you arrive,
+/// and standing in it you still have the gantry, the drop and the rest of
+/// the arc in front of you, which is what spec 0426 put there.
+///
+/// **The gable faces the way you come.** The ridge runs along the bridge,
+/// so the last of the climb has a triangle on a rectangle in it, which is
+/// the one silhouette nobody has to be told to read.
+///
+/// **The crane's own timber**, through the same `Member` and the same
+/// `draw_a_member`, so spec 0354 figures its boards and the two things up
+/// here are made of one material rather than two that nearly match.
+pub fn waystation(reaches: f32, far: f32) -> Vec<Member> {
+    let mut out = station_shell(reaches, far);
+
+    out.extend(station_roof(reaches, far));
+
+    out
+}
+
+/// Everything of it but the roof: what is drawn and what stops you.
+///
+/// **The roof is not in here** because it oversails the walls by
+/// `STATION_EAVES` on all four sides, and a box round that is a brim you
+/// walk into half a metre before the doorway.
+pub fn station_shell(reaches: f32, far: f32) -> Vec<Member> {
+    let head = head(reaches, far);
+    let (east, west, south, north) = station_at(reaches, far);
+    let floor = head.y;
+    let along = (east + west) * 0.5;
+    let middle = (south + north) * 0.5;
+    let mut out = Vec::new();
+
+    // the floor, laid on the slab and proud of it
+    out.push(member(
+        vec3(along, floor + STATION_BOARD * 0.5, middle),
+        vec3(STATION_LONG, STATION_BOARD, STATION_DEEP),
+        MadeOf::Timber,
+    ));
+
+    // the back wall, and the two gable ends. Each runs the full corner,
+    // so two of them meet rather than leaving a notch.
+    out.push(member(
+        vec3(
+            along,
+            floor + STATION_CLEAR * 0.5,
+            north - STATION_WALL * 0.5,
+        ),
+        vec3(STATION_LONG, STATION_CLEAR, STATION_WALL),
+        MadeOf::Timber,
+    ));
+
+    for side in [east, west] {
+        let step = (side - along).signum() * STATION_WALL * 0.5;
+
+        out.push(member(
+            vec3(side - step, floor + STATION_CLEAR * 0.5, middle),
+            vec3(STATION_WALL, STATION_CLEAR, STATION_DEEP),
+            MadeOf::Timber,
+        ));
+
+        // and the gable over it, stepped rather than cut, because a
+        // triangle here is a mesh of its own and the steps are under
+        // the roof boards from every angle but straight on the end.
+        //
+        // **Each step is the width the triangle has at its top**, so it
+        // stands inside the slope rather than through it.
+        for n in 0..STATION_GABLE {
+            let share = n as f32 / STATION_GABLE as f32;
+            let next = (n + 1) as f32 / STATION_GABLE as f32;
+
+            out.push(member(
+                vec3(
+                    side - step,
+                    floor + STATION_CLEAR + STATION_RIDGE * (share + next) * 0.5,
+                    middle,
+                ),
+                vec3(
+                    STATION_WALL,
+                    STATION_RIDGE / STATION_GABLE as f32,
+                    STATION_DEEP * (1.0 - next),
+                ),
+                MadeOf::Timber,
+            ));
+        }
+    }
+
+    // the two posts at the open corners, carrying the eaves
+    for side in [east, west] {
+        let step = (side - along).signum() * STATION_POST * 0.5;
+
+        out.push(member(
+            vec3(
+                side - step,
+                floor + STATION_CLEAR * 0.5,
+                south + STATION_POST * 0.5,
+            ),
+            vec3(STATION_POST, STATION_CLEAR, STATION_POST),
+            MadeOf::Timber,
+        ));
+    }
+
+    // and the eaves plate along the open side, which is what a post
+    // carries and what stops the opening reading as a hole in a wall
+    out.push(member(
+        vec3(
+            along,
+            floor + STATION_CLEAR - STATION_WALL * 0.5,
+            south + STATION_WALL * 0.5,
+        ),
+        vec3(STATION_LONG, STATION_WALL, STATION_WALL),
+        MadeOf::Timber,
+    ));
+
+    // the bench down the back wall, which is the thing that says you
+    // could stay
+    //
+    // **Its own numbers and not the cabin's.** `cabin::BENCH_UP` and its
+    // neighbours are a bench at a table in a village room, and a bench
+    // down the back of a shelter is a bench that happens to be a similar
+    // size. Two uses that would not move together get two numbers.
+    let seat = north - STATION_WALL - STATION_SEAT_DEEP * 0.5;
+
+    out.push(member(
+        vec3(along, floor + STATION_BOARD + STATION_SEAT_UP, seat),
+        vec3(
+            STATION_LONG - STATION_WALL * 2.0,
+            STATION_SEAT_THICK,
+            STATION_SEAT_DEEP,
+        ),
+        MadeOf::Timber,
+    ));
+
+    for end in [-1.0f32, 1.0] {
+        out.push(member(
+            vec3(
+                along + end * (STATION_LONG * 0.5 - STATION_WALL - 0.45),
+                floor + STATION_BOARD + STATION_SEAT_UP * 0.5,
+                seat,
+            ),
+            vec3(
+                STATION_LEG,
+                STATION_SEAT_UP,
+                STATION_SEAT_DEEP - STATION_LEG,
+            ),
+            MadeOf::Timber,
+        ));
+    }
+
+    // and the brazier at the open end, which is why you can see any of
+    // the above after dark. Spec 0428, and this building's own rule:
+    // every lamp sits in a fitting.
+    let fire = station_fire(reaches, far);
+
+    out.push(Member {
+        at: fire - Vec3::Y * STATION_FIRE_DEEP * 0.5,
+        size: vec3(STATION_FIRE_WIDE, STATION_FIRE_DEEP, STATION_FIRE_WIDE),
+        lean: glam::Quat::IDENTITY,
+        made: MadeOf::Round,
+    });
+
+    for leg in 0..3 {
+        let turn = leg as f32 / 3.0 * std::f32::consts::TAU;
+        let foot = fire
+            + vec3(
+                turn.cos() * STATION_FIRE_WIDE * 0.42,
+                -STATION_FIRE_UP - STATION_FIRE_DEEP,
+                turn.sin() * STATION_FIRE_WIDE * 0.42,
+            );
+
+        out.push(run(
+            fire - Vec3::Y * STATION_FIRE_DEEP,
+            foot,
+            STATION_LEG,
+            MadeOf::Iron,
+        ));
+    }
+
+    out
+}
+
+/// How many steps a gable is cut into, and how many courses of boards
+/// each slope of the roof is laid in.
+pub const STATION_GABLE: usize = 5;
+pub const STATION_COURSES: usize = 3;
+
+/// The bench down the back wall: how high its top is, how deep, how
+/// thick the seat board is and how square its legs are.
+pub const STATION_SEAT_UP: f32 = 0.46;
+pub const STATION_SEAT_DEEP: f32 = 0.5;
+pub const STATION_SEAT_THICK: f32 = 0.08;
+pub const STATION_LEG: f32 = 0.09;
+
+/// The brazier: how wide the bowl is, how deep, and how high its rim
+/// stands over the floor boards.
+pub const STATION_FIRE_WIDE: f32 = 0.78;
+pub const STATION_FIRE_DEEP: f32 = 0.2;
+pub const STATION_FIRE_UP: f32 = 0.5;
+
+/// How hot it burns, and how far its light carries.
+pub const STATION_FIRE_KILOWATTS: f32 = 22.0;
+
+/// Where the coals in it sit.
+///
+/// **At the open end and off the middle**, so the light falls out of the
+/// doorway and across the landing rather than only onto the back wall,
+/// and so that walking in you pass it rather than walk into it.
+pub fn station_fire(reaches: f32, far: f32) -> Vec3 {
+    let head = head(reaches, far);
+    let (east, _west, south, north) = station_at(reaches, far);
+
+    vec3(
+        east - STATION_WALL - STATION_FIRE_WIDE,
+        head.y + STATION_BOARD + STATION_FIRE_UP + STATION_FIRE_DEEP,
+        (south + north) * 0.5 - 0.6,
+    )
+}
+
+/// The roof over it: two slopes of boards, cut into courses.
+///
+/// **Cut, because a course in one piece is a plank.**
+/// `roofing::coursed` is the village's shingles and the steading's turf
+/// and is this as well, rather than a third account of the same
+/// staggering.
+pub fn station_roof(reaches: f32, far: f32) -> Vec<Member> {
+    let head = head(reaches, far);
+    let (east, west, south, north) = station_at(reaches, far);
+    let floor = head.y;
+    let along = (east + west) * 0.5;
+    let middle = (south + north) * 0.5;
+    let long = STATION_LONG + STATION_EAVES * 2.0;
+    let mut out = Vec::new();
+
+    // how far out the eave stands from the ridge, and how steep that
+    // makes the slope. Said once: the lean, the length of a board and
+    // where a course sits all read it.
+    let out_to = STATION_DEEP * 0.5 + STATION_EAVES;
+    let pitch = STATION_RIDGE.atan2(out_to);
+
+    for side in [-1.0f32, 1.0] {
+        // **The lean is about x and its sign is the side.** A box whose
+        // length runs along z, turned by `Rx(t)`, sends +z to
+        // `(0, -sin t, cos t)`: down for a positive turn. The north
+        // slope runs from the ridge out along +z and downhill, so it
+        // takes +pitch, and the south slope the other.
+        let lean = glam::Quat::from_rotation_x(side * pitch);
+        let ridge = floor + STATION_CLEAR + STATION_RIDGE;
+        let slope = STATION_RIDGE.hypot(out_to);
+
+        for course in 0..STATION_COURSES {
+            let up = (course as f32 + 0.5) / STATION_COURSES as f32;
+
+            for (at, piece) in crate::roofing::coursed(long, 0.9, 0.035, course) {
+                out.push(Member {
+                    // **`coursed` is centred on nought**, whatever its
+                    // doc line says about along the roof, so a piece is
+                    // placed off the middle and not off the end. Taken
+                    // off the end, the whole roof stood three and a
+                    // half metres west of its own walls.
+                    at: vec3(
+                        along + at,
+                        ridge - STATION_RIDGE * up,
+                        middle + side * out_to * up,
+                    ),
+                    size: vec3(piece, STATION_SLATE, slope / STATION_COURSES as f32),
+                    lean,
+                    made: MadeOf::Timber,
+                });
+            }
+        }
+    }
+
+    out
+}
+
+/// Where the waystation is looked at from: standing on the landing off
+/// its open corner, at a body's eye height, with the whole of it in the
+/// frame.
+///
+/// **On the landing and not in the air**, which is the point of the
+/// picture: what this room is for is the thing at a body's own size, so
+/// the camera stands where a body stands.
+pub const STATION_SEEN_UP: f32 = 1.7;
+pub const STATION_SEEN_OFF: f32 = 3.0;
+pub const STATION_SEEN_BACK: f32 = 9.0;
+
+/// What the waystation is called, to the word that takes you there and
+/// to the shot of it.
+pub const STATION_SLUG: &str = "waystation";
+
+pub fn station_seen_from(reaches: f32, far: f32) -> (Vec3, Vec3) {
+    let head = head(reaches, far);
+    let (east, west, south, north) = station_at(reaches, far);
+
+    (
+        vec3(
+            east + STATION_SEEN_OFF,
+            head.y + STATION_SEEN_UP,
+            south - STATION_SEEN_BACK,
+        ),
+        vec3(
+            (east + west) * 0.5,
+            head.y + STATION_CLEAR * 0.5,
+            (south + north) * 0.5,
+        ),
+    )
+}
+
+/// What the waystation stops you with: its shell, which is everything
+/// but the roof.
+pub fn station_solid(reaches: f32, far: f32) -> Vec<Aabb> {
+    station_shell(reaches, far)
+        .iter()
         .map(Member::whole)
         .collect()
 }
@@ -6825,14 +7246,26 @@ pub fn watchman(reaches: f32) -> (Vec3, f32) {
     let top = top(reaches);
 
     (
-        vec3(
-            top.x - LANDING_OUT * 0.48,
-            top.y,
-            top.z + LANDING_WIDE * 0.20,
-        ),
+        vec3(top.x - WATCHMAN_OUT, top.y, top.z + WATCHMAN_ASIDE),
         std::f32::consts::FRAC_PI_2,
     )
 }
+
+/// How far out from the head he stands, and how far off the middle of
+/// the road.
+///
+/// **His own numbers, and they were shares of the landing.** They were
+/// `LANDING_OUT * 0.48` and `LANDING_WIDE * 0.20`, which at ten by
+/// seven came to 3.4 and 2.0 and were right. What he is placed against
+/// is the road you walk up: far enough out that you are on the landing
+/// before you reach him, and off the middle by more than a body is wide
+/// and less than half the road, so you pass him rather than walk
+/// through him or never meet him. Spec 0428 took the landing to
+/// twenty-two by fourteen and those two shares to 6.7 and 4.4, and 4.4
+/// is outside a road six across:
+/// `tests::the_watchman_is_not_in_the_way` said so.
+pub const WATCHMAN_OUT: f32 = 3.4;
+pub const WATCHMAN_ASIDE: f32 = 2.0;
 
 /// The landing and what stands on it, carried as one thing from the top.
 ///
@@ -6977,6 +7410,10 @@ fn solid_parts(reaches: f32, far: f32, trail: &Trail) -> (Vec<Aabb>, Vec<Aabb>) 
     // cannot know whether a stone is slung, since that takes what the
     // trail owes.
     aloft.extend(gantry(reaches, far));
+    // and the waystation, which you walk into and not through. Spec
+    // 0428. Its roof is not here: it oversails the walls by 0.45 and a
+    // box round it is a brim you walk into a metre before the door.
+    aloft.extend(station_solid(reaches, far));
     aloft.extend(unlaid(reaches, far, trail).iter().map(Waiting::whole));
     // and the piers, which oversail the kerb they stand on by enough to
     // put your head in one if they were only drawn
@@ -6995,6 +7432,170 @@ pub mod tests {
     use super::*;
 
     const REACHES: f32 = 20.0;
+    /// Spec 0428: the waystation stands on the landing and nowhere
+    /// over its edge.
+    ///
+    /// **Against the parapet's inner faces and not the slab's.** The
+    /// slab is what the parapet stands on, so a shelter flush with the
+    /// slab's edge would be a shelter with a parapet through it.
+    #[test]
+    fn the_waystation_stands_on_the_landing() {
+        for spans in 1..=SPANS {
+            let far = spans as f32 / SPANS as f32;
+            let head = head(REACHES, far);
+            let slab = slab(REACHES, far);
+
+            for one in waystation(REACHES, far) {
+                let box_ = one.whole();
+
+                assert!(
+                    box_.min.x >= slab.min.x - 1e-3
+                        && box_.max.x <= slab.max.x + 1e-3
+                        && box_.min.z >= slab.min.z - 1e-3
+                        && box_.max.z <= slab.max.z + 1e-3,
+                    "at {spans} spans a piece of the waystation runs from {:?} to {:?}, \
+                     off a landing that runs from {:?} to {:?}",
+                    box_.min,
+                    box_.max,
+                    slab.min,
+                    slab.max
+                );
+
+                assert!(
+                    box_.min.y >= head.y - 1e-3,
+                    "at {spans} spans a piece of the waystation hangs to {:.2}, \
+                     under a landing whose top is {:.2}",
+                    box_.min.y,
+                    head.y
+                );
+            }
+        }
+    }
+
+    /// Spec 0428: and leaves the crane room to work.
+    ///
+    /// **A metre, which is what a body needs to pass.** The gap between
+    /// the shelter's open side and the gantry's north post is the only
+    /// way round the back of the crane, and a gap of 0.6 is a gap you
+    /// can see through and not get to.
+    #[test]
+    fn the_waystation_is_clear_of_the_crane() {
+        for spans in 1..SPANS {
+            let far = spans as f32 / SPANS as f32;
+            let shed: Vec<Aabb> = waystation(REACHES, far).iter().map(Member::whole).collect();
+
+            for one in gantry(REACHES, far) {
+                for other in &shed {
+                    let apart =
+                        (one.center() - other.center()).abs() - (one.size() + other.size()) * 0.5;
+
+                    assert!(
+                        apart.x.max(apart.y).max(apart.z) >= 1.0,
+                        "at {spans} spans a crane member at {:?} comes within {:.2} of the \
+                         waystation",
+                        one.center(),
+                        apart.x.max(apart.y).max(apart.z)
+                    );
+                }
+            }
+        }
+    }
+
+    /// Spec 0428: you can walk in off the landing and out again.
+    ///
+    /// **Through the open side and not over a wall.** Started on the
+    /// landing south of it and walked north: a body that ends up inside
+    /// the footprint got in, and one that ends up short of the opening
+    /// walked into the eaves plate or a post.
+    #[test]
+    fn nothing_stands_in_the_waystations_doorway() {
+        for spans in 1..SPANS {
+            let far = spans as f32 / SPANS as f32;
+            let head = head(REACHES, far);
+            let (east, west, south, north) = station_at(REACHES, far);
+            let floor = head.y + STATION_BOARD;
+            let along = (east + west) * 0.5;
+
+            // everything up here that a body could meet, which is
+            // neither what is under your feet nor what is over your
+            // head.
+            //
+            // **Asked of where a box is and not of which one it is.**
+            // Written as two indices into `station_shell` this went
+            // green with the open side walled up, because the wall took
+            // the eaves plate's slot in the list and so its exemption.
+            let clear_of = |box_: &Aabb| box_.max.y <= floor + 0.12 || box_.min.y >= floor + 1.75;
+            let in_the_way: Vec<Aabb> = landing(REACHES, far)
+                .into_iter()
+                .chain(gantry(REACHES, far))
+                .chain(station_shell(REACHES, far).iter().map(Member::whole))
+                .filter(|box_| !clear_of(box_))
+                .collect();
+
+            // a lane a body wide and a body tall, from three metres out
+            // on the landing to the middle of the floor
+            for step in 0..=24 {
+                let at = south - 3.0
+                    + (north + south) * 0.5 * 0.0
+                    + step as f32 / 24.0 * ((south + north) * 0.5 - (south - 3.0));
+
+                for aside in [-crate::RADIUS, 0.0, crate::RADIUS] {
+                    for up in [0.1, 0.9, 1.7] {
+                        let here = vec3(along + aside, floor + up, at);
+
+                        for box_ in &in_the_way {
+                            assert!(
+                                !box_.contains_point(here),
+                                "at {} spans, walking into the waystation at {:.2} off the \
+                                 middle and {:.2} up runs into a box from {:?} to {:?}",
+                                spans,
+                                aside,
+                                up,
+                                box_.min,
+                                box_.max
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Spec 0428: it is there at every stage and travels with the head.
+    ///
+    /// **Unlike the crane**, which `crane` empties at the end because a
+    /// crane left on a finished span is a crane nobody came back for. A
+    /// shelter on a road is not site plant.
+    #[test]
+    fn the_waystation_travels_with_the_work() {
+        let mut was: Option<Vec3> = None;
+
+        for spans in 1..=SPANS {
+            let far = spans as f32 / SPANS as f32;
+            let shed = waystation(REACHES, far);
+
+            assert!(
+                !shed.is_empty(),
+                "there is no waystation at {} spans",
+                spans
+            );
+
+            let head = head(REACHES, far);
+            let (east, _west, _south, north) = station_at(REACHES, far);
+            let off = vec3(east - head.x, 0.0, north - head.z);
+
+            if let Some(was) = was {
+                assert!(
+                    (off - was).length() < 1e-3,
+                    "at {spans} spans the waystation sits {:?} off the head, where it sat {:?}",
+                    off,
+                    was
+                );
+            }
+
+            was = Some(off);
+        }
+    }
 
     /// Spec 0418: the crane fetches the next piece up rather than
     /// finding it under the jib.
@@ -11772,6 +12373,7 @@ pub mod tests {
                 + kerbs(REACHES, 1.0).len()
                 + abutment(REACHES, 1.0).len()
                 + landing(REACHES, reach(&done())).len()
+                + station_solid(REACHES, reach(&done())).len()
                 + piers(REACHES, reach(&done())).len()
                 + runestone(REACHES, &done()).iter().count()
         );

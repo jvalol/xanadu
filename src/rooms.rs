@@ -315,6 +315,19 @@ pub fn shots(reaches: f32) -> Vec<Shot> {
         at_the_end: true,
     });
 
+    // **And the waystation on its landing.** Spec 0428. The two shots
+    // above are the arc from two kilometres and the head from sixteen
+    // metres, and neither has anything in it a body's own size, which
+    // is the fault this room was built to answer. Taken standing on the
+    // landing off its open corner.
+    out.push(Shot {
+        slug: bridge::STATION_SLUG,
+        file: "media/rooms/waystation.png",
+        pose: Some(bridge::station_seen_from(reaches, 1.0)),
+        when: Some((bridge::SHOT_AT, OUTSIDE_SKY)),
+        at_the_end: true,
+    });
+
     // **Valhalla's hall, from inside its door.** Only standing at all once
     // the trail is answered, which is what `at_the_end` is for.
     let hall = valhalla::hall(reaches);
