@@ -194,3 +194,38 @@ shelter is north of it, behind the lens. So nothing in the suite drew
 this room at all, and a camera falling out of the sky for the whole of
 a shot went unnoticed until Jake played it. —
 `tests::the_waystation_is_drawn`
+
+## The brazier, 2027-01-01
+
+Jake, sent the shelter lit after dark: *it looks like it's almost a
+believable fire in a sconce, let's steer that direction. the texture of
+the logs reads well so hang on to that.*
+
+It is a brazier, and it is drawn by `Arcade::burn_a_ring`, the same
+call the village ring and Valhalla's ring fire use. That is where the
+fault was. `valhalla::LOG_THICK` is 0.22, a billet for a ring two
+metres across, and `ring_wood` scaled a billet's *length* to the bed it
+sits on while leaving its *thickness* absolute; `ring_burns` then
+counted the flame's lift off the coals in billets. On a bed 0.56 across
+that is three lengths of cordwood stacked in a bucket with the flame
+floating 0.33 over the top of them, which is exactly the lamp-on-a-
+stand reading.
+
+How wide a fire's bed is and how thick the wood on it is are two
+questions, since a brazier burns kindling and a yard fire burns logs.
+Both functions are told the thickness now and the two big fires pass
+`LOG_THICK`, so nothing of theirs moves; the brazier passes
+`STATION_FIRE_LOG`, and its heat came down from 22 kilowatts to 14,
+which is a fire in a pan rather than a torch. —
+`bridge::tests::the_brazier_burns_kindling`
+
+The firewood meshes are untouched, which is the part Jake asked to
+keep.
+
+**What is left is the flame's own shape.** `res/shaders/flame.wgsl`
+gives it a near-cylindrical profile: `wide_at` narrows it to 0.85 of
+its base over `tall` and then flares. At a yard fire's size the flare
+and the soot read as fire; at a brazier's the cylinder is what you see,
+so the flame is still a trapezoid with a flat top. That is the engine's
+and is shared by four fires, so it is not a thing to change by the
+side.

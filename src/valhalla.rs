@@ -1273,11 +1273,20 @@ pub fn ring_coals(middle: Vec3, wide: f32) -> Aabb {
 
 /// Where its flame stands, which is on top of the wood and not on the
 /// coals, and how wide it burns.
-pub fn ring_burns(middle: Vec3, wide: f32) -> (Vec3, f32) {
+///
+/// **Told how thick the wood is rather than reading `LOG_THICK`.**
+/// That is a billet for a two metre ring, and the lift off the coals
+/// was written in billets. Spec 0428 put a brazier half a metre across
+/// in the waystation and it came out with cordwood in it and a flame
+/// floating a third of a metre over the top, which is the thing Jake
+/// saw: *almost a believable fire in a sconce.* How wide the bed is
+/// and how thick the wood on it is are two questions, since a brazier
+/// burns kindling and a yard fire burns logs.
+pub fn ring_burns(middle: Vec3, wide: f32, thick: f32) -> (Vec3, f32) {
     let bed = ring_coals(middle, wide);
 
     (
-        vec3(middle.x, bed.max.y + LOG_THICK * 1.5, middle.z),
+        vec3(middle.x, bed.max.y + thick * 1.5, middle.z),
         bed.size().x,
     )
 }
@@ -1291,7 +1300,7 @@ pub fn ring_burns(middle: Vec3, wide: f32) -> (Vec3, f32) {
 /// of a turn apart, each a little higher than the last, which is the
 /// thing anybody who has lit one outdoors has made with their hands.
 /// Laid parallel on a round bed they read as a pallet.
-pub fn ring_wood(middle: Vec3, wide: f32) -> Vec<(Vec3, f32, f32, f32)> {
+pub fn ring_wood(middle: Vec3, wide: f32, thick: f32) -> Vec<(Vec3, f32, f32, f32)> {
     let bed = ring_coals(middle, wide);
     let long = bed.size().x * 0.94;
 
@@ -1312,9 +1321,9 @@ pub fn ring_wood(middle: Vec3, wide: f32) -> Vec<(Vec3, f32, f32, f32)> {
 
             (
                 vec3(
-                    middle.x + aside * LOG_THICK,
-                    bed.max.y + LOG_THICK * (0.5 + n as f32 * 0.55),
-                    middle.z + along * LOG_THICK,
+                    middle.x + aside * thick,
+                    bed.max.y + thick * (0.5 + n as f32 * 0.55),
+                    middle.z + along * thick,
                 ),
                 long * (0.86 + heat * 0.28),
                 turn,
@@ -3902,7 +3911,9 @@ mod tests {
                 );
             }
 
-            for (n, (at, long, turn, _)) in ring_wood(middle, wide).into_iter().enumerate() {
+            for (n, (at, long, turn, _)) in
+                ring_wood(middle, wide, LOG_THICK).into_iter().enumerate()
+            {
                 // the two ends of it, laid along the turn
                 for end in [-0.5f32, 0.5] {
                     let tip = vec3(
@@ -3941,7 +3952,7 @@ mod tests {
     /// of stones.
     #[test]
     fn a_ring_fire_is_the_size_of_its_job() {
-        let (yard, across) = ring_burns(ring(REACHES), RING_WIDE);
+        let (yard, across) = ring_burns(ring(REACHES), RING_WIDE, LOG_THICK);
         let tall = blitzkit::renderer::flame::tall_of(across, 0.0, RING_KILOWATTS);
         let stands = yard.y - ring(REACHES).y + tall;
 
@@ -3952,7 +3963,7 @@ mod tests {
         );
 
         let lane = crate::village::ring(REACHES);
-        let (foot, across) = ring_burns(lane, crate::village::RING_WIDE);
+        let (foot, across) = ring_burns(lane, crate::village::RING_WIDE, LOG_THICK);
         let tall = blitzkit::renderer::flame::tall_of(across, 0.0, crate::village::RING_KILOWATTS);
         let under = lane.y + crate::village::POT_UP - crate::village::POT_WIDE * 0.5;
 

@@ -6325,7 +6325,17 @@ pub const STATION_FIRE_DEEP: f32 = 0.2;
 pub const STATION_FIRE_UP: f32 = 0.5;
 
 /// How hot it burns, and how far its light carries.
-pub const STATION_FIRE_KILOWATTS: f32 = 22.0;
+pub const STATION_FIRE_KILOWATTS: f32 = 14.0;
+
+/// And how thick the wood on it is.
+///
+/// **Kindling, because a brazier is not a yard fire.** `valhalla::LOG_THICK`
+/// is 0.22, a billet for a ring two metres across, and this bed is half
+/// a metre: three of those on it are cordwood in a bucket, and the
+/// flame, lifted off the coals in billets, floated a third of a metre
+/// over the top of them. Jake, 2027-01-01, looking at it: *almost a
+/// believable fire in a sconce.*
+pub const STATION_FIRE_LOG: f32 = 0.06;
 
 /// Where the coals in it sit.
 ///
@@ -7561,6 +7571,50 @@ pub mod tests {
                         slab.min.x
                     );
                 }
+            }
+        }
+    }
+
+    /// Spec 0428: the brazier burns kindling, and its flame stands on
+    /// the wood rather than over it.
+    ///
+    /// **Because `burn_a_ring` was written for a ring two metres
+    /// across.** `valhalla::LOG_THICK` is a billet for that, and the
+    /// lift off the coals was counted in billets, so a bed half a
+    /// metre wide came out with cordwood stacked in it and the flame
+    /// floating a third of a metre over the top. Jake, 2027-01-01:
+    /// *almost a believable fire in a sconce.*
+    ///
+    /// The control is `STATION_FIRE_LOG`: hand it
+    /// `valhalla::LOG_THICK` and the flame stands 0.33 over a bed
+    /// 0.56 across.
+    #[test]
+    fn the_brazier_burns_kindling() {
+        let wide = STATION_FIRE_WIDE * 0.72;
+
+        for spans in 1..=SPANS {
+            let far = spans as f32 / SPANS as f32;
+            let fire = station_fire(REACHES, far);
+            let bed = crate::valhalla::ring_coals(fire, wide);
+            let (burns, _) = crate::valhalla::ring_burns(fire, wide, STATION_FIRE_LOG);
+
+            assert!(
+                burns.y - bed.max.y <= wide * 0.25,
+                "at {spans} spans the brazier's flame stands {:.2} over a bed {:.2} across, \
+                 which is a flame in the air above a fire and not on one",
+                burns.y - bed.max.y,
+                wide
+            );
+
+            for (at, long, _, _) in crate::valhalla::ring_wood(fire, wide, STATION_FIRE_LOG) {
+                assert!(
+                    long <= wide && at.y - bed.max.y <= wide * 0.25,
+                    "at {spans} spans a billet is {:.2} long and sits {:.2} over the bed, \
+                     in a brazier {:.2} across",
+                    long,
+                    at.y - bed.max.y,
+                    wide
+                );
             }
         }
     }

@@ -3212,6 +3212,20 @@ fn plate(geometry: &mut Geometry, plate: Option<aim::Plate>) {
     }
 }
 
+/// How a ring fire is built: how wide its bed is, how thick the wood
+/// on it is, and how much heat it gives.
+///
+/// **Three together because they are one thing.** A brazier half a
+/// metre across burning kindling and a yard fire two metres across
+/// burning billets are the same drawing with these three changed, and
+/// passed loose they were three of eight arguments.
+#[derive(Clone, Copy)]
+struct Fire {
+    wide: f32,
+    thick: f32,
+    kilowatts: f32,
+}
+
 impl Arcade {
     fn new() -> Self {
         let room = Room::of(games());
@@ -7564,8 +7578,11 @@ impl Arcade {
                 scene,
                 cube,
                 fire,
-                bridge::STATION_FIRE_WIDE * 0.72,
-                bridge::STATION_FIRE_KILOWATTS,
+                Fire {
+                    wide: bridge::STATION_FIRE_WIDE * 0.72,
+                    thick: bridge::STATION_FIRE_LOG,
+                    kilowatts: bridge::STATION_FIRE_KILOWATTS,
+                },
                 &rides,
             );
 
@@ -9687,8 +9704,11 @@ impl Arcade {
             scene,
             cube,
             middle,
-            village::RING_WIDE,
-            village::RING_KILOWATTS,
+            Fire {
+                wide: village::RING_WIDE,
+                thick: valhalla::LOG_THICK,
+                kilowatts: village::RING_KILOWATTS,
+            },
             &|at| village::rides(reaches, at),
         );
 
@@ -10331,10 +10351,15 @@ impl Arcade {
         scene: &mut Scene,
         cube: MeshId,
         middle: Vec3,
-        wide: f32,
-        kilowatts: f32,
+        built: Fire,
         rides: &dyn Fn(Transform) -> Transform,
     ) {
+        let Fire {
+            wide,
+            thick,
+            kilowatts,
+        } = built;
+
         let bed = valhalla::ring_coals(middle, wide);
 
         // the bed itself, dark, because what you see of it is the
@@ -10369,7 +10394,9 @@ impl Arcade {
             );
         }
 
-        for (n, (at, long, turn, heat)) in valhalla::ring_wood(middle, wide).into_iter().enumerate()
+        for (n, (at, long, turn, heat)) in valhalla::ring_wood(middle, wide, thick)
+            .into_iter()
+            .enumerate()
         {
             let own = bridge::burning(self.since + n as f32 * 0.83);
             let alight = heat * (0.025 + own * 0.055);
@@ -10386,18 +10413,14 @@ impl Arcade {
                                 * glam::Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)
                                 * glam::Quat::from_rotation_y(n as f32 * 2.11),
                         )
-                        .with_scale(vec3(
-                            valhalla::LOG_THICK * 0.5,
-                            long,
-                            valhalla::LOG_THICK * 0.5,
-                        )),
+                        .with_scale(vec3(thick * 0.5, long, thick * 0.5)),
                 ),
                 valhalla::CHARRED.lerp(aim::EMBER, alight),
                 aim::NO_SHINE,
             );
         }
 
-        let (at, across) = valhalla::ring_burns(middle, wide);
+        let (at, across) = valhalla::ring_burns(middle, wide, thick);
         let stood = rides(Transform::at(at));
 
         scene.push_flame(blitzkit::renderer::scene::Flame {
@@ -10661,8 +10684,11 @@ impl Arcade {
                 scene,
                 cube,
                 middle,
-                valhalla::RING_WIDE,
-                valhalla::RING_KILOWATTS,
+                Fire {
+                    wide: valhalla::RING_WIDE,
+                    thick: valhalla::LOG_THICK,
+                    kilowatts: valhalla::RING_KILOWATTS,
+                },
                 &|at| valhalla::rides(reaches, at),
             );
 
