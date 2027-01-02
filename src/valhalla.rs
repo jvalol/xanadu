@@ -4692,9 +4692,17 @@ mod tests {
             ("the woodpile", pile(reaches)),
             (
                 "the way in",
+                // **As wide as the road and not as wide as the
+                // landing.** Those two were both ten until spec 0428
+                // grew the landing to twenty-two so a waystation could
+                // stand on it, and a way in twenty-two across takes in
+                // ground nobody walks over: Glasir stood in it at once.
+                // A way is as wide as the road that makes it, which is
+                // `bridge::WIDE`, and a landing is wide for what stands
+                // on it. Two questions that happened to have one answer.
                 Aabb::from_center_size(
                     vec3(yard.max.x, yard.max.y, at(reaches).z),
-                    vec3(DEEP * 2.0, 1.0, crate::bridge::LANDING_WIDE),
+                    vec3(DEEP * 2.0, 1.0, crate::bridge::WIDE * 2.0),
                 ),
             ),
         ] {

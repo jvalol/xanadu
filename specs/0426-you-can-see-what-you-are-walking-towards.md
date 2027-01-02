@@ -66,9 +66,12 @@ from the work, which is where Jake was standing.
 
 ## Acceptance criteria
 
-- The rest of the arc starts at the head of the work and reaches the
+- The rest of the arc picks up where the work leaves off and reaches the
   finished head. —
   `bridge::tests::the_rest_of_the_arc_runs_from_the_head_to_valhalla`
+- And it is not drawn over the landing, the waystation, or the eye of
+  anyone standing on it. —
+  `bridge::tests::the_ghost_starts_past_the_landing`
 - And none of it is drawn over deck that is already there, which is the
   control on drawing the whole curve and calling it a promise. — the
   same test
@@ -94,3 +97,20 @@ What a test holds is that it is drawn and where.
 **Anything that says what is at the top.** This says where the road goes.
 Whether the hall at the end of it reads as somewhere worth going from a
 kilometre below is a different question and nobody has asked it yet.
+
+## Second pass, 2027-01-01
+
+It started at the head, and the head is not where what is built ends:
+the landing runs `LANDING_OUT` further along the arc and spec 0428 put a
+shelter on it. So the ghost's first stretch was drawn through the
+landing, through the shelter and through the eye of anyone standing
+there, and every picture of the waystation from two spans to five came
+back washed red. Jake sent the frame: the shelter barely readable behind
+a translucent slab filling the window.
+
+`to_come_from` starts it past the landing now. It still joins what is
+built, which is the claim this spec made; it joins the lip the next span
+is laid from, which is where the gantry stands and where the work
+actually carries on. Measured, the break that leaves is 11.1 metres of
+arc at one span, since nine flat metres on a climbing deck are more than
+nine.

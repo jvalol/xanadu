@@ -162,3 +162,27 @@ own radius. Neither has been tried.
 spend what you have earned, a bed: all of them are reasons to go up
 there a second time and none of them is why it is being built, which is
 so that arriving reads as arriving.
+
+## Second pass, 2027-01-01
+
+**The landing is nine deep, not fourteen.** Fourteen ran into Valhalla:
+Glasir's bole stood in the way in and the walk from the landing into the
+hall never crossed. The width is what the shelter needed and it stays at
+twenty-two; the depth was a guess and it is off. The shelter moved two
+metres east to fit, and its open side came back a quarter metre, because
+the gap a body walks through past the crane is set by the eaves and not
+by the wall: 1.36 at the wall and 0.88 at the eaves.
+
+**Valhalla's way in is as wide as the road.** It was as wide as the
+landing, and those two were both ten and only happened to agree. A way
+is as wide as the road that makes it.
+
+**And the camera that takes its picture stands on the landing.** Three
+metres east of a gable four metres in was on it; three metres east of a
+gable two metres in is half a metre past the edge, and a landmark plants
+a body rather than hanging one, so it fell for as long as the shot was
+held. `--go waystation` came back as the field from twenty metres up at
+one span and as clear sky at four. Nothing caught it because a falling
+camera returns a perfectly plausible picture of somewhere. The offset is
+measured off the landing's own east edge now. —
+`bridge::tests::the_waystations_camera_stands_on_the_landing`

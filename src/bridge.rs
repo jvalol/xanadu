@@ -3664,12 +3664,34 @@ pub fn deck_mesh(reaches: f32, reach: f32) -> blitzkit::mesh::MeshData {
 /// Empty once the bridge is whole, which is the one case where there is
 /// nothing left to promise.
 pub fn to_come_mesh(reaches: f32, far: f32) -> blitzkit::mesh::MeshData {
-    ribbon(reaches, false, far.clamp(0.0, 1.0), 1.0)
+    ribbon(reaches, false, to_come_from(far), 1.0)
 }
 
 /// And its underside, which is the half of it you see from the head.
 pub fn to_come_soffit_mesh(reaches: f32, far: f32) -> blitzkit::mesh::MeshData {
-    ribbon(reaches, true, far.clamp(0.0, 1.0), 1.0)
+    ribbon(reaches, true, to_come_from(far), 1.0)
+}
+
+/// Where the ghost starts: past the landing, not at the head.
+///
+/// **Because the landing is the part of the work that sticks out in
+/// front of the head.** Spec 0426 started this at `far` so that it
+/// joined the laid deck exactly, and the head is not where the laid
+/// deck ends: the landing runs `LANDING_OUT` further along the arc,
+/// and the waystation stands on it. Begun at the head, the ghost's
+/// first stretch is drawn through the landing, through the shelter and
+/// through the eye of anyone standing there, and spec 0428's pictures
+/// of the waystation came back washed red from two spans to five.
+///
+/// Jake, 2027-01-01, sent the frame: the shelter barely readable
+/// behind a translucent slab filling the window.
+///
+/// It still joins what is built, which is the claim spec 0426 made. It
+/// joins the lip the next span is laid from rather than the head,
+/// which is where the gantry stands and where the work actually
+/// carries on from. — `tests::the_ghost_starts_past_the_landing`
+pub fn to_come_from(far: f32) -> f32 {
+    (far + LANDING_OUT / RUN).clamp(0.0, 1.0)
 }
 
 /// How high the deck has to be before the earth beside it stops.
@@ -4819,7 +4841,7 @@ fn ribbon(reaches: f32, soffit: bool, from: f32, to: f32) -> blitzkit::mesh::Mes
 /// At this size the crane has the middle, the waystation has the north
 /// side with two metres between them, and the way west to Valhalla is
 /// still clear down the line you arrive on.
-pub const LANDING_OUT: f32 = 14.0;
+pub const LANDING_OUT: f32 = 9.0;
 pub const LANDING_WIDE: f32 = 22.0;
 pub const LANDING_DEEP: f32 = 0.5;
 
@@ -6018,13 +6040,19 @@ pub fn gantry(reaches: f32, far: f32) -> Vec<Aabb> {
 /// how far across, how high it is clear inside, and how far the ridge
 /// stands over that.
 ///
-/// **Six by five, in a landing twenty-two wide.** Spec 0428. A body is
-/// 0.9 across and wants 1.05 clear to pass, and what has to pass here is
-/// the gap between the shelter's open side and the gantry's north post,
-/// which this leaves at two metres. Five across is a bench down the back
-/// and room to stand off it; six along is two bays of the roof.
+/// **Six by four and three quarters, in a landing twenty-two wide.**
+/// Spec 0428. A body is 0.9 across and wants 1.05 clear to pass, and
+/// what has to pass here is the gap between the shelter's open side and
+/// the gantry's north post.
+///
+/// **The eaves are what set the depth and not the wall.** Five across
+/// left 1.36 metres at the wall and 0.88 at the eaves, which oversail
+/// the open side by `STATION_EAVES`, and the gap a body walks through
+/// is the narrowest thing over it. The north side is pinned to the
+/// landing's own edge, so the only way to widen that gap is to take it
+/// off the depth. — `tests::the_waystation_is_clear_of_the_crane`
 pub const STATION_LONG: f32 = 6.0;
-pub const STATION_DEEP: f32 = 5.0;
+pub const STATION_DEEP: f32 = 4.75;
 pub const STATION_CLEAR: f32 = 2.4;
 pub const STATION_RIDGE: f32 = 1.5;
 
@@ -6048,7 +6076,7 @@ pub const STATION_SLATE: f32 = 0.12;
 /// head on the bridge's own line, and a building whose end wall is flush
 /// with the place you arrive is a wall you are already past. Set back,
 /// the gable end is the thing in front of you for the last of the climb.
-pub const STATION_EAST: f32 = 4.0;
+pub const STATION_EAST: f32 = 2.0;
 
 /// Where the waystation stands, as (east face, west face, south face,
 /// north face) in the bridge's own frame.
@@ -6372,13 +6400,24 @@ pub const STATION_SLUG: &str = "waystation";
 pub fn station_seen_from(reaches: f32, far: f32) -> (Vec3, Vec3) {
     let head = head(reaches, far);
     let (east, west, south, north) = station_at(reaches, far);
+    // **And kept on the landing, which is the thing it is standing on.**
+    // A camera a step off the east edge is a camera with nothing under
+    // it, and a landmark plants a body rather than hanging one: it falls
+    // for as long as the shot is held, so `--go waystation` came back as
+    // the field from twenty metres up at one span and as clear sky at
+    // four. `STATION_SEEN_OFF` was three metres east of the gable and
+    // the gable was four metres in, until spec 0428's second pass moved
+    // it to two to fit a landing of nine. Three from a gable two in is
+    // half a metre past the edge.
+    //
+    // So the offset is what there is room for rather than what was
+    // asked: the landing's own east edge, less the width a body needs
+    // to stand clear of it. — `tests::the_waystations_camera_stands_on_the_landing`
+    let slab = landing(reaches, far)[0];
+    let stands = (east + STATION_SEEN_OFF).min(slab.max.x - crate::RADIUS * 2.0);
 
     (
-        vec3(
-            east + STATION_SEEN_OFF,
-            head.y + STATION_SEEN_UP,
-            south - STATION_SEEN_BACK,
-        ),
+        vec3(stands, head.y + STATION_SEEN_UP, south - STATION_SEEN_BACK),
         vec3(
             (east + west) * 0.5,
             head.y + STATION_CLEAR * 0.5,
@@ -7469,6 +7508,78 @@ pub mod tests {
                     head.y
                 );
             }
+        }
+    }
+
+    /// Spec 0426, second pass: the ghost of what is coming is not drawn
+    /// over the landing, the waystation, or the eye of anyone on it.
+    ///
+    /// **Measured on the mesh and not on the share.** What went wrong
+    /// was geometric — a translucent slab standing where a shelter
+    /// stands — so the claim is about where the vertices are, and a
+    /// change to how `to_come_from` is worked out cannot pass this by
+    /// arithmetic that happens to agree.
+    ///
+    /// The control is `to_come_from`: hand back `far` and the ghost's
+    /// near end sits nine metres inside the landing at every span.
+    #[test]
+    fn the_ghost_starts_past_the_landing() {
+        for spans in 1..SPANS {
+            let far = spans as f32 / SPANS as f32;
+            let slab = landing(REACHES, far)[0];
+
+            for one in [
+                to_come_mesh(REACHES, far),
+                to_come_soffit_mesh(REACHES, far),
+            ] {
+                for vertex in one.vertices.iter() {
+                    let at = Vec3::from(vertex.position);
+
+                    assert!(
+                        at.x <= slab.min.x + 1e-3,
+                        "at {spans} spans the ghost reaches {:.2}, over a landing \
+                         whose west lip is at {:.2}",
+                        at.x,
+                        slab.min.x
+                    );
+                }
+            }
+        }
+    }
+
+    /// Spec 0428: the camera that takes its picture stands on the
+    /// landing, at every stage of the work.
+    ///
+    /// **Because a landmark plants a body and a body falls.** This is
+    /// not a framing test: off the edge there is nothing underfoot, the
+    /// shot is held for a second or two, and what comes back is
+    /// whatever is under the bridge by then. It went unnoticed because
+    /// the frame it returns is a plausible picture of somewhere.
+    ///
+    /// The control is `STATION_SEEN_OFF`: take the clamp out and three
+    /// metres east of a gable two metres in is half a metre past the
+    /// edge at every span.
+    #[test]
+    fn the_waystations_camera_stands_on_the_landing() {
+        for spans in 1..=SPANS {
+            let far = spans as f32 / SPANS as f32;
+            let slab = landing(REACHES, far)[0];
+            let (eye, _) = station_seen_from(REACHES, far);
+
+            assert!(
+                eye.x >= slab.min.x + crate::RADIUS
+                    && eye.x <= slab.max.x - crate::RADIUS
+                    && eye.z >= slab.min.z + crate::RADIUS
+                    && eye.z <= slab.max.z - crate::RADIUS,
+                "at {spans} spans the waystation's camera stands at {:.2}, {:.2}, \
+                 off a landing that runs {:.2}..{:.2} by {:.2}..{:.2}",
+                eye.x,
+                eye.z,
+                slab.min.x,
+                slab.max.x,
+                slab.min.z,
+                slab.max.z
+            );
         }
     }
 
@@ -10356,14 +10467,25 @@ pub mod tests {
         );
     }
 
-    /// Spec 0426: the rest of the arc starts at the head of the work
-    /// and ends at Valhalla, and covers none of what is already built.
+    /// Spec 0426: the rest of the arc picks up where the work leaves
+    /// off and ends at Valhalla, and covers none of what is already
+    /// built.
     ///
     /// **The join is what spec 0425 bought.** Under the arc that
     /// scaled with the reach the laid deck was not on the finished
     /// curve, so a ghost of the finished curve would have crossed it
     /// rather than met it, and there would have been nothing honest to
     /// draw here.
+    ///
+    /// **And the gap it allows is the landing.** This read the join at
+    /// the head and wanted the ghost inside `WIDE` of it, which is
+    /// what `to_come_from` gave until it had to clear the landing: the
+    /// first stretch of the ghost was being drawn through the landing,
+    /// the waystation and the eye of anyone standing in it. So what
+    /// the ghost joins is the lip the next span is laid from, and the
+    /// break this allows is as long as the landing and no longer. A
+    /// ghost that came adrift still fails. —
+    /// `tests::the_ghost_starts_past_the_landing` holds the other half
     #[test]
     fn the_rest_of_the_arc_runs_from_the_head_to_valhalla() {
         for spans in 1..SPANS {
@@ -10381,12 +10503,35 @@ pub mod tests {
             let head = crate::world::placed(deck_at(REACHES, 1.0, far));
             let top = crate::world::placed(deck_at(REACHES, 1.0, 1.0));
 
+            // **And the gap is measured on the ball, not off
+            // `LANDING_OUT`.** That is a length along the flat x and
+            // the break is a length along the arc, which at two spans
+            // the deck climbs steeply enough to make 19.7 metres of
+            // nine. The two only agree where the deck is level.
+            //
+            // **Walked off the curve and not off `to_come_from`.** Read
+            // from the same function the mesh is built with, this
+            // allowance moves wherever the ghost moves: pushed 75
+            // metres out, the ghost still passed. So the lip is found
+            // on the curve, from the one thing that says how long the
+            // landing is.
+            let lip_x = deck_at(REACHES, 1.0, far).x - LANDING_OUT;
+            let mut share = far;
+
+            while share < 1.0 && deck_at(REACHES, 1.0, share).x > lip_x {
+                share += 1.0 / RUN;
+            }
+
+            let landing = (crate::world::placed(deck_at(REACHES, 1.0, share)) - head).length();
+
             assert!(
-                nearest(head) < WIDE,
+                nearest(head) < landing + WIDE,
                 "at {} spans the rest of the arc comes no nearer the head \
-                 of the work than {:.1} m",
+                 of the work than {:.1} m, where the landing reaches {:.1} \
+                 along the arc",
                 spans,
-                nearest(head)
+                nearest(head),
+                landing
             );
             assert!(
                 nearest(top) < WIDE,
