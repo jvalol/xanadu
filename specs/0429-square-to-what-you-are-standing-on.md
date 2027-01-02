@@ -67,6 +67,35 @@ hand-off both ways.
 **And it rolls onto it rather than cutting.** — the same test's
 `ROLLS_AT` half, unchanged.
 
+**And a camera planted on the landing is square to it too**, not only a
+body that walked there. —
+`tests::the_waystations_camera_is_square_to_its_landing`
+
+## Half of it was missing, 2027-01-02
+
+The criterion above asks the ground under the view what the up is, and
+`stood_on` answers by casting a ray from a step above the point to a
+step below it. That works for feet. A landmark and a staged shot plant
+an eye instead: `--go waystation` and the room's own reference picture
+put the camera a body's height over the floor, the ray finds nothing,
+and the roll falls through to the world's `Y`, which at the top of the
+arc is twenty-eight degrees round the ball from the plate the camera is
+looking at. The waystation's reference picture had been leaning by it
+since the room was built, and so had every `--go waystation`.
+
+`Arcade::over_the_landing` asks the other question: not what is under
+your feet but which ground you are over. It is the landing's own slab,
+carried from the head the way the slab itself is and grown upward by
+the shelter's headroom, and a point inside it takes the plate's up. It
+is asked before the `stood_on` branch, so it answers for a walker and a
+planted camera alike.
+
+**Carried and not laid**, per spec 0296, which is also why the branch
+under it was never going to fire: it tests `bridge::on_the_bridge` on
+`world::flattened(at)`, and `flattened` inverts the laid map while the
+landing rides from the head. Up at four spans the two maps are two
+metres apart and the flat reading of a carried point is not a place.
+
 ## Out of scope
 
 **The village and the field.** Jake's 2026-11-30 reading stands and this

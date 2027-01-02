@@ -18008,6 +18008,51 @@ impl Arcade {
         self.turned() * Vec3::Y
     }
 
+    /// The plate at the head of the work, when you are on it.
+    ///
+    /// **Because a planted camera has nothing underfoot.** Spec 0429
+    /// squares the view to the deck by asking `stood_on` what the feet
+    /// are on, and a landmark or a staged shot puts the eye at a point
+    /// rather than standing a body: `stood_on` casts a ray from a step
+    /// above to a step below and the floor is a body's height away, so
+    /// it answers `None` and the roll falls through to the world's `Y`.
+    /// Out at the top of the arc that `Y` belongs to a field two and a
+    /// half kilometres down and twenty-eight degrees round the ball,
+    /// which is what `--go waystation` and the waystation's own
+    /// reference picture had been leaning by since the room was built.
+    ///
+    /// **Asked of the slab and not of a radius.** The landing abuts
+    /// Valhalla's own ground at the finished bridge, so anything
+    /// looser than the slab's own footprint hands the plate's up to
+    /// somebody standing in the yard, where the ball's is right. The
+    /// box is the slab grown upward by the shelter's own headroom, so
+    /// standing on it counts and standing under it does not: anything
+    /// that would fit under those eaves is standing on this landing.
+    /// A body's eye was the first measure and is half a foot short,
+    /// because `STATION_SEEN_UP` is written off the deck's head and the
+    /// slab's top stands above that.
+    ///
+    /// **Carried and not placed**, the way the slab itself is: spec
+    /// 0296. `world::flattened` inverts the laid map, and the landing
+    /// rides from the head, so the flat reading of a point up here is
+    /// nonsense and the test above this one has been asking the wrong
+    /// question of it. — `tests::the_waystations_camera_is_square_to_its_landing`
+    fn over_the_landing(&self) -> Option<Vec3> {
+        let reaches = self.room.reaches;
+        let head = bridge::head(reaches, self.deck_reaches);
+        let (anchor, turn) = world::riding(head);
+        let slab = bridge::landing(reaches, self.deck_reaches)[0];
+        let size = slab.size();
+        let clear = bridge::STATION_CLEAR;
+        let stood = blitzkit::collision::Obb::new(
+            anchor + turn * (slab.center() - head + Vec3::Y * clear * 0.5),
+            turn,
+            vec3(size.x, size.y + clear, size.z) * 0.5,
+        );
+
+        stood.contains_point(self.at).then(|| turn * Vec3::Y)
+    }
+
     /// Which way up the view holds where you are standing, which the roll
     /// eases towards rather than being.
     ///
@@ -18040,6 +18085,12 @@ impl Arcade {
         // ground up here that was left out of it. The village and the
         // field keep the world's `Y` by his 2026-11-30 reading and are
         // untouched.
+        // **The landing first, because it answers without feet.** See
+        // [`Self::over_the_landing`].
+        if let Some(plate) = self.over_the_landing() {
+            return plate;
+        }
+
         if let Some(stood) = stood {
             if bridge::on_the_bridge(
                 self.room.reaches,
@@ -31452,6 +31503,44 @@ mod tests {
         one.has_walked(walked);
 
         one
+    }
+
+    /// Spec 0429: and a camera planted at the waystation is square to
+    /// the landing too, not only a body walking onto it.
+    ///
+    /// **Because a landmark hangs an eye rather than standing a body.**
+    /// `Arcade::rolls_to` squares the view to whatever `stood_on`
+    /// reports, and `stood_on` casts a ray from a step above the point
+    /// to a step below it. A planted eye is a body's height over the
+    /// floor, so the ray finds nothing, the roll falls through to the
+    /// world's `Y`, and out at the top of the arc that is twenty-eight
+    /// degrees round the ball from the plate you are looking at. Both
+    /// `--go waystation` and the room's own reference picture had been
+    /// leaning by it since the room was built.
+    #[test]
+    fn the_waystations_camera_is_square_to_its_landing() {
+        for spans in 1..=bridge::SPANS {
+            let mut one = on_a_finished_bridge();
+
+            one.deck_reaches = spans as f32 / bridge::SPANS as f32;
+            one.deck_built = one.deck_reaches;
+
+            let (at, _) = bridge::station_seen_from(one.room.reaches, one.deck_reaches);
+
+            one.at = landmark::posed(one.room.reaches, at);
+            one.plant_the_eye();
+
+            let head = bridge::head(one.room.reaches, one.deck_reaches);
+            let plate = world::riding(head).1 * Vec3::Y;
+            let off = one.rolls_to().angle_between(plate).to_degrees();
+
+            assert!(
+                off < 1.0,
+                "at {} spans the waystation's camera holds an up {:.1} degrees off the landing it is standing on",
+                spans,
+                off
+            );
+        }
     }
 
     /// Spec 0298: the view is square to the ball you are walking on, and
